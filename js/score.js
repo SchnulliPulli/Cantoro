@@ -67,6 +67,9 @@ export class ScorePlayer {
     this.singInput = false; // input comes from the microphone (one voice)
     this.octaveFree = false; // accept the right note in any octave
     this.speedUp = { on: false, step: 5, max: 100 };
+    this.adaptive = false; // smart tempo: faster after clean loop passes, slower after messy ones
+    this.measStats = {}; // measure index -> {ok, wrong, missed}
+    this.pass = { ok: 0, wrong: 0, missed: 0 };
     this.target = null; // currently sounding practice note {midi, start, end}
     this.intonation = null; // per-note intonation log for singing
   }
@@ -310,7 +313,16 @@ export class ScorePlayer {
     return this.octaveFree && ((expected - midi) % 12 + 12) % 12 === 0;
   }
 
-  resetStats() { this.stats = { ok: 0, wrong: 0, missed: 0 }; this.hooks.onStats(); }
+  resetStats() { this.stats = { ok: 0, wrong: 0, missed: 0 }; this.pass = { ok: 0, wrong: 0, missed: 0 }; this.hooks.onStats(); }
+
+  // per-measure bookkeeping for problem-spot detection and adaptive tempo
+  count(kind, meas) {
+    if (meas == null) meas = this.steps[this.pos] ? this.steps[this.pos].meas : 0;
+    const m = this.measStats[meas] || (this.measStats[meas] = { ok: 0, wrong: 0, missed: 0 });
+    m[kind]++;
+    this.pass[kind]++;
+    this.hooks.onMeasure && this.hooks.onMeasure(meas, m);
+  }
 
   // ---------- timing ----------
   later(ctxTime, fn) {
@@ -389,7 +401,7 @@ export class ScorePlayer {
     if (this.mode === 'along' && this.windows.length) {
       this.windows = this.windows.filter((w) => {
         if (w.hit) return false;
-        if (now > w.when + w.tol) { this.stats.missed++; this.hooks.onStats(); return false; }
+        if (now > w.when + w.tol) { this.stats.missed++; this.count('missed', w.meas); this.hooks.onStats(); return false; }
         return true;
       });
     }
@@ -400,6 +412,20 @@ export class ScorePlayer {
         if (this.loop.on) {
           this.t0 += (endT - this.steps[ls].t) / this.rate;
           this.schedIdx = ls;
+          const p = this.pass, tot = p.ok + p.wrong + p.missed;
+          const acc = tot ? p.ok / tot : null;
+          this.pass = { ok: 0, wrong: 0, missed: 0 };
+          if (this.hooks.onPass && acc != null) this.hooks.onPass(acc);
+          if (this.adaptive && acc != null && tot >= 3) {
+            const r2 = acc >= 0.9 ? Math.min(1.2, this.rate + 0.05) : acc < 0.7 ? Math.max(0.4, this.rate - 0.05) : this.rate;
+            if (Math.abs(r2 - this.rate) > 1e-6) {
+              const wall = this.t0 + this.steps[ls].t / this.rate;
+              this.rate = r2;
+              this.t0 = wall - this.steps[ls].t / r2;
+              this.hooks.onRate && this.hooks.onRate(r2, acc);
+            }
+            continue;
+          }
           if (this.speedUp.on && this.rate < this.speedUp.max / 100 - 1e-6) {
             const wall = this.t0 + this.steps[ls].t / this.rate;
             const r2 = Math.min(this.speedUp.max / 100, this.rate + this.speedUp.step / 100);
@@ -441,7 +467,7 @@ export class ScorePlayer {
       if (audible) e.playNote(n.midi, 0.25 + 0.6 * gain, when, dur * 0.97);
       const cls = this.markCls(n.staff);
       if (practice && this.mode === 'along') {
-        this.windows.push({ midi: n.midi, when, tol: Math.min(0.35, Math.max(0.15, dur * 0.6)), hit: false });
+        this.windows.push({ midi: n.midi, when, tol: Math.min(0.35, Math.max(0.15, dur * 0.6)), hit: false, meas: s.meas });
       }
       if (practice && this.mode !== 'listen' && this.expectedOf(s).includes(n.midi)) {
         const tgt = { midi: n.midi, start: when, end: when + dur };
@@ -505,6 +531,7 @@ export class ScorePlayer {
     const s = this.steps[this.waitIdx];
     if (this.singInput) { this.target = null; this.hooks.onTarget && this.hooks.onTarget(null); }
     this.stats.ok++;
+    this.count('ok', s.meas);
     this.hooks.onStats();
     this.t0 = this.engine.now - s.t / this.rate;
     this.waitIdx = -1;
@@ -525,6 +552,7 @@ export class ScorePlayer {
         if (!this.expected.size) this.finishWait();
       } else if (!this.hit.has(midi)) {
         this.stats.wrong++;
+        this.count('wrong', this.steps[this.waitIdx] && this.steps[this.waitIdx].meas);
         this.hooks.onStats();
         this.hooks.flashWrong(midi);
       }
@@ -533,8 +561,8 @@ export class ScorePlayer {
     if (this.mode === 'along') {
       const now = this.engine.now;
       const w = this.windows.find((x) => !x.hit && this.matches(x.midi, midi) && Math.abs(now - x.when) <= x.tol);
-      if (w) { w.hit = true; this.stats.ok++; this.hooks.flashOk && this.hooks.flashOk(midi); }
-      else { this.stats.wrong++; this.hooks.flashWrong(midi); }
+      if (w) { w.hit = true; this.stats.ok++; this.count('ok', w.meas); this.hooks.flashOk && this.hooks.flashOk(midi); }
+      else { this.stats.wrong++; this.count('wrong'); this.hooks.flashWrong(midi); }
       this.hooks.onStats();
     }
   }

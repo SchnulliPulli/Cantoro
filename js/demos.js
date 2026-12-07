@@ -29,7 +29,7 @@ export const DEMOS = [
     ],
   },
   {
-    id: 'choral', title: 'Übungschoral (SATB)', composer: 'WebPiano', tempo: 72, time: '4/4', key: 0, level: 'Chor',
+    id: 'choral', title: 'Übungschoral (SATB)', composer: 'Cantoro', tempo: 72, time: '4/4', key: 0, level: 'Chor',
     parts: [
       { name: 'Sopran', abbr: 'S.', staves: [0] }, { name: 'Alt', abbr: 'A.', staves: [1] },
       { name: 'Tenor', abbr: 'T.', staves: [2] }, { name: 'Bass', abbr: 'B.', staves: [3] },

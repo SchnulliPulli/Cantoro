@@ -1,8 +1,18 @@
-# 🎹 WebPiano – Klavier, Noten & Gesang
+# Cantoro – Klavier, Noten & Stimme
 
-Profi-Übe-App für Pianisten und Sänger. Statische Web-App, installierbar als Chrome-PWA (offline nutzbar), optimiert für Handy und Tablet.
+**Cantoro** (von *canto* – Gesang – und *oro* – Gold) ist die Profi-Übe-App für Pianisten und Sänger. Statische Web-App, installierbar als Chrome-PWA (offline nutzbar), optimiert für Handy und Tablet.
 
-**Live:** https://schnullipulli.github.io/WebPiano/
+**Live:** https://piano.daeubler.eu/
+
+## Smarte Funktionen
+- **Problemstellen-Erkennung:** Im Mitspiel- und Warte-Modus zählt Cantoro Fehler je Takt; eine farbige Fehlerkarte unter der Notenleiste zeigt schwierige Takte (Tipp springt hin). „Schwierig: T. x–y üben“ bzw. Alt+W startet eine Smart-Schleife um die schwierigste Stelle mit langsamem Tempo.
+- **Smart-Tempo:** In der Schleife wird nach einem sauberen Durchlauf (≥ 90 %) um 5 % beschleunigt, nach einem fehlerhaften (< 70 %) um 5 % verlangsamt.
+- **Tonart-Erkennung** beim freien Spielen (Krumhansl-Profile); Tipp auf die Anzeige markiert die Tonleiter auf den Tasten.
+- **Einsingen-Generator:** 5-Ton-Skala, Dreiklang, große Skala, Oktavsprung, Staccato, Summen, Messa di voce – halbtonweise durch den gemessenen Stimmumfang, mit Intonationsbewertung jeder Stufe per Mikrofon.
+- **Stimmwahl:** In Chorsätzen wählt Cantoro anhand des gemessenen Stimmumfangs die passende Stimme zum Üben.
+- **Überblick & Coach:** Übezeit pro Tag (Tagesziel-Ring), Serie, Wochen-Diagramm, Verteilung auf Bereiche, Vorschläge für heute (Problemstelle, Einsingen, Gehörbildung, Notenlesen), „Weiter üben“ in der Bibliothek.
+- **Haptischer Anschlag:** kurze Vibration genau beim Antippen einer Taste (Android), kein Long-Press-Summen beim Halten.
+- **10 Finger:** Touch und PC-Tastatur erkennen beliebig viele gleichzeitige Tasten.
 
 ## Bedienung
 - **Navigation:** Handy hochkant mit Leiste unten (Klavier, Noten, Gesang, Üben, Mehr); ☰-Menü mit allen Bereichen und Aktionen; ⟳ lädt neu (Stück und Takt bleiben erhalten)
@@ -30,7 +40,7 @@ Profi-Übe-App für Pianisten und Sänger. Statische Web-App, installierbar als 
 - 🎵 Anfangston: Tonika-Akkord + erster Ton der eigenen Stimme
 - Takt-Sprung per Tipp ins Notenblatt, A–B-Schleife mit Tempo-Steigerung je Durchlauf
 - Stimmen-Mixer (Solo/Betont/Ohne meine Stimme), Audio-Aufnahme mit Begleitung
-- Öffnen per „Teilen → WebPiano“ (Android) bzw. Dateizuordnung (Desktop-Chrome)
+- Öffnen per „Teilen → Cantoro“ (Android) bzw. Dateizuordnung (Desktop-Chrome)
 
 ## Gesang
 - Stimmgerät mit Cent-Anzeige und 10-Sekunden-Tonhöhenkurve

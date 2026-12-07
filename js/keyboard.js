@@ -13,6 +13,7 @@ export class Keyboard {
     this.onZoom = opts.onZoom || null;
     this.scrollMode = false; // drag on keys scrolls instead of playing
     this.velocityByY = opts.velocityByY ?? true;
+    this.onHaptic = opts.onHaptic || null;
     this.onPress = opts.onPress || (() => {});
     this.onRelease = opts.onRelease || (() => {});
     this.labelFn = opts.labelFn || (() => '');
@@ -266,6 +267,7 @@ export class Keyboard {
       if (!k) return;
       this.pointers.set(e.pointerId, k.midi);
       this.onPress(k.midi, k.vel);
+      if (e.pointerType === 'touch') this.onHaptic?.(k.vel);
     };
     const move = (e) => {
       const t = touches.get(e.pointerId);
@@ -281,7 +283,7 @@ export class Keyboard {
         const st = pinchState();
         const da = st.a.x - st.a.x0, db = st.b.x - st.b.x0;
         const d0 = Math.abs(st.a.x0 - st.b.x0);
-        if (Math.abs(da) > 14 && Math.abs(db) > 14 && Math.sign(da) !== Math.sign(db) && Math.abs(st.d - d0) > 36) {
+        if (Math.abs(da) > 20 && Math.abs(db) > 20 && Math.sign(da) !== Math.sign(db) && Math.abs(st.d - d0) > 50) {
           drags.clear();
           startZoom();
           return;
@@ -296,7 +298,7 @@ export class Keyboard {
       const nm = k ? k.midi : null;
       if (nm === cur) return;
       if (cur != null) this.onRelease(cur);
-      if (nm != null) this.onPress(nm, k.vel);
+      if (nm != null) { this.onPress(nm, k.vel); if (e.pointerType === 'touch') this.onHaptic?.(k.vel, true); }
       this.pointers.set(e.pointerId, nm);
     };
     const up = (e) => {
@@ -314,6 +316,10 @@ export class Keyboard {
     vp.addEventListener('pointercancel', up);
     vp.addEventListener('lostpointercapture', up);
     vp.addEventListener('contextmenu', (e) => e.preventDefault());
+    // suppress the browser's long-press gesture (and its haptic buzz after ~1 s) on held keys
+    const noLong = (e) => { if (e.cancelable) e.preventDefault(); };
+    vp.addEventListener('touchstart', noLong, { passive: false });
+    vp.addEventListener('touchmove', noLong, { passive: false });
     vp.addEventListener('wheel', (e) => {
       e.preventDefault();
       this.setScroll(this.scrollX + (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY));
