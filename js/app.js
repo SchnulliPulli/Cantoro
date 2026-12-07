@@ -1,23 +1,36 @@
-import { AudioEngine, INSTRUMENTS } from './audio.js';
+import { AudioEngine, INSTRUMENTS, TEMPERAMENTS } from './audio.js';
+import { PitchInput } from './pitch.js';
+import { transposeXML, keyName } from './transpose.js';
 import { Keyboard } from './keyboard.js';
 import { noteName, chordName, isBlack, INTERVALS } from './theory.js';
 import { ScorePlayer, fileToMusicXML } from './score.js';
 import { simpleToMusicXML, scaleExercise, SCALE_KEYS } from './musicxml.js';
 import { DEMOS } from './demos.js';
 import { NoteTrainer, EarTrainer } from './trainer.js';
-import { Recorder, recordingToMidi, Metronome, connectMidi, store, download, b64, unb64 } from './tools.js';
+import { Recorder, recordingToMidi, Metronome, AudioRecorder, connectMidi, store, download, b64, unb64 } from './tools.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 // ---------------- settings ----------------
 const isPhone = Math.min(screen.width, screen.height) < 600;
+const isTablet = !isPhone && Math.min(screen.width, screen.height) < 1100 && matchMedia('(pointer: coarse)').matches;
 const DEFAULTS = {
-  instrument: 'grand', volume: 0.8, reverb: 0.18, velY: true, transpose: 0,
-  keyW: Math.round(Math.max(30, Math.min(56, window.innerWidth / (isPhone ? 15 : 24)))),
-  kbH: isPhone ? 48 : 40, labels: 'c', naming: 'de', dual: false, follow: true, theme: 'dark',
+  instrument: 'grand', volume: 0.8, reverb: 0.18, velY: false, transpose: 0,
+  keysL: isPhone ? 10 : isTablet ? 15 : 24, keysP: isPhone ? 7 : isTablet ? 11 : 16,
+  kbHPlay: isPhone ? 72 : isTablet ? 64 : 58, kbHPlayP: isPhone ? 50 : 48, kbH: isPhone ? 46 : 40,
+  labels: 'c', naming: 'de', dual: false, follow: true, theme: 'dark', pedalMode: 'auto',
+  a4: 440, temper: 'equal', temperRoot: 0,
 };
 const settings = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('webpiano-settings') || '{}') };
+if (settings.v !== 2) { // migrate from v1 (pixel key width) to bigger, count-based keys
+  settings.v = 2;
+  settings.keysL = DEFAULTS.keysL; settings.keysP = DEFAULTS.keysP;
+  settings.kbHPlay = DEFAULTS.kbHPlay; settings.kbHPlayP = DEFAULTS.kbHPlayP; settings.velY = false;
+  delete settings.keyW;
+}
+const isPortrait = () => window.innerHeight > window.innerWidth;
+const currentKeys = () => (isPortrait() ? settings.keysP : settings.keysL);
 const saveSettings = () => localStorage.setItem('webpiano-settings', JSON.stringify(settings));
 
 function toast(msg, ms = 2600) {
@@ -33,6 +46,7 @@ const engine = new AudioEngine();
 engine.instrument = settings.instrument;
 engine.volume = settings.volume;
 engine.reverb = settings.reverb;
+engine.setTuning({ a4: settings.a4, temperament: settings.temper, root: settings.temperRoot });
 engine.onSampleProgress = (done, total, state) => {
   const el = $('sampleStatus');
   if (state === 'loading') el.textContent = `Flügel-Klang lädt … ${Math.round((done / total) * 100)} %`;
@@ -69,13 +83,15 @@ function buildKeyboards() {
     const div = document.createElement('div');
     box.appendChild(div);
     const kb = new Keyboard(div, {
-      whiteW: settings.keyW,
+      visibleKeys: currentKeys(),
+      onZoom: (v) => setKeys(v, kb),
       velocityByY: settings.velY,
       labelFn,
       startMidi: n === 2 ? (i === 0 ? 60 : 36) : 48,
       onPress: (m, v) => userDown(m, v),
       onRelease: (m) => userUp(m),
     });
+    kb.scrollMode = scrollLock;
     kbs.push(kb);
   }
   // restore held marks
@@ -150,7 +166,28 @@ function setPedal(on) {
   $('pedalBtn').classList.toggle('on', on);
   recorder.pedal(on);
 }
-$('pedalBtn').addEventListener('click', () => setPedal(!engine.sustain));
+(() => {
+  const b = $('pedalBtn');
+  let downAt = 0, wasOn = false;
+  b.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    b.setPointerCapture(e.pointerId);
+    downAt = performance.now();
+    wasOn = engine.sustain;
+    if (settings.pedalMode === 'toggle') setPedal(!engine.sustain);
+    else setPedal(true);
+  });
+  const up = () => {
+    if (!downAt) return;
+    const held = performance.now() - downAt;
+    downAt = 0;
+    if (settings.pedalMode === 'hold') setPedal(false);
+    else if (settings.pedalMode === 'auto') setPedal(held < 300 ? !wasOn : false);
+  };
+  b.addEventListener('pointerup', up);
+  b.addEventListener('pointercancel', up);
+  b.addEventListener('contextmenu', (e) => e.preventDefault());
+})();
 
 // computer keyboard
 const KEYMAP = {
@@ -193,19 +230,46 @@ $('kbFold').onclick = () => {
 };
 $('octDown').onclick = () => kbs.forEach((k) => k.scrollOctave(-1));
 $('octUp').onclick = () => kbs.forEach((k) => k.scrollOctave(1));
-const setKeyW = (w) => {
-  settings.keyW = Math.max(22, Math.min(100, Math.round(w)));
-  kbs.forEach((k) => k.setWhiteWidth(settings.keyW));
-  $('sKeyW').value = settings.keyW;
+// key size = number of visible white keys, stored per orientation
+function setKeys(n, from) {
+  n = Math.max(isPortrait() ? 5 : 7, Math.min(isPortrait() ? 24 : 36, Math.round(n)));
+  if (isPortrait()) settings.keysP = n; else settings.keysL = n;
+  kbs.forEach((k) => { if (k !== from) k.setVisibleKeys(n); });
+  syncKeysUI();
   saveSettings();
+}
+function syncKeysUI() {
+  $('keysVal').textContent = currentKeys();
+  $('sKeysL').value = settings.keysL; $('sKeysLv').textContent = settings.keysL;
+  $('sKeysP').value = settings.keysP; $('sKeysPv').textContent = settings.keysP;
+}
+const keyStep = () => (currentKeys() >= 16 ? 2 : 1);
+$('keyNarrow').onclick = () => setKeys(currentKeys() + keyStep());
+$('keyWide').onclick = () => setKeys(currentKeys() - keyStep());
+$('qKeysMore').onclick = $('keyNarrow').onclick;
+$('qKeysLess').onclick = $('keyWide').onclick;
+let lastPortrait = isPortrait();
+window.addEventListener('resize', () => {
+  if (isPortrait() === lastPortrait) return;
+  lastPortrait = isPortrait();
+  kbs.forEach((k) => k.setVisibleKeys(currentKeys()));
+  syncKeysUI();
+  applyKbH();
+});
+let scrollLock = false;
+$('scrollLock').onclick = () => {
+  scrollLock = !scrollLock;
+  $('scrollLock').classList.toggle('on', scrollLock);
+  kbs.forEach((k) => { k.releaseAll(); k.scrollMode = scrollLock; });
+  toast(scrollLock ? 'Schiebe-Modus: Wischen verschiebt die Tastatur.' : 'Spiel-Modus');
 };
-$('keyNarrow').onclick = () => setKeyW(settings.keyW * 0.85);
-$('keyWide').onclick = () => setKeyW(settings.keyW / 0.85);
 
 // ---------------- tabs ----------------
 document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
 function showTab(t) {
   activeTab = t;
+  $('app').dataset.tab = t;
+  applyKbH();
   document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === t));
   document.querySelectorAll('.panel').forEach((p) => p.classList.toggle('active', p.id === 'tab-' + t));
   if (t !== 'score' && score.playing) score.pause();
@@ -215,6 +279,7 @@ function showTab(t) {
     score.rerender();
   }
   if (t === 'play') updateNow();
+  if (t === 'voice') drawTrace();
 }
 
 // ---------------- instruments ----------------
@@ -263,10 +328,14 @@ const score = new ScorePlayer({
     onState: () => updateScoreUI(),
     onStats: () => updateScoreStats(),
     onStep: () => { $('barNum').textContent = score.currentMeasure(); },
+    onTarget: (t) => onScoreTarget(t),
+    currentSung: () => (pitch.running ? pitch.stableMidi : null),
+    onRate: (r) => { $('tempo').value = Math.round(r * 100); $('tempoVal').textContent = Math.round(r * 100) + '%'; toast('Tempo ' + Math.round(r * 100) + ' %', 1200); },
     onEnd: () => {
       if (score.mode !== 'listen') {
         const s = score.stats;
-        toast(`Geschafft! ✓ ${s.ok}  ✗ ${s.wrong}${score.mode === 'along' ? `  verpasst ${s.missed}` : ''}`, 4000);
+        const it = scoreInto.n ? `  · Intonation ${Math.round((100 * scoreInto.ok) / scoreInto.n)} % im Ziel` : '';
+        toast(`Geschafft! ✓ ${s.ok}  ✗ ${s.wrong}${score.mode === 'along' ? `  verpasst ${s.missed}` : ''}${it}`, 5000);
       }
     },
   },
@@ -282,6 +351,9 @@ function followNotes(ms) {
 }
 
 let currentPiece = null; // {id, kind:'file'|'demo'|'gen', name}
+let origXml = null; // untransposed MusicXML of the open piece
+let scoreTrans = 0;
+const scoreInto = { n: 0, ok: 0, sum: 0, cur: null }; // intonation while singing along
 
 function updateScoreUI() {
   $('playBtn').textContent = score.playing ? '⏸' : '▶';
@@ -298,11 +370,15 @@ async function openScore(xml, piece) {
   $('library').classList.add('hidden');
   try {
     toast('Noten werden geladen …', 1500);
-    await score.load(xml, piece.name);
+    origXml = xml;
+    scoreTrans = (piece.settings && piece.settings.transpose) || 0;
+    curXml = scoreTrans ? transposeXML(xml, scoreTrans) : xml;
+    await score.load(curXml, piece.name);
+    syncScoreKey();
     score.lastWidth = $('osmd').clientWidth;
     currentPiece = piece;
     const ps = piece.settings || {};
-    if (ps.tempo) { $('tempo').value = ps.tempo; }
+    $('tempo').value = ps.tempo || 100;
     applyTempo();
     $('loopA').max = $('loopB').max = score.measureCount;
     $('loopA').value = ps.loopA || 1;
@@ -396,7 +472,7 @@ $('libBtn').onclick = () => {
 };
 $('playBtn').onclick = () => {
   if (!score.steps.length) { toast('Bitte zuerst ein Stück öffnen.'); $('library').classList.remove('hidden'); return; }
-  if (score.playing) score.pause(); else { score.resetStats(); score.play(); }
+  if (score.playing) score.pause(); else { score.resetStats(); Object.assign(scoreInto, { n: 0, ok: 0, sum: 0 }); score.play(); }
 };
 $('stopBtn').onclick = () => score.stop();
 $('prevBar').onclick = () => score.steps.length && score.gotoMeasure(score.currentMeasure() - 1);
@@ -428,6 +504,40 @@ const applyLoop = () => {
 ['loopOn', 'loopA', 'loopB'].forEach((id) => $(id).addEventListener('change', applyLoop));
 $('setA').onclick = () => { $('loopA').value = score.currentMeasure(); if (+$('loopB').value < +$('loopA').value) $('loopB').value = $('loopA').value; $('loopOn').checked = true; applyLoop(); };
 $('setB').onclick = () => { $('loopB').value = score.currentMeasure(); if (+$('loopA').value > +$('loopB').value) $('loopA').value = $('loopB').value; $('loopOn').checked = true; applyLoop(); };
+$('octFree').onchange = () => { score.octaveFree = $('octFree').checked; };
+$('speedUp').onchange = () => { score.speedUp.on = $('speedUp').checked; if (score.speedUp.on && !$('loopOn').checked) { $('loopOn').checked = true; applyLoop(); } };
+$('speedStep').onchange = () => { score.speedUp.step = Math.max(1, +$('speedStep').value || 5); };
+$('scoreTranspose').innerHTML = Array.from({ length: 25 }, (_, i) => i - 12).map((v) => `<option value="${v}">${v > 0 ? '+' : ''}${v}</option>`).join('');
+$('scoreTranspose').value = 0;
+let curXml = null; // MusicXML as displayed (transposed)
+function scoreKey() {
+  const k = ScorePlayer.keyOf(curXml || '');
+  const minor = k.mode === 'minor';
+  const f = Math.max(-7, Math.min(10, minor ? k.fifths + 3 : k.fifths));
+  const nm = keyName(f, settings.naming === 'en' ? 'en' : 'de');
+  return { ...k, tonicPc: (((k.fifths * 7) % 12) + 12 + (minor ? 9 : 0)) % 12, label: minor ? nm.toLowerCase() + '-Moll' : nm + '-Dur' };
+}
+function syncScoreKey() {
+  $('scoreTranspose').value = scoreTrans;
+  $('scoreKey').textContent = curXml ? scoreKey().label : '';
+}
+$('scoreTranspose').onchange = async () => {
+  if (!origXml) return;
+  const was = score.playing;
+  if (was) score.pause();
+  const bar = score.currentMeasure();
+  scoreTrans = +$('scoreTranspose').value;
+  const loop = score.loop, practice = new Set(score.practice), mix = score.staffMix.map((m) => ({ ...m }));
+  curXml = scoreTrans ? transposeXML(origXml, scoreTrans) : origXml;
+  await score.load(curXml, currentPiece ? currentPiece.name : '');
+  score.loop = loop; score.practice = practice;
+  if (mix.length === score.staffMix.length) score.staffMix = mix;
+  applyTempo();
+  score.gotoMeasure(bar);
+  renderPracticeChips(); renderMixer(); updateScoreUI();
+  syncScoreKey();
+  savePieceSettings({ transpose: scoreTrans });
+};
 $('zoomIn').onclick = () => { score.zoom = Math.min(2.5, score.zoom * 1.15); score.rerender(); };
 $('zoomOut').onclick = () => { score.zoom = Math.max(0.4, score.zoom / 1.15); score.rerender(); };
 if (isPhone) score.zoom = 0.75;
@@ -626,13 +736,22 @@ $('earIvs').onchange = () => {
 const syncEar = () => {
   ear.mode = $('earMode').value;
   ear.direction = $('earDir').value;
-  $('earIvs').classList.toggle('hidden', ear.mode !== 'interval');
-  $('earDir').classList.toggle('hidden', ear.mode !== 'interval');
+  ear.voiceRange = $('earRange').value.split(',').map(Number);
+  const iv = ear.mode === 'interval' || ear.mode === 'singiv';
+  $('earIvs').classList.toggle('hidden', !iv);
+  $('earDir').classList.toggle('hidden', !iv);
+  $('earRange').classList.toggle('hidden', !ear.mode.startsWith('sing'));
 };
 $('earMode').onchange = syncEar;
 $('earDir').onchange = syncEar;
+$('earRange').onchange = () => { syncEar(); localStorage.setItem('webpiano-range', $('earRange').value); };
+if (localStorage.getItem('webpiano-range')) $('earRange').value = localStorage.getItem('webpiano-range');
 syncEar();
-$('earStart').onclick = () => { syncEar(); ear.newQuestion(); };
+$('earStart').onclick = async () => {
+  syncEar();
+  if (ear.mode.startsWith('sing') && !pitch.running) await setMic(true);
+  ear.newQuestion();
+};
 $('earReplay').onclick = () => ear.play();
 $('earReveal').onclick = () => ear.reveal();
 
@@ -679,8 +798,17 @@ function playRecording(rec) {
   recPlayback = { id: rec.id, timers };
   renderRecordings();
 }
+function playAudioRec(r) {
+  stopRecording();
+  const el = new Audio(URL.createObjectURL(r.blob));
+  el.onended = () => { recPlayback = null; renderRecordings(); };
+  el.play().catch((e) => toast('Wiedergabe nicht möglich: ' + e.message));
+  recPlayback = { id: r.id, timers: [], audio: el };
+  renderRecordings();
+}
 function stopRecording() {
   if (!recPlayback) return;
+  if (recPlayback.audio) { recPlayback.audio.pause(); URL.revokeObjectURL(recPlayback.audio.src); }
   recPlayback.timers.forEach(clearTimeout);
   recPlayback = null;
   engine.stopAll('auto');
@@ -698,12 +826,16 @@ async function renderRecordings() {
     const el = document.createElement('div');
     el.className = 'item';
     const playing = recPlayback && recPlayback.id === r.id;
-    el.innerHTML = `<button class="act" data-a="play">${playing ? '⏹' : '▶️'}</button><div class="tx"><div class="t1">${esc(r.name)}</div><div class="t2">${Math.round(r.duration)} s · ${r.events.filter((e) => e.on).length} Töne</div></div>
-      <button class="act" data-a="midi" title="Als MIDI speichern">⬇️</button><button class="act" data-a="del" title="Löschen">🗑</button>`;
+    const audio = r.kind === 'audio';
+    const info = audio ? `🎙 Audio · ${Math.round(r.duration)} s` : `${Math.round(r.duration)} s · ${r.events.filter((e) => e.on).length} Töne`;
+    el.innerHTML = `<button class="act" data-a="play">${playing ? '⏹' : '▶️'}</button><div class="tx"><div class="t1">${esc(r.name)}</div><div class="t2">${info}</div></div>
+      <button class="act" data-a="midi" title="Speichern">⬇️</button><button class="act" data-a="del" title="Löschen">🗑</button>`;
     el.onclick = (e) => {
       const a = e.target.dataset.a;
-      if (a === 'play') { if (playing) stopRecording(); else playRecording(r); }
-      else if (a === 'midi') download(recordingToMidi(r), r.name.replace(/[^\w\- ]+/g, '_') + '.mid', 'audio/midi');
+      const fname = r.name.replace(/[^\w\- ]+/g, '_');
+      if (a === 'play') { if (playing) stopRecording(); else if (audio) playAudioRec(r); else playRecording(r); }
+      else if (a === 'midi' && audio) download(r.blob, fname + (/mp4/.test(r.mime) ? '.m4a' : /ogg/.test(r.mime) ? '.ogg' : '.webm'));
+      else if (a === 'midi') download(recordingToMidi(r), fname + '.mid', 'audio/midi');
       else if (a === 'del') { if (confirm('Aufnahme löschen?')) store.del('recordings', r.id).then(renderRecordings); }
     };
     box.appendChild(el);
@@ -711,17 +843,36 @@ async function renderRecordings() {
 }
 
 // ---------------- metronome ----------------
-const metro = new Metronome(engine, (b) => {
+const metro = new Metronome(engine, (b, bar, bpm, muted) => {
   [...$('mDots').children].forEach((d, i) => d.classList.toggle('on', i === b));
+  $('mDots').classList.toggle('muted-bar', !!muted);
+  if ($('mBpm').textContent !== String(bpm)) { $('mBpm').textContent = bpm; $('mBpmRange').value = bpm; }
+  $('mBar').textContent = `Takt ${bar + 1}${muted ? ' · stumm – weiter im Tempo!' : ''}`;
 });
-const renderDots = () => { $('mDots').innerHTML = Array.from({ length: metro.beats }, (_, i) => `<span class="${i === 0 ? 'first' : ''}"></span>`).join(''); };
-const setBpm = (v) => { metro.bpm = Math.max(30, Math.min(240, v)); $('mBpm').textContent = metro.bpm; $('mBpmRange').value = metro.bpm; };
+const ACC_CLS = ['mute', 'norm', 'acc'];
+const renderDots = () => {
+  $('mDots').innerHTML = metro.accents.map((a, i) => `<span data-i="${i}" class="${ACC_CLS[a]}"></span>`).join('');
+};
+$('mDots').onclick = (e) => {
+  const i = e.target.dataset.i;
+  if (i == null) return;
+  metro.accents[i] = (metro.accents[i] + 2) % 3; // acc -> norm -> mute -> acc
+  renderDots();
+};
+const setBpm = (v) => { metro.bpm = Math.max(20, Math.min(300, v)); $('mBpm').textContent = metro.bpm; $('mBpmRange').value = metro.bpm; };
 document.querySelectorAll('[data-bpm]').forEach((b) => b.onclick = () => setBpm(metro.bpm + +b.dataset.bpm));
 $('mBpmRange').oninput = (e) => setBpm(+e.target.value);
-$('mBeats').onchange = (e) => { metro.beats = +e.target.value; renderDots(); };
+$('mBeats').onchange = (e) => { metro.setBeats(+e.target.value); renderDots(); };
+$('mSub').onchange = (e) => { metro.subdiv = +e.target.value; };
 $('mTap').onclick = () => setBpm(metro.tap());
+const syncMetroOpts = () => {
+  metro.trainer = { on: $('mTrainer').checked, step: +$('mTrStep').value || 2, every: +$('mTrEvery').value || 4, target: +$('mTrTarget').value || 140 };
+  metro.gap = { on: $('mGap').checked, play: +$('mGapPlay').value || 2, mute: +$('mGapMute').value || 2 };
+};
+['mTrainer', 'mTrStep', 'mTrEvery', 'mTrTarget', 'mGap', 'mGapPlay', 'mGapMute'].forEach((id) => $(id).addEventListener('change', syncMetroOpts));
 $('mStart').onclick = () => {
-  if (metro.running) { metro.stop(); $('mStart').textContent = 'Start'; }
+  syncMetroOpts();
+  if (metro.running) { metro.stop(); setBpm(metro.bpm); $('mStart').textContent = 'Start'; $('mBar').textContent = ''; [...$('mDots').children].forEach((d) => d.classList.remove('on')); }
   else { metro.start(); $('mStart').textContent = 'Stopp'; }
 };
 renderDots();
@@ -742,10 +893,30 @@ $('sVelY').checked = settings.velY;
 $('sVelY').onchange = (e) => { settings.velY = e.target.checked; kbs.forEach((k) => { k.velocityByY = settings.velY; }); saveSettings(); };
 $('sTranspose').innerHTML = Array.from({ length: 25 }, (_, i) => i - 12).map((v) => `<option value="${v}">${v > 0 ? '+' : ''}${v} Halbtöne</option>`).join('');
 $('sTranspose').onchange = (e) => setTranspose(+e.target.value);
-$('sKeyW').value = settings.keyW;
-$('sKeyW').oninput = (e) => setKeyW(+e.target.value);
-$('sKbH').value = settings.kbH;
-$('sKbH').oninput = (e) => setKbH(+e.target.value);
+$('sKeysL').oninput = (e) => { settings.keysL = +e.target.value; if (!isPortrait()) kbs.forEach((k) => k.setVisibleKeys(settings.keysL)); syncKeysUI(); saveSettings(); };
+$('sKeysP').oninput = (e) => { settings.keysP = +e.target.value; if (isPortrait()) kbs.forEach((k) => k.setVisibleKeys(settings.keysP)); syncKeysUI(); saveSettings(); };
+$('sKbH').oninput = (e) => { settings.kbH = +e.target.value; applyKbH(); saveSettings(); };
+$('sKbHPlay').oninput = (e) => { settings[playKey()] = +e.target.value; applyKbH(); saveSettings(); };
+$('sPedal').value = settings.pedalMode;
+$('sPedal').onchange = (e) => { settings.pedalMode = e.target.value; saveSettings(); };
+// tuning
+const PCN = ['C', 'Cis/Des', 'D', 'Dis/Es', 'E', 'F', 'Fis/Ges', 'G', 'Gis/As', 'A', 'Ais/B', 'H'];
+$('sTemper').innerHTML = TEMPERAMENTS.map((t) => `<option value="${t.id}">${t.name}</option>`).join('');
+$('sTemperRoot').innerHTML = PCN.map((n, i) => `<option value="${i}">${n}</option>`).join('');
+$('a4Presets').innerHTML = [415, 430, 435, 440, 442, 443, 466].map((f) => `<button class="mini" data-a4="${f}">${f}</button>`).join('');
+function applyTuning() {
+  engine.setTuning({ a4: settings.a4, temperament: settings.temper, root: settings.temperRoot });
+  pitch.a4 = settings.a4;
+  $('sA4').value = settings.a4;
+  $('sTemper').value = settings.temper;
+  $('sTemperRoot').value = settings.temperRoot;
+  document.querySelectorAll('[data-a4]').forEach((b) => b.classList.toggle('active', +b.dataset.a4 === settings.a4));
+  saveSettings();
+}
+$('sA4').onchange = (e) => { settings.a4 = Math.max(380, Math.min(480, +e.target.value || 440)); applyTuning(); };
+$('a4Presets').onclick = (e) => { if (e.target.dataset.a4) { settings.a4 = +e.target.dataset.a4; applyTuning(); } };
+$('sTemper').onchange = (e) => { settings.temper = e.target.value; applyTuning(); };
+$('sTemperRoot').onchange = (e) => { settings.temperRoot = +e.target.value; applyTuning(); };
 $('sLabels').value = settings.labels;
 $('sLabels').onchange = (e) => applyLabels(e.target.value);
 $('sNaming').value = settings.naming;
@@ -761,10 +932,17 @@ function applyTheme() {
   document.querySelector('meta[name=theme-color]').content = settings.theme === 'light' ? '#ffffff' : '#14151c';
 }
 
+const playKey = () => (isPortrait() ? 'kbHPlayP' : 'kbHPlay');
+function applyKbH() {
+  const v = activeTab === 'play' ? settings[playKey()] : settings.kbH;
+  document.documentElement.style.setProperty('--kb-h', v + '%');
+  $('sKbH').value = settings.kbH; $('sKbHv').textContent = settings.kbH + '%';
+  $('sKbHPlay').value = settings[playKey()]; $('sKbHPlayv').textContent = settings[playKey()] + '%';
+}
 function setKbH(v) {
-  settings.kbH = Math.max(20, Math.min(80, v));
-  document.documentElement.style.setProperty('--kb-h', settings.kbH + '%');
-  $('sKbH').value = settings.kbH;
+  if (activeTab === 'play') settings[playKey()] = Math.max(30, Math.min(92, v));
+  else settings.kbH = Math.max(20, Math.min(75, v));
+  applyKbH();
   saveSettings();
 }
 
@@ -772,7 +950,7 @@ function setKbH(v) {
 (() => {
   const r = $('resizer');
   let drag = null;
-  r.addEventListener('pointerdown', (e) => { drag = { y: e.clientY, h: settings.kbH }; r.setPointerCapture(e.pointerId); });
+  r.addEventListener('pointerdown', (e) => { drag = { y: e.clientY, h: activeTab === 'play' ? settings[playKey()] : settings.kbH }; r.setPointerCapture(e.pointerId); });
   r.addEventListener('pointermove', (e) => {
     if (!drag) return;
     const dy = drag.y - e.clientY;
@@ -794,9 +972,306 @@ $('fsBtn').onclick = async () => {
 };
 if (!document.documentElement.requestFullscreen) $('fsBtn').classList.add('hidden');
 
+// ---------------- microphone input (pitch) ----------------
+const pitch = new PitchInput();
+pitch.a4 = settings.a4;
+async function setMic(on) {
+  if (on && !pitch.running) {
+    try {
+      await engine.init();
+      await pitch.start(engine.ctx);
+    } catch (e) { toast('Mikrofon nicht verfügbar: ' + e.message, 5000); }
+  } else if (!on && pitch.running) pitch.stop();
+}
+pitch.on((ev) => {
+  if (ev.type === 'state') {
+    $('micBtn').classList.toggle('on', ev.running);
+    $('vMic').textContent = ev.running ? '⏹ Mikrofon stoppen' : '🎙 Mikrofon starten';
+    $('vMic').classList.toggle('primary', !ev.running);
+    score.singInput = ev.running;
+    $('singLive').classList.toggle('hidden', !ev.running);
+    if (!ev.running) kbs.forEach((k) => k.clearMarks('sing'));
+    return;
+  }
+  if (ev.type === 'pitch') { onPitchFrame(ev); return; }
+  if (ev.type === 'noteon') {
+    markAll(ev.midi, 'sing', true);
+    if (settings.follow && activeTab !== 'play') followNotes([ev.midi]);
+    trackRange(ev.midi);
+    routeSung(ev.midi);
+  } else if (ev.type === 'noteoff') markAll(ev.midi, 'sing', false);
+});
+$('micBtn').onclick = () => setMic(!pitch.running);
+$('vMic').onclick = () => setMic(!pitch.running);
+
+// sung notes act like played notes in score & trainers (without sound)
+function routeSung(midi) {
+  if (activeTab === 'score') { score.userNote(midi); return; }
+  if (activeTab !== 'trainer') return;
+  const wait = engine.autoUntil ? engine.autoUntil - engine.now : 0;
+  if (wait > 0) { // ignore our own reference tones coming through the speaker
+    setTimeout(() => { if (pitch.stableMidi === midi) routeSung(midi); }, wait * 1000 + 60);
+    return;
+  }
+  if (trainerMode === 'read') noteTrainer.userNote(midi, settings.naming);
+  else ear.userNote(midi, settings.naming);
+}
+
+// expected pitch (as fractional midi) for a target note in the current temperament
+const tunedMidi = (m) => m + engine.centsOffset(m) / 100;
+const JUST = [0, 111.7, 203.9, 315.6, 386.3, 498.0, 590.2, 702.0, 813.7, 884.4, 1017.6, 1088.3];
+
+// ----- singing along with the score: live intonation -----
+let scoreTarget = null;
+function onScoreTarget(t) {
+  if (scoreTarget && scoreTarget.n) { // close previous note
+    const avg = scoreTarget.sum / scoreTarget.n;
+    scoreInto.n++; scoreInto.sum += avg;
+    if (Math.abs(avg) <= tol()) scoreInto.ok++;
+  }
+  scoreTarget = t ? { ...t, n: 0, sum: 0 } : null;
+  if (!t) $('singLive').textContent = pitch.running ? '🎙' : '';
+}
+function scoreDeviation(mf) {
+  if (!scoreTarget) return null;
+  let d = (mf - tunedMidi(scoreTarget.midi)) * 100;
+  if (score.octaveFree) d = ((d % 1200) + 1800) % 1200 - 600;
+  return d;
+}
+
+// ----- voice tab -----
+const trace = []; // {t, mf, dev}
+const into = { frames: 0, ok: 0, sum: 0, abs: 0 };
+const range = { lo: null, hi: null };
+const tol = () => +$('iTol').value;
+let refMidi = 57;
+let droneOn = false;
+
+function devFromReference(mf) {
+  if (droneOn) { // just intonation over the drone root
+    const c = (mf - tunedMidi(refMidi)) * 100;
+    const rel = ((c % 1200) + 1200) % 1200;
+    let bd = 1e9;
+    for (const j of [...JUST, 1200]) { const dd = rel - j; if (Math.abs(dd) < Math.abs(bd)) bd = dd; }
+    return bd;
+  }
+  const m = Math.round(mf - engine.centsOffset(Math.round(mf)) / 100);
+  return (mf - tunedMidi(m)) * 100;
+}
+
+function onPitchFrame(ev) {
+  const has = ev.midiFloat != null;
+  if (activeTab === 'score' && score.playing && scoreTarget && has) {
+    const d = scoreDeviation(ev.midiFloat);
+    if (Math.abs(d) < 150) { scoreTarget.n++; scoreTarget.sum += d; }
+    const ok = Math.abs(d) <= tol();
+    $('singLive').innerHTML = `♪ ${noteName(scoreTarget.midi, settings.naming)} <b class="${ok ? 'ok' : Math.abs(d) <= 2 * tol() ? 'warn' : 'bad'}">${d > 0 ? '+' : ''}${Math.round(d)} ct</b>`;
+  }
+  if (activeTab !== 'voice') return;
+  const now = performance.now();
+  if (has) {
+    const dev = devFromReference(ev.midiFloat);
+    trace.push({ t: now, mf: ev.midiFloat, dev });
+    into.frames++; into.sum += dev; into.abs += Math.abs(dev);
+    if (Math.abs(dev) <= tol()) into.ok++;
+    const near = Math.round(ev.midiFloat);
+    $('vNote').textContent = noteName(near, settings.naming);
+    $('vNeedle').style.left = `${50 + Math.max(-50, Math.min(50, dev))}%`;
+    $('vNeedle').className = 'needle ' + (Math.abs(dev) <= tol() ? 'ok' : Math.abs(dev) <= 2 * tol() ? 'warn' : 'bad');
+    $('vInfo').textContent = `${ev.freq.toFixed(1)} Hz · ${dev > 0 ? '+' : ''}${dev.toFixed(0)} ct`;
+    if (into.frames % 6 === 0) renderIntonation();
+  } else {
+    trace.push({ t: now, mf: null });
+  }
+  while (trace.length && now - trace[0].t > 10000) trace.shift();
+  drawTraceSoon();
+}
+
+function renderIntonation() {
+  if (!into.frames) { $('iInTune').textContent = $('iAvg').textContent = $('iTend').textContent = '–'; return; }
+  $('iInTune').textContent = Math.round((100 * into.ok) / into.frames) + ' %';
+  $('iAvg').textContent = '±' + Math.round(into.abs / into.frames) + ' ct';
+  const m = into.sum / into.frames;
+  $('iTend').textContent = Math.abs(m) < 4 ? 'genau' : m > 0 ? `zu hoch (+${Math.round(m)})` : `zu tief (${Math.round(m)})`;
+}
+$('iReset').onclick = () => { Object.assign(into, { frames: 0, ok: 0, sum: 0, abs: 0 }); renderIntonation(); };
+
+const VOICE_TYPES = [['Bass', 40, 64], ['Bariton', 43, 67], ['Tenor', 48, 72], ['Alt', 53, 77], ['Mezzosopran', 57, 81], ['Sopran', 60, 84]];
+function trackRange(m) {
+  if (m < 28 || m > 96) return;
+  range.lo = range.lo == null ? m : Math.min(range.lo, m);
+  range.hi = range.hi == null ? m : Math.max(range.hi, m);
+  $('rLow').textContent = noteName(range.lo, settings.naming);
+  $('rHigh').textContent = noteName(range.hi, settings.naming);
+  if (range.hi - range.lo >= 12) {
+    const best = VOICE_TYPES.map(([n, lo, hi]) => [n, Math.abs(lo - range.lo) + Math.abs(hi - range.hi)]).sort((a, b) => a[1] - b[1])[0];
+    $('rType').textContent = best[0];
+  }
+}
+$('rReset').onclick = () => { range.lo = range.hi = null; $('rLow').textContent = $('rHigh').textContent = $('rType').textContent = '–'; };
+
+// reference tone / drone
+$('vRef').innerHTML = Array.from({ length: 49 }, (_, i) => 36 + i).map((m) => `<option value="${m}">${noteName(m, settings.naming)}</option>`).join('');
+$('vRef').value = refMidi;
+$('vRef').onchange = () => { refMidi = +$('vRef').value; if (droneOn) startDrone(); };
+$('vRefPlay').onclick = async () => { await engine.init(); engine.playNote(refMidi, 0.7, engine.now + 0.02, 1.5); markFor(refMidi, 1500); };
+$('vRefChord').onclick = async () => {
+  await engine.init();
+  [0, 4, 7, 12].forEach((iv, i) => engine.playNote(refMidi + iv, 0.55, engine.now + 0.02 + i * 0.05, 2));
+};
+function startDrone() { engine.startDrone($('vFifth').checked ? [refMidi - 12, refMidi - 5] : [refMidi - 12, refMidi]); }
+$('vDrone').onclick = async () => {
+  await engine.init();
+  droneOn = !droneOn;
+  $('vDrone').classList.toggle('active', droneOn);
+  if (droneOn) startDrone(); else engine.stopDrone();
+};
+$('vFifth').onchange = () => { if (droneOn) startDrone(); };
+function markFor(m, ms) { markAll(m, 'mark-auto', true); followNotes([m]); setTimeout(() => markAll(m, 'mark-auto', false), ms); }
+
+// pitch trace canvas
+let traceRaf = 0;
+function drawTraceSoon() { if (!traceRaf) traceRaf = requestAnimationFrame(() => { traceRaf = 0; drawTrace(); }); }
+function drawTrace() {
+  const c = $('vTrace');
+  const w = c.clientWidth, h = c.clientHeight;
+  if (!w || !h) return;
+  const dpr = window.devicePixelRatio || 1;
+  if (c.width !== Math.round(w * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
+  const g = c.getContext('2d');
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const light = settings.theme === 'light';
+  g.fillStyle = light ? '#ffffff' : '#101119';
+  g.fillRect(0, 0, w, h);
+  const pts = trace.filter((p) => p.mf != null);
+  const recent = pts.slice(-40).map((p) => p.mf).sort((a, b) => a - b);
+  const center = recent.length ? recent[recent.length >> 1] : droneOn ? refMidi : 60;
+  drawTrace.center = drawTrace.center == null ? center : drawTrace.center + (center - drawTrace.center) * 0.08;
+  const span = 14;
+  const lo = drawTrace.center - span / 2;
+  const y = (mf) => h - ((mf - lo) / span) * h;
+  g.font = '11px system-ui';
+  for (let m = Math.ceil(lo); m <= lo + span; m++) {
+    const yy = y(tunedMidi(m));
+    const isC = m % 12 === 0;
+    g.strokeStyle = isC ? (light ? '#9aa0b6' : '#4a4f6a') : (light ? '#e3e5ee' : '#24273a');
+    g.lineWidth = 1;
+    g.beginPath(); g.moveTo(34, yy); g.lineTo(w, yy); g.stroke();
+    g.fillStyle = light ? '#5e6378' : '#8c92ab';
+    g.fillText(noteName(m, settings.naming), 2, yy + 4);
+  }
+  if (droneOn) {
+    g.strokeStyle = '#ff9f1a';
+    g.setLineDash([6, 4]);
+    for (let o = -2; o <= 2; o++) { const yy = y(tunedMidi(refMidi) + 12 * o); g.beginPath(); g.moveTo(34, yy); g.lineTo(w, yy); g.stroke(); }
+    g.setLineDash([]);
+  }
+  const now = performance.now();
+  const x = (t) => w - ((now - t) / 10000) * (w - 34);
+  g.lineWidth = 3;
+  g.lineCap = 'round';
+  let prev = null;
+  for (const p of trace) {
+    if (p.mf == null) { prev = null; continue; }
+    if (prev) {
+      const a = Math.abs(p.dev);
+      g.strokeStyle = a <= tol() ? '#2ecc71' : a <= 2 * tol() ? '#ffc04d' : '#ff4d5e';
+      g.beginPath(); g.moveTo(x(prev.t), y(prev.mf)); g.lineTo(x(p.t), y(p.mf)); g.stroke();
+    }
+    prev = p;
+  }
+}
+new ResizeObserver(() => drawTrace()).observe($('vTrace'));
+
+// ----- starting tone (key chord + first note of my part) -----
+$('startToneBtn').onclick = async () => {
+  if (!score.steps.length) { toast('Bitte zuerst ein Stück öffnen.'); return; }
+  await engine.init();
+  const k = scoreKey();
+  let root = 48 + k.tonicPc;
+  if (root < 53) root += 12;
+  const third = k.mode === 'minor' ? 3 : 4;
+  const t = engine.now + 0.05;
+  [root - 12, root, root + third, root + 7].forEach((m) => engine.playNote(m, 0.55, t, 1.3));
+  const first = score.startingNotes();
+  first.forEach((m) => engine.playNote(m, 0.75, t + 1.5, 1.6));
+  setTimeout(() => first.forEach((m) => markFor(m, 1800)), 1500);
+  toast(`${k.label} · Anfangston ${first.map((m) => noteName(m, settings.naming)).join(', ') || '–'}`, 3000);
+};
+
+// ----- audio recording (mic + app) -----
+const audioRec = new AudioRecorder(engine);
+async function toggleAudioRec() {
+  const btns = [$('audioRecBtn'), $('scoreRecBtn')];
+  if (!audioRec.recording) {
+    try {
+      await audioRec.start({ withApp: $('audioWithApp').checked });
+      btns.forEach((b) => b.classList.add('rec'));
+      toast('Audio-Aufnahme läuft … zum Beenden erneut 🎙 drücken.');
+    } catch (e) { toast('Aufnahme nicht möglich: ' + e.message, 5000); }
+    return;
+  }
+  const r = await audioRec.stop();
+  btns.forEach((b) => b.classList.remove('rec'));
+  if (!r || !r.blob.size) return;
+  const d = new Date();
+  const name = (activeTab === 'score' && currentPiece ? currentPiece.name + ' – ' : 'Audio ') + d.toLocaleDateString('de-DE') + ' ' + d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+  try { await store.put('recordings', { id: 'a' + Date.now(), kind: 'audio', name, blob: r.blob, mime: r.mime, duration: r.duration, created: Date.now() }); } catch (e) { toast('Speichern fehlgeschlagen: ' + e.message); }
+  toast('Audio-Aufnahme gespeichert (Werkzeuge → Aufnahmen).');
+  renderRecordings();
+}
+$('audioRecBtn').onclick = toggleAudioRec;
+$('scoreRecBtn').onclick = toggleAudioRec;
+
+// ----- PWA: install, file handling, share target -----
+let installEvt = null;
+const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  installEvt = e;
+  $('installBtn').classList.remove('hidden');
+  $('installBtn2').classList.remove('hidden');
+});
+async function doInstall() {
+  if (!installEvt) { toast('Chrome: Menü ⋮ → „App installieren“.', 4000); return; }
+  installEvt.prompt();
+  await installEvt.userChoice.catch(() => {});
+  installEvt = null;
+  $('installBtn').classList.add('hidden');
+  $('installBtn2').classList.add('hidden');
+}
+$('installBtn').onclick = doInstall;
+$('installBtn2').onclick = doInstall;
+window.addEventListener('appinstalled', () => { toast('WebPiano wurde installiert.'); $('installBtn').classList.add('hidden'); $('installBtn2').classList.add('hidden'); });
+if (standalone) $('installHint').textContent = 'WebPiano läuft als installierte App.';
+
+if ('launchQueue' in window) {
+  window.launchQueue.setConsumer(async (params) => {
+    if (!params.files || !params.files.length) return;
+    const files = await Promise.all(params.files.map((h) => h.getFile()));
+    importFiles(files);
+  });
+}
+async function importShared() {
+  try {
+    const cache = await caches.open('webpiano-share');
+    const keys = await cache.keys();
+    const files = [];
+    for (const req of keys) {
+      const res = await cache.match(req);
+      const name = decodeURIComponent(res.headers.get('x-filename') || 'Geteilt.musicxml');
+      files.push(new File([await res.blob()], name));
+      await cache.delete(req);
+    }
+    if (files.length) importFiles(files);
+  } catch (e) { toast('Geteilte Datei konnte nicht geöffnet werden.'); }
+}
+
 // ---------------- init ----------------
 applyTheme();
-setKbH(settings.kbH);
+applyTuning();
+applyKbH();
+syncKeysUI();
 setTranspose(settings.transpose);
 buildKeyboards();
 renderRecordings();
@@ -804,8 +1279,19 @@ renderLibrary();
 updateNow();
 $('chordName').textContent = 'Spiel ein paar Töne …';
 
-if ('serviceWorker' in navigator && location.protocol === 'https:') {
+const params = new URLSearchParams(location.search);
+if (params.has('tab')) showTab(params.get('tab'));
+if (params.has('shared')) { showTab('score'); importShared(); }
+if (params.has('tab') || params.has('shared')) history.replaceState(null, '', location.pathname);
+
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+  const hadController = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.register('sw.js').catch(() => {});
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController) return;
+    if (score.playing || metro.running || audioRec.recording) toast('Update verfügbar – App neu starten, um es zu laden.', 5000);
+    else location.reload();
+  });
 }
 
-window.webpiano = { engine, score, kbs: () => kbs, settings };
+window.webpiano = { engine, score, kbs: () => kbs, settings, pitch };

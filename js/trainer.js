@@ -120,6 +120,8 @@ export class EarTrainer {
     this.direction = 'up'; // up | down | harmonic
     this.stats = { ok: 0, wrong: 0 };
     this.q = null;
+    this.octaveFree = true; // for sung answers
+    this.voiceRange = [48, 72]; // range for sung exercises
   }
 
   async newQuestion() {
@@ -135,6 +137,19 @@ export class EarTrainer {
       const notes = this.direction === 'down' ? [root + iv, root] : [root, root + iv];
       this.q = { type: 'interval', notes, answer: iv, harmonic: this.direction === 'harmonic' };
       this.hooks.onUpdate({ msg: 'Welches Intervall hörst du?', choices: this.intervals.map((i) => ({ id: i, label: INTERVALS[i] })) });
+    } else if (this.mode === 'singnote') {
+      const [lo, hi] = this.voiceRange;
+      const midi = lo + Math.floor(Math.random() * (hi - lo + 1));
+      this.q = { type: 'note', notes: [midi], answer: midi, sung: true };
+      this.hooks.onUpdate({ msg: '🎤 Sing den Ton nach.', choices: null });
+    } else if (this.mode === 'singiv') {
+      const iv = this.intervals[Math.floor(Math.random() * this.intervals.length)];
+      const down = this.direction === 'down' || (this.direction === 'harmonic' && Math.random() < 0.5);
+      const [lo, hi] = this.voiceRange;
+      const root = down ? lo + iv + Math.floor(Math.random() * Math.max(1, hi - lo - iv + 1)) : lo + Math.floor(Math.random() * Math.max(1, hi - lo - iv + 1));
+      const answer = down ? root - iv : root + iv;
+      this.q = { type: 'note', notes: [root], answer, sung: true, iv, down };
+      this.hooks.onUpdate({ msg: `🎤 Sing vom Ton aus: ${INTERVALS[iv] || 'Oktave'} ${down ? 'abwärts' : 'aufwärts'}`, choices: null });
     } else {
       const ct = Math.floor(Math.random() * CHORD_TYPES.length);
       const root = 50 + Math.floor(Math.random() * 12);
@@ -176,13 +191,17 @@ export class EarTrainer {
 
   userNote(midi, naming) {
     if (!this.q || this.q.type !== 'note' || this.q.done) return;
-    if (midi === this.q.answer) {
+    const same = midi === this.q.answer || (this.q.sung && this.octaveFree && ((midi - this.q.answer) % 12 + 12) % 12 === 0);
+    if (same) {
       this.q.done = true;
       this.stats.ok++;
-      this.hooks.onUpdate({ msg: `Richtig: ${noteName(midi, naming)}!`, cls: 'ok' });
-      setTimeout(() => this.newQuestion(), 900);
+      this.hooks.onUpdate({ msg: `Richtig: ${noteName(this.q.answer, naming)}!`, cls: 'ok' });
+      if (this.q.sung) this.engine.playNote(this.q.answer, 0.6, this.engine.now + 0.05, 0.6);
+      setTimeout(() => this.newQuestion(), this.q.sung ? 1500 : 900);
     } else {
-      this.stats.wrong++;
+      if (this.q.sung && this.q.lastWrong === midi) return; // same wrong pitch still held
+      if (!this.q.sung || this.q.lastWrong == null) this.stats.wrong++; // sung: count once per task
+      this.q.lastWrong = midi;
       const dir = midi < this.q.answer ? 'höher' : 'tiefer';
       this.hooks.flashWrong(midi);
       this.hooks.onUpdate({ msg: `Falsch – der gesuchte Ton liegt ${dir}.`, cls: 'bad' });

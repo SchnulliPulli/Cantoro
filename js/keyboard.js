@@ -9,6 +9,9 @@ export class Keyboard {
     this.low = opts.low ?? 21;
     this.high = opts.high ?? 108;
     this.whiteW = opts.whiteW ?? 44;
+    this.visibleKeys = opts.visibleKeys ?? null; // number of white keys across the viewport
+    this.onZoom = opts.onZoom || null;
+    this.scrollMode = false; // drag on keys scrolls instead of playing
     this.velocityByY = opts.velocityByY ?? true;
     this.onPress = opts.onPress || (() => {});
     this.onRelease = opts.onRelease || (() => {});
@@ -39,9 +42,36 @@ export class Keyboard {
     for (let m = this.low; m <= this.high; m++) {
       if (!isBlack(m)) this.whites.push(m);
     }
+    this.fitWidth();
     this.layout();
     this.bindEvents();
-    new ResizeObserver(() => { this.clampScroll(); this.drawNav(); }).observe(this.viewport);
+    new ResizeObserver(() => {
+      if (this.visibleKeys && this.fitWidth()) {
+        const c = this.centerMidiFloat();
+        this.layout();
+        this.scrollToWhiteIndex(c - this.visibleWhites() / 2);
+      }
+      this.clampScroll();
+      this.drawNav();
+    }).observe(this.viewport);
+  }
+
+  // derive key width from desired number of visible white keys; returns true if changed
+  fitWidth() {
+    if (!this.visibleKeys) return false;
+    const vw = this.viewport.clientWidth || this.root.clientWidth || window.innerWidth;
+    const w = Math.max(14, vw / this.visibleKeys);
+    if (Math.abs(w - this.whiteW) < 0.5) return false;
+    this.whiteW = w;
+    return true;
+  }
+
+  setVisibleKeys(n) {
+    const center = this.centerMidiFloat();
+    this.visibleKeys = Math.max(5, Math.min(52, n));
+    this.fitWidth();
+    this.layout();
+    this.scrollToWhiteIndex(center - this.visibleWhites() / 2);
   }
 
   layout() {
@@ -51,6 +81,7 @@ export class Keyboard {
     this.keyEls.clear();
     this.blacks = [];
     this.inner.style.width = this.whites.length * W + 'px';
+    this.inner.style.setProperty('--kw', W + 'px');
     this.whites.forEach((m, i) => {
       const el = document.createElement('div');
       el.className = 'key white';
@@ -87,6 +118,7 @@ export class Keyboard {
 
   setWhiteWidth(w) {
     const center = this.centerMidiFloat();
+    this.visibleKeys = null;
     this.whiteW = Math.max(18, Math.min(110, w));
     this.layout();
     this.scrollToWhiteIndex(center - this.visibleWhites() / 2);
@@ -187,15 +219,19 @@ export class Keyboard {
 
   bindEvents() {
     const vp = this.viewport;
+    const drags = new Map();
     const down = (e) => {
       e.preventDefault();
       try { vp.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+      if (this.scrollMode) { drags.set(e.pointerId, { x: e.clientX, s: this.scrollX }); return; }
       const k = this.keyAt(e.clientX, e.clientY);
       if (!k) return;
       this.pointers.set(e.pointerId, k.midi);
       this.onPress(k.midi, k.vel);
     };
     const move = (e) => {
+      const d = drags.get(e.pointerId);
+      if (d) { e.preventDefault(); this.setScroll(d.s - (e.clientX - d.x)); return; }
       if (!this.pointers.has(e.pointerId)) return;
       e.preventDefault();
       const k = this.keyAt(e.clientX, e.clientY);
@@ -207,6 +243,7 @@ export class Keyboard {
       this.pointers.set(e.pointerId, nm);
     };
     const up = (e) => {
+      drags.delete(e.pointerId);
       if (!this.pointers.has(e.pointerId)) return;
       const cur = this.pointers.get(e.pointerId);
       this.pointers.delete(e.pointerId);
@@ -230,10 +267,27 @@ export class Keyboard {
       const total = this.whites.length * this.whiteW;
       this.setScroll(frac * total - this.viewport.clientWidth / 2);
     };
-    let navDrag = false;
-    this.nav.addEventListener('pointerdown', (e) => { navDrag = true; this.nav.setPointerCapture(e.pointerId); navMove(e); });
-    this.nav.addEventListener('pointermove', (e) => { if (navDrag) navMove(e); });
-    const navUp = () => { navDrag = false; };
+    // one finger: move window; two fingers: pinch to change number of visible keys
+    const navPts = new Map();
+    let pinch = null;
+    this.nav.addEventListener('pointerdown', (e) => {
+      navPts.set(e.pointerId, e.clientX);
+      this.nav.setPointerCapture(e.pointerId);
+      if (navPts.size === 2) {
+        const [a, b] = [...navPts.values()];
+        pinch = { d: Math.max(10, Math.abs(a - b)), keys: this.visibleKeys || this.visibleWhites() };
+      } else navMove(e);
+    });
+    this.nav.addEventListener('pointermove', (e) => {
+      if (!navPts.has(e.pointerId)) return;
+      navPts.set(e.pointerId, e.clientX);
+      if (pinch && navPts.size >= 2) {
+        const [a, b] = [...navPts.values()];
+        const n = Math.round(pinch.keys * (Math.max(10, Math.abs(a - b)) / pinch.d));
+        if (n !== Math.round(this.visibleKeys || 0)) { this.setVisibleKeys(n); this.onZoom && this.onZoom(this.visibleKeys); }
+      } else if (!pinch) navMove(e);
+    });
+    const navUp = (e) => { navPts.delete(e.pointerId); if (navPts.size < 2) pinch = null; };
     this.nav.addEventListener('pointerup', navUp);
     this.nav.addEventListener('pointercancel', navUp);
   }

@@ -19,6 +19,16 @@ export const INSTRUMENTS = [
   { id: 'synth', name: 'Synthesizer' },
 ];
 
+// Temperaments: cents deviation from equal temperament, relative to C (pitch classes C..B).
+export const TEMPERAMENTS = [
+  { id: 'equal', name: 'Gleichstufig', c: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
+  { id: 'just', name: 'Rein (5-limit, auf Grundton)', c: [0, 11.7, 3.9, 15.6, -13.7, -2.0, -9.8, 2.0, 13.7, -15.6, -3.9, -11.7] },
+  { id: 'pyth', name: 'Pythagoreisch', c: [0, 13.7, 3.9, -5.9, 7.8, -2.0, 11.7, 2.0, 15.6, 5.9, -3.9, 9.8] },
+  { id: 'meantone', name: 'Mitteltönig (¼-Komma)', c: [0, -24.0, -6.8, 10.3, -13.7, 3.4, -20.5, -3.4, -27.4, -10.3, 6.8, -17.1] },
+  { id: 'werck3', name: 'Werckmeister III', c: [0, -9.8, -7.8, -5.9, -9.8, -2.0, -11.7, -3.9, -7.8, -11.7, -3.9, -7.8] },
+  { id: 'kirn3', name: 'Kirnberger III', c: [0, -9.8, -6.8, -5.9, -13.7, -2.0, -9.8, -3.4, -7.8, -10.3, -3.9, -11.7] },
+  { id: 'vallotti', name: 'Vallotti', c: [0, -5.9, -3.9, -2.0, -7.8, 2.0, -7.8, -2.0, -3.9, -5.9, 0, -9.8] },
+];
 const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
 
 export class AudioEngine {
@@ -35,6 +45,75 @@ export class AudioEngine {
     this.onSampleProgress = null;
     this.waves = {};
     this.ksCache = new Map();
+    this.a4 = 440;
+    this.temperament = 'equal';
+    this.temperRoot = 0; // pitch class the temperament is built on
+    this.offsets = new Array(12).fill(0);
+  }
+
+  // ---------- tuning ----------
+  setTuning({ a4 = this.a4, temperament = this.temperament, root = this.temperRoot } = {}) {
+    this.a4 = a4;
+    this.temperament = temperament;
+    this.temperRoot = root;
+    const t = (TEMPERAMENTS.find((x) => x.id === temperament) || TEMPERAMENTS[0]).c;
+    const raw = Array.from({ length: 12 }, (_, pc) => t[(pc - root + 12) % 12]);
+    const ref = raw[9]; // keep A at a4
+    this.offsets = raw.map((c) => c - ref);
+    this.ksCache.clear();
+  }
+
+  freq(midi) {
+    return this.a4 * Math.pow(2, (midi - 69) / 12 + this.offsets[((midi % 12) + 12) % 12] / 1200);
+  }
+
+  // cents a given midi note deviates from equal temperament @ a4
+  centsOffset(midi) { return this.offsets[((midi % 12) + 12) % 12]; }
+
+  // ---------- drone / reference tone ----------
+  startDrone(midis, vol = 0.5) {
+    if (!this.ctx) return;
+    this.stopDrone();
+    const ctx = this.ctx;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, ctx.currentTime);
+    g.gain.linearRampToValueAtTime(0.12 * vol, ctx.currentTime + 0.4);
+    const oscs = [];
+    for (const m of midis) {
+      const f = this.freq(m);
+      const o = ctx.createOscillator();
+      o.setPeriodicWave(this.waves.organ);
+      o.frequency.value = f;
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = 1800;
+      o.connect(lp).connect(g);
+      o.start();
+      oscs.push(o);
+    }
+    g.connect(this.master);
+    this.drone = { g, oscs, midis };
+  }
+
+  stopDrone() {
+    if (!this.drone) return;
+    const { g, oscs } = this.drone;
+    const t = this.ctx.currentTime;
+    g.gain.cancelScheduledValues(t);
+    g.gain.setTargetAtTime(0, t, 0.08);
+    setTimeout(() => oscs.forEach((o) => { try { o.stop(); } catch (e) { /* ignore */ } }), 600);
+    this.drone = null;
+  }
+
+  // stream of everything the app plays (for audio recordings)
+  outputStream() {
+    if (!this.ctx) return null;
+    if (!this.recDest) {
+      this.recDest = this.ctx.createMediaStreamDestination();
+      this.comp.connect(this.recDest);
+      this.clickBus.connect(this.recDest);
+    }
+    return this.recDest;
   }
 
   async init() {
@@ -196,6 +275,7 @@ export class AudioEngine {
     const v = this.createVoice(midi, vel, t);
     if (!v) return;
     v.channel = 'auto';
+    this.autoUntil = Math.max(this.autoUntil || 0, t + Math.max(0.05, dur) + 0.3);
     this.allVoices.add(v);
     this.releaseVoice(v, t + Math.max(0.05, dur));
     this.limitPolyphony();
@@ -243,7 +323,7 @@ export class AudioEngine {
     }, ms);
   }
 
-  click(when, accent) {
+  click(when, accent, vol = 1) {
     if (!this.ctx) return;
     const ctx = this.ctx;
     const o = ctx.createOscillator();
@@ -251,7 +331,7 @@ export class AudioEngine {
     o.type = 'square';
     o.frequency.value = accent ? 1760 : 1175;
     g.gain.setValueAtTime(0.0001, when);
-    g.gain.exponentialRampToValueAtTime(accent ? 0.5 : 0.3, when + 0.001);
+    g.gain.exponentialRampToValueAtTime((accent ? 0.5 : 0.3) * vol, when + 0.001);
     g.gain.exponentialRampToValueAtTime(0.0001, when + 0.05);
     o.connect(g).connect(this.clickBus);
     o.start(when);
@@ -285,7 +365,7 @@ export class AudioEngine {
     const ctx = this.ctx;
     const src = ctx.createBufferSource();
     src.buffer = buf;
-    src.playbackRate.value = Math.pow(2, (midi - sm) / 12);
+    src.playbackRate.value = this.freq(midi) / mtof(sm);
     const f = ctx.createBiquadFilter();
     f.type = 'lowpass';
     f.frequency.value = 1200 + 16000 * vel * vel;
@@ -325,7 +405,7 @@ export class AudioEngine {
 
   synthPiano(midi, vel, t) {
     const ctx = this.ctx;
-    const f0 = mtof(midi);
+    const f0 = this.freq(midi);
     const g = ctx.createGain();
     const filt = ctx.createBiquadFilter();
     filt.type = 'lowpass';
@@ -348,7 +428,7 @@ export class AudioEngine {
 
   epiano(midi, vel, t) {
     const ctx = this.ctx;
-    const f0 = mtof(midi);
+    const f0 = this.freq(midi);
     const car = ctx.createOscillator();
     car.frequency.value = f0;
     const mod = ctx.createOscillator();
@@ -371,7 +451,7 @@ export class AudioEngine {
 
   organ(midi, vel, t) {
     const ctx = this.ctx;
-    const f0 = mtof(midi);
+    const f0 = this.freq(midi);
     const o = ctx.createOscillator();
     o.setPeriodicWave(this.waves.organ);
     o.frequency.value = f0;
@@ -388,7 +468,7 @@ export class AudioEngine {
 
   harpsichord(midi, vel, t) {
     const ctx = this.ctx;
-    const f0 = mtof(midi);
+    const f0 = this.freq(midi);
     const o = ctx.createOscillator();
     o.setPeriodicWave(this.waves.harpsichord);
     o.frequency.value = f0;
@@ -410,7 +490,7 @@ export class AudioEngine {
 
   strings(midi, vel, t) {
     const ctx = this.ctx;
-    const f0 = mtof(midi);
+    const f0 = this.freq(midi);
     const filt = ctx.createBiquadFilter();
     filt.type = 'lowpass';
     filt.frequency.value = Math.min(9000, 1200 + f0 * 3);
@@ -439,7 +519,7 @@ export class AudioEngine {
 
   synthLead(midi, vel, t) {
     const ctx = this.ctx;
-    const f0 = mtof(midi);
+    const f0 = this.freq(midi);
     const filt = ctx.createBiquadFilter();
     filt.type = 'lowpass';
     filt.Q.value = 6;
@@ -456,7 +536,7 @@ export class AudioEngine {
 
   choir(midi, vel, t, formants) {
     const ctx = this.ctx;
-    const f0 = mtof(midi);
+    const f0 = this.freq(midi);
     const lfo = ctx.createOscillator();
     lfo.frequency.value = 5 + Math.random();
     const lfoG = ctx.createGain();
@@ -490,7 +570,7 @@ export class AudioEngine {
 
   vibes(midi, vel, t) {
     const ctx = this.ctx;
-    const f0 = mtof(midi);
+    const f0 = this.freq(midi);
     const o = ctx.createOscillator(); o.frequency.value = f0;
     const o4 = ctx.createOscillator(); o4.frequency.value = f0 * 4;
     const g4 = ctx.createGain();
@@ -517,7 +597,7 @@ export class AudioEngine {
       const len = Math.floor(sr * 3);
       buf = ctx.createBuffer(1, len, sr);
       const d = buf.getChannelData(0);
-      const period = sr / mtof(midi);
+      const period = sr / this.freq(midi);
       const N = Math.max(2, Math.round(period));
       const ring = new Float32Array(N);
       let last = 0;

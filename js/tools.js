@@ -49,32 +49,61 @@ export function recordingToMidi(rec) {
 }
 
 // ---------------- Metronome ----------------
+// accents: per beat 2 = accent, 1 = normal, 0 = silent. Subdivision clicks are quieter.
 export class Metronome {
   constructor(engine, onBeat) {
     this.engine = engine;
-    this.onBeat = onBeat;
+    this.onBeat = onBeat; // (beatIndex, barCount, bpm)
     this.bpm = 90;
     this.beats = 4;
+    this.subdiv = 1;
+    this.accents = [2, 1, 1, 1];
     this.running = false;
     this.taps = [];
+    this.trainer = { on: false, step: 2, every: 4, target: 140 };
+    this.gap = { on: false, play: 2, mute: 2 };
+  }
+  setBeats(n) {
+    this.beats = n;
+    const old = this.accents;
+    this.accents = Array.from({ length: n }, (_, i) => (old[i] != null ? old[i] : i === 0 ? 2 : 1));
   }
   async start() {
     await this.engine.init();
     this.running = true;
-    this.beat = 0;
+    this.tickIdx = 0;
+    this.bar = 0;
+    this.startBpm = this.bpm;
     this.next = this.engine.now + 0.1;
     this.timer = setInterval(() => this.tick(), 25);
   }
-  stop() { this.running = false; clearInterval(this.timer); }
+  stop() { this.running = false; clearInterval(this.timer); if (this.trainer.on) this.bpm = this.startBpm; }
   tick() {
     const now = this.engine.now;
     while (this.next < now + 0.12) {
-      const accent = this.beat % this.beats === 0;
-      this.engine.click(this.next, accent && this.beats > 1);
-      const b = this.beat % this.beats;
-      setTimeout(() => this.onBeat && this.onBeat(b), Math.max(0, (this.next - now) * 1000));
-      this.next += 60 / this.bpm;
-      this.beat++;
+      const per = this.beats * this.subdiv;
+      const pos = this.tickIdx % per;
+      const beat = Math.floor(pos / this.subdiv);
+      const sub = pos % this.subdiv;
+      if (pos === 0 && this.tickIdx > 0) {
+        this.bar++;
+        if (this.trainer.on && this.bar % this.trainer.every === 0) {
+          const dir = Math.sign(this.trainer.target - this.bpm);
+          this.bpm = dir > 0 ? Math.min(this.trainer.target, this.bpm + this.trainer.step) : Math.max(this.trainer.target, this.bpm - this.trainer.step);
+        }
+      }
+      const muted = this.gap.on && (this.bar % (this.gap.play + this.gap.mute)) >= this.gap.play;
+      const acc = this.accents[beat] ?? 1;
+      if (!muted && acc > 0) {
+        if (sub === 0) this.engine.click(this.next, acc === 2 && this.beats > 1);
+        else this.engine.click(this.next, false, 0.35);
+      }
+      if (sub === 0) {
+        const b = beat, bar = this.bar, bpm = this.bpm;
+        setTimeout(() => this.onBeat && this.onBeat(b, bar, bpm, muted), Math.max(0, (this.next - now) * 1000));
+      }
+      this.next += 60 / this.bpm / this.subdiv;
+      this.tickIdx++;
     }
   }
   tap() {
@@ -83,9 +112,49 @@ export class Metronome {
     this.taps.push(t);
     if (this.taps.length >= 2) {
       const d = (this.taps[this.taps.length - 1] - this.taps[0]) / (this.taps.length - 1);
-      this.bpm = Math.max(30, Math.min(260, Math.round(60000 / d)));
+      this.bpm = Math.max(20, Math.min(300, Math.round(60000 / d)));
     }
     return this.bpm;
+  }
+}
+
+// ---------------- Audio recorder (microphone + app sound) ----------------
+export class AudioRecorder {
+  constructor(engine) { this.engine = engine; this.rec = null; }
+  get recording() { return !!this.rec; }
+  async start({ withApp = true } = {}) {
+    await this.engine.init();
+    const ctx = this.engine.ctx;
+    const mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    const mixDest = ctx.createMediaStreamDestination();
+    const micSrc = ctx.createMediaStreamSource(mic);
+    micSrc.connect(mixDest);
+    let appSrc = null;
+    if (withApp) {
+      const out = this.engine.outputStream();
+      appSrc = ctx.createMediaStreamSource(out.stream);
+      appSrc.connect(mixDest);
+    }
+    const mime = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm', 'audio/ogg'].find((m) => window.MediaRecorder && MediaRecorder.isTypeSupported(m)) || '';
+    const mr = new MediaRecorder(mixDest.stream, mime ? { mimeType: mime } : undefined);
+    const chunks = [];
+    mr.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+    this.rec = { mr, mic, micSrc, appSrc, chunks, t0: performance.now(), mime: mr.mimeType || mime };
+    mr.start(500);
+  }
+  stop() {
+    const r = this.rec;
+    if (!r) return Promise.resolve(null);
+    this.rec = null;
+    return new Promise((res) => {
+      r.mr.onstop = () => {
+        r.mic.getTracks().forEach((t) => t.stop());
+        try { r.micSrc.disconnect(); r.appSrc?.disconnect(); } catch (e) { /* ignore */ }
+        const blob = new Blob(r.chunks, { type: r.mime || 'audio/webm' });
+        res({ blob, duration: (performance.now() - r.t0) / 1000, mime: blob.type });
+      };
+      r.mr.stop();
+    });
   }
 }
 
