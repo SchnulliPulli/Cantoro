@@ -11,6 +11,9 @@ import { Editor, DURS, PRESETS, CLEFS, fromMusicXML, newScore } from './editor.j
 import { parseChord, chordLabel, harmonize, applyChords, chordsOf, suggestChords, accompany, PATTERNS, secondVoice, continuations, check as satzCheck, transposeScore, chordTones } from './compose.js';
 import { FORMATS, exportAs, readProject } from './export.js';
 import { imageToGray, recognise, toEvents } from './omr.js';
+import { BeatDetector } from './beat.js';
+import { TUNINGS, TRANSPOSE, RESPONSE, targetFreq, nearest, Tuner } from './tuner.js';
+import { STD, CTYPES, rootName, chordName as gChordName, voicings, diagramSVG, fretboardSVG, SCALES as G_SCALES, ChordListener, chordMatch, bestChords, STRUMS, PICKS, PROGRESSIONS, LESSONS, scaleRun } from './guitar.js';
 import { PracticeLog, KeyDetector, problemSpots, heat, WARMUPS, warmupKeys } from './smart.js';
 import { Recorder, recordingToMidi, Metronome, AudioRecorder, connectMidi, store, download, b64, unb64 } from './tools.js';
 
@@ -235,7 +238,7 @@ function setKbdBase(v) {
   if (kbs[0]) kbs[0].ensureVisible([kbdBase, kbdBase + 16]);
   toast('PC-Tastatur ab ' + noteName(kbdBase, settings.naming), 1200);
 }
-const TAB_ORDER = ['play', 'score', 'voice', 'trainer', 'tools', 'settings', 'edit'];
+const TAB_ORDER = ['play', 'score', 'voice', 'trainer', 'tools', 'settings', 'edit', 'guitar', 'tune'];
 function stopEverything() {
   if (score.playing) score.stop();
   if (metro.running) $('mStart').click();
@@ -250,7 +253,7 @@ function stopEverything() {
 function shortcut(e) {
   const c = e.code;
   if (e.altKey && !e.ctrlKey && !e.metaKey) {
-    const d = /^Digit([1-7])$/.exec(c);
+    const d = /^Digit([1-9])$/.exec(c);
     if (d) { showTab(TAB_ORDER[+d[1] - 1]); return true; }
     if (c === 'ArrowUp') { setKeys(currentKeys() - keyStep()); return true; }
     if (c === 'ArrowDown') { setKeys(currentKeys() + keyStep()); return true; }
@@ -404,7 +407,9 @@ function showTab(t) {
   if (t === 'trainer' && trainerMode === 'dash') renderDash();
   $('pageTitle').textContent = TITLES[t] || '';
   document.querySelectorAll('#bottomNav [data-tab]').forEach((b) => b.classList.toggle('active', b.dataset.tab === t));
-  $('bnMore').classList.toggle('active', t === 'tools' || t === 'settings' || t === 'edit');
+  $('bnMore').classList.toggle('active', ['tools', 'settings', 'edit', 'guitar', 'tune'].includes(t));
+  if (t !== 'tune' && typeof tuner !== 'undefined' && tuner.running) tnStop();
+  if (t !== 'guitar' && typeof chordL !== 'undefined') gStopAll();
   applyKbH();
   document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === t));
   document.querySelectorAll('.panel').forEach((p) => p.classList.toggle('active', p.id === 'tab-' + t));
@@ -429,7 +434,11 @@ instSel.onchange = () => {
   engine.setInstrument(instSel.value);
   engine.init();
   saveSettings();
+  $('mlInstrument').value = instSel.value;
 };
+$('mlInstrument').innerHTML = instSel.innerHTML;
+$('mlInstrument').value = settings.instrument;
+$('mlInstrument').onchange = () => { instSel.value = $('mlInstrument').value; instSel.onchange(); };
 
 // ---------------- play tab quick controls ----------------
 $('qLabels').checked = settings.labels !== 'off';
@@ -1160,7 +1169,7 @@ $('pmDual').onclick = () => { settings.dual = !settings.dual; $('sDual').checked
 window.addEventListener('popstate', () => { if (pianoMode) setPianoMode(false); });
 
 // ---------------- menu ----------------
-const TITLES = { edit: 'Notensatz', play: 'Klavier', score: 'Noten', voice: 'Gesang', trainer: 'Üben', tools: 'Metronom', settings: 'Optionen' };
+const TITLES = { edit: 'Notensatz', play: 'Klavier', score: 'Noten', voice: 'Gesang', trainer: 'Üben', tools: 'Metronom', settings: 'Optionen', guitar: 'Gitarre', tune: 'Stimmgerät' };
 function openMenu(on) {
   $('menu').classList.toggle('hidden', !on);
   if (on) {
@@ -1233,6 +1242,617 @@ pitch.on((ev) => {
   } else if (ev.type === 'noteoff') { markAll(ev.midi, 'sing', false); if (activeTab === 'edit') editor.noteOff(ev.midi, 'mic'); }
 });
 $('micBtn').onclick = () => setMic(!pitch.running);
+
+// ================= tempo detection (metronome) =================
+const beat = new BeatDetector();
+let beatBpm = null, beatMul = 1, beatFlash = 0;
+async function startListen() {
+  await setMic(true);
+  if (!pitch.running) return;
+  beatMul = 1; beatBpm = null;
+  beat.start(engine.ctx, pitch.src);
+  $('mListenBox').classList.remove('hidden');
+  $('mListen').classList.add('on');
+  $('mListenBpm').textContent = '…';
+}
+function stopListen() {
+  beat.stop();
+  $('mListenBox').classList.add('hidden');
+  $('mListen').classList.remove('on');
+  $('mFollow').checked = false;
+}
+const shownBpm = () => (beatBpm ? Math.round(beatBpm * beatMul) : null);
+beat.on((ev) => {
+  if (ev.type !== 'tempo') return;
+  if (!ev.bpm) { $('mListenInfo').textContent = `Höre zu … ${Math.round(ev.progress * 100)} %`; return; }
+  beatBpm = ev.bpm;
+  const b = shownBpm();
+  $('mListenBpm').textContent = b;
+  $('mListenConf').style.width = Math.round(ev.conf * 100) + '%';
+  $('mListenInfo').textContent = ev.conf > 0.45 ? 'Sicher erkannt – „Übernehmen“ oder „Metronom folgt laufend“.' : 'Noch unsicher – gleichmäßiger klatschen oder näher an die Musik.';
+  // flash on the predicted beats
+  clearTimeout(beatFlash);
+  const period = ev.period / beatMul;
+  const flash = () => {
+    if (!beat.running) return;
+    const now = engine.now;
+    let next = ev.lastBeat;
+    while (next < now) next += period;
+    beatFlash = setTimeout(() => { $('mListenDot').classList.add('on'); setTimeout(() => $('mListenDot').classList.remove('on'), 90); flash(); }, (next - now) * 1000);
+  };
+  flash();
+  if ($('mFollow').checked && ev.conf > 0.4 && Math.abs(b - metro.bpm) >= 2) setBpm(b);
+});
+$('mListen').onclick = () => (beat.running ? stopListen() : startListen());
+$('mListenStop').onclick = stopListen;
+$('mListenUse').onclick = () => { const b = shownBpm(); if (b) { setBpm(b); toast(`Tempo ${b} BPM übernommen`, 1500); } };
+$('mListenHalf').onclick = () => { beatMul /= 2; if (beatBpm) $('mListenBpm').textContent = shownBpm(); };
+$('mListenDouble').onclick = () => { beatMul *= 2; if (beatBpm) $('mListenBpm').textContent = shownBpm(); };
+
+// ================= tuner =================
+const tuner = new Tuner();
+const tn = Object.assign({ preset: 'chrom', a4: settings.a4 || 440, temper: 'equal', root: 0, trans: 0, resp: 'normal', tol: 3, offset: 0, gate: 6, strobe: true, auto: true, next: false, fine: false }, JSON.parse(localStorage.getItem('cantoro-tuner') || '{}'));
+const saveTn = () => localStorage.setItem('cantoro-tuner', JSON.stringify(tn));
+let tnString = null, tnOkSince = 0, tnRefOn = false, tnLast = null;
+const tnHist = [];
+const tnOpts = () => ({ a4: tn.a4, temper: tn.temper, root: tn.root, offset: tn.offset });
+const preset = () => TUNINGS.find((t) => t.id === tn.preset) || TUNINGS[0];
+{
+  const groups = [...new Set(TUNINGS.map((t) => t.group))];
+  $('tnPreset').innerHTML = groups.map((g) => `<optgroup label="${g}">${TUNINGS.filter((t) => t.group === g).map((t) => `<option value="${t.id}">${g === 'Allgemein' ? t.name : g + ': ' + t.name}</option>`).join('')}</optgroup>`).join('');
+  $('tnTemper').innerHTML = TEMPERAMENTS.map((t) => `<option value="${t.id}">${t.name}</option>`).join('');
+  $('tnRoot').innerHTML = Array.from({ length: 12 }, (_, i) => `<option value="${i}">${noteName(60 + i, settings.naming).replace(/\d+$/, '')}</option>`).join('');
+  $('tnTrans').innerHTML = TRANSPOSE.map((t) => `<option value="${t.id}">${t.name}</option>`).join('');
+  $('tnResp').innerHTML = Object.entries(RESPONSE).map(([k, r]) => `<option value="${k}">${r.name}</option>`).join('');
+  // gauge
+  const g = [];
+  const P = (c, r) => { const a = (-90 + c * 1.5) * Math.PI / 180; return [150 + r * Math.cos(a), 140 + r * Math.sin(a)]; };
+  g.push(`<path id="tnZone" class="zone" d=""/>`);
+  for (let c = -50; c <= 50; c += 5) { const big = c % 25 === 0; const [x1, y1] = P(c, big ? 104 : 110), [x2, y2] = P(c, 122); g.push(`<line class="tk${big ? ' big' : ''}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`); if (big) { const [x, y] = P(c, 92); g.push(`<text class="lbl" x="${x}" y="${y + 4}">${c > 0 ? '+' + c : c}</text>`); } }
+  g.push('<line id="tnNdl" class="ndl" x1="150" y1="140" x2="150" y2="26"/><circle class="hub" cx="150" cy="140" r="7"/>');
+  $('tnGauge').innerHTML = g.join('');
+}
+function tnZone() {
+  const P = (c, r) => { const a = (-90 + c * 1.5) * Math.PI / 180; return [150 + r * Math.cos(a), 140 + r * Math.sin(a)]; };
+  const [a1, b1] = P(-tn.tol, 124), [a2, b2] = P(tn.tol, 124), [a3, b3] = P(tn.tol, 60), [a4, b4] = P(-tn.tol, 60);
+  $('tnZone').setAttribute('d', `M${a1},${b1} A124,124 0 0 1 ${a2},${b2} L${a3},${b3} A60,60 0 0 0 ${a4},${b4} Z`);
+}
+function tnSyncUI() {
+  $('tnPreset').value = tn.preset; $('tnA4').value = tn.a4; $('tnTemper').value = tn.temper; $('tnRoot').value = tn.root; $('tnTrans').value = tn.trans; $('tnResp').value = tn.resp;
+  $('tnTol').value = tn.tol; $('tnTolV').textContent = `±${tn.tol} ct`; $('tnOffset').value = tn.offset; $('tnOffsetV').textContent = `${tn.offset > 0 ? '+' : ''}${tn.offset} ct`;
+  $('tnGate').value = tn.gate; $('tnGateV').textContent = tn.gate; $('tnStrobeOn').checked = tn.strobe; $('tnAuto').checked = tn.auto; $('tnNext').checked = tn.next; $('tnHz2').checked = tn.fine;
+  $('tnStrobe').classList.toggle('hidden', !tn.strobe);
+  tuner.win = RESPONSE[tn.resp].win; tuner.gate = tn.gate / 1000;
+  const p = preset();
+  tuner.minF = p.strings ? Math.max(25, targetFreq(Math.min(...p.strings), tnOpts()) * 0.6) : 25;
+  tuner.maxF = p.strings ? targetFreq(Math.max(...p.strings), tnOpts()) * 2.2 : 2200;
+  tnZone();
+  renderStrings();
+}
+const tnName = (m) => noteName(m - tn.trans, settings.naming);
+function renderStrings() {
+  const p = preset();
+  if (!p.strings) { $('tnStrings').innerHTML = ''; tnString = null; return; }
+  if (tnString != null && tnString >= p.strings.length) tnString = null;
+  $('tnStrings').innerHTML = p.strings.map((m, i) => { const n = tnName(m); return `<button class="tn-str${tnString === i ? ' on' : ''}${tnStrDone.has(i) ? ' ok' : ''}" data-s="${i}">${n.replace(/-?\d+$/, '')}<small>${p.strings.length - i}</small></button>`; }).join('');
+}
+const tnStrDone = new Set();
+$('tnStrings').onclick = (e) => {
+  const b = e.target.closest('[data-s]');
+  if (!b) return;
+  const i = +b.dataset.s;
+  tnString = tnString === i && !tn.auto ? null : i;
+  renderStrings();
+  tnPlayRef();
+};
+function tnRefMidi() {
+  const p = preset();
+  if (p.strings && tnString != null) return p.strings[tnString];
+  return tnLast != null ? tnLast : 69;
+}
+async function tnPlayRef() {
+  await engine.init();
+  const m = tnRefMidi();
+  const p = preset();
+  const f = targetFreq(m, tnOpts());
+  // play the exact target frequency (temperament / A4 of the tuner, not of the app)
+  const keep = { a4: engine.a4, temperament: engine.temperament, root: engine.temperRoot };
+  engine.setTuning({ a4: tn.a4 * Math.pow(2, tn.offset / 1200), temperament: tn.temper, root: tn.root });
+  if (tnRefOn) engine.startDrone([m], 0.6);
+  else engine.playNoteAs(p.inst || 'piano', m, 0.7, engine.now + 0.02, 2.2);
+  engine.setTuning(keep);
+  void f;
+}
+$('tnRef').onclick = () => tnPlayRef();
+$('tnRefHold').onchange = () => { tnRefOn = $('tnRefHold').checked; if (tnRefOn) tnPlayRef(); else engine.stopDrone(); };
+$('tnPreset').onchange = () => { tn.preset = $('tnPreset').value; tnString = null; tnStrDone.clear(); saveTn(); tnSyncUI(); };
+$('tnA4').onchange = () => { tn.a4 = Math.max(380, Math.min(480, +$('tnA4').value || 440)); saveTn(); tnSyncUI(); };
+$('tnA4m').onclick = () => { tn.a4 = Math.round((tn.a4 - 1) * 10) / 10; saveTn(); tnSyncUI(); };
+$('tnA4p').onclick = () => { tn.a4 = Math.round((tn.a4 + 1) * 10) / 10; saveTn(); tnSyncUI(); };
+$('tnTemper').onchange = () => { tn.temper = $('tnTemper').value; saveTn(); tnSyncUI(); };
+$('tnRoot').onchange = () => { tn.root = +$('tnRoot').value; saveTn(); tnSyncUI(); };
+$('tnTrans').onchange = () => { tn.trans = +$('tnTrans').value; saveTn(); tnSyncUI(); };
+$('tnResp').onchange = () => { tn.resp = $('tnResp').value; saveTn(); tnSyncUI(); };
+$('tnTol').oninput = () => { tn.tol = +$('tnTol').value; saveTn(); tnSyncUI(); };
+$('tnOffset').oninput = () => { tn.offset = +$('tnOffset').value; saveTn(); tnSyncUI(); };
+$('tnGate').oninput = () => { tn.gate = +$('tnGate').value; saveTn(); tnSyncUI(); };
+$('tnStrobeOn').onchange = () => { tn.strobe = $('tnStrobeOn').checked; saveTn(); tnSyncUI(); };
+$('tnAuto').onchange = () => { tn.auto = $('tnAuto').checked; saveTn(); };
+$('tnNext').onchange = () => { tn.next = $('tnNext').checked; saveTn(); };
+$('tnHz2').onchange = () => { tn.fine = $('tnHz2').checked; saveTn(); };
+$('tnSync').onclick = () => { settings.a4 = tn.a4; settings.temper = tn.temper; settings.temperRoot = tn.root; applyTuning(); saveSettings(); toast(`App gestimmt auf a¹ = ${tn.a4} Hz, ${TEMPERAMENTS.find((t) => t.id === tn.temper).name}`, 2500); };
+async function tnStart() {
+  await setMic(true);
+  if (!pitch.running) return;
+  tuner.start(engine.ctx, pitch.src);
+  $('tnMic').innerHTML = ico('stop') + ' Stopp';
+  $('tnMic').classList.remove('primary');
+  $('tnState').textContent = preset().strings ? 'Saite anschlagen …' : 'Ton spielen oder singen …';
+  tnLoopDraw();
+}
+function tnStop() {
+  tuner.stop();
+  $('tnMic').innerHTML = ico('mic') + ' Starten';
+  $('tnMic').classList.add('primary');
+}
+$('tnMic').onclick = () => (tuner.running ? tnStop() : tnStart());
+let tnCur = { cents: 0, ok: false, has: false }, tnPhase = 0;
+tuner.on((ev) => {
+  const p = preset();
+  if (!ev.freq) {
+    if (tnCur.has && performance.now() - (tnCur.at || 0) > 600) { tnCur.has = false; $('tnState').textContent = p.strings ? 'Saite anschlagen …' : 'Ton spielen oder singen …'; $('tnState').className = 'tn-state'; }
+    return;
+  }
+  let near;
+  if (p.strings) {
+    if (tn.auto || tnString == null) {
+      // nearest string by cents
+      let best = null;
+      p.strings.forEach((m, i) => { const c = 1200 * Math.log2(ev.freq / targetFreq(m, tnOpts())); if (!best || Math.abs(c) < Math.abs(best.c)) best = { i, c }; });
+      if (best && Math.abs(best.c) < 400 && best.i !== tnString) { tnString = best.i; renderStrings(); }
+    }
+    near = nearest(ev.freq, tnOpts(), [p.strings[tnString]]);
+  } else near = nearest(ev.freq, tnOpts());
+  tnLast = near.midi;
+  const c = Math.max(-99, Math.min(99, near.cents));
+  const ok = Math.abs(c) <= tn.tol;
+  tnCur = { cents: c, ok, has: true, at: performance.now() };
+  const nm = tnName(near.midi);
+  const mm = /^(.*?)(-?\d+)$/.exec(nm);
+  $('tnNote').textContent = mm ? mm[1] : nm;
+  $('tnOct').textContent = mm ? mm[2] : '';
+  $('tnHz').textContent = ev.freq.toFixed(ev.freq < 100 ? 2 : 1) + ' Hz';
+  $('tnTarget').textContent = near.target.toFixed(near.target < 100 ? 2 : 1) + ' Hz';
+  $('tnCents').textContent = (c > 0 ? '+' : '') + (tn.fine ? c.toFixed(1) : Math.round(c)) + ' ct';
+  $('tnNdl').style.transform = `rotate(${Math.max(-50, Math.min(50, c)) * 1.5}deg)`;
+  $('tnNdl').classList.toggle('ok', ok);
+  const st = $('tnState');
+  if (ok) {
+    if (!tnOkSince) tnOkSince = performance.now();
+    st.textContent = '✓ Gestimmt'; st.className = 'tn-state ok';
+    if (p.strings && tnString != null && performance.now() - tnOkSince > 700 && !tnStrDone.has(tnString)) {
+      tnStrDone.add(tnString);
+      haptic(0.6);
+      if (tn.next) { const nx = p.strings.findIndex((_, i) => !tnStrDone.has(i)); if (nx >= 0) { tnString = nx; tn.auto = false; $('tnAuto').checked = false; } else toast('Alle Saiten gestimmt 🎸', 2000); }
+      renderStrings();
+    }
+  } else {
+    tnOkSince = 0;
+    st.textContent = c < 0 ? `▲ etwas höher (${Math.round(-c)} ct zu tief)` : `▼ etwas tiefer (${Math.round(c)} ct zu hoch)`;
+    st.className = 'tn-state ' + (c < 0 ? 'lo' : 'hi');
+  }
+  tnHist.push({ t: performance.now(), c });
+});
+function tnLoopDraw() {
+  if (!tuner.running) return;
+  requestAnimationFrame(tnLoopDraw);
+  const now = performance.now();
+  while (tnHist.length && now - tnHist[0].t > 10000) tnHist.shift();
+  // strobe: stripes drift with the deviation, stand still when in tune
+  if (tn.strobe) {
+    const cv = $('tnStrobe');
+    const w = cv.clientWidth, h = cv.clientHeight;
+    if (cv.width !== w * 2) { cv.width = w * 2; cv.height = h * 2; }
+    const g = cv.getContext('2d');
+    g.setTransform(2, 0, 0, 2, 0, 0);
+    g.clearRect(0, 0, w, h);
+    if (tnCur.has) tnPhase += tnCur.cents * 0.06;
+    for (let row = 0; row < 2; row++) {
+      const sp = row ? 24 : 12;
+      const off = ((tnPhase * (row ? 0.5 : 1)) % sp + sp) % sp;
+      g.fillStyle = tnCur.has ? (tnCur.ok ? '#22c55e' : '#7468ff') : '#2a2c3a';
+      for (let x = -sp + off; x < w; x += sp) g.fillRect(x, row * h / 2 + 2, sp / 2, h / 2 - 4);
+    }
+  }
+  const cv = $('tnHist');
+  const w = cv.clientWidth, h = cv.clientHeight;
+  if (cv.width !== w * 2) { cv.width = w * 2; cv.height = h * 2; }
+  const g = cv.getContext('2d');
+  g.setTransform(2, 0, 0, 2, 0, 0);
+  g.clearRect(0, 0, w, h);
+  const y = (c) => h / 2 - (Math.max(-50, Math.min(50, c)) / 50) * (h / 2 - 4);
+  g.fillStyle = '#22c55e22'; g.fillRect(0, y(tn.tol), w, y(-tn.tol) - y(tn.tol));
+  g.strokeStyle = '#ffffff22'; g.beginPath(); g.moveTo(0, h / 2); g.lineTo(w, h / 2); g.stroke();
+  g.strokeStyle = '#7468ff'; g.lineWidth = 2; g.beginPath();
+  let prev = null;
+  for (const p of tnHist) { const x = w - ((now - p.t) / 10000) * w; if (prev && p.t - prev.t > 300) g.moveTo(x, y(p.c)); else g.lineTo(x, y(p.c)); prev = p; }
+  g.stroke();
+}
+tnSyncUI();
+
+// ================= guitar =================
+const gs = Object.assign({ root: 0, type: '', left: false, prog: {}, done: {}, changes: {}, root2: 9, scale: 'pentaMin', label: 'name', frets: 15 }, JSON.parse(localStorage.getItem('cantoro-guitar') || '{}'));
+const saveG = () => localStorage.setItem('cantoro-guitar', JSON.stringify(gs));
+const gNaming = () => (settings.naming === 'en' ? 'en' : 'de');
+const gName = (r, t) => gChordName(r, t, gNaming());
+let gMode = 'chords';
+const chordL = new ChordListener();
+// strum a voicing: down = low->high, up = high->low (only the upper four strings)
+async function strum(v, dir = 'D', when = 0, vel = 0.75, dur = 1.6) {
+  await engine.init();
+  const t0 = Math.max(when, engine.now + 0.01);
+  let ns = v.frets.map((f, i) => (f < 0 ? null : STD[i] + f)).filter((m) => m != null);
+  if (dir === 'U') ns = ns.slice(-4).reverse();
+  ns.forEach((m, k) => engine.playNoteAs('guitar', m, vel * (dir === 'U' ? 0.75 : 1), t0 + k * (dir === 'U' ? 0.012 : 0.018), dur));
+}
+const voiceOf = (r, t) => voicings(r, t)[0];
+$('gSeg').onclick = (e) => {
+  const b = e.target.closest('[data-g]');
+  if (!b) return;
+  gMode = b.dataset.g;
+  document.querySelectorAll('#gSeg .segb').forEach((x) => x.classList.toggle('active', x === b));
+  ['chords', 'teach', 'board'].forEach((k) => $('g-' + k).classList.toggle('hidden', k !== gMode));
+  gStopAll();
+  if (gMode === 'teach') renderLessons();
+  if (gMode === 'board') renderBoard();
+};
+$('gTune').onclick = () => { if (!preset().id.startsWith('gtr')) { tn.preset = 'gtr'; saveTn(); tnSyncUI(); } showTab('tune'); if (!tuner.running) tnStart(); };
+$('gLeft').checked = gs.left;
+$('gLeft').onchange = () => { gs.left = $('gLeft').checked; saveG(); renderChords(); renderBoard(); if (gLesson) renderLesson(); };
+function renderChords() {
+  $('gRoots').innerHTML = Array.from({ length: 12 }, (_, r) => `<button data-r="${r}" class="${r === gs.root ? 'on' : ''}">${rootName(r, gNaming())}</button>`).join('');
+  $('gTypes').innerHTML = CTYPES.map((t) => `<button data-t="${t.id}" class="${t.id === gs.type ? 'on' : ''}" title="${t.name}">${t.id || 'Dur'}</button>`).join('');
+  const vs = voicings(gs.root, gs.type);
+  $('gVoicings').innerHTML = vs.map((v, i) => `<div class="g-voi" data-v="${i}">${diagramSVG(v, { name: gName(gs.root, gs.type), left: gs.left })}<small>${v.label}</small><div class="row-inline"><button class="tbtn" data-strum="${i}" title="Anschlagen"><svg class="i"><use href="#i-play"/></svg></button><button class="tbtn" data-arp="${i}" title="Einzeln zupfen">♪</button></div></div>`).join('') || '<p class="muted">Kein Griff gefunden.</p>';
+  $('gVoicings').onclick = async (e) => {
+    const s = e.target.closest('[data-strum]'), a = e.target.closest('[data-arp]'), card = e.target.closest('[data-v]');
+    if (!card) return;
+    const v = vs[+card.dataset.v];
+    if (a) { await engine.init(); v.frets.forEach((f, i) => { if (f >= 0) engine.playNoteAs('guitar', STD[i] + f, 0.7, engine.now + 0.05 + i * 0.22, 1.2); }); return; }
+    void s; strum(v);
+  };
+}
+$('gRoots').onclick = (e) => { const b = e.target.closest('[data-r]'); if (!b) return; gs.root = +b.dataset.r; saveG(); renderChords(); const v = voiceOf(gs.root, gs.type); if (v) strum(v); };
+$('gTypes').onclick = (e) => { const b = e.target.closest('[data-t]'); if (!b) return; gs.type = b.dataset.t; saveG(); renderChords(); const v = voiceOf(gs.root, gs.type); if (v) strum(v); };
+const PC_NAMES = () => Array.from({ length: 12 }, (_, i) => rootName(i, gNaming()));
+$('gChroma').innerHTML = PC_NAMES().map((n) => `<div style="height:2px"><span>${n}</span></div>`).join('');
+let gListenOff = null;
+async function gListenStart(fn) {
+  await setMic(true);
+  if (!pitch.running) return false;
+  chordL.start(engine.ctx, pitch.src);
+  if (gListenOff) gListenOff();
+  gListenOff = chordL.on(fn);
+  return true;
+}
+function gListenStop() { if (gListenOff) { gListenOff(); gListenOff = null; } chordL.stop(); }
+$('gListen').onclick = async () => {
+  if (chordL.running) { gListenStop(); $('gListen').innerHTML = ico('mic') + ' Zuhören'; return; }
+  const ok = await gListenStart((ev) => {
+    const bars = $('gChroma').children;
+    for (let i = 0; i < 12; i++) bars[i].style.height = Math.max(2, ev.chroma[i] * 86) + 'px';
+    if (ev.energy < 0.002) return;
+    const top = bestChords(ev.chroma);
+    if (top[0].s > 0.72) { $('gHeard').textContent = gName(top[0].r, top[0].t); $('gHeard2').textContent = 'oder ' + top.slice(1).map((x) => gName(x.r, x.t)).join(', '); }
+  });
+  if (ok) $('gListen').innerHTML = ico('stop') + ' Stopp';
+};
+// ----- fretboard -----
+$('gbRoot').innerHTML = PC_NAMES().map((n, i) => `<option value="${i}">${n}</option>`).join('');
+$('gbScale').innerHTML = Object.entries(G_SCALES).map(([k, s]) => `<option value="${k}">${s.name}</option>`).join('');
+const DEG = ['1', 'b2', '2', 'b3', '3', '4', 'b5', '5', 'b6', '6', 'b7', '7'];
+let gLive = null;
+function renderBoard(extra = []) {
+  $('gbRoot').value = gs.root2; $('gbScale').value = gs.scale; $('gbLabel').value = gs.label; $('gbFrets').value = gs.frets;
+  const iv = G_SCALES[gs.scale].iv;
+  const marks = [];
+  STD.forEach((open, s) => { for (let f = 0; f <= gs.frets; f++) { const pc = (open + f) % 12; const d = (pc - gs.root2 + 12) % 12; if (iv.includes(d)) marks.push({ s, f, cls: d === 0 ? 'root' : '', t: gs.label === 'name' ? rootName(pc, gNaming()) : gs.label === 'deg' ? DEG[d] : '' }); } });
+  if (gLive) for (const p of gLive) marks.push({ ...p, cls: 'live', t: '' });
+  $('gBoard').innerHTML = fretboardSVG({ frets: +gs.frets, marks: marks.concat(extra), left: gs.left });
+}
+['gbRoot', 'gbScale', 'gbLabel', 'gbFrets'].forEach((id) => { $(id).onchange = () => { gs.root2 = +$('gbRoot').value; gs.scale = $('gbScale').value; gs.label = $('gbLabel').value; gs.frets = +$('gbFrets').value; saveG(); renderBoard(); }; });
+$('gBoard').addEventListener('click', async (e) => {
+  const h = e.target.closest('[data-s]');
+  if (!h) return;
+  await engine.init();
+  engine.playNoteAs('guitar', STD[+h.dataset.s] + +h.dataset.f, 0.75, engine.now + 0.01, 1.4);
+});
+let gbOff = null;
+$('gbMic').onchange = async () => {
+  if ($('gbMic').checked) {
+    await setMic(true);
+    gbOff = pitch.on((ev) => {
+      if (ev.type === 'noteon') { gLive = STD.map((open, s) => ({ s, f: ev.midi - open })).filter((p) => p.f >= 0 && p.f <= gs.frets); renderBoard(); }
+      if (ev.type === 'noteoff') { gLive = null; renderBoard(); }
+    });
+  } else { if (gbOff) gbOff(); gbOff = null; gLive = null; renderBoard(); }
+};
+
+// ----- teacher -----
+let gLesson = null, gRun = null;
+function gStopAll() {
+  if (gRun) { gRun.stop(); gRun = null; }
+  gListenStop();
+  $('gListen').innerHTML = ico('mic') + ' Zuhören';
+}
+function lessonProgress(l) {
+  const d = gs.done[l.id] || {};
+  const total = (l.chords || []).length + (l.pairs || []).length + (l.strums || []).length + (l.progs || []).length + (l.picks || []).length + (l.scales || []).length;
+  return total ? Object.keys(d).length / total : 0;
+}
+function markDone(key) { gs.done[gLesson.id] = gs.done[gLesson.id] || {}; gs.done[gLesson.id][key] = Date.now(); saveG(); plog.activity && plog.activity(); }
+function renderLessons() {
+  $('gLessons').innerHTML = LESSONS.map((l) => `<button class="g-les${gLesson && gLesson.id === l.id ? ' on' : ''}" data-l="${l.id}"><span class="lv">Stufe ${l.level} · ${['', 'Einsteiger', 'Fortgeschritten', 'Mittelstufe'][l.level]}</span><b>${l.title}</b><span class="muted small">${l.text.split('.')[0]}.</span><div class="pg"><div style="width:${Math.round(lessonProgress(l) * 100)}%"></div></div></button>`).join('');
+}
+$('gLessons').onclick = (e) => { const b = e.target.closest('[data-l]'); if (!b) return; gStopAll(); gLesson = LESSONS.find((l) => l.id === b.dataset.l); renderLessons(); renderLesson(); $('gLesson').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+// small scheduler: calls fn(stepIndex, time) on a step grid with metronome clicks
+function stepper({ bpm, steps, perBeat = 2, beats = 4, onStep, clicks = true, countIn = true }) {
+  const stepDur = 60 / bpm / perBeat;
+  let k = countIn ? -beats * perBeat : 0;
+  const t0 = engine.now + 0.15;
+  let timer = null, running = true;
+  const timers = new Set();
+  const tick = () => {
+    if (!running) return;
+    while (t0 + (k + (countIn ? beats * perBeat : 0)) * stepDur < engine.now + 0.25) {
+      const t = t0 + (k + (countIn ? beats * perBeat : 0)) * stepDur;
+      if (clicks && k % perBeat === 0) engine.click(t, ((k % (beats * perBeat)) + beats * perBeat) % (beats * perBeat) === 0, k < 0 ? 1 : 0.6);
+      const kk = k;
+      if (kk >= 0) { onStep.schedule && onStep.schedule(kk, t); const id = setTimeout(() => { timers.delete(id); if (running) onStep(kk, t); }, Math.max(0, (t - engine.now) * 1000)); timers.add(id); }
+      k++;
+      if (steps && kk >= steps - 1) { running = false; setTimeout(() => gRun && gRun.done && gRun.done(), (t - engine.now) * 1000 + stepDur * 1000); return; }
+    }
+    timer = setTimeout(tick, 40);
+  };
+  tick();
+  return { stop() { running = false; clearTimeout(timer); timers.forEach(clearTimeout); }, get running() { return running; } };
+}
+function renderLesson() {
+  const l = gLesson;
+  const el = $('gLesson');
+  el.classList.remove('hidden');
+  const done = gs.done[l.id] || {};
+  const h = [`<h3>${l.title}</h3><p class="muted">${l.text}</p>`];
+  if (l.chords) {
+    h.push('<h4>Akkorde greifen</h4><div class="gl-items" id="glChords">' + l.chords.map(([r, t], i) => { const v = voiceOf(r, t); return `<div class="gl-item${done['c' + i] ? ' ok' : ''}" data-ci="${i}">${diagramSVG(v, { name: gName(r, t), left: gs.left })}</div>`; }).join('') + '</div>');
+    h.push('<div class="row-inline"><button class="btn primary" id="glChkStart"><svg class="i"><use href="#i-mic"/></svg> Prüfen</button><button class="btn" id="glChkPlay"><svg class="i"><use href="#i-play"/></svg> Vorspielen</button><span id="glChkInfo" class="muted small">Akkord antippen, greifen, anschlagen.</span></div><div class="gl-meter"><div id="glMeter"></div></div>');
+  }
+  if (l.pairs) {
+    h.push('<h4>1-Minute-Wechsel</h4><div class="g-chips" id="glPairs">' + l.pairs.map(([[r1, t1], [r2, t2]], i) => `<button data-pi="${i}" class="${i === 0 ? 'on' : ''}">${gName(r1, t1)} ↔ ${gName(r2, t2)}${gs.changes[l.id + i] ? ` · ${gs.changes[l.id + i]}` : ''}</button>`).join('') + '</div>');
+    h.push('<div class="gl-items" id="glPairDia"></div><div class="row-inline"><button class="btn primary" id="glPairStart"><svg class="i"><use href="#i-clock"/></svg> 60 s starten</button><span class="gl-big" id="glPairCount">0</span><span class="muted small" id="glPairInfo">Wechsel</span></div><div class="gl-meter"><div id="glMeter2"></div></div>');
+  }
+  if (l.strums) {
+    h.push('<h4>Schlagmuster</h4><div class="g-chips" id="glStrums">' + l.strums.map((id, i) => `<button data-si="${id}" class="${i === 0 ? 'on' : ''}">${STRUMS.find((s) => s.id === id).name}</button>`).join('') + '</div><div class="gl-strum" id="glStrumView"></div>');
+    h.push('<div class="row-inline"><label>Tempo <input type="number" id="glBpm" value="70" min="40" max="180" class="n3"></label><label>Akkord <select id="glStrumChord">' + [[7, ''], [0, ''], [2, ''], [4, 'm'], [9, 'm']].map(([r, t]) => `<option value="${r},${t}">${gName(r, t)}</option>`).join('') + '</select></label><button class="btn primary" id="glStrumGo"><svg class="i"><use href="#i-play"/></svg> Mitspielen</button><label class="chip tgl"><input type="checkbox" id="glStrumDemo" checked><span>Cantoro spielt mit</span></label></div>');
+  }
+  if (l.progs) {
+    h.push('<h4>Akkordfolgen</h4><div class="g-chips" id="glProgs">' + l.progs.map((pi, i) => `<button data-pr="${pi}" class="${i === 0 ? 'on' : ''}">${PROGRESSIONS[pi].name}${gs.prog[pi] ? ` · ${gs.prog[pi]}%` : ''}</button>`).join('') + '</div><div class="gl-prog" id="glProgView"></div><div class="gl-items" id="glProgDia"></div>');
+    h.push('<div class="row-inline"><label>Tempo <input type="number" id="glPBpm" value="80" min="40" max="180" class="n3"></label><label>Muster <select id="glPStrum">' + STRUMS.filter((s) => !s.beats).map((s) => `<option value="${s.id}">${s.name}</option>`).join('') + '</select></label><button class="btn primary" id="glProgGo"><svg class="i"><use href="#i-play"/></svg> Mitspielen &amp; prüfen</button><label class="chip tgl"><input type="checkbox" id="glProgDemo"><span>Cantoro spielt mit</span></label><span class="muted small" id="glProgInfo"></span></div>');
+  }
+  if (l.picks) {
+    h.push('<h4>Zupfmuster</h4><div class="g-chips" id="glPicks">' + l.picks.map((id, i) => `<button data-pk="${id}" class="${i === 0 ? 'on' : ''}">${PICKS.find((p) => p.id === id).name}</button>`).join('') + '</div><div class="gl-tab" id="glTab"></div><div class="row-inline"><label>Akkord <select id="glPickChord">' + [[0, ''], [9, 'm'], [7, ''], [2, ''], [4, 'm']].map(([r, t]) => `<option value="${r},${t}">${gName(r, t)}</option>`).join('') + '</select></label><label>Tempo <input type="number" id="glPkBpm" value="70" min="40" max="160" class="n3"></label><button class="btn primary" id="glPickGo"><svg class="i"><use href="#i-play"/></svg> Vorspielen</button></div>');
+  }
+  if (l.scales) {
+    h.push('<h4>Tonleitern</h4><div class="g-chips" id="glScales">' + l.scales.map(([sc, r, pos], i) => `<button data-sc="${i}" class="${i === 0 ? 'on' : ''}">${rootName(r, gNaming())} ${G_SCALES[sc].name} (${pos ? pos + '. Lage' : 'offen'})</button>`).join('') + '</div><div class="g-board" id="glScaleBoard"></div><div class="row-inline"><button class="btn primary" id="glScaleGo"><svg class="i"><use href="#i-mic"/></svg> Spielen &amp; prüfen</button><button class="btn" id="glScaleDemo"><svg class="i"><use href="#i-play"/></svg> Vorspielen</button><span class="muted small" id="glScaleInfo"></span></div>');
+  }
+  el.innerHTML = h.join('');
+  bindLesson();
+}
+function bindLesson() {
+  const l = gLesson;
+  // ---- chords: listen until the selected chord rings cleanly ----
+  if (l.chords) {
+    let ci = 0;
+    const sel = (i) => { ci = i; document.querySelectorAll('#glChords .gl-item').forEach((x) => x.classList.toggle('on', +x.dataset.ci === i)); };
+    sel(0);
+    $('glChords').onclick = (e) => { const it = e.target.closest('[data-ci]'); if (it) { sel(+it.dataset.ci); const [r, t] = l.chords[ci]; strum(voiceOf(r, t)); } };
+    $('glChkPlay').onclick = () => { const [r, t] = l.chords[ci]; strum(voiceOf(r, t)); };
+    let good = 0;
+    $('glChkStart').onclick = async () => {
+      if (chordL.running) { gListenStop(); $('glChkStart').innerHTML = ico('mic') + ' Prüfen'; return; }
+      const ok = await gListenStart((ev) => {
+        const [r, t] = l.chords[ci];
+        const s = ev.energy > 0.002 ? chordMatch(ev.chroma, r, t) : 0;
+        $('glMeter').style.width = Math.round(Math.max(0, (s - 0.5) / 0.45) * 100) + '%';
+        const top = bestChords(ev.chroma)[0];
+        if (s > 0.8 && top.r === r) good++; else good = Math.max(0, good - 1);
+        $('glChkInfo').textContent = ev.energy > 0.002 ? `Höre: ${gName(top.r, top.t)} · Treffer ${Math.round(s * 100)} %` : 'Anschlagen …';
+        if (good >= 6) {
+          good = 0; markDone('c' + ci); haptic(0.8);
+          document.querySelector(`#glChords [data-ci="${ci}"]`).classList.add('ok');
+          toast(`✓ ${gName(r, t)} klingt sauber!`, 1500);
+          if (ci + 1 < l.chords.length) sel(ci + 1);
+          renderLessons();
+        }
+      });
+      if (ok) $('glChkStart').innerHTML = ico('stop') + ' Stopp';
+    };
+  }
+  // ---- one-minute changes ----
+  if (l.pairs) {
+    let pi = 0;
+    const show = () => { const [a, b] = l.pairs[pi]; $('glPairDia').innerHTML = [a, b].map(([r, t]) => `<div class="gl-item">${diagramSVG(voiceOf(r, t), { name: gName(r, t), left: gs.left })}</div>`).join(''); };
+    show();
+    $('glPairs').onclick = (e) => { const b = e.target.closest('[data-pi]'); if (!b) return; pi = +b.dataset.pi; document.querySelectorAll('#glPairs button').forEach((x) => x.classList.toggle('on', x === b)); show(); };
+    $('glPairStart').onclick = async () => {
+      if (gRun) { gStopAll(); $('glPairStart').innerHTML = ico('clock') + ' 60 s starten'; return; }
+      const [A, B] = l.pairs[pi];
+      let count = 0, cur = null, stable = 0, end = performance.now() + 60000;
+      const ok = await gListenStart((ev) => {
+        const left = Math.max(0, end - performance.now());
+        $('glPairInfo').textContent = `Wechsel · noch ${Math.ceil(left / 1000)} s`;
+        $('glMeter2').style.width = (100 - left / 600) + '%';
+        if (!left) { finish(); return; }
+        if (ev.energy < 0.002) return;
+        const sa = chordMatch(ev.chroma, A[0], A[1]), sb = chordMatch(ev.chroma, B[0], B[1]);
+        const which = sa > 0.78 && sa > sb + 0.04 ? 'A' : sb > 0.78 && sb > sa + 0.04 ? 'B' : null;
+        if (which && which !== cur) { stable++; if (stable >= 3) { if (cur) { count++; $('glPairCount').textContent = count; haptic(0.4); } cur = which; stable = 0; } } else stable = 0;
+      });
+      if (!ok) return;
+      const finish = () => {
+        gStopAll();
+        const key = l.id + pi;
+        if (count > (gs.changes[key] || 0)) gs.changes[key] = count;
+        if (count >= 20) markDone('p' + pi);
+        saveG();
+        toast(`${count} Wechsel in 60 s${count >= 30 ? ' – stark!' : count >= 20 ? ' – gut!' : ''}`, 3000);
+        $('glPairStart').innerHTML = ico('clock') + ' 60 s starten';
+        renderLessons();
+      };
+      gRun = { stop() {} };
+      $('glPairCount').textContent = '0';
+      $('glPairStart').innerHTML = ico('stop') + ' Stopp';
+    };
+  }
+  // ---- strumming patterns ----
+  if (l.strums) {
+    let sid = l.strums[0];
+    const view = (cur = -1) => {
+      const s = STRUMS.find((x) => x.id === sid);
+      const cnt = s.beats === 3 ? ['1', '+', '2', '+', '3', '+'] : ['1', '+', '2', '+', '3', '+', '4', '+'];
+      $('glStrumView').innerHTML = s.steps.map((d, i) => `<div class="st${i === cur ? ' cur' : ''}">${d === 'D' ? '↓' : d === 'U' ? '↑' : '·'}<small>${cnt[i]}</small></div>`).join('');
+    };
+    view();
+    $('glStrums').onclick = (e) => { const b = e.target.closest('[data-si]'); if (!b) return; sid = b.dataset.si; document.querySelectorAll('#glStrums button').forEach((x) => x.classList.toggle('on', x === b)); view(); };
+    $('glStrumGo').onclick = () => {
+      if (gRun) { gStopAll(); $('glStrumGo').innerHTML = ico('play') + ' Mitspielen'; view(); return; }
+      const s = STRUMS.find((x) => x.id === sid);
+      const [r, t] = $('glStrumChord').value.split(',');
+      const v = voiceOf(+r, t);
+      const onStep = (k) => view(k % s.steps.length);
+      onStep.schedule = (k, time) => { const d = s.steps[k % s.steps.length]; if (d && $('glStrumDemo').checked) strum(v, d, time, d === 'D' && k % s.steps.length === 0 ? 0.85 : 0.6, 0.5); };
+      gRun = stepper({ bpm: +$('glBpm').value || 70, perBeat: 2, beats: s.beats || 4, onStep });
+      markDone('s' + sid);
+      $('glStrumGo').innerHTML = ico('stop') + ' Stopp';
+    };
+  }
+  // ---- progressions with per-bar check ----
+  if (l.progs) {
+    let pr = l.progs[0];
+    const view = (cur = -1, res = {}) => {
+      const P = PROGRESSIONS[pr];
+      $('glProgView').innerHTML = P.ch.map(([r, t], i) => `<div class="pc${i === cur ? ' cur' : ''}${res[i] === true ? ' ok' : res[i] === false ? ' bad' : ''}">${gName(r, t)}</div>`).join('');
+      const uniq = [...new Map(P.ch.map(([r, t]) => [r + t, [r, t]])).values()];
+      $('glProgDia').innerHTML = uniq.map(([r, t]) => `<div class="gl-item">${diagramSVG(voiceOf(r, t), { name: gName(r, t), left: gs.left })}</div>`).join('');
+    };
+    view();
+    $('glProgs').onclick = (e) => { const b = e.target.closest('[data-pr]'); if (!b) return; pr = +b.dataset.pr; document.querySelectorAll('#glProgs button').forEach((x) => x.classList.toggle('on', x === b)); view(); };
+    $('glProgGo').onclick = async () => {
+      if (gRun) { gStopAll(); $('glProgGo').innerHTML = ico('play') + ' Mitspielen &amp; prüfen'; view(); return; }
+      const P = PROGRESSIONS[pr];
+      const s = STRUMS.find((x) => x.id === $('glPStrum').value);
+      const res = {};
+      let bar = -1, best = 0;
+      const listening = await gListenStart((ev) => {
+        if (bar < 0 || ev.energy < 0.002) return;
+        const [r, t] = P.ch[bar % P.ch.length];
+        best = Math.max(best, chordMatch(ev.chroma, r, t));
+      });
+      const steps = P.ch.length * 8 * 2; // two passes
+      const onStep = (k) => {
+        if (k % 8 === 0) {
+          if (bar >= 0 && listening) res[bar % P.ch.length] = (res[bar % P.ch.length] || false) || best > 0.78;
+          bar = Math.floor(k / 8); best = 0;
+          view(bar % P.ch.length, res);
+        }
+      };
+      onStep.schedule = (k, time) => { const d = s.steps[k % 8]; const [r, t] = P.ch[Math.floor(k / 8) % P.ch.length]; if (d && $('glProgDemo').checked) strum(voiceOf(r, t), d, time, 0.55, 0.5); };
+      gRun = stepper({ bpm: +$('glPBpm').value || 80, perBeat: 2, beats: 4, steps, onStep });
+      gRun.done = () => {
+        if (listening) res[bar % P.ch.length] = (res[bar % P.ch.length] || false) || best > 0.78;
+        const pct = Math.round((Object.values(res).filter(Boolean).length / P.ch.length) * 100);
+        if (listening) { gs.prog[pr] = Math.max(gs.prog[pr] || 0, pct); if (pct >= 75) markDone('g' + pr); saveG(); $('glProgInfo').textContent = `Ergebnis: ${pct} % der Takte sauber`; toast(`Akkordfolge: ${pct} %`, 2500); }
+        gStopAll(); view(-1, res); $('glProgGo').innerHTML = ico('play') + ' Mitspielen &amp; prüfen'; renderLessons();
+      };
+      $('glProgGo').innerHTML = ico('stop') + ' Stopp';
+      $('glProgInfo').textContent = listening ? 'Einzählen … dann jeden Takt den Akkord spielen' : 'Ohne Mikrofon: nur Mitspielen';
+    };
+  }
+  // ---- picking patterns (tab view + playback) ----
+  if (l.picks) {
+    let pk = l.picks[0];
+    const pickNotes = () => {
+      const [r, t] = $('glPickChord').value.split(',');
+      const v = voiceOf(+r, t);
+      const strs = v.frets.map((f, i) => (f >= 0 ? i : null)).filter((x) => x != null);
+      const bass = strs[0], bass2 = strs[1] ?? strs[0];
+      const P = PICKS.find((x) => x.id === pk);
+      return { v, seq: P.seq.map((x) => (Array.isArray(x) ? x : [x]).map((y) => (y === 'B' ? bass : y === 'B2' ? bass2 : y))) };
+    };
+    const view = (cur = -1) => {
+      const { v, seq } = pickNotes();
+      const names = ['E', 'A', 'D', 'G', 'H', 'e'];
+      const rows = [5, 4, 3, 2, 1, 0].map((s) => names[s] + '|' + seq.map((step, i) => { const f = step.includes(s) ? String(v.frets[s]) : '-'; const cell = f.padEnd(2, '-'); return i === cur ? `<span class="hl">${cell}</span>` : cell; }).join('-') + '|');
+      const fing = ' ' + ' ' + seq.map((step) => (step[0] <= 2 ? 'p' : step[0] === 3 ? 'i' : step[0] === 4 ? 'm' : 'a').padEnd(2, ' ')).join(' ');
+      $('glTab').innerHTML = rows.join('\n') + '\n' + fing;
+    };
+    view();
+    $('glPicks').onclick = (e) => { const b = e.target.closest('[data-pk]'); if (!b) return; pk = b.dataset.pk; document.querySelectorAll('#glPicks button').forEach((x) => x.classList.toggle('on', x === b)); view(); };
+    $('glPickChord').onchange = () => view();
+    $('glPickGo').onclick = () => {
+      if (gRun) { gStopAll(); $('glPickGo').innerHTML = ico('play') + ' Vorspielen'; view(); return; }
+      const { v, seq } = pickNotes();
+      const onStep = (k) => view(k % seq.length);
+      onStep.schedule = (k, time) => { for (const s of seq[k % seq.length]) engine.playNoteAs('guitar', STD[s] + v.frets[s], 0.7, time, 1.2); };
+      gRun = stepper({ bpm: +$('glPkBpm').value || 70, perBeat: 2, beats: 4, onStep, countIn: false, clicks: false });
+      markDone('k' + pk);
+      $('glPickGo').innerHTML = ico('stop') + ' Stopp';
+    };
+  }
+  // ---- scales: play each marked note, checked by the pitch tracker ----
+  if (l.scales) {
+    let si = 0;
+    const run = () => { const [sc, r, pos] = l.scales[si]; return scaleRun(sc, r, pos); };
+    const view = (idx = -1) => {
+      const notes = run();
+      const [, r] = l.scales[si];
+      $('glScaleBoard').innerHTML = fretboardSVG({ frets: 12, left: gs.left, labels: false, marks: notes.map((n, i) => ({ s: n.s, f: n.f, t: rootName(n.m % 12, gNaming()), cls: i < idx ? 'done' : i === idx ? 'next' : n.m % 12 === r ? 'root' : '' })) });
+    };
+    view();
+    $('glScales').onclick = (e) => { const b = e.target.closest('[data-sc]'); if (!b) return; si = +b.dataset.sc; document.querySelectorAll('#glScales button').forEach((x) => x.classList.toggle('on', x === b)); view(); };
+    $('glScaleDemo').onclick = async () => { await engine.init(); run().forEach((n, i) => engine.playNoteAs('guitar', n.m, 0.7, engine.now + 0.05 + i * 0.32, 0.6)); };
+    let off = null;
+    $('glScaleGo').onclick = async () => {
+      if (off) { off(); off = null; $('glScaleGo').innerHTML = ico('mic') + ' Spielen &amp; prüfen'; view(); return; }
+      await setMic(true);
+      if (!pitch.running) return;
+      const notes = run();
+      let idx = 0, t0 = performance.now();
+      view(0);
+      $('glScaleInfo').textContent = `Spiel: ${noteName(notes[0].m, settings.naming)}`;
+      off = pitch.on((ev) => {
+        if (ev.type !== 'noteon') return;
+        if (ev.midi === notes[idx].m || ev.midi === notes[idx].m + 12) {
+          idx++;
+          if (idx >= notes.length) {
+            const sec = Math.round((performance.now() - t0) / 1000);
+            off(); off = null; markDone('t' + si); haptic(0.8);
+            toast(`Tonleiter geschafft in ${sec} s 🎉`, 2500);
+            $('glScaleGo').innerHTML = ico('mic') + ' Spielen &amp; prüfen';
+            $('glScaleInfo').textContent = `Fertig in ${sec} s`;
+            view(notes.length); renderLessons();
+            return;
+          }
+          view(idx);
+          $('glScaleInfo').textContent = `Weiter: ${noteName(notes[idx].m, settings.naming)} (${idx}/${notes.length})`;
+        } else $('glScaleInfo').textContent = `${noteName(ev.midi, settings.naming)} gehört – gesucht ${noteName(notes[idx].m, settings.naming)}`;
+      });
+      gRun = { stop() { if (off) { off(); off = null; } } };
+      $('glScaleGo').innerHTML = ico('stop') + ' Stopp';
+    };
+  }
+}
+renderChords();
 $('vMic').onclick = () => setMic(!pitch.running);
 
 // sung notes act like played notes in score & trainers (without sound)

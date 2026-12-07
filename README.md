@@ -26,7 +26,7 @@
 - **Navigation:** Handy hochkant mit Leiste unten (Klavier, Noten, Gesang, Üben, Mehr); ☰-Menü mit allen Bereichen und Aktionen; ⟳ lädt neu (Stück und Takt bleiben erhalten)
 - **Nur-Tasten-Modus** (⛶): Vollbild nur mit Klaviatur; im Hochformat automatisch zwei Tastaturen; ✕, Esc oder Zurück beendet ihn
 - **Touch:** Zwei-Finger-Zoom direkt auf den Tasten oder der Übersichtsleiste (Tastenanzahl), im Notenblatt (Notengröße); von oben nach unten ziehen lädt die Seite neu – Tab, Stück und Takt bleiben erhalten
-- **PC-Tastatur:** zwei Reihen wie eine Klaviatur (Y/Z–M untere, Q–P obere Oktave), Shift = forte, ←/→ Oktave, Leertaste = Pedal bzw. Start/Pause, Bild↑/↓ Takte, Esc stoppt alles, Alt+1…6 Tabs, F1/? zeigt alle Kürzel; Beschriftung „PC-Tasten“ zeigt die Belegung auf dem Klavier
+- **PC-Tastatur:** zwei Reihen wie eine Klaviatur (Y/Z–M untere, Q–P obere Oktave), Shift = forte, ←/→ Oktave, Leertaste = Pedal bzw. Start/Pause, Bild↑/↓ Takte, Esc stoppt alles, Alt+1…9 Tabs, F1/? zeigt alle Kürzel; Beschriftung „PC-Tasten“ zeigt die Belegung auf dem Klavier
 - Bildschirm bleibt beim Üben an, optionale Vibration, Tonleiter-Anzeige auf der Tastatur, Metronom-Schnellstart 🥁
 
 ## Klavier
@@ -55,9 +55,19 @@
 - Referenzton, Akkord und Bordun (Grundton + Quinte); mit Bordun wird gegen reine Intervalle gemessen
 - Intonationsstatistik (im Ziel, Ø Abweichung, Tendenz), Stimmumfang mit Stimmlagen-Schätzung
 
+## Stimmgerät
+- **Chromatisch oder nach Instrument:** Gitarre (Standard, Drop D/C, Eb, D, DADGAD, Open G/D, 12-saitig), Bass 4/5, Ukulele, Bariton-Ukulele, Mandoline, Violine, Bratsche, Cello, Kontrabass; Saite wird automatisch erkannt oder per Tipp gewählt, „Weiter zur nächsten Saite“ nach dem Einstimmen.
+- **Anzeige:** Zeigerinstrument mit Toleranzzone, Stroboskop (steht still, wenn gestimmt), Frequenz/Abweichung/Zielfrequenz, Verlauf der letzten 10 s.
+- **Experten:** Kammerton 380–480 Hz (0,1 Hz), historische Stimmungen mit Grundton, transponierende Anzeige (B, Es, F, A), Ansprechzeit, Toleranz, Cent-Versatz (z. B. Stretch-Tuning), Rauschschwelle, Zehntel-Cent, Referenzton (einmalig oder gehalten), „App so stimmen“ überträgt alles auf Klavier und Noten.
+
+## Gitarre
+- **Griffe:** alle 12 Grundtöne × 16 Akkordtypen mit bis zu 4 Griffvarianten (offen, Barré E-/A-Form), Fingersatz, Anschlagen/Zupfen zum Anhören, Linkshänder-Ansicht; „Zuhören“ erkennt gespielte Akkorde per Mikrofon.
+- **Gitarrenlehrer:** 9 Lektionen von den ersten Akkorden bis Barré, Septakkorde und Pentatonik – Akkord-Check per Mikrofon, 1-Minute-Wechsel mit Bestwert, Schlagmuster mit Metronom und Mitspiel-Begleitung, Akkordfolgen mit Takt-für-Takt-Prüfung, Zupfmuster als Tabulatur, Tonleitern auf dem Griffbrett mit Ton-für-Ton-Prüfung; Fortschritt wird gespeichert.
+- **Griffbrett:** Tonleitern (Dur, Moll, Pentatonik, Blues, Modi) mit Tonnamen oder Stufen, Antippen spielt den Ton, gespielte Töne werden live angezeigt.
+
 ## Trainer & Werkzeuge
 - Noten lesen (spielen oder singen), Gehörbildung: Ton/Intervalle/Akkorde erkennen, **Ton nachsingen, Intervalle singen**
-- Metronom: 1–12 Schläge, Unterteilungen, Betonungsmuster, Tempo-Trainer, Lücken-Training
+- Metronom: 1–12 Schläge, Unterteilungen, Betonungsmuster, Tempo-Trainer, Lücken-Training, **Tempo-Erkennung per Mikrofon** (Klatschen oder laufende Musik; ½×/2×, übernehmen oder Metronom folgt laufend)
 - Audio-Aufnahmen (Mikrofon + App-Klang) zum Anhören und Herunterladen
 
 ## Noten aus Scans
