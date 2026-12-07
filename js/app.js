@@ -61,6 +61,7 @@ window.addEventListener('keydown', unlock, { capture: true });
 
 // ---------------- keyboards ----------------
 let kbs = [];
+let pianoMode = false;
 const held = new Map(); // midi -> {count, sounding}
 const recorder = new Recorder();
 let activeTab = 'play';
@@ -81,7 +82,7 @@ function buildKeyboards() {
   kbs.forEach((k) => k.releaseAll());
   box.innerHTML = '';
   kbs = [];
-  const n = settings.dual ? 2 : 1;
+  const n = settings.dual || (pianoMode && isPortrait()) ? 2 : 1;
   for (let i = 0; i < n; i++) {
     const div = document.createElement('div');
     box.appendChild(div);
@@ -238,13 +239,19 @@ function shortcut(e) {
     if (c === 'KeyM') { quickMetro(); return true; }
     if (c === 'KeyR') { $('recBtn').click(); return true; }
     if (c === 'KeyS') { setMic(!pitch.running); return true; }
-    if (c === 'KeyF') { $('fsBtn').click(); return true; }
+    if (c === 'KeyF') { setPianoMode(!pianoMode); return true; }
     if (c === 'KeyP') { $('pedalBtn').dispatchEvent(new PointerEvent('pointerdown')); $('pedalBtn').dispatchEvent(new PointerEvent('pointerup')); return true; }
     return false;
   }
   if (e.ctrlKey || e.metaKey) return false;
   if (c === 'F1' || e.key === '?') { toggleHelp(); return true; }
-  if (c === 'Escape') { if (!$('help').classList.contains('hidden')) toggleHelp(false); else stopEverything(); return true; }
+  if (c === 'Escape') {
+    if (!$('help').classList.contains('hidden')) toggleHelp(false);
+    else if (!$('menu').classList.contains('hidden')) openMenu(false);
+    else if (pianoMode) setPianoMode(false);
+    else stopEverything();
+    return true;
+  }
   if (c === 'ArrowLeft') { setKbdBase(kbdBase - 12); return true; }
   if (c === 'ArrowRight') { setKbdBase(kbdBase + 12); return true; }
   const scoreTab = activeTab === 'score' && score.steps.length;
@@ -328,7 +335,8 @@ let lastPortrait = isPortrait();
 window.addEventListener('resize', () => {
   if (isPortrait() === lastPortrait) return;
   lastPortrait = isPortrait();
-  kbs.forEach((k) => k.setVisibleKeys(currentKeys()));
+  if (pianoMode && !settings.dual) buildKeyboards();
+  else kbs.forEach((k) => k.setVisibleKeys(currentKeys()));
   syncKeysUI();
   applyKbH();
 });
@@ -345,6 +353,9 @@ document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () 
 function showTab(t) {
   activeTab = t;
   $('app').dataset.tab = t;
+  $('pageTitle').textContent = TITLES[t] || '';
+  document.querySelectorAll('#bottomNav [data-tab]').forEach((b) => b.classList.toggle('active', b.dataset.tab === t));
+  $('bnMore').classList.toggle('active', t === 'tools' || t === 'settings');
   applyKbH();
   document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === t));
   document.querySelectorAll('.panel').forEach((p) => p.classList.toggle('active', p.id === 'tab-' + t));
@@ -1038,15 +1049,85 @@ function setKbH(v) {
 })();
 
 // fullscreen
-$('fsBtn').onclick = async () => {
+async function toggleFullscreen(force) {
+  const on = force != null ? force : !document.fullscreenElement;
   try {
-    if (!document.fullscreenElement) {
-      await document.documentElement.requestFullscreen();
+    if (on && !document.fullscreenElement) {
+      await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
       try { await screen.orientation.lock('landscape'); } catch (e) { /* not supported */ }
-    } else await document.exitFullscreen();
-  } catch (e) { toast('Vollbild wird hier nicht unterstützt. Tipp: Als App zum Startbildschirm hinzufügen.'); }
+    } else if (!on && document.fullscreenElement) {
+      try { screen.orientation.unlock(); } catch (e) { /* ignore */ }
+      await document.exitFullscreen();
+    }
+  } catch (e) { if (force == null) toast('Vollbild wird hier nicht unterstützt. Tipp: WebPiano als App installieren.'); }
+}
+
+// ---------------- piano-only mode ----------------
+// (pianoMode is declared near the top: used by buildKeyboards)
+let pmPrevTab = 'play';
+function setPianoMode(on) {
+  if (on === pianoMode) return;
+  pianoMode = on;
+  $('app').classList.toggle('pianomode', on);
+  if (on) {
+    pmPrevTab = activeTab;
+    if (activeTab !== 'play') showTab('play');
+    $('app').classList.remove('folded');
+    history.pushState({ pm: 1 }, '');
+    toggleFullscreen(true);
+  } else {
+    if (history.state && history.state.pm) history.back();
+    toggleFullscreen(false);
+    if (pmPrevTab !== 'play') showTab(pmPrevTab);
+  }
+  $('pmDual').classList.toggle('on', settings.dual);
+  setTimeout(() => { if (isPortrait() && !settings.dual) buildKeyboards(); else kbs.forEach((k) => k.setVisibleKeys(currentKeys())); }, 80);
+}
+$('pianoModeBtn').onclick = () => setPianoMode(true);
+$('pmExit').onclick = () => setPianoMode(false);
+$('pmDual').onclick = () => { settings.dual = !settings.dual; $('sDual').checked = $('qDual').checked = settings.dual; $('pmDual').classList.toggle('on', settings.dual); saveSettings(); buildKeyboards(); };
+window.addEventListener('popstate', () => { if (pianoMode) setPianoMode(false); });
+
+// ---------------- menu ----------------
+const TITLES = { play: 'Klavier', score: 'Noten', voice: 'Gesang', trainer: 'Üben', tools: 'Metronom & Aufnahmen', settings: 'Einstellungen' };
+function openMenu(on) {
+  $('menu').classList.toggle('hidden', !on);
+  if (on) {
+    $('mlMic').textContent = pitch.running ? 'Mikrofon ausschalten' : 'Mikrofon einschalten';
+    $('mlRec').textContent = recorder.recording ? 'MIDI-Aufnahme stoppen' : 'MIDI-Aufnahme starten';
+    $('mlAudio').textContent = audioRec.recording ? 'Audio-Aufnahme stoppen' : 'Audio-Aufnahme starten';
+    document.querySelectorAll('#menu .mi').forEach((b) => b.classList.toggle('active', b.dataset.tab === activeTab));
+  }
+}
+function reloadApp() {
+  saveSession();
+  $('ptr').className = 'ptr show ready spin';
+  setTimeout(() => location.reload(), 120);
+}
+$('menuBtn').onclick = () => openMenu($('menu').classList.contains('hidden'));
+$('bnMore').onclick = () => openMenu(true);
+$('reloadBtn').onclick = reloadApp;
+$('menu').onclick = async (e) => {
+  if (e.target.id === 'menu' || e.target.closest('[data-close]')) { openMenu(false); return; }
+  const t = e.target.closest('[data-tab]');
+  if (t) { openMenu(false); showTab(t.dataset.tab); return; }
+  const a = e.target.closest('[data-act]');
+  if (!a) return;
+  openMenu(false);
+  switch (a.dataset.act) {
+    case 'piano': setPianoMode(true); break;
+    case 'mic': setMic(!pitch.running); break;
+    case 'rec': $('recBtn').click(); break;
+    case 'audio': toggleAudioRec(); break;
+    case 'fs': toggleFullscreen(); break;
+    case 'stop': stopEverything(); break;
+    case 'install': doInstall(); break;
+    case 'help': toggleHelp(true); break;
+    case 'reload': reloadApp(); break;
+    default:
+  }
 };
-if (!document.documentElement.requestFullscreen) $('fsBtn').classList.add('hidden');
+document.querySelectorAll('#bottomNav [data-tab]').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
 
 // ---------------- microphone input (pitch) ----------------
 const pitch = new PitchInput();
@@ -1305,7 +1386,7 @@ const standalone = matchMedia('(display-mode: standalone)').matches || navigator
 window.addEventListener('beforeinstallprompt', (e) => {
   e.preventDefault();
   installEvt = e;
-  $('installBtn').classList.remove('hidden');
+  $('mlInstall').classList.remove('hidden');
   $('installBtn2').classList.remove('hidden');
 });
 async function doInstall() {
@@ -1313,12 +1394,12 @@ async function doInstall() {
   installEvt.prompt();
   await installEvt.userChoice.catch(() => {});
   installEvt = null;
-  $('installBtn').classList.add('hidden');
+  $('mlInstall').classList.add('hidden');
   $('installBtn2').classList.add('hidden');
 }
-$('installBtn').onclick = doInstall;
+
 $('installBtn2').onclick = doInstall;
-window.addEventListener('appinstalled', () => { toast('WebPiano wurde installiert.'); $('installBtn').classList.add('hidden'); $('installBtn2').classList.add('hidden'); });
+window.addEventListener('appinstalled', () => { toast('WebPiano wurde installiert.'); $('mlInstall').classList.add('hidden'); $('installBtn2').classList.add('hidden'); });
 if (standalone) $('installHint').textContent = 'WebPiano läuft als installierte App.';
 
 if ('launchQueue' in window) {
@@ -1517,6 +1598,7 @@ renderLibrary();
 updateNow();
 $('chordName').textContent = 'Spiel ein paar Töne …';
 
+showTab(activeTab);
 const params = new URLSearchParams(location.search);
 if (params.has('tab')) showTab(params.get('tab'));
 if (params.has('shared')) { showTab('score'); importShared(); }

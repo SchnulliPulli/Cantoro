@@ -19,20 +19,22 @@
 <div id="app" data-tab="play">
   <header class="topbar">
     <div class="brand" title="WebPiano"><span class="logo">🎹</span><span class="brand-text">WebPiano</span></div>
+    <div id="pageTitle" class="page-title">Klavier</div>
     <nav class="tabs" role="tablist">
       <button class="tab active" data-tab="play" role="tab" title="Klavier"><span class="ti">🎹</span><span class="tl">Klavier</span></button>
       <button class="tab" data-tab="score" role="tab" title="Noten"><span class="ti">🎼</span><span class="tl">Noten</span></button>
       <button class="tab" data-tab="voice" role="tab" title="Gesang"><span class="ti">🎤</span><span class="tl">Gesang</span></button>
-      <button class="tab" data-tab="trainer" role="tab" title="Trainer"><span class="ti">🎯</span><span class="tl">Trainer</span></button>
-      <button class="tab" data-tab="tools" role="tab" title="Werkzeuge"><span class="ti">⏱️</span><span class="tl">Werkzeuge</span></button>
-      <button class="tab" data-tab="settings" role="tab" title="Optionen"><span class="ti">⚙️</span><span class="tl">Optionen</span></button>
+      <button class="tab" data-tab="trainer" role="tab" title="Üben"><span class="ti">🎯</span><span class="tl">Üben</span></button>
+      <button class="tab" data-tab="tools" role="tab" title="Metronom &amp; Aufnahmen"><span class="ti">⏱️</span><span class="tl">Metronom</span></button>
+      <button class="tab" data-tab="settings" role="tab" title="Einstellungen"><span class="ti">⚙️</span><span class="tl">Einstellungen</span></button>
     </nav>
     <div class="top-actions">
       <select id="instrument" aria-label="Klang"></select>
       <button id="micBtn" class="icon-btn" title="Mikrofon als Eingabe (Gesang)">🎙</button>
       <button id="recBtn" class="icon-btn" title="MIDI-Aufnahme starten/stoppen">⏺</button>
-      <button id="installBtn" class="icon-btn hidden" title="Als App installieren">⬇</button>
-      <button id="fsBtn" class="icon-btn" title="Vollbild">⛶</button>
+      <button id="pianoModeBtn" class="icon-btn" title="Nur-Tasten-Modus (Vollbild)">⛶</button>
+      <button id="reloadBtn" class="icon-btn desk-only" title="Neu laden">⟳</button>
+      <button id="menuBtn" class="icon-btn" title="Menü">☰</button>
     </div>
   </header>
 
@@ -347,12 +349,14 @@
 
   <footer id="piano">
     <div class="kb-bar">
-      <button class="kb-btn" id="kbFold" title="Tastatur ein-/ausklappen">▾</button>
+      <button class="kb-btn pm-only" id="pmExit" title="Nur-Tasten-Modus beenden">✕</button>
+      <button class="kb-btn pm-hide" id="kbFold" title="Tastatur ein-/ausklappen">▾</button>
       <button class="kb-btn" id="octDown" title="Oktave tiefer">◀</button>
       <button class="kb-btn" id="octUp" title="Oktave höher">▶</button>
       <button class="kb-btn" id="keyNarrow" title="Mehr Tasten (kleiner)">🔍−</button>
       <button class="kb-btn" id="keyWide" title="Weniger Tasten (größer)">🔍+</button>
       <button class="kb-btn" id="scrollLock" title="Schiebe-Modus: Wischen verschiebt die Tastatur statt zu spielen">↔</button>
+      <button class="kb-btn pm-only" id="pmDual" title="Zwei Tastaturen übereinander">☰☰</button>
       <button class="kb-btn" id="kbMetro" title="Metronom an/aus (Einstellungen unter Werkzeuge)">🥁</button>
       <button class="kb-btn desk" id="helpBtn" title="Tastenkürzel (F1 / ?)">⌨</button>
       <span class="kb-info" id="kbInfo"></span>
@@ -360,9 +364,44 @@
     </div>
     <div id="keyboards"></div>
   </footer>
+
+  <nav id="bottomNav" class="bottom-nav">
+    <button class="bn" data-tab="play"><span>🎹</span>Klavier</button>
+    <button class="bn" data-tab="score"><span>🎼</span>Noten</button>
+    <button class="bn" data-tab="voice"><span>🎤</span>Gesang</button>
+    <button class="bn" data-tab="trainer"><span>🎯</span>Üben</button>
+    <button class="bn" id="bnMore"><span>☰</span>Mehr</button>
+  </nav>
 </div>
 <div id="toast" class="toast hidden"></div>
 <div id="ptr" class="ptr">⟳</div>
+<div id="menu" class="menu hidden">
+  <div class="menu-sheet" role="menu">
+    <div class="menu-grip"></div>
+    <div class="menu-sec">Bereiche</div>
+    <div class="menu-grid">
+      <button class="mi" data-tab="play"><span>🎹</span>Klavier</button>
+      <button class="mi" data-tab="score"><span>🎼</span>Noten</button>
+      <button class="mi" data-tab="voice"><span>🎤</span>Gesang</button>
+      <button class="mi" data-tab="trainer"><span>🎯</span>Üben</button>
+      <button class="mi" data-tab="tools"><span>⏱️</span>Metronom &amp; Aufnahmen</button>
+      <button class="mi" data-tab="settings"><span>⚙️</span>Einstellungen</button>
+    </div>
+    <div class="menu-sec">Aktionen</div>
+    <div class="menu-list">
+      <button class="ml" data-act="piano"><span>⛶</span>Nur-Tasten-Modus (Vollbild)</button>
+      <button class="ml" data-act="mic"><span>🎙</span><b id="mlMic">Mikrofon einschalten</b></button>
+      <button class="ml" data-act="rec"><span>⏺</span><b id="mlRec">MIDI-Aufnahme starten</b></button>
+      <button class="ml" data-act="audio"><span>🎤</span><b id="mlAudio">Audio-Aufnahme starten</b></button>
+      <button class="ml" data-act="fs"><span>⤢</span>Vollbild an/aus</button>
+      <button class="ml" data-act="stop"><span>⏹</span>Alles stoppen</button>
+      <button class="ml hidden" data-act="install" id="mlInstall"><span>⬇</span>Als App installieren</button>
+      <button class="ml" data-act="help"><span>⌨</span>Tastenkürzel &amp; Gesten</button>
+      <button class="ml" data-act="reload"><span>⟳</span>Neu laden</button>
+    </div>
+    <button class="menu-close" data-close>Schließen</button>
+  </div>
+</div>
 <div id="help" class="help hidden">
   <div class="help-box">
     <button class="help-x" data-close>✕</button>
@@ -387,7 +426,7 @@
       <tr><td><kbd>Alt</kbd>+<kbd>S</kbd></td><td>Mikrofon (Gesang) an/aus</td></tr>
       <tr><td><kbd>Alt</kbd>+<kbd>R</kbd></td><td>MIDI-Aufnahme starten/stoppen</td></tr>
       <tr><td><kbd>Alt</kbd>+<kbd>P</kbd></td><td>Pedal umschalten</td></tr>
-      <tr><td><kbd>Alt</kbd>+<kbd>F</kbd></td><td>Vollbild</td></tr>
+      <tr><td><kbd>Alt</kbd>+<kbd>F</kbd></td><td>Nur-Tasten-Modus (Vollbild) an/aus</td></tr>
       <tr><td><kbd>F1</kbd> / <kbd>?</kbd></td><td>Diese Hilfe</td></tr>
     </table>
     <h3>👆 Touch</h3>
@@ -398,7 +437,8 @@
       <tr><td>Pedal tippen / halten</td><td>umschalten / nur solange gehalten</td></tr>
       <tr><td>Zwei Finger im Notenblatt</td><td>Noten zoomen</td></tr>
       <tr><td>Tipp auf einen Takt</td><td>dorthin springen</td></tr>
-      <tr><td>Von oben nach unten ziehen</td><td>Seite neu laden (Stück und Takt bleiben erhalten)</td></tr>
+      <tr><td>⟳ oder Menü → Neu laden</td><td>Seite neu laden (Stück und Takt bleiben erhalten); alternativ von oben nach unten ziehen</td></tr>
+      <tr><td>⛶</td><td>Nur-Tasten-Modus: Vollbild nur mit Klaviatur, ✕ oder Zurück beendet ihn</td></tr>
     </table>
   </div>
 </div>
