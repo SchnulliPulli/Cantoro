@@ -56,6 +56,7 @@
   <symbol id="i-chart" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M8 17v-5M13 17V8M18 17v-9"/></symbol>
   <symbol id="i-flame" viewBox="0 0 24 24"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.07-2.14-.22-4.05 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.15.43-2.29 1-3 0 1.6 1.2 2.5 2.5 2.5z"/></symbol>
   <symbol id="i-repeat" viewBox="0 0 24 24"><path d="M17 2l4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></symbol>
+  <symbol id="i-guitar" viewBox="0 0 24 24"><path d="M14.5 9.5l6-6M18.5 3.5l2 2M13.2 10.8a3.6 3.6 0 0 0-5 .2c-.6.6-.8 1.4-1 2.1-.2.6-.6 1-1.2 1.1-1.3.3-2.3 1-2.8 2-1 2 .6 4.7 3 4.8 1.4.1 2.6-.6 3.2-1.8.4-.8.6-1.5 1.2-1.8.6-.3 1.4-.4 2-.9a3.6 3.6 0 0 0 .6-5.7z"/><circle cx="10" cy="15" r="1.3"/></symbol>
   <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.6"/></symbol>
   <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></symbol>
   <symbol id="i-paste" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 10h6M9 14h6"/></symbol>
@@ -90,12 +91,14 @@
       <button class="tab" data-tab="edit" role="tab" title="Notensatz-Editor (Alt+7)"><svg class="i"><use href="#i-pen"/></svg><span class="tl">Notensatz</span></button>
       <button class="tab" data-tab="voice" role="tab" title="Gesang (Alt+3)"><svg class="i"><use href="#i-mic"/></svg><span class="tl">Gesang</span></button>
       <button class="tab" data-tab="trainer" role="tab" title="Üben (Alt+4)"><svg class="i"><use href="#i-target"/></svg><span class="tl">Üben</span></button>
+      <button class="tab" data-tab="guitar" role="tab" title="Gitarre: Griffe, Lehrer, Griffbrett (Alt+8)"><svg class="i"><use href="#i-guitar"/></svg><span class="tl">Gitarre</span></button>
+      <button class="tab" data-tab="tune" role="tab" title="Stimmgerät (Alt+9)"><svg class="i"><use href="#i-fork"/></svg><span class="tl">Stimmen</span></button>
       <button class="tab" data-tab="tools" role="tab" title="Metronom &amp; Aufnahmen (Alt+5)"><svg class="i"><use href="#i-metro"/></svg><span class="tl">Metronom</span></button>
       <button class="tab" data-tab="settings" role="tab" title="Einstellungen (Alt+6)"><svg class="i"><use href="#i-gear"/></svg><span class="tl">Einstellungen</span></button>
     </nav>
     <div class="top-actions">
       <span id="streakBadge" class="streak-badge hidden" title="Übe-Serie"></span>
-      <div class="sel-wrap"><select id="instrument" aria-label="Klang"></select></div>
+      <div class="sel-wrap" id="instWrap"><select id="instrument" aria-label="Klang"></select></div>
       <button id="micBtn" class="icon-btn" title="Mikrofon als Eingabe (Gesang)"><svg class="i"><use href="#i-mic"/></svg></button>
       <button id="recBtn" class="icon-btn" title="MIDI-Aufnahme starten/stoppen"><svg class="i"><use href="#i-rec"/></svg></button>
       <button id="pianoModeBtn" class="icon-btn" title="Nur-Tasten-Modus (Vollbild)"><svg class="i"><use href="#i-expand"/></svg></button>
@@ -542,6 +545,99 @@
     </section>
 
     <!-- TOOLS -->
+    <!-- TUNER -->
+    <section id="tab-tune" class="panel">
+      <div class="tune-wrap">
+        <div class="card tune-main">
+          <div class="tune-top">
+            <div class="sel-wrap"><select id="tnPreset" aria-label="Instrument / Stimmung"></select></div>
+            <button id="tnMic" class="btn primary"><svg class="i"><use href="#i-mic"/></svg> Starten</button>
+          </div>
+          <div id="tnStrings" class="tn-strings"></div>
+          <div class="tn-display">
+            <div class="tn-note"><b id="tnNote">–</b><span id="tnOct"></span></div>
+            <div id="tnState" class="tn-state">Mikrofon starten und einen Ton spielen</div>
+          </div>
+          <svg id="tnGauge" class="tn-gauge" viewBox="0 0 300 150"></svg>
+          <canvas id="tnStrobe" class="tn-strobe"></canvas>
+          <div class="tn-nums">
+            <div><span>Frequenz</span><b id="tnHz">–</b></div>
+            <div><span>Abweichung</span><b id="tnCents">–</b></div>
+            <div><span>Ziel</span><b id="tnTarget">–</b></div>
+          </div>
+          <canvas id="tnHist" class="tn-hist" title="Verlauf der letzten 10 Sekunden"></canvas>
+        </div>
+        <div class="card tune-expert">
+          <h3><svg class="i"><use href="#i-sliders"/></svg> Experten-Einstellungen</h3>
+          <div class="form-grid">
+            <label>Kammerton a¹ (Hz) <span class="stepper"><button class="mini" id="tnA4m">−</button><input type="number" id="tnA4" min="380" max="480" step="0.1" value="440" class="n3"><button class="mini" id="tnA4p">+</button></span></label>
+            <label>Stimmung <select id="tnTemper"></select></label>
+            <label>Grundton der Stimmung <select id="tnRoot"></select></label>
+            <label>Transposition <select id="tnTrans"></select></label>
+            <label>Reaktion <select id="tnResp"></select></label>
+            <label>Toleranz <span class="rng"><input type="range" id="tnTol" min="1" max="15" value="3"><b id="tnTolV">±3 ct</b></span></label>
+            <label>Feinkorrektur (Cent) <span class="rng"><input type="range" id="tnOffset" min="-50" max="50" value="0"><b id="tnOffsetV">0 ct</b></span></label>
+            <label>Rauschsperre <span class="rng"><input type="range" id="tnGate" min="1" max="30" value="6"><b id="tnGateV">6</b></span></label>
+          </div>
+          <div class="row-inline">
+            <label class="chip tgl"><input type="checkbox" id="tnStrobeOn" checked><span>Strobe</span></label>
+            <label class="chip tgl"><input type="checkbox" id="tnAuto" checked><span>Saite automatisch erkennen</span></label>
+            <label class="chip tgl"><input type="checkbox" id="tnNext"><span>Fertige Saite → nächste</span></label>
+            <label class="chip tgl"><input type="checkbox" id="tnHz2"><span>Cent mit 0,1 Genauigkeit</span></label>
+          </div>
+          <div class="row-inline">
+            <button class="btn" id="tnRef"><svg class="i"><use href="#i-volume"/></svg> Referenzton</button>
+            <label class="chip tgl"><input type="checkbox" id="tnRefHold"><span>Dauerton</span></label>
+            <button class="btn ghost" id="tnSync" title="Kammerton &amp; Stimmung für Klavier und Noten übernehmen">Für die ganze App übernehmen</button>
+          </div>
+          <p class="muted small">Tipp: Gitarre zuerst grob, dann mit „Präzise“ fein stimmen. Bei Streichern Quinten zusätzlich nach Gehör prüfen. Historische Stimmungen (Werckmeister, Mitteltönig …) zeigen die Abweichung relativ zur gewählten Temperatur.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- GUITAR -->
+    <section id="tab-guitar" class="panel">
+      <div class="g-head">
+        <div class="seg" id="gSeg">
+          <button class="segb active" data-g="chords"><svg class="i sm"><use href="#i-grid"/></svg> Griffe</button>
+          <button class="segb" data-g="teach"><svg class="i sm"><use href="#i-target"/></svg> Lehrer</button>
+          <button class="segb" data-g="board"><svg class="i sm"><use href="#i-guitar"/></svg> Griffbrett</button>
+        </div>
+        <button class="btn" id="gTune"><svg class="i"><use href="#i-fork"/></svg> Gitarre stimmen</button>
+        <label class="chip tgl"><input type="checkbox" id="gLeft"><span>Linkshänder</span></label>
+      </div>
+      <div id="g-chords" class="g-pane">
+        <div class="card">
+          <div id="gRoots" class="g-chips"></div>
+          <div id="gTypes" class="g-chips small"></div>
+          <div id="gVoicings" class="g-voicings"></div>
+        </div>
+        <div class="card g-detect">
+          <h3><svg class="i"><use href="#i-ear"/></svg> Akkord-Erkennung</h3>
+          <p class="muted small">Spiel einen Akkord – Cantoro sagt dir, was es hört, und zeigt die Töne.</p>
+          <div class="row-inline"><button class="btn primary" id="gListen"><svg class="i"><use href="#i-mic"/></svg> Zuhören</button><b id="gHeard" class="g-heard">–</b><span id="gHeard2" class="muted small"></span></div>
+          <div id="gChroma" class="g-chroma"></div>
+        </div>
+      </div>
+      <div id="g-teach" class="g-pane hidden">
+        <div id="gLessons" class="g-lessons"></div>
+        <div id="gLesson" class="card g-lesson hidden"></div>
+      </div>
+      <div id="g-board" class="g-pane hidden">
+        <div class="card">
+          <div class="row-inline">
+            <label>Grundton <select id="gbRoot"></select></label>
+            <label>Tonleiter <select id="gbScale"></select></label>
+            <label>Beschriftung <select id="gbLabel"><option value="name">Tonnamen</option><option value="deg">Stufen</option><option value="none">keine</option></select></label>
+            <label>Bünde <select id="gbFrets"><option>12</option><option selected>15</option><option>19</option></select></label>
+            <label class="chip tgl"><input type="checkbox" id="gbMic"><span>Gespieltes anzeigen</span></label>
+          </div>
+          <div id="gBoard" class="g-board"></div>
+          <p class="muted small">Tippe auf eine Position, um den Ton zu hören. Grundtöne sind farbig hervorgehoben.</p>
+        </div>
+      </div>
+    </section>
+
     <section id="tab-tools" class="panel">
       <div class="cards">
         <div class="card metro-card">
@@ -558,6 +654,7 @@
               <label>Takt <select id="mBeats"><option>1</option><option>2</option><option>3</option><option selected>4</option><option>5</option><option>6</option><option>7</option><option>8</option><option>9</option><option>10</option><option>11</option><option>12</option></select></label>
               <label>Unterteilung <select id="mSub"><option value="1">♩</option><option value="2">♪♪</option><option value="3">Triolen</option><option value="4">16tel</option></select></label>
               <button class="btn" id="mTap">Tap</button>
+              <button class="btn" id="mListen" title="Tempo über das Mikrofon erkennen (Klatschen, Spielen, Musik)"><svg class="i"><use href="#i-ear"/></svg> Tempo hören</button>
               <button class="btn primary big" id="mStart">Start</button>
             </div>
             <div class="sub-opts">
@@ -569,6 +666,21 @@
                 <label class="sw"><input type="checkbox" id="mGap"><span>Lücken-Training</span></label>
                 <span><input type="number" id="mGapPlay" value="2" min="1" max="16" class="n2"> Takte hörbar, <input type="number" id="mGapMute" value="2" min="1" max="16" class="n2"> stumm</span>
               </div>
+            </div>
+            <div id="mListenBox" class="listen-box hidden">
+              <div class="lb-row">
+                <span id="mListenDot" class="lb-dot"></span>
+                <div class="lb-bpm"><b id="mListenBpm">–</b><span>BPM erkannt</span></div>
+                <div class="lb-conf"><div id="mListenConf"></div></div>
+              </div>
+              <div class="row-inline center">
+                <button class="btn" id="mListenHalf" title="Halbes Tempo">½×</button>
+                <button class="btn" id="mListenDouble" title="Doppeltes Tempo">2×</button>
+                <button class="btn primary" id="mListenUse">Übernehmen</button>
+                <label class="sw small"><input type="checkbox" id="mFollow"><span>Metronom folgt laufend</span></label>
+                <button class="btn ghost" id="mListenStop">Beenden</button>
+              </div>
+              <p id="mListenInfo" class="muted small">Klatsche, spiele oder halte das Handy an die Musik – nach 3–5 Sekunden steht das Tempo.</p>
             </div>
             <div id="mBar" class="muted small"></div>
           </div>
@@ -695,9 +807,13 @@
       <button class="mi" data-tab="edit"><svg class="i"><use href="#i-pen"/></svg>Notensatz</button>
       <button class="mi" data-tab="voice"><svg class="i"><use href="#i-mic"/></svg>Gesang</button>
       <button class="mi" data-tab="trainer"><svg class="i"><use href="#i-target"/></svg>Üben</button>
+      <button class="mi" data-tab="guitar"><svg class="i"><use href="#i-guitar"/></svg>Gitarre</button>
+      <button class="mi" data-tab="tune"><svg class="i"><use href="#i-fork"/></svg>Stimmgerät</button>
       <button class="mi" data-tab="tools"><svg class="i"><use href="#i-metro"/></svg>Metronom &amp; Aufnahmen</button>
       <button class="mi" data-tab="settings"><svg class="i"><use href="#i-gear"/></svg>Einstellungen</button>
     </div>
+    <div class="menu-sec">Klang</div>
+    <div class="menu-inst"><div class="sel-wrap"><select id="mlInstrument" aria-label="Klang"></select></div></div>
     <div class="menu-sec">Aktionen</div>
     <div class="menu-list">
       <button class="ml" data-act="piano"><svg class="i"><use href="#i-expand"/></svg>Nur-Tasten-Modus (Vollbild)</button>

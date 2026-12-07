@@ -285,6 +285,13 @@ export class AudioEngine {
     map.delete(midi);
   }
 
+  // scheduled note with a given instrument, independent of the current sound (guitar strums, tuner)
+  playNoteAs(inst, midi, vel, when, dur) {
+    const keep = this.instrument;
+    this.instrument = inst;
+    try { this.playNote(midi, vel, when, dur); } finally { this.instrument = keep; }
+  }
+
   // scheduled note with fixed duration (score playback / recordings)
   playNote(midi, vel, when, dur) {
     if (!this.ctx) return;
