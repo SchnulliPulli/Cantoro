@@ -1,0 +1,556 @@
+// Audio engine: sampled grand piano (Salamander) + synthesized instruments, reverb, metronome.
+
+const SALAMANDER = 'https://tonejs.github.io/audio/salamander/';
+const SAMPLE_NAMES = ['C', 'Cs', 'D', 'Ds', 'E', 'F', 'Fs', 'G', 'Gs', 'A', 'As', 'B'];
+const SAMPLE_MIDIS = [];
+for (let m = 21; m <= 108; m += 3) SAMPLE_MIDIS.push(m);
+
+export const INSTRUMENTS = [
+  { id: 'grand', name: 'Konzertflügel' },
+  { id: 'piano', name: 'Klavier (Synth)' },
+  { id: 'epiano', name: 'E-Piano' },
+  { id: 'organ', name: 'Orgel' },
+  { id: 'harpsichord', name: 'Cembalo' },
+  { id: 'strings', name: 'Streicher' },
+  { id: 'guitar', name: 'Gitarre' },
+  { id: 'vibes', name: 'Vibraphon' },
+  { id: 'choir', name: 'Chor (Aah)' },
+  { id: 'ooh', name: 'Chor (Ooh)' },
+  { id: 'synth', name: 'Synthesizer' },
+];
+
+const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
+
+export class AudioEngine {
+  constructor() {
+    this.ctx = null;
+    this.instrument = 'grand';
+    this.volume = 0.8;
+    this.reverb = 0.18;
+    this.sustain = false;
+    this.voices = { user: new Map(), auto: new Map() }; // midi -> voice[]
+    this.allVoices = new Set();
+    this.samples = new Map(); // midi -> AudioBuffer
+    this.sampleState = 'idle'; // idle | loading | ready | error
+    this.onSampleProgress = null;
+    this.waves = {};
+    this.ksCache = new Map();
+  }
+
+  async init() {
+    if (!this.ctx) {
+      try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { /* ignore */ }
+      const AC = window.AudioContext || window.webkitAudioContext;
+      this.ctx = new AC({ latencyHint: 'interactive' });
+      const ctx = this.ctx;
+      this.master = ctx.createGain();
+      this.master.gain.value = this.volume;
+      this.comp = ctx.createDynamicsCompressor();
+      this.comp.threshold.value = -14;
+      this.comp.ratio.value = 4;
+      this.comp.attack.value = 0.003;
+      this.comp.release.value = 0.2;
+      this.bus = ctx.createGain(); // all voices go here
+      this.dry = ctx.createGain();
+      this.wet = ctx.createGain();
+      this.convolver = ctx.createConvolver();
+      this.convolver.buffer = this.makeImpulse(2.4);
+      this.bus.connect(this.dry);
+      this.bus.connect(this.convolver);
+      this.convolver.connect(this.wet);
+      this.dry.connect(this.master);
+      this.wet.connect(this.master);
+      this.master.connect(this.comp);
+      this.comp.connect(ctx.destination);
+      this.clickBus = ctx.createGain();
+      this.clickBus.gain.value = 0.6;
+      this.clickBus.connect(ctx.destination);
+      this.setReverb(this.reverb);
+      this.buildWaves();
+      if (this.instrument === 'grand') this.loadSamples();
+    }
+    if (this.ctx.state !== 'running') {
+      try { await this.ctx.resume(); } catch (e) { /* ignore */ }
+    }
+  }
+
+  get now() { return this.ctx ? this.ctx.currentTime : 0; }
+
+  makeImpulse(sec) {
+    const ctx = this.ctx;
+    const len = Math.floor(ctx.sampleRate * sec);
+    const buf = ctx.createBuffer(2, len, ctx.sampleRate);
+    for (let c = 0; c < 2; c++) {
+      const d = buf.getChannelData(c);
+      for (let i = 0; i < len; i++) {
+        const t = i / len;
+        d[i] = (Math.random() * 2 - 1) * Math.pow(1 - t, 3.2) * (i < 200 ? i / 200 : 1);
+      }
+    }
+    return buf;
+  }
+
+  buildWaves() {
+    const ctx = this.ctx;
+    const mk = (amps) => {
+      const real = new Float32Array(amps.length + 1);
+      const imag = new Float32Array(amps.length + 1);
+      amps.forEach((a, i) => { imag[i + 1] = a; });
+      return ctx.createPeriodicWave(real, imag);
+    };
+    this.waves.piano = mk([1, 0.55, 0.32, 0.22, 0.12, 0.09, 0.05, 0.04, 0.025, 0.02, 0.012, 0.01]);
+    this.waves.organ = mk([1, 0.75, 0.55, 0.45, 0, 0.32, 0, 0.25, 0, 0, 0, 0.15, 0, 0, 0, 0.1]);
+    const h = [];
+    for (let i = 1; i <= 24; i++) h.push((i % 2 ? 1 : 0.6) / Math.pow(i, 0.9));
+    this.waves.harpsichord = mk(h);
+  }
+
+  setVolume(v) {
+    this.volume = v;
+    if (this.master) this.master.gain.setTargetAtTime(v, this.ctx.currentTime, 0.02);
+  }
+
+  setReverb(r) {
+    this.reverb = r;
+    if (!this.dry) return;
+    this.dry.gain.value = 1 - r * 0.5;
+    this.wet.gain.value = r * 1.2;
+  }
+
+  setInstrument(id) {
+    this.instrument = id;
+    if (id === 'grand' && this.ctx) this.loadSamples();
+  }
+
+  async loadSamples() {
+    if (this.sampleState === 'loading' || this.sampleState === 'ready') return;
+    this.sampleState = 'loading';
+    // load middle range first
+    const order = [...SAMPLE_MIDIS].sort((a, b) => Math.abs(a - 62) - Math.abs(b - 62));
+    let done = 0, failed = 0;
+    const report = () => this.onSampleProgress && this.onSampleProgress(done, order.length, this.sampleState);
+    report();
+    const loadOne = async (m) => {
+      const name = SAMPLE_NAMES[m % 12] + (Math.floor(m / 12) - 1);
+      try {
+        const res = await fetch(SALAMANDER + name + '.mp3');
+        if (!res.ok) throw new Error(res.status);
+        const arr = await res.arrayBuffer();
+        const buf = await new Promise((ok, err) => this.ctx.decodeAudioData(arr, ok, err));
+        this.samples.set(m, buf);
+      } catch (e) { failed++; }
+      done++;
+      report();
+    };
+    const queue = [...order];
+    const workers = Array.from({ length: 6 }, async () => { while (queue.length) await loadOne(queue.shift()); });
+    await Promise.all(workers);
+    this.sampleState = this.samples.size > 10 ? 'ready' : 'error';
+    report();
+  }
+
+  nearestSample(midi) {
+    let best = null, bd = 99;
+    for (const [m, buf] of this.samples) {
+      const d = Math.abs(m - midi);
+      if (d < bd) { bd = d; best = [m, buf]; }
+    }
+    return bd <= 6 ? best : null;
+  }
+
+  // ---------- public note API ----------
+  noteOn(midi, vel = 0.8, channel = 'user', when = 0) {
+    if (!this.ctx) return;
+    const t = Math.max(when, this.ctx.currentTime);
+    const map = this.voices[channel];
+    // re-strike: damp previous voice of same key
+    const prev = map.get(midi);
+    if (prev) { prev.forEach((v) => this.releaseVoice(v, t, 0.04)); map.delete(midi); }
+    const v = this.createVoice(midi, vel, t);
+    if (!v) return;
+    v.midi = midi;
+    v.channel = channel;
+    map.set(midi, [v]);
+    this.allVoices.add(v);
+    this.limitPolyphony();
+  }
+
+  noteOff(midi, channel = 'user', when = 0) {
+    if (!this.ctx) return;
+    const map = this.voices[channel];
+    const vs = map.get(midi);
+    if (!vs) return;
+    const t = Math.max(when, this.ctx.currentTime);
+    if (this.sustain && channel === 'user') {
+      vs.forEach((v) => { v.sustained = true; });
+      return;
+    }
+    vs.forEach((v) => this.releaseVoice(v, t));
+    map.delete(midi);
+  }
+
+  // scheduled note with fixed duration (score playback / recordings)
+  playNote(midi, vel, when, dur) {
+    if (!this.ctx) return;
+    const t = Math.max(when, this.ctx.currentTime);
+    const v = this.createVoice(midi, vel, t);
+    if (!v) return;
+    v.channel = 'auto';
+    this.allVoices.add(v);
+    this.releaseVoice(v, t + Math.max(0.05, dur));
+    this.limitPolyphony();
+  }
+
+  setSustain(on) {
+    this.sustain = on;
+    if (!on && this.ctx) {
+      const map = this.voices.user;
+      for (const [m, vs] of [...map]) {
+        if (vs.every((v) => v.sustained)) {
+          vs.forEach((v) => this.releaseVoice(v, this.ctx.currentTime));
+          map.delete(m);
+        }
+      }
+    }
+  }
+
+  stopAll(channel) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    for (const v of [...this.allVoices]) {
+      if (!channel || v.channel === channel) this.releaseVoice(v, t, 0.05);
+    }
+    if (!channel || channel === 'user') this.voices.user.clear();
+    if (!channel || channel === 'auto') this.voices.auto.clear();
+  }
+
+  limitPolyphony() {
+    const max = 72;
+    if (this.allVoices.size <= max) return;
+    const arr = [...this.allVoices].sort((a, b) => a.start - b.start);
+    for (let i = 0; i < arr.length - max; i++) this.releaseVoice(arr[i], this.ctx.currentTime, 0.03);
+  }
+
+  releaseVoice(v, t, fast) {
+    if (v.releasedAt != null && v.releasedAt <= t) return;
+    v.releasedAt = t;
+    const end = v.release(t, fast);
+    const ms = Math.max(0, (end - this.ctx.currentTime) * 1000) + 100;
+    clearTimeout(v.cleanup);
+    v.cleanup = setTimeout(() => {
+      try { v.stop(); } catch (e) { /* ignore */ }
+      this.allVoices.delete(v);
+    }, ms);
+  }
+
+  click(when, accent) {
+    if (!this.ctx) return;
+    const ctx = this.ctx;
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.type = 'square';
+    o.frequency.value = accent ? 1760 : 1175;
+    g.gain.setValueAtTime(0.0001, when);
+    g.gain.exponentialRampToValueAtTime(accent ? 0.5 : 0.3, when + 0.001);
+    g.gain.exponentialRampToValueAtTime(0.0001, when + 0.05);
+    o.connect(g).connect(this.clickBus);
+    o.start(when);
+    o.stop(when + 0.06);
+  }
+
+  // ---------- voice factories ----------
+  createVoice(midi, vel, t) {
+    const inst = this.instrument;
+    if (inst === 'grand') {
+      const s = this.nearestSample(midi);
+      if (s) return this.sampleVoice(midi, vel, t, s);
+      return this.synthPiano(midi, vel, t);
+    }
+    switch (inst) {
+      case 'piano': return this.synthPiano(midi, vel, t);
+      case 'epiano': return this.epiano(midi, vel, t);
+      case 'organ': return this.organ(midi, vel, t);
+      case 'harpsichord': return this.harpsichord(midi, vel, t);
+      case 'strings': return this.strings(midi, vel, t);
+      case 'guitar': return this.guitar(midi, vel, t);
+      case 'vibes': return this.vibes(midi, vel, t);
+      case 'synth': return this.synthLead(midi, vel, t);
+      case 'choir': return this.choir(midi, vel, t, [[800, 1, 80], [1150, 0.5, 90], [2900, 0.25, 120]]);
+      case 'ooh': return this.choir(midi, vel, t, [[350, 1, 60], [600, 0.35, 70], [2400, 0.08, 100]]);
+      default: return this.synthPiano(midi, vel, t);
+    }
+  }
+
+  sampleVoice(midi, vel, t, [sm, buf]) {
+    const ctx = this.ctx;
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.playbackRate.value = Math.pow(2, (midi - sm) / 12);
+    const f = ctx.createBiquadFilter();
+    f.type = 'lowpass';
+    f.frequency.value = 1200 + 16000 * vel * vel;
+    const g = ctx.createGain();
+    const amp = 0.15 + 0.95 * Math.pow(vel, 1.6);
+    g.gain.setValueAtTime(amp, t);
+    src.connect(f).connect(g).connect(this.bus);
+    src.start(t);
+    return {
+      start: t,
+      release: (rt, fast) => {
+        const tc = fast ? fast / 4 : (midi > 88 ? 0.25 : 0.09);
+        g.gain.cancelScheduledValues(rt);
+        g.gain.setTargetAtTime(0, rt, tc);
+        return rt + tc * 6;
+      },
+      stop: () => src.stop(),
+    };
+  }
+
+  envVoice(nodes, g, t, { attack = 0.005, peak = 0.5, decay = 1, sustain = 0, rel = 0.2 }) {
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(peak, t + attack);
+    if (sustain > 0) g.gain.setTargetAtTime(peak * sustain, t + attack, decay);
+    else g.gain.setTargetAtTime(0.0001, t + attack, decay);
+    return {
+      start: t,
+      release: (rt, fast) => {
+        const tc = fast ? fast / 4 : rel;
+        g.gain.cancelScheduledValues(rt);
+        g.gain.setTargetAtTime(0, rt, tc);
+        return rt + tc * 6;
+      },
+      stop: () => nodes.forEach((n) => { try { n.stop(); } catch (e) { /* ignore */ } }),
+    };
+  }
+
+  synthPiano(midi, vel, t) {
+    const ctx = this.ctx;
+    const f0 = mtof(midi);
+    const g = ctx.createGain();
+    const filt = ctx.createBiquadFilter();
+    filt.type = 'lowpass';
+    const bright = 800 + vel * 5000 + f0 * 2;
+    filt.frequency.setValueAtTime(bright, t);
+    filt.frequency.setTargetAtTime(Math.max(400, f0 * 2), t, 0.6);
+    const oscs = [-4, 4].map((det) => {
+      const o = ctx.createOscillator();
+      o.setPeriodicWave(this.waves.piano);
+      o.frequency.value = f0;
+      o.detune.value = det;
+      o.connect(filt);
+      o.start(t);
+      return o;
+    });
+    filt.connect(g).connect(this.bus);
+    const decay = 1.6 * Math.pow(2, (60 - midi) / 20);
+    return this.envVoice(oscs, g, t, { attack: 0.003, peak: 0.12 + 0.3 * vel, decay, rel: 0.12 });
+  }
+
+  epiano(midi, vel, t) {
+    const ctx = this.ctx;
+    const f0 = mtof(midi);
+    const car = ctx.createOscillator();
+    car.frequency.value = f0;
+    const mod = ctx.createOscillator();
+    mod.frequency.value = f0;
+    const modG = ctx.createGain();
+    modG.gain.setValueAtTime(f0 * (0.6 + vel * 2.2), t);
+    modG.gain.setTargetAtTime(f0 * 0.15, t, 0.25);
+    mod.connect(modG).connect(car.frequency);
+    const tine = ctx.createOscillator();
+    tine.frequency.value = f0 * 14;
+    const tineG = ctx.createGain();
+    tineG.gain.setValueAtTime(f0 * 1.5 * vel, t);
+    tineG.gain.setTargetAtTime(0, t, 0.02);
+    tine.connect(tineG).connect(car.frequency);
+    const g = ctx.createGain();
+    car.connect(g).connect(this.bus);
+    [car, mod, tine].forEach((o) => o.start(t));
+    return this.envVoice([car, mod, tine], g, t, { attack: 0.002, peak: 0.12 + 0.3 * vel, decay: 1.8 * Math.pow(2, (60 - midi) / 30), rel: 0.15 });
+  }
+
+  organ(midi, vel, t) {
+    const ctx = this.ctx;
+    const f0 = mtof(midi);
+    const o = ctx.createOscillator();
+    o.setPeriodicWave(this.waves.organ);
+    o.frequency.value = f0;
+    const lfo = ctx.createOscillator();
+    lfo.frequency.value = 6.2;
+    const lfoG = ctx.createGain();
+    lfoG.gain.value = 6;
+    lfo.connect(lfoG).connect(o.detune);
+    const g = ctx.createGain();
+    o.connect(g).connect(this.bus);
+    o.start(t); lfo.start(t);
+    return this.envVoice([o, lfo], g, t, { attack: 0.012, peak: 0.16, decay: 10, sustain: 1, rel: 0.05 });
+  }
+
+  harpsichord(midi, vel, t) {
+    const ctx = this.ctx;
+    const f0 = mtof(midi);
+    const o = ctx.createOscillator();
+    o.setPeriodicWave(this.waves.harpsichord);
+    o.frequency.value = f0;
+    const o2 = ctx.createOscillator();
+    o2.setPeriodicWave(this.waves.harpsichord);
+    o2.frequency.value = f0 * 2;
+    o2.detune.value = 3;
+    const g2 = ctx.createGain();
+    g2.gain.value = 0.35;
+    const hp = ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.value = 180;
+    const g = ctx.createGain();
+    o.connect(hp); o2.connect(g2).connect(hp);
+    hp.connect(g).connect(this.bus);
+    o.start(t); o2.start(t);
+    return this.envVoice([o, o2], g, t, { attack: 0.001, peak: 0.2, decay: 0.9 * Math.pow(2, (60 - midi) / 24), rel: 0.06 });
+  }
+
+  strings(midi, vel, t) {
+    const ctx = this.ctx;
+    const f0 = mtof(midi);
+    const filt = ctx.createBiquadFilter();
+    filt.type = 'lowpass';
+    filt.frequency.value = Math.min(9000, 1200 + f0 * 3);
+    filt.Q.value = 0.7;
+    const lfo = ctx.createOscillator();
+    lfo.frequency.value = 5.2;
+    const lfoG = ctx.createGain();
+    lfoG.gain.setValueAtTime(0, t);
+    lfoG.gain.linearRampToValueAtTime(9, t + 0.6);
+    lfo.connect(lfoG);
+    const oscs = [-7, 0, 7].map((det) => {
+      const o = ctx.createOscillator();
+      o.type = 'sawtooth';
+      o.frequency.value = f0;
+      o.detune.value = det;
+      lfoG.connect(o.detune);
+      o.connect(filt);
+      o.start(t);
+      return o;
+    });
+    lfo.start(t);
+    const g = ctx.createGain();
+    filt.connect(g).connect(this.bus);
+    return this.envVoice([...oscs, lfo], g, t, { attack: 0.18, peak: 0.05 + 0.06 * vel, decay: 4, sustain: 0.85, rel: 0.35 });
+  }
+
+  synthLead(midi, vel, t) {
+    const ctx = this.ctx;
+    const f0 = mtof(midi);
+    const filt = ctx.createBiquadFilter();
+    filt.type = 'lowpass';
+    filt.Q.value = 6;
+    filt.frequency.setValueAtTime(400 + 5000 * vel, t);
+    filt.frequency.setTargetAtTime(700 + f0, t, 0.25);
+    const o1 = ctx.createOscillator(); o1.type = 'sawtooth'; o1.frequency.value = f0; o1.detune.value = -8;
+    const o2 = ctx.createOscillator(); o2.type = 'square'; o2.frequency.value = f0; o2.detune.value = 8;
+    o1.connect(filt); o2.connect(filt);
+    const g = ctx.createGain();
+    filt.connect(g).connect(this.bus);
+    o1.start(t); o2.start(t);
+    return this.envVoice([o1, o2], g, t, { attack: 0.01, peak: 0.07 + 0.05 * vel, decay: 0.5, sustain: 0.6, rel: 0.2 });
+  }
+
+  choir(midi, vel, t, formants) {
+    const ctx = this.ctx;
+    const f0 = mtof(midi);
+    const lfo = ctx.createOscillator();
+    lfo.frequency.value = 5 + Math.random();
+    const lfoG = ctx.createGain();
+    lfoG.gain.setValueAtTime(0, t);
+    lfoG.gain.linearRampToValueAtTime(14, t + 0.5);
+    lfo.connect(lfoG);
+    const sum = ctx.createGain();
+    const oscs = [-9, 0, 9].map((det) => {
+      const o = ctx.createOscillator();
+      o.type = 'sawtooth';
+      o.frequency.value = f0;
+      o.detune.value = det;
+      lfoG.connect(o.detune);
+      for (const [freq, amp, bw] of formants) {
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.value = freq;
+        bp.Q.value = freq / bw;
+        const g = ctx.createGain();
+        g.gain.value = amp;
+        o.connect(bp).connect(g).connect(sum);
+      }
+      o.start(t);
+      return o;
+    });
+    lfo.start(t);
+    const g = ctx.createGain();
+    sum.connect(g).connect(this.bus);
+    return this.envVoice([...oscs, lfo], g, t, { attack: 0.12, peak: 0.25 + 0.2 * vel, decay: 3, sustain: 0.9, rel: 0.25 });
+  }
+
+  vibes(midi, vel, t) {
+    const ctx = this.ctx;
+    const f0 = mtof(midi);
+    const o = ctx.createOscillator(); o.frequency.value = f0;
+    const o4 = ctx.createOscillator(); o4.frequency.value = f0 * 4;
+    const g4 = ctx.createGain();
+    g4.gain.setValueAtTime(0.3 * vel, t);
+    g4.gain.setTargetAtTime(0, t, 0.15);
+    const trem = ctx.createGain();
+    trem.gain.value = 1;
+    const lfo = ctx.createOscillator(); lfo.frequency.value = 5;
+    const lfoG = ctx.createGain(); lfoG.gain.value = 0.25;
+    lfo.connect(lfoG).connect(trem.gain);
+    o.connect(trem); o4.connect(g4).connect(trem);
+    const g = ctx.createGain();
+    trem.connect(g).connect(this.bus);
+    [o, o4, lfo].forEach((x) => x.start(t));
+    return this.envVoice([o, o4, lfo], g, t, { attack: 0.002, peak: 0.12 + 0.3 * vel, decay: 2.2, rel: 0.5 });
+  }
+
+  guitar(midi, vel, t) {
+    const ctx = this.ctx;
+    const key = midi;
+    let buf = this.ksCache.get(key);
+    if (!buf) {
+      const sr = ctx.sampleRate;
+      const len = Math.floor(sr * 3);
+      buf = ctx.createBuffer(1, len, sr);
+      const d = buf.getChannelData(0);
+      const period = sr / mtof(midi);
+      const N = Math.max(2, Math.round(period));
+      const ring = new Float32Array(N);
+      let last = 0;
+      for (let i = 0; i < N; i++) { const r = Math.random() * 2 - 1; last = last * 0.5 + r * 0.5; ring[i] = last; }
+      const damp = 0.996 - Math.max(0, midi - 60) * 0.0004;
+      let idx = 0;
+      for (let i = 0; i < len; i++) {
+        const nxt = (idx + 1) % N;
+        const v = ring[idx];
+        ring[idx] = damp * 0.5 * (ring[idx] + ring[nxt]);
+        d[i] = v;
+        idx = nxt;
+      }
+      this.ksCache.set(key, buf);
+    }
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    const f = ctx.createBiquadFilter();
+    f.type = 'lowpass';
+    f.frequency.value = 1500 + 6000 * vel;
+    const g = ctx.createGain();
+    g.gain.value = 0.25 + 0.5 * vel;
+    src.connect(f).connect(g).connect(this.bus);
+    src.start(t);
+    return {
+      start: t,
+      release: (rt, fast) => {
+        const tc = fast ? fast / 4 : 0.12;
+        g.gain.cancelScheduledValues(rt);
+        g.gain.setTargetAtTime(0, rt, tc);
+        return rt + tc * 6;
+      },
+      stop: () => src.stop(),
+    };
+  }
+}

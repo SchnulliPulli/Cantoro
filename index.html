@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#14151c">
+<meta name="description" content="Virtuelles Klavier mit Notenleser (MusicXML & capella), Übungsmodus, Notenlern-Trainer und Gehörbildung.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="WebPiano">
+<title>WebPiano – Klavier & Noten üben</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="app">
+  <header class="topbar">
+    <div class="brand" title="WebPiano"><span class="logo">🎹</span><span class="brand-text">WebPiano</span></div>
+    <nav class="tabs" role="tablist">
+      <button class="tab active" data-tab="play" role="tab"><span class="ti">🎹</span><span class="tl">Klavier</span></button>
+      <button class="tab" data-tab="score" role="tab"><span class="ti">🎼</span><span class="tl">Noten</span></button>
+      <button class="tab" data-tab="trainer" role="tab"><span class="ti">🎯</span><span class="tl">Trainer</span></button>
+      <button class="tab" data-tab="tools" role="tab"><span class="ti">⏱️</span><span class="tl">Werkzeuge</span></button>
+      <button class="tab" data-tab="settings" role="tab"><span class="ti">⚙️</span><span class="tl">Optionen</span></button>
+    </nav>
+    <div class="top-actions">
+      <select id="instrument" aria-label="Klang"></select>
+      <button id="recBtn" class="icon-btn" title="Aufnahme starten/stoppen">⏺</button>
+      <button id="fsBtn" class="icon-btn" title="Vollbild">⛶</button>
+    </div>
+  </header>
+
+  <main id="panels">
+    <!-- PLAY -->
+    <section id="tab-play" class="panel active">
+      <div class="play-panel">
+        <div class="now">
+          <div id="chordName" class="chord">Spiel ein paar Töne …</div>
+          <div id="noteNames" class="notes"></div>
+        </div>
+        <div class="quick">
+          <label class="chip"><input type="checkbox" id="qLabels"> Notennamen</label>
+          <label class="chip"><input type="checkbox" id="qDual"> 2 Tastaturen</label>
+          <label class="chip">Transponieren
+            <button class="mini" data-transpose="-1">−</button><b id="transposeVal">0</b><button class="mini" data-transpose="1">+</button>
+          </label>
+          <span id="sampleStatus" class="muted small"></span>
+        </div>
+        <p class="hint muted small">Tipp: Auf dem Handy im Querformat spielen. Mit mehreren Fingern gleichzeitig spielen, über die Tasten gleiten (Glissando). Die Leiste über den Tasten zeigt die ganze Klaviatur – antippen oder ziehen zum Verschieben. Am Computer: Tasten <kbd>Y</kbd>…<kbd>M</kbd> und <kbd>Q</kbd>…<kbd>P</kbd>, Leertaste = Pedal.</p>
+      </div>
+    </section>
+
+    <!-- SCORE -->
+    <section id="tab-score" class="panel">
+      <div class="score-toolbar">
+        <div class="row">
+          <button id="libBtn" class="btn" title="Bibliothek">📚<span class="bl"> Bibliothek</span></button>
+          <span class="sep"></span>
+          <button id="prevBar" class="btn icon" title="Takt zurück">⏮</button>
+          <button id="playBtn" class="btn primary icon" title="Start/Pause">▶</button>
+          <button id="stopBtn" class="btn icon" title="Stopp">⏹</button>
+          <button id="nextBar" class="btn icon" title="Takt vor">⏭</button>
+          <span class="bar-info">Takt <b id="barNum">–</b>/<span id="barTotal">–</span></span>
+          <select id="modeSel" title="Übungsmodus">
+            <option value="listen">🎧 Anhören</option>
+            <option value="along">🎹 Mitspielen</option>
+            <option value="wait">⏳ Warte-Modus</option>
+          </select>
+          <label class="tempo">🐢<input type="range" id="tempo" min="25" max="150" value="100" step="5"><span id="tempoVal">100%</span></label>
+          <button id="moreBtn" class="btn icon" title="Weitere Optionen">⋯</button>
+          <span id="scoreStats" class="stats"></span>
+        </div>
+        <div class="row more hidden" id="moreRow">
+          <div class="group">
+            <span class="glabel">Ich übe:</span>
+            <span id="practiceStaves" class="staff-chips"></span>
+          </div>
+          <label class="chip"><input type="checkbox" id="accomp" checked> Rest begleiten</label>
+          <label class="chip"><input type="checkbox" id="countIn" checked> Einzählen</label>
+          <label class="chip"><input type="checkbox" id="metroScore"> Metronom</label>
+          <div class="group loop">
+            <label class="chip"><input type="checkbox" id="loopOn"> 🔁 Schleife</label>
+            Takt <input type="number" id="loopA" min="1" value="1"> – <input type="number" id="loopB" min="1" value="4">
+            <button class="mini" id="setA" title="Aktuellen Takt als Anfang">A</button><button class="mini" id="setB" title="Aktuellen Takt als Ende">B</button>
+          </div>
+          <div class="group">
+            <button class="mini" id="zoomOut">A−</button><button class="mini" id="zoomIn">A+</button>
+            <button class="mini" id="mixerBtn">🎚️ Stimmen</button>
+          </div>
+        </div>
+        <div class="row hidden" id="mixerRow"></div>
+      </div>
+      <div class="score-area">
+        <div id="osmd" class="sheet"></div>
+        <div id="library" class="library">
+          <div class="lib-head">
+            <h2>Noten</h2>
+            <div class="lib-actions">
+              <label class="btn primary">📂 Datei öffnen<input type="file" id="fileInput" accept=".musicxml,.xml,.mxl,.capx,.cap" multiple hidden></label>
+              <button class="btn" id="backupBtn" title="Bibliothek sichern">💾 Sichern</button>
+              <label class="btn" title="Sicherung laden">♻️ Laden<input type="file" id="restoreInput" accept=".json" hidden></label>
+            </div>
+          </div>
+          <p class="muted small">Unterstützt: <b>capella</b> (.capx), <b>MusicXML</b> (.musicxml, .xml, .mxl – Export aus MuseScore, Sibelius, Finale, Dorico, capella …). Dateien bleiben nur auf diesem Gerät gespeichert. Ganze Notenseiten einfach per Drag &amp; Drop hierher ziehen.</p>
+          <input type="search" id="libSearch" placeholder="Suchen …" class="search">
+          <h3>Meine Stücke</h3>
+          <div id="libList" class="lib-list"><p class="muted small">Noch keine eigenen Stücke – öffne eine Datei.</p></div>
+          <h3>Übungsstücke</h3>
+          <div id="demoList" class="lib-list"></div>
+          <h3>Tonleiter-Generator</h3>
+          <div class="scale-gen">
+            <select id="sgKey"></select>
+            <select id="sgMode">
+              <option value="major">Dur</option>
+              <option value="minor">Moll (natürlich)</option>
+              <option value="harmonic">Moll (harmonisch)</option>
+            </select>
+            <select id="sgKind">
+              <option value="scale">Tonleiter</option>
+              <option value="arpeggio">Arpeggio (Dreiklang)</option>
+              <option value="chromatic">Chromatisch</option>
+            </select>
+            <select id="sgOct"><option value="1">1 Oktave</option><option value="2" selected>2 Oktaven</option></select>
+            <button class="btn primary" id="sgGo">Erzeugen</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TRAINER -->
+    <section id="tab-trainer" class="panel">
+      <div class="seg" id="trainerSeg">
+        <button class="segb active" data-t="read">Noten lesen</button>
+        <button class="segb" data-t="ear">Gehörbildung</button>
+      </div>
+      <div id="tr-read" class="trainer">
+        <div class="tr-opts">
+          <select id="trClef"><option value="G">Violinschlüssel</option><option value="F">Bassschlüssel</option><option value="both">Beide</option></select>
+          <select id="trLevel"><option value="easy">Leicht (im System)</option><option value="mid">Mittel (+ Hilfslinien)</option><option value="hard">Schwer</option></select>
+          <label class="chip"><input type="checkbox" id="trAcc"> ♯/♭</label>
+          <label class="chip"><input type="checkbox" id="trOct" checked> Oktave zählt</label>
+          <button class="btn primary" id="trStart">Start</button>
+          <button class="btn" id="trHint">Tipp</button>
+        </div>
+        <div class="tr-main">
+          <div id="trSheet" class="tr-sheet"></div>
+          <div class="tr-side">
+            <div id="trMsg" class="tr-msg">Drücke „Start“ und spiele die angezeigte Note auf der Tastatur.</div>
+            <div id="trStats" class="tr-stats"></div>
+          </div>
+        </div>
+      </div>
+      <div id="tr-ear" class="trainer hidden">
+        <div class="tr-opts">
+          <select id="earMode"><option value="note">Ton nachspielen</option><option value="interval">Intervalle</option><option value="chord">Akkorde</option></select>
+          <select id="earDir"><option value="up">aufwärts</option><option value="down">abwärts</option><option value="harmonic">gleichzeitig</option></select>
+          <button class="btn primary" id="earStart">Neue Aufgabe</button>
+          <button class="btn" id="earReplay">🔊 Nochmal</button>
+          <button class="btn" id="earReveal">Lösung</button>
+        </div>
+        <div class="ear-ivs" id="earIvs"></div>
+        <div id="earMsg" class="tr-msg">Wähle eine Übung und drücke „Neue Aufgabe“.</div>
+        <div id="earChoices" class="choices"></div>
+        <div id="earStats" class="tr-stats"></div>
+      </div>
+    </section>
+
+    <!-- TOOLS -->
+    <section id="tab-tools" class="panel">
+      <div class="cards">
+        <div class="card">
+          <h3>Metronom</h3>
+          <div class="metro">
+            <div class="bpm"><button class="mini" data-bpm="-5">−5</button><b id="mBpm">90</b><button class="mini" data-bpm="5">+5</button> BPM</div>
+            <input type="range" id="mBpmRange" min="30" max="240" value="90">
+            <div class="row-inline">
+              <label>Taktart <select id="mBeats"><option>1</option><option>2</option><option>3</option><option selected>4</option><option>5</option><option>6</option><option>7</option><option>9</option><option>12</option></select></label>
+              <button class="btn" id="mTap">Tap</button>
+              <button class="btn primary" id="mStart">Start</button>
+            </div>
+            <div id="mDots" class="dots"></div>
+          </div>
+        </div>
+        <div class="card">
+          <h3>Aufnahmen</h3>
+          <p class="muted small">Mit ⏺ oben rechts nimmst du dein Spiel auf. Aufnahmen kannst du anhören und als MIDI-Datei speichern.</p>
+          <div id="recList" class="lib-list"></div>
+        </div>
+        <div class="card">
+          <h3>MIDI-Keyboard</h3>
+          <p class="muted small">Schließe ein Digitalpiano per USB/Bluetooth an (Chrome, Edge, Android). Dann funktionieren auch alle Übungen mit echten Tasten.</p>
+          <button class="btn" id="midiBtn">MIDI verbinden</button>
+          <div id="midiStatus" class="muted small"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SETTINGS -->
+    <section id="tab-settings" class="panel">
+      <div class="cards">
+        <div class="card">
+          <h3>Klang</h3>
+          <label class="field">Lautstärke <input type="range" id="sVol" min="0" max="100"></label>
+          <label class="field">Hall <input type="range" id="sRev" min="0" max="100"></label>
+          <label class="field"><input type="checkbox" id="sVelY"> Anschlagdynamik (weiter unten tippen = lauter)</label>
+          <label class="field">Transponieren <select id="sTranspose"></select></label>
+        </div>
+        <div class="card">
+          <h3>Tastatur</h3>
+          <label class="field">Tastenbreite <input type="range" id="sKeyW" min="22" max="100"></label>
+          <label class="field">Höhe der Tastatur <input type="range" id="sKbH" min="25" max="75"></label>
+          <label class="field">Beschriftung
+            <select id="sLabels"><option value="off">Aus</option><option value="c">Nur C</option><option value="white">Weiße Tasten</option><option value="all">Alle Tasten</option></select>
+          </label>
+          <label class="field">Notennamen
+            <select id="sNaming"><option value="de">Deutsch (C D E … H)</option><option value="en">Englisch (C D E … B)</option><option value="solfege">Solfège (Do Re Mi)</option></select>
+          </label>
+          <label class="field"><input type="checkbox" id="sDual"> Zwei Tastaturen übereinander</label>
+          <label class="field"><input type="checkbox" id="sFollow" checked> Tastatur folgt den Noten automatisch</label>
+        </div>
+        <div class="card">
+          <h3>Darstellung</h3>
+          <label class="field">Design <select id="sTheme"><option value="dark">Dunkel</option><option value="light">Hell</option></select></label>
+          <p class="muted small">WebPiano lässt sich als App installieren („Zum Startbildschirm hinzufügen“) und funktioniert danach auch offline.</p>
+          <p class="muted small">Konzertflügel-Klang: Salamander Grand Piano (Alexander Holm, CC-BY 3.0). Notensatz: OpenSheetMusicDisplay (BSD-3).</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="resizer" title="Ziehen, um die Tastaturhöhe zu ändern"><span></span></div>
+
+  <footer id="piano">
+    <div class="kb-bar">
+      <button class="kb-btn" id="kbFold" title="Tastatur ein-/ausklappen">▾</button>
+      <button class="kb-btn" id="octDown" title="Oktave tiefer">◀</button>
+      <button class="kb-btn" id="octUp" title="Oktave höher">▶</button>
+      <button class="kb-btn" id="keyNarrow" title="Tasten schmaler">−</button>
+      <button class="kb-btn" id="keyWide" title="Tasten breiter">＋</button>
+      <span class="kb-info" id="kbInfo"></span>
+      <button class="kb-btn pedal" id="pedalBtn" title="Haltepedal (Sustain)">Pedal</button>
+    </div>
+    <div id="keyboards"></div>
+  </footer>
+</div>
+<div id="toast" class="toast hidden"></div>
+<div id="dropHint" class="drop-hint hidden">Datei hier ablegen</div>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
