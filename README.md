@@ -4,12 +4,17 @@ Profi-Übe-App für Pianisten und Sänger. Statische Web-App, installierbar als 
 
 **Live:** https://schnullipulli.github.io/WebPiano/
 
+## Bedienung
+- **Touch:** Zwei-Finger-Zoom direkt auf den Tasten oder der Übersichtsleiste (Tastenanzahl), im Notenblatt (Notengröße); von oben nach unten ziehen lädt die Seite neu – Tab, Stück und Takt bleiben erhalten
+- **PC-Tastatur:** zwei Reihen wie eine Klaviatur (Y/Z–M untere, Q–P obere Oktave), Shift = forte, ←/→ Oktave, Leertaste = Pedal bzw. Start/Pause, Bild↑/↓ Takte, Esc stoppt alles, Alt+1…6 Tabs, F1/? zeigt alle Kürzel; Beschriftung „PC-Tasten“ zeigt die Belegung auf dem Klavier
+- Bildschirm bleibt beim Üben an, optionale Vibration, Tonleiter-Anzeige auf der Tastatur, Metronom-Schnellstart 🥁
+
 ## Klavier
 - Große Tasten: Größe als Anzahl sichtbarer weißer Tasten, getrennt für Hoch-/Querformat (Standard Handy: 10 quer / 7 hoch)
 - Pinch-Zoom mit zwei Fingern auf der Übersichtsleiste, Schiebe-Modus (↔), zwei Tastaturen übereinander
 - Tastaturhöhe pro Tab und Ausrichtung, Klavier-Tab mit kompakter Kopfzeile
 - Pedal: Tippen = umschalten, Halten = halten (einstellbar); MIDI-Keyboard inkl. Haltepedal
-- Klänge: Konzertflügel (Salamander), E-Piano, Orgel, Cembalo, Streicher, Chor u. a.
+- Klänge: Konzertflügel (Salamander – lädt beim Start im Hintergrund, einheitlicher Klang über alle Tasten), E-Piano, Orgel, Cembalo, Streicher, Chor u. a.
 - Akkord-/Intervallerkennung, Transponieren, MIDI-Aufnahme und -Export
 
 ## Stimmung
