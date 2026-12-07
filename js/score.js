@@ -88,7 +88,7 @@ export class ScorePlayer {
       followCursor: true,
       autoBeam: true,
       pageBackgroundColor: '#ffffff',
-      cursorsOptions: [{ type: 0, color: '#5b6cff', alpha: 0.35, follow: true }],
+      cursorsOptions: [{ type: 0, color: '#7468ff', alpha: 0.45, follow: true }],
     });
     this.osmd.EngravingRules.RenderSingleHorizontalStaffline = false;
     // tap on a measure to jump there

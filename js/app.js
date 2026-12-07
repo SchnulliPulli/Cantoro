@@ -8,6 +8,9 @@ import { simpleToMusicXML, scaleExercise, SCALE_KEYS } from './musicxml.js';
 import { DEMOS } from './demos.js';
 import { NoteTrainer, EarTrainer } from './trainer.js';
 import { Editor, DURS, PRESETS, CLEFS, fromMusicXML, newScore } from './editor.js';
+import { parseChord, chordLabel, harmonize, applyChords, chordsOf, suggestChords, accompany, PATTERNS, secondVoice, continuations, check as satzCheck, transposeScore, chordTones } from './compose.js';
+import { FORMATS, exportAs, readProject } from './export.js';
+import { imageToGray, recognise, toEvents } from './omr.js';
 import { PracticeLog, KeyDetector, problemSpots, heat, WARMUPS, warmupKeys } from './smart.js';
 import { Recorder, recordingToMidi, Metronome, AudioRecorder, connectMidi, store, download, b64, unb64 } from './tools.js';
 
@@ -1994,12 +1997,19 @@ const editor = new Editor({
     toast: (m) => toast(m, 3500),
     naming: () => settings.naming,
     onChange: () => syncEditorUI(),
+    noteName: (m) => noteName(m, settings.naming),
+    onPre: () => renderPre(),
+    chordTones: (ch) => chordTones(ch),
+    focusChord: () => { $('edChordIn').focus(); $('edChordIn').select(); },
+    focusLyric: () => { $('edLyric').focus(); },
+    onRecNote: (ms) => { $('edRecNotes').textContent = ms.slice(-14).map((m) => noteName(m, settings.naming)).join(' · '); },
     mark: (m, on) => markAll(m, 'mark-auto', on),
     onPlay: (on) => { $('edPlay').innerHTML = ico(on ? 'stop' : 'play'); $('edPlay').classList.toggle('on', on); if (!on) kbs.forEach((k) => k.clearMarks('mark-auto')); },
     onRec: (ph) => {
       $('edRecOverlay').classList.toggle('hidden', !ph);
       $('edRec').classList.toggle('rec', !!ph);
-      $('edRecTxt').textContent = ph === 'count' ? 'Einzählen …' : 'Aufnahme läuft – spiel oder sing! (Esc = fertig)';
+      $('edRecTxt').textContent = ph === 'count' ? 'Einzählen …' : ph === 'free' ? 'Sing frei – ohne Metronom (Esc / Fertig = Ende)' : 'Aufnahme läuft – spiel oder sing! (Esc = fertig)';
+      $('edRecNotes').textContent = '';
     },
   },
 });
@@ -2020,6 +2030,10 @@ function syncEditorUI() {
   $('edTie').classList.toggle('on', !!(e && e.tie));
   $('edDyn').value = (e && e.dyn) || '';
   if (document.activeElement !== $('edLyric')) $('edLyric').value = (e && e.lyr) || '';
+  if (document.activeElement !== $('edChordIn')) $('edChordIn').value = e && e.ch ? chordLabel(e.ch, sc.fifths, settings.naming === 'en' ? 'en' : 'de') : '';
+  $('edRange').classList.toggle('on', !!editor.rangeMode || editor.isRange);
+  $('edAssistBtn').classList.toggle('on', !$('edAssist').classList.contains('hidden'));
+  if (!$('edAssist').classList.contains('hidden')) renderChordSugg();
   $('edStaves').innerHTML = '';
   editor.staves.forEach((st, gi) => {
     const b = document.createElement('button');
@@ -2033,7 +2047,9 @@ function syncEditorUI() {
   let st = '';
   if (L && e) {
     const pc = L.pieces[editor.staff].find((q) => q.ei === editor.sel);
-    if (pc) st = `Takt ${Math.floor(pc.t / L.measLen) + 1} · ${e.rest ? 'Pause' : e.n.map((n) => noteName(n.m, settings.naming)).join(' ')} · ${DUR_NAME[e.d]}${e.dots ? ' punktiert' : ''}${e.tup ? ' (Triole)' : ''}`;
+    const r = editor.range();
+    if (editor.isRange) st = `Bereich: ${r[1] - r[0] + 1} Elemente · Strg+C/X/V/D · ↑↓ transponieren`;
+    else if (pc) st = `Takt ${Math.floor(pc.t / L.measLen) + 1} · ${e.rest ? 'Pause' : e.n.map((n) => noteName(n.m, settings.naming)).join(' ')} · ${DUR_NAME[e.d]}${e.dots ? ' punktiert' : ''}${e.tup ? ' (Triole)' : ''}`;
   } else st = `${DUR_NAME[editor.cur.d]}${editor.cur.dots ? ' punktiert' : ''} · Klavier, MIDI oder A–H tippen`;
   $('edStatus').textContent = st;
   // properties
@@ -2072,9 +2088,10 @@ $('edMeas').onclick = () => editor.addMeasureRests(1);
 $('edDel').onclick = () => editor.del();
 $('edMicStep').onclick = async () => {
   editor.micStep = !editor.micStep;
-  if (editor.micStep && !pitch.running) await setMic(true);
-  syncEditorUI();
-  toast(editor.micStep ? 'Singen: Jeder gehaltene Ton wird im gewählten Notenwert gesetzt.' : 'Gesangseingabe aus', 2500);
+  if (editor.micStep) { if (!pitch.running) await setMic(true); editor.preOpen('sing'); }
+  else if (editor.pre && editor.pre.src === 'sing' && !editor.pre.ev.length) editor.preClose();
+  syncEditorUI(); renderPre();
+  toast(editor.micStep ? 'Singen: Töne landen zuerst in der Vor-Eingabe (Notenwert aus der Leiste). „Akkord sammeln“ stapelt Töne, „Übernehmen“ setzt sie.' : 'Gesangseingabe aus', 3500);
 };
 $('edRec').onclick = async () => {
   if (editor.rec) { editor.stopRecording(); return; }
@@ -2121,7 +2138,10 @@ $('editScoreBtn').onclick = () => { if (!curXml) { toast('Bitte zuerst ein Stüc
 $('edOpen').onchange = async (e) => {
   const f = e.target.files[0]; e.target.value = '';
   if (!f) return;
-  try { editFromXml(await fileToMusicXML(await f.arrayBuffer(), f.name), f.name.replace(/\.\w+$/, '')); } catch (err) { toast(err.message, 4000); }
+  try {
+    if (/\.(json|cantoro)$/i.test(f.name)) { editor.setScore(readProject(await f.text())); editorPieceId = null; openProps(false); toast('Projekt geöffnet', 1800); return; }
+    editFromXml(await fileToMusicXML(await f.arrayBuffer(), f.name), f.name.replace(/\.\w+$/, ''));
+  } catch (err) { toast(err.message, 4000); }
 };
 let editorPieceId = localStorage.getItem('cantoro-ed-piece') || null;
 $('edSave').onclick = async () => {
@@ -2136,12 +2156,297 @@ $('edSave').onclick = async () => {
   renderLibrary();
   toast(`„${name}“ in der Bibliothek gespeichert.`, 2500);
 };
-$('edExport').onclick = () => download(editor.xml(), (editor.sc.title || 'Cantoro') + '.musicxml', 'application/vnd.recordare.musicxml+xml');
+// export in all formats
+$('edExports').innerHTML = FORMATS.map((f) => `<button class="exp" data-exp="${f.id}"><b>${f.name}</b><small>${f.desc}</small></button>`).join('');
+$('edExports').onclick = async (e) => {
+  const b = e.target.closest('[data-exp]');
+  if (!b) return;
+  const f = FORMATS.find((x) => x.id === b.dataset.exp);
+  if (!editor.staves.some((s) => s.ev.length) && f.id !== 'cantoro') { toast('Noch keine Noten gesetzt.'); return; }
+  b.classList.add('busy');
+  try {
+    const blob = await exportAs(f.id, editor.sc, { chords: $('edExpChords').checked, chordTones, naming: settings.naming });
+    if (blob) download(blob, (editor.sc.title || 'Cantoro').replace(/[\\/:*?"<>|]/g, '') + '.' + f.ext);
+    if (blob) toast(`${f.name} exportiert`, 1800);
+  } catch (err) { console.error(err); toast('Export fehlgeschlagen: ' + err.message, 4000); }
+  b.classList.remove('busy');
+};
 $('edPractice').onclick = async () => {
   if (!editor.staves.some((s) => s.ev.length)) { toast('Noch keine Noten gesetzt.'); return; }
   if (editor.play) editor.stopPlay();
   showTab('score');
   await openScore(editor.xml(), { id: 'editor', kind: 'gen', name: editor.sc.title || 'Notensatz' });
+};
+
+// ----- chord symbol input -----
+const chordNaming = () => (settings.naming === 'en' ? 'en' : 'de');
+$('edChordIn').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' || e.key === 'Tab') {
+    e.preventDefault();
+    const v = $('edChordIn').value.trim();
+    const ch = v ? parseChord(v, chordNaming()) : null;
+    if (v && !ch) { toast('Akkord nicht erkannt – z. B. C, Am, G7, Fmaj7, D/F#, H7', 3000); return; }
+    editor.setChord(ch);
+    if (ch && editor.playChords !== false) editor.audition(chordTones(ch), 0.8);
+    // jump to the next note for fast entry
+    editor.nextNote();
+    $('edChordIn').value = '';
+  } else if (e.key === 'Escape') $('edChordIn').blur();
+});
+// ----- range / clipboard -----
+$('edRange').onclick = () => { editor.rangeMode = !editor.rangeMode; if (!editor.rangeMode) editor.clearRange(); syncEditorUI(); toast(editor.rangeMode ? 'Bereich: Tippe die letzte Note des Bereichs an' : 'Bereichsauswahl aus', 2000); };
+$('edCopy').onclick = () => editor.copy();
+$('edCut').onclick = () => editor.cut();
+$('edPaste').onclick = () => editor.paste();
+$('edDup').onclick = () => editor.duplicate();
+
+// ----- pre-entry ("Vor-Eingabe") -----
+const PRE_TITLES = { sing: 'Vor-Eingabe · Singen', free: 'Vor-Eingabe · frei gesungen', rec: 'Vor-Eingabe · Aufnahme', idea: 'Vor-Eingabe · Vorschlag', scan: 'Vor-Eingabe · Scan' };
+function renderPre() {
+  const P = editor.pre;
+  $('edPre').classList.toggle('hidden', !P);
+  if (!P) return;
+  $('edPreTitle').textContent = PRE_TITLES[P.src] || 'Vor-Eingabe';
+  $('edPreChord').classList.toggle('on', !!P.chord);
+  $('edPreNext').classList.toggle('hidden', !P.chord);
+  $('edPreFree').classList.toggle('hidden', P.src !== 'sing' && P.src !== 'free');
+  $('edPreInfo').textContent = P.ev.length ? `${P.ev.length} ${P.ev.length === 1 ? 'Element' : 'Elemente'} · Enter = übernehmen` : (P.src === 'sing' ? (pitch.running ? 'Sing einen Ton …' : 'Mikrofon ist aus') : '');
+  const last = P.ev.length - 1;
+  $('edPreChips').innerHTML = P.ev.length ? P.ev.map((e, i) => `<button class="pre-chip${P.chord && i === last && !P.newChord ? ' open' : ''}" data-i="${i}" title="Antippen: anhören · lange drücken: entfernen">${e.rest ? '𝄽' : e.n.map((n) => noteName(n.m, settings.naming)).join('+')}<small>${DUR_NAME[e.d]}${e.dots ? '.' : ''}</small></button>`).join('')
+    : `<span class="pre-empty">${P.chord ? 'Töne nacheinander singen – sie werden zu einem Akkord gestapelt.' : 'Gesungene Töne erscheinen hier – erst prüfen, dann übernehmen.'}</span>`;
+  $('edPreChips').scrollLeft = 1e6;
+}
+let preHold = null;
+$('edPreChips').addEventListener('pointerdown', (e) => {
+  const b = e.target.closest('[data-i]');
+  if (!b) return;
+  preHold = setTimeout(() => { preHold = 'done'; editor.preRemove(+b.dataset.i); }, 550);
+});
+$('edPreChips').addEventListener('pointerup', (e) => {
+  const b = e.target.closest('[data-i]');
+  if (preHold === 'done') { preHold = null; return; }
+  clearTimeout(preHold); preHold = null;
+  if (!b) return;
+  const ev = editor.pre && editor.pre.ev[+b.dataset.i];
+  if (ev && !ev.rest) editor.audition(ev.n.map((n) => n.m), 0.6);
+});
+$('edPreChord').onclick = () => { editor.preToggleChord(); toast(editor.pre.chord ? 'Akkord sammeln: Töne nacheinander singen, dann „Nächster Akkord“' : 'Einzeltöne', 2200); };
+$('edPreNext').onclick = () => editor.preNextChord();
+$('edPrePlay').onclick = () => editor.prePlay();
+$('edPreUndo').onclick = () => editor.preUndo();
+$('edPreClear').onclick = () => editor.preClear();
+$('edPreX').onclick = () => { editor.micStep = false; editor.preClose(); syncEditorUI(); };
+$('edPreOk').onclick = () => { const n = editor.preCommit(); if (n) toast(`${n} übernommen`, 1500); };
+$('edPreFree').onclick = async () => {
+  if (editor.rec) { editor.stopRecording(); return; }
+  if (!pitch.running) await setMic(true);
+  await editor.startFreeSing({ grid: +$('edGrid').value });
+};
+
+// ----- assistant -----
+$('eaPat').innerHTML = Object.entries(PATTERNS).map(([k, n]) => `<option value="${k}" ${k === 'oompah' ? 'selected' : ''}>${n}</option>`).join('');
+$('eaTr').innerHTML = Array.from({ length: 23 }, (_, i) => i - 11).filter((v) => v).map((v) => `<option value="${v}" ${v === 2 ? 'selected' : ''}>${v > 0 ? '+' : ''}${v} Halbtöne</option>`).join('');
+const openAssist = (on) => { $('edAssist').classList.toggle('hidden', !on); syncEditorUI(); setTimeout(() => editor.osmd && editor.render(), 50); };
+$('edAssistBtn').onclick = () => openAssist($('edAssist').classList.contains('hidden'));
+$('edAssistX').onclick = () => openAssist(false);
+function renderChordSugg() {
+  const e = editor.selEv();
+  if (!e) { $('eaSugg').innerHTML = '<span class="muted small">Erst eine Note wählen.</span>'; return; }
+  const list = suggestChords(editor.sc, editor.staff, editor.sel, chordNaming());
+  $('eaSugg').innerHTML = list.map((c, i) => `<button class="chip${e.ch && e.ch.r === c.ch.r && e.ch.k === c.ch.k ? ' on' : ''}" data-sg="${i}" title="Stufe ${c.deg}"><b>${c.label}</b> <small>${c.deg}</small></button>`).join('');
+  $('eaSugg').onclick = (ev) => {
+    const b = ev.target.closest('[data-sg]');
+    if (!b) return;
+    const c = list[+b.dataset.sg];
+    editor.setChord(c.ch);
+    editor.audition(chordTones(c.ch), 0.9);
+  };
+}
+$('eaHarm').onclick = () => {
+  if (!editor.ev.some((e) => !e.rest)) { toast('Erst eine Melodie setzen.'); return; }
+  editor.snapshot();
+  const segs = harmonize(editor.sc, editor.staff, $('eaPer').value);
+  const n = applyChords(editor.st, segs);
+  editor.changed();
+  toast(`${n} Akkorde gesetzt: ${segs.map((s) => s.deg).filter((d, i, a) => i === 0 || d !== a[i - 1]).slice(0, 12).join(' – ')}`, 4000);
+};
+$('eaPlayCh').onchange = () => { editor.playChords = $('eaPlayCh').checked; };
+$('eaClearCh').onclick = () => { editor.snapshot(); editor.staves.forEach((s) => s.ev.forEach((e) => delete e.ch)); editor.changed(); };
+let ideaSeed = 1, ideas = [], ideaOn = -1;
+function showIdeas() {
+  if (editor.sel < 0 || !editor.ev.some((e) => !e.rest)) { $('eaIdeas').innerHTML = '<span class="muted small">Erst ein paar Noten setzen und die letzte auswählen.</span>'; return; }
+  ideas = continuations(editor.sc, editor.staff, editor.sel, ideaSeed);
+  ideaOn = -1;
+  $('eaIdeas').innerHTML = ideas.map((x, i) => `<div class="ea-idea" data-id="${i}"><div class="grow"><b>${x.name}</b><small>${x.desc} · ${x.ev.filter((e) => !e.rest).map((e) => noteName(e.n[0].m, settings.naming)).join(' ')}</small></div><button class="tbtn" data-play="${i}" title="Anhören"><svg class="i"><use href="#i-play"/></svg></button><button class="tbtn" data-ins="${i}" title="Einfügen"><svg class="i"><use href="#i-check"/></svg></button></div>`).join('');
+}
+$('eaIdeasBtn').onclick = () => showIdeas();
+$('eaIdeasMore').onclick = () => { ideaSeed++; showIdeas(); };
+$('eaIdeas').onclick = (e) => {
+  const row = e.target.closest('[data-id]');
+  if (!row) return;
+  const i = +row.dataset.id;
+  const ins = e.target.closest('[data-ins]');
+  if (ideaOn !== i) { editor.preSet(JSON.parse(JSON.stringify(ideas[i].ev)), 'idea'); ideaOn = i; }
+  document.querySelectorAll('.ea-idea').forEach((r) => r.classList.toggle('on', +r.dataset.id === i));
+  if (ins) { editor.preCommit(); ideaOn = -1; showIdeas(); return; }
+  editor.prePlay();
+};
+$('eaAcc').onclick = () => {
+  if (!editor.ev.some((e) => !e.rest)) { toast('Erst eine Melodie setzen.'); return; }
+  editor.snapshot();
+  let chords = chordsOf(editor.sc, editor.staff);
+  if (!chords.length) { applyChords(editor.st, harmonize(editor.sc, editor.staff, $('eaPer').value)); chords = chordsOf(editor.sc, editor.staff); }
+  const pt = editor.partOf(editor.staff);
+  let target;
+  if (pt.part.staves.length === 2 && pt.idx === 0) target = pt.first + 1;
+  else {
+    const ex = editor.sc.parts.findIndex((p) => p.name === 'Begleitung');
+    if (ex < 0) editor.sc.parts.push({ name: 'Begleitung', staves: [{ clef: 'F', ev: [] }] });
+    const pi = ex < 0 ? editor.sc.parts.length - 1 : ex;
+    target = editor.sc.parts.slice(0, pi).reduce((a, p) => a + p.staves.length, 0);
+  }
+  const st = editor.staves[target];
+  st.ev = accompany(editor.sc, chords, $('eaPat').value, st.clef === 'F' ? 'F' : 'G');
+  editor.changed();
+  toast(`Begleitung (${PATTERNS[$('eaPat').value]}) in „${editor.staffLabel(target)}“ erzeugt`, 3000);
+};
+$('ea2Go').onclick = () => {
+  if (!editor.ev.some((e) => !e.rest)) { toast('Erst eine Melodie setzen.'); return; }
+  const [interval, dir] = $('ea2Int').value.split(',').map(Number);
+  editor.snapshot();
+  const voice = secondVoice(editor.sc, editor.staff, { interval, dir });
+  if ($('ea2Mode').value === 'chord') {
+    editor.ev.forEach((e, i) => { const v = voice[i]; if (!e.rest && v && !v.rest) { for (const n of v.n) if (!e.n.some((x) => x.m === n.m)) e.n.push(n); e.n.sort((a, b) => a.m - b.m); } });
+  } else {
+    const pt = editor.partOf(editor.staff);
+    const pi = editor.sc.parts.indexOf(pt.part);
+    editor.sc.parts.splice(pi + 1, 0, { name: '2. Stimme', staves: [{ clef: editor.st.clef, ev: voice }] });
+  }
+  editor.changed();
+  toast('Zweite Stimme erzeugt', 2000);
+};
+$('eaCheck').onclick = () => {
+  const is = satzCheck(editor.sc);
+  editor.marks = is.flatMap((x) => [{ gi: x.gi, ei: x.ei, color: '#e5484d' }].concat(x.gi2 != null ? [{ gi: x.gi2, ei: x.ei2, color: '#e5484d' }] : []));
+  editor.render();
+  $('eaCheckSum').textContent = is.length ? `${is.length} Hinweise` : 'Keine Probleme gefunden ✓';
+  $('eaIssues').innerHTML = is.slice(0, 80).map((x, i) => `<button class="ea-issue${/range|space/.test(x.type) ? ' warn' : ''}" data-is="${i}">${x.msg} · ${esc(editor.staffLabel(x.gi))}, Takt ${measOf(x.gi, x.ei)}</button>`).join('');
+  $('eaIssues').onclick = (e) => {
+    const b = e.target.closest('[data-is]');
+    if (!b) return;
+    const x = is[+b.dataset.is];
+    const keep = editor.marks;
+    editor.staff = x.gi; editor.sel = x.ei; editor.anchor = null; editor.selByUser = true;
+    editor.render(); editor.marks = keep; syncEditorUI();
+  };
+};
+function measOf(gi, ei) { const L = editor.lay; const q = L && L.pieces[gi] && L.pieces[gi].find((p) => p.ei === ei); return q ? Math.floor(q.t / L.measLen) + 1 : '?'; }
+$('eaTrGo').onclick = () => {
+  editor.snapshot();
+  transposeScore(editor.sc, +$('eaTr').value);
+  editor.changed();
+  toast(`Transponiert um ${$('eaTr').value} Halbtöne`, 2000);
+};
+
+// ----- camera scan (OMR) -----
+const omr = { stream: null, img: null, res: null };
+$('omrKey').innerHTML = $('edKey').innerHTML;
+const omrOpen = (on) => {
+  $('omr').classList.toggle('hidden', !on);
+  if (on) { $('omrKey').value = editor.sc.fifths; $('omrClef').value = editor.st.clef in { G: 1, F: 1, G8: 1, C3: 1 } ? editor.st.clef : 'G'; }
+  else omrStopCam();
+};
+function omrStopCam() { if (omr.stream) { omr.stream.getTracks().forEach((t) => t.stop()); omr.stream = null; } $('omrVideo').classList.add('hidden'); $('omrShot').classList.add('hidden'); }
+$('edCam').onclick = () => omrOpen(true);
+$('omrX').onclick = () => omrOpen(false);
+$('omr').addEventListener('click', (e) => { if (e.target === $('omr')) omrOpen(false); });
+$('omrCamBtn').onclick = async () => {
+  try {
+    omr.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 2560 }, height: { ideal: 1440 } }, audio: false });
+    const v = $('omrVideo');
+    v.srcObject = omr.stream; await v.play();
+    v.classList.remove('hidden'); $('omrCanvas').classList.add('hidden'); $('omrEmpty').classList.add('hidden'); $('omrShot').classList.remove('hidden');
+  } catch (err) { toast('Kamera nicht verfügbar: ' + err.message + ' – „Foto wählen“ nutzen.', 4000); }
+};
+$('omrShot').onclick = () => {
+  const v = $('omrVideo');
+  const c = document.createElement('canvas');
+  c.width = v.videoWidth; c.height = v.videoHeight;
+  c.getContext('2d').drawImage(v, 0, 0);
+  omrStopCam();
+  omrRun(c);
+};
+$('omrFile').onchange = async (e) => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (!f) return;
+  const img = new Image();
+  img.src = URL.createObjectURL(f);
+  await img.decode().catch(() => {});
+  omrRun(img);
+};
+$('omrClef').onchange = $('omrKey').onchange = () => omr.res && omrShow();
+function omrRun(src) {
+  $('omrInfo').textContent = 'Erkenne …';
+  setTimeout(() => {
+    try {
+      const t0 = performance.now();
+      omr.res = recognise(imageToGray(src));
+      omr.ms = Math.round(performance.now() - t0);
+      omrShow();
+    } catch (err) { console.error(err); $('omrInfo').textContent = 'Erkennung fehlgeschlagen: ' + err.message; }
+  }, 30);
+}
+function omrShow() {
+  const { staves, img, angle } = omr.res;
+  const c = $('omrCanvas');
+  c.width = img.w; c.height = img.h;
+  const g = c.getContext('2d');
+  const id = g.createImageData(img.w, img.h);
+  for (let i = 0; i < img.gray.length; i++) { const v = img.gray[i]; id.data[i * 4] = id.data[i * 4 + 1] = id.data[i * 4 + 2] = v; id.data[i * 4 + 3] = 255; }
+  g.putImageData(id, 0, 0);
+  omr.clean = id;
+  g.lineWidth = Math.max(1, img.w / 800);
+  staves.forEach((st, si) => {
+    g.strokeStyle = '#4f8cffaa';
+    st.lines.forEach((l) => { g.beginPath(); g.moveTo(st.left, l.y); g.lineTo(st.right, l.y); g.stroke(); });
+    g.fillStyle = '#4f8cff'; g.font = `${Math.round(st.s * 1.4)}px sans-serif`; g.fillText(String(si + 1), Math.max(2, st.left - st.s * 1.6), st.lines[2].y + st.s * 0.5);
+    for (const h of st.heads) {
+      g.strokeStyle = h.filled ? '#22c55e' : '#f59e0b';
+      g.strokeRect(h.x - st.s * 0.62, h.y - st.s * 0.44, st.s * 1.24, st.s * 0.88);
+      if (h.stem) { g.strokeStyle = '#a855f7'; g.beginPath(); g.moveTo(h.stem.x, h.y); g.lineTo(h.stem.x, h.y + h.stem.dir * h.stem.len); g.stroke(); }
+      if (h.flags) { g.fillStyle = '#a855f7'; g.fillText('♪'.repeat(h.flags), h.x - st.s * 0.5, h.y + h.stem?.dir * (h.stem?.len || 0) - st.s * 0.3); }
+    }
+  });
+  c.classList.remove('hidden'); $('omrEmpty').classList.add('hidden');
+  const cl = $('omrClef').value;
+  const evs = toEvents(staves, { clef: cl === 'pairs' ? 'G' : cl, fifths: +$('omrKey').value, pairs: cl === 'pairs' });
+  omr.evs = evs;
+  const n = evs.reduce((a, x) => a + x.length, 0);
+  $('omrInfo').textContent = staves.length
+    ? `${staves.length} Notensystem${staves.length > 1 ? 'e' : ''} · ${n} Noten/Akkorde erkannt${angle ? ` · Schräglage ${angle}° korrigiert` : ''} · ${omr.ms} ms. Grün = gefüllte, Orange = hohle Notenköpfe, Lila = Hals/Fähnchen.`
+    : 'Keine Notenlinien gefunden – näher heran, gerader und heller fotografieren.';
+  $('omrUse').disabled = !n; $('omrSave').disabled = false;
+}
+$('omrUse').onclick = () => {
+  if (!omr.evs) return;
+  if ($('omrClef').value === 'pairs' && omr.evs.length === 2 && editor.partOf(editor.staff).part.staves.length === 2) {
+    // grand staff: lower line goes directly into the lower staff, upper into the pre-entry
+    const pt = editor.partOf(editor.staff);
+    editor.snapshot();
+    editor.staves[pt.first + 1].ev.push(...omr.evs[1]);
+    editor.staff = pt.first; editor.sel = editor.ev.length - 1;
+    editor.changed();
+  }
+  editor.preSet(omr.evs[0], 'scan');
+  omrOpen(false);
+  toast('Scan in der Vor-Eingabe – prüfen, korrigieren und „Übernehmen“.', 3500);
+};
+$('omrSave').onclick = () => {
+  // straightened grey image without the overlay – ready for Audiveris / other OMR programs
+  const c = document.createElement('canvas');
+  c.width = omr.clean.width; c.height = omr.clean.height;
+  c.getContext('2d').putImageData(omr.clean, 0, 0);
+  c.toBlob((b) => download(b, (editor.sc.title || 'scan').replace(/[^\wäöüÄÖÜß -]/g, '') + '-scan.png'), 'image/png');
 };
 
 // ---------------- init ----------------

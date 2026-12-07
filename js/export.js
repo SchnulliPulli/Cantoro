@@ -1,0 +1,373 @@
+// Cantoro editor export: MusicXML, MXL, capella (.capx), MIDI, PDF / print, SVG, PNG, ABC, project file.
+import { DIV, DUR, evLen, layout, spell, toMusicXML, rootSpell, KINDS, chordLabel } from './editor.js';
+import { loadOSMD } from './score.js';
+
+// ---------- store-only ZIP writer ----------
+const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function crc32(u8) { let c = 0xffffffff; for (let i = 0; i < u8.length; i++) c = CRC[(c ^ u8[i]) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; }
+export function zip(files) {
+  const enc = new TextEncoder();
+  const parts = [], central = [];
+  let off = 0;
+  const now = new Date();
+  const dosTime = (now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1);
+  const dosDate = ((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate();
+  for (const f of files) {
+    const name = enc.encode(f.name);
+    const data = typeof f.data === 'string' ? enc.encode(f.data) : f.data;
+    const crc = crc32(data);
+    const h = new DataView(new ArrayBuffer(30));
+    h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint16(8, 0, true);
+    h.setUint16(10, dosTime, true); h.setUint16(12, dosDate, true); h.setUint32(14, crc, true);
+    h.setUint32(18, data.length, true); h.setUint32(22, data.length, true); h.setUint16(26, name.length, true); h.setUint16(28, 0, true);
+    parts.push(new Uint8Array(h.buffer), name, data);
+    const c = new DataView(new ArrayBuffer(46));
+    c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true); c.setUint16(10, 0, true);
+    c.setUint16(12, dosTime, true); c.setUint16(14, dosDate, true); c.setUint32(16, crc, true);
+    c.setUint32(20, data.length, true); c.setUint32(24, data.length, true); c.setUint16(28, name.length, true);
+    c.setUint32(42, off, true);
+    central.push(new Uint8Array(c.buffer), name);
+    off += 30 + name.length + data.length;
+  }
+  const cSize = central.reduce((a, b) => a + b.length, 0);
+  const e = new DataView(new ArrayBuffer(22));
+  e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true);
+  e.setUint32(12, cSize, true); e.setUint32(16, off, true);
+  return new Blob([...parts, ...central, new Uint8Array(e.buffer)], { type: 'application/zip' });
+}
+
+export function mxl(sc) {
+  return zip([
+    { name: 'mimetype', data: 'application/vnd.recordare.musicxml' },
+    { name: 'META-INF/container.xml', data: '<?xml version="1.0" encoding="UTF-8"?>\n<container><rootfiles><rootfile full-path="score.musicxml" media-type="application/vnd.recordare.musicxml+xml"/></rootfiles></container>' },
+    { name: 'score.musicxml', data: toMusicXML(sc) },
+  ]);
+}
+
+// ---------- capella (CapXML 2.0 in a .capx zip) ----------
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const CAP_CLEF = { G: 'treble', G8: 'G2-', F: 'bass', C3: 'alto' };
+const BASE = { w: '1/1', h: '1/2', q: '1/4', e: '1/8', s: '1/16', t: '1/32' };
+export function capx(sc) {
+  const { measLen, staves, pieces, nMeas } = layout(sc);
+  const descs = staves.map(({ pi, si }) => {
+    const p = sc.parts[pi];
+    return p.staves.length > 1 ? `${p.name} ${si + 1}` : p.name;
+  });
+  const o = [];
+  o.push('<?xml version="1.0" encoding="UTF-8"?>');
+  o.push('<score xmlns="http://www.capella.de/CapXML/2.0" version="2.0">');
+  o.push(`<info><title>${esc(sc.title)}</title><author>${esc(sc.composer)}</author><comment>Cantoro</comment></info>`);
+  o.push('<layout><pages width="21.0" height="29.7" leftMargin="2.0" rightMargin="1.5" topMargin="1.5" bottomMargin="1.5" staffDistance="0.75"/>');
+  o.push('<staves>');
+  staves.forEach(({ s, pi }, gi) => {
+    const p = sc.parts[pi];
+    o.push(`<staffLayout description="${esc(descs[gi])}"><notation defaultClef="${CAP_CLEF[s.clef] || 'treble'}"/><distances top="${gi ? 3 : 4}" bottom="3"/><instrument name="${esc(p.name)}" abbrev="${esc(p.name.slice(0, 3))}."/><sound instr="${/gesang|sopran|alt|tenor|bass|stimme|chor/i.test(p.name) ? 52 : 0}" volume="100"/></staffLayout>`);
+  });
+  o.push('</staves><brackets>');
+  let k = 0;
+  sc.parts.forEach((p) => { if (p.staves.length > 1) o.push(`<bracket from="${k}" to="${k + p.staves.length - 1}" curly="true"/>`); k += p.staves.length; });
+  o.push('</brackets></layout>');
+  o.push('<gallery/><systems>');
+  const PER = 4;
+  for (let m0 = 0; m0 < nMeas; m0 += PER) {
+    o.push(`<system${m0 === 0 ? ` tempo="${sc.tempo}"` : ''}><staves>`);
+    staves.forEach(({ s }, gi) => {
+      o.push(`<staff layout="${esc(descs[gi])}" defaultTime="${sc.beats}/${sc.beatType}"><voices><voice><noteObjects>`);
+      o.push(`<clefSign clef="${CAP_CLEF[s.clef] || 'treble'}"/><keySign fifths="${sc.fifths}"/>`);
+      if (m0 === 0) o.push(`<timeSign time="${sc.beats}/${sc.beatType}"/>`);
+      for (let m = m0; m < Math.min(nMeas, m0 + PER); m++) {
+        const t0 = m * measLen, t1 = t0 + measLen;
+        const ps = pieces[gi].filter((q) => q.t >= t0 && q.t < t1);
+        let filled = 0;
+        let tup = 0;
+        ps.forEach((q) => {
+          const e = q.e;
+          const dur = `<duration base="${BASE[q.d] || '1/4'}"${q.dots ? ` dots="${q.dots}"` : ''}>${e.tup ? '<tuplet count="3"/>' : ''}</duration>`;
+          if (e.tup) tup++;
+          if (e.rest) o.push(`<rest>${dur}</rest>`);
+          else {
+            const next = s.ev[q.ei + 1];
+            const heads = e.n.map((n) => {
+              const sp = spell(n.m, sc.fifths, n.p || 0);
+              const tieStart = !q.last || (e.tie && next && !next.rest && next.n.some((x) => x.m === n.m));
+              return `<head pitch="${sp.step}${sp.oct + 1}">${sp.alter ? `<alter step="${sp.alter}"/>` : ''}${tieStart ? '<tie begin="true"/>' : ''}</head>`;
+            }).join('');
+            const arts = (q.first && e.art) ? e.art.filter((a) => a !== 'fermata').map((a) => `<articulation type="${a === 'accent' ? 'normalAccent' : a}"/>`).join('') : '';
+            let lyr = '';
+            if (q.first && e.lyr) { const hy = /-$/.test(e.lyr); lyr = `<lyric><verse i="0"${hy ? ' hyphen="true"' : ''}>${esc(e.lyr.replace(/-$/, ''))}</verse></lyric>`; }
+            o.push(`<chord>${dur}${arts ? `<articulation>${arts}</articulation>` : ''}${lyr}<heads>${heads}</heads></chord>`);
+          }
+          filled = q.t + q.len - t0;
+        });
+        if (filled < measLen) {
+          // pad with rests (whole-measure rest when empty)
+          if (!ps.length) o.push('<rest><duration base="1"/></rest>');
+          else {
+            let left = measLen - filled;
+            for (const [len, b, dots] of [[192, '1/1', 0], [144, '1/2', 1], [96, '1/2', 0], [72, '1/4', 1], [48, '1/4', 0], [36, '1/8', 1], [24, '1/8', 0], [12, '1/16', 0], [6, '1/32', 0]]) {
+              while (left >= len) { o.push(`<rest><duration base="${b}"${dots ? ` dots="${dots}"` : ''}/></rest>`); left -= len; }
+            }
+          }
+        }
+        void tup;
+        o.push(`<barline type="${m === nMeas - 1 ? 'end' : 'single'}"/>`);
+      }
+      o.push('</noteObjects></voice></voices></staff>');
+    });
+    o.push('</staves></system>');
+  }
+  o.push('</systems></score>');
+  return zip([{ name: 'score.xml', data: o.join('\n') }]);
+}
+
+// ---------- MIDI (SMF type 1, one track per staff) ----------
+const GM = (name) => /gesang|sopran|alt\b|tenor|bass\b|stimme|chor|voice/i.test(name) ? 52 : 0;
+export function midi(sc, { chords = false, chordTones = null } = {}) {
+  const PPQ = DIV;
+  const vlq = (n) => { const b = [n & 0x7f]; while ((n >>= 7)) b.unshift((n & 0x7f) | 0x80); return b; };
+  const str = (s) => [...new TextEncoder().encode(s)];
+  const track = (events) => {
+    events.sort((a, b) => a.t - b.t || a.o - b.o);
+    const out = [];
+    let last = 0;
+    for (const e of events) { out.push(...vlq(e.t - last), ...e.b); last = e.t; }
+    out.push(0, 0xff, 0x2f, 0);
+    return [0x4d, 0x54, 0x72, 0x6b, (out.length >>> 24) & 255, (out.length >>> 16) & 255, (out.length >>> 8) & 255, out.length & 255, ...out];
+  };
+  const tracks = [];
+  const usPerQ = Math.round(60000000 / sc.tempo);
+  const conductor = [
+    { t: 0, o: 0, b: [0xff, 0x03, ...vlq(str(sc.title || 'Cantoro').length), ...str(sc.title || 'Cantoro')] },
+    { t: 0, o: 0, b: [0xff, 0x51, 3, (usPerQ >> 16) & 255, (usPerQ >> 8) & 255, usPerQ & 255] },
+    { t: 0, o: 0, b: [0xff, 0x58, 4, sc.beats, Math.log2(sc.beatType), 24, 8] },
+    { t: 0, o: 0, b: [0xff, 0x59, 2, (sc.fifths + 256) & 255, sc.mode === 'minor' ? 1 : 0] },
+  ];
+  tracks.push(track(conductor));
+  let ch = 0;
+  const VEL = { pp: 35, p: 50, mp: 64, mf: 78, f: 96, ff: 112 };
+  sc.parts.forEach((p) => p.staves.forEach((s, si) => {
+    const c = ch++ % 16 === 9 ? ch++ % 16 : (ch - 1) % 16;
+    const nm = p.staves.length > 1 ? `${p.name} ${si + 1}` : p.name;
+    const evs = [{ t: 0, o: 0, b: [0xff, 0x03, ...vlq(str(nm).length), ...str(nm)] }, { t: 0, o: 0, b: [0xc0 | c, GM(p.name)] }];
+    let t = 0, vel = 78;
+    s.ev.forEach((e, i) => {
+      const L = evLen(e);
+      if (e.dyn) vel = VEL[e.dyn] || vel;
+      if (!e.rest) {
+        const prev = s.ev[i - 1];
+        e.n.forEach((n) => {
+          if (prev && prev.tie && !prev.rest && prev.n.some((x) => x.m === n.m)) return;
+          let len = L, j = i;
+          while (s.ev[j] && s.ev[j].tie && s.ev[j + 1] && !s.ev[j + 1].rest && s.ev[j + 1].n.some((x) => x.m === n.m)) { len += evLen(s.ev[j + 1]); j++; }
+          const stac = e.art && e.art.includes('staccato');
+          const v = Math.min(127, vel + (e.art && e.art.includes('accent') ? 18 : 0));
+          evs.push({ t, o: 1, b: [0x90 | c, n.m, v] });
+          evs.push({ t: t + Math.max(6, Math.round(len * (stac ? 0.5 : 0.96))), o: 0, b: [0x80 | c, n.m, 0] });
+        });
+      }
+      if (chords && e.ch && chordTones) {
+        const cc = 15;
+        let len = L, j = i + 1;
+        while (s.ev[j] && !s.ev[j].ch) { len += evLen(s.ev[j]); j++; }
+        chordTones(e.ch).forEach((m) => { evs.push({ t, o: 1, b: [0x90 | cc, m, 52] }); evs.push({ t: t + Math.round(len * 0.96), o: 0, b: [0x80 | cc, m, 0] }); });
+      }
+      t += L;
+    });
+    tracks.push(track(evs));
+  }));
+  const head = [0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 1, 0, tracks.length, (PPQ >> 8) & 255, PPQ & 255];
+  return new Blob([new Uint8Array([...head, ...tracks.flat()])], { type: 'audio/midi' });
+}
+
+// ---------- ABC notation ----------
+export function abc(sc, naming = 'en') {
+  const L = 12; // unit = 1/16
+  const keyN = ['Cb', 'Gb', 'Db', 'Ab', 'Eb', 'Bb', 'F', 'C', 'G', 'D', 'A', 'E', 'B', 'F#', 'C#'][sc.fifths + 7];
+  const minN = ['Ab', 'Eb', 'Bb', 'F', 'C', 'G', 'D', 'A', 'E', 'B', 'F#', 'C#', 'G#', 'D#', 'A#'][sc.fifths + 7];
+  const o = ['X:1', `T:${sc.title || 'Cantoro'}`];
+  if (sc.composer) o.push(`C:${sc.composer}`);
+  o.push(`M:${sc.beats}/${sc.beatType}`, 'L:1/16', `Q:1/4=${sc.tempo}`, `K:${sc.mode === 'minor' ? minN + 'm' : keyN}`);
+  const { measLen, staves, pieces, nMeas } = layout(sc);
+  const ka = {};
+  const pitch = (m, p) => {
+    const sp = spell(m, sc.fifths, p || 0);
+    let acc = '';
+    const kAlt = { C: 0, D: 0, E: 0, F: 0, G: 0, A: 0, B: 0 };
+    ['F', 'C', 'G', 'D', 'A', 'E', 'B'].forEach((s, i) => { if (sc.fifths > i) kAlt[s] = 1; });
+    ['B', 'E', 'A', 'D', 'G', 'C', 'F'].forEach((s, i) => { if (-sc.fifths > i) kAlt[s] = -1; });
+    if (sp.alter !== kAlt[sp.step]) acc = sp.alter === 1 ? '^' : sp.alter === -1 ? '_' : sp.alter === 2 ? '^^' : sp.alter === -2 ? '__' : '=';
+    let s = sp.step;
+    let oc = sp.oct;
+    if (oc >= 5) { s = s.toLowerCase(); s += "'".repeat(oc - 5); } else s += ','.repeat(Math.max(0, 4 - oc));
+    void ka;
+    return acc + s;
+  };
+  staves.forEach(({ s, pi, si }, gi) => {
+    const p = sc.parts[pi];
+    const clef = { G: 'treble', G8: 'treble-8', F: 'bass', C3: 'alto' }[s.clef];
+    o.push(`V:${gi + 1} clef=${clef} name="${p.staves.length > 1 ? p.name + ' ' + (si + 1) : p.name}"`);
+    const bars = [];
+    for (let m = 0; m < nMeas; m++) {
+      const ps = pieces[gi].filter((q) => q.t >= m * measLen && q.t < (m + 1) * measLen);
+      let filled = 0;
+      const tok = [];
+      ps.forEach((q) => {
+        const e = q.e;
+        const len = Math.round(q.len / L * 100) / 100;
+        const lenStr = len === 1 ? '' : Number.isInteger(len) ? String(len) : `${Math.round(q.len / 3)}/4`;
+        let t = '';
+        if (q.first && e.ch && KINDS[e.ch.k]) t += `"${chordLabel(e.ch, sc.fifths, naming === 'de' ? 'de' : 'en')}"`;
+        if (q.first && e.art) { if (e.art.includes('staccato')) t += '.'; if (e.art.includes('accent')) t += '!>!'; if (e.art.includes('fermata')) t += 'H'; }
+        if (e.rest) t += 'z' + lenStr;
+        else {
+          const ps2 = e.n.map((n) => pitch(n.m, n.p));
+          t += (ps2.length > 1 ? `[${ps2.join('')}]` : ps2[0]) + lenStr;
+          const next = s.ev[q.ei + 1];
+          if (!q.last || (e.tie && next && !next.rest)) t += '-';
+        }
+        tok.push(t);
+        filled = q.t + q.len - m * measLen;
+      });
+      if (filled < measLen) tok.push('z' + ((measLen - filled) / L === 1 ? '' : Math.round((measLen - filled) / L)));
+      bars.push(tok.join(' '));
+    }
+    for (let i = 0; i < bars.length; i += 4) o.push(bars.slice(i, i + 4).join(' | ') + (i + 4 >= bars.length ? ' |]' : ' |'));
+    // lyrics of this voice
+    const ly = s.ev.filter((e) => !e.rest).map((e) => (e.lyr ? e.lyr.replace(/\s/g, '~') : '*'));
+    if (s.ev.some((e) => e.lyr)) o.push('w:' + ly.join(' ').replace(/- /g, '-'));
+  });
+  return o.join('\n') + '\n';
+}
+
+// ---------- engraved pages (PDF / print / SVG / PNG) ----------
+async function pages(sc, { format = 'A4_P', zoom = 1 } = {}) {
+  const lib = await loadOSMD();
+  const host = document.createElement('div');
+  host.style.cssText = 'position:fixed;left:-10000px;top:0;width:794px;background:#fff';
+  document.body.appendChild(host);
+  try {
+    const osmd = new lib.OpenSheetMusicDisplay(host, { autoResize: false, backend: 'svg', drawTitle: true, drawComposer: true, drawPartNames: true, autoBeam: true, pageFormat: format, pageBackgroundColor: '#ffffff', drawCredits: true });
+    await osmd.load(toMusicXML(sc));
+    osmd.zoom = zoom;
+    osmd.render();
+    const svgs = [...host.querySelectorAll('svg')].map((s) => {
+      const c = s.cloneNode(true);
+      c.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+      c.setAttribute('xmlns:xlink', 'http://www.w3.org/1999/xlink');
+      if (!c.getAttribute('viewBox')) c.setAttribute('viewBox', `0 0 ${s.width.baseVal.value} ${s.height.baseVal.value}`);
+      return { svg: new XMLSerializer().serializeToString(c), w: s.width.baseVal.value, h: s.height.baseVal.value };
+    });
+    return svgs;
+  } finally { host.remove(); }
+}
+async function svgToCanvas(p, scale = 2) {
+  const img = new Image();
+  const url = URL.createObjectURL(new Blob([p.svg], { type: 'image/svg+xml' }));
+  try {
+    await new Promise((ok, err) => { img.onload = ok; img.onerror = () => err(new Error('Seite konnte nicht gerendert werden')); img.src = url; });
+    const c = document.createElement('canvas');
+    c.width = Math.round(p.w * scale); c.height = Math.round(p.h * scale);
+    const g = c.getContext('2d');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+    g.drawImage(img, 0, 0, c.width, c.height);
+    return c;
+  } finally { URL.revokeObjectURL(url); }
+}
+const toBytes = async (canvas, type, q) => new Uint8Array(await (await new Promise((ok) => canvas.toBlob(ok, type, q))).arrayBuffer());
+
+export async function svg(sc) {
+  const ps = await pages(sc, { format: 'Endless' });
+  return new Blob([ps[0].svg], { type: 'image/svg+xml' });
+}
+export async function png(sc) {
+  const ps = await pages(sc, { format: 'Endless' });
+  const c = await svgToCanvas(ps[0], 2);
+  return new Blob([await toBytes(c, 'image/png')], { type: 'image/png' });
+}
+// PDF with one JPEG image per A4 page (no external library)
+export async function pdf(sc) {
+  const ps = await pages(sc, { format: 'A4_P' });
+  const imgs = [];
+  for (const p of ps) { const c = await svgToCanvas(p, 2.2); imgs.push({ w: c.width, h: c.height, data: await toBytes(c, 'image/jpeg', 0.92) }); }
+  const enc = new TextEncoder();
+  const chunks = [];
+  let len = 0;
+  const offsets = [];
+  const put = (x) => { const b = typeof x === 'string' ? enc.encode(x) : x; chunks.push(b); len += b.length; };
+  const obj = (n, body) => { offsets[n] = len; put(`${n} 0 obj\n`); body(); put('\nendobj\n'); };
+  put('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n');
+  const N = imgs.length;
+  // 1 catalog, 2 pages, 3 info, then per page: page, content, image
+  const pageIds = imgs.map((_, i) => 4 + i * 3);
+  obj(1, () => put('<< /Type /Catalog /Pages 2 0 R >>'));
+  obj(2, () => put(`<< /Type /Pages /Kids [${pageIds.map((i) => `${i} 0 R`).join(' ')}] /Count ${N} >>`));
+  const t = (s) => String(s || '').replace(/[\\()]/g, (c) => '\\' + c).replace(/[^\x20-\x7e]/g, (c) => ({ ä: 'ae', ö: 'oe', ü: 'ue', Ä: 'Ae', Ö: 'Oe', Ü: 'Ue', ß: 'ss' }[c] || '?'));
+  obj(3, () => put(`<< /Title (${t(sc.title)}) /Author (${t(sc.composer)}) /Creator (Cantoro) >>`));
+  imgs.forEach((im, i) => {
+    const pid = pageIds[i], cid = pid + 1, iid = pid + 2;
+    const W = 595.28, H = 841.89;
+    obj(pid, () => put(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /XObject << /Im${i} ${iid} 0 R >> >> /Contents ${cid} 0 R >>`));
+    const cs = `q ${W} 0 0 ${H} 0 0 cm /Im${i} Do Q`;
+    obj(cid, () => put(`<< /Length ${cs.length} >>\nstream\n${cs}\nendstream`));
+    obj(iid, () => { put(`<< /Type /XObject /Subtype /Image /Width ${im.w} /Height ${im.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${im.data.length} >>\nstream\n`); put(im.data); put('\nendstream'); });
+  });
+  const xref = len;
+  const total = 4 + N * 3;
+  let x = `xref\n0 ${total}\n0000000000 65535 f \n`;
+  for (let i = 1; i < total; i++) x += String(offsets[i] || 0).padStart(10, '0') + ' 00000 n \n';
+  put(x + `trailer\n<< /Size ${total} /Root 1 0 R /Info 3 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
+  return new Blob(chunks, { type: 'application/pdf' });
+}
+export async function print(sc) {
+  const ps = await pages(sc, { format: 'A4_P' });
+  const f = document.createElement('iframe');
+  f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
+  document.body.appendChild(f);
+  const d = f.contentDocument;
+  d.open();
+  d.write(`<!doctype html><html><head><title>${esc(sc.title || 'Cantoro')}</title><style>@page{size:A4;margin:0}body{margin:0}div{page-break-after:always;width:210mm;height:297mm}div:last-child{page-break-after:auto}svg{width:100%;height:100%}</style></head><body>${ps.map((p) => `<div>${p.svg}</div>`).join('')}</body></html>`);
+  d.close();
+  await new Promise((r) => setTimeout(r, 300));
+  f.contentWindow.focus();
+  f.contentWindow.print();
+  setTimeout(() => f.remove(), 60000);
+}
+
+// Cantoro project (lossless, re-openable)
+export function project(sc) { return new Blob([JSON.stringify({ cantoro: 1, score: sc }, null, 1)], { type: 'application/json' }); }
+export function readProject(text) {
+  const o = JSON.parse(text);
+  const sc = o && o.cantoro ? o.score : o;
+  if (!sc || !Array.isArray(sc.parts)) throw new Error('Keine Cantoro-Projektdatei');
+  return sc;
+}
+
+export const FORMATS = [
+  { id: 'pdf', name: 'PDF', ext: 'pdf', desc: 'Druckfertige A4-Seiten' },
+  { id: 'print', name: 'Drucken', ext: '', desc: 'Direkt drucken' },
+  { id: 'musicxml', name: 'MusicXML', ext: 'musicxml', desc: 'MuseScore, Finale, Sibelius, Dorico …' },
+  { id: 'mxl', name: 'MXL', ext: 'mxl', desc: 'MusicXML komprimiert' },
+  { id: 'capx', name: 'capella', ext: 'capx', desc: 'capella 2008 und neuer' },
+  { id: 'mid', name: 'MIDI', ext: 'mid', desc: 'DAW, Keyboard, Übe-Apps' },
+  { id: 'png', name: 'PNG', ext: 'png', desc: 'Bild (z. B. für Chats)' },
+  { id: 'svg', name: 'SVG', ext: 'svg', desc: 'Vektorgrafik' },
+  { id: 'abc', name: 'ABC', ext: 'abc', desc: 'Textnotation' },
+  { id: 'cantoro', name: 'Projekt', ext: 'cantoro.json', desc: 'Verlustfrei wieder öffnen' },
+];
+export async function exportAs(id, sc, opts = {}) {
+  switch (id) {
+    case 'musicxml': return new Blob([toMusicXML(sc)], { type: 'application/vnd.recordare.musicxml+xml' });
+    case 'mxl': return mxl(sc);
+    case 'capx': return capx(sc);
+    case 'mid': return midi(sc, opts);
+    case 'pdf': return pdf(sc);
+    case 'png': return png(sc);
+    case 'svg': return svg(sc);
+    case 'abc': return new Blob([abc(sc, opts.naming)], { type: 'text/plain' });
+    case 'cantoro': return project(sc);
+    case 'print': await print(sc); return null;
+    default: throw new Error('Unbekanntes Format');
+  }
+}
+export { DUR, rootSpell };
