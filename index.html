@@ -601,6 +601,7 @@
         <div class="seg" id="gSeg">
           <button class="segb active" data-g="chords"><svg class="i sm"><use href="#i-grid"/></svg> Griffe</button>
           <button class="segb" data-g="teach"><svg class="i sm"><use href="#i-target"/></svg> Lehrer</button>
+          <button class="segb" data-g="pad"><svg class="i sm"><use href="#i-hand"/></svg> Griff-Trainer</button>
           <button class="segb" data-g="board"><svg class="i sm"><use href="#i-guitar"/></svg> Griffbrett</button>
         </div>
         <button class="btn" id="gTune"><svg class="i"><use href="#i-fork"/></svg> Gitarre stimmen</button>
@@ -622,6 +623,32 @@
       <div id="g-teach" class="g-pane hidden">
         <div id="gLessons" class="g-lessons"></div>
         <div id="gLesson" class="card g-lesson hidden"></div>
+      </div>
+      <div id="g-pad" class="g-pane hidden">
+        <div class="card fp-card">
+          <h3><svg class="i"><use href="#i-hand"/></svg> Griff-Trainer – dein Handy als Griffbrett</h3>
+          <p class="muted small">Das Display wird zu einem Stück Gitarrenhals mit echten Bundabständen. Quer gehalten entspricht es etwa den ersten 4 Bünden einer echten Gitarre. Leg die Finger der Greifhand auf die virtuellen Saiten. Cantoro prüft jede Saite live (grün = richtig, rot = falsch) und klingt, sobald der Griff stimmt. Rechts (bzw. unten) ist die Anschlagzone: drüberwischen spielt die gegriffenen Saiten, Tippen schlägt den ganzen Akkord an. Am Sattel tippen dämpft eine Saite. Barré: Finger flach auflegen oder den Barré-Bund auf einer Saite drücken.</p>
+          <div class="fp-grid">
+            <label>Übung <select id="fpMode">
+              <option value="learn">Lernen – Griff wird gezeigt</option>
+              <option value="test">Prüfen – nur der Akkordname</option>
+              <option value="beat">Wechsel im Takt (Metronom)</option>
+              <option value="free">Frei greifen – Akkord wird erkannt</option>
+            </select></label>
+            <label>Akkorde <select id="fpSet"></select></label>
+            <label>Reihenfolge <select id="fpOrder"><option value="seq">der Reihe nach</option><option value="rand">zufällig</option></select></label>
+            <label>Tempo <input type="number" id="fpBpm" value="60" min="30" max="160" class="n3"> BPM</label>
+            <label>Schläge je Akkord <select id="fpPer"><option>2</option><option selected>4</option><option>8</option></select></label>
+          </div>
+          <div class="row-inline">
+            <label class="chip tgl"><input type="checkbox" id="fpLowTop" checked><span>Tiefe E-Saite oben (Blick von oben)</span></label>
+            <label class="chip tgl"><input type="checkbox" id="fpSound"><span>Ton beim Greifen</span></label>
+            <label class="chip tgl"><input type="checkbox" id="fpAuto" checked><span>Bei richtigem Griff anschlagen</span></label>
+          </div>
+          <button class="btn primary big" id="fpStart"><svg class="i"><use href="#i-play"/></svg> Griff-Trainer starten</button>
+          <p class="muted small">Tipp: Handy quer auf den Tisch oder auf den Oberschenkel legen, Hals nach links (Linkshänder: nach rechts). Hochkant läuft der Hals von oben nach unten – genau wie in Griffbildern.</p>
+        </div>
+        <div class="card"><h3>Deine Zeiten</h3><div id="fpRes" class="fp-res muted small">Noch keine Übung.</div></div>
       </div>
       <div id="g-board" class="g-pane hidden">
         <div class="card">

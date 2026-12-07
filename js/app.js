@@ -12,6 +12,7 @@ import { parseChord, chordLabel, harmonize, applyChords, chordsOf, suggestChords
 import { FORMATS, exportAs, readProject } from './export.js';
 import { imageToGray, recognise, toEvents } from './omr.js';
 import { BeatDetector } from './beat.js';
+import { FretPad } from './fretpad.js';
 import { TUNINGS, TRANSPOSE, RESPONSE, targetFreq, nearest, Tuner } from './tuner.js';
 import { STD, CTYPES, rootName, chordName as gChordName, voicings, diagramSVG, fretboardSVG, SCALES as G_SCALES, ChordListener, chordMatch, bestChords, STRUMS, PICKS, PROGRESSIONS, LESSONS, scaleRun } from './guitar.js';
 import { PracticeLog, KeyDetector, problemSpots, heat, WARMUPS, warmupKeys } from './smart.js';
@@ -1501,10 +1502,11 @@ $('gSeg').onclick = (e) => {
   if (!b) return;
   gMode = b.dataset.g;
   document.querySelectorAll('#gSeg .segb').forEach((x) => x.classList.toggle('active', x === b));
-  ['chords', 'teach', 'board'].forEach((k) => $('g-' + k).classList.toggle('hidden', k !== gMode));
+  ['chords', 'teach', 'pad', 'board'].forEach((k) => $('g-' + k).classList.toggle('hidden', k !== gMode));
   gStopAll();
   if (gMode === 'teach') renderLessons();
   if (gMode === 'board') renderBoard();
+  if (gMode === 'pad') renderPad();
 };
 $('gTune').onclick = () => { if (!preset().id.startsWith('gtr')) { tn.preset = 'gtr'; saveTn(); tnSyncUI(); } showTab('tune'); if (!tuner.running) tnStart(); };
 $('gLeft').checked = gs.left;
@@ -1852,6 +1854,43 @@ function bindLesson() {
     };
   }
 }
+
+// ----- Griff-Trainer: the screen as a piece of fretboard -----
+const fpSets = () => [
+  ...LESSONS.filter((l) => l.chords && l.chords.length).map((l) => ({ id: 'l:' + l.id, name: `${l.title}: ${l.chords.map(([r, t]) => gName(r, t)).join(' ')}`, ch: l.chords })),
+  ...PROGRESSIONS.map((p, i) => ({ id: 'p:' + i, name: p.name, ch: [...new Map(p.ch.map(([r, t]) => [r + t, [r, t]])).values()], seq: p.ch })),
+  { id: 'sel', name: 'Gewählter Akkord (Griffe)', ch: null },
+];
+const fp = new FretPad({ engine, naming: gNaming, haptic: (v) => haptic(v), onResult: (r) => {
+  if (!r.total) return;
+  gs.pad = gs.pad || {};
+  for (const s of r.stats) {
+    if (!s.ok || !s.ms) continue;
+    const k = s.r + ',' + s.t;
+    const e = (gs.pad[k] = gs.pad[k] || { best: 0, n: 0, last: 0 });
+    e.n++; e.last = s.ms; if (!e.best || s.ms < e.best) e.best = s.ms;
+  }
+  saveG();
+  toast(r.mode === 'beat' ? `Wechsel im Takt: ${r.ok}/${r.total} rechtzeitig` : `${r.ok}/${r.total} Griffe · Ø ${(r.avg / 1000).toFixed(1)} s`, 3000);
+  plog.activity && plog.activity();
+  renderPad();
+} });
+function renderPad() {
+  const sets = fpSets();
+  const cur = $('fpSet').value || gs.padSet || sets[0].id;
+  $('fpSet').innerHTML = sets.map((x) => `<option value="${x.id}">${x.name}</option>`).join('');
+  $('fpSet').value = sets.some((x) => x.id === cur) ? cur : sets[0].id;
+  const rows = Object.entries(gs.pad || {}).map(([k, e]) => { const [r, t] = k.split(','); return { ...e, name: gName(+r, t) }; }).sort((a, b) => b.best - a.best);
+  $('fpRes').innerHTML = rows.length ? '<table><tr><th>Akkord</th><th>Bestzeit</th><th>Zuletzt</th><th>Geübt</th></tr>' + rows.map((x) => `<tr><td><b>${x.name}</b></td><td>${(x.best / 1000).toFixed(1)} s</td><td>${(x.last / 1000).toFixed(1)} s</td><td>${x.n}×</td></tr>`).join('') + '</table><p>Langsamste Griffe stehen oben – die lohnen sich zum Üben.</p>' : 'Noch keine Übung.';
+}
+$('fpStart').onclick = () => {
+  engine.init();
+  const set = fpSets().find((x) => x.id === $('fpSet').value) || fpSets()[0];
+  gs.padSet = set.id; saveG();
+  const mode = $('fpMode').value;
+  const chords = set.ch || [[gs.root, gs.type]];
+  fp.open({ chords: mode === 'beat' && set.seq ? set.seq : chords, mode, order: mode === 'beat' ? 'seq' : $('fpOrder').value, bpm: +$('fpBpm').value || 60, beatsPerChord: +$('fpPer').value || 4, lowTop: $('fpLowTop').checked, left: gs.left, sound: $('fpSound').checked, autoStrum: $('fpAuto').checked });
+};
 renderChords();
 $('vMic').onclick = () => setMic(!pitch.running);
 
@@ -2249,7 +2288,7 @@ async function restoreSession() {
     st = null;
     if (e.touches.length !== 1) return;
     const t = e.target;
-    if (t.closest('#piano, #resizer, input[type=range], select, .trace, #help') ) return;
+    if (t.closest('#piano, #resizer, input[type=range], select, .trace, #help, .fretpad')) return;
     const sc = scroller(t);
     if (sc && sc.scrollTop > 0) return;
     st = { y0: e.touches[0].clientY, x0: e.touches[0].clientX, sc, pull: 0, active: false };
@@ -3100,4 +3139,4 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
   });
 }
 
-window.webpiano = { editor, plog: typeof plog !== 'undefined' ? plog : null,  engine, score, kbs: () => kbs, settings, pitch };
+window.webpiano = { editor, plog: typeof plog !== 'undefined' ? plog : null,  engine, score, kbs: () => kbs, settings, pitch, fp };
