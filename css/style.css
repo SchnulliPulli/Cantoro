@@ -185,7 +185,7 @@ select, input[type=number], input[type=search] { background: var(--panel2); bord
   box-shadow: inset 0 -6px 0 #d8d8d8; z-index: 1; }
 .key.black { height: 62%; background: linear-gradient(#2c2c2c, #0c0c0c 80%); border-radius: 0 0 4px 4px; z-index: 2;
   box-shadow: inset 0 -4px 0 #000, 0 2px 3px rgba(0,0,0,.5); border: 1px solid #000; border-top: 0; }
-.key .lbl { pointer-events: none; font-size: clamp(10px, calc(var(--kw, 44px) * 0.26), 19px); color: #666; margin-bottom: 10px; font-weight: 600; white-space: nowrap; }
+.key .lbl { pointer-events: none; white-space: pre !important; text-align: center; line-height: 1.15; font-size: clamp(10px, calc(var(--kw, 44px) * 0.26), 19px); color: #666; margin-bottom: 10px; font-weight: 600; white-space: nowrap; }
 .key.black .lbl { color: #bbb; font-size: clamp(8px, calc(var(--kw, 44px) * 0.18), 14px); margin-bottom: 6px; }
 .key.white { border-radius: 0 0 calc(min(var(--kw, 44px), 70px) * 0.12) calc(min(var(--kw, 44px), 70px) * 0.12); }
 .key.sing { box-shadow: inset 0 0 0 4px var(--auto) !important; }
@@ -235,10 +235,13 @@ select, input[type=number], input[type=search] { background: var(--panel2); bord
 /* compact play panel when the keyboard takes most of the screen */
 @media (max-height: 560px) {
   .play-panel { flex-direction: row; align-items: center; flex-wrap: nowrap; gap: 8px; }
-  .now { flex: 0 1 auto; min-width: 120px; background: none; align-items: flex-start; }
+  .now { flex: none; min-width: 110px; max-width: 34vw; background: none; align-items: flex-start; overflow: hidden; }
+  .chord, .notes { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
   .chord { font-size: 20px; }
   .notes { font-size: 13px; min-height: 0; }
-  .quick { flex: 1; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; justify-content: flex-end; }
+  .quick { flex: 1; min-width: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .quick > :first-child { margin-left: auto; }
+  #sampleStatus { white-space: nowrap; }
   .quick::-webkit-scrollbar { display: none; }
   #tab-play { padding-top: 4px; padding-bottom: 4px; }
 }
@@ -309,3 +312,53 @@ details.omr summary { cursor: pointer; font-weight: 600; }
   .vnote { font-size: 34px; }
   .trace { height: 46vh; }
 }
+
+/* scale display on the keyboard */
+.key.scale::before, .key.scale-root::before { content: ""; position: absolute; left: 50%; bottom: 34%; width: 9px; height: 9px; margin-left: -4.5px; border-radius: 50%; background: #5b6cffaa; pointer-events: none; }
+.key.black.scale::before, .key.black.scale-root::before { bottom: 22%; background: #9aa6ff; }
+.key.scale-root::before { background: var(--accent) !important; width: 13px; height: 13px; margin-left: -6.5px; }
+.chip-sel { border-radius: 20px; padding: 4px 8px; max-width: 170px; }
+
+/* touch sizing */
+@media (pointer: coarse) {
+  .btn { min-height: 40px; padding: 6px 14px; }
+  .btn.icon { min-width: 44px; }
+  select, input[type=number], input[type=search] { min-height: 38px; }
+  .chip { min-height: 38px; }
+  .tab { min-height: 40px; }
+  .icon-btn { width: 42px; height: 38px; }
+  .item { padding: 11px 12px; }
+  .desk { display: none; }
+  input[type=checkbox] { width: 20px; height: 20px; }
+  input[type=range] { height: 28px; }
+}
+@media (max-height: 500px) and (orientation: landscape) and (pointer: coarse) {
+  .btn { min-height: 34px; padding: 4px 10px; }
+  .icon-btn { height: 32px; }
+  .tab { min-height: 32px; }
+  select, .chip { min-height: 32px; }
+}
+button, .tab, .kb-bar, .topbar { user-select: none; -webkit-user-select: none; }
+
+/* pull to refresh */
+.ptr { position: fixed; left: 50%; top: calc(var(--safe-t) - 44px); width: 40px; height: 40px; margin-top: 0; border-radius: 50%;
+  background: var(--panel); border: 1px solid var(--line); color: var(--accent); display: grid; place-items: center; font-size: 22px; font-weight: 700;
+  z-index: 80; transform: translate(-50%, 0); box-shadow: 0 4px 14px #0007; opacity: 0; pointer-events: none; }
+.ptr.show { opacity: 1; }
+.ptr.ready { background: var(--accent); color: #fff; }
+.ptr.spin { animation: ptrspin .6s linear infinite; transform: translate(-50%, 70px); }
+@keyframes ptrspin { to { transform: translate(-50%, 70px) rotate(360deg); } }
+
+/* help */
+.help { position: fixed; inset: 0; background: #000a; z-index: 90; display: grid; place-items: center; padding: 12px; }
+.help-box { position: relative; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 16px 18px; max-width: 760px; width: 100%; max-height: 92vh; overflow: auto; }
+.help-box h2 { margin: 0 0 10px; } .help-box h3 { margin: 16px 0 6px; }
+.help-x { position: absolute; right: 10px; top: 10px; background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; width: 36px; height: 36px; cursor: pointer; }
+.help-kb { display: flex; flex-direction: column; gap: 6px; margin-bottom: 6px; overflow-x: auto; }
+.hk-row { display: flex; gap: 3px; align-items: center; }
+.hk-lbl { width: 150px; flex: none; font-size: 12px; color: var(--muted); }
+.help-kb kbd { min-width: 30px; text-align: center; padding: 6px 4px; background: #f4f4f4; color: #222; border-color: #999; font-size: 13px; }
+.help-kb kbd.b { background: #1c1c1c; color: #eee; }
+.help-t { border-collapse: collapse; width: 100%; font-size: 14px; }
+.help-t td { padding: 5px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.help-t td:first-child { white-space: nowrap; width: 1%; padding-right: 14px; }

@@ -217,19 +217,76 @@ export class Keyboard {
     return Math.max(0.25, Math.min(1, 0.3 + ratio * 0.75));
   }
 
+  // pinch: change number of visible keys, anchored at the midpoint between the fingers
+  zoomBy(keys0, ratio, midClientX) {
+    const r = this.viewport.getBoundingClientRect();
+    const mid = midClientX - r.left;
+    const anchor = (this.scrollX + mid) / this.whiteW; // white-key index under the fingers
+    const n = Math.max(5, Math.min(52, Math.round(keys0 / ratio)));
+    if (n === Math.round(this.visibleKeys || 0)) return;
+    this.visibleKeys = n;
+    this.fitWidth();
+    this.layout();
+    this.setScroll(anchor * this.whiteW - mid);
+    this.onZoom && this.onZoom(n);
+  }
+
   bindEvents() {
     const vp = this.viewport;
     const drags = new Map();
+    const touches = new Map(); // pointerId -> {x0, x}
+    let zoom = null; // {ids, d0, keys0}
+    this.pinchOnKeys = true;
+    const pinchState = () => {
+      if (touches.size !== 2) return null;
+      const [a, b] = [...touches.values()];
+      return { a, b, d: Math.abs(a.x - b.x), mid: (a.x + b.x) / 2 };
+    };
+    const startZoom = () => {
+      const st = pinchState();
+      zoom = { d0: Math.max(30, Math.abs(st.a.x0 - st.b.x0)), keys0: this.visibleKeys || this.visibleWhites() };
+      // the two fingers were a gesture, not a chord: silence what they started
+      for (const id of touches.keys()) {
+        const m = this.pointers.get(id);
+        if (m != null) this.onRelease(m);
+        this.pointers.delete(id);
+      }
+    };
     const down = (e) => {
       e.preventDefault();
       try { vp.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
-      if (this.scrollMode) { drags.set(e.pointerId, { x: e.clientX, s: this.scrollX }); return; }
+      if (e.pointerType === 'touch') touches.set(e.pointerId, { x0: e.clientX, x: e.clientX });
+      if (zoom) return;
+      if (this.scrollMode) {
+        drags.set(e.pointerId, { x: e.clientX, s: this.scrollX });
+        if (touches.size === 2 && this.pinchOnKeys) { drags.clear(); startZoom(); }
+        return;
+      }
       const k = this.keyAt(e.clientX, e.clientY);
       if (!k) return;
       this.pointers.set(e.pointerId, k.midi);
       this.onPress(k.midi, k.vel);
     };
     const move = (e) => {
+      const t = touches.get(e.pointerId);
+      if (t) t.x = e.clientX;
+      if (zoom) {
+        e.preventDefault();
+        const st = pinchState();
+        if (st) this.zoomBy(zoom.keys0, Math.max(20, st.d) / zoom.d0, st.mid);
+        return;
+      }
+      // detect a pinch: two fingers moving apart / together in opposite directions
+      if (t && touches.size === 2 && this.pinchOnKeys) {
+        const st = pinchState();
+        const da = st.a.x - st.a.x0, db = st.b.x - st.b.x0;
+        const d0 = Math.abs(st.a.x0 - st.b.x0);
+        if (Math.abs(da) > 14 && Math.abs(db) > 14 && Math.sign(da) !== Math.sign(db) && Math.abs(st.d - d0) > 36) {
+          drags.clear();
+          startZoom();
+          return;
+        }
+      }
       const d = drags.get(e.pointerId);
       if (d) { e.preventDefault(); this.setScroll(d.s - (e.clientX - d.x)); return; }
       if (!this.pointers.has(e.pointerId)) return;
@@ -243,6 +300,8 @@ export class Keyboard {
       this.pointers.set(e.pointerId, nm);
     };
     const up = (e) => {
+      touches.delete(e.pointerId);
+      if (zoom && touches.size === 0) zoom = null;
       drags.delete(e.pointerId);
       if (!this.pointers.has(e.pointerId)) return;
       const cur = this.pointers.get(e.pointerId);
@@ -283,8 +342,7 @@ export class Keyboard {
       navPts.set(e.pointerId, e.clientX);
       if (pinch && navPts.size >= 2) {
         const [a, b] = [...navPts.values()];
-        const n = Math.round(pinch.keys * (Math.max(10, Math.abs(a - b)) / pinch.d));
-        if (n !== Math.round(this.visibleKeys || 0)) { this.setVisibleKeys(n); this.onZoom && this.onZoom(this.visibleKeys); }
+        this.zoomBy(pinch.keys, Math.max(10, Math.abs(a - b)) / pinch.d, this.viewport.getBoundingClientRect().left + this.viewport.clientWidth / 2);
       } else if (!pinch) navMove(e);
     });
     const navUp = (e) => { navPts.delete(e.pointerId); if (navPts.size < 2) pinch = null; };

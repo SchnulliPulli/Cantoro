@@ -201,40 +201,57 @@ export class AudioEngine {
     if (id === 'grand' && this.ctx) this.loadSamples();
   }
 
-  async loadSamples() {
-    if (this.sampleState === 'loading' || this.sampleState === 'ready') return;
-    this.sampleState = 'loading';
-    // load middle range first
+  // Download the grand piano samples (works before the AudioContext exists), with retries.
+  prefetchSamples() {
+    if (this.prefetch) return this.prefetch;
+    this.raw = new Map();
     const order = [...SAMPLE_MIDIS].sort((a, b) => Math.abs(a - 62) - Math.abs(b - 62));
-    let done = 0, failed = 0;
+    let done = 0;
+    this.sampleState = 'loading';
     const report = () => this.onSampleProgress && this.onSampleProgress(done, order.length, this.sampleState);
     report();
     const loadOne = async (m) => {
       const name = SAMPLE_NAMES[m % 12] + (Math.floor(m / 12) - 1);
-      try {
-        const res = await fetch(SALAMANDER + name + '.mp3');
-        if (!res.ok) throw new Error(res.status);
-        const arr = await res.arrayBuffer();
-        const buf = await new Promise((ok, err) => this.ctx.decodeAudioData(arr, ok, err));
-        this.samples.set(m, buf);
-      } catch (e) { failed++; }
+      for (let attempt = 0; attempt < 4; attempt++) {
+        try {
+          const res = await fetch(SALAMANDER + name + '.mp3');
+          if (!res.ok) throw new Error(res.status);
+          this.raw.set(m, await res.arrayBuffer());
+          break;
+        } catch (e) { await new Promise((r) => setTimeout(r, 400 * (attempt + 1))); }
+      }
       done++;
       report();
     };
     const queue = [...order];
-    const workers = Array.from({ length: 6 }, async () => { while (queue.length) await loadOne(queue.shift()); });
-    await Promise.all(workers);
-    this.sampleState = this.samples.size > 10 ? 'ready' : 'error';
-    report();
+    this.prefetch = Promise.all(Array.from({ length: 6 }, async () => { while (queue.length) await loadOne(queue.shift()); }));
+    return this.prefetch;
+  }
+
+  async loadSamples() {
+    if (this.decoding || this.sampleState === 'ready') return;
+    this.decoding = true;
+    await this.prefetchSamples();
+    for (const [m, arr] of this.raw) {
+      try {
+        const buf = await new Promise((ok, err) => this.ctx.decodeAudioData(arr.slice(0), ok, err));
+        this.samples.set(m, buf);
+      } catch (e) { /* skip broken file */ }
+    }
+    this.raw.clear();
+    // only switch to samples when (nearly) all are there: one consistent timbre across the keyboard
+    this.sampleState = this.samples.size >= SAMPLE_MIDIS.length * 0.6 ? 'ready' : 'error';
+    if (this.sampleState === 'error') { this.samples.clear(); this.prefetch = null; this.decoding = false; }
+    this.onSampleProgress && this.onSampleProgress(SAMPLE_MIDIS.length, SAMPLE_MIDIS.length, this.sampleState);
   }
 
   nearestSample(midi) {
-    let best = null, bd = 99;
+    let best = null, bd = 999;
     for (const [m, buf] of this.samples) {
       const d = Math.abs(m - midi);
       if (d < bd) { bd = d; best = [m, buf]; }
     }
-    return bd <= 6 ? best : null;
+    return best;
   }
 
   // ---------- public note API ----------
@@ -342,8 +359,7 @@ export class AudioEngine {
   createVoice(midi, vel, t) {
     const inst = this.instrument;
     if (inst === 'grand') {
-      const s = this.nearestSample(midi);
-      if (s) return this.sampleVoice(midi, vel, t, s);
+      if (this.sampleState === 'ready') return this.sampleVoice(midi, vel, t, this.nearestSample(midi));
       return this.synthPiano(midi, vel, t);
     }
     switch (inst) {

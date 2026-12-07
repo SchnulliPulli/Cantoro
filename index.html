@@ -53,6 +53,7 @@
           <span class="chip">Tasten
             <button class="mini" id="qKeysMore" title="Mehr Tasten (kleiner)">−</button><b id="keysVal">10</b><button class="mini" id="qKeysLess" title="Weniger Tasten (größer)">+</button>
           </span>
+          <select id="qScale" class="chip-sel" title="Tonleiter auf der Tastatur anzeigen"></select>
           <span id="sampleStatus" class="muted small"></span>
         </div>
       </div>
@@ -301,7 +302,7 @@
           <label class="field">Höhe Klavier-Tab (aktuelle Ausrichtung) <span class="rng"><input type="range" id="sKbHPlay" min="35" max="92"><b id="sKbHPlayv"></b></span></label>
           <label class="field">Höhe in Noten/Trainer <span class="rng"><input type="range" id="sKbH" min="20" max="75"><b id="sKbHv"></b></span></label>
           <label class="field">Beschriftung
-            <select id="sLabels"><option value="off">Aus</option><option value="c">Nur C</option><option value="white">Weiße Tasten</option><option value="all">Alle Tasten</option></select>
+            <select id="sLabels"><option value="off">Aus</option><option value="c">Nur C</option><option value="white">Weiße Tasten</option><option value="all">Alle Tasten</option><option value="pc">PC-Tasten</option></select>
           </label>
           <label class="field">Notennamen
             <select id="sNaming"><option value="de">Deutsch (C D E … H)</option><option value="en">Englisch (C D E … B)</option><option value="solfege">Solfège (Do Re Mi)</option></select>
@@ -312,6 +313,9 @@
           <label class="field"><input type="checkbox" id="sDual"> Zwei Tastaturen übereinander</label>
           <label class="field"><input type="checkbox" id="sFollow" checked> Tastatur folgt den Noten automatisch</label>
           <label class="field"><input type="checkbox" id="sVelY"> Anschlagdynamik (weiter unten tippen = lauter)</label>
+          <label class="field"><input type="checkbox" id="sPinch"> Zwei-Finger-Zoom direkt auf den Tasten</label>
+          <label class="field"><input type="checkbox" id="sVibrate"> Vibration beim Tastendruck (Android)</label>
+          <button class="btn" id="helpBtn2">⌨ PC-Tastatur &amp; Kürzel</button>
         </div>
         <div class="card">
           <h3>Stimmung</h3>
@@ -329,6 +333,7 @@
         </div>
         <div class="card">
           <h3>App</h3>
+          <label class="field"><input type="checkbox" id="sWake"> Bildschirm beim Üben anlassen</label>
           <label class="field">Design <select id="sTheme"><option value="dark">Dunkel</option><option value="light">Hell</option></select></label>
           <button class="btn primary hidden" id="installBtn2">⬇ Als App installieren</button>
           <p class="muted small" id="installHint">In Chrome: Menü ⋮ → „App installieren“ / „Zum Startbildschirm hinzufügen“. Danach startet WebPiano wie eine App im Vollbild und funktioniert offline.</p>
@@ -348,6 +353,8 @@
       <button class="kb-btn" id="keyNarrow" title="Mehr Tasten (kleiner)">🔍−</button>
       <button class="kb-btn" id="keyWide" title="Weniger Tasten (größer)">🔍+</button>
       <button class="kb-btn" id="scrollLock" title="Schiebe-Modus: Wischen verschiebt die Tastatur statt zu spielen">↔</button>
+      <button class="kb-btn" id="kbMetro" title="Metronom an/aus (Einstellungen unter Werkzeuge)">🥁</button>
+      <button class="kb-btn desk" id="helpBtn" title="Tastenkürzel (F1 / ?)">⌨</button>
       <span class="kb-info" id="kbInfo"></span>
       <button class="kb-btn pedal" id="pedalBtn" title="Haltepedal (Sustain)">Pedal</button>
     </div>
@@ -355,6 +362,46 @@
   </footer>
 </div>
 <div id="toast" class="toast hidden"></div>
+<div id="ptr" class="ptr">⟳</div>
+<div id="help" class="help hidden">
+  <div class="help-box">
+    <button class="help-x" data-close>✕</button>
+    <h2>⌨ PC-Tastatur</h2>
+    <div class="help-kb">
+      <div class="hk-row"><span class="hk-lbl">Obere Reihe (+1 Okt.)</span><kbd>Q</kbd><kbd class="b">2</kbd><kbd>W</kbd><kbd class="b">3</kbd><kbd>E</kbd><kbd>R</kbd><kbd class="b">5</kbd><kbd>T</kbd><kbd class="b">6</kbd><kbd>Z/Y</kbd><kbd class="b">7</kbd><kbd>U</kbd><kbd>I</kbd><kbd class="b">9</kbd><kbd>O</kbd><kbd class="b">0</kbd><kbd>P</kbd></div>
+      <div class="hk-row"><span class="hk-lbl">Untere Reihe</span><kbd>Y/Z</kbd><kbd class="b">S</kbd><kbd>X</kbd><kbd class="b">D</kbd><kbd>C</kbd><kbd>V</kbd><kbd class="b">G</kbd><kbd>B</kbd><kbd class="b">H</kbd><kbd>N</kbd><kbd class="b">J</kbd><kbd>M</kbd><kbd>,</kbd></div>
+    </div>
+    <p class="muted small">Die Tasten liegen wie eine Klaviatur (dunkel = schwarze Tasten). Unter Optionen → Beschriftung „PC-Tasten“ zeigt die Belegung direkt auf dem Klavier.</p>
+    <table class="help-t">
+      <tr><td><kbd>Shift</kbd> + Note</td><td>forte (laut)</td></tr>
+      <tr><td><kbd>←</kbd> <kbd>→</kbd></td><td>PC-Tastatur eine Oktave tiefer / höher</td></tr>
+      <tr><td><kbd>↑</kbd> <kbd>↓</kbd></td><td>Transponieren ±1 · im Noten-Tab: Tempo ±5 %</td></tr>
+      <tr><td><kbd>Leertaste</kbd></td><td>Haltepedal (gedrückt halten) · im Noten-Tab: Start/Pause</td></tr>
+      <tr><td><kbd>Bild↑</kbd> <kbd>Bild↓</kbd> <kbd>Pos1</kbd> <kbd>Ende</kbd></td><td>Takt zurück / vor / Anfang / Ende</td></tr>
+      <tr><td><kbd>Enter</kbd></td><td>Anfangston (Noten-Tab)</td></tr>
+      <tr><td><kbd>Esc</kbd></td><td>Alles stoppen (Noten, Metronom, Bordun, Töne)</td></tr>
+      <tr><td><kbd>Alt</kbd>+<kbd>1</kbd>…<kbd>6</kbd></td><td>Tabs: Klavier, Noten, Gesang, Trainer, Werkzeuge, Optionen</td></tr>
+      <tr><td><kbd>Alt</kbd>+<kbd>↑</kbd> / <kbd>↓</kbd></td><td>Tasten größer / kleiner</td></tr>
+      <tr><td><kbd>Alt</kbd>+<kbd>L</kbd> / <kbd>A</kbd> / <kbd>B</kbd></td><td>Schleife an/aus · Anfang / Ende = aktueller Takt</td></tr>
+      <tr><td><kbd>Alt</kbd>+<kbd>M</kbd></td><td>Metronom an/aus</td></tr>
+      <tr><td><kbd>Alt</kbd>+<kbd>S</kbd></td><td>Mikrofon (Gesang) an/aus</td></tr>
+      <tr><td><kbd>Alt</kbd>+<kbd>R</kbd></td><td>MIDI-Aufnahme starten/stoppen</td></tr>
+      <tr><td><kbd>Alt</kbd>+<kbd>P</kbd></td><td>Pedal umschalten</td></tr>
+      <tr><td><kbd>Alt</kbd>+<kbd>F</kbd></td><td>Vollbild</td></tr>
+      <tr><td><kbd>F1</kbd> / <kbd>?</kbd></td><td>Diese Hilfe</td></tr>
+    </table>
+    <h3>👆 Touch</h3>
+    <table class="help-t">
+      <tr><td>Zwei Finger auseinander/zusammen auf den Tasten oder der Leiste</td><td>Tasten größer / kleiner (Tastenanzahl)</td></tr>
+      <tr><td>Leiste über den Tasten wischen</td><td>Tastatur verschieben</td></tr>
+      <tr><td>↔</td><td>Schiebe-Modus: Wischen auf den Tasten verschiebt statt zu spielen</td></tr>
+      <tr><td>Pedal tippen / halten</td><td>umschalten / nur solange gehalten</td></tr>
+      <tr><td>Zwei Finger im Notenblatt</td><td>Noten zoomen</td></tr>
+      <tr><td>Tipp auf einen Takt</td><td>dorthin springen</td></tr>
+      <tr><td>Von oben nach unten ziehen</td><td>Seite neu laden (Stück und Takt bleiben erhalten)</td></tr>
+    </table>
+  </div>
+</div>
 <div id="dropHint" class="drop-hint hidden">Datei hier ablegen</div>
 <script type="module" src="js/app.js"></script>
 </body>

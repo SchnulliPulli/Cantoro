@@ -20,7 +20,7 @@ const DEFAULTS = {
   keysL: isPhone ? 10 : isTablet ? 15 : 24, keysP: isPhone ? 7 : isTablet ? 11 : 16,
   kbHPlay: isPhone ? 72 : isTablet ? 64 : 58, kbHPlayP: isPhone ? 50 : 48, kbH: isPhone ? 46 : 40,
   labels: 'c', naming: 'de', dual: false, follow: true, theme: 'dark', pedalMode: 'auto',
-  a4: 440, temper: 'equal', temperRoot: 0,
+  a4: 440, temper: 'equal', temperRoot: 0, wake: true, vibrate: false, pinchKeys: true, scale: '',
 };
 const settings = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('webpiano-settings') || '{}') };
 if (settings.v !== 2) { // migrate from v1 (pixel key width) to bigger, count-based keys
@@ -49,10 +49,12 @@ engine.reverb = settings.reverb;
 engine.setTuning({ a4: settings.a4, temperament: settings.temper, root: settings.temperRoot });
 engine.onSampleProgress = (done, total, state) => {
   const el = $('sampleStatus');
-  if (state === 'loading') el.textContent = `Flügel-Klang lädt … ${Math.round((done / total) * 100)} %`;
+  el.title = 'Bis alle Flügel-Samples geladen sind, spielt das Synth-Klavier (einheitlicher Klang).';
+  if (state === 'loading') el.textContent = `Flügel lädt ${Math.round((done / total) * 100)} %`;
   else if (state === 'error') el.textContent = 'Flügel-Samples nicht verfügbar – Synth-Klavier wird genutzt.';
-  else el.textContent = '';
+  else { el.textContent = ''; if (state === 'ready' && engine.instrument === 'grand') toast('🎹 Flügel-Klang bereit', 1500); }
 };
+if (settings.instrument === 'grand') engine.prefetchSamples();
 const unlock = () => { engine.init(); };
 window.addEventListener('pointerdown', unlock, { capture: true });
 window.addEventListener('keydown', unlock, { capture: true });
@@ -66,6 +68,7 @@ let activeTab = 'play';
 function labelFn(m) {
   const n = settings.naming;
   switch (settings.labels) {
+    case 'pc': return pcLabel(m) + (m % 12 === 0 ? '\n' + noteName(m, n) : '');
     case 'c': return m % 12 === 0 ? noteName(m, n) : '';
     case 'white': return isBlack(m) ? '' : noteName(m, n, m % 12 === 0);
     case 'all': return noteName(m, n, m % 12 === 0);
@@ -92,10 +95,12 @@ function buildKeyboards() {
       onRelease: (m) => userUp(m),
     });
     kb.scrollMode = scrollLock;
+    kb.pinchOnKeys = settings.pinchKeys;
     kbs.push(kb);
   }
   // restore held marks
   for (const m of held.keys()) kbs.forEach((k) => k.setMark(m, 'down', true));
+  if (typeof applyScale === 'function' && settings.scale) setTimeout(applyScale, 0);
   setTimeout(updateKbInfo, 50);
   kbs.forEach((k) => {
     const orig = k.drawNav.bind(k);
@@ -197,30 +202,101 @@ const KEYMAP = {
   KeyI: 24, Digit9: 25, KeyO: 26, Digit0: 27, KeyP: 28, BracketLeft: 29, Equal: 30, BracketRight: 31,
 };
 let kbdBase = 48;
+let spacePedal = false;
 const kbdDown = new Map();
-window.addEventListener('keydown', (e) => {
+const inField = (e) => {
   const tag = (e.target.tagName || '').toLowerCase();
-  if (tag === 'input' && e.target.type !== 'range' && e.target.type !== 'checkbox') return;
-  if (tag === 'select' || tag === 'textarea') return;
+  return (tag === 'input' && !['range', 'checkbox', 'button'].includes(e.target.type)) || tag === 'select' || tag === 'textarea' || e.target.isContentEditable;
+};
+function setKbdBase(v) {
+  kbdBase = Math.max(24, Math.min(84, v));
+  kbs.forEach((k) => k.updateLabels());
+  if (kbs[0]) kbs[0].ensureVisible([kbdBase, kbdBase + 16]);
+  toast('PC-Tastatur ab ' + noteName(kbdBase, settings.naming), 1200);
+}
+const TAB_ORDER = ['play', 'score', 'voice', 'trainer', 'tools', 'settings'];
+function stopEverything() {
+  if (score.playing) score.stop();
+  if (metro.running) $('mStart').click();
+  if (droneOn) $('vDrone').click();
+  setPedal(false);
+  for (const m of [...held.keys()]) userUp(m, true);
+  engine.stopAll();
+  toast('Alles gestoppt', 1000);
+}
+// shortcuts that are not notes. Returns true if handled.
+function shortcut(e) {
+  const c = e.code;
+  if (e.altKey && !e.ctrlKey && !e.metaKey) {
+    const d = /^Digit([1-6])$/.exec(c);
+    if (d) { showTab(TAB_ORDER[+d[1] - 1]); return true; }
+    if (c === 'ArrowUp') { setKeys(currentKeys() - keyStep()); return true; }
+    if (c === 'ArrowDown') { setKeys(currentKeys() + keyStep()); return true; }
+    if (c === 'KeyL') { $('loopOn').checked = !$('loopOn').checked; applyLoop(); toast('Schleife ' + ($('loopOn').checked ? 'an' : 'aus'), 1000); return true; }
+    if (c === 'KeyA') { $('setA').click(); toast('Schleife ab Takt ' + $('loopA').value, 1000); return true; }
+    if (c === 'KeyB') { $('setB').click(); toast('Schleife bis Takt ' + $('loopB').value, 1000); return true; }
+    if (c === 'KeyM') { quickMetro(); return true; }
+    if (c === 'KeyR') { $('recBtn').click(); return true; }
+    if (c === 'KeyS') { setMic(!pitch.running); return true; }
+    if (c === 'KeyF') { $('fsBtn').click(); return true; }
+    if (c === 'KeyP') { $('pedalBtn').dispatchEvent(new PointerEvent('pointerdown')); $('pedalBtn').dispatchEvent(new PointerEvent('pointerup')); return true; }
+    return false;
+  }
+  if (e.ctrlKey || e.metaKey) return false;
+  if (c === 'F1' || e.key === '?') { toggleHelp(); return true; }
+  if (c === 'Escape') { if (!$('help').classList.contains('hidden')) toggleHelp(false); else stopEverything(); return true; }
+  if (c === 'ArrowLeft') { setKbdBase(kbdBase - 12); return true; }
+  if (c === 'ArrowRight') { setKbdBase(kbdBase + 12); return true; }
+  const scoreTab = activeTab === 'score' && score.steps.length;
+  if (c === 'ArrowUp' || c === 'ArrowDown') {
+    const d = c === 'ArrowUp' ? 1 : -1;
+    if (scoreTab) { $('tempo').value = +$('tempo').value + 5 * d; applyTempo(); savePieceSettings({ tempo: +$('tempo').value }); toast('Tempo ' + $('tempo').value + ' %', 900); }
+    else { setTranspose(settings.transpose + d); toast('Transponieren ' + (settings.transpose > 0 ? '+' : '') + settings.transpose, 900); }
+    return true;
+  }
+  if (c === 'PageUp' && score.steps.length) { $('prevBar').click(); return true; }
+  if (c === 'PageDown' && score.steps.length) { $('nextBar').click(); return true; }
+  if (c === 'Home' && score.steps.length) { score.gotoMeasure(1); return true; }
+  if (c === 'End' && score.steps.length) { score.gotoMeasure(score.measureCount); return true; }
+  if (c === 'Enter' && scoreTab) { $('startToneBtn').click(); return true; }
+  return false;
+}
+window.addEventListener('keydown', (e) => {
+  if (inField(e)) return;
+  if (e.repeat && KEYMAP[e.code] != null) { e.preventDefault(); return; }
+  if (e.code === 'Space' && !e.ctrlKey && !e.altKey && !e.metaKey) {
+    e.preventDefault();
+    if (e.repeat) return;
+    if (activeTab === 'score' && score.steps.length && !held.size) $('playBtn').click();
+    else { setPedal(true); spacePedal = true; }
+    return;
+  }
+  if (shortcut(e)) { e.preventDefault(); return; }
   if (e.ctrlKey || e.metaKey || e.altKey) return;
-  if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) setPedal(true); return; }
-  if (e.code === 'ArrowLeft' && !e.repeat) { kbdBase = Math.max(24, kbdBase - 12); toast('Computer-Tastatur ab ' + noteName(kbdBase, settings.naming)); return; }
-  if (e.code === 'ArrowRight' && !e.repeat) { kbdBase = Math.min(84, kbdBase + 12); toast('Computer-Tastatur ab ' + noteName(kbdBase, settings.naming)); return; }
   const off = KEYMAP[e.code];
   if (off == null || e.repeat) return;
   e.preventDefault();
   const m = kbdBase + off;
   kbdDown.set(e.code, m);
-  userDown(m, 0.8);
+  userDown(m, e.shiftKey ? 1 : 0.75);
   if (settings.follow) kbs[0].ensureVisible([m]);
 });
 window.addEventListener('keyup', (e) => {
-  if (e.code === 'Space') { setPedal(false); return; }
+  if (e.code === 'Space') { if (spacePedal) { spacePedal = false; setPedal(false); } return; }
   const m = kbdDown.get(e.code);
   if (m == null) return;
   kbdDown.delete(e.code);
   userUp(m);
 });
+// characters printed on the user's physical keys (layout aware where supported)
+let layoutMap = null;
+if (navigator.keyboard && navigator.keyboard.getLayoutMap) navigator.keyboard.getLayoutMap().then((m) => { layoutMap = m; kbs.forEach((k) => k.updateLabels()); }).catch(() => {});
+function pcLabel(midi) {
+  const codes = Object.entries(KEYMAP).filter(([, off]) => kbdBase + off === midi).map(([c]) => c);
+  if (!codes.length) return '';
+  const ch = (c) => (layoutMap && layoutMap.get(c)) || c.replace(/^Key|^Digit/, '').replace('Comma', ',').replace('Period', '.').replace('Semicolon', ';').replace('Slash', '/').replace('BracketLeft', '[').replace('BracketRight', ']').replace('Equal', '=');
+  return codes.map(ch).map((x) => x.toUpperCase()).join(' ');
+}
 window.addEventListener('blur', () => { for (const m of [...held.keys()]) userUp(m, true); });
 
 $('kbFold').onclick = () => {
@@ -234,7 +310,7 @@ $('octUp').onclick = () => kbs.forEach((k) => k.scrollOctave(1));
 function setKeys(n, from) {
   n = Math.max(isPortrait() ? 5 : 7, Math.min(isPortrait() ? 24 : 36, Math.round(n)));
   if (isPortrait()) settings.keysP = n; else settings.keysL = n;
-  kbs.forEach((k) => { if (k !== from) k.setVisibleKeys(n); });
+  kbs.forEach((k) => { if (k !== from || Math.round(k.visibleKeys) !== n) k.setVisibleKeys(n); });
   syncKeysUI();
   saveSettings();
 }
@@ -1267,6 +1343,168 @@ async function importShared() {
   } catch (e) { toast('Geteilte Datei konnte nicht geöffnet werden.'); }
 }
 
+// ---------------- practical extras ----------------
+// keyboard shortcut help
+function toggleHelp(force) {
+  const h = $('help');
+  const show = force != null ? force : h.classList.contains('hidden');
+  h.classList.toggle('hidden', !show);
+}
+$('helpBtn').onclick = () => toggleHelp(true);
+$('helpBtn2').onclick = () => toggleHelp(true);
+$('help').onclick = (e) => { if (e.target.id === 'help' || e.target.dataset.close != null) toggleHelp(false); };
+
+// quick metronome from the keyboard bar (uses the tools metronome settings)
+function quickMetro() {
+  $('mStart').click();
+  $('kbMetro').classList.toggle('on', metro.running);
+  toast(metro.running ? `Metronom ${metro.bpm} BPM` : 'Metronom aus', 1000);
+}
+$('kbMetro').onclick = quickMetro;
+$('mStart').addEventListener('click', () => $('kbMetro').classList.toggle('on', metro.running));
+
+// keep the screen on while practising
+let wakeLock = null;
+async function applyWakeLock() {
+  try {
+    if (settings.wake && document.visibilityState === 'visible' && 'wakeLock' in navigator) {
+      if (!wakeLock) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); }
+    } else if (wakeLock) { await wakeLock.release(); wakeLock = null; }
+  } catch (e) { /* not allowed yet */ }
+}
+document.addEventListener('visibilitychange', applyWakeLock);
+window.addEventListener('pointerdown', () => { if (settings.wake && !wakeLock) applyWakeLock(); }, { capture: true });
+$('sWake').checked = settings.wake;
+$('sWake').onchange = (e) => { settings.wake = e.target.checked; saveSettings(); applyWakeLock(); };
+$('sVibrate').checked = settings.vibrate;
+$('sVibrate').onchange = (e) => { settings.vibrate = e.target.checked; saveSettings(); };
+$('sPinch').checked = settings.pinchKeys;
+$('sPinch').onchange = (e) => { settings.pinchKeys = e.target.checked; kbs.forEach((k) => { k.pinchOnKeys = settings.pinchKeys; }); saveSettings(); };
+
+// show a scale / key on the keyboard
+const SCALES = { major: [0, 2, 4, 5, 7, 9, 11], minor: [0, 2, 3, 5, 7, 8, 10], harm: [0, 2, 3, 5, 7, 8, 11], penta: [0, 2, 4, 7, 9], blues: [0, 3, 5, 6, 7, 10] };
+const SCALE_NAMES = { major: 'Dur', minor: 'Moll', harm: 'harm. Moll', penta: 'Pentatonik', blues: 'Blues' };
+$('qScale').innerHTML = '<option value="">Tonleiter: aus</option>' + Object.keys(SCALES).flatMap((sc) => PCN.map((n, i) => `<option value="${i}:${sc}">${n.split('/')[0]} ${SCALE_NAMES[sc]}</option>`)).join('');
+function applyScale() {
+  kbs.forEach((k) => { k.clearMarks('scale'); k.clearMarks('scale-root'); });
+  const v = settings.scale;
+  $('qScale').value = v || '';
+  if (!v) return;
+  const [root, sc] = v.split(':');
+  const pcs = SCALES[sc].map((x) => (x + +root) % 12);
+  for (let m = 21; m <= 108; m++) {
+    if (!pcs.includes(m % 12)) continue;
+    kbs.forEach((k) => k.setMark(m, m % 12 === +root ? 'scale-root' : 'scale', true));
+  }
+}
+$('qScale').onchange = (e) => { settings.scale = e.target.value; saveSettings(); applyScale(); };
+
+// remember where we were (tab, piece, bar) so a reload continues there
+function saveSession() {
+  const st = { tab: activeTab };
+  if (currentPiece && (currentPiece.kind === 'file' || currentPiece.kind === 'demo') && score.steps.length) {
+    st.piece = { id: currentPiece.id, kind: currentPiece.kind };
+    st.bar = score.currentMeasure();
+    st.lib = $('library').classList.contains('hidden') ? 0 : 1;
+  }
+  localStorage.setItem('webpiano-session', JSON.stringify(st));
+}
+window.addEventListener('pagehide', saveSession);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveSession(); });
+async function restoreSession() {
+  let st;
+  try { st = JSON.parse(localStorage.getItem('webpiano-session') || 'null'); } catch (e) { st = null; }
+  if (!st) return;
+  if (st.tab) showTab(st.tab);
+  if (st.piece) {
+    if (st.piece.kind === 'file') await openStored(st.piece.id);
+    else { const d = DEMOS.find((x) => x.id === st.piece.id); if (d) await openScore(simpleToMusicXML(d), { id: d.id, kind: 'demo', name: d.title }); }
+    if (st.bar > 1 && score.steps.length) score.gotoMeasure(st.bar);
+    if (st.lib) $('library').classList.remove('hidden');
+  }
+}
+
+// ---------------- touch: pinch-zoom the score, pull-to-refresh ----------------
+(() => {
+  const sheet = $('osmd');
+  let pz = null;
+  const dist = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+  sheet.addEventListener('touchstart', (e) => {
+    if (e.touches.length === 2 && score.steps.length) {
+      const svg = sheet.querySelector('svg');
+      pz = { d0: dist(e.touches), svg, scale: 1 };
+      if (svg) svg.style.transformOrigin = '0 0';
+    }
+  }, { passive: true });
+  sheet.addEventListener('touchmove', (e) => {
+    if (!pz || e.touches.length !== 2) return;
+    e.preventDefault();
+    pz.scale = Math.max(0.4 / score.zoom, Math.min(2.5 / score.zoom, dist(e.touches) / pz.d0));
+    if (pz.svg) pz.svg.style.transform = `scale(${pz.scale})`;
+  }, { passive: false });
+  const end = (e) => {
+    if (!pz || e.touches.length) return;
+    const k = pz.scale;
+    if (pz.svg) pz.svg.style.transform = '';
+    pz = null;
+    if (Math.abs(k - 1) > 0.04) { score.zoom = Math.max(0.4, Math.min(2.5, score.zoom * k)); score.rerender(); }
+  };
+  sheet.addEventListener('touchend', end);
+  sheet.addEventListener('touchcancel', end);
+})();
+
+(() => {
+  const ind = $('ptr');
+  let st = null;
+  const THRESH = 80;
+  const scroller = (el) => {
+    for (; el && el !== document.body; el = el.parentElement) {
+      const cs = getComputedStyle(el);
+      if (/(auto|scroll)/.test(cs.overflowY) && el.scrollHeight > el.clientHeight + 1) return el;
+    }
+    return null;
+  };
+  document.addEventListener('touchstart', (e) => {
+    st = null;
+    if (e.touches.length !== 1) return;
+    const t = e.target;
+    if (t.closest('#piano, #resizer, input[type=range], select, .trace, #help') ) return;
+    const sc = scroller(t);
+    if (sc && sc.scrollTop > 0) return;
+    st = { y0: e.touches[0].clientY, x0: e.touches[0].clientX, sc, pull: 0, active: false };
+  }, { passive: true });
+  document.addEventListener('touchmove', (e) => {
+    if (!st) return;
+    if (e.touches.length !== 1) { st = null; ind.className = 'ptr'; return; }
+    const dy = e.touches[0].clientY - st.y0, dx = e.touches[0].clientX - st.x0;
+    if (!st.active) {
+      if (dy < 10 || Math.abs(dx) > dy || (st.sc && st.sc.scrollTop > 0)) { if (dy < -5 || Math.abs(dx) > 12) st = null; return; }
+      st.active = true;
+    }
+    e.preventDefault();
+    st.pull = Math.min(130, (dy - 10) * 0.55);
+    ind.style.transform = `translate(-50%, ${st.pull}px) rotate(${st.pull * 3}deg)`;
+    ind.className = 'ptr show' + (st.pull >= THRESH * 0.55 + 20 ? ' ready' : '');
+  }, { passive: false });
+  const end = () => {
+    if (!st) return;
+    const go = st.active && st.pull >= THRESH * 0.55 + 20;
+    st = null;
+    if (go) {
+      ind.className = 'ptr show ready spin';
+      saveSession();
+      setTimeout(() => location.reload(), 150);
+    } else { ind.style.transform = ''; ind.className = 'ptr'; }
+  };
+  document.addEventListener('touchend', end);
+  document.addEventListener('touchcancel', end);
+})();
+
+// vibration feedback on touch key presses (Android)
+document.addEventListener('pointerdown', (e) => {
+  if (settings.vibrate && e.pointerType === 'touch' && navigator.vibrate && e.target.closest('.kb-viewport')) navigator.vibrate(10);
+}, { capture: true, passive: true });
+
 // ---------------- init ----------------
 applyTheme();
 applyTuning();
@@ -1283,6 +1521,8 @@ const params = new URLSearchParams(location.search);
 if (params.has('tab')) showTab(params.get('tab'));
 if (params.has('shared')) { showTab('score'); importShared(); }
 if (params.has('tab') || params.has('shared')) history.replaceState(null, '', location.pathname);
+else restoreSession();
+applyScale();
 
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   const hadController = !!navigator.serviceWorker.controller;

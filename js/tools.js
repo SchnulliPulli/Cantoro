@@ -69,8 +69,9 @@ export class Metronome {
     this.accents = Array.from({ length: n }, (_, i) => (old[i] != null ? old[i] : i === 0 ? 2 : 1));
   }
   async start() {
-    await this.engine.init();
     this.running = true;
+    await this.engine.init();
+    if (!this.running) return;
     this.tickIdx = 0;
     this.bar = 0;
     this.startBpm = this.bpm;
