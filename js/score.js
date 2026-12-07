@@ -2,7 +2,7 @@
 import { unzip, isZip, decodeText } from './zip.js';
 import { readCapx, roleOf } from './capella.js';
 
-const OSMD_URL = 'https://cdn.jsdelivr.net/npm/opensheetmusicdisplay@1.9.0/build/opensheetmusicdisplay.min.js';
+const OSMD_URL = new URL('../vendor/opensheetmusicdisplay.min.js', import.meta.url).href;
 let osmdPromise = null;
 export function loadOSMD() {
   if (window.opensheetmusicdisplay) return Promise.resolve(window.opensheetmusicdisplay);
@@ -64,6 +64,11 @@ export class ScorePlayer {
     this.staffMix = []; // [{vol, mute, solo}]
     this.stats = { ok: 0, wrong: 0, missed: 0 };
     this.zoom = 1;
+    this.singInput = false; // input comes from the microphone (one voice)
+    this.octaveFree = false; // accept the right note in any octave
+    this.speedUp = { on: false, step: 5, max: 100 };
+    this.target = null; // currently sounding practice note {midi, start, end}
+    this.intonation = null; // per-note intonation log for singing
   }
 
   async init() {
@@ -83,6 +88,38 @@ export class ScorePlayer {
       cursorsOptions: [{ type: 0, color: '#5b6cff', alpha: 0.35, follow: true }],
     });
     this.osmd.EngravingRules.RenderSingleHorizontalStaffline = false;
+    // tap on a measure to jump there
+    this.container.addEventListener('click', (e) => {
+      if (!this.steps.length || this.container.dataset.noJump) return;
+      const m = this.measureAt(e.clientX, e.clientY);
+      if (m != null) this.gotoMeasure(m + 1);
+    });
+  }
+
+  measureAt(cx, cy) {
+    const svg = this.container.querySelector('svg');
+    const gs = this.osmd && this.osmd.GraphicSheet;
+    if (!svg || !gs) return null;
+    const r = svg.getBoundingClientRect();
+    const u = 10 * this.osmd.zoom;
+    const x = (cx - r.left) / u, y = (cy - r.top) / u;
+    for (const row of gs.MeasureList || []) {
+      for (const gm of row || []) {
+        if (!gm || !gm.PositionAndShape) continue;
+        const b = gm.PositionAndShape;
+        const ax = b.AbsolutePosition.x, ay = b.AbsolutePosition.y;
+        if (x >= ax + b.BorderLeft && x <= ax + b.BorderRight && y >= ay + b.BorderTop - 2 && y <= ay + b.BorderBottom + 2) {
+          return gm.parentSourceMeasure ? gm.parentSourceMeasure.measureListIndex : null;
+        }
+      }
+    }
+    return null;
+  }
+
+  // key signature (fifths, mode) at the beginning of the piece, read from the MusicXML
+  static keyOf(xml) {
+    const f = /<key[^>]*>[\s\S]*?<fifths>\s*(-?\d+)\s*<\/fifths>(?:[\s\S]*?<mode>\s*(\w+)\s*<\/mode>)?[\s\S]*?<\/key>/.exec(xml);
+    return { fifths: f ? +f[1] : 0, mode: f && f[2] ? f[2].toLowerCase() : 'major' };
   }
 
   async load(xml, title) {
@@ -254,7 +291,23 @@ export class ScorePlayer {
   }
 
   expectedOf(s) {
-    return [...new Set(s.notes.filter((n) => !n.tied && this.isPractice(n.staff)).map((n) => n.midi))];
+    const ms = [...new Set(s.notes.filter((n) => !n.tied && this.isPractice(n.staff)).map((n) => n.midi))];
+    if (this.singInput && ms.length > 1) return [Math.max(...ms)];
+    return ms;
+  }
+
+  // notes the user has to start with (first practice notes from the current position)
+  startingNotes() {
+    for (let i = this.pos; i < this.steps.length; i++) {
+      const ms = [...new Set(this.steps[i].notes.filter((n) => !n.tied && this.practice.has(n.staff)).map((n) => n.midi))];
+      if (ms.length) return this.singInput || ms.length > 1 ? [Math.max(...ms)] : ms;
+    }
+    return [];
+  }
+
+  matches(expected, midi) {
+    if (expected === midi) return true;
+    return this.octaveFree && ((expected - midi) % 12 + 12) % 12 === 0;
   }
 
   resetStats() { this.stats = { ok: 0, wrong: 0, missed: 0 }; this.hooks.onStats(); }
@@ -304,6 +357,8 @@ export class ScorePlayer {
     this.timers.clear();
     this.engine.stopAll('auto');
     this.hooks.clearMarks();
+    this.target = null;
+    this.hooks.onTarget && this.hooks.onTarget(null);
     this.barrier = false;
     this.waitIdx = -1;
     this.hooks.onState();
@@ -345,6 +400,13 @@ export class ScorePlayer {
         if (this.loop.on) {
           this.t0 += (endT - this.steps[ls].t) / this.rate;
           this.schedIdx = ls;
+          if (this.speedUp.on && this.rate < this.speedUp.max / 100 - 1e-6) {
+            const wall = this.t0 + this.steps[ls].t / this.rate;
+            const r2 = Math.min(this.speedUp.max / 100, this.rate + this.speedUp.step / 100);
+            this.rate = r2;
+            this.t0 = wall - this.steps[ls].t / r2;
+            this.hooks.onRate && this.hooks.onRate(r2);
+          }
           continue;
         }
         this.barrier = true;
@@ -380,6 +442,11 @@ export class ScorePlayer {
       const cls = this.markCls(n.staff);
       if (practice && this.mode === 'along') {
         this.windows.push({ midi: n.midi, when, tol: Math.min(0.35, Math.max(0.15, dur * 0.6)), hit: false });
+      }
+      if (practice && this.mode !== 'listen' && this.expectedOf(s).includes(n.midi)) {
+        const tgt = { midi: n.midi, start: when, end: when + dur };
+        this.later(when, () => { this.target = tgt; this.hooks.onTarget && this.hooks.onTarget(tgt); });
+        this.later(when + dur, () => { if (this.target === tgt) { this.target = null; this.hooks.onTarget && this.hooks.onTarget(null); } });
       }
       if (gain > 0 || practice) {
         this.later(when, () => this.hooks.mark(n.midi, cls, true));
@@ -419,12 +486,24 @@ export class ScorePlayer {
     this.scheduleStep(idx, this.engine.now + 0.01, true);
     for (const m of this.expected) this.hooks.mark(m, 'hint', true);
     this.hooks.ensureVisible([...this.expected]);
+    if (this.singInput) {
+      const top = Math.max(...this.expected);
+      this.target = { midi: top, start: this.engine.now, end: Infinity };
+      this.hooks.onTarget && this.hooks.onTarget(this.target);
+      // a singer may already hold the right pitch (legato): accept after a short moment
+      const sung = this.hooks.currentSung && this.hooks.currentSung();
+      if (sung != null && this.matches(top, sung)) {
+        const w = this.waitIdx;
+        setTimeout(() => { if (this.waitIdx === w && this.hooks.currentSung && this.matches(top, this.hooks.currentSung())) this.userNote(this.hooks.currentSung()); }, 160);
+      }
+    }
     this.hooks.onState();
   }
 
   finishWait() {
     for (const m of this.expected) this.hooks.mark(m, 'hint', false);
     const s = this.steps[this.waitIdx];
+    if (this.singInput) { this.target = null; this.hooks.onTarget && this.hooks.onTarget(null); }
     this.stats.ok++;
     this.hooks.onStats();
     this.t0 = this.engine.now - s.t / this.rate;
@@ -437,10 +516,11 @@ export class ScorePlayer {
   userNote(midi) {
     if (!this.playing) return;
     if (this.mode === 'wait' && this.waitIdx >= 0) {
-      if (this.expected.has(midi)) {
+      const exp = [...this.expected].find((x) => this.matches(x, midi));
+      if (exp != null) {
         this.hit.add(midi);
-        this.hooks.mark(midi, 'hint', false);
-        this.expected.delete(midi);
+        this.hooks.mark(exp, 'hint', false);
+        this.expected.delete(exp);
         this.hooks.flashOk && this.hooks.flashOk(midi);
         if (!this.expected.size) this.finishWait();
       } else if (!this.hit.has(midi)) {
@@ -452,7 +532,7 @@ export class ScorePlayer {
     }
     if (this.mode === 'along') {
       const now = this.engine.now;
-      const w = this.windows.find((x) => !x.hit && x.midi === midi && Math.abs(now - x.when) <= x.tol);
+      const w = this.windows.find((x) => !x.hit && this.matches(x.midi, midi) && Math.abs(now - x.when) <= x.tol);
       if (w) { w.hit = true; this.stats.ok++; this.hooks.flashOk && this.hooks.flashOk(midi); }
       else { this.stats.wrong++; this.hooks.flashWrong(midi); }
       this.hooks.onStats();

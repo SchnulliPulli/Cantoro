@@ -1,37 +1,46 @@
-# 🎹 WebPiano – Klavier & Noten üben
+# 🎹 WebPiano – Klavier, Noten & Gesang
 
-Virtuelles Klavier als statische Web-App, optimiert für Handy und Tablet (Querformat empfohlen), installierbar als App (PWA) und offline nutzbar.
+Profi-Übe-App für Pianisten und Sänger. Statische Web-App, installierbar als Chrome-PWA (offline nutzbar), optimiert für Handy und Tablet.
 
-## Funktionen
+**Live:** https://schnullipulli.github.io/WebPiano/
 
-**Klavier**
-- 88 Tasten, Multitouch, Glissando (über die Tasten gleiten), Anschlagdynamik über Tipp-Position
-- Übersichtsleiste über der Klaviatur zum schnellen Verschieben, Tastenbreite zoombar, Tastatur einklappbar
-- Zwei Tastaturen übereinander (wie bei „Perfect Piano“)
-- Klänge: Konzertflügel (Salamander-Samples), Klavier, E-Piano, Orgel, Cembalo, Streicher, Gitarre, Vibraphon, Chor (Aah/Ooh), Synthesizer
-- Haltepedal, Hall, Transponieren, Notennamen auf den Tasten (Deutsch/Englisch/Solfège)
-- Akkord- und Intervallerkennung, Computer-Tastatur, MIDI-Keyboard (Web MIDI)
-- Aufnahme mit Wiedergabe und MIDI-Export
+## Klavier
+- Große Tasten: Größe als Anzahl sichtbarer weißer Tasten, getrennt für Hoch-/Querformat (Standard Handy: 10 quer / 7 hoch)
+- Pinch-Zoom mit zwei Fingern auf der Übersichtsleiste, Schiebe-Modus (↔), zwei Tastaturen übereinander
+- Tastaturhöhe pro Tab und Ausrichtung, Klavier-Tab mit kompakter Kopfzeile
+- Pedal: Tippen = umschalten, Halten = halten (einstellbar); MIDI-Keyboard inkl. Haltepedal
+- Klänge: Konzertflügel (Salamander), E-Piano, Orgel, Cembalo, Streicher, Chor u. a.
+- Akkord-/Intervallerkennung, Transponieren, MIDI-Aufnahme und -Export
 
-**Notenleser**
-- capella (`.capx`) inkl. Liedtext, MusicXML (`.musicxml`, `.xml`, `.mxl`)
-- Bibliothek im Browser (IndexedDB) mit Favoriten, Suche, Sicherung/Wiederherstellung
-- Anhören mit Cursor und farbigen Tasten (rechte/linke Hand)
-- **Warte-Modus**: die Noten warten, bis du die richtigen Tasten triffst
-- **Mitspielen**: im Tempo mitspielen, Treffer/Fehler werden gezählt
-- Hand/Stimme zum Üben wählen, Begleitung an/aus, Tempo 25–150 %, Einzählen, Metronom
-- Takt-Schleife (A–B), Takt vor/zurück, Zoom
-- Stimmen-Mixer (Lautstärke, Stumm, Solo, Zeile ausblenden) und Chor-Presets „Meine Stimme: Solo / Betont / Ohne meine“
-- Übungsstücke und Tonleiter-/Arpeggio-Generator für alle Tonarten
+## Stimmung
+- Kammerton a¹ frei einstellbar (Presets 415 / 430 / 435 / 440 / 442 / 443 / 466 Hz)
+- Temperaturen: gleichstufig, rein, pythagoreisch, mitteltönig, Werckmeister III, Kirnberger III, Vallotti – mit wählbarem Grundton
 
-**Trainer & Werkzeuge**
-- Noten lesen (Violin-/Bassschlüssel, Hilfslinien, Vorzeichen) mit Statistik
-- Gehörbildung: Ton nachspielen, Intervalle, Akkorde
-- Metronom mit Tap-Tempo
+## Noten (capella .capx, MusicXML .musicxml/.xml/.mxl)
+- Anhören, Mitspielen, Warte-Modus – per Tastatur, MIDI **oder Gesang (Mikrofon)**
+- Live-Intonationsanzeige beim Mitsingen (Cent-Abweichung zur Zielnote), Auswertung am Ende
+- Transponieren der Partitur mit korrekter Schreibweise der Vorzeichen
+- 🎵 Anfangston: Tonika-Akkord + erster Ton der eigenen Stimme
+- Takt-Sprung per Tipp ins Notenblatt, A–B-Schleife mit Tempo-Steigerung je Durchlauf
+- Stimmen-Mixer (Solo/Betont/Ohne meine Stimme), Audio-Aufnahme mit Begleitung
+- Öffnen per „Teilen → WebPiano“ (Android) bzw. Dateizuordnung (Desktop-Chrome)
+
+## Gesang
+- Stimmgerät mit Cent-Anzeige und 10-Sekunden-Tonhöhenkurve
+- Referenzton, Akkord und Bordun (Grundton + Quinte); mit Bordun wird gegen reine Intervalle gemessen
+- Intonationsstatistik (im Ziel, Ø Abweichung, Tendenz), Stimmumfang mit Stimmlagen-Schätzung
+
+## Trainer & Werkzeuge
+- Noten lesen (spielen oder singen), Gehörbildung: Ton/Intervalle/Akkorde erkennen, **Ton nachsingen, Intervalle singen**
+- Metronom: 1–12 Schläge, Unterteilungen, Betonungsmuster, Tempo-Trainer, Lücken-Training
+- Audio-Aufnahmen (Mikrofon + App-Klang) zum Anhören und Herunterladen
+
+## Noten aus Scans
+Im Browser noch nicht zuverlässig. Empfehlung: Scan/PDF mit einem OMR-Programm (z. B. Audiveris) in MusicXML umwandeln und hier öffnen.
 
 ## Technik
-Reines HTML/CSS/JavaScript (ES-Module), kein Build-Schritt. Notensatz mit [OpenSheetMusicDisplay](https://opensheetmusicdisplay.org/) (CDN), Flügel-Samples: Salamander Grand Piano (CC-BY 3.0). Lokal starten:
+Reines HTML/CSS/JavaScript (ES-Module), kein Build-Schritt. Notensatz: OpenSheetMusicDisplay 1.9.0 (BSD-3, lokal in `vendor/`). Tonhöhenerkennung: McLeod Pitch Method. Flügel-Samples: Salamander Grand Piano (CC-BY 3.0, per CDN, offline gecacht).
 
 ```
-python -m http.server 8000
+python3 -m http.server 8000
 ```
