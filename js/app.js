@@ -7,9 +7,11 @@ import { ScorePlayer, fileToMusicXML } from './score.js';
 import { simpleToMusicXML, scaleExercise, SCALE_KEYS } from './musicxml.js';
 import { DEMOS } from './demos.js';
 import { NoteTrainer, EarTrainer } from './trainer.js';
+import { PracticeLog, KeyDetector, problemSpots, heat, WARMUPS, warmupKeys } from './smart.js';
 import { Recorder, recordingToMidi, Metronome, AudioRecorder, connectMidi, store, download, b64, unb64 } from './tools.js';
 
 const $ = (id) => document.getElementById(id);
+const ico = (n, cls = 'i') => `<svg class="${cls}"><use href="#i-${n}"/></svg>`;
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 // ---------------- settings ----------------
@@ -20,7 +22,7 @@ const DEFAULTS = {
   keysL: isPhone ? 10 : isTablet ? 15 : 24, keysP: isPhone ? 7 : isTablet ? 11 : 16,
   kbHPlay: isPhone ? 72 : isTablet ? 64 : 58, kbHPlayP: isPhone ? 50 : 48, kbH: isPhone ? 46 : 40,
   labels: 'c', naming: 'de', dual: false, follow: true, theme: 'dark', pedalMode: 'auto',
-  a4: 440, temper: 'equal', temperRoot: 0, wake: true, vibrate: false, pinchKeys: true, scale: '',
+  a4: 440, temper: 'equal', temperRoot: 0, wake: true, vibrate: matchMedia('(pointer: coarse)').matches, pinchKeys: true, scale: '',
 };
 const settings = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('webpiano-settings') || '{}') };
 if (settings.v !== 2) { // migrate from v1 (pixel key width) to bigger, count-based keys
@@ -29,6 +31,7 @@ if (settings.v !== 2) { // migrate from v1 (pixel key width) to bigger, count-ba
   settings.kbHPlay = DEFAULTS.kbHPlay; settings.kbHPlayP = DEFAULTS.kbHPlayP; settings.velY = false;
   delete settings.keyW;
 }
+if ((settings.hv || 0) < 1) { settings.hv = 1; settings.vibrate = DEFAULTS.vibrate; } // haptic key strike on by default on touch
 const isPortrait = () => window.innerHeight > window.innerWidth;
 const currentKeys = () => (isPortrait() ? settings.keysP : settings.keysL);
 const saveSettings = () => localStorage.setItem('webpiano-settings', JSON.stringify(settings));
@@ -60,6 +63,11 @@ window.addEventListener('pointerdown', unlock, { capture: true });
 window.addEventListener('keydown', unlock, { capture: true });
 
 // ---------------- keyboards ----------------
+// haptic key strike: short buzz the moment a key is touched, stronger for louder notes
+function haptic(vel = 0.75, gliss = false) {
+  if (!settings.vibrate || !navigator.vibrate) return;
+  try { navigator.vibrate(gliss ? 6 : Math.round(8 + vel * 22)); } catch (e) { /* ignore */ }
+}
 let kbs = [];
 let pianoMode = false;
 const held = new Map(); // midi -> {count, sounding}
@@ -94,6 +102,7 @@ function buildKeyboards() {
       startMidi: n === 2 ? (i === 0 ? 60 : 36) : 48,
       onPress: (m, v) => userDown(m, v),
       onRelease: (m) => userUp(m),
+      onHaptic: haptic,
     });
     kb.scrollMode = scrollLock;
     kb.pinchOnKeys = settings.pinchKeys;
@@ -137,6 +146,9 @@ function userDown(midi, vel = 0.8, fromMidi = false) {
   recorder.note(sounding, vel, true);
   onUserNote(midi);
   updateNow();
+  plog.activity();
+  keyDet.add(sounding);
+  scheduleKeyBadge();
 }
 
 function userUp(midi, force = false) {
@@ -182,7 +194,9 @@ function setPedal(on) {
     wasOn = engine.sustain;
     if (settings.pedalMode === 'toggle') setPedal(!engine.sustain);
     else setPedal(true);
+    if (e.pointerType === 'touch') haptic(0.4);
   });
+  b.addEventListener('touchstart', (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
   const up = () => {
     if (!downAt) return;
     const held = performance.now() - downAt;
@@ -220,6 +234,7 @@ function stopEverything() {
   if (score.playing) score.stop();
   if (metro.running) $('mStart').click();
   if (droneOn) $('vDrone').click();
+  if (wu.running) stopWarmup();
   setPedal(false);
   for (const m of [...held.keys()]) userUp(m, true);
   engine.stopAll();
@@ -233,6 +248,7 @@ function shortcut(e) {
     if (d) { showTab(TAB_ORDER[+d[1] - 1]); return true; }
     if (c === 'ArrowUp') { setKeys(currentKeys() - keyStep()); return true; }
     if (c === 'ArrowDown') { setKeys(currentKeys() + keyStep()); return true; }
+    if (c === 'KeyW') { if (activeTab !== 'score') showTab('score'); practiceSpot(); return true; }
     if (c === 'KeyL') { $('loopOn').checked = !$('loopOn').checked; applyLoop(); toast('Schleife ' + ($('loopOn').checked ? 'an' : 'aus'), 1000); return true; }
     if (c === 'KeyA') { $('setA').click(); toast('Schleife ab Takt ' + $('loopA').value, 1000); return true; }
     if (c === 'KeyB') { $('setB').click(); toast('Schleife bis Takt ' + $('loopB').value, 1000); return true; }
@@ -308,7 +324,7 @@ window.addEventListener('blur', () => { for (const m of [...held.keys()]) userUp
 
 $('kbFold').onclick = () => {
   const f = $('app').classList.toggle('folded');
-  $('kbFold').textContent = f ? '▴' : '▾';
+  $('kbFold').classList.toggle('flip', f);
   if (!f) setTimeout(() => kbs.forEach((k) => k.clampScroll()), 50);
 };
 $('octDown').onclick = () => kbs.forEach((k) => k.scrollOctave(-1));
@@ -353,6 +369,8 @@ document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () 
 function showTab(t) {
   activeTab = t;
   $('app').dataset.tab = t;
+  plog.area = t === 'trainer' ? trainerMode : t;
+  if (t === 'trainer' && trainerMode === 'dash') renderDash();
   $('pageTitle').textContent = TITLES[t] || '';
   document.querySelectorAll('#bottomNav [data-tab]').forEach((b) => b.classList.toggle('active', b.dataset.tab === t));
   $('bnMore').classList.toggle('active', t === 'tools' || t === 'settings');
@@ -414,10 +432,16 @@ const score = new ScorePlayer({
     flashOk: (m) => kbs.forEach((k) => k.flash(m, 'good', 250)),
     onState: () => updateScoreUI(),
     onStats: () => updateScoreStats(),
-    onStep: () => { $('barNum').textContent = score.currentMeasure(); },
+    onStep: () => { $('barNum').textContent = score.currentMeasure(); markCurrentMeasure(); },
     onTarget: (t) => onScoreTarget(t),
     currentSung: () => (pitch.running ? pitch.stableMidi : null),
-    onRate: (r) => { $('tempo').value = Math.round(r * 100); $('tempoVal').textContent = Math.round(r * 100) + '%'; toast('Tempo ' + Math.round(r * 100) + ' %', 1200); },
+    onRate: (r, acc) => {
+      $('tempo').value = Math.round(r * 100); $('tempoVal').textContent = Math.round(r * 100) + '%';
+      toast(acc != null ? `Durchlauf ${Math.round(acc * 100)} % richtig → Tempo ${Math.round(r * 100)} %` : 'Tempo ' + Math.round(r * 100) + ' %', 1800);
+      savePieceSettings({ tempo: Math.round(r * 100) });
+    },
+    onPass: (acc) => { if (!score.adaptive) toast(`Durchlauf: ${Math.round(acc * 100)} % richtig`, 1400); },
+    onMeasure: (meas) => { paintMeasure(meas); saveSpotsSoon(); },
     onEnd: () => {
       if (score.mode !== 'listen') {
         const s = score.stats;
@@ -443,7 +467,8 @@ let scoreTrans = 0;
 const scoreInto = { n: 0, ok: 0, sum: 0, cur: null }; // intonation while singing along
 
 function updateScoreUI() {
-  $('playBtn').textContent = score.playing ? '⏸' : '▶';
+  $('playBtn').innerHTML = ico(score.playing ? 'pause' : 'play');
+  $('playBtn').classList.toggle('on', score.playing);
   $('barTotal').textContent = score.measureCount || '–';
   $('barNum').textContent = score.steps.length ? score.currentMeasure() : '–';
 }
@@ -472,6 +497,10 @@ async function openScore(xml, piece) {
     $('loopB').value = ps.loopB || Math.min(4, score.measureCount);
     score.loop = { on: false, a: +$('loopA').value, b: +$('loopB').value };
     $('loopOn').checked = false;
+    loadSpots(piece);
+    plog.piece = piece.name;
+    rememberLast();
+    autoVoice();
     renderPracticeChips();
     renderMixer();
     updateScoreUI();
@@ -586,13 +615,18 @@ $('countIn').onchange = () => { score.countIn = $('countIn').checked; };
 $('metroScore').onchange = () => { score.metronome = $('metroScore').checked; };
 const applyLoop = () => {
   score.loop = { on: $('loopOn').checked, a: +$('loopA').value || 1, b: +$('loopB').value || 1 };
+  renderMeasureMap();
   savePieceSettings({ loopA: score.loop.a, loopB: score.loop.b });
 };
 ['loopOn', 'loopA', 'loopB'].forEach((id) => $(id).addEventListener('change', applyLoop));
 $('setA').onclick = () => { $('loopA').value = score.currentMeasure(); if (+$('loopB').value < +$('loopA').value) $('loopB').value = $('loopA').value; $('loopOn').checked = true; applyLoop(); };
 $('setB').onclick = () => { $('loopB').value = score.currentMeasure(); if (+$('loopA').value > +$('loopB').value) $('loopA').value = $('loopB').value; $('loopOn').checked = true; applyLoop(); };
 $('octFree').onchange = () => { score.octaveFree = $('octFree').checked; };
-$('speedUp').onchange = () => { score.speedUp.on = $('speedUp').checked; if (score.speedUp.on && !$('loopOn').checked) { $('loopOn').checked = true; applyLoop(); } };
+$('adaptive').onchange = () => {
+  score.adaptive = $('adaptive').checked;
+  if (score.adaptive) { $('speedUp').checked = false; score.speedUp.on = false; if (!$('loopOn').checked) { $('loopOn').checked = true; applyLoop(); } toast('Smart-Tempo: nach sauberem Durchlauf schneller, nach Fehlern langsamer.', 3000); }
+};
+$('speedUp').onchange = () => { score.speedUp.on = $('speedUp').checked; if (score.speedUp.on) { $('adaptive').checked = false; score.adaptive = false; } if (score.speedUp.on && !$('loopOn').checked) { $('loopOn').checked = true; applyLoop(); } };
 $('speedStep').onchange = () => { score.speedUp.step = Math.max(1, +$('speedStep').value || 5); };
 $('scoreTranspose').innerHTML = Array.from({ length: 25 }, (_, i) => i - 12).map((v) => `<option value="${v}">${v > 0 ? '+' : ''}${v}</option>`).join('');
 $('scoreTranspose').value = 0;
@@ -686,8 +720,8 @@ async function renderLibrary() {
     const el = document.createElement('div');
     el.className = 'item';
     const ext = (r.file.split('.').pop() || '').toUpperCase();
-    el.innerHTML = `<span class="ic">${ext === 'CAPX' ? '🎶' : '🎼'}</span><div class="tx"><div class="t1">${esc(r.name)}</div><div class="t2">${ext} · ${new Date(r.added).toLocaleDateString('de-DE')}</div></div>
-      <button class="act" data-a="fav" title="Favorit">${r.fav ? '★' : '☆'}</button><button class="act" data-a="del" title="Löschen">🗑</button>`;
+    el.innerHTML = `<span class="ic ${ext === 'CAPX' ? 'cap' : 'xml'}">${ext === 'CAPX' ? 'CAP' : 'XML'}</span><div class="tx"><div class="t1">${esc(r.name)}</div><div class="t2">${ext} · ${new Date(r.added).toLocaleDateString('de-DE')}</div></div>
+      <button class="act ${r.fav ? 'fav' : ''}" data-a="fav" title="Favorit">${r.fav ? '★' : '☆'}</button><button class="act" data-a="del" title="Löschen">${ico('x', 'i sm')}</button>`;
     el.onclick = (e) => {
       const a = e.target.dataset.a;
       if (a === 'fav') { r.fav = !r.fav; store.put('scores', r).then(renderLibrary); return; }
@@ -703,7 +737,7 @@ $('demoList').innerHTML = '';
 for (const d of DEMOS) {
   const el = document.createElement('div');
   el.className = 'item';
-  el.innerHTML = `<span class="ic">${d.level === 'Chor' ? '🎤' : '🎹'}</span><div class="tx"><div class="t1">${esc(d.title)}</div><div class="t2">${esc(d.composer)} · ${d.level}</div></div>`;
+  el.innerHTML = `<span class="ic demo">${ico(d.level === 'Chor' ? 'mic' : 'piano')}</span><div class="tx"><div class="t1">${esc(d.title)}</div><div class="t2">${esc(d.composer)} · ${d.level}</div></div>`;
   el.onclick = () => openScore(simpleToMusicXML(d), { id: d.id, kind: 'demo', name: d.title });
   $('demoList').appendChild(el);
 }
@@ -712,7 +746,7 @@ $('backupBtn').onclick = async () => {
   const recs = await store.all('scores');
   if (!recs.length) { toast('Die Bibliothek ist leer.'); return; }
   const data = { app: 'webpiano', version: 1, scores: recs.map((r) => ({ ...r, data: b64(r.data) })) };
-  download(JSON.stringify(data), `WebPiano-Sicherung-${new Date().toISOString().slice(0, 10)}.json`, 'application/json');
+  download(JSON.stringify(data), `Cantoro-Sicherung-${new Date().toISOString().slice(0, 10)}.json`, 'application/json');
   toast('Sicherung erstellt.');
 };
 $('restoreInput').onchange = async (e) => {
@@ -721,7 +755,7 @@ $('restoreInput').onchange = async (e) => {
   if (!f) return;
   try {
     const d = JSON.parse(await f.text());
-    if (d.app !== 'webpiano' || !Array.isArray(d.scores)) throw new Error('Keine WebPiano-Sicherung');
+    if (d.app !== 'webpiano' || !Array.isArray(d.scores)) throw new Error('Keine Cantoro-Sicherung');
     for (const r of d.scores) await store.put('scores', { ...r, data: unb64(r.data) });
     toast(`${d.scores.length} Stücke wiederhergestellt.`);
     renderLibrary();
@@ -749,11 +783,15 @@ $('sgGo').onclick = () => {
 };
 
 // ---------------- trainer ----------------
-let trainerMode = 'read';
+let trainerMode = 'dash';
 document.querySelectorAll('#trainerSeg .segb').forEach((b) => b.onclick = () => {
   trainerMode = b.dataset.t;
   document.querySelectorAll('#trainerSeg .segb').forEach((x) => x.classList.toggle('active', x === b));
   $('tr-read').classList.toggle('hidden', trainerMode !== 'read');
+  $('tr-dash').classList.toggle('hidden', trainerMode !== 'dash');
+  $('app').dataset.sub = trainerMode;
+  if (trainerMode === 'dash') renderDash();
+  applyKbH();
   $('tr-ear').classList.toggle('hidden', trainerMode !== 'ear');
   if (trainerMode !== 'read') noteTrainer.stop();
 });
@@ -915,8 +953,8 @@ async function renderRecordings() {
     const playing = recPlayback && recPlayback.id === r.id;
     const audio = r.kind === 'audio';
     const info = audio ? `🎙 Audio · ${Math.round(r.duration)} s` : `${Math.round(r.duration)} s · ${r.events.filter((e) => e.on).length} Töne`;
-    el.innerHTML = `<button class="act" data-a="play">${playing ? '⏹' : '▶️'}</button><div class="tx"><div class="t1">${esc(r.name)}</div><div class="t2">${info}</div></div>
-      <button class="act" data-a="midi" title="Speichern">⬇️</button><button class="act" data-a="del" title="Löschen">🗑</button>`;
+    el.innerHTML = `<button class="act play" data-a="play">${ico(playing ? 'stop' : 'play')}</button><div class="tx"><div class="t1">${esc(r.name)}</div><div class="t2">${info}</div></div>
+      <button class="act" data-a="midi" title="Speichern">${ico('download', 'i sm')}</button><button class="act" data-a="del" title="Löschen">${ico('x', 'i sm')}</button>`;
     el.onclick = (e) => {
       const a = e.target.dataset.a;
       const fname = r.name.replace(/[^\w\- ]+/g, '_');
@@ -1059,7 +1097,7 @@ async function toggleFullscreen(force) {
       try { screen.orientation.unlock(); } catch (e) { /* ignore */ }
       await document.exitFullscreen();
     }
-  } catch (e) { if (force == null) toast('Vollbild wird hier nicht unterstützt. Tipp: WebPiano als App installieren.'); }
+  } catch (e) { if (force == null) toast('Vollbild wird hier nicht unterstützt. Tipp: Cantoro als App installieren.'); }
 }
 
 // ---------------- piano-only mode ----------------
@@ -1089,7 +1127,7 @@ $('pmDual').onclick = () => { settings.dual = !settings.dual; $('sDual').checked
 window.addEventListener('popstate', () => { if (pianoMode) setPianoMode(false); });
 
 // ---------------- menu ----------------
-const TITLES = { play: 'Klavier', score: 'Noten', voice: 'Gesang', trainer: 'Üben', tools: 'Metronom & Aufnahmen', settings: 'Einstellungen' };
+const TITLES = { play: 'Klavier', score: 'Noten', voice: 'Gesang', trainer: 'Üben', tools: 'Metronom', settings: 'Optionen' };
 function openMenu(on) {
   $('menu').classList.toggle('hidden', !on);
   if (on) {
@@ -1143,7 +1181,7 @@ async function setMic(on) {
 pitch.on((ev) => {
   if (ev.type === 'state') {
     $('micBtn').classList.toggle('on', ev.running);
-    $('vMic').textContent = ev.running ? '⏹ Mikrofon stoppen' : '🎙 Mikrofon starten';
+    $('vMic').innerHTML = ev.running ? ico('stop') + ' Mikrofon stoppen' : ico('mic') + ' Mikrofon starten';
     $('vMic').classList.toggle('primary', !ev.running);
     score.singInput = ev.running;
     $('singLive').classList.toggle('hidden', !ev.running);
@@ -1156,6 +1194,8 @@ pitch.on((ev) => {
     if (settings.follow && activeTab !== 'play') followNotes([ev.midi]);
     trackRange(ev.midi);
     routeSung(ev.midi);
+    plog.activity();
+    if (wu.running) wuSung(ev.midi);
   } else if (ev.type === 'noteoff') markAll(ev.midi, 'sing', false);
 });
 $('micBtn').onclick = () => setMic(!pitch.running);
@@ -1218,6 +1258,7 @@ function devFromReference(mf) {
 
 function onPitchFrame(ev) {
   const has = ev.midiFloat != null;
+  if (has && wu.running) wuFrame(ev);
   if (activeTab === 'score' && score.playing && scoreTarget && has) {
     const d = scoreDeviation(ev.midiFloat);
     if (Math.abs(d) < 150) { scoreTarget.n++; scoreTarget.sum += d; }
@@ -1264,8 +1305,10 @@ function trackRange(m) {
     const best = VOICE_TYPES.map(([n, lo, hi]) => [n, Math.abs(lo - range.lo) + Math.abs(hi - range.hi)]).sort((a, b) => a[1] - b[1])[0];
     $('rType').textContent = best[0];
   }
+  clearTimeout(trackRange.t);
+  trackRange.t = setTimeout(() => localStorage.setItem('cantoro-range', JSON.stringify(range)), 800);
 }
-$('rReset').onclick = () => { range.lo = range.hi = null; $('rLow').textContent = $('rHigh').textContent = $('rType').textContent = '–'; };
+$('rReset').onclick = () => { range.lo = range.hi = null; localStorage.removeItem('cantoro-range'); $('rLow').textContent = $('rHigh').textContent = $('rType').textContent = '–'; };
 
 // reference tone / drone
 $('vRef').innerHTML = Array.from({ length: 49 }, (_, i) => 36 + i).map((m) => `<option value="${m}">${noteName(m, settings.naming)}</option>`).join('');
@@ -1388,6 +1431,7 @@ window.addEventListener('beforeinstallprompt', (e) => {
   installEvt = e;
   $('mlInstall').classList.remove('hidden');
   $('installBtn2').classList.remove('hidden');
+  $('installRow').classList.remove('hidden');
 });
 async function doInstall() {
   if (!installEvt) { toast('Chrome: Menü ⋮ → „App installieren“.', 4000); return; }
@@ -1399,8 +1443,9 @@ async function doInstall() {
 }
 
 $('installBtn2').onclick = doInstall;
-window.addEventListener('appinstalled', () => { toast('WebPiano wurde installiert.'); $('mlInstall').classList.add('hidden'); $('installBtn2').classList.add('hidden'); });
-if (standalone) $('installHint').textContent = 'WebPiano läuft als installierte App.';
+if (standalone) $('installRow').classList.add('hidden');
+window.addEventListener('appinstalled', () => { toast('Cantoro wurde installiert.'); $('mlInstall').classList.add('hidden'); $('installBtn2').classList.add('hidden'); });
+if (standalone) $('installHint').textContent = 'Cantoro läuft als installierte App.';
 
 if ('launchQueue' in window) {
   window.launchQueue.setConsumer(async (params) => {
@@ -1489,6 +1534,7 @@ function saveSession() {
     st.lib = $('library').classList.contains('hidden') ? 0 : 1;
   }
   localStorage.setItem('webpiano-session', JSON.stringify(st));
+  rememberLast();
 }
 window.addEventListener('pagehide', saveSession);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveSession(); });
@@ -1581,10 +1627,324 @@ async function restoreSession() {
   document.addEventListener('touchcancel', end);
 })();
 
-// vibration feedback on touch key presses (Android)
-document.addEventListener('pointerdown', (e) => {
-  if (settings.vibrate && e.pointerType === 'touch' && navigator.vibrate && e.target.closest('.kb-viewport')) navigator.vibrate(10);
-}, { capture: true, passive: true });
+
+
+// ================= smart features =================
+const plog = new PracticeLog();
+plog.busy = () => score.playing || metro.running || wu.running || droneOn;
+const keyDet = new KeyDetector();
+try { const r = JSON.parse(localStorage.getItem('cantoro-range') || 'null'); if (r && r.lo != null) { trackRange(r.lo); trackRange(r.hi); } } catch (e) { /* ignore */ }
+
+// ----- key detection on the piano tab -----
+const KEY_DE = { major: ['C', 'Des', 'D', 'Es', 'E', 'F', 'Fis', 'G', 'As', 'A', 'B', 'H'], minor: ['c', 'cis', 'd', 'es', 'e', 'f', 'fis', 'g', 'gis', 'a', 'b', 'h'] };
+const KEY_EN = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
+const keyLabel = (k) => (settings.naming === 'en' ? `${KEY_EN[k.tonic]} ${k.mode === 'major' ? 'major' : 'minor'}` : `${KEY_DE[k.mode][k.tonic]}-${k.mode === 'major' ? 'Dur' : 'Moll'}`);
+let keyT = 0, lastKey = null;
+function scheduleKeyBadge() {
+  clearTimeout(keyT);
+  keyT = setTimeout(() => {
+    const k = keyDet.detect();
+    const b = $('keyBadge');
+    if (!k || k.conf < 0.3) { b.classList.add('hidden'); lastKey = null; return; }
+    lastKey = k;
+    b.innerHTML = `${ico('key', 'i sm')} <span>Tonart</span> <b>${keyLabel(k)}</b><i style="--c:${Math.round(k.conf * 100)}%"></i>`;
+    b.classList.remove('hidden');
+  }, 350);
+}
+$('keyBadge').onclick = () => {
+  if (!lastKey) return;
+  const v = `${lastKey.tonic}:${lastKey.mode === 'major' ? 'major' : 'minor'}`;
+  settings.scale = settings.scale === v ? '' : v;
+  saveSettings(); applyScale();
+  toast(settings.scale ? `${keyLabel(lastKey)}: Tonleiter auf den Tasten markiert` : 'Tonleiter-Anzeige aus', 1800);
+};
+
+// ----- problem spots / measure heat map -----
+const pieceKey = (p) => p && `cantoro-spots:${p.kind}:${p.id}`;
+function loadSpots(piece) {
+  score.measStats = {};
+  try { score.measStats = JSON.parse(localStorage.getItem(pieceKey(piece)) || '{}'); } catch (e) { /* ignore */ }
+  renderMeasureMap();
+}
+let spotT = 0;
+function saveSpotsSoon() {
+  clearTimeout(spotT);
+  spotT = setTimeout(() => { if (currentPiece) localStorage.setItem(pieceKey(currentPiece), JSON.stringify(score.measStats)); updateSpotBtn(); }, 600);
+}
+function heatColor(h) {
+  if (h <= 0) return 'var(--ok)';
+  if (h < 0.15) return '#8fd16a';
+  if (h < 0.3) return '#ffc04d';
+  if (h < 0.5) return '#ff8a3d';
+  return 'var(--bad)';
+}
+function renderMeasureMap() {
+  const n = score.measureCount || 0;
+  const box = $('measureMap');
+  $('measureMapRow').classList.toggle('hidden', !n);
+  if (!n) return;
+  if (box.children.length !== n) {
+    box.innerHTML = '';
+    for (let i = 0; i < n; i++) {
+      const c = document.createElement('i');
+      c.dataset.m = i;
+      c.title = 'Takt ' + (i + 1);
+      box.appendChild(c);
+    }
+  }
+  for (let i = 0; i < n; i++) paintMeasure(i);
+  markCurrentMeasure();
+  updateSpotBtn();
+}
+function paintMeasure(i) {
+  const c = $('measureMap').children[i];
+  if (!c) return;
+  const st = score.measStats[i];
+  c.style.background = st ? heatColor(heat(st)) : '';
+  c.classList.toggle('loop', score.loop.on && i + 1 >= score.loop.a && i + 1 <= score.loop.b);
+}
+let curCell = null;
+function markCurrentMeasure() {
+  const c = $('measureMap').children[score.currentMeasure() - 1];
+  if (c === curCell) return;
+  if (curCell) curCell.classList.remove('cur');
+  curCell = c;
+  if (c) c.classList.add('cur');
+}
+$('measureMap').addEventListener('click', (e) => {
+  const c = e.target.closest('i');
+  if (c && score.steps.length) score.gotoMeasure(+c.dataset.m + 1);
+});
+function updateSpotBtn() {
+  const sp = problemSpots(score.measStats)[0];
+  $('spotBtn').classList.toggle('hidden', !sp);
+  if (sp) $('spotTxt').textContent = `Schwierig: T. ${sp.a}${sp.b > sp.a ? '–' + sp.b : ''} üben`;
+}
+function practiceSpot(sp) {
+  sp = sp || problemSpots(score.measStats)[0];
+  if (!score.steps.length) { toast('Bitte zuerst ein Stück öffnen.'); return; }
+  if (!sp) { toast('Noch keine Problemstellen erkannt – spiel das Stück im Mitspiel- oder Warte-Modus.', 3500); return; }
+  if (score.playing) score.pause();
+  const a = Math.max(1, sp.a - (sp.b - sp.a < 1 ? 1 : 0)), b = Math.min(score.measureCount, sp.b + (sp.b - sp.a < 1 ? 1 : 0));
+  $('loopA').value = a; $('loopB').value = b; $('loopOn').checked = true;
+  $('adaptive').checked = true; score.adaptive = true; $('speedUp').checked = false; score.speedUp.on = false;
+  applyLoop();
+  const t = Math.min(+$('tempo').value, 70);
+  $('tempo').value = t; applyTempo();
+  if (score.mode === 'listen') { $('modeSel').value = 'wait'; score.mode = 'wait'; }
+  score.gotoMeasure(a);
+  toast(`Smart-Schleife: Takt ${a}–${b} bei ${t} % – das Tempo steigt automatisch, wenn es sauber läuft.`, 4000);
+}
+$('spotBtn').onclick = () => practiceSpot();
+$('spotReset').onclick = () => { score.measStats = {}; saveSpotsSoon(); renderMeasureMap(); toast('Fehlerkarte gelöscht', 1200); };
+
+// ----- choose the singer's own voice in choir scores from the measured range -----
+function autoVoice() {
+  if (range.lo == null || range.hi - range.lo < 10 || !score.staves) return;
+  const vocal = score.staves.filter((s) => s.role !== 'Instrument');
+  if (vocal.length < 2) return;
+  const span = {};
+  for (const st of score.steps) for (const n of st.notes) {
+    const r = span[n.staff] || (span[n.staff] = { lo: 127, hi: 0 });
+    r.lo = Math.min(r.lo, n.midi); r.hi = Math.max(r.hi, n.midi);
+  }
+  let best = null;
+  for (const s of vocal) {
+    const r = span[s.id];
+    if (!r) continue;
+    const out = Math.max(0, range.lo - r.lo) + Math.max(0, r.hi - range.hi);
+    const center = Math.abs((r.lo + r.hi) / 2 - (range.lo + range.hi) / 2);
+    const cost = out * 3 + center;
+    if (!best || cost < best.cost) best = { s, cost };
+  }
+  if (!best) return;
+  score.practice = new Set([best.s.id]);
+  if (best.s.role) localStorage.setItem('webpiano-ownvoice', best.s.role);
+  toast(`Passend zu deinem Stimmumfang: ${best.s.label}`, 2500);
+}
+
+// ----- last piece: resume card -----
+function rememberLast() {
+  if (!currentPiece || !(currentPiece.kind === 'file' || currentPiece.kind === 'demo') || !score.steps.length) return;
+  localStorage.setItem('cantoro-last', JSON.stringify({ id: currentPiece.id, kind: currentPiece.kind, name: currentPiece.name, bar: score.currentMeasure(), of: score.measureCount, t: Date.now() }));
+}
+function lastPiece() { try { return JSON.parse(localStorage.getItem('cantoro-last') || 'null'); } catch (e) { return null; } }
+async function resumeLast(spot) {
+  const l = lastPiece();
+  if (!l) return;
+  showTab('score');
+  if (!currentPiece || currentPiece.id !== l.id) {
+    if (l.kind === 'file') await openStored(l.id);
+    else { const d = DEMOS.find((x) => x.id === l.id); if (d) await openScore(simpleToMusicXML(d), { id: d.id, kind: 'demo', name: d.title }); }
+  }
+  $('library').classList.add('hidden');
+  if (spot) practiceSpot(spot);
+  else if (l.bar > 1) score.gotoMeasure(l.bar);
+}
+function renderResume() {
+  const l = lastPiece();
+  const box = $('resumeCard');
+  box.classList.toggle('hidden', !l);
+  if (!l) return;
+  box.innerHTML = `<div class="rc-ic">${ico('music')}</div><div class="tx"><div class="t2">Weiter üben</div><div class="t1">${esc(l.name)}</div><div class="t2">Takt ${l.bar}${l.of ? ' von ' + l.of : ''} · ${new Date(l.t).toLocaleDateString('de-DE')}</div></div><button class="btn primary">${ico('play')} Fortsetzen</button>`;
+  box.querySelector('button').onclick = () => resumeLast();
+}
+$('libBtn').addEventListener('click', renderResume);
+renderResume();
+
+// ----- practice dashboard & coach -----
+const fmtMin = (s) => Math.round(s / 60);
+function renderStreak() {
+  const n = plog.streak();
+  const b = $('streakBadge');
+  b.classList.toggle('hidden', n < 2);
+  b.innerHTML = `${ico('flame', 'i sm')}${n}`;
+  b.title = `${n} Tage in Folge geübt`;
+}
+function renderDash() {
+  const today = plog.today(), goal = plog.goal * 60;
+  $('dToday').textContent = fmtMin(today);
+  $('dGoalV').textContent = plog.goal;
+  $('dGoal').value = plog.goal;
+  const C = 2 * Math.PI * 50;
+  const arc = $('goalArc');
+  arc.style.strokeDasharray = C;
+  arc.style.strokeDashoffset = C * (1 - Math.min(1, today / goal));
+  $('goalRing').classList.toggle('done', today >= goal);
+  $('dStreak').textContent = plog.streak();
+  const wk = plog.week();
+  $('dWeek').textContent = fmtMin(wk.reduce((s, d) => s + d.secs, 0));
+  const max = Math.max(goal, ...wk.map((d) => d.secs));
+  $('dChart').innerHTML = wk.map((d) => `<div class="wc ${d.today ? 'today' : ''} ${d.secs >= goal ? 'hit' : ''}" title="${fmtMin(d.secs)} Min."><em>${fmtMin(d.secs) || ''}</em><span style="height:${Math.max(2, (104 * d.secs) / max)}px"></span><small>${d.label}</small></div>`).join('')
+    + `<div class="wgoal" style="bottom:${22 + (104 * goal) / max}px" title="Tagesziel"></div>`;
+  const AREAS = [['play', 'Klavier'], ['score', 'Noten'], ['voice', 'Gesang'], ['read', 'Notenlesen'], ['ear', 'Gehör'], ['tools', 'Metronom']];
+  const tot = AREAS.reduce((s, [a]) => s + plog.areaWeek(a), 0);
+  $('dAreas').innerHTML = tot
+    ? `<div class="abar">${AREAS.map(([a, n]) => { const v = plog.areaWeek(a); return v ? `<span class="ar ar-${a}" style="flex:${v / tot}" title="${n}: ${fmtMin(v)} Min."></span>` : ''; }).join('')}</div><div class="alegend">${AREAS.filter(([a]) => plog.areaWeek(a)).map(([a, n]) => `<span><i class="ar-${a}"></i>${n} ${fmtMin(plog.areaWeek(a))}′</span>`).join('')}</div>`
+    : '<p class="muted small">Noch keine Übezeit diese Woche – leg los!</p>';
+  renderCoach();
+  const ps = plog.topPieces(4);
+  $('dPieces').innerHTML = ps.length ? '' : '<p class="muted small">Öffne ein Stück im Noten-Bereich – die Übezeit wird hier gesammelt.</p>';
+  ps.forEach((p) => {
+    const el = document.createElement('div');
+    el.className = 'item';
+    el.innerHTML = `<span class="ic">${ico('music')}</span><div class="tx"><div class="t1">${esc(p.name)}</div><div class="t2">${fmtMin(p.secs)} Min. geübt · ${new Date(p.last).toLocaleDateString('de-DE')}</div></div>`;
+    const l = lastPiece();
+    if (l && l.name === p.name) { el.onclick = () => resumeLast(); el.classList.add('link'); }
+    $('dPieces').appendChild(el);
+  });
+}
+function renderCoach() {
+  const tips = [];
+  const l = lastPiece();
+  if (l) {
+    let ms = {};
+    try { ms = JSON.parse(localStorage.getItem(pieceKey(l)) || '{}'); } catch (e) { /* ignore */ }
+    const sp = problemSpots(ms)[0];
+    if (sp) tips.push({ ic: 'repeat', t: `Problemstelle in „${l.name}“`, d: `Takt ${sp.a}–${sp.b} hatte die meisten Fehler. Smart-Schleife mit langsamem Start.`, a: 'Stelle üben', f: () => resumeLast(sp) });
+    else tips.push({ ic: 'music', t: `Weiter mit „${l.name}“`, d: `Zuletzt bei Takt ${l.bar}. Tipp: Warte-Modus zeigt dir Problemstellen automatisch.`, a: 'Fortsetzen', f: () => resumeLast() });
+  }
+  if (plog.areaWeek('voice') < 180) tips.push({ ic: 'mic', t: 'Einsingen', d: range.lo != null ? 'Fünfton-Skala durch deinen gemessenen Stimmumfang – mit Intonationskontrolle.' : 'Fünfton-Skala halbtonweise aufwärts – sing mit Mikrofon, dann misst Cantoro auch deinen Umfang.', a: 'Starten', f: () => { showTab('voice'); $('wuPattern').value = 'five'; startWarmup(); } });
+  if (plog.areaWeek('ear') < 180) tips.push({ ic: 'ear', t: 'Gehörbildung', d: 'Fünf Minuten Intervalle hören – trainiert das innere Hören beim Blattsingen.', a: 'Los', f: () => { showTab('trainer'); document.querySelector('#trainerSeg [data-t=ear]').click(); $('earMode').value = 'interval'; $('earMode').dispatchEvent(new Event('change')); $('earStart').click(); } });
+  if (plog.areaWeek('read') < 180) tips.push({ ic: 'eye', t: 'Noten lesen', d: 'Schnelles Notenlesen im Bassschlüssel – auch für Sänger ein Gewinn.', a: 'Los', f: () => { showTab('trainer'); document.querySelector('#trainerSeg [data-t=read]').click(); $('trClef').value = 'F'; $('trClef').dispatchEvent(new Event('change')); $('trStart').click(); } });
+  if (plog.today() >= plog.goal * 60) tips.unshift({ ic: 'flame', t: 'Tagesziel erreicht!', d: `${fmtMin(plog.today())} Min. heute – stark. Jede weitere Minute zählt für die Woche.`, a: '', f: null });
+  $('dCoach').innerHTML = '';
+  tips.slice(0, 4).forEach((t) => {
+    const el = document.createElement('div');
+    el.className = 'tip-card';
+    el.innerHTML = `<span class="tc-ic">${ico(t.ic)}</span><div class="tx"><b>${esc(t.t)}</b><span>${esc(t.d)}</span></div>${t.a ? `<button class="btn">${t.a}</button>` : ''}`;
+    if (t.f) el.querySelector('button').onclick = t.f;
+    $('dCoach').appendChild(el);
+  });
+}
+$('dGoal').onchange = () => { plog.goal = +$('dGoal').value; plog.save(); renderDash(); };
+plog.listeners.add(() => { renderStreak(); if (activeTab === 'trainer' && trainerMode === 'dash') renderDash(); });
+renderStreak();
+
+// ----- vocal warm-up generator -----
+const wu = { running: false, timers: [], keys: [], i: 0, target: null, res: [] };
+$('wuPattern').innerHTML = WARMUPS.map((w) => `<option value="${w.id}">${w.name}</option>`).join('');
+$('wuTempo').oninput = () => { $('wuTempoV').textContent = $('wuTempo').value + '%'; };
+function wuRange() {
+  const v = $('wuRange').value;
+  if (v === 'auto') {
+    if (range.lo != null && range.hi - range.lo >= 12) return [range.lo, range.hi];
+    const e = $('earRange').value.split(',').map(Number);
+    return e;
+  }
+  return v.split(',').map(Number);
+}
+function stopWarmup() {
+  wu.running = false;
+  wu.timers.forEach(clearTimeout); wu.timers = [];
+  wu.target = null;
+  engine.stopAll();
+  $('wuStart').innerHTML = `${ico('play')} Start`;
+  $('wuStart').classList.add('primary');
+  const ok = wu.res.filter((r) => r === 'ok').length;
+  $('wuInfo').textContent = wu.res.length ? `Fertig · ${ok}/${wu.res.length} Stufen sauber getroffen` : '';
+}
+async function startWarmup() {
+  if (wu.running) { stopWarmup(); return; }
+  await engine.init();
+  const w = WARMUPS.find((x) => x.id === $('wuPattern').value) || WARMUPS[0];
+  const [lo, hi] = wuRange();
+  wu.keys = warmupKeys(w, lo, hi, $('wuDir').value);
+  wu.running = true; wu.i = 0; wu.res = wu.keys.map(() => null);
+  $('wuStart').innerHTML = `${ico('stop')} Stopp`;
+  $('wuStart').classList.remove('primary');
+  $('wuSteps').innerHTML = wu.keys.map((k, i) => `<span data-i="${i}">${noteName(k, settings.naming)}</span>`).join('');
+  const sp = 100 / +$('wuTempo').value;
+  const beat = w.beat * sp;
+  const step = (i) => {
+    if (!wu.running) return;
+    if (i >= wu.keys.length) { stopWarmup(); toast('Einsingen beendet 🎶', 2000); return; }
+    wu.i = i;
+    const k = wu.keys[i];
+    [...$('wuSteps').children].forEach((c, j) => c.classList.toggle('cur', j === i));
+    $('wuSteps').children[i]?.scrollIntoView({ block: 'nearest', inline: 'center' });
+    $('wuInfo').textContent = `Stufe ${i + 1}/${wu.keys.length} · Grundton ${noteName(k, settings.naming)} · Silbe: ${w.syll}`;
+    const t = engine.now + 0.05;
+    // cadence chord, then the pattern played once as a model, then the singer repeats with a soft chord pad
+    const chordDur = 0.9 * sp;
+    [k - 12, k, k + 4, k + 7].forEach((m) => engine.playNote(m, 0.45, t, chordDur));
+    let tt = t + chordDur + 0.1;
+    if (w.steps.length > 1) {
+      w.steps.forEach((d) => { engine.playNote(k + d, 0.6, tt, beat * (w.stacc ? 0.4 : 0.95)); tt += beat; });
+    } else { engine.playNote(k, 0.6, tt, 1.2 * sp); tt += 1.4 * sp; }
+    const singStart = tt + 0.15;
+    const singDur = w.steps.length > 1 ? w.steps.length * beat : w.beat * sp;
+    [k - 12, k + 7].forEach((m) => engine.playNote(m, 0.22, singStart, singDur));
+    wu.target = { notes: w.steps.map((d) => k + d), from: singStart, to: singStart + singDur, hit: new Set(), dev: [] };
+    const wait = (singStart + singDur - engine.now + 0.35) * 1000;
+    wu.timers.push(setTimeout(() => {
+      const tg = wu.target;
+      if (pitch.running && tg) {
+        const need = new Set(tg.notes);
+        const frac = [...need].filter((m) => tg.hit.has(m)).length / need.size;
+        const avg = tg.dev.length ? tg.dev.reduce((a, b) => a + Math.abs(b), 0) / tg.dev.length : 99;
+        wu.res[i] = frac >= 0.8 && avg <= 25 ? 'ok' : frac >= 0.5 ? 'warn' : 'bad';
+        $('wuSteps').children[i]?.classList.add(wu.res[i]);
+      }
+      step(i + 1);
+    }, wait));
+  };
+  if (!pitch.running) toast('Tipp: Mikrofon einschalten – dann wird jede Stufe auf Intonation geprüft.', 3000);
+  step(0);
+}
+function wuSung(midi) {
+  const tg = wu.target;
+  if (!tg || engine.now < tg.from - 0.1 || engine.now > tg.to + 0.4) return;
+  if (tg.notes.includes(midi)) tg.hit.add(midi);
+}
+// called from pitch frames for cent deviation tracking
+function wuFrame(ev) {
+  const tg = wu.target;
+  if (!tg || engine.now < tg.from || engine.now > tg.to) return;
+  const m = Math.round(ev.midiFloat);
+  if (tg.notes.includes(m)) tg.dev.push((ev.midiFloat - m) * 100);
+}
+$('wuStart').onclick = startWarmup;
 
 // ---------------- init ----------------
 applyTheme();
@@ -1598,6 +1958,7 @@ renderLibrary();
 updateNow();
 $('chordName').textContent = 'Spiel ein paar Töne …';
 
+$('app').dataset.sub = trainerMode;
 showTab(activeTab);
 const params = new URLSearchParams(location.search);
 if (params.has('tab')) showTab(params.get('tab'));
@@ -1616,4 +1977,4 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
   });
 }
 
-window.webpiano = { engine, score, kbs: () => kbs, settings, pitch };
+window.webpiano = { plog: typeof plog !== 'undefined' ? plog : null,  engine, score, kbs: () => kbs, settings, pitch };
