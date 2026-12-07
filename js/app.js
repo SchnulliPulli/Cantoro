@@ -7,6 +7,7 @@ import { ScorePlayer, fileToMusicXML } from './score.js';
 import { simpleToMusicXML, scaleExercise, SCALE_KEYS } from './musicxml.js';
 import { DEMOS } from './demos.js';
 import { NoteTrainer, EarTrainer } from './trainer.js';
+import { Editor, DURS, PRESETS, CLEFS, fromMusicXML, newScore } from './editor.js';
 import { PracticeLog, KeyDetector, problemSpots, heat, WARMUPS, warmupKeys } from './smart.js';
 import { Recorder, recordingToMidi, Metronome, AudioRecorder, connectMidi, store, download, b64, unb64 } from './tools.js';
 
@@ -145,6 +146,7 @@ function userDown(midi, vel = 0.8, fromMidi = false) {
   kbs.forEach((k) => k.setMark(midi, 'down', true));
   recorder.note(sounding, vel, true);
   onUserNote(midi);
+  if (activeTab === 'edit') editor.noteOn(sounding);
   updateNow();
   plog.activity();
   keyDet.add(sounding);
@@ -158,6 +160,7 @@ function userUp(midi, force = false) {
   if (h.count > 0 && !force) return;
   held.delete(midi);
   engine.noteOff(h.sounding, 'user');
+  if (activeTab === 'edit') editor.noteOff(h.sounding);
   kbs.forEach((k) => k.setMark(midi, 'down', false));
   recorder.note(h.sounding, 0, false);
   updateNow();
@@ -229,7 +232,7 @@ function setKbdBase(v) {
   if (kbs[0]) kbs[0].ensureVisible([kbdBase, kbdBase + 16]);
   toast('PC-Tastatur ab ' + noteName(kbdBase, settings.naming), 1200);
 }
-const TAB_ORDER = ['play', 'score', 'voice', 'trainer', 'tools', 'settings'];
+const TAB_ORDER = ['play', 'score', 'voice', 'trainer', 'tools', 'settings', 'edit'];
 function stopEverything() {
   if (score.playing) score.stop();
   if (metro.running) $('mStart').click();
@@ -244,7 +247,7 @@ function stopEverything() {
 function shortcut(e) {
   const c = e.code;
   if (e.altKey && !e.ctrlKey && !e.metaKey) {
-    const d = /^Digit([1-6])$/.exec(c);
+    const d = /^Digit([1-7])$/.exec(c);
     if (d) { showTab(TAB_ORDER[+d[1] - 1]); return true; }
     if (c === 'ArrowUp') { setKeys(currentKeys() - keyStep()); return true; }
     if (c === 'ArrowDown') { setKeys(currentKeys() + keyStep()); return true; }
@@ -286,6 +289,10 @@ function shortcut(e) {
 }
 window.addEventListener('keydown', (e) => {
   if (inField(e)) return;
+  if (activeTab === 'edit' && $('edProps').classList.contains('hidden') && $('help').classList.contains('hidden') && (!editor.rec || e.code === 'Escape' || e.code === 'Space')) {
+    if (editor.key(e)) { e.preventDefault(); return; }
+    if (!e.altKey && !e.ctrlKey && !e.metaKey && !/^F\d+$/.test(e.code) && e.key !== '?') { if (KEYMAP[e.code] != null) e.preventDefault(); return; }
+  }
   if (e.repeat && KEYMAP[e.code] != null) { e.preventDefault(); return; }
   if (e.code === 'Space' && !e.ctrlKey && !e.altKey && !e.metaKey) {
     e.preventDefault();
@@ -373,11 +380,13 @@ function showTab(t) {
   if (t === 'trainer' && trainerMode === 'dash') renderDash();
   $('pageTitle').textContent = TITLES[t] || '';
   document.querySelectorAll('#bottomNav [data-tab]').forEach((b) => b.classList.toggle('active', b.dataset.tab === t));
-  $('bnMore').classList.toggle('active', t === 'tools' || t === 'settings');
+  $('bnMore').classList.toggle('active', t === 'tools' || t === 'settings' || t === 'edit');
   applyKbH();
   document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === t));
   document.querySelectorAll('.panel').forEach((p) => p.classList.toggle('active', p.id === 'tab-' + t));
   if (t !== 'score' && score.playing) score.pause();
+  if (t !== 'edit') { if (editor.play) editor.stopPlay(); if (editor.rec) editor.stopRecording(); }
+  if (t === 'edit') editorShown();
   if (t !== 'trainer' && noteTrainer.active) noteTrainer.stop();
   if (t === 'score' && score.steps.length && $('osmd').clientWidth !== score.lastWidth) {
     score.lastWidth = $('osmd').clientWidth;
@@ -1127,7 +1136,7 @@ $('pmDual').onclick = () => { settings.dual = !settings.dual; $('sDual').checked
 window.addEventListener('popstate', () => { if (pianoMode) setPianoMode(false); });
 
 // ---------------- menu ----------------
-const TITLES = { play: 'Klavier', score: 'Noten', voice: 'Gesang', trainer: 'Üben', tools: 'Metronom', settings: 'Optionen' };
+const TITLES = { edit: 'Notensatz', play: 'Klavier', score: 'Noten', voice: 'Gesang', trainer: 'Üben', tools: 'Metronom', settings: 'Optionen' };
 function openMenu(on) {
   $('menu').classList.toggle('hidden', !on);
   if (on) {
@@ -1196,7 +1205,8 @@ pitch.on((ev) => {
     routeSung(ev.midi);
     plog.activity();
     if (wu.running) wuSung(ev.midi);
-  } else if (ev.type === 'noteoff') markAll(ev.midi, 'sing', false);
+    if (activeTab === 'edit' && !(engine.autoUntil > engine.now)) editor.noteOn(ev.midi, 'mic');
+  } else if (ev.type === 'noteoff') { markAll(ev.midi, 'sing', false); if (activeTab === 'edit') editor.noteOff(ev.midi, 'mic'); }
 });
 $('micBtn').onclick = () => setMic(!pitch.running);
 $('vMic').onclick = () => setMic(!pitch.running);
@@ -1946,6 +1956,173 @@ function wuFrame(ev) {
 }
 $('wuStart').onclick = startWarmup;
 
+// ================= notation editor =================
+const noteIcon = (id) => {
+  const filled = !['w', 'h'].includes(id);
+  const flags = { e: 1, s: 2, t: 3 }[id] || 0;
+  let f = '';
+  for (let i = 0; i < flags; i++) f += `<path d="M15.2 ${3 + i * 4.2}c0 2.6 4.3 3.4 3.4 7.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>`;
+  const head = `<ellipse cx="10.5" cy="18" rx="4.4" ry="3.1" transform="rotate(-22 10.5 18)" ${filled ? 'fill="currentColor"' : 'fill="none" stroke="currentColor" stroke-width="1.8"'}/>`;
+  const stem = id === 'w' ? '' : '<path d="M14.6 17.2V3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>';
+  return `<svg viewBox="0 0 24 24" class="nt">${head}${stem}${f}</svg>`;
+};
+const editor = new Editor({
+  container: $('edSheet'),
+  engine,
+  hooks: {
+    toast: (m) => toast(m, 3500),
+    naming: () => settings.naming,
+    onChange: () => syncEditorUI(),
+    mark: (m, on) => markAll(m, 'mark-auto', on),
+    onPlay: (on) => { $('edPlay').innerHTML = ico(on ? 'stop' : 'play'); $('edPlay').classList.toggle('on', on); if (!on) kbs.forEach((k) => k.clearMarks('mark-auto')); },
+    onRec: (ph) => {
+      $('edRecOverlay').classList.toggle('hidden', !ph);
+      $('edRec').classList.toggle('rec', !!ph);
+      $('edRecTxt').textContent = ph === 'count' ? 'Einzählen …' : 'Aufnahme läuft – spiel oder sing! (Esc = fertig)';
+    },
+  },
+});
+$('edDurs').innerHTML = DURS.map((d) => `<button class="pbtn dur" data-d="${d.id}" title="${d.name} (${d.key})">${noteIcon(d.id)}</button>`).join('');
+$('edDurs').onclick = (e) => { const b = e.target.closest('[data-d]'); if (b) editor.setDur(b.dataset.d); };
+$('edPreset').innerHTML = Object.entries(PRESETS).map(([k, p]) => `<option value="${k}">${p.name}</option>`).join('');
+$('edKey').innerHTML = Array.from({ length: 15 }, (_, i) => i - 7).map((f) => `<option value="${f}">${keyName(f, settings.naming === 'en' ? 'en' : 'de')}-Dur / ${keyName(f + 3, settings.naming === 'en' ? 'en' : 'de').toLowerCase()}-Moll (${f === 0 ? 'keine' : Math.abs(f) + (f > 0 ? '♯' : '♭')})</option>`).join('');
+const DUR_NAME = Object.fromEntries(DURS.map((d) => [d.id, d.name]));
+function syncEditorUI() {
+  const sc = editor.sc;
+  document.querySelectorAll('#edDurs [data-d]').forEach((b) => b.classList.toggle('on', b.dataset.d === editor.cur.d));
+  $('edDot').classList.toggle('on', !!editor.cur.dots);
+  $('edTup').classList.toggle('on', !!editor.cur.tup);
+  $('edChord').classList.toggle('on', editor.chordMode);
+  $('edMicStep').classList.toggle('on', !!editor.micStep);
+  const e = editor.selEv();
+  document.querySelectorAll('[data-art]').forEach((b) => b.classList.toggle('on', !!(e && e.art && e.art.includes(b.dataset.art))));
+  $('edTie').classList.toggle('on', !!(e && e.tie));
+  $('edDyn').value = (e && e.dyn) || '';
+  if (document.activeElement !== $('edLyric')) $('edLyric').value = (e && e.lyr) || '';
+  $('edStaves').innerHTML = '';
+  editor.staves.forEach((st, gi) => {
+    const b = document.createElement('button');
+    b.className = 'staff-chip' + (gi === editor.staff ? ' on' : '');
+    b.textContent = editor.staffLabel(gi);
+    b.onclick = () => editor.setStaff(gi);
+    $('edStaves').appendChild(b);
+  });
+  // status: measure / beat of the selection
+  const L = editor.lay;
+  let st = '';
+  if (L && e) {
+    const pc = L.pieces[editor.staff].find((q) => q.ei === editor.sel);
+    if (pc) st = `Takt ${Math.floor(pc.t / L.measLen) + 1} · ${e.rest ? 'Pause' : e.n.map((n) => noteName(n.m, settings.naming)).join(' ')} · ${DUR_NAME[e.d]}${e.dots ? ' punktiert' : ''}${e.tup ? ' (Triole)' : ''}`;
+  } else st = `${DUR_NAME[editor.cur.d]}${editor.cur.dots ? ' punktiert' : ''} · Klavier, MIDI oder A–H tippen`;
+  $('edStatus').textContent = st;
+  // properties
+  $('edTitle').value = sc.title || '';
+  $('edComposer').value = sc.composer || '';
+  $('edKey').value = sc.fifths;
+  $('edTime').value = `${sc.beats}/${sc.beatType}`;
+  $('edTempo').value = sc.tempo;
+  $('edClefs').innerHTML = editor.staves.map((stf, gi) => `<label>${esc(editor.staffLabel(gi))} <select data-clef="${gi}">${Object.entries(CLEFS).map(([k, n]) => `<option value="${k}" ${stf.clef === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label>`).join('');
+}
+$('edClefs').onchange = (e) => { const gi = e.target.dataset.clef; if (gi != null) { editor.snapshot(); editor.staves[+gi].clef = e.target.value; editor.changed(); } };
+let edShownOnce = false;
+function editorShown() {
+  if (!edShownOnce) { edShownOnce = true; editor.render(); }
+  syncEditorUI();
+  if (!localStorage.getItem('cantoro-ed-hint')) { localStorage.setItem('cantoro-ed-hint', '1'); toast('Notensatz: Notenwert wählen, dann Klaviertasten tippen (oder A–H auf der PC-Tastatur). Antippen einer Note wählt sie aus. „Erkennen“ setzt Gespieltes oder Gesungenes automatisch.', 7000); }
+}
+$('edUndo').onclick = () => editor.undo();
+$('edRedo').onclick = () => editor.redo();
+$('edPlay').onclick = () => editor.playStop();
+$('edZoomIn').onclick = () => editor.setZoom(1.15);
+$('edZoomOut').onclick = () => editor.setZoom(1 / 1.15);
+$('edDot').onclick = () => editor.toggleDot();
+$('edTup').onclick = () => editor.toggleTup();
+$('edRest').onclick = () => (editor.selByUser && editor.selEv() ? editor.toRest() : editor.rest());
+$('edFlat').onclick = () => editor.transposeSel(-1, -1);
+$('edSharp').onclick = () => editor.transposeSel(1, 1);
+$('edEnh').onclick = () => editor.enharmonic();
+$('edOctD').onclick = () => editor.transposeSel(-12);
+$('edOctU').onclick = () => editor.transposeSel(12);
+$('edTie').onclick = () => editor.toggleTie();
+$('edChord').onclick = () => { editor.chordMode = !editor.chordMode; syncEditorUI(); };
+document.querySelectorAll('[data-art]').forEach((b) => b.onclick = () => editor.toggleArt(b.dataset.art));
+$('edDyn').onchange = () => editor.setDyn($('edDyn').value);
+$('edMeas').onclick = () => editor.addMeasureRests(1);
+$('edDel').onclick = () => editor.del();
+$('edMicStep').onclick = async () => {
+  editor.micStep = !editor.micStep;
+  if (editor.micStep && !pitch.running) await setMic(true);
+  syncEditorUI();
+  toast(editor.micStep ? 'Singen: Jeder gehaltene Ton wird im gewählten Notenwert gesetzt.' : 'Gesangseingabe aus', 2500);
+};
+$('edRec').onclick = async () => {
+  if (editor.rec) { editor.stopRecording(); return; }
+  if (editor.play) editor.stopPlay();
+  await editor.startRecording({ grid: +$('edGrid').value, mic: pitch.running, split: $('edSplit').checked, countIn: +$('edCount').value });
+  if (!pitch.running) toast('Tipp: Mit eingeschaltetem Mikrofon wird auch Gesang erkannt.', 2500);
+};
+$('edRecStop').onclick = () => editor.stopRecording();
+$('edLyric').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' || (e.key === ' ' && $('edLyric').value.trim())) {
+    e.preventDefault();
+    const v = $('edLyric').value.trim();
+    if (editor.setLyric(v) && editor.nextNote()) { $('edLyric').value = (editor.selEv() && editor.selEv().lyr) || ''; }
+    else $('edLyric').value = '';
+  } else if (e.key === 'Escape') $('edLyric').blur();
+});
+// properties / file dialog
+const openProps = (on) => { $('edProps').classList.toggle('hidden', !on); if (on) syncEditorUI(); };
+$('edFileBtn').onclick = () => openProps(true);
+$('edProps').addEventListener('click', (e) => { if (e.target === $('edProps') || e.target.closest('[data-close-props]')) openProps(false); });
+$('edTitle').onchange = () => editor.setProps({ title: $('edTitle').value });
+$('edComposer').onchange = () => editor.setProps({ composer: $('edComposer').value });
+$('edKey').onchange = () => editor.setProps({ fifths: +$('edKey').value });
+$('edTime').onchange = () => { const [b, t] = $('edTime').value.split('/').map(Number); editor.setProps({ beats: b, beatType: t }); };
+$('edTempo').onchange = () => editor.setProps({ tempo: Math.max(20, Math.min(300, +$('edTempo').value || 90)) });
+$('edNew').onclick = () => {
+  if (editor.staves.some((s) => s.ev.length) && !confirm('Neues Stück anlegen? Das aktuelle bleibt über „Rückgängig“ erreichbar – speichere es vorher in der Bibliothek.')) return;
+  editor.setScore(newScore($('edPreset').value));
+  openProps(false);
+};
+async function editFromXml(xml, name) {
+  try {
+    const sc = fromMusicXML(xml);
+    if (name && (!sc.title || sc.title === 'Importiert')) sc.title = name;
+    editor.setScore(sc);
+    editorPieceId = null;
+    showTab('edit');
+    openProps(false);
+    toast('Zum Bearbeiten geladen (erste Stimme je System).', 2500);
+  } catch (e) { toast('Konnte nicht geladen werden: ' + e.message, 4000); }
+}
+$('edFromScore').onclick = () => { if (!curXml) { toast('Im Noten-Bereich ist kein Stück geöffnet.'); return; } editFromXml(curXml, currentPiece && currentPiece.name); };
+$('editScoreBtn').onclick = () => { if (!curXml) { toast('Bitte zuerst ein Stück öffnen.'); return; } editFromXml(curXml, currentPiece && currentPiece.name); };
+$('edOpen').onchange = async (e) => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (!f) return;
+  try { editFromXml(await fileToMusicXML(await f.arrayBuffer(), f.name), f.name.replace(/\.\w+$/, '')); } catch (err) { toast(err.message, 4000); }
+};
+let editorPieceId = localStorage.getItem('cantoro-ed-piece') || null;
+$('edSave').onclick = async () => {
+  const xml = editor.xml();
+  const name = editor.sc.title || 'Neues Stück';
+  const data = new TextEncoder().encode(xml).buffer;
+  let rec = editorPieceId ? await store.get('scores', editorPieceId).catch(() => null) : null;
+  if (rec) { rec.data = data; rec.name = name; rec.opened = Date.now(); }
+  else { editorPieceId = 'e' + Date.now(); rec = { id: editorPieceId, name, file: name.replace(/[^\w\-äöüÄÖÜß ]/g, '') + '.musicxml', data, added: Date.now(), opened: Date.now(), fav: false, settings: {} }; }
+  localStorage.setItem('cantoro-ed-piece', editorPieceId);
+  await store.put('scores', rec);
+  renderLibrary();
+  toast(`„${name}“ in der Bibliothek gespeichert.`, 2500);
+};
+$('edExport').onclick = () => download(editor.xml(), (editor.sc.title || 'Cantoro') + '.musicxml', 'application/vnd.recordare.musicxml+xml');
+$('edPractice').onclick = async () => {
+  if (!editor.staves.some((s) => s.ev.length)) { toast('Noch keine Noten gesetzt.'); return; }
+  if (editor.play) editor.stopPlay();
+  showTab('score');
+  await openScore(editor.xml(), { id: 'editor', kind: 'gen', name: editor.sc.title || 'Notensatz' });
+};
+
 // ---------------- init ----------------
 applyTheme();
 applyTuning();
@@ -1977,4 +2154,4 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
   });
 }
 
-window.webpiano = { plog: typeof plog !== 'undefined' ? plog : null,  engine, score, kbs: () => kbs, settings, pitch };
+window.webpiano = { editor, plog: typeof plog !== 'undefined' ? plog : null,  engine, score, kbs: () => kbs, settings, pitch };

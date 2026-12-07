@@ -4,6 +4,14 @@
 
 **Live:** https://piano.daeubler.eu/
 
+## Notensatz-Editor
+- **Schnelle Eingabe:** Notenwert wählen und auf der Bildschirm-Klaviatur, per MIDI-Keyboard oder per PC-Tastatur (A–H, deutsch B = b) setzen; gleichzeitig gedrückte Tasten werden zum Akkord. Gesungene Töne lassen sich einzeln eingeben („Singen“).
+- **Noten-Erkennung:** „Erkennen“ zählt ein und nimmt zum Metronom auf, was du spielst oder singst; Tonhöhen und Rhythmus werden auf 1/16, 1/8 oder 1/4 quantisiert und gesetzt. Klavier wird bei c¹ auf zwei Systeme verteilt.
+- **Satz:** automatische Taktstriche und Haltebögen über Taktgrenzen, Punktierung, Triolen, Pausen, Vorzeichen nach Tonart, enharmonische Verwechslung, Staccato/Akzent/Tenuto/Fermate, Dynamik, Liedtext mit Silbentrennung (Silbe-), Notenschlüssel je System.
+- **Besetzungen:** Klavier, Singstimme, Gesang + Klavier, Chor SATB (mit/ohne Klavier), Bassschlüssel; Tonart, Taktart, Tempo jederzeit änderbar.
+- **Bedienung:** Note antippen wählt sie aus, Pfeiltasten verschieben/transponieren, Rückgängig/Wiederholen, Abspielen ab Auswahl.
+- **Dateien:** offenes Stück aus dem Noten-Bereich „Bearbeiten“, MusicXML/capella öffnen, in der Bibliothek speichern, MusicXML exportieren, mit einem Tipp im Noten-Bereich üben. Gescannte Noten: per OMR (z. B. Audiveris) nach MusicXML und dann hier bearbeiten.
+
 ## Smarte Funktionen
 - **Problemstellen-Erkennung:** Im Mitspiel- und Warte-Modus zählt Cantoro Fehler je Takt; eine farbige Fehlerkarte unter der Notenleiste zeigt schwierige Takte (Tipp springt hin). „Schwierig: T. x–y üben“ bzw. Alt+W startet eine Smart-Schleife um die schwierigste Stelle mit langsamem Tempo.
 - **Smart-Tempo:** In der Schleife wird nach einem sauberen Durchlauf (≥ 90 %) um 5 % beschleunigt, nach einem fehlerhaften (< 70 %) um 5 % verlangsamt.
