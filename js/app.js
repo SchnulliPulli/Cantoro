@@ -306,28 +306,49 @@ window.addEventListener('keydown', (e) => {
   const off = KEYMAP[e.code];
   if (off == null || e.repeat) return;
   e.preventDefault();
+  // auto-repeat that arrives as keyup+keydown pairs (some Linux setups): keep the note sounding
+  const pend = kbdUpTimers.get(e.code);
+  if (pend) { clearTimeout(pend); kbdUpTimers.delete(e.code); return; }
+  if (kbdDown.has(e.code)) return;
   const m = kbdBase + off;
   kbdDown.set(e.code, m);
   userDown(m, e.shiftKey ? 1 : 0.75);
   if (settings.follow) kbs[0].ensureVisible([m]);
 });
+const kbdUpTimers = new Map();
 window.addEventListener('keyup', (e) => {
-  if (e.code === 'Space') { if (spacePedal) { spacePedal = false; setPedal(false); } return; }
+  if (e.code === 'Space') {
+    if (!inField(e)) e.preventDefault(); // a focused button must not fire on Space release
+    if (spacePedal) { spacePedal = false; setPedal(false); }
+    return;
+  }
   const m = kbdDown.get(e.code);
   if (m == null) return;
-  kbdDown.delete(e.code);
-  userUp(m);
+  e.preventDefault();
+  clearTimeout(kbdUpTimers.get(e.code));
+  kbdUpTimers.set(e.code, setTimeout(() => {
+    kbdUpTimers.delete(e.code);
+    if (kbdDown.get(e.code) !== m) return;
+    kbdDown.delete(e.code);
+    userUp(m);
+  }, 14));
 });
 // characters printed on the user's physical keys (layout aware where supported)
 let layoutMap = null;
 if (navigator.keyboard && navigator.keyboard.getLayoutMap) navigator.keyboard.getLayoutMap().then((m) => { layoutMap = m; kbs.forEach((k) => k.updateLabels()); }).catch(() => {});
+const DE_KEYS = { KeyZ: 'Y', KeyY: 'Z', Semicolon: 'Ö', Slash: '-', BracketLeft: 'Ü', BracketRight: '+', Equal: '´' };
+const isDE = /^de\b/i.test(navigator.language || '');
 function pcLabel(midi) {
   const codes = Object.entries(KEYMAP).filter(([, off]) => kbdBase + off === midi).map(([c]) => c);
   if (!codes.length) return '';
-  const ch = (c) => (layoutMap && layoutMap.get(c)) || c.replace(/^Key|^Digit/, '').replace('Comma', ',').replace('Period', '.').replace('Semicolon', ';').replace('Slash', '/').replace('BracketLeft', '[').replace('BracketRight', ']').replace('Equal', '=');
+  const ch = (c) => (layoutMap && layoutMap.get(c)) || (isDE && DE_KEYS[c]) || c.replace(/^Key|^Digit/, '').replace('Comma', ',').replace('Period', '.').replace('Semicolon', ';').replace('Slash', '/').replace('BracketLeft', '[').replace('BracketRight', ']').replace('Equal', '=');
   return codes.map(ch).map((x) => x.toUpperCase()).join(' ');
 }
-window.addEventListener('blur', () => { for (const m of [...held.keys()]) userUp(m, true); });
+window.addEventListener('blur', () => {
+  for (const t of kbdUpTimers.values()) clearTimeout(t);
+  kbdUpTimers.clear(); kbdDown.clear();
+  for (const m of [...held.keys()]) userUp(m, true);
+});
 
 $('kbFold').onclick = () => {
   const f = $('app').classList.toggle('folded');
