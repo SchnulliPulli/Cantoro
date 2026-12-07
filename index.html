@@ -67,6 +67,11 @@
   <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01"/></symbol>
   <symbol id="i-power" viewBox="0 0 24 24"><path d="M18.36 6.64a9 9 0 1 1-12.73 0M12 2v10"/></symbol>
   <symbol id="i-key" viewBox="0 0 24 24"><path d="M3 5h18M3 9h18M3 13h18M3 17h18"/><circle cx="9" cy="15" r="2.2" fill="currentColor" stroke="none"/><path d="M11.2 15V4"/></symbol>
+  <symbol id="i-pen" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol>
+  <symbol id="i-redo" viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></symbol>
   <symbol id="i-logo" viewBox="0 0 512 512"><rect width="512" height="512" rx="120" fill="url(#g-brand)" stroke="none"/><g stroke="#fff" stroke-width="30" stroke-linecap="round" fill="none"><path d="M130 300V230M190 330V170M250 300V210M310 270V240"/></g><circle cx="364" cy="318" r="40" fill="#fff" stroke="none"/><path d="M392 318V140l-44 20" fill="none" stroke="#fff" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/><rect x="96" y="372" width="320" height="64" rx="14" fill="#fff" stroke="none"/><g fill="#4f5bd8" stroke="none"><rect x="146" y="372" width="22" height="38" rx="4"/><rect x="206" y="372" width="22" height="38" rx="4"/><rect x="290" y="372" width="22" height="38" rx="4"/><rect x="346" y="372" width="22" height="38" rx="4"/></g></symbol>
 </svg>
 
@@ -77,6 +82,7 @@
     <nav class="tabs" role="tablist">
       <button class="tab active" data-tab="play" role="tab" title="Klavier (Alt+1)"><svg class="i"><use href="#i-piano"/></svg><span class="tl">Klavier</span></button>
       <button class="tab" data-tab="score" role="tab" title="Noten (Alt+2)"><svg class="i"><use href="#i-music"/></svg><span class="tl">Noten</span></button>
+      <button class="tab" data-tab="edit" role="tab" title="Notensatz-Editor (Alt+7)"><svg class="i"><use href="#i-pen"/></svg><span class="tl">Notensatz</span></button>
       <button class="tab" data-tab="voice" role="tab" title="Gesang (Alt+3)"><svg class="i"><use href="#i-mic"/></svg><span class="tl">Gesang</span></button>
       <button class="tab" data-tab="trainer" role="tab" title="Üben (Alt+4)"><svg class="i"><use href="#i-target"/></svg><span class="tl">Üben</span></button>
       <button class="tab" data-tab="tools" role="tab" title="Metronom &amp; Aufnahmen (Alt+5)"><svg class="i"><use href="#i-metro"/></svg><span class="tl">Metronom</span></button>
@@ -137,6 +143,7 @@
           <label class="tempo" title="Tempo"><svg class="i"><use href="#i-clock"/></svg><input type="range" id="tempo" min="25" max="150" value="100" step="5"><span id="tempoVal">100%</span></label>
           <button id="startToneBtn" class="btn icon ghost" title="Anfangston: Tonika-Akkord + erster Ton deiner Stimme (Enter)"><svg class="i"><use href="#i-fork"/></svg></button>
           <button id="scoreRecBtn" class="btn icon ghost" title="Audio-Aufnahme (Mikrofon + Begleitung)"><svg class="i"><use href="#i-rec"/></svg></button>
+          <button id="editScoreBtn" class="btn icon ghost" title="Im Notensatz-Editor bearbeiten"><svg class="i"><use href="#i-pen"/></svg></button>
           <button id="moreBtn" class="btn icon ghost" title="Übe-Optionen"><svg class="i"><use href="#i-sliders"/></svg></button>
           <span id="singLive" class="sing-live hidden"></span>
           <span id="scoreStats" class="stats"></span>
@@ -217,6 +224,91 @@
               <summary>Noten aus Scans / PDFs?</summary>
               <p class="small">Gescannte Noten (Foto/PDF) müssen erst per Notenerkennung (OMR) in MusicXML umgewandelt werden. Im Browser allein ist das noch nicht zuverlässig genug. Bewährter Weg: den Scan mit einem OMR-Programm (z. B. das kostenlose <b>Audiveris</b> am PC oder capella-scan, ScanScore, PlayScore 2, Newzik) erkennen lassen, kurz korrigieren und als <b>MusicXML</b> exportieren – dann hier öffnen. Tipp: Auf dem Handy Dateien aus anderen Apps über „Teilen → Cantoro“ öffnen.</p>
             </details>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- EDITOR -->
+    <section id="tab-edit" class="panel">
+      <div class="ed-bar">
+        <div class="ed-row">
+          <button class="btn ghost" id="edFileBtn" title="Datei &amp; Eigenschaften"><svg class="i"><use href="#i-file"/></svg><span class="bl">Datei</span></button>
+          <span class="ed-sep"></span>
+          <button class="tbtn" id="edUndo" title="Rückgängig (Strg+Z)"><svg class="i"><use href="#i-undo"/></svg></button>
+          <button class="tbtn" id="edRedo" title="Wiederholen (Strg+Y)"><svg class="i"><use href="#i-redo"/></svg></button>
+          <span class="ed-sep"></span>
+          <button class="tbtn play" id="edPlay" title="Abspielen ab Auswahl (Leertaste)"><svg class="i"><use href="#i-play"/></svg></button>
+          <button class="btn ghost ed-rec" id="edRec" title="Noten-Erkennung: zum Metronom spielen oder singen – wird automatisch gesetzt"><svg class="i"><use href="#i-rec"/></svg><span class="bl">Erkennen</span></button>
+          <button class="btn ghost" id="edMicStep" title="Gesungene Töne einzeln eingeben (Mikrofon)"><svg class="i"><use href="#i-mic"/></svg><span class="bl">Singen</span></button>
+          <span class="ed-sep"></span>
+          <button class="tbtn" id="edZoomOut" title="Kleiner"><svg class="i"><use href="#i-zoomout"/></svg></button>
+          <button class="tbtn" id="edZoomIn" title="Größer"><svg class="i"><use href="#i-zoomin"/></svg></button>
+          <span id="edStatus" class="ed-status"></span>
+          <button class="btn primary" id="edPractice" title="Im Noten-Bereich üben"><svg class="i"><use href="#i-target"/></svg><span class="bl">Üben</span></button>
+        </div>
+        <div class="ed-row pal">
+          <div class="pal-grp" id="edDurs"></div>
+          <button class="pbtn" id="edDot" title="Punktierung (.)"><b>.</b></button>
+          <button class="pbtn" id="edTup" title="Triole (Strg+3)"><b>3</b></button>
+          <button class="pbtn" id="edRest" title="Pause (0 oder R)"><svg viewBox="0 0 24 24" class="nt"><path d="M10 3l4 4.5-3 3.5 3.5 4.5c-2-1-4-.6-3.6 1.6.3 1.6 1.4 2.4 2.1 2.9-3-.7-4.8-2.8-3.6-5.2l2.3-2.6L9 8.6z" fill="currentColor"/></svg></button>
+          <span class="ed-sep"></span>
+          <button class="pbtn" id="edFlat" title="Halbton tiefer / ♭ (− oder ↓)"><b>♭</b></button>
+          <button class="pbtn" id="edSharp" title="Halbton höher / ♯ (+ oder ↑)"><b>♯</b></button>
+          <button class="pbtn" id="edEnh" title="Enharmonisch verwechseln (J)"><b>♯♭</b></button>
+          <button class="pbtn" id="edOctD" title="Oktave tiefer (Strg+↓)"><b>8<sub>−</sub></b></button>
+          <button class="pbtn" id="edOctU" title="Oktave höher (Strg+↑)"><b>8<sup>+</sup></b></button>
+          <span class="ed-sep"></span>
+          <button class="pbtn" id="edTie" title="Haltebogen zur nächsten Note (T)"><svg viewBox="0 0 24 24" class="nt"><path d="M3 13c4 5 14 5 18 0" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
+          <button class="pbtn" id="edChord" title="Akkord-Modus: Tasten werden zur ausgewählten Note hinzugefügt (N)"><b>Akk</b></button>
+          <button class="pbtn" data-art="staccato" title="Staccato (S)"><b>•</b></button>
+          <button class="pbtn" data-art="accent" title="Akzent (V)"><b>&gt;</b></button>
+          <button class="pbtn" data-art="tenuto" title="Tenuto"><b>–</b></button>
+          <button class="pbtn" data-art="fermata" title="Fermate"><b>𝄐</b></button>
+          <div class="sel-wrap"><select id="edDyn" title="Dynamik"><option value="">Dyn.</option><option>pp</option><option>p</option><option>mp</option><option>mf</option><option>f</option><option>ff</option></select></div>
+          <span class="ed-sep"></span>
+          <button class="pbtn" id="edMeas" title="Takt mit Pausen auffüllen / neuer Takt (M)"><b>|+</b></button>
+          <button class="pbtn danger" id="edDel" title="Löschen (Entf / Rücktaste)"><svg class="i"><use href="#i-trash"/></svg></button>
+        </div>
+        <div class="ed-row sub">
+          <div id="edStaves" class="staff-chips"></div>
+          <input id="edLyric" class="ed-lyric" type="text" placeholder="Liedtext zur Note … (Enter = nächste, Silbe-)" autocomplete="off">
+        </div>
+      </div>
+      <div class="ed-sheet-wrap">
+        <div id="edSheet" class="sheet ed-sheet"></div>
+        <div id="edRecOverlay" class="ed-rec-ov hidden"><span class="rec-dot"></span><b id="edRecTxt">Einzählen …</b><button class="btn" id="edRecStop">Fertig</button></div>
+      </div>
+      <div id="edProps" class="ed-props hidden">
+        <div class="ed-props-box">
+          <button class="help-x" data-close-props><svg class="i"><use href="#i-x"/></svg></button>
+          <h2>Stück &amp; Datei</h2>
+          <div class="form-grid">
+            <label>Titel <input id="edTitle" type="text"></label>
+            <label>Komponist / Text <input id="edComposer" type="text"></label>
+            <label>Tonart <select id="edKey"></select></label>
+            <label>Taktart <select id="edTime"><option>2/4</option><option>3/4</option><option selected>4/4</option><option>5/4</option><option>2/2</option><option>3/8</option><option>6/8</option><option>9/8</option><option>12/8</option></select></label>
+            <label>Tempo (♩/min) <input id="edTempo" type="number" min="20" max="300" value="90"></label>
+          </div>
+          <h3>Systeme</h3>
+          <div id="edClefs" class="ed-clefs"></div>
+          <h3>Noten-Erkennung</h3>
+          <div class="form-grid">
+            <label>Raster <select id="edGrid"><option value="12">1/16</option><option value="24" selected>1/8</option><option value="48">1/4</option></select></label>
+            <label>Einzählen <select id="edCount"><option value="1" selected>1 Takt</option><option value="2">2 Takte</option><option value="0">aus</option></select></label>
+            <label class="sw"><input type="checkbox" id="edSplit" checked><span>Klavier: bei c¹ auf 2 Systeme teilen</span></label>
+          </div>
+          <p class="muted small">Erkennen: Nach dem Einzählen zum Metronom auf dem Klavier, per MIDI oder mit eingeschaltetem Mikrofon singen – Cantoro erkennt Tonhöhen und Rhythmus, quantisiert auf das Raster und setzt die Noten am Ende der gewählten Stimme. Gescannte Noten: per OMR (z. B. Audiveris) als MusicXML exportieren und über die Bibliothek öffnen, dann „Bearbeiten“.</p>
+          <h3>Datei</h3>
+          <div class="row-inline">
+            <div class="sel-wrap"><select id="edPreset"></select></div>
+            <button class="btn" id="edNew"><svg class="i"><use href="#i-file"/></svg> Neues Stück</button>
+            <button class="btn" id="edFromScore"><svg class="i"><use href="#i-music"/></svg> Offenes Stück bearbeiten</button>
+            <label class="btn"><svg class="i"><use href="#i-folder"/></svg> MusicXML/capella öffnen<input type="file" id="edOpen" accept=".musicxml,.xml,.mxl,.capx" hidden></label>
+          </div>
+          <div class="row-inline">
+            <button class="btn primary" id="edSave"><svg class="i"><use href="#i-book"/></svg> In Bibliothek speichern</button>
+            <button class="btn" id="edExport"><svg class="i"><use href="#i-download"/></svg> MusicXML exportieren</button>
           </div>
         </div>
       </div>
@@ -517,6 +609,7 @@
     <div class="menu-grid">
       <button class="mi" data-tab="play"><svg class="i"><use href="#i-piano"/></svg>Klavier</button>
       <button class="mi" data-tab="score"><svg class="i"><use href="#i-music"/></svg>Noten</button>
+      <button class="mi" data-tab="edit"><svg class="i"><use href="#i-pen"/></svg>Notensatz</button>
       <button class="mi" data-tab="voice"><svg class="i"><use href="#i-mic"/></svg>Gesang</button>
       <button class="mi" data-tab="trainer"><svg class="i"><use href="#i-target"/></svg>Üben</button>
       <button class="mi" data-tab="tools"><svg class="i"><use href="#i-metro"/></svg>Metronom &amp; Aufnahmen</button>
@@ -554,7 +647,7 @@
       <tr><td><kbd>Bild↑</kbd> <kbd>Bild↓</kbd> <kbd>Pos1</kbd> <kbd>Ende</kbd></td><td>Takt zurück / vor / Anfang / Ende</td></tr>
       <tr><td><kbd>Enter</kbd></td><td>Anfangston (Noten-Tab)</td></tr>
       <tr><td><kbd>Esc</kbd></td><td>Alles stoppen (Noten, Metronom, Bordun, Einsingen, Töne)</td></tr>
-      <tr><td><kbd>Alt</kbd>+<kbd>1</kbd>…<kbd>6</kbd></td><td>Bereiche: Klavier, Noten, Gesang, Üben, Metronom, Einstellungen</td></tr>
+      <tr><td><kbd>Alt</kbd>+<kbd>1</kbd>…<kbd>7</kbd></td><td>Bereiche: Klavier, Noten, Gesang, Üben, Metronom, Einstellungen, Notensatz</td></tr>
       <tr><td><kbd>Alt</kbd>+<kbd>↑</kbd> / <kbd>↓</kbd></td><td>Tasten größer / kleiner</td></tr>
       <tr><td><kbd>Alt</kbd>+<kbd>L</kbd> / <kbd>A</kbd> / <kbd>B</kbd></td><td>Schleife an/aus · Anfang / Ende = aktueller Takt</td></tr>
       <tr><td><kbd>Alt</kbd>+<kbd>W</kbd></td><td>Schwierigste Stelle üben (Smart-Schleife)</td></tr>
@@ -564,6 +657,17 @@
       <tr><td><kbd>Alt</kbd>+<kbd>P</kbd></td><td>Pedal umschalten</td></tr>
       <tr><td><kbd>Alt</kbd>+<kbd>F</kbd></td><td>Nur-Tasten-Modus (Vollbild) an/aus</td></tr>
       <tr><td><kbd>F1</kbd> / <kbd>?</kbd></td><td>Diese Hilfe</td></tr>
+    </table>
+    <h3>Notensatz</h3>
+    <table class="help-t">
+      <tr><td><kbd>A</kbd>…<kbd>G</kbd>, <kbd>H</kbd></td><td>Note eingeben (nächstliegende Oktave, Vorzeichen der Tonart); deutsch: <kbd>B</kbd> = b, <kbd>H</kbd> = h · mit <kbd>Shift</kbd> zum Akkord hinzufügen</td></tr>
+      <tr><td><kbd>2</kbd>…<kbd>7</kbd></td><td>Notenwert: 32tel, 16tel, Achtel, Viertel, Halbe, Ganze · <kbd>.</kbd> Punkt · <kbd>Strg</kbd>+<kbd>3</kbd> Triole</td></tr>
+      <tr><td><kbd>0</kbd> / <kbd>R</kbd></td><td>Pause</td></tr>
+      <tr><td><kbd>↑</kbd> <kbd>↓</kbd> · <kbd>Strg</kbd>+<kbd>↑</kbd>/<kbd>↓</kbd></td><td>Halbton · Oktave; <kbd>J</kbd> enharmonisch verwechseln</td></tr>
+      <tr><td><kbd>←</kbd> <kbd>→</kbd> · <kbd>Tab</kbd></td><td>Auswahl bewegen · nächstes System</td></tr>
+      <tr><td><kbd>T</kbd> <kbd>S</kbd> <kbd>V</kbd> <kbd>N</kbd> <kbd>M</kbd></td><td>Haltebogen · Staccato · Akzent · Akkord-Modus · Takt auffüllen</td></tr>
+      <tr><td><kbd>Entf</kbd> · <kbd>Strg</kbd>+<kbd>Z</kbd>/<kbd>Y</kbd> · <kbd>Leertaste</kbd></td><td>Löschen · Rückgängig/Wiederholen · Abspielen</td></tr>
+      <tr><td>Klavier / MIDI / Mikrofon</td><td>Tippen setzt die Note im gewählten Wert; gleichzeitig gedrückte Tasten werden ein Akkord</td></tr>
     </table>
     <h3>Touch</h3>
     <table class="help-t">

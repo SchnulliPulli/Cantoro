@@ -1,10 +1,10 @@
 // Offline support: app shell (stale-while-revalidate), vendored notation library, CDN piano samples,
 // and the Android share target (files shared into the app).
-const VERSION = 'webpiano-v5';
+const VERSION = 'webpiano-v6';
 const SHELL = [
   './', 'index.html', 'css/style.css', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
   'js/app.js', 'js/audio.js', 'js/keyboard.js', 'js/theory.js', 'js/score.js', 'js/musicxml.js', 'js/pitch.js', 'js/transpose.js',
-  'js/capella.js', 'js/zip.js', 'js/demos.js', 'js/trainer.js', 'js/tools.js', 'js/smart.js', 'vendor/opensheetmusicdisplay.min.js',
+  'js/capella.js', 'js/zip.js', 'js/demos.js', 'js/trainer.js', 'js/tools.js', 'js/smart.js', 'js/editor.js', 'vendor/opensheetmusicdisplay.min.js',
 ];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

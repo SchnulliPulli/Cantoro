@@ -628,3 +628,40 @@ button, .tab, .kb-bar, .topbar { user-select: none; -webkit-user-select: none; }
   .srow .rng input[type=range], .srow > input[type=range] { width: 110px; }
   .srow select { max-width: 52%; }
 }
+
+/* ---------- notation editor ---------- */
+#tab-edit.active { display: flex; flex-direction: column; padding: 0; }
+.ed-bar { flex: none; background: var(--panel); border-bottom: 1px solid var(--line); padding: 6px calc(10px + var(--safe-r)) 6px calc(10px + var(--safe-l)); display: flex; flex-direction: column; gap: 6px; z-index: 3; }
+.ed-row { display: flex; align-items: center; gap: 4px; overflow-x: auto; scrollbar-width: none; }
+.ed-row::-webkit-scrollbar { display: none; }
+.ed-row > * { flex: none; }
+.ed-sep { width: 1px; height: 26px; background: var(--line); margin: 0 4px; }
+.ed-status { flex: 1 1 auto !important; min-width: 0; font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 8px; font-variant-numeric: tabular-nums; }
+.ed-rec.rec { background: var(--bad); color: #fff; }
+#edMicStep.on { background: var(--auto); color: #1a1000; }
+.pal-grp { display: inline-flex; gap: 2px; background: var(--bg2); border-radius: 11px; padding: 2px; border: 1px solid var(--line); }
+.pbtn { min-width: 38px; height: 38px; border-radius: 9px; border: 1px solid transparent; background: var(--panel2); color: var(--ink); cursor: pointer; display: inline-grid; place-items: center; padding: 0 7px; font-size: 16px; }
+.pal-grp .pbtn { background: transparent; }
+.pbtn b { font-weight: 800; line-height: 1; font-family: "Bravura Text", "Noto Music", serif; }
+.pbtn sub, .pbtn sup { font-size: 10px; }
+.pbtn:hover { background: var(--panel3); }
+.pbtn.on { background: var(--accent) !important; color: #fff; box-shadow: 0 2px 8px #6a6cff66; }
+.pbtn.danger:hover { background: color-mix(in srgb, var(--bad) 30%, var(--panel2)); }
+svg.nt { width: 22px; height: 22px; pointer-events: none; }
+.ed-row.sub { gap: 8px; }
+.ed-lyric { flex: 1 1 200px !important; min-width: 160px; background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; }
+.ed-sheet-wrap { flex: 1; min-height: 0; position: relative; }
+.ed-sheet { cursor: pointer; }
+.ed-rec-ov { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; background: #1b1c27f2; color: #fff; border: 1px solid #ff546888; padding: 8px 10px 8px 14px; border-radius: 14px; box-shadow: 0 8px 30px #0008; z-index: 4; white-space: nowrap; }
+.rec-dot { width: 12px; height: 12px; border-radius: 50%; background: var(--bad); animation: pulse 1s infinite; }
+.ed-props { position: fixed; inset: 0; background: #000a; z-index: 88; display: grid; place-items: center; padding: 12px; backdrop-filter: blur(3px); }
+.ed-props-box { position: relative; background: var(--panel); border: 1px solid var(--line); border-radius: 20px; padding: 18px 20px; width: min(760px, 100%); max-height: 92vh; overflow: auto; box-shadow: 0 20px 60px #000a; }
+.ed-props-box h2 { margin: 0 0 10px; }
+.ed-props-box h3 { margin: 16px 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+.ed-props-box input[type=text], .ed-props-box input[type=number] { background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 7px 10px; color: var(--ink); font-size: 14px; }
+.ed-props-box .form-grid .sw { flex-direction: row; color: var(--ink); font-size: 13px; }
+.ed-clefs { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
+.ed-clefs label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); font-weight: 600; }
+@media (pointer: coarse) { .pbtn { min-width: 42px; height: 42px; } }
+@media (max-height: 500px) and (orientation: landscape) { .pbtn { height: 32px; min-width: 34px; } .ed-bar { gap: 3px; padding-top: 3px; padding-bottom: 3px; } .ed-row.sub { display: none; } }
+@media (max-width: 700px) and (orientation: portrait) { .ed-status { display: none; } }
