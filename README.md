@@ -63,6 +63,7 @@
 ## Gitarre
 - **Griffe:** alle 12 Grundtöne × 16 Akkordtypen mit bis zu 4 Griffvarianten (offen, Barré E-/A-Form), Fingersatz, Anschlagen/Zupfen zum Anhören, Linkshänder-Ansicht; „Zuhören“ erkennt gespielte Akkorde per Mikrofon.
 - **Gitarrenlehrer:** 9 Lektionen von den ersten Akkorden bis Barré, Septakkorde und Pentatonik – Akkord-Check per Mikrofon, 1-Minute-Wechsel mit Bestwert, Schlagmuster mit Metronom und Mitspiel-Begleitung, Akkordfolgen mit Takt-für-Takt-Prüfung, Zupfmuster als Tabulatur, Tonleitern auf dem Griffbrett mit Ton-für-Ton-Prüfung; Fortschritt wird gespeichert.
+- **Griff-Trainer:** Das Handy wird zum Stück Gitarrenhals mit echten Bundabständen (quer ≈ die ersten 4 Bünde). Finger auf die virtuellen Saiten legen: jede Saite wird live geprüft (grün/rot), Anschlagzone zum Schlagen oder Zupfen der gegriffenen Saiten, Saiten am Sattel dämpfen, Barré mit flachem Finger. Übungen: Lernen (Griff wird gezeigt), Prüfen (nur Akkordname, Zeit wird gemessen), Wechsel im Takt mit Metronom, freies Greifen mit Akkord-Erkennung; Bestzeiten je Akkord.
 - **Griffbrett:** Tonleitern (Dur, Moll, Pentatonik, Blues, Modi) mit Tonnamen oder Stufen, Antippen spielt den Ton, gespielte Töne werden live angezeigt.
 
 ## Trainer & Werkzeuge
