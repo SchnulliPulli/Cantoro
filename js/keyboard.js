@@ -213,6 +213,27 @@ export class Keyboard {
     return { midi: m, vel: this.vel(y / h) };
   }
 
+  // is the point still on key m, with its rectangle widened by margin (fraction of a white key)?
+  inKey(m, clientX, clientY, margin) {
+    const r = this.viewport.getBoundingClientRect();
+    const x = clientX - r.left + this.scrollX;
+    const y = clientY - r.top;
+    const pad = Math.max(margin ? 6 : 0, this.whiteW * margin);
+    if (y < -pad || y > r.height + pad) return false;
+    if (isBlack(m)) {
+      const b = this.blacks.find((b) => b.m === m);
+      return !!b && x >= b.left - pad && x < b.left + b.w + pad && y < r.height * 0.62 + pad;
+    }
+    const wi = this.whites.indexOf(m);
+    if (wi < 0 || x < wi * this.whiteW - pad || x >= (wi + 1) * this.whiteW + pad) return false;
+    // a white key's upper part between black keys: entering a black key there is a deliberate glide
+    if (clientY - r.top < r.height * 0.62) {
+      const s = pad / 2;
+      for (const b of this.blacks) if (Math.abs(b.m - m) === 1 && x >= b.left + s && x < b.left + b.w - s && y < r.height * 0.62 - s) return false;
+    }
+    return true;
+  }
+
   vel(ratio) {
     if (!this.velocityByY) return 0.75;
     return Math.max(0.25, Math.min(1, 0.3 + ratio * 0.75));
@@ -235,6 +256,7 @@ export class Keyboard {
   bindEvents() {
     const vp = this.viewport;
     const drags = new Map();
+    this.downAt = new Map();
     const touches = new Map(); // pointerId -> {x0, x}
     let zoom = null; // {ids, d0, keys0}
     this.pinchOnKeys = true;
@@ -251,6 +273,7 @@ export class Keyboard {
         const m = this.pointers.get(id);
         if (m != null) this.onRelease(m);
         this.pointers.delete(id);
+        this.downAt.delete(id);
       }
     };
     const down = (e) => {
@@ -266,6 +289,7 @@ export class Keyboard {
       const k = this.keyAt(e.clientX, e.clientY);
       if (!k) return;
       this.pointers.set(e.pointerId, k.midi);
+      this.downAt.set(e.pointerId, { x: e.clientX, y: e.clientY, glide: false });
       this.onPress(k.midi, k.vel);
       if (e.pointerType === 'touch') this.onHaptic?.(k.vel);
     };
@@ -293,8 +317,16 @@ export class Keyboard {
       if (d) { e.preventDefault(); this.setScroll(d.s - (e.clientX - d.x)); return; }
       if (!this.pointers.has(e.pointerId)) return;
       e.preventDefault();
-      const k = this.keyAt(e.clientX, e.clientY);
       const cur = this.pointers.get(e.pointerId);
+      // a resting finger jitters and its contact point wanders: only glide to another key
+      // once the finger has clearly moved, and stay on the held key near its edges
+      const da = this.downAt.get(e.pointerId);
+      if (da && !da.glide) {
+        if (Math.hypot(e.clientX - da.x, e.clientY - da.y) < (e.pointerType === 'touch' ? 14 : 4)) return;
+        da.glide = true;
+      }
+      if (cur != null && this.inKey(cur, e.clientX, e.clientY, e.pointerType === 'touch' ? 0.22 : 0.05)) return;
+      const k = this.keyAt(e.clientX, e.clientY);
       const nm = k ? k.midi : null;
       if (nm === cur) return;
       if (cur != null) this.onRelease(cur);
@@ -302,12 +334,15 @@ export class Keyboard {
       this.pointers.set(e.pointerId, nm);
     };
     const up = (e) => {
+      // a capture loss mid-touch is not a lift: the finger is still down, keep the note
+      if (e.type === 'lostpointercapture' && touches.has(e.pointerId)) return;
       touches.delete(e.pointerId);
       if (zoom && touches.size === 0) zoom = null;
       drags.delete(e.pointerId);
       if (!this.pointers.has(e.pointerId)) return;
       const cur = this.pointers.get(e.pointerId);
       this.pointers.delete(e.pointerId);
+      this.downAt.delete(e.pointerId);
       if (cur != null) this.onRelease(cur);
     };
     vp.addEventListener('pointerdown', down);
