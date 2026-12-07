@@ -171,6 +171,7 @@ select, input[type=number], input[type=search] { background: var(--panel2); bord
   padding: 0 var(--safe-r) var(--safe-b) var(--safe-l); }
 .kb-bar { flex: none; display: flex; align-items: center; gap: 4px; padding: 3px 6px; background: #17181f; }
 .kb-btn { background: #2a2c3a; color: #dfe2f2; border: 0; border-radius: 8px; min-width: 40px; height: 32px; cursor: pointer; font-size: 14px; touch-action: none; }
+.kb-btn { white-space: nowrap; }
 .kb-btn.on { background: var(--accent); color: #fff; }
 .kb-btn.pedal { margin-left: auto; min-width: 96px; font-weight: 700; user-select: none; -webkit-user-select: none; }
 .kb-btn.pedal.on { background: var(--accent); color: #fff; }
@@ -290,20 +291,6 @@ details.omr summary { cursor: pointer; font-weight: 600; }
 .dots.muted-bar span.on { background: var(--panel2); outline: 2px dashed var(--accent); }
 #a4Presets { margin: -2px 0 6px; }
 
-/* narrow portrait phones: tabs get their own row */
-@media (max-width: 560px) {
-  .topbar { height: auto; flex-wrap: wrap; row-gap: 2px; padding-top: 4px; padding-bottom: 2px; }
-  .top-actions { margin-left: auto; }
-  .brand { display: flex; } .brand-text { display: inline; }
-  .tab .tl { display: none; }
-  .tabs { order: 3; flex-basis: 100%; justify-content: space-between; }
-  .tab { flex: 1; justify-content: center; }
-  .kb-info { display: none; }
-  .kb-btn { min-width: 0; flex: 1; }
-  .kb-btn.pedal { flex: 1.6; min-width: 0; }
-  #instrument { max-width: 140px; }
-}
-
 /* keyboard is not needed on tools & settings; on small landscape screens also not on the voice tab */
 #app[data-tab="tools"] #piano, #app[data-tab="tools"] #resizer,
 #app[data-tab="settings"] #piano, #app[data-tab="settings"] #resizer { display: none; }
@@ -362,3 +349,63 @@ button, .tab, .kb-bar, .topbar { user-select: none; -webkit-user-select: none; }
 .help-t { border-collapse: collapse; width: 100%; font-size: 14px; }
 .help-t td { padding: 5px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
 .help-t td:first-child { white-space: nowrap; width: 1%; padding-right: 14px; }
+
+/* ---------- navigation: page title, bottom nav, menu ---------- */
+.page-title { display: none; font-weight: 700; font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1; }
+.bottom-nav { display: none; }
+@media (max-width: 700px) and (orientation: portrait) {
+  .topbar { height: 50px; }
+  .brand, .tabs { display: none !important; }
+  .page-title { display: block; }
+  .top-actions { gap: 4px; }
+  #recBtn { display: none; }
+  #instrument { max-width: 118px; font-size: 13px; }
+  .bottom-nav { display: flex; flex: none; background: var(--panel); border-top: 1px solid var(--line);
+    padding: 4px calc(4px + var(--safe-r)) calc(4px + var(--safe-b)) calc(4px + var(--safe-l)); }
+  #piano { padding-bottom: 0; }
+  .bn { flex: 1; background: none; border: 0; color: var(--muted); display: flex; flex-direction: column; align-items: center; gap: 1px;
+    font-size: 11px; padding: 4px 0; border-radius: 12px; cursor: pointer; min-height: 52px; justify-content: center; }
+  .bn span { font-size: 22px; line-height: 1.1; filter: grayscale(.7); opacity: .8; }
+  .bn.active { color: var(--ink); background: var(--panel2); }
+  .bn.active span { filter: none; opacity: 1; }
+  .kb-info { display: none; }
+  .kb-btn { min-width: 0; flex: 1; }
+  .kb-btn.pedal { flex: 1.6; min-width: 0; }
+}
+.menu { position: fixed; inset: 0; z-index: 85; background: #0008; display: flex; justify-content: flex-end; align-items: flex-start; padding: calc(var(--top-h) + var(--safe-t)) calc(8px + var(--safe-r)) 0 0; }
+.menu-sheet { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; width: 340px; max-width: 100%; max-height: calc(100% - 16px); overflow: auto; padding: 8px 12px 12px; box-shadow: 0 10px 40px #000a; }
+.menu-grip { display: none; }
+.menu-sec { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 10px 4px 6px; }
+.menu-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.mi { background: var(--panel2); border: 1px solid var(--line); border-radius: 12px; padding: 10px 4px; display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 12px; cursor: pointer; text-align: center; line-height: 1.15; min-height: 66px; }
+.mi span { font-size: 22px; }
+.mi.active { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 22%, var(--panel2)); }
+.menu-list { display: flex; flex-direction: column; }
+.ml { background: none; border: 0; border-radius: 10px; padding: 11px 8px; display: flex; gap: 12px; align-items: center; font-size: 15px; cursor: pointer; text-align: left; }
+.ml b { font-weight: 400; }
+.ml:hover, .ml:active { background: var(--panel2); }
+.ml span { width: 26px; text-align: center; font-size: 18px; }
+.menu-close { display: none; width: 100%; margin-top: 8px; background: var(--panel2); border: 1px solid var(--line); border-radius: 12px; padding: 12px; font-size: 15px; cursor: pointer; }
+@media (max-width: 700px) {
+  .menu { align-items: flex-end; justify-content: center; padding: 0; }
+  .menu-sheet { width: 100%; border-radius: 20px 20px 0 0; padding-bottom: calc(12px + var(--safe-b)); max-height: 88%; animation: sheetup .18s ease-out; }
+  .menu-grip { display: block; width: 44px; height: 5px; border-radius: 3px; background: var(--line); margin: 2px auto 4px; }
+  .menu-close { display: block; }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .menu { align-items: flex-start; justify-content: flex-end; padding: calc(var(--top-h) + var(--safe-t)) 8px 8px; }
+  .menu-sheet { width: 420px; border-radius: 16px; max-height: 100%; animation: none; }
+  .menu-grid { grid-template-columns: repeat(6, 1fr); }
+  .mi { min-height: 56px; font-size: 11px; padding: 6px 2px; }
+  .menu-list { display: grid; grid-template-columns: 1fr 1fr; }
+  .ml { padding: 8px; }
+}
+@keyframes sheetup { from { transform: translateY(40%); opacity: .4; } }
+
+/* ---------- piano-only mode ---------- */
+.pm-only { display: none; }
+#app.pianomode .topbar, #app.pianomode #panels, #app.pianomode #resizer, #app.pianomode .bottom-nav { display: none !important; }
+#app.pianomode #piano { flex: 1; height: auto; padding-bottom: var(--safe-b); }
+#app.pianomode .pm-only { display: inline-block; }
+#app.pianomode .pm-hide { display: none; }
+#app.pianomode .kb-bar { padding-top: calc(3px + var(--safe-t)); }
