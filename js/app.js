@@ -24,6 +24,7 @@ import { unzip } from './zip.js';
 import { analyze, accompaniment, injectHarmony, ACC_STYLES } from './harmony.js';
 import { Recorder, recordingToMidi, Metronome, AudioRecorder, connectMidi, store, download, b64, unb64 } from './tools.js';
 import { cloud, cloudInit, cloudState, cloudSync, scheduleCloud, configureCloud, finishRedirect, googleConnect, cloudApp, webdavConnect, dsmLogin, cloudDisconnect, setAuto, renameDevice, redirectUri, modeName } from './cloudsync.js';
+import { startTour, tourRunning } from './tour.js';
 import { initData, configureData, docGet, docPut, docDel, docsIndexGet, docsIndexSet, flushData, storageInfo, requestPersist, backupBlob, backupName, restoreBackup, isCantoroBackup, folderSupported, folderInit, folderChoose, folderReconnect, folderForget, folderState, syncNow, markChanged, backupDue, backupDone, backupSnooze } from './data.js';
 import { SCHEMA, migrateRecord } from './schema.js';
 // data first: editor tabs live in IndexedDB (older data is moved there once, see data.js)
@@ -438,7 +439,22 @@ function navTo(t) {
   showTab(t);
   if (t === 'play' && settings.playKeys && !pianoMode) setPianoMode(true);
 }
-document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => navTo(b.dataset.tab)));
+const TOOL_TABS = ['tune', 'tools', 'guitar'];
+document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => { if (b.dataset.group) openToolsPop(); else navTo(b.dataset.tab); }));
+// "Tools" in the top bar: a small menu with tuner, metronome & recordings, guitar
+function openToolsPop(on = $('toolsPop').classList.contains('hidden')) {
+  const pop = $('toolsPop');
+  pop.classList.toggle('hidden', !on);
+  if (!on) return;
+  const r = $('toolsTabBtn').getBoundingClientRect();
+  pop.style.top = Math.round(r.bottom + 6) + 'px';
+  pop.style.left = Math.round(Math.max(8, Math.min(r.left, innerWidth - pop.offsetWidth - 8))) + 'px';
+  pop.querySelectorAll('.tp-i').forEach((b) => b.classList.toggle('on', b.dataset.tab === activeTab));
+}
+$('toolsPop').onclick = (e) => { const b = e.target.closest('[data-tab]'); if (b) { openToolsPop(false); navTo(b.dataset.tab); } };
+document.addEventListener('pointerdown', (e) => { if (!$('toolsPop').classList.contains('hidden') && !e.target.closest('#toolsPop, #toolsTabBtn')) openToolsPop(false); }, true);
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('toolsPop').classList.contains('hidden')) openToolsPop(false); });
+$('toolsBar').onclick = (e) => { const b = e.target.closest('[data-tab]'); if (b) navTo(b.dataset.tab); };
 function showTab(t) {
   activeTab = t;
   $('app').dataset.tab = t;
@@ -454,7 +470,8 @@ function showTab(t) {
   if (t !== 'tune' && typeof tuner !== 'undefined' && tuner.running) tnStop();
   if (t !== 'guitar' && typeof chordL !== 'undefined') gStopAll();
   applyKbH();
-  document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === navT));
+  document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b.dataset.group ? TOOL_TABS.includes(navT) : b.dataset.tab === navT));
+  document.querySelectorAll('#toolsBar [data-tab]').forEach((b) => b.classList.toggle('on', b.dataset.tab === t));
   document.querySelectorAll('.panel').forEach((p) => p.classList.toggle('active', p.id === 'tab-' + t));
   if (t !== 'score' && score.playing) score.pause();
   if (t !== 'score' && scoreFocus) setScoreFocus(false);
@@ -750,7 +767,7 @@ $('modeSel').onchange = () => {
   score.mode = $('modeSel').value;
   score.resetStats();
   renderMeasureMap();
-  if (score.mode !== 'listen' && !isPhone) $('moreRow').classList.remove('hidden');
+  if (score.mode !== 'listen' && !isPhone) showOpts(true);
   if (score.mode !== 'listen') toast(score.mode === 'wait' ? 'Warte-Modus: Die Noten warten, bis du die richtigen Tasten triffst. Unter ⋯ wählst du, welche Hand/Stimme du übst.' : 'Mitspielen: Spiel im Tempo mit – Treffer werden gezählt. Unter ⋯ wählst du Hand/Stimme.', 4500);
   if (was) score.play();
 };
@@ -760,7 +777,27 @@ function applyTempo() {
   score.setRate(v / 100);
 }
 $('tempo').oninput = () => { applyTempo(); savePieceSettings({ tempo: +$('tempo').value }); };
-$('moreBtn').onclick = () => $('moreRow').classList.toggle('hidden');
+// practice options: a panel over the score that scrolls on its own (nothing is cut off by the keyboard)
+function showOpts(on = $('moreRow').classList.contains('hidden')) {
+  const box = $('moreRow');
+  box.classList.toggle('hidden', !on);
+  $('moreBtn').classList.toggle('on', on);
+  $('app').classList.toggle('opts-open', on);
+  if (on) fitOpts();
+}
+function fitOpts() {
+  const box = $('moreRow');
+  if (box.classList.contains('hidden')) return;
+  const top = box.getBoundingClientRect().top;
+  const foot = $('piano').getBoundingClientRect();
+  const bottom = foot.height && foot.top > top ? foot.top : innerHeight;
+  box.style.maxHeight = Math.max(160, Math.round(bottom - top - 10)) + 'px';
+}
+addEventListener('resize', fitOpts);
+$('moreBtn').onclick = () => showOpts();
+$('moreX').onclick = () => showOpts(false);
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('moreRow').classList.contains('hidden')) showOpts(false); });
+document.addEventListener('pointerdown', (e) => { if (!$('moreRow').classList.contains('hidden') && e.target.closest('.score-area')) showOpts(false); }, true);
 $('mixerBtn').onclick = () => { $('mixerRow').classList.toggle('hidden'); renderMixer(); };
 $('accomp').onchange = () => { score.accomp = $('accomp').checked; };
 $('countIn').onchange = () => { score.countIn = $('countIn').checked; };
@@ -1755,7 +1792,9 @@ function setPianoMode(on) {
     if (activeTab !== 'play') showTab('play');
     $('app').classList.remove('folded');
     history.pushState({ pm: 1 }, '');
-    if (isPhone) toggleFullscreen(true); // tablets / computers: only fill the window
+    // tablets / computers: only fill the window. No orientation lock: upright shows two keyboards
+    // stacked, sideways one wide keyboard – it switches as the phone is turned
+    if (isPhone) toggleFullscreen(true, false);
   } else {
     if (history.state && history.state.pm) history.back();
     if (isPhone) toggleFullscreen(false);
@@ -1864,9 +1903,14 @@ function openMenu(on) {
     $('mlMic').textContent = pitch.running ? 'Mikrofon ausschalten' : 'Mikrofon einschalten';
     $('mlRec').textContent = recorder.recording ? 'MIDI-Aufnahme stoppen' : 'MIDI-Aufnahme starten';
     $('mlAudio').textContent = audioRec.recording ? 'Audio-Aufnahme stoppen' : 'Audio-Aufnahme starten';
-    document.querySelectorAll('#menu .mi').forEach((b) => b.classList.toggle('active', b.dataset.tab === activeTab));
+    const inTools = TOOL_TABS.includes(activeTab);
+    document.querySelectorAll('#menu .mi').forEach((b) => b.classList.toggle('active', b.id === 'miTools' ? inTools : b.dataset.tab === (activeTab === 'edit' ? 'score' : activeTab)));
+    showMenuTools(inTools);
+    document.querySelectorAll('#menuTools [data-tab]').forEach((b) => b.classList.toggle('active', b.dataset.tab === activeTab));
   }
 }
+function showMenuTools(on) { $('menuTools').classList.toggle('hidden', !on); $('miTools').setAttribute('aria-expanded', on); $('miTools').classList.toggle('open', on); }
+$('miTools').onclick = (e) => { e.stopPropagation(); showMenuTools($('menuTools').classList.contains('hidden')); };
 function reloadApp() {
   saveSession();
   $('ptr').className = 'ptr show ready spin';
@@ -1892,6 +1936,7 @@ $('menu').onclick = async (e) => {
     case 'stop': stopEverything(); break;
     case 'install': doInstall(); break;
     case 'help': toggleHelp(true); break;
+    case 'tour': runTour(); break;
     case 'reload': reloadApp(); break;
     default:
   }
@@ -5366,9 +5411,34 @@ applyScale();
   if (settings.startKeys && !params.has('tab') && !params.has('shared') && !params.has('resume') && !reloaded) {
     setPianoMode(true);
     // real fullscreen needs a user gesture: enter it with the first touch
-    const once = () => { if (isPhone && pianoMode && !document.fullscreenElement) toggleFullscreen(true); };
+    const once = () => { if (isPhone && pianoMode && !document.fullscreenElement) toggleFullscreen(true, false); };
     document.addEventListener('pointerdown', once, { once: true, capture: true });
   }
+}
+
+// ----- guided tour: once at the first start, again from the menu or Einstellungen → App -----
+const shownEl = (...sels) => () => { for (const q of sels) { const e = document.querySelector(q); if (e) { const r = e.getBoundingClientRect(); if (r.width > 2 && r.height > 2) return e; } } return null; };
+const navEl = (t) => shownEl(`#bottomNav [data-tab="${t}"]`, `.tabs .tab[data-tab="${t}"]`);
+function runTour() {
+  if (tourRunning()) return;
+  if (pianoMode) setPianoMode(false);
+  openMenu(false);
+  const phone = matchMedia('(max-width: 700px) and (orientation: portrait)').matches;
+  startTour([
+    { title: 'Willkommen bei Cantoro', text: 'Die Übe-App für <b>Pianisten und Sänger</b>: Klavier spielen, Noten lesen und üben, Noten setzen, singen, stimmen. Diese kurze Tour zeigt dir, wo was ist – mit <b>Weiter</b> geht es Schritt für Schritt.', before: () => showTab('play') },
+    { el: navEl('play'), title: 'Klavier', text: `Antippen öffnet die <b>Tasten im Vollbild</b>. ${phone || isPhone ? 'Hältst du das Handy <b>hochkant</b>, siehst du <b>zwei Klaviaturen übereinander</b>; drehst du es <b>quer</b>, eine breite Klaviatur – Cantoro wechselt automatisch.' : 'Mit ✕ oben links kommst du zur normalen Klavier-Seite mit Klängen und Einstellungen.'}` },
+    { el: shownEl('.kb-bar'), title: 'Klaviatur-Leiste', text: 'Oktave verschieben (‹ ›), Tasten größer oder kleiner, Schiebe-Modus zum Verschieben per Wischen, Metronom und <b>Pedal</b>. Mehr Tasten zeigst du auch mit zwei Fingern (Zoom).' },
+    { el: navEl('score'), title: 'Noten', text: '<b>capella</b>, <b>MusicXML</b> und MIDI öffnen, anhören und mitspielen oder mitsingen – mit Warte-Modus, Schleife und Tempo. Über <b>Dateien</b> erreichst du deine Bibliothek; der Umschalter oben wechselt zwischen <b>Ansehen &amp; Üben</b> und <b>Bearbeiten</b> im Notensatz.' },
+    { el: navEl('voice'), title: 'Gesang', text: 'Singe ins Mikrofon: Cantoro zeigt deine Tonhöhe live, misst deinen <b>Stimmumfang</b> und hilft beim Treffen von Tönen.' },
+    { el: navEl('trainer'), title: 'Üben', text: 'Gehörbildung, Noten lesen, Intervalle und Akkorde – mit Tagesziel, Serie und Statistik.' },
+    { el: shownEl('#toolsTabBtn', '#bnMore'), title: 'Tools', text: phone ? 'Unter <b>Mehr</b> findest du die <b>Tools</b> – <b>Stimmgerät</b>, <b>Metronom &amp; Aufnahmen</b> und <b>Gitarre</b> – sowie die Einstellungen und alle Aktionen.' : 'Hier sind die <b>Tools</b> zusammengefasst: <b>Stimmgerät</b>, <b>Metronom &amp; Aufnahmen</b> und <b>Gitarre</b>.' },
+    { el: shownEl('#dataCard'), title: 'Deine Daten', text: 'Alles bleibt auf deinem Gerät. Hier sicherst du als ZIP, legst am PC einen <b>lokalen Ordner</b> fest (mit Anleitung) und darunter den <b>Abgleich zwischen Geräten</b> über Google Drive oder dein NAS.', before: () => { showTab('settings'); const c = $('dataCard'); if (c) c.scrollIntoView({ block: 'start' }); } },
+    { title: 'Viel Spaß!', text: 'Die Tour findest du jederzeit wieder im <b>Menü</b> (☰ bzw. „Mehr“) unter <b>„Tour durch Cantoro“</b> und in den Einstellungen. Tastenkürzel zeigt <b>F1</b>.', before: () => showTab('play') },
+  ], { onEnd: () => { localStorage.setItem('cantoro-tour', '1'); showTab('play'); } });
+}
+$('tourBtn').onclick = runTour;
+if (!localStorage.getItem('cantoro-tour') && !params.has('tab') && !params.has('shared') && !params.has('resume')) {
+  setTimeout(() => { if (!localStorage.getItem('cantoro-tour')) runTour(); }, 1400);
 }
 
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
