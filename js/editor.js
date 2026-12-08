@@ -1154,8 +1154,22 @@ export class Editor {
       Object.assign(box.style, { left: Math.min(d.x, x) - r.left + 'px', top: Math.min(d.y, y) - r.top + 'px', width: Math.abs(x - d.x) + 'px', height: Math.abs(y - d.y) + 'px' });
     };
     const isSelHit = (h) => h && !h.pre && ((h.gi === this.staff && h.v === this.voice && h.ei === this.sel) || this.inMulti(h));
+    // palm rejection while a pen is in use: big contact areas, anything touching while the pen is down or hovering
+    // close by (S Pen hover), and the rest of that gesture are ignored
+    let palm = false, ftap = null;
+    const bigTouch = (t) => Math.max(t.radiusX || 0, t.radiusY || 0) > 22;
     el.addEventListener('touchstart', (e) => {
+      if (this.pen.active) {
+        if (this.penContact) return; // the pen's own (compatibility) touch
+        const now = performance.now();
+        if (palm || [...e.touches].some(bigTouch) || now - (this.penNearT || 0) < 700) {
+          palm = true; fscroll = null; ftap = null; pinch = null;
+          e.preventDefault();
+          return;
+        }
+      }
       if (e.touches.length === 2) {
+        ftap = null;
         const [a, b] = e.touches;
         pinch = { d0: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), z0: this.zoom, f: 1 };
         if (dn && dn.drag) this.cancelDrag(dn);
@@ -1164,12 +1178,20 @@ export class Editor {
         return;
       }
       const t = e.touches[0];
-      if (this.pen.active && this.pen.fingerScroll) { fscroll = t ? { x: t.clientX, y: t.clientY } : null; return; }
+      if (this.pen.active && this.pen.fingerScroll) {
+        fscroll = t ? { x: t.clientX, y: t.clientY } : null;
+        // a short finger tap (no scrolling) chooses the measure to work on
+        ftap = t && e.touches.length === 1 ? { x: t.clientX, y: t.clientY, t: performance.now() } : null;
+        return;
+      }
       // touching the selected note starts a drag instead of scrolling; in multi-select mode a finger draws a lasso
       if (t) { const h = this.pick(t.clientX, t.clientY, 5); if (isSelHit(h) || (this.multiMode && !h)) e.preventDefault(); }
     }, { passive: false });
     let fscroll = null; // finger scrolling done by hand while the pen owns the sheet (touch-action: none)
     el.addEventListener('touchmove', (e) => {
+      if (this.pen.active && (palm || this.penContact)) { if (palm) e.preventDefault(); return; }
+      if (this.pen.active && [...e.touches].some(bigTouch)) { palm = true; fscroll = null; ftap = null; e.preventDefault(); return; }
+      if (ftap && e.touches[0] && Math.hypot(e.touches[0].clientX - ftap.x, e.touches[0].clientY - ftap.y) > 10) ftap = null;
       if (fscroll && !pinch && e.touches.length === 1) {
         const t = e.touches[0];
         el.scrollTop -= t.clientY - fscroll.y; el.scrollLeft -= t.clientX - fscroll.x;
@@ -1194,16 +1216,28 @@ export class Editor {
       if (Math.abs(f - 1) > 0.03) this.setZoom(f);
       this.hooks.onZoom && this.hooks.onZoom(this.zoom);
     };
-    el.addEventListener('touchend', endPinch);
-    el.addEventListener('touchcancel', endPinch);
+    const endTouch = (e) => {
+      if (!e.touches.length) {
+        const tap = ftap; ftap = null; fscroll = null;
+        if (palm) { palm = false; return; }
+        if (tap && e.type === 'touchend' && this.pen.active && !this.penContact && performance.now() - tap.t < 450 && performance.now() - (this.penNearT || 0) > 700) {
+          e.preventDefault();
+          this.focusAt(tap.x, tap.y);
+        }
+      }
+      endPinch(e);
+    };
+    el.addEventListener('touchend', endTouch);
+    el.addEventListener('touchcancel', endTouch);
 
     const isPen = (e) => e.pointerType === 'pen';
     const penErase = (e) => isPen(e) && ((e.buttons & 2) || (e.buttons & 32) || e.button === 2 || e.button === 5 || this.pen.tool === 'erase');
     let hoverRaf = 0;
+    const penNear = (e) => { if (isPen(e)) this.penNearT = performance.now(); };
     el.addEventListener('pointerdown', (e) => {
-      if (isPen(e)) this.penSeen();
+      if (isPen(e)) { this.penSeen(); this.penContact = true; penNear(e); }
       // palm rejection: with a pen in use, fingers only scroll / pinch
-      if (e.pointerType === 'touch' && this.pen.active && this.pen.fingerScroll) return;
+      if (e.pointerType === 'touch' && this.pen.active && (this.pen.fingerScroll || this.penContact || (e.width || 0) > 44 || (e.height || 0) > 44 || performance.now() - (this.penNearT || 0) < 700)) return;
       if (pinch || (e.pointerType === 'mouse' && e.button !== 0 && !isPen(e)) || this.play) return;
       this.penHover(null);
       if (penErase(e)) { e.preventDefault(); this.penErase(e.clientX, e.clientY); dn = { id: e.pointerId, x: e.clientX, y: e.clientY, erase: true }; return; }
@@ -1222,6 +1256,7 @@ export class Editor {
     el.addEventListener('contextmenu', (e) => { if (this.pen.active) e.preventDefault(); });
     // pen hovering over the score (S Pen air view): preview of the note a tap would set
     el.addEventListener('pointermove', (e) => {
+      penNear(e);
       if (!isPen(e) || dn || e.buttons) return;
       this.penSeen();
       const x = e.clientX, y = e.clientY, er = penErase(e);
@@ -1229,6 +1264,9 @@ export class Editor {
       hoverRaf = requestAnimationFrame(() => this.penHover(er ? { x, y, erase: true } : { x, y }));
     });
     el.addEventListener('pointerleave', (e) => { if (isPen(e)) this.penHover(null); });
+    const penOff = (e) => { if (isPen(e)) { this.penContact = false; penNear(e); } };
+    el.addEventListener('pointerup', penOff, true);
+    el.addEventListener('pointercancel', penOff, true);
     el.addEventListener('pointermove', (e) => {
       if (dn && dn.erase && dn.id === e.pointerId) { this.penErase(e.clientX, e.clientY, true); return; }
       if (!dn || dn.id !== e.pointerId || pinch) return;
@@ -1265,6 +1303,10 @@ export class Editor {
           // pen: empty place, a rest or the rest tool -> set something there; on a note -> chord note or select
           const e0 = d.hit && this.list(d.hit.gi, d.hit.v)[d.hit.ei];
           const free = !d.hit || !e0 || e0.rest || this.pen.tool === 'rest';
+          if (free) {
+            const fm = this.focusMeas(), at = this.measAtPoint(e.clientX, e.clientY);
+            if (fm >= 0 && at && at.m !== fm) { this.focusAt(e.clientX, e.clientY); return; }
+          }
           if (this.penTap(e.clientX, e.clientY, free ? null : d.hit)) return;
         }
         this.onClick(e);
@@ -1340,7 +1382,7 @@ export class Editor {
     const idx = oct * 7 + STEPS.indexOf(step) + steps;
     const ns = STEPS[((idx % 7) + 7) % 7];
     const m = (Math.floor(idx / 7) + 1) * 12 + STEP_PC[ns] + keyAlter(fifths)[ns];
-    return { gi, v, after, chordOf, m };
+    return { gi, v, after, chordOf, m, x: p.x, y: st.mid - steps * 0.5, mid: st.mid, steps };
   }
   // pen tap: a note (or rest) at that place; on an existing note's column: add a chord note
   penTap(cx, cy, hit = null) {
@@ -1381,17 +1423,45 @@ export class Editor {
     this.del();
   }
   // hover preview: a small label with the pitch a tap would set (or "Radieren")
+  // S Pen hover ("Air View" / Schwebemodus): ghost note at the pitch a tap would set, the measure a tap would pick,
+  // and a label; with the side button held the label shows the eraser
   penHover(h) {
     if (!this.tip) return;
-    if (!h || this.play) { if (this.tip.dataset.pen) { this.tip.classList.add('hidden'); delete this.tip.dataset.pen; } return; }
+    if (!this.ghost) {
+      this.ghost = document.createElement('div'); this.ghost.className = 'ed-ghost hidden';
+      this.hoverBox = document.createElement('div'); this.hoverBox.className = 'ed-focus hover';
+    }
+    const hideGhost = () => { this.ghost.classList.add('hidden'); this.hoverBox.remove(); };
+    if (!h || this.play) { hideGhost(); if (this.tip.dataset.pen) { this.tip.classList.add('hidden'); delete this.tip.dataset.pen; } return; }
+    hideGhost();
     let txt = '';
+    // over another measure than the active one: a tap there picks that measure first
+    const hp0 = !h.erase && this.pen.tool !== 'select' ? this.pick(h.x, h.y, 1) : null;
+    const hpEv = hp0 && !hp0.pre && this.list(hp0.gi, hp0.v)[hp0.ei];
+    if (!h.erase && this.pen.tool !== 'select' && (!hp0 || !hpEv || hpEv.rest)) {
+      const fm = this.focusMeas(), at = this.measAtPoint(h.x, h.y);
+      if (fm >= 0 && at && at.m !== fm) {
+        this.placeMeasBox(this.hoverBox, at.gi, at.m);
+        txt = `Tippen = Takt ${measNo(this.lay, at.m)} wählen`;
+      }
+    }
     if (this.pen.tool === 'select' && !h.erase) { const hp = this.pick(h.x, h.y, 1.5); txt = hp ? (this.inMulti(hp) ? '− abwählen' : '+ auswählen') : '⬚ ziehen = Lasso'; }
     else if (h.erase) txt = '⌫ ' + (this.pick(h.x, h.y, 2) ? 'Note löschen' : 'Radierer');
-    else {
+    else if (!txt) {
       const tg = this.penTarget(h.x, h.y);
       if (!tg) { this.penHover(null); return; }
+      // ghost notehead on the line / space the pen points at
+      const svg = this.el.querySelector('svg'), par = this.el.parentElement || this.el;
+      if (svg && this.pen.tool !== 'rest') {
+        if (this.ghost.parentElement !== par) par.appendChild(this.ghost);
+        const u = 10 * this.osmd.zoom, r = svg.getBoundingClientRect(), c = par.getBoundingClientRect();
+        Object.assign(this.ghost.style, { left: r.left - c.left + tg.x * u + 'px', top: r.top - c.top + tg.y * u + 'px', width: 1.3 * u + 'px', height: 1 * u + 'px' });
+        this.ghost.classList.toggle('ledger', Math.abs(tg.steps) >= 6 && tg.steps % 2 === 0);
+        this.ghost.classList.remove('hidden');
+      }
       const nm = this.hooks.noteName ? this.hooks.noteName(tg.m) : String(tg.m);
-      txt = this.pen.tool === 'rest' ? '𝄽 Pause' : (tg.chordOf != null ? '+ ' : '') + nm + ' · ' + (DUR[this.cur.d] ? DUR[this.cur.d].name : '') + (this.cur.dots ? ' punktiert' : '');
+      const ce = tg.chordOf != null && this.list(tg.gi, tg.v)[tg.chordOf];
+      txt = this.pen.tool === 'rest' ? '𝄽 Pause' : (ce && !ce.rest ? '+ ' : '') + nm + ' · ' + (DUR[this.cur.d] ? DUR[this.cur.d].name : '') + (this.cur.dots ? ' punktiert' : '');
     }
     const r = (this.el.parentElement || this.el).getBoundingClientRect();
     this.tip.textContent = txt;
@@ -1407,7 +1477,8 @@ export class Editor {
       const tn = this.targetNotes();
       if (!tn.length) return;
       this.snapshot();
-      dn.drag = { group: true, axis: 'y', tn, orig: tn.map((x) => x.n.m), steps: 0, F: this.fifthsHere() };
+      dn.drag = { group: true, axis, tn, orig: tn.map((x) => x.n.m), steps: 0, pos: 0, F: this.fifthsHere() };
+      if (axis === 'x' && this.msel.some((s) => s.ni != null)) dn.drag.axis = 'y'; // single chord notes only go up / down
       return;
     }
     this.msel = [];
@@ -1420,6 +1491,13 @@ export class Editor {
   }
   dragTo(dn, cx, cy) {
     const d = dn.drag;
+    if (d.group && d.axis === 'x') {
+      const u = 10 * this.osmd.zoom;
+      const target = Math.round((cx - dn.x) / (u * 3));
+      while (d.pos < target && this.moveSelH(1, true)) d.pos++;
+      while (d.pos > target && this.moveSelH(-1, true)) d.pos--;
+      return d.pos ? `↔ ${Math.abs(d.pos)} ${Math.abs(d.pos) === 1 ? 'Platz' : 'Plätze'} ${d.pos > 0 ? 'nach rechts' : 'nach links'}` : '↔ hier lassen';
+    }
     if (d.group) {
       const u = 10 * this.osmd.zoom;
       const steps = Math.round(-(cy - dn.y) / (u / 2));
@@ -1462,6 +1540,7 @@ export class Editor {
   }
   endDrag(dn) {
     const d = dn.drag;
+    if (d.group && d.axis === 'x') { if (!d.pos) { this.undoStack.pop(); this.render(); return; } this.changed(); return; }
     if (d.group) { if (!d.steps) { this.undoStack.pop(); this.render(); return; } this.refreshNotes(d.tn); this.changed(); return; }
     const ev = this.list(d.gi, d.v);
     if (d.axis === 'x' && d.to !== d.ei) {
@@ -1474,6 +1553,7 @@ export class Editor {
   cancelDrag(dn) {
     const d = dn.drag;
     if (!d) return;
+    if (d.group && d.axis === 'x') { if (d.pos) this.restore(this.undoStack.pop()); else this.undoStack.pop(); return; }
     if (d.group) { d.tn.forEach((x, i) => { x.n.m = d.orig[i]; }); this.undoStack.pop(); this.render(); return; }
     const e = this.list(d.gi, d.v)[d.ei];
     if (e) e.n = d.orig;
@@ -1558,23 +1638,96 @@ export class Editor {
   focusMeas() {
     const L = this.lay;
     if (!L || this.play) return -1;
-    const t = this.sel >= 0 ? this.timeOf(this.staff, this.sel, this.voice) : 0;
+    const lk = this.focusLock;
+    if (lk && lk.sel === this.sel && lk.gi === this.staff && lk.v === this.voice && lk.m < L.nMeas) return lk.m;
+    const se = this.selEv();
+    const t = this.sel >= 0 ? this.timeOf(this.staff, this.sel - (se && se.rest && this.selByUser ? 1 : 0), this.voice) : 0;
     const total = L.mStart[L.nMeas - 1] + L.mLen[L.nMeas - 1];
     if (t >= total) return -1; // after the last measure: a new one will grow
     return L.measAt(t);
+  }
+  // graphical measure under a screen point -> { gi, m }
+  measAtPoint(cx, cy) {
+    const st = this.staffAt(cx, cy);
+    const gs = this.osmd && this.osmd.GraphicSheet;
+    if (!st || !gs) return null;
+    const m = (gs.MeasureList || []).findIndex((row) => row && row.includes(st.gm));
+    return m >= 0 ? { gi: st.gi, m, st } : null;
+  }
+  // finger tap in pen mode: work in this measure (the next pen note goes into its first rest)
+  focusAt(cx, cy) {
+    const at = this.measAtPoint(cx, cy);
+    if (!at) return false;
+    this.setFocusMeas(at.gi, at.gi === this.staff ? this.voice : 0, at.m);
+    return true;
+  }
+  setFocusMeas(gi, v, m) {
+    const L = layout(this.sc);
+    if (m < 0 || m >= L.nMeas) return;
+    const t0 = L.mStart[m], t1 = t0 + L.mLen[m];
+    let list = this.list(gi, v);
+    let total = list.reduce((a, e) => a + evLen(e), 0);
+    if (total < t1) {
+      // the staff stops early: fill up with rests so this measure exists in it
+      this.snapshot();
+      if (total < t0) decompose(t0 - total).forEach((q) => list.push({ d: q.d, dots: q.dots, rest: true, n: [] }));
+      decompose(t1 - Math.max(t0, total)).forEach((q) => list.push({ d: q.d, dots: q.dots, rest: true, n: [] }));
+      this.save();
+    }
+    let acc = 0, firstRest = -1, last = -1, before = -1;
+    list.forEach((e, i) => {
+      if (acc >= t0 && acc < t1) { if (firstRest < 0 && e.rest && !e.gr) firstRest = i; last = i; } else if (acc < t0) before = i;
+      acc += evLen(e);
+    });
+    this.staff = gi; this.voice = v; this.anchor = null; this.msel = [];
+    if (firstRest >= 0) { this.sel = firstRest; this.selByUser = true; }
+    else { this.sel = last >= 0 ? last : before; this.selByUser = true; }
+    this.focusLock = { gi, v, m, sel: this.sel };
+    this.render(); this.notify();
+    this.hooks.onPre && this.hooks.onPre();
+    if (this.hooks.toast) this.hooks.toast(`Takt ${measNo(L, m)} · ${this.staffLabel(gi)}${firstRest < 0 && last >= 0 ? ' – voll: Noten antippen zum Ändern' : ''}`, 1200);
+  }
+  // move the selected notes one place left / right (they swap with their neighbours)
+  moveSelH(dir, live = false) {
+    const items = this.selItems();
+    if (!items.length) return false;
+    const groups = new Map();
+    for (const s of items) { const k = s.gi + ':' + s.v; if (!groups.has(k)) groups.set(k, new Set()); groups.get(k).add(s.ei); }
+    if (!live) this.snapshot();
+    const moved = new Set();
+    for (const [k, g] of groups) {
+      const [gi, v] = k.split(':').map(Number);
+      const list = this.list(gi, v);
+      const idx = [...g].sort((a, b) => (dir > 0 ? b - a : a - b));
+      if (idx[0] + dir < 0 || idx[0] + dir >= list.length) continue;
+      for (const i of idx) { const j = i + dir; [list[i], list[j]] = [list[j], list[i]]; }
+      moved.add(k);
+    }
+    if (!moved.size) { if (!live) this.undoStack.pop(); return false; }
+    if (this.msel.length) this.msel = this.msel.map((s) => (moved.has(s.gi + ':' + s.v) ? { ...s, ei: s.ei + dir } : s));
+    else { this.sel += dir; if (this.anchor != null) this.anchor += dir; }
+    this.selByUser = true;
+    if (live) { this.render(); this.notify(); } else this.changed();
+    return true;
+  }
+  // put a highlight box over measure m of staff gi (inside the scrolling sheet)
+  placeMeasBox(box, gi, m) {
+    const el = this.el;
+    const gs = this.osmd && this.osmd.GraphicSheet, svg = el.querySelector('svg');
+    const row = gs && m >= 0 && gs.MeasureList && gs.MeasureList[m];
+    const gm = row && row.find((g) => g && g.ParentStaff && g.ParentStaff.idInMusicSheet === gi);
+    if (!gm || !svg) { box.remove(); return false; }
+    if (box.parentElement !== el) el.appendChild(box);
+    const u = 10 * this.osmd.zoom, r = svg.getBoundingClientRect(), c = el.getBoundingClientRect();
+    const a = gm.PositionAndShape.AbsolutePosition, w = gm.PositionAndShape.Size.width;
+    Object.assign(box.style, { left: r.left - c.left + el.scrollLeft + a.x * u + 'px', top: r.top - c.top + el.scrollTop + (a.y - 2) * u + 'px', width: w * u + 'px', height: 8 * u + 'px' });
+    return true;
   }
   drawFocus(m = this.focusMeas(), deny = false) {
     const el = this.el;
     if (!this.focusBox) { this.focusBox = document.createElement('div'); this.focusBox.className = 'ed-focus'; }
     const box = this.focusBox;
-    const gs = this.osmd && this.osmd.GraphicSheet, svg = el.querySelector('svg');
-    const row = gs && m >= 0 && gs.MeasureList && gs.MeasureList[m];
-    const gm = row && row.find((g) => g && g.ParentStaff && g.ParentStaff.idInMusicSheet === this.staff);
-    if (!gm || !svg) { box.remove(); return; }
-    if (box.parentElement !== el) el.appendChild(box);
-    const u = 10 * this.osmd.zoom, r = svg.getBoundingClientRect(), c = el.getBoundingClientRect();
-    const a = gm.PositionAndShape.AbsolutePosition, w = gm.PositionAndShape.Size.width;
-    Object.assign(box.style, { left: r.left - c.left + el.scrollLeft + a.x * u + 'px', top: r.top - c.top + el.scrollTop + (a.y - 2) * u + 'px', width: w * u + 'px', height: 8 * u + 'px' });
+    if (!this.placeMeasBox(box, this.staff, m)) return;
     box.classList.toggle('deny', deny);
     if (deny) { clearTimeout(this.denyT); this.denyT = setTimeout(() => box.classList.remove('deny'), 900); }
   }
@@ -2353,6 +2506,8 @@ export class Editor {
       return false;
     }
     if (e.altKey && !mod) {
+      if (c === 'ArrowLeft') { this.moveSelH(-1); return true; }
+      if (c === 'ArrowRight') { this.moveSelH(1); return true; }
       if (c === 'ArrowUp') { this.stepSel(1); return true; }
       if (c === 'ArrowDown') { this.stepSel(-1); return true; }
       return false;

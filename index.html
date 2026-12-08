@@ -372,6 +372,8 @@
         <div id="edSelBar" class="ed-selbar hidden" role="toolbar" aria-label="Auswahl">
           <b id="edSelTxt" class="sb-txt">2 Noten</b>
           <div class="pal-sec">
+            <button class="pbtn" data-sb="left" title="Einen Platz nach links (Alt+←) – oder waagrecht ziehen"><b>◀</b></button>
+            <button class="pbtn" data-sb="right" title="Einen Platz nach rechts (Alt+→)"><b>▶</b></button>
             <button class="pbtn" data-sb="stepU" title="Tonleiterschritt höher (Alt+↑) – oder ausgewählte Noten nach oben ziehen"><b>▲</b></button>
             <button class="pbtn" data-sb="stepD" title="Tonleiterschritt tiefer (Alt+↓)"><b>▼</b></button>
             <button class="pbtn" data-sb="semiU" title="Halbton höher (↑)"><b>♯</b></button>
@@ -433,6 +435,12 @@
           <span class="pb-sep"></span>
           <button class="pb-b" id="pbRest" title="Pausen setzen (nochmal tippen = wieder Noten)"><svg viewBox="0 0 24 24" class="nt"><path d="M10 3l4 4.5-3 3.5 3.5 4.5c-2-1-4-.6-3.6 1.6.3 1.6 1.4 2.4 2.1 2.9-3-.7-4.8-2.8-3.6-5.2l2.3-2.6L9 8.6z" fill="currentColor"/></svg></button>
           <button class="pb-b" id="pbSel" title="Auswählen: Noten antippen wählt sie dazu, über freie Fläche ziehen = Lasso; ausgewählte Noten nach oben/unten ziehen"><svg viewBox="0 0 24 24" class="nt"><rect x="3.5" y="3.5" width="17" height="17" rx="2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-dasharray="3 2.4"/><path d="M9 8l7 5-3 .6L15 17l-1.6.8-2-3.4-2.4 2z" fill="currentColor"/></svg></button>
+          <div id="pbMove" class="pb-grp pb-move hidden" title="Auswahl verschieben">
+            <button class="pb-b" data-mv="up" title="Höher (Tonleiterschritt)"><b>▲</b></button>
+            <button class="pb-b" data-mv="down" title="Tiefer (Tonleiterschritt)"><b>▼</b></button>
+            <button class="pb-b" data-mv="left" title="Einen Platz nach links"><b>◀</b></button>
+            <button class="pb-b" data-mv="right" title="Einen Platz nach rechts"><b>▶</b></button>
+          </div>
           <button class="pb-b" id="pbErase" title="Radierer – oder S-Pen-Taste gedrückt halten und über Noten wischen"><svg viewBox="0 0 24 24" class="nt"><path d="M4 16.5 13.5 7l5 5-7.5 7.5H7.5zM9 19.5h11" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg></button>
           <span class="pb-sep"></span>
           <button class="pb-b" id="pbUndo" title="Rückgängig"><svg class="i"><use href="#i-undo"/></svg></button>
