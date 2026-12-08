@@ -1253,3 +1253,21 @@ svg.nt { width: 22px; height: 22px; pointer-events: none; }
 .pen-bar.row .pb-move { border: 0; padding: 0 4px; }
 /* no text selection / long-press callout on the editor sheet (pen long press) */
 .ed-sheet, .ed-sheet * { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+/* smart hints while entering notes */
+.ed-hints { display: flex; align-items: center; gap: 8px; overflow-x: auto; scrollbar-width: none; padding: 2px 2px; min-height: 32px; }
+.ed-hints::-webkit-scrollbar { display: none; }
+.ed-hints > * { flex: none; }
+.ed-hints .hi { width: 16px; height: 16px; color: #ffb020; }
+.ed-hints .hg { display: inline-flex; align-items: center; gap: 4px; padding-right: 8px; border-right: 1px solid var(--line); }
+.ed-hints .hg:last-of-type { border-right: 0; }
+.ed-hints .hl { font-size: 11.5px; color: var(--muted); font-weight: 600; white-space: nowrap; margin-right: 2px; }
+.ed-hints .hl.full { color: var(--bad); }
+.hchip { height: 30px; padding: 0 11px; border-radius: 15px; border: 1px solid var(--line); background: var(--panel2); color: var(--ink); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; gap: 5px; }
+.hchip small { font-size: 10.5px; font-weight: 600; color: var(--muted); }
+.hchip:hover { background: var(--panel3); border-color: var(--accent); }
+.hchip.miss { border-color: #ffb02088; background: color-mix(in srgb, #ffb020 14%, var(--panel2)); }
+.hchip.chd { border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); }
+.hchip.fill { border-style: dashed; }
+.ed-hints .hx { width: 28px; height: 28px; border-radius: 50%; border: 0; background: transparent; color: var(--muted); cursor: pointer; display: grid; place-items: center; margin-left: auto; }
+.ed-hints .hx svg { width: 15px; height: 15px; }
+@media (max-height: 500px) and (orientation: landscape) { .ed-hints { min-height: 28px; } .hchip { height: 26px; } }

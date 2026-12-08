@@ -1814,6 +1814,17 @@ export class Editor {
     const ts = this.selByUser ? this.targets() : [];
     if (ts.length) { this.snapshot(); ts.forEach((e) => { if (this.cur.tup) e.tup = true; else delete e.tup; }); this.changed(); } else this.notify();
   }
+  // add one tone to the selected chord / note (hint "missing chord tone")
+  addToChord(m) {
+    const e = this.selEv();
+    if (!e || e.rest) return false;
+    this.snapshot();
+    if (!e.n.some((n) => n.m === m)) e.n.push({ m, p: 0 });
+    e.n.sort((a, b) => a.m - b.m);
+    this.changed();
+    this.audition(e.n.map((n) => n.m));
+    return true;
+  }
   // the selected notes (all of a chord or single chord notes) by semitones; ±12 = octave
   transposeSel(semi, pref) {
     const tn = this.targetNotes();
