@@ -31,9 +31,9 @@ const isTablet = !isPhone && Math.min(screen.width, screen.height) < 1100 && mat
 const DEFAULTS = {
   instrument: 'grand', volume: 0.8, reverb: 0.18, velY: false, transpose: 0,
   keysL: isPhone ? 10 : isTablet ? 15 : 24, keysP: isPhone ? 7 : isTablet ? 11 : 16,
-  kbHPlay: isPhone ? 72 : isTablet ? 64 : 58, kbHPlayP: isPhone ? 50 : 48, kbH: isPhone ? 46 : 40,
+  kbHPlay: isPhone ? 72 : isTablet ? 64 : 58, kbHPlayP: isPhone ? 50 : 48, kbH: isPhone ? 46 : 40, kbHScoreP: 28,
   labels: 'c', naming: 'de', dual: false, follow: true, theme: 'dark', pedalMode: 'auto',
-  a4: 440, temper: 'equal', temperRoot: 0, wake: true, vibrate: matchMedia('(pointer: coarse)').matches, pinchKeys: true, scale: '', startKeys: true, uiMode: 'auto', scoreFmt: 'Endless', scoreFit: 'width', autoScroll: true,
+  a4: 440, temper: 'equal', temperRoot: 0, wake: true, vibrate: matchMedia('(pointer: coarse)').matches, pinchKeys: true, scale: '', startKeys: true, uiMode: 'auto', scoreFmt: 'Endless', scoreFit: 'width', autoScroll: true, skipRests: true,
 };
 const settings = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('webpiano-settings') || '{}') };
 if (settings.v !== 2) { // migrate from v1 (pixel key width) to bigger, count-based keys
@@ -565,10 +565,23 @@ function updateScoreStats() {
   $('scoreStats').innerHTML = `<span class="ok">✓ ${s.ok}</span> <span class="bad">✗ ${s.wrong}</span>${score.mode === 'along' ? ` · verpasst ${s.missed}` : ''}`;
 }
 
-async function openScore(xml, piece) {
+// loading indicator over the score; the browser gets a frame to paint it before the heavy work
+function scoreBusy(on, txt = '') {
+  $('scoreLoading').classList.toggle('hidden', !on);
+  $('scoreLoadingTxt').textContent = txt;
+  return on ? new Promise((r) => requestAnimationFrame(() => setTimeout(r, 30))) : Promise.resolve();
+}
+// one piece at a time: a second tap while loading waits instead of mixing two scores
+let openChain = Promise.resolve();
+function openScore(xml, piece) {
+  const run = openChain.then(() => openScoreNow(xml, piece));
+  openChain = run.catch(() => {});
+  return run;
+}
+async function openScoreNow(xml, piece) {
   $('library').classList.add('hidden');
+  await scoreBusy(true, piece.name || '');
   try {
-    toast('Noten werden geladen …', 1500);
     origXml = xml;
     scoreTrans = (piece.settings && piece.settings.transpose) || 0;
     curXml = scoreTrans ? transposeXML(xml, scoreTrans) : xml;
@@ -599,6 +612,8 @@ async function openScore(xml, piece) {
     console.error(e);
     $('library').classList.remove('hidden');
     toast('Noten konnten nicht geöffnet werden: ' + e.message, 5000);
+  } finally {
+    scoreBusy(false);
   }
 }
 
@@ -702,6 +717,7 @@ $('modeSel').onchange = () => {
   if (was) score.pause();
   score.mode = $('modeSel').value;
   score.resetStats();
+  renderMeasureMap();
   if (score.mode !== 'listen' && !isPhone) $('moreRow').classList.remove('hidden');
   if (score.mode !== 'listen') toast(score.mode === 'wait' ? 'Warte-Modus: Die Noten warten, bis du die richtigen Tasten triffst. Unter ⋯ wählst du, welche Hand/Stimme du übst.' : 'Mitspielen: Spiel im Tempo mit – Treffer werden gezählt. Unter ⋯ wählst du Hand/Stimme.', 4500);
   if (was) score.play();
@@ -716,6 +732,9 @@ $('moreBtn').onclick = () => $('moreRow').classList.toggle('hidden');
 $('mixerBtn').onclick = () => { $('mixerRow').classList.toggle('hidden'); renderMixer(); };
 $('accomp').onchange = () => { score.accomp = $('accomp').checked; };
 $('countIn').onchange = () => { score.countIn = $('countIn').checked; };
+score.skipRests = settings.skipRests !== false;
+$('skipRests').checked = score.skipRests;
+$('skipRests').onchange = () => { settings.skipRests = $('skipRests').checked; saveSettings(); score.setSkipRests(settings.skipRests); updateScoreUI(); };
 $('metroScore').onchange = () => { score.metronome = $('metroScore').checked; };
 const applyLoop = () => {
   score.loop = { on: $('loopOn').checked, a: +$('loopA').value || 1, b: +$('loopB').value || 1 };
@@ -868,6 +887,7 @@ function savePieceSettings(patch) {
 // ----- library -----
 async function importFiles(files) {
   let last = null;
+  if (files.length) { $('library').classList.add('hidden'); await scoreBusy(true, files.length > 1 ? files.length + ' Dateien' : files[0].name); }
   for (const f of files) {
     try {
       const buf = await f.arrayBuffer();
@@ -882,20 +902,22 @@ async function importFiles(files) {
   renderLibrary();
   if (last) {
     showTab('score');
-    openScore(last.xml, { id: last.rec.id, kind: 'file', name: last.rec.name, settings: {} });
-  }
+    await openScore(last.xml, { id: last.rec.id, kind: 'file', name: last.rec.name, settings: {} });
+  } else if (files.length) { scoreBusy(false); if (!score.steps.length) $('library').classList.remove('hidden'); }
 }
 $('fileInput').onchange = (e) => { importFiles([...e.target.files]); e.target.value = ''; };
 
 async function openStored(id) {
   const rec = await store.get('scores', id);
   if (!rec) return;
+  $('library').classList.add('hidden');
+  await scoreBusy(true, rec.name);
   try {
     const xml = await fileToMusicXML(rec.data, rec.file);
     rec.opened = Date.now();
     store.put('scores', rec);
-    openScore(xml, { id, kind: 'file', name: rec.name, settings: rec.settings || {} });
-  } catch (e) { toast('Fehler: ' + e.message, 5000); }
+    await openScore(xml, { id, kind: 'file', name: rec.name, settings: rec.settings || {} });
+  } catch (e) { scoreBusy(false); $('library').classList.remove('hidden'); toast('Fehler: ' + e.message, 5000); }
 }
 
 // folders: [{id, name, parent}] (nested), pieces carry rec.folder
@@ -1348,15 +1370,17 @@ function applyTheme() {
 }
 
 const playKey = () => (isPortrait() ? 'kbHPlayP' : 'kbHPlay');
+// phones upright in the score tab: a lower keyboard of its own, so the notes keep room
+const scoreKbKey = () => (activeTab === 'score' && isPhone && isPortrait() ? 'kbHScoreP' : 'kbH');
 function applyKbH() {
-  const v = activeTab === 'play' ? settings[playKey()] : settings.kbH;
+  const v = activeTab === 'play' ? settings[playKey()] : settings[scoreKbKey()];
   document.documentElement.style.setProperty('--kb-h', v + '%');
   $('sKbH').value = settings.kbH; $('sKbHv').textContent = settings.kbH + '%';
   $('sKbHPlay').value = settings[playKey()]; $('sKbHPlayv').textContent = settings[playKey()] + '%';
 }
 function setKbH(v) {
   if (activeTab === 'play') settings[playKey()] = Math.max(30, Math.min(92, v));
-  else settings.kbH = Math.max(20, Math.min(75, v));
+  else settings[scoreKbKey()] = Math.max(15, Math.min(75, v));
   applyKbH();
   saveSettings();
 }
@@ -1365,7 +1389,7 @@ function setKbH(v) {
 (() => {
   const r = $('resizer');
   let drag = null;
-  r.addEventListener('pointerdown', (e) => { drag = { y: e.clientY, h: activeTab === 'play' ? settings[playKey()] : settings.kbH }; r.setPointerCapture(e.pointerId); });
+  r.addEventListener('pointerdown', (e) => { drag = { y: e.clientY, h: activeTab === 'play' ? settings[playKey()] : settings[scoreKbKey()] }; r.setPointerCapture(e.pointerId); });
   r.addEventListener('pointermove', (e) => {
     if (!drag) return;
     const dy = drag.y - e.clientY;
@@ -3179,8 +3203,10 @@ function heatColor(h) {
 function renderMeasureMap() {
   const n = score.measureCount || 0;
   const box = $('measureMap');
-  $('measureMapRow').classList.toggle('hidden', !n);
-  if (!n) return;
+  // the error map only helps while practising (or when there are results / a loop): in "listen" it is just a second seek bar
+  const useful = score.mode !== 'listen' || score.loop.on || Object.keys(score.measStats || {}).length > 0;
+  $('measureMapRow').classList.toggle('hidden', !n || !useful);
+  if (!n || !useful) return;
   if (box.children.length !== n) {
     box.innerHTML = '';
     for (let i = 0; i < n; i++) {

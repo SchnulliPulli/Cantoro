@@ -31,6 +31,16 @@ export const TEMPERAMENTS = [
 ];
 const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
 
+// linear up to 0.8, then rounds off smoothly towards 1 (never a hard edge)
+function softClipCurve(n = 4096) {
+  const c = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const x = (i / (n - 1)) * 2 - 1, a = Math.abs(x);
+    c[i] = Math.sign(x) * (a <= 0.8 ? a : 0.8 + 0.2 * Math.tanh((a - 0.8) / 0.2));
+  }
+  return c;
+}
+
 export class AudioEngine {
   constructor() {
     this.ctx = null;
@@ -110,7 +120,7 @@ export class AudioEngine {
     if (!this.ctx) return null;
     if (!this.recDest) {
       this.recDest = this.ctx.createMediaStreamDestination();
-      this.comp.connect(this.recDest);
+      this.clip.connect(this.recDest);
       this.clickBus.connect(this.recDest);
     }
     return this.recDest;
@@ -124,11 +134,25 @@ export class AudioEngine {
       const ctx = this.ctx;
       this.master = ctx.createGain();
       this.master.gain.value = this.volume;
+      // gentle glue compressor, then a fast limiter and a soft clipper: a full choir chord
+      // (four voices + reverb) must never hit 0 dBFS – hard clipping is heard as crackling
       this.comp = ctx.createDynamicsCompressor();
-      this.comp.threshold.value = -14;
-      this.comp.ratio.value = 4;
-      this.comp.attack.value = 0.003;
-      this.comp.release.value = 0.2;
+      this.comp.threshold.value = -20;
+      this.comp.knee.value = 12;
+      this.comp.ratio.value = 3;
+      this.comp.attack.value = 0.004;
+      this.comp.release.value = 0.25;
+      this.limiter = ctx.createDynamicsCompressor();
+      this.limiter.threshold.value = -6;
+      this.limiter.knee.value = 0;
+      this.limiter.ratio.value = 20;
+      this.limiter.attack.value = 0.001;
+      this.limiter.release.value = 0.12;
+      this.trim = ctx.createGain();
+      this.trim.gain.value = 0.95;
+      this.clip = ctx.createWaveShaper();
+      this.clip.curve = softClipCurve();
+      this.clip.oversample = '2x';
       this.bus = ctx.createGain(); // all voices go here
       this.dry = ctx.createGain();
       this.wet = ctx.createGain();
@@ -140,7 +164,10 @@ export class AudioEngine {
       this.dry.connect(this.master);
       this.wet.connect(this.master);
       this.master.connect(this.comp);
-      this.comp.connect(ctx.destination);
+      this.comp.connect(this.limiter);
+      this.limiter.connect(this.trim);
+      this.trim.connect(this.clip);
+      this.clip.connect(ctx.destination);
       this.clickBus = ctx.createGain();
       this.clickBus.gain.value = 0.6;
       this.clickBus.connect(ctx.destination);

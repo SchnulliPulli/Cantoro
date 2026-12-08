@@ -165,8 +165,10 @@
           <span id="singLive" class="sing-live hidden"></span>
           <span id="scoreStats" class="stats"></span>
         </div>
-        <div class="play-chips hidden" id="playChipsRow"><span class="pc-h">Abspielen:</span><div id="playChips" class="pc-list"></div></div>
-        <div class="seek-row" id="seekRow"><span id="tNow">0:00</span><input type="range" id="seek" min="0" max="1000" value="0" aria-label="Position im Stück"><span id="tTotal">0:00</span></div>
+        <div class="sub-row">
+          <div class="play-chips hidden" id="playChipsRow"><span class="pc-h">Abspielen:</span><div id="playChips" class="pc-list"></div></div>
+          <div class="seek-row" id="seekRow"><span id="tNow">0:00</span><input type="range" id="seek" min="0" max="1000" value="0" aria-label="Position im Stück"><span id="tTotal">0:00</span></div>
+        </div>
         <div class="measure-map hidden" id="measureMapRow">
           <div id="measureMap" class="mmap" title="Fehler je Takt – antippen springt zum Takt"></div>
           <button id="spotBtn" class="spot hidden"><svg class="i"><use href="#i-spark"/></svg><span id="spotTxt"></span></button>
@@ -181,6 +183,7 @@
             <label class="sw"><input type="checkbox" id="accomp" checked><span>Rest begleiten</span></label>
             <label class="sw"><input type="checkbox" id="countIn" checked><span>Einzählen</span></label>
             <label class="sw"><input type="checkbox" id="metroScore"><span>Metronom</span></label>
+            <label class="sw" title="Wo länger als zwei Takte nichts erklingt (z. B. Orchester-Zwischenspiel), geht es schnell bis einen Takt vor dem Einsatz"><input type="checkbox" id="skipRests" checked><span>Lange Pausen überspringen</span></label>
             <label class="sw" title="Gesungene Töne zählen auch in anderer Oktave"><input type="checkbox" id="octFree"><span>Oktave egal</span></label>
           </div>
           <div class="opt-card loop">
@@ -204,6 +207,7 @@
       </div>
       <div class="score-area">
         <div id="osmd" class="sheet"></div>
+        <div id="scoreLoading" class="score-loading hidden" role="status" aria-live="polite"><div class="sl-box"><span class="spinner"></span><b>Noten werden geladen …</b><small id="scoreLoadingTxt"></small></div></div>
         <div id="focusBar" class="focus-bar" role="toolbar" aria-label="Übe-Vollbild">
           <button id="fbExit" class="fb-b" title="Vollbild beenden (Esc)"><svg class="i"><use href="#i-x"/></svg></button>
           <button id="fbPrev" class="fb-b" title="Takt zurück"><svg class="i"><use href="#i-prev"/></svg></button>

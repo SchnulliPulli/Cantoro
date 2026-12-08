@@ -3,7 +3,8 @@
 // model = { title, composer, tempo, staves:[{clef:{sign,line,octave}}],
 //   measures:[{ length, implicit, attrs:{fifths,time:{beats,beatType,hidden},clefs:[{staff,sign,line,octave}]},
 //               repeatStart, repeatEnd, barEnd, voices:[{staff, events:[ev]}] }] }
-// ev = { rest, hidden, measureRest, ticks, type, dots, tuplet:{actual,normal},
+// measure.tempo: quarter notes per minute from this measure on (optional)
+// ev = { rest, hidden, measureRest, ticks, type, dots, tuplet:{actual,normal}, cue (small instrumental cue note),
 //        pitches:[{step,alter,octave,tieStart,tieStop}] }
 
 export const DIV = 48; // divisions per quarter note
@@ -34,7 +35,7 @@ function lyricXml(e) {
 
 function noteXml(e, voice, staff) {
   const tm = e.tuplet ? `<time-modification><actual-notes>${e.tuplet.actual}</actual-notes><normal-notes>${e.tuplet.normal}</normal-notes></time-modification>` : '';
-  const type = e.type && !e.measureRest ? `<type>${e.type}</type>` : '';
+  const type = e.type && !e.measureRest ? `<type${e.cue ? ' size="cue"' : ''}>${e.type}</type>` : '';
   const dots = '<dot/>'.repeat(e.measureRest ? 0 : e.dots || 0);
   if (e.rest || !e.pitches || !e.pitches.length) {
     return `<note${e.hidden ? ' print-object="no"' : ''}><rest${e.measureRest ? ' measure="yes"' : ''}/><duration>${e.ticks}</duration><voice>${voice}</voice>${type}${dots}${tm}<staff>${staff + 1}</staff></note>`;
@@ -85,8 +86,9 @@ export function toMusicXML(score) {
         clefs.sort((x, y) => x.staff - y.staff).forEach((c) => o.push(clefXml(c, c.staff)));
         o.push('</attributes>');
       }
-      if (first && pi === 0 && score.tempo) {
-        o.push(`<direction placement="above"><direction-type><metronome><beat-unit>quarter</beat-unit><per-minute>${Math.round(score.tempo)}</per-minute></metronome></direction-type><staff>1</staff><sound tempo="${Math.round(score.tempo)}"/></direction>`);
+      const bpm = m.tempo || (first ? score.tempo : 0);
+      if (bpm && pi === 0) {
+        o.push(`<direction placement="above"><direction-type><metronome><beat-unit>quarter</beat-unit><per-minute>${Math.round(bpm)}</per-minute></metronome></direction-type><staff>1</staff><sound tempo="${Math.round(bpm)}"/></direction>`);
       }
       const voices = m.voices.filter((v) => local.has(v.staff)).map((v) => ({ ...v, staff: local.get(v.staff) }));
       for (let s = 0; s < n; s++) {

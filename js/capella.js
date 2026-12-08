@@ -143,6 +143,7 @@ export function capxToModel(doc, fileName = '') {
     return d ? d.ticks : 0;
   };
   const sysStarts = [];
+  const tempos = []; // capella stores the tempo per system: [{t, bpm}]
   let sysPos = 0;
   const streamTime = (arr) => arr.reduce((a, x) => a + (x.pad || 0) + (x.el ? x.ticks : 0), 0);
 
@@ -172,6 +173,8 @@ export function capxToModel(doc, fileName = '') {
     });
     const sysStart = sysPos;
     sysStarts.push(sysStart);
+    const st = +(sys.getAttribute('tempo') || 0);
+    if (st && (!tempos.length || tempos[tempos.length - 1].bpm !== st)) tempos.push({ t: sysStart, bpm: st });
     sysPos += sysLen;
     for (let li = 0; li < nLayouts; li++) {
       const voices = content.get(li) || [];
@@ -276,7 +279,9 @@ export function capxToModel(doc, fileName = '') {
               if (hy) hyphenOpen.add(n); else hyphenOpen.delete(n);
               lyrics.push({ n, text, syllabic });
             }
-            timed.push({ staff: li, voice: vi, t, ev: { ...d, pitches, lyrics } });
+            const dsp = kid(el, 'display');
+            const cue = !!(dsp && dsp.getAttribute('small') === 'true'); // small notes: instrumental cues
+            timed.push({ staff: li, voice: vi, t, ev: { ...d, pitches, lyrics, ...(cue ? { cue } : {}) } });
             t += d.ticks;
             break;
           }
@@ -333,6 +338,8 @@ export function capxToModel(doc, fileName = '') {
       else if (bl.type === 'dashed') m.barEnd = 'dashed';
     }
     if (blStart && (blStart.type === 'repBegin' || blStart.type === 'repEndBegin')) m.repeatStart = true;
+    const tc = tempos.find((x) => x.t >= s - 1e-6 && x.t < e - 1e-6);
+    if (tc) m.tempo = tc.bpm;
     measures.push(m);
   }
   if (measures.length && !measures[measures.length - 1].barEnd && !measures[measures.length - 1].repeatEnd) {
@@ -394,7 +401,7 @@ export function capxToModel(doc, fileName = '') {
     pieces.forEach((pc, k) => {
       const first = k === 0, last = k === pieces.length - 1;
       const pitches = x.ev.pitches.map((p) => ({ ...p, tieStart: last ? p.tieStart : true, tieStop: first ? p.tieStop : true }));
-      place(x, { ticks: pc.ticks, type: pc.type, dots: pc.dots, pitches, lyrics: first ? x.ev.lyrics : [] }, pc.t);
+      place(x, { ticks: pc.ticks, type: pc.type, dots: pc.dots, pitches, lyrics: first ? x.ev.lyrics : [], ...(x.ev.cue ? { cue: true } : {}) }, pc.t);
     });
   }
   // drop voices that are completely hidden padding (keeps the score clean)
