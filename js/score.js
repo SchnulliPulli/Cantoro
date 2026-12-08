@@ -457,6 +457,7 @@ export class ScorePlayer {
     const s = this.steps[idx];
     const spw = s.spw / this.rate;
     const e = this.engine;
+    const tr = this.hooks.transpose ? this.hooks.transpose() : 0;
     for (const n of s.notes) {
       if (n.tied) continue;
       const practice = this.isPractice(n.staff);
@@ -467,11 +468,11 @@ export class ScorePlayer {
       if (audible) {
         // sound per piece: 'app' = the app's instrument; otherwise voices sing (choir/ooh) or play piano, accompaniment stays piano
         const vs = this.voiceSound || 'app';
-        if (vs === 'app') e.playNote(n.midi, 0.25 + 0.6 * gain, when, dur * 0.97);
+        if (vs === 'app') e.playNote(n.midi + tr, 0.25 + 0.6 * gain, when, dur * 0.97);
         else {
           const st = this.staves.find((x) => x.id === n.staff);
           const voice = st && st.role !== 'Instrument';
-          e.playNoteAs(voice && vs !== 'piano' ? vs : 'grand', n.midi, (voice && vs !== 'piano' ? 0.32 : 0.25) + 0.6 * gain, when, dur * 0.97);
+          e.playNoteAs(voice && vs !== 'piano' ? vs : 'grand', n.midi + tr, (voice && vs !== 'piano' ? 0.32 : 0.25) + 0.6 * gain, when, dur * 0.97);
         }
       }
       const cls = this.markCls(n.staff);

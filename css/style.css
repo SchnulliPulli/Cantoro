@@ -1075,3 +1075,31 @@ svg.nt { width: 22px; height: 22px; pointer-events: none; }
   .ed-pal { flex-wrap: wrap; max-height: 28vh; }
   .pal-card { flex: 1 1 100%; max-width: none; }
 }
+@media (pointer: coarse) { #edPianoBtn.desk-only { display: none; } }
+/* piano-input hint, chord bar, key dialog */
+.ed-hint { flex: none; display: flex; align-items: center; gap: 10px; padding: 6px 12px; background: color-mix(in srgb, var(--accent) 18%, var(--panel)); border-bottom: 1px solid var(--line); font-size: 13px; z-index: 3; }
+.ed-hint span { flex: 1; min-width: 0; }
+.ed-hint.hidden { display: none; }
+.ed-chordbar { flex: none; background: var(--panel); border-bottom: 1px solid var(--line); padding: 8px 12px; display: flex; flex-direction: column; gap: 6px; z-index: 3; }
+.ed-chordbar.hidden { display: none; }
+.ecb-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ecb-row .sp { flex: 1; }
+.ecb-deg { display: flex; gap: 4px; flex-wrap: wrap; }
+.ecb-deg button { border: 1px solid var(--line); background: var(--panel2); color: var(--ink); border-radius: 10px; padding: 5px 9px; cursor: pointer; font-weight: 700; font-size: 14px; display: grid; justify-items: center; line-height: 1.1; min-width: 46px; }
+.ecb-deg button small { font-size: 10px; color: var(--muted); font-weight: 600; }
+.ecb-deg button:hover { background: var(--panel3); }
+#ecbIn { flex: 1; min-width: 160px; background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 7px 10px; color: var(--ink); font-size: 14px; }
+.chd { font-size: 12px; font-weight: 800; }
+#edPianoBtn.on, #edChordBarBtn.on { background: var(--accent); color: #fff; }
+.kd-tabs { margin: 4px 0 12px; }
+.kd-tabs button, #kdMode button { border: none; background: none; color: var(--muted); padding: 7px 14px; border-radius: 10px; cursor: pointer; font-weight: 700; }
+.kd-tabs button.on, #kdMode button.on { background: var(--accent); color: #fff; }
+#kdMode { margin: 0; }
+.kd-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 6px; margin: 10px 0; }
+.kd-grid button { border: 1px solid var(--line); background: var(--panel2); color: var(--ink); border-radius: 10px; padding: 8px 6px; cursor: pointer; font-weight: 700; font-size: 14px; }
+.kd-grid button small { display: block; font-size: 11px; color: var(--muted); font-weight: 600; margin-top: 2px; }
+.kd-grid button.on { border-color: var(--accent); box-shadow: 0 0 0 2px #7468ff66; }
+.kd-grid button.cur { background: var(--panel3); }
+.kd-grid.time button { font-size: 18px; font-family: serif; }
+.kd-scope { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; font-size: 14px; }
+.kd-scope input.n3, .row-inline input.n3 { width: 64px; background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 4px 6px; color: var(--ink); }

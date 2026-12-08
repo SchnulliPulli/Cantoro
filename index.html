@@ -260,6 +260,8 @@
           <span class="ed-sep"></span>
           <button class="tbtn play" id="edPlay" title="Abspielen ab Auswahl (Leertaste)"><svg class="i"><use href="#i-play"/></svg></button>
           <button class="btn ghost ed-rec" id="edRec" title="Noten-Erkennung: zum Metronom spielen oder singen – wird automatisch gesetzt"><svg class="i"><use href="#i-rec"/></svg><span class="bl">Erkennen</span></button>
+          <button class="btn ghost desk-only" id="edPianoBtn" title="Klavier-Eingabe: die PC-Tastatur wird zur Klaviatur (Y/Z–M und Q–P), gehaltene Tasten = Akkord (F2)"><svg class="i"><use href="#i-keyboard"/></svg><span class="bl">Klavier</span></button>
+          <button class="btn ghost" id="edChordBarBtn" title="Akkord-Eingabe: Akkorde per Name oder Stufe als Noten setzen (F3)"><b class="chd">Am7</b><span class="bl">Akkorde</span></button>
           <button class="btn ghost" id="edMicStep" title="Singen: Töne und Akkorde in die Vor-Eingabe einsingen, dann übernehmen"><svg class="i"><use href="#i-mic"/></svg><span class="bl">Singen</span></button>
           <button class="btn ghost pro" id="edCam" title="Noten mit der Kamera scannen (Notenerkennung)"><svg class="i"><use href="#i-camera"/></svg><span class="bl">Scan</span></button>
           <span class="ed-sep"></span>
@@ -275,6 +277,9 @@
           <button class="pbtn pro" id="edTup" title="Triole (Strg+3)"><b>3</b></button>
           <button class="pbtn pro" id="edGrace" title="Vorschlagsnote vor der gewählten Note (Q)"><b style="font-size:11px">♪↗</b></button>
           <button class="pbtn" id="edRest" title="Pause (0 oder R)"><svg viewBox="0 0 24 24" class="nt"><path d="M10 3l4 4.5-3 3.5 3.5 4.5c-2-1-4-.6-3.6 1.6.3 1.6 1.4 2.4 2.1 2.9-3-.7-4.8-2.8-3.6-5.2l2.3-2.6L9 8.6z" fill="currentColor"/></svg></button>
+          <span class="ed-sep"></span>
+          <button class="pbtn wide" id="edKeyBtn" title="Tonart, Tonartwechsel, Transponieren"><b>♯♭</b><span id="edKeyTxt">C-Dur</span></button>
+          <button class="pbtn wide" id="edTimeBtn" title="Taktart, Taktwechsel, Auftakt"><b id="edTimeTxt">4/4</b></button>
           <span class="ed-sep"></span>
           <button class="pbtn" id="edFlat" title="Halbton tiefer / ♭ (− oder ↓)"><b>♭</b></button>
           <button class="pbtn" id="edSharp" title="Halbton höher / ♯ (+ oder ↑)"><b>♯</b></button>
@@ -313,6 +318,14 @@
       </div>
       <div class="ed-main">
       <div class="ed-sheet-wrap">
+        <div id="edPianoHint" class="ed-hint hidden"><svg class="i"><use href="#i-keyboard"/></svg><span><b>Klavier-Eingabe</b> · Y/Z–M und Q–P spielen Töne, zusammen gehalten = Akkord · Bild↑/↓ Oktave · Ziffernblock oder 1 = Pause, 4 = Punkt, 8 = Haltebogen · Notenwert: Ziffernblock 2–7 · F2 = aus</span><button class="help-x" id="edPianoX"><svg class="i"><use href="#i-x"/></svg></button></div>
+        <div id="edChordBar" class="ed-chordbar hidden">
+          <div class="ecb-row"><b>Akkord-Eingabe</b><span class="muted small" id="ecbKey"></span><span class="sp"></span>
+            <label class="sw small"><input type="checkbox" id="ecbSym" checked><span>Symbol darüber</span></label>
+            <label class="sw small"><input type="checkbox" id="ecbBass"><span>Grundton im Bass</span></label>
+            <button class="help-x" id="ecbX" title="Schließen (F3)"><svg class="i"><use href="#i-x"/></svg></button></div>
+          <div class="ecb-row"><div id="ecbDeg" class="ecb-deg"></div><input id="ecbIn" type="text" placeholder="Akkord tippen: C, Am7, F/A, G7 … Enter" autocomplete="off"></div>
+        </div>
         <div id="edPre" class="ed-pre hidden">
           <div class="ed-pre-head">
             <b id="edPreTitle">Vor-Eingabe</b>
@@ -443,6 +456,39 @@
           <label>Leere Takte anlegen <input id="nwBars" type="number" min="0" max="200" value="8"></label>
         </div>
         <div class="row-inline" style="margin-top:14px"><button class="btn primary" id="nwCreate"><svg class="i"><use href="#i-check"/></svg> Anlegen</button><span class="muted small">Öffnet in einem neuen Tab – das aktuelle Stück bleibt offen.</span></div>
+      </div>
+    </div>
+    <!-- key / time / transpose -->
+    <div id="edKeyDlg" class="ed-props hidden">
+      <div class="ed-props-box">
+        <button class="help-x" data-close-key><svg class="i"><use href="#i-x"/></svg></button>
+        <h2>Tonart &amp; Takt</h2>
+        <div class="seg kd-tabs"><button data-kt="key" class="on">Tonart</button><button data-kt="time">Taktart</button><button data-kt="tr">Transponieren</button></div>
+        <div data-kp="key">
+          <div class="row-inline"><div class="seg" id="kdMode"><button data-mode="major" class="on">Dur</button><button data-mode="minor">Moll</button></div><span class="muted small" id="kdNow"></span></div>
+          <div id="kdGrid" class="kd-grid"></div>
+          <h3>Gilt für</h3>
+          <div class="kd-scope"><label><input type="radio" name="kdScope" value="all" checked> Ganzes Stück (Vorzeichen am Anfang)</label><label><input type="radio" name="kdScope" value="here"> Tonartwechsel ab Takt <input type="number" id="kdFrom" min="1" value="1" class="n3"></label></div>
+          <label class="sw"><input type="checkbox" id="kdTr"><span>Noten mittransponieren (sonst bleiben die Töne, nur die Vorzeichen ändern sich)</span></label>
+          <div class="row-inline" style="margin-top:10px"><button class="btn primary" id="kdApply"><svg class="i"><use href="#i-check"/></svg> Übernehmen</button><button class="btn" id="kdRemove">Tonartwechsel hier entfernen</button></div>
+        </div>
+        <div data-kp="time" class="hidden">
+          <div id="tdGrid" class="kd-grid time"></div>
+          <div class="row-inline"><span>Eigene:</span><input type="number" id="tdB" min="1" max="32" value="4" class="n3"> / <select id="tdBt"><option>2</option><option selected>4</option><option>8</option><option>16</option></select></div>
+          <h3>Gilt für</h3>
+          <div class="kd-scope"><label><input type="radio" name="tdScope" value="all" checked> Ganzes Stück</label><label><input type="radio" name="tdScope" value="here"> Taktwechsel ab Takt <input type="number" id="tdFrom" min="1" value="1" class="n3"></label></div>
+          <label>Auftakt (ganzes Stück) <select id="tdPickup"></select></label>
+          <div class="row-inline" style="margin-top:10px"><button class="btn primary" id="tdApply"><svg class="i"><use href="#i-check"/></svg> Übernehmen</button></div>
+        </div>
+        <div data-kp="tr" class="hidden">
+          <div class="form-grid">
+            <label>Intervall <select id="trIv"></select></label>
+            <label>Richtung <select id="trDir"><option value="1">nach oben</option><option value="-1">nach unten</option></select></label>
+            <label>Oder in Tonart <select id="trKey"><option value="">–</option></select></label>
+            <label>Bereich <select id="trScope"><option value="all">Ganzes Stück (mit Vorzeichen &amp; Akkorden)</option><option value="sel">Nur Auswahl</option></select></label>
+          </div>
+          <div class="row-inline" style="margin-top:10px"><button class="btn primary" id="trApply"><svg class="i"><use href="#i-check"/></svg> Transponieren</button></div>
+        </div>
       </div>
     </div>
     <!-- command palette -->

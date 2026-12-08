@@ -347,6 +347,7 @@ export function toMusicXML(sc, opt = {}) {
             }
             if (q.first && e.txt) o.push(`<direction placement="${e.txtBelow ? 'below' : 'above'}"><direction-type><words font-style="italic">${esc(e.txt)}</words></direction-type>${staffTag}</direction>`);
             if (q.first && e.dyn) o.push(`<direction placement="below"><direction-type><dynamics><${e.dyn}/></dynamics></direction-type>${staffTag}</direction>`);
+            if (q.first && e.ped) o.push(`<direction placement="below"><direction-type><pedal type="start" line="no"/></direction-type>${staffTag}</direction>`);
             if (q.first && e.hp) o.push(`<direction placement="below"><direction-type><wedge type="${e.hp === 'dim' ? 'diminuendo' : 'crescendo'}" number="1"/></direction-type>${staffTag}</direction>`);
             const prev = list[q.ei - 1];
             const tieIn = q.first && prev && prev.tie && !prev.rest;
@@ -388,12 +389,14 @@ export function toMusicXML(sc, opt = {}) {
               if (ni === 0 && tupStart) nots.push('<tuplet type="start" bracket="yes"/>');
               if (ni === 0 && tupStop) nots.push('<tuplet type="stop"/>');
               if (nt && e.art && e.art.includes('arpeggiate') && e.n.length > 1) nots.push('<arpeggiate/>');
+              if (ni === 0 && q.first && !(e.art && e.art.length) && e.fing) nots.push(`<technical><fingering>${esc(e.fing)}</fingering></technical>`);
               if (ni === 0 && q.first && e.art && e.art.length) {
                 const grp = (g) => e.art.filter((x) => ARTS[x] && ARTS[x][0] === g);
-                const ar = grp('a'), orn = grp('o'), tec = grp('t');
+                const ar = grp('a'), orn = grp('o'), tec = grp('t').map((x) => `<${x}/>`);
+                if (e.fing) tec.push(`<fingering>${esc(e.fing)}</fingering>`);
                 if (ar.length) nots.push(`<articulations>${ar.map((x) => (x === 'strong-accent' ? '<strong-accent type="up"/>' : `<${x}/>`)).join('')}</articulations>`);
                 if (orn.length) nots.push(`<ornaments>${orn.map((x) => `<${x}/>`).join('')}</ornaments>`);
-                if (tec.length) nots.push(`<technical>${tec.map((x) => `<${x}/>`).join('')}</technical>`);
+                if (tec.length) nots.push(`<technical>${tec.join('')}</technical>`);
                 if (e.art.includes('fermata')) nots.push('<fermata type="upright"/>');
               }
               if (nots.length) b.push(`<notations>${nots.join('')}</notations>`);
@@ -415,6 +418,7 @@ export function toMusicXML(sc, opt = {}) {
               b.push('</note>');
               o.push(b.join(''));
             });
+            if (q.last && e.pedE) o.push(`<direction placement="below"><direction-type><pedal type="stop" line="no"/></direction-type>${staffTag}</direction>`);
             if (q.last && e.hpE) o.push(`<direction placement="below"><direction-type><wedge type="stop" number="1"/></direction-type>${staffTag}</direction>`);
             filled = q.t + q.len - t0;
           });
@@ -540,6 +544,8 @@ export function fromMusicXML(xml) {
             if (ty === 'crescendo' || ty === 'diminuendo') P.hp = ty === 'diminuendo' ? 'dim' : 'cresc';
             else if (ty === 'stop' && lastAny[st]) lastAny[st].hpE = true;
           }
+          const pd = el.querySelector('pedal');
+          if (pd) { const ty = pd.getAttribute('type'); if (ty === 'start') P.ped = true; else if (ty === 'stop' && lastAny[st]) lastAny[st].pedE = true; }
           const tempo = el.querySelector('sound[tempo]') ? Math.round(+el.querySelector('sound[tempo]').getAttribute('tempo')) : (txt(el, 'per-minute') ? Math.round(+txt(el, 'per-minute')) : 0);
           if (first && tempo) { if (mi === 0 && pos === 0) sc.tempo = tempo; else MA(mi).tempo = tempo; }
           if (first && el.querySelector('rehearsal')) MA(mi).reh = txt(el, 'rehearsal');
@@ -626,6 +632,8 @@ export function fromMusicXML(xml) {
         Object.keys(ARTS).forEach((a) => { if (a !== 'arpeggiate' && a !== 'fermata' && el.querySelector(`articulations > ${a}, ornaments > ${a}, technical > ${a}`)) arts.push(a); });
         if (el.querySelector('fermata')) arts.push('fermata');
         if (arts.length) ev.art = arts;
+        const fg = el.querySelector('technical > fingering');
+        if (fg && fg.textContent.trim()) ev.fing = fg.textContent.trim();
         notations(ev);
         el.querySelectorAll('lyric').forEach((lyEl) => {
           const n = Math.max(1, Math.min(6, parseInt(lyEl.getAttribute('number'), 10) || 1));
@@ -636,7 +644,7 @@ export function fromMusicXML(xml) {
         });
         const P = pend[st];
         if (P && !isGrace) {
-          ['dyn', 'ch', 'hp', 'txt', 'txtBelow', 'clef'].forEach((k) => { if (P[k] != null) { ev[k] = P[k]; delete P[k]; } });
+          ['dyn', 'ch', 'hp', 'ped', 'txt', 'txtBelow', 'clef'].forEach((k) => { if (P[k] != null) { ev[k] = P[k]; delete P[k]; } });
         }
         arr.push(ev);
         lastEv[key2] = ev;
@@ -703,6 +711,9 @@ export class Editor {
     this.pre = null; // pre-entry: { ev: [...], src, chord: bool } shown grey after the selection
     this.marks = []; // [{gi, ei, color}] e.g. part-writing issues
     this.playChords = false;
+    this.held = new Set();
+    this.metro = false; // click during playback
+    this.solo = null; // play only this staff
     try { this.clip = JSON.parse(localStorage.getItem('cantoro-clip') || 'null'); } catch (e) { this.clip = null; }
     this.load();
     this.bindPointer();
@@ -1033,7 +1044,7 @@ export class Editor {
   audition(ms, dur = 0.5) {
     if (!this.engine.ctx) return;
     const t = this.engine.now + 0.01;
-    ms.forEach((m) => this.engine.playNote(m, 0.6, t, dur));
+    ms.forEach((m) => this.pn(m, 0.6, t, dur));
   }
 
   // ----- editing -----
@@ -1291,6 +1302,79 @@ export class Editor {
     this.changed();
     this.audition(e.n.map((x) => x.m), 0.4);
   }
+  setFinger(f) {
+    const ts = this.targets().filter((e) => !e.rest);
+    if (!ts.length) { this.hooks.toast && this.hooks.toast('Fingersatz: zuerst eine Note auswählen'); return; }
+    this.snapshot();
+    const off = ts[0].fing === f;
+    ts.forEach((e) => { if (off) delete e.fing; else e.fing = f; });
+    this.changed();
+    if (!off && ts.length === 1) this.move(1);
+  }
+  setPedal() {
+    const r = this.spanSel();
+    if (!r) { this.hooks.toast && this.hooks.toast('Pedal: Bereich wählen (oder eine Note bis zur nächsten)'); return; }
+    this.snapshot();
+    const a = this.ev[r[0]], b = this.ev[r[1]];
+    if (a.ped && b.pedE) { delete a.ped; delete b.pedE; } else { a.ped = true; b.pedE = true; }
+    this.changed();
+  }
+  // key signature for the whole piece (from = 0) or as a key change from measure `from`; optionally transpose the notes
+  setKey(f, { mode = null, from = 0, transpose = false } = {}) {
+    const L = layout(this.sc);
+    from = Math.max(0, Math.min(from, L.nMeas - 1));
+    const old = L.mKey[from];
+    this.snapshot();
+    const M = this.sc.meas || (this.sc.meas = {});
+    if (from === 0) { this.sc.fifths = f; if (mode) this.sc.mode = mode; }
+    else {
+      const prev = L.mKey[from - 1];
+      const a = { ...(M[from] || {}) };
+      if (f === prev) delete a.key; else a.key = f;
+      if (Object.keys(a).length) M[from] = a; else delete M[from];
+    }
+    let semi = 0;
+    if (transpose && f !== old) {
+      semi = (((f - old) * 7) % 12 + 12) % 12;
+      if (semi > 6) semi -= 12;
+      const t0 = L.mStart[from];
+      for (const { ev } of this.lists()) {
+        let t = 0;
+        for (const e of ev) {
+          if (t >= t0) {
+            e.n.forEach((n) => { n.m += semi; n.p = 0; });
+            if (e.ch) { e.ch.r = (e.ch.r + semi + 120) % 12; delete e.ch.s; if (e.ch.b != null) { e.ch.b = (e.ch.b + semi + 120) % 12; delete e.ch.bs; } }
+          }
+          t += evLen(e);
+        }
+      }
+      // later key changes move along
+      Object.keys(M).map(Number).filter((k) => k > from && M[k].key != null).forEach((k) => { let nk = M[k].key + (f - old); while (nk > 7) nk -= 12; while (nk < -7) nk += 12; M[k].key = nk; });
+    }
+    this.changed();
+    return semi;
+  }
+  setTime(b, bt, from = 0) {
+    const L = layout(this.sc);
+    from = Math.max(0, Math.min(from, L.nMeas - 1));
+    this.snapshot();
+    const M = this.sc.meas || (this.sc.meas = {});
+    if (from === 0) { this.sc.beats = b; this.sc.beatType = bt; }
+    else {
+      const p = L.mTime[from - 1];
+      const a = { ...(M[from] || {}) };
+      if (p[0] === b && p[1] === bt) delete a.time; else a.time = [b, bt];
+      if (Object.keys(a).length) M[from] = a; else delete M[from];
+    }
+    this.changed();
+  }
+  // a whole chord (already voiced) at the current position
+  insertChord(ms, ch = null) {
+    this.insert(ms.slice().sort((a, b) => a - b));
+    const e = this.selEv();
+    if (e && ch) { e.ch = ch; this.save(); this.render(); }
+    this.audition(ms, 0.6);
+  }
   // ----- measures -----
   measAttr() { const { m } = this.measHere(); return (this.sc.meas || {})[m] || {}; }
   setMeas(patch, at = null) {
@@ -1457,16 +1541,18 @@ export class Editor {
     let t = this.engine.now + 0.05;
     // a little context: the selected note first
     const ctx = this.selEv();
-    if (ctx && !ctx.rest) { ctx.n.forEach((n) => this.engine.playNote(n.m, 0.45, t, evLen(ctx) * spd * 0.9)); t += evLen(ctx) * spd; }
+    if (ctx && !ctx.rest) { ctx.n.forEach((n) => this.pn(n.m, 0.45, t, evLen(ctx) * spd * 0.9)); t += evLen(ctx) * spd; }
     for (const e of this.pre.ev) {
       const L = evLen(e) * spd;
-      if (!e.rest) e.n.forEach((n) => this.engine.playNote(n.m, 0.65, t, L * (e.tie ? 1 : 0.92)));
+      if (!e.rest) e.n.forEach((n) => this.pn(n.m, 0.65, t, L * (e.tie ? 1 : 0.92)));
       t += L;
     }
   }
   setPreDur(d) { if (!this.pre) return; this.pre.ev.forEach((e) => { e.d = d; e.dots = 0; delete e.tie; }); this.render(); }
 
   // ----- input from piano / MIDI / microphone -----
+  // playback/audition sounds at the keyboard's transposition, like the keys themselves
+  pn(m, ...a) { this.engine.playNote(m + (this.hooks.transpose ? this.hooks.transpose() : 0), ...a); }
   noteOn(m, src = 'kb') {
     if (this.play) return;
     if (this.rec) {
@@ -1478,9 +1564,13 @@ export class Editor {
       return;
     }
     if (src === 'mic') { if (this.micStep) this.preAddNote(m); return; }
-    this.insert([m], { live: true });
+    // keys pressed while others are still held join the chord
+    const withHeld = this.held.size > 0 && this.lastLive && performance.now() - this.lastInsert < 4000;
+    this.held.add(m);
+    this.insert([m], { live: true, chord: withHeld });
   }
   noteOff(m, src = 'kb') {
+    if (src !== 'mic') this.held.delete(m);
     if (!this.rec || this.rec.phase !== 'rec') return;
     const n = [...this.rec.notes].reverse().find((x) => x.m === m && x.off == null && x.src === src);
     if (n) n.off = this.engine.now - this.rec.t0 - (src === 'mic' ? SING_LAT : 0);
@@ -1641,7 +1731,7 @@ export class Editor {
     // all onsets with velocity (dynamics, hairpins, accents) in source order
     const items = [];
     const VEL = { ppp: 0.22, pp: 0.3, p: 0.42, mp: 0.55, mf: 0.65, f: 0.8, ff: 0.92, fff: 1, sf: 0.95, sfz: 0.95, fp: 0.8 };
-    this.lists().forEach(({ gi, v, ev }) => {
+    this.lists().filter(({ gi }) => this.solo == null || gi === this.solo).forEach(({ gi, v, ev }) => {
       let t = 0, vel = 0.65, ramp = null;
       ev.forEach((e, i) => {
         if (e.dyn) vel = VEL[e.dyn] || vel;
@@ -1669,6 +1759,10 @@ export class Editor {
       if (to <= from) return;
       const spd = 60 / tempoAt(m) / DIV;
       const base = t0 + clock;
+      if (this.metro) {
+        const beat = (4 * DIV) / L.mTime[m][1];
+        for (let bt = Math.ceil((from - L.mStart[m]) / beat) * beat + L.mStart[m]; bt < to; bt += beat) this.engine.click(base + (bt - from) * spd, bt === L.mStart[m], 0.7);
+      }
       const seen = new Set();
       for (const it of items) {
         if (it.t < from || it.t >= to) continue;
@@ -1676,7 +1770,7 @@ export class Editor {
         const when = base + (it.t - from) * spd;
         if (!seen.has(it.t)) { seen.add(it.t); cursorTimes.push([when, it.t]); }
         if (!e.rest) {
-          if (e.gr) { e.n.forEach((n) => this.engine.playNote(n.m, it.vel * 0.85, Math.max(this.engine.now, when - 0.07), 0.09)); continue; }
+          if (e.gr) { e.n.forEach((n) => this.pn(n.m, it.vel * 0.85, Math.max(this.engine.now, when - 0.07), 0.09)); continue; }
           const prev = ev[i - 1];
           const ms = e.n.map((n) => n.m).filter((mm) => !(prev && prev.tie && !prev.rest && prev.n.some((p) => p.m === mm) && it.t > from));
           let len = evLen(e), j = i;
@@ -1686,7 +1780,7 @@ export class Editor {
           const arp = art.includes('arpeggiate') ? 0.035 : 0;
           ms.forEach((mm, k) => {
             const w = when + k * arp;
-            this.engine.playNote(mm, it.vel, w, len * spd * f);
+            this.pn(mm, it.vel, w, len * spd * f);
             at(w, () => this.hooks.mark && this.hooks.mark(mm, true));
             at(w + len * spd * 0.9, () => this.hooks.mark && this.hooks.mark(mm, false));
           });
@@ -1695,7 +1789,7 @@ export class Editor {
           let len = evLen(e), j = i + 1;
           const ml = L.mLen[m];
           while (ev[j] && !ev[j].ch && len < ml) { len += evLen(ev[j]); j++; }
-          this.hooks.chordTones(e.ch).forEach((mm) => this.engine.playNote(mm, 0.32, when, Math.min(len, ml) * spd * 0.95));
+          this.hooks.chordTones(e.ch).forEach((mm) => this.pn(mm, 0.32, when, Math.min(len, ml) * spd * 0.95));
         }
         if (it.gi === this.staff && it.v === this.voice) at(when, () => { this.playSel = i; this.hooks.onPlayPos && this.hooks.onPlayPos(it.gi, i); });
       }
