@@ -518,12 +518,16 @@ export function check(sc) {
 
 // ---------- whole-piece transposition ----------
 export function transposeScore(sc, semi) {
-  let f = sc.fifths + 7 * semi;
-  f = ((f % 12) + 12) % 12;
-  if (f > 6) f -= 12;
-  if (f === 6 && semi < 0) f = -6;
-  sc.fifths = f;
-  sc.parts.forEach((p) => p.staves.forEach((s) => s.ev.forEach((e) => {
+  const tf = (f0) => {
+    let f = f0 + 7 * semi;
+    f = ((f % 12) + 12) % 12;
+    if (f > 6) f -= 12;
+    if (f === 6 && semi < 0) f = -6;
+    return f;
+  };
+  sc.fifths = tf(sc.fifths);
+  Object.values(sc.meas || {}).forEach((a) => { if (a.key != null) a.key = tf(a.key); });
+  sc.parts.forEach((p) => p.staves.forEach((s) => [...s.ev, ...(s.v2 || [])].forEach((e) => {
     e.n.forEach((n) => { n.m += semi; n.p = 0; });
     if (e.ch) { e.ch.r = (e.ch.r + semi + 120) % 12; delete e.ch.s; if (e.ch.b != null) { e.ch.b = (e.ch.b + semi + 120) % 12; delete e.ch.bs; } }
   })));

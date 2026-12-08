@@ -1,5 +1,5 @@
 // Cantoro editor export: MusicXML, MXL, capella (.capx), MIDI, PDF / print, SVG, PNG, ABC, project file.
-import { DIV, DUR, evLen, layout, spell, toMusicXML, rootSpell, KINDS, chordLabel } from './editor.js';
+import { DIV, DUR, evLen, layout, spell, toMusicXML, rootSpell, KINDS, chordLabel, playOrder } from './editor.js';
 import { loadOSMD } from './score.js';
 
 // ---------- store-only ZIP writer ----------
@@ -49,7 +49,9 @@ const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<
 const CAP_CLEF = { G: 'treble', G8: 'G2-', F: 'bass', C3: 'alto' };
 const BASE = { w: '1/1', h: '1/2', q: '1/4', e: '1/8', s: '1/16', t: '1/32' };
 export function capx(sc) {
-  const { measLen, staves, pieces, nMeas } = layout(sc);
+  const LY = layout(sc);
+  const { staves, nMeas } = LY;
+  const pieces = LY.pieces.map((ps) => ps.filter((q) => q.len > 0));
   const descs = staves.map(({ pi, si }) => {
     const p = sc.parts[pi];
     return p.staves.length > 1 ? `${p.name} ${si + 1}` : p.name;
@@ -77,7 +79,8 @@ export function capx(sc) {
       o.push(`<clefSign clef="${CAP_CLEF[s.clef] || 'treble'}"/><keySign fifths="${sc.fifths}"/>`);
       if (m0 === 0) o.push(`<timeSign time="${sc.beats}/${sc.beatType}"/>`);
       for (let m = m0; m < Math.min(nMeas, m0 + PER); m++) {
-        const t0 = m * measLen, t1 = t0 + measLen;
+        const measLen = LY.mLen[m];
+        const t0 = LY.mStart[m], t1 = t0 + measLen;
         const ps = pieces[gi].filter((q) => q.t >= t0 && q.t < t1);
         let filled = 0;
         let tup = 0;
@@ -89,7 +92,7 @@ export function capx(sc) {
           else {
             const next = s.ev[q.ei + 1];
             const heads = e.n.map((n) => {
-              const sp = spell(n.m, sc.fifths, n.p || 0);
+              const sp = spell(n.m, LY.mKey[m], n.p || 0);
               const tieStart = !q.last || (e.tie && next && !next.rest && next.n.some((x) => x.m === n.m));
               return `<head pitch="${sp.step}${sp.oct + 1}">${sp.alter ? `<alter step="${sp.alter}"/>` : ''}${tieStart ? '<tie begin="true"/>' : ''}</head>`;
             }).join('');
@@ -144,35 +147,54 @@ export function midi(sc, { chords = false, chordTones = null } = {}) {
     { t: 0, o: 0, b: [0xff, 0x59, 2, (sc.fifths + 256) & 255, sc.mode === 'minor' ? 1 : 0] },
   ];
   tracks.push(track(conductor));
+  // unfolded timeline: repeats / D.C. / D.S. are written out, tempo changes as meta events
+  const LY = layout(sc);
+  const M = sc.meas || {};
+  const order = playOrder(sc, LY.nMeas);
+  const segs = [];
+  let tick = 0;
+  order.forEach((m) => { segs.push({ m, from: LY.mStart[m], to: LY.mStart[m] + LY.mLen[m], at: tick }); tick += LY.mLen[m]; });
+  segs.forEach((g, i) => {
+    const a = M[g.m] || {};
+    if (a.tempo && (i === 0 || segs[i - 1].m !== g.m)) { const us = Math.round(60000000 / a.tempo); conductor.push({ t: g.at, o: 0, b: [0xff, 0x51, 3, (us >> 16) & 255, (us >> 8) & 255, us & 255] }); }
+    if (a.time && g.m > 0) conductor.push({ t: g.at, o: 0, b: [0xff, 0x58, 4, a.time[0], Math.log2(a.time[1]), 24, 8] });
+  });
+  tracks[0] = track(conductor);
+  const unfold = (t) => segs.filter((g) => t >= g.from && t < g.to).map((g) => g.at + t - g.from);
   let ch = 0;
-  const VEL = { pp: 35, p: 50, mp: 64, mf: 78, f: 96, ff: 112 };
+  const VEL = { ppp: 25, pp: 35, p: 50, mp: 64, mf: 78, f: 96, ff: 112, fff: 124 };
   sc.parts.forEach((p) => p.staves.forEach((s, si) => {
     const c = ch++ % 16 === 9 ? ch++ % 16 : (ch - 1) % 16;
     const nm = p.staves.length > 1 ? `${p.name} ${si + 1}` : p.name;
     const evs = [{ t: 0, o: 0, b: [0xff, 0x03, ...vlq(str(nm).length), ...str(nm)] }, { t: 0, o: 0, b: [0xc0 | c, GM(p.name)] }];
-    let t = 0, vel = 78;
-    s.ev.forEach((e, i) => {
-      const L = evLen(e);
-      if (e.dyn) vel = VEL[e.dyn] || vel;
-      if (!e.rest) {
-        const prev = s.ev[i - 1];
-        e.n.forEach((n) => {
-          if (prev && prev.tie && !prev.rest && prev.n.some((x) => x.m === n.m)) return;
-          let len = L, j = i;
-          while (s.ev[j] && s.ev[j].tie && s.ev[j + 1] && !s.ev[j + 1].rest && s.ev[j + 1].n.some((x) => x.m === n.m)) { len += evLen(s.ev[j + 1]); j++; }
-          const stac = e.art && e.art.includes('staccato');
-          const v = Math.min(127, vel + (e.art && e.art.includes('accent') ? 18 : 0));
-          evs.push({ t, o: 1, b: [0x90 | c, n.m, v] });
-          evs.push({ t: t + Math.max(6, Math.round(len * (stac ? 0.5 : 0.96))), o: 0, b: [0x80 | c, n.m, 0] });
-        });
-      }
-      if (chords && e.ch && chordTones) {
-        const cc = 15;
-        let len = L, j = i + 1;
-        while (s.ev[j] && !s.ev[j].ch) { len += evLen(s.ev[j]); j++; }
-        chordTones(e.ch).forEach((m) => { evs.push({ t, o: 1, b: [0x90 | cc, m, 52] }); evs.push({ t: t + Math.round(len * 0.96), o: 0, b: [0x80 | cc, m, 0] }); });
-      }
-      t += L;
+    [s.ev, s.v2 || []].forEach((list) => {
+      let t = 0, vel = 78;
+      list.forEach((e, i) => {
+        const L = evLen(e);
+        if (e.dyn) vel = VEL[e.dyn] || vel;
+        if (!e.rest && !e.gr) {
+          const prev = list[i - 1];
+          e.n.forEach((n) => {
+            if (prev && prev.tie && !prev.rest && prev.n.some((x) => x.m === n.m)) return;
+            let len = L, j = i;
+            while (list[j] && list[j].tie && list[j + 1] && !list[j + 1].rest && list[j + 1].n.some((x) => x.m === n.m)) { len += evLen(list[j + 1]); j++; }
+            const art = e.art || [];
+            const f = art.includes('staccatissimo') ? 0.3 : art.includes('staccato') ? 0.5 : art.includes('tenuto') ? 1 : 0.96;
+            const v = Math.min(127, vel + (art.includes('accent') ? 18 : 0) + (art.includes('strong-accent') ? 26 : 0));
+            unfold(t).forEach((tt) => {
+              evs.push({ t: tt, o: 1, b: [0x90 | c, n.m, v] });
+              evs.push({ t: tt + Math.max(6, Math.round(len * f)), o: 0, b: [0x80 | c, n.m, 0] });
+            });
+          });
+        }
+        if (chords && e.ch && chordTones && list === s.ev) {
+          const cc = 15;
+          let len = L, j = i + 1;
+          while (list[j] && !list[j].ch) { len += evLen(list[j]); j++; }
+          unfold(t).forEach((tt) => chordTones(e.ch).forEach((m) => { evs.push({ t: tt, o: 1, b: [0x90 | cc, m, 52] }); evs.push({ t: tt + Math.round(len * 0.96), o: 0, b: [0x80 | cc, m, 0] }); }));
+        }
+        t += L;
+      });
     });
     tracks.push(track(evs));
   }));
@@ -188,7 +210,9 @@ export function abc(sc, naming = 'en') {
   const o = ['X:1', `T:${sc.title || 'Cantoro'}`];
   if (sc.composer) o.push(`C:${sc.composer}`);
   o.push(`M:${sc.beats}/${sc.beatType}`, 'L:1/16', `Q:1/4=${sc.tempo}`, `K:${sc.mode === 'minor' ? minN + 'm' : keyN}`);
-  const { measLen, staves, pieces, nMeas } = layout(sc);
+  const LY = layout(sc);
+  const { staves, nMeas } = LY;
+  const pieces = LY.pieces.map((ps) => ps.filter((q) => q.len > 0));
   const ka = {};
   const pitch = (m, p) => {
     const sp = spell(m, sc.fifths, p || 0);
@@ -209,7 +233,8 @@ export function abc(sc, naming = 'en') {
     o.push(`V:${gi + 1} clef=${clef} name="${p.staves.length > 1 ? p.name + ' ' + (si + 1) : p.name}"`);
     const bars = [];
     for (let m = 0; m < nMeas; m++) {
-      const ps = pieces[gi].filter((q) => q.t >= m * measLen && q.t < (m + 1) * measLen);
+      const measLen = LY.mLen[m], m0 = LY.mStart[m];
+      const ps = pieces[gi].filter((q) => q.t >= m0 && q.t < m0 + measLen);
       let filled = 0;
       const tok = [];
       ps.forEach((q) => {
@@ -227,7 +252,7 @@ export function abc(sc, naming = 'en') {
           if (!q.last || (e.tie && next && !next.rest)) t += '-';
         }
         tok.push(t);
-        filled = q.t + q.len - m * measLen;
+        filled = q.t + q.len - m0;
       });
       if (filled < measLen) tok.push('z' + ((measLen - filled) / L === 1 ? '' : Math.round((measLen - filled) / L)));
       bars.push(tok.join(' '));
