@@ -85,6 +85,7 @@ function haptic(vel = 0.75, gliss = false) {
 let kbs = [];
 let pianoMode = false;
 let scoreFocus = false; // practice fullscreen: only the score and the piano
+let lastMsBar = 0;
 let scoreHarm = null; // chords of the open piece (symbols / figured bass / recognised) for the auto accompaniment
 const held = new Map(); // midi -> {count, sounding}
 const recorder = new Recorder();
@@ -492,9 +493,9 @@ const score = new ScorePlayer({
     ensureVisible: () => {},
     flashWrong: (m) => kbs.forEach((k) => k.flash(m, 'wrong')),
     flashOk: (m) => kbs.forEach((k) => k.flash(m, 'good', 250)),
-    onState: () => updateScoreUI(),
+    onState: () => { updateScoreUI(); syncMediaSession(); },
     onStats: () => updateScoreStats(),
-    onStep: () => { $('barNum').textContent = score.currentMeasure(); markCurrentMeasure(); updateSeek(); if (scoreFocus) $('fbBar').textContent = `Takt ${score.currentMeasure()} / ${score.measureCount}`; syncSkipRest(); },
+    onStep: () => { $('barNum').textContent = score.currentMeasure(); markCurrentMeasure(); updateSeek(); if (scoreFocus) $('fbBar').textContent = `Takt ${score.currentMeasure()} / ${score.measureCount}`; syncSkipRest(); if (score.playing && mediaEl && lastMsBar !== score.currentMeasure()) { lastMsBar = score.currentMeasure(); syncMediaSession(); } },
     onTarget: (t) => onScoreTarget(t),
     currentSung: () => (pitch.running && pitch.stableMidi != null ? pitch.stableMidi - settings.transpose : null),
     onRate: (r, acc) => {
@@ -1529,6 +1530,46 @@ function syncSkipRest() {
   if (r) $('skipRestTxt').textContent = `${r.bars} Takte · weiter bei Takt ${score.steps[r.end] ? score.steps[r.end].meas + 1 : score.measureCount}`;
 }
 $('skipRestBtn').onclick = (e) => { e.stopPropagation(); if (score.skipRest()) syncSkipRest(); };
+// ----- lock screen / notification controls while a piece plays (Media Session) -----
+// Android shows them only for a playing <audio> element, so a silent loop runs alongside the Web Audio output.
+let mediaEl = null;
+function silentWav(sec = 10, rate = 8000) {
+  const n = sec * rate, b = new ArrayBuffer(44 + n), v = new DataView(b);
+  const w = (o, s) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+  w(0, 'RIFF'); v.setUint32(4, 36 + n, true); w(8, 'WAVE'); w(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, rate, true); v.setUint32(28, rate, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true); w(36, 'data'); v.setUint32(40, n, true);
+  new Uint8Array(b, 44).fill(128);
+  return URL.createObjectURL(new Blob([b], { type: 'audio/wav' }));
+}
+function syncMediaSession() {
+  if (!('mediaSession' in navigator) || !/Android/i.test(navigator.userAgent)) return;
+  const ms = navigator.mediaSession;
+  if (score.playing) {
+    if (!mediaEl) { mediaEl = new Audio(silentWav()); mediaEl.loop = true; mediaEl.volume = 0.01; }
+    if (mediaEl.paused) mediaEl.play().catch(() => {});
+    try {
+      ms.metadata = new MediaMetadata({
+        title: (currentPiece && currentPiece.name) || score.title || 'Cantoro',
+        artist: `Takt ${score.currentMeasure()} / ${score.measureCount} · ${$('tempo').value} %`,
+        album: 'Cantoro – Üben',
+        artwork: [{ src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' }, { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png' }],
+      });
+    } catch (e) { /* ignore */ }
+    ms.playbackState = 'playing';
+  } else {
+    if (mediaEl && !mediaEl.paused) mediaEl.pause();
+    if (score.steps.length) ms.playbackState = 'paused';
+  }
+}
+if ('mediaSession' in navigator) {
+  const ms = navigator.mediaSession;
+  const act = (a, f) => { try { ms.setActionHandler(a, f); } catch (e) { /* not supported */ } };
+  act('play', () => { if (!score.playing && score.steps.length) $('playBtn').click(); });
+  act('pause', () => { if (score.playing) $('playBtn').click(); });
+  act('stop', () => score.stop());
+  act('previoustrack', () => score.steps.length && score.gotoMeasure(score.currentMeasure() - 1));
+  act('nexttrack', () => score.steps.length && score.gotoMeasure(score.currentMeasure() + 1));
+}
 let fbIdleT = null;
 function fbWake() {
   $('app').classList.remove('fb-idle');
@@ -4837,14 +4878,15 @@ showTab(activeTab);
 const params = new URLSearchParams(location.search);
 if (params.has('tab')) showTab(params.get('tab'));
 if (params.has('shared')) { showTab('score'); importShared(); }
-if (params.has('tab') || params.has('shared')) history.replaceState(null, '', location.pathname);
+if (params.has('resume')) { if (lastPiece()) resumeLast(); else showTab('score'); } // home screen shortcut "Weiterüben"
+if (params.has('tab') || params.has('shared') || params.has('resume')) history.replaceState(null, '', location.pathname);
 else restoreSession();
 applyScale();
 // start in the keys-only fullscreen (default, can be switched off in the options); not after a reload
 {
   const nav = performance.getEntriesByType && performance.getEntriesByType('navigation')[0];
   const reloaded = nav && nav.type === 'reload';
-  if (settings.startKeys && !params.has('tab') && !params.has('shared') && !reloaded) {
+  if (settings.startKeys && !params.has('tab') && !params.has('shared') && !params.has('resume') && !reloaded) {
     setPianoMode(true);
     // real fullscreen needs a user gesture: enter it with the first touch
     const once = () => { if (pianoMode && !document.fullscreenElement) toggleFullscreen(true); };
