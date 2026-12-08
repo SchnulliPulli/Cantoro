@@ -1326,3 +1326,42 @@ svg.nt { width: 22px; height: 22px; pointer-events: none; }
 .dt.ref .dt-t { font-style: italic; }
 .dt.ref::before { content: '♪'; margin-right: 4px; opacity: .6; }
 @media (max-width: 720px) { .dt-view span, .dt-files span { display: none; } .dt-view button { padding: 5px 9px; } }
+
+/* ---------- phone portrait: as much sheet music as possible ---------- */
+.tbx-btn, .tbx-only { display: none; }
+.tbx-btn.on svg.i { transform: rotate(180deg); }
+@media (max-width: 700px) and (orientation: portrait) {
+  /* the open piece already names itself in the tab bar; the menu stays reachable via "Mehr" */
+  #app[data-tab="score"] .topbar, #app[data-tab="edit"] .topbar { display: none; }
+  #app[data-tab="score"] .doctabs, #app[data-tab="edit"] .doctabs { padding-top: calc(3px + var(--safe-t)); }
+  .doctabs .dt { height: 32px; min-width: 70px; max-width: 160px; font-size: 12.5px; padding-left: 9px; }
+  .doctabs .dt-x { width: 24px; height: 24px; }
+  .doctabs .dt-add { width: 30px; height: 28px; }
+  .dt-files { padding: 4px 8px; margin-right: 4px; }
+  .dt-view button { padding: 4px 8px; }
+
+  /* score toolbar: one row; the rest behind the toggle */
+  #tab-score .score-toolbar { padding-top: 4px; padding-bottom: 4px; gap: 4px; }
+  #tab-score .score-toolbar .row.main { flex-wrap: nowrap; gap: 4px; }
+  #tab-score .score-toolbar:not(.tbx) .row.main { overflow: hidden; }
+  #tab-score .score-toolbar.tbx .row.main { flex-wrap: wrap; row-gap: 4px; }
+  .tbx-btn { display: inline-flex; margin-left: auto; }
+  #tab-score .score-toolbar:not(.tbx) :is(.mode, .tempo, #startToneBtn, #scoreRecBtn, .tbx-only, .sub-row) { display: none; }
+  #tab-score .score-toolbar.tbx .tbx-only { display: inline-flex; }
+  #editScoreBtn { display: none; } /* the view switch in the tab bar does this */
+  .transport { padding: 2px; border-radius: 12px; }
+  .tbtn { width: 34px; height: 30px; }
+  .tbtn.play { width: 40px; }
+  .bar-info { font-size: 14px; }
+  .bar-info small { display: none; }
+  .score-toolbar .btn.icon { min-width: 32px; padding: 4px; }
+  #scoreStats { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 0 1 auto !important; }
+
+  /* slimmer keyboard bar, divider and bottom navigation */
+  .kb-bar { padding: 2px 5px; gap: 4px; }
+  .kb-btn { height: 30px; font-size: 13px; }
+  #resizer { height: 14px; }
+  .bn { min-height: 44px; gap: 1px; font-size: 10px; padding: 2px 0 0; }
+  .bn svg.i { width: 20px; height: 20px; padding: 2px 12px; }
+  .bottom-nav { padding-top: 2px; padding-bottom: calc(2px + var(--safe-b)); }
+}

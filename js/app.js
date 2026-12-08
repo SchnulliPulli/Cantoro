@@ -38,7 +38,7 @@ const isTablet = !isPhone && Math.min(screen.width, screen.height) < 1100 && mat
 const DEFAULTS = {
   instrument: 'grand', volume: 0.8, reverb: 0.18, velY: false, transpose: 0,
   keysL: isPhone ? 10 : isTablet ? 15 : 24, keysP: isPhone ? 7 : isTablet ? 11 : 16,
-  kbHPlay: isPhone ? 72 : isTablet ? 64 : 58, kbHPlayP: isPhone ? 50 : 48, kbH: isPhone ? 46 : 40, kbHScoreP: 28,
+  kbHPlay: isPhone ? 72 : isTablet ? 64 : 58, kbHPlayP: isPhone ? 50 : 48, kbH: isPhone ? 46 : 40, kbHScoreP: 22,
   labels: 'c', naming: 'de', dual: false, follow: false, theme: 'dark', pedalMode: 'auto',
   a4: 440, temper: 'equal', temperRoot: 0, wake: true, vibrate: matchMedia('(pointer: coarse)').matches, pinchKeys: true, scale: '', startKeys: true, playKeys: true, edHints: true, autoBackup: 'weekly', uiMode: 'auto', scoreFmt: 'Endless', scoreFit: 'width', autoScroll: true, skipRests: false, acc: { style: 'off', last: 'block', src: 'auto', inst: 'grand', vol: 0.6, bass: true, show: false },
 };
@@ -1767,6 +1767,7 @@ async function setMic(on) {
 pitch.on((ev) => {
   if (ev.type === 'state') {
     $('micBtn').classList.toggle('on', ev.running);
+    $('scoreMicBtn').classList.toggle('on', ev.running);
     $('vMic').innerHTML = ev.running ? ico('stop') + ' Mikrofon stoppen' : ico('mic') + ' Mikrofon starten';
     $('vMic').classList.toggle('primary', !ev.running);
     score.singInput = ev.running;
@@ -1786,6 +1787,12 @@ pitch.on((ev) => {
   } else if (ev.type === 'noteoff') { markAll(ev.midi, 'sing', false); if (activeTab === 'edit') editor.noteOff(ev.midi - settings.transpose, 'mic'); }
 });
 $('micBtn').onclick = () => setMic(!pitch.running);
+$('scoreMicBtn').onclick = () => setMic(!pitch.running);
+// phone portrait: the score toolbar keeps only the essentials; this toggle shows the rest
+$('tbXBtn').onclick = () => {
+  const tb = $('tbXBtn').closest('.score-toolbar'), on = tb.classList.toggle('tbx');
+  $('tbXBtn').setAttribute('aria-expanded', on); $('tbXBtn').classList.toggle('on', on);
+};
 
 // ================= tempo detection (metronome) =================
 const beat = new BeatDetector();
