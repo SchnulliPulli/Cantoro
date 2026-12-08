@@ -19,6 +19,7 @@ import { TUNINGS, TRANSPOSE, RESPONSE, targetFreq, nearest, Tuner } from './tune
 import { STD, CTYPES, rootName, chordName as gChordName, voicings, diagramSVG, fretboardSVG, SCALES as G_SCALES, ChordListener, chordMatch, bestChords, STRUMS, PICKS, PROGRESSIONS, LESSONS, scaleRun } from './guitar.js';
 import { PracticeLog, KeyDetector, problemSpots, heat, WARMUPS, warmupKeys } from './smart.js';
 import { unzip } from './zip.js';
+import { analyze, accompaniment, injectHarmony, ACC_STYLES } from './harmony.js';
 import { Recorder, recordingToMidi, Metronome, AudioRecorder, connectMidi, store, download, b64, unb64 } from './tools.js';
 
 const $ = (id) => document.getElementById(id);
@@ -33,7 +34,7 @@ const DEFAULTS = {
   keysL: isPhone ? 10 : isTablet ? 15 : 24, keysP: isPhone ? 7 : isTablet ? 11 : 16,
   kbHPlay: isPhone ? 72 : isTablet ? 64 : 58, kbHPlayP: isPhone ? 50 : 48, kbH: isPhone ? 46 : 40, kbHScoreP: 28,
   labels: 'c', naming: 'de', dual: false, follow: true, theme: 'dark', pedalMode: 'auto',
-  a4: 440, temper: 'equal', temperRoot: 0, wake: true, vibrate: matchMedia('(pointer: coarse)').matches, pinchKeys: true, scale: '', startKeys: true, uiMode: 'auto', scoreFmt: 'Endless', scoreFit: 'width', autoScroll: true, skipRests: false,
+  a4: 440, temper: 'equal', temperRoot: 0, wake: true, vibrate: matchMedia('(pointer: coarse)').matches, pinchKeys: true, scale: '', startKeys: true, uiMode: 'auto', scoreFmt: 'Endless', scoreFit: 'width', autoScroll: true, skipRests: false, acc: { style: 'off', last: 'block', src: 'auto', inst: 'grand', vol: 0.6, bass: true, show: false },
 };
 const settings = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('webpiano-settings') || '{}') };
 // long rests: a skip button instead of rushing through them automatically (the automatic skip stays an option)
@@ -84,6 +85,7 @@ function haptic(vel = 0.75, gliss = false) {
 let kbs = [];
 let pianoMode = false;
 let scoreFocus = false; // practice fullscreen: only the score and the piano
+let scoreHarm = null; // chords of the open piece (symbols / figured bass / recognised) for the auto accompaniment
 const held = new Map(); // midi -> {count, sounding}
 const recorder = new Recorder();
 let activeTab = 'play';
@@ -302,6 +304,7 @@ function shortcut(e) {
   if (c === 'Enter' && scoreTab) { $('startToneBtn').click(); return true; }
   if (c === 'KeyA' && scoreTab && !e.shiftKey) { toggleAutoScroll(); return true; }
   if (c === 'KeyF' && scoreTab && !e.shiftKey) { setScoreFocus(!scoreFocus); return true; }
+  if (c === 'KeyK' && scoreTab && !e.shiftKey) { toggleAcc(); return true; }
   if (c === 'KeyS' && scoreTab && !e.shiftKey && !$('skipRestBtn').classList.contains('hidden')) { $('skipRestBtn').click(); return true; }
   return false;
 }
@@ -589,7 +592,8 @@ async function openScoreNow(xml, piece) {
     origXml = xml;
     scoreTrans = (piece.settings && piece.settings.transpose) || 0;
     curXml = scoreTrans ? transposeXML(xml, scoreTrans) : xml;
-    await score.load(curXml, piece.name);
+    analyzeHarmony();
+    await score.load(displayXml(), piece.name);
     syncScoreKey();
     score.lastWidth = $('osmd').clientWidth;
     currentPiece = piece;
@@ -769,23 +773,92 @@ function syncScoreKey() {
   $('scoreTranspose').value = scoreTrans;
   $('scoreKey').textContent = curXml ? scoreKey().label : '';
 }
-$('scoreTranspose').onchange = async () => {
-  if (!origXml) return;
-  const was = score.playing;
-  if (was) score.pause();
+// load the current piece again (transposed / with chord names), keeping place, loop, voices and mixer
+async function reloadScore() {
   const bar = score.currentMeasure();
-  scoreTrans = +$('scoreTranspose').value;
   const loop = score.loop, practice = new Set(score.practice), mix = score.staffMix.map((m) => ({ ...m }));
-  curXml = scoreTrans ? transposeXML(origXml, scoreTrans) : origXml;
-  await score.load(curXml, currentPiece ? currentPiece.name : '');
+  await scoreBusy(true, currentPiece ? currentPiece.name : '');
+  try {
+    await score.load(displayXml(), currentPiece ? currentPiece.name : '');
+  } finally { scoreBusy(false); }
   score.loop = loop; score.practice = practice;
   if (mix.length === score.staffMix.length) score.staffMix = mix;
   applyTempo();
   score.gotoMeasure(bar);
   renderPracticeChips(); renderMixer(); updateScoreUI();
+}
+$('scoreTranspose').onchange = async () => {
+  if (!origXml) return;
+  if (score.playing) score.pause();
+  scoreTrans = +$('scoreTranspose').value;
+  curXml = scoreTrans ? transposeXML(origXml, scoreTrans) : origXml;
+  analyzeHarmony();
+  await reloadScore();
   syncScoreKey();
   savePieceSettings({ transpose: scoreTrans });
 };
+
+// ----- auto accompaniment from chord symbols, figured bass or the notes -----
+settings.acc = { ...DEFAULTS.acc, ...(settings.acc || {}) };
+const ACC_SRC = { symbols: 'Akkordsymbolen', figures: 'Generalbass-Ziffern', notes: 'den Noten erkannt' };
+function analyzeHarmony() {
+  scoreHarm = null;
+  if (curXml) {
+    try { scoreHarm = analyze(curXml, settings.acc.src); } catch (e) { console.warn('harmony', e); }
+  }
+  rebuildAcc();
+}
+function displayXml() {
+  if (!settings.acc.show || !scoreHarm || scoreHarm.used === 'symbols' || !scoreHarm.chords.some((c) => c.ch)) return curXml;
+  try { return injectHarmony(curXml, scoreHarm, settings.naming); } catch (e) { console.warn(e); return curXml; }
+}
+function rebuildAcc() {
+  const a = settings.acc;
+  const ok = !!(scoreHarm && scoreHarm.chords.some((c) => c.ch));
+  score.accByMeas = ok ? accompaniment(scoreHarm, a.style === 'off' ? a.last : a.style, { bass: a.bass }) : null;
+  score.acc.on = ok && a.style !== 'off';
+  score.acc.inst = a.inst;
+  score.acc.vol = a.vol;
+  syncAccUI();
+}
+function syncAccUI() {
+  const a = settings.acc;
+  $('accStyle').value = a.style; $('accSrc').value = a.src; $('accInst').value = a.inst;
+  $('accVol').value = Math.round(a.vol * 100); $('accBass').checked = a.bass; $('accShow').checked = a.show;
+  const h = scoreHarm;
+  let info = '';
+  if (!h) info = 'Öffne ein Stück.';
+  else {
+    const n = h.chords.filter((c) => c.ch).length;
+    const want = a.src !== 'auto' && a.src !== h.used;
+    info = n ? `${n} Akkorde aus ${ACC_SRC[h.used]}.` : 'Keine Akkorde gefunden.';
+    if (a.src === 'figures' && !h.counts.figures) info = 'Keine Generalbass-Ziffern gefunden – ' + info;
+    if (a.src === 'symbols' && !h.counts.symbols) info = 'Keine Akkordsymbole gefunden – ' + info;
+    if (!want && a.src === 'auto') info += ` Gefunden: ${h.counts.symbols} Symbole, ${h.counts.figures} Ziffern.`;
+  }
+  $('accInfo').textContent = info;
+  renderPlayChips();
+}
+$('accStyle').innerHTML = '<option value="off">Aus</option>' + Object.entries(ACC_STYLES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
+$('accInst').innerHTML = ['grand', 'piano', 'organ', 'harpsichord', 'strings', 'epiano', 'guitar', 'choir'].map((id) => `<option value="${id}">${esc((INSTRUMENTS.find((x) => x.id === id) || {}).name || id)}</option>`).join('');
+function setAcc(patch, { reanalyze = false, reload = false } = {}) {
+  Object.assign(settings.acc, patch);
+  if (settings.acc.style !== 'off') settings.acc.last = settings.acc.style;
+  saveSettings();
+  if (reanalyze) analyzeHarmony(); else rebuildAcc();
+  if (reload && curXml) { if (score.playing) score.pause(); reloadScore(); }
+  if (patch.style && patch.style !== 'off' && score.accByMeas == null && curXml) toast('In diesem Stück wurden keine Akkorde gefunden.', 2500);
+}
+$('accStyle').onchange = () => setAcc({ style: $('accStyle').value });
+$('accSrc').onchange = () => setAcc({ src: $('accSrc').value }, { reanalyze: true, reload: settings.acc.show });
+$('accInst').onchange = () => setAcc({ inst: $('accInst').value });
+$('accVol').oninput = () => setAcc({ vol: +$('accVol').value / 100 });
+$('accBass').onchange = () => setAcc({ bass: $('accBass').checked });
+$('accShow').onchange = () => setAcc({ show: $('accShow').checked }, { reload: true });
+function toggleAcc() {
+  setAcc({ style: settings.acc.style === 'off' ? settings.acc.last || 'block' : 'off' });
+  toast('Auto-Begleitung ' + (settings.acc.style === 'off' ? 'aus' : 'an: ' + ACC_STYLES[settings.acc.style]), 1400);
+}
 // ----- view like a PDF reader: size, page format, auto-scroll -----
 score.baseZoom = isPhone ? 0.75 : 1;
 score.view = { format: settings.scoreFmt || 'Endless', fit: settings.scoreFit ?? 'width' };
@@ -847,10 +920,12 @@ const chipOn = (i) => { const m = score.staffMix[i]; const solo = score.staffMix
 function renderPlayChips() {
   const st = score.staves || [];
   if (typeof syncSkipRest === 'function') syncSkipRest();
-  $('playChipsRow').classList.toggle('hidden', st.length < 2);
-  if (st.length < 2) return;
+  const hasAcc = !!(scoreHarm && scoreHarm.chords.some((c) => c.ch));
+  $('playChipsRow').classList.toggle('hidden', st.length < 2 && !hasAcc);
+  if (st.length < 2 && !hasAcc) return;
   const all = st.every((_, i) => chipOn(i));
-  $('playChips').innerHTML = `<button class="pchip all${all ? ' on' : ''}" data-pc="all" title="Alle Stimmen abspielen"><i></i>Alle</button>` + st.map((s, i) => `<button class="pchip${chipOn(i) ? ' on' : ''}" data-pc="${i}" title="Antippen: an/aus · Doppelt tippen: nur diese Stimme"><i></i>${esc(s.label)}</button>`).join('');
+  $('playChips').innerHTML = (st.length < 2 ? '' : `<button class="pchip all${all ? ' on' : ''}" data-pc="all" title="Alle Stimmen abspielen"><i></i>Alle</button>` + st.map((s, i) => `<button class="pchip${chipOn(i) ? ' on' : ''}" data-pc="${i}" title="Antippen: an/aus · Doppelt tippen: nur diese Stimme"><i></i>${esc(s.label)}</button>`).join(''))
+    + (hasAcc ? `<button class="pchip acc${settings.acc.style !== 'off' ? ' on' : ''}" data-pc="acc" title="Auto-Begleitung aus Akkorden / Generalbass (K) – Einstellungen unter Übe-Optionen"><i></i>Begleitung</button>` : '');
 }
 function setPlayed(fn) {
   const cur = score.staffMix.map((_, i) => chipOn(i));
@@ -867,12 +942,13 @@ $('playChips').addEventListener('click', (e) => {
   const b = e.target.closest('[data-pc]');
   if (!b) return;
   if (b.dataset.pc === 'all') { setPlayed(() => true); return; }
+  if (b.dataset.pc === 'acc') { toggleAcc(); return; }
   const k = +b.dataset.pc;
   setPlayed((i, on) => (i === k ? !on : on));
 });
 $('playChips').addEventListener('dblclick', (e) => {
   const b = e.target.closest('[data-pc]');
-  if (!b || b.dataset.pc === 'all') return;
+  if (!b || b.dataset.pc === 'all' || b.dataset.pc === 'acc') return;
   const k = +b.dataset.pc;
   setPlayed((i) => i === k);
   toast('Nur: ' + score.staves[k].label, 1200);

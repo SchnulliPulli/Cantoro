@@ -34,6 +34,10 @@ function lyricXml(e) {
 }
 
 function noteXml(e, voice, staff) {
+  const words = e.chordText ? `<direction placement="above"><direction-type><words>${esc(e.chordText)}</words></direction-type><staff>${staff + 1}</staff></direction>` : '';
+  return words + noteXmlOnly(e, voice, staff);
+}
+function noteXmlOnly(e, voice, staff) {
   const tm = e.tuplet ? `<time-modification><actual-notes>${e.tuplet.actual}</actual-notes><normal-notes>${e.tuplet.normal}</normal-notes></time-modification>` : '';
   const type = e.type && !e.measureRest ? `<type${e.cue ? ' size="cue"' : ''}>${e.type}</type>` : '';
   const dots = '<dot/>'.repeat(e.measureRest ? 0 : e.dots || 0);

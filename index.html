@@ -186,6 +186,21 @@
             <label class="sw" title="Wo länger als zwei Takte nichts erklingt (z. B. Orchester-Zwischenspiel), geht es schnell bis einen Takt vor dem Einsatz"><input type="checkbox" id="skipRests"><span>Lange Pausen automatisch überspringen</span></label>
             <label class="sw" title="Gesungene Töne zählen auch in anderer Oktave"><input type="checkbox" id="octFree"><span>Oktave egal</span></label>
           </div>
+          <div class="opt-card acc">
+            <div class="oc-h">Auto-Begleitung</div>
+            <div class="oc-row"><select id="accStyle" class="oc-sel" title="Begleitmuster"></select></div>
+            <div class="oc-row"><select id="accSrc" class="oc-sel" title="Woher kommen die Akkorde?">
+              <option value="auto">Akkorde: automatisch</option>
+              <option value="symbols">aus Akkordsymbolen</option>
+              <option value="figures">aus dem Generalbass</option>
+              <option value="notes">aus den Noten erkennen</option>
+            </select></div>
+            <div class="oc-row"><select id="accInst" class="oc-sel" title="Klang der Begleitung"></select>
+              <input type="range" id="accVol" min="5" max="100" value="60" title="Lautstärke der Begleitung" class="acc-vol"></div>
+            <label class="sw"><input type="checkbox" id="accBass" checked><span>Bass mitspielen</span></label>
+            <label class="sw"><input type="checkbox" id="accShow"><span>Akkorde über den Noten</span></label>
+            <div class="acc-info" id="accInfo"></div>
+          </div>
           <div class="opt-card loop">
             <div class="oc-h">Schleife</div>
             <label class="sw"><input type="checkbox" id="loopOn"><span>Schleife an</span></label>
