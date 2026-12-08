@@ -1,6 +1,7 @@
 // Cantoro notation editor: fast step entry (PC keys, touch piano, MIDI, singing),
 // real-time note recognition (play or sing to a metronome, quantised), MusicXML in/out.
 import { loadOSMD } from './score.js';
+import { playOrder } from './navorder.js';
 export const VOICES = 2;
 
 export const DIV = 48; // divisions per quarter note
@@ -215,42 +216,8 @@ export function layout(sc) {
 // printed measure number (a pickup is measure 0)
 export const measNo = (L, m) => (L.pickup ? m : m + 1);
 
-// ---------- playback order: repeats, voltas, D.C./D.S., Fine, Coda ----------
-export function playOrder(sc, n) {
-  const M = sc.meas || {};
-  const A = (i) => M[i] || {};
-  const order = [];
-  const find = (nav) => { for (let i = 0; i < n; i++) if (A(i).nav === nav) return i; return -1; };
-  let i = 0, pass = 1, repStart = 0, jumped = false, back = -1, guard = 0;
-  while (i < n && guard++ < 20000) {
-    const a = A(i);
-    if ((a.bar === 'repS' || a.bar === 'repB' || A(i - 1).bar === 'repSE') && back !== i) { repStart = i; pass = 1; }
-    back = -1;
-    if (a.volta && jumped) {
-      // after D.C. / D.S. only the last ending is played
-      let k = i + 1; while (k < n && A(k).volta === a.volta) k++;
-      if (A(k).volta && A(k).volta !== a.volta) { i++; continue; }
-    } else if (a.volta) {
-      const nums = String(a.volta).split(/[^0-9]+/).filter(Boolean).map(Number);
-      if (nums.length && !nums.includes(pass)) { i++; continue; }
-    }
-    order.push(i);
-    if (jumped && a.nav === 'fine') break;
-    if (jumped && a.nav === 'tocoda') { const c = find('coda'); if (c > i) { i = c; continue; } }
-    if ((a.bar === 'repE' || a.bar === 'repSE' || a.bar === 'repB') && !jumped) {
-      if (pass < 2) { pass++; i = repStart; back = repStart; continue; }
-      pass = 1;
-    }
-    if (!jumped && a.nav && /^(dc|ds)/.test(a.nav)) {
-      jumped = true; pass = 1;
-      const s = a.nav.startsWith('ds') ? find('segno') : 0;
-      i = Math.max(0, s); back = i;
-      continue;
-    }
-    i++;
-  }
-  return order;
-}
+// ---------- playback order: repeats, voltas, D.C./D.S., Fine, Coda (js/navorder.js) ----------
+export { playOrder };
 
 // ---------- MusicXML export ----------
 const CLEF_XML = {
