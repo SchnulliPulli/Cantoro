@@ -1199,3 +1199,22 @@ svg.nt { width: 22px; height: 22px; pointer-events: none; }
 .acc-info { font-size: 12px; color: var(--muted); line-height: 1.35; padding-top: 4px; max-width: 240px; }
 .pchip.acc.on { border-color: #ffb020; background: color-mix(in srgb, #ffb020 22%, var(--panel2)); }
 .pchip.acc.on i { background: #ffb020; border-color: #ffb020; }
+
+/* stylus (S Pen) */
+.ed-sheet.pen-on { touch-action: none; cursor: crosshair; }
+.pen-bar { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); z-index: 30; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px; border-radius: 16px; background: color-mix(in srgb, var(--panel) 94%, transparent); border: 1px solid var(--line); box-shadow: 0 10px 30px rgba(0, 0, 0, .35); max-height: calc(100% - 20px); overflow-y: auto; scrollbar-width: none; }
+.pen-bar.hidden { display: none; }
+.pb-h { font-size: 15px; color: var(--accent); padding: 2px 0 4px; }
+.pb-grp { display: flex; flex-direction: column; gap: 4px; }
+.pb-b { width: 44px; height: 40px; border-radius: 11px; border: 1px solid transparent; background: var(--panel2); color: var(--ink); display: grid; place-items: center; cursor: pointer; padding: 0; font: inherit; }
+.pb-b b { font-size: 22px; line-height: 1; }
+.pb-b svg.nt, .pb-b svg.i { width: 22px; height: 22px; }
+.pb-b.on { background: color-mix(in srgb, var(--accent) 28%, var(--panel2)); border-color: var(--accent); }
+#pbErase.on { background: color-mix(in srgb, #ef4444 26%, var(--panel2)); border-color: #ef4444; }
+.pb-sep { width: 26px; height: 1px; background: var(--line); margin: 2px 0; }
+.ed-sheet.pen-on { padding-left: 66px; }
+.ed-sheet.pen-on.pen-row { padding-left: 0; padding-bottom: 64px; }
+.pen-bar.row { flex-direction: row; top: auto; bottom: 8px; left: 50%; transform: translateX(-50%); max-width: calc(100% - 16px); max-height: none; overflow-x: auto; overflow-y: hidden; }
+.pen-bar.row .pb-grp { flex-direction: row; }
+.pen-bar.row .pb-sep { width: 1px; height: 26px; margin: 0 2px; }
+.pen-bar.row .pb-h { padding: 0 4px; }

@@ -3583,6 +3583,7 @@ const editor = new Editor({
     focusLyric: () => { $('edLyric').focus(); },
     focusText: () => { setPal(true); setTimeout(() => { const t = $('palText'); if (t) { t.focus(); t.select(); } }, 30); },
     onEdit: () => docEdited(),
+    onPen: () => syncPenBar(),
     onRecNote: (ms) => { $('edRecNotes').textContent = ms.slice(-14).map((m) => noteName(m, settings.naming)).join(' · '); },
     mark: (m, on) => markAll(m, 'mark-auto', on),
     onPlay: (on) => { $('edPlay').innerHTML = ico(on ? 'stop' : 'play'); $('edPlay').classList.toggle('on', on); if (!on) kbs.forEach((k) => k.clearMarks('mark-auto')); },
@@ -3596,11 +3597,38 @@ const editor = new Editor({
 });
 $('edDurs').innerHTML = DURS.map((d) => `<button class="pbtn dur" data-d="${d.id}" title="${d.name} (${d.key})">${noteIcon(d.id)}</button>`).join('');
 $('edDurs').onclick = (e) => { const b = e.target.closest('[data-d]'); if (b) editor.setDur(b.dataset.d); };
+// ----- stylus bar (S Pen): appears as soon as a pen touches or hovers over the sheet -----
+$('pbDurs').innerHTML = DURS.filter((d) => ['w', 'h', 'q', 'e', 's'].includes(d.id)).map((d) => `<button class="pb-b dur" data-d="${d.id}" title="${d.name}">${noteIcon(d.id)}</button>`).join('');
+function syncPenBar() {
+  const p = editor.pen;
+  $('penBar').classList.toggle('hidden', !p.active);
+  // tall sheet: a column at the left edge; short sheet (keyboard open, landscape): a row at the bottom
+  const row = $('edSheet').clientHeight < 480;
+  $('penBar').classList.toggle('row', row);
+  $('edSheet').classList.toggle('pen-row', p.active && row);
+  document.querySelectorAll('#pbDurs [data-d]').forEach((b) => b.classList.toggle('on', b.dataset.d === editor.cur.d));
+  $('pbDot').classList.toggle('on', !!editor.cur.dots);
+  $('pbRest').classList.toggle('on', p.tool === 'rest');
+  $('pbErase').classList.toggle('on', p.tool === 'erase');
+  $('pbFinger').classList.toggle('on', p.fingerScroll);
+  $('pbFinger').title = p.fingerScroll ? 'Finger scrollen und zoomen nur (Handballen werden ignoriert) – antippen: Finger dürfen auch bearbeiten' : 'Finger bearbeiten auch – antippen: Finger nur zum Scrollen';
+}
+$('penBar').addEventListener('pointerdown', (e) => e.stopPropagation());
+$('pbDurs').onclick = (e) => { const b = e.target.closest('[data-d]'); if (b) { editor.selByUser = false; editor.setDur(b.dataset.d); syncPenBar(); } };
+$('pbDot').onclick = () => { editor.selByUser = false; editor.toggleDot(); syncPenBar(); };
+$('pbRest').onclick = () => editor.setPenTool('rest');
+$('pbErase').onclick = () => editor.setPenTool('erase');
+$('pbUndo').onclick = () => editor.undo();
+$('pbRedo').onclick = () => editor.redo();
+$('pbFinger').onclick = () => { editor.pen.fingerScroll = !editor.pen.fingerScroll; syncPenBar(); toast(editor.pen.fingerScroll ? 'Finger: nur scrollen & zoomen' : 'Finger bearbeiten auch', 1400); };
+$('pbClose').onclick = () => editor.setPenActive(false);
+new ResizeObserver(() => { if (editor.pen.active) syncPenBar(); }).observe($('edSheet'));
 $('edPreset').innerHTML = Object.entries(PRESETS).map(([k, p]) => `<option value="${k}">${p.name}</option>`).join('');
 $('edKey').innerHTML = Array.from({ length: 15 }, (_, i) => i - 7).map((f) => `<option value="${f}">${keyName(f, settings.naming === 'en' ? 'en' : 'de')}-Dur / ${keyName(f + 3, settings.naming === 'en' ? 'en' : 'de').toLowerCase()}-Moll (${f === 0 ? 'keine' : Math.abs(f) + (f > 0 ? '♯' : '♭')})</option>`).join('');
 const DUR_NAME = Object.fromEntries(DURS.map((d) => [d.id, d.name]));
 function syncEditorUI() {
   const sc = editor.sc;
+  if (editor.pen && editor.pen.active) syncPenBar();
   document.querySelectorAll('#edDurs [data-d]').forEach((b) => b.classList.toggle('on', b.dataset.d === editor.cur.d));
   $('edDot').classList.toggle('on', !!editor.cur.dots);
   $('edTup').classList.toggle('on', !!editor.cur.tup);
