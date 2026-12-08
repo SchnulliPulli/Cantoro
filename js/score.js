@@ -72,25 +72,51 @@ export class ScorePlayer {
     this.pass = { ok: 0, wrong: 0, missed: 0 };
     this.target = null; // currently sounding practice note {midi, start, end}
     this.intonation = null; // per-note intonation log for singing
+    // view like a PDF reader: page format + size; follow the music while playing
+    this.view = { format: 'Endless', fit: 'width' }; // fit: 'width' | 'page' | number (zoom)
+    this.baseZoom = 1;
+    this.autoScroll = true;
+    this.userScrollAt = 0;
   }
 
   async init() {
     if (this.osmd) return;
     const lib = await loadOSMD();
-    this.osmd = new lib.OpenSheetMusicDisplay(this.container, {
-      autoResize: true,
+    // the scroll box (#osmd) holds a page element that OSMD draws into; its width is the page size
+    this.scroller = this.container;
+    this.page = document.createElement('div');
+    this.page.className = 'sheet-page';
+    this.scroller.prepend(this.page);
+    this.osmd = new lib.OpenSheetMusicDisplay(this.page, {
+      autoResize: false,
       backend: 'svg',
       drawTitle: true,
       drawComposer: true,
       drawCredits: false,
       drawPartNames: true,
       drawPartAbbreviations: true,
-      followCursor: true,
+      followCursor: false,
       autoBeam: true,
+      pageFormat: this.view.format,
       pageBackgroundColor: '#ffffff',
-      cursorsOptions: [{ type: 0, color: '#7468ff', alpha: 0.45, follow: true }],
+      cursorsOptions: [{ type: 0, color: '#7468ff', alpha: 0.45, follow: false }],
     });
     this.osmd.EngravingRules.RenderSingleHorizontalStaffline = false;
+    // the user scrolls by hand: auto-scroll waits a moment
+    const manual = () => { this.userScrollAt = performance.now(); };
+    ['wheel', 'touchmove'].forEach((ev) => this.scroller.addEventListener(ev, manual, { passive: true }));
+    this.scroller.addEventListener('keydown', (e) => { if (/^(PageUp|PageDown|ArrowUp|ArrowDown)$/.test(e.key)) manual(); });
+    // re-layout when the available size changes (fit to width / whole page)
+    let rw = 0, rh = 0, rt = null;
+    new ResizeObserver(() => {
+      const w = this.scroller.clientWidth, h = this.scroller.clientHeight;
+      if (!w || !h || (Math.abs(w - rw) < 8 && (this.view.fit !== 'page' || Math.abs(h - rh) < 8))) return;
+      const first = !rw;
+      rw = w; rh = h;
+      if (first) return;
+      clearTimeout(rt);
+      rt = setTimeout(() => this.rerender(), 180);
+    }).observe(this.scroller);
     // tap on a measure to jump there
     this.container.addEventListener('click', (e) => {
       if (!this.steps.length || this.container.dataset.noJump) return;
@@ -100,15 +126,19 @@ export class ScorePlayer {
   }
 
   measureAt(cx, cy) {
-    const svg = this.container.querySelector('svg');
     const gs = this.osmd && this.osmd.GraphicSheet;
-    if (!svg || !gs) return null;
-    const r = svg.getBoundingClientRect();
+    const svgs = [...this.page.querySelectorAll('svg')];
+    if (!svgs.length || !gs) return null;
+    const pages = gs.MusicPages || [];
     const u = 10 * this.osmd.zoom;
-    const x = (cx - r.left) / u, y = (cy - r.top) / u;
     for (const row of gs.MeasureList || []) {
       for (const gm of row || []) {
         if (!gm || !gm.PositionAndShape) continue;
+        const sys = gm.ParentMusicSystem;
+        const pi = sys && sys.Parent ? Math.max(0, pages.indexOf(sys.Parent)) : 0;
+        const svg = svgs[pi] || svgs[0];
+        const r = svg.getBoundingClientRect();
+        const x = (cx - r.left) / u, y = (cy - r.top) / u;
         const b = gm.PositionAndShape;
         const ax = b.AbsolutePosition.x, ay = b.AbsolutePosition.y;
         if (x >= ax + b.BorderLeft && x <= ax + b.BorderRight && y >= ay + b.BorderTop - 2 && y <= ay + b.BorderBottom + 2) {
@@ -117,6 +147,52 @@ export class ScorePlayer {
       }
     }
     return null;
+  }
+
+  // ---------- view: page format, size, auto-scroll ----------
+  static PAGES = { A4_P: [794, 1123], A4_L: [1123, 794], Letter_P: [816, 1056], Letter_L: [1056, 816] };
+  layoutView() {
+    const paged = this.view.format !== 'Endless';
+    this.scroller.classList.toggle('paged', paged);
+    const W = this.scroller.clientWidth || 800, H = this.scroller.clientHeight || 600;
+    let z;
+    if (!paged) {
+      this.page.style.width = '';
+      z = typeof this.view.fit === 'number' ? this.view.fit : this.baseZoom;
+    } else {
+      const [pw, ph] = ScorePlayer.PAGES[this.view.format] || ScorePlayer.PAGES.A4_P;
+      const aw = W - 28, ah = H - 28;
+      z = typeof this.view.fit === 'number' ? this.view.fit : this.view.fit === 'page' ? Math.min(aw / pw, ah / ph) : aw / pw;
+      z = Math.max(0.25, Math.min(3, z));
+      this.page.style.width = Math.round(pw * z) + 'px';
+    }
+    this.zoom = Math.max(0.25, Math.min(3, z));
+    if (this.osmd) {
+      this.osmd.setOptions({ pageFormat: this.view.format });
+      this.osmd.zoom = this.zoom;
+    }
+  }
+  setView(patch) {
+    Object.assign(this.view, patch);
+    this.rerender(true);
+  }
+  zoomBy(k) {
+    const z = Math.max(0.25, Math.min(3, this.zoom * k));
+    this.view.fit = Math.round(z * 100) / 100;
+    this.rerender(true);
+  }
+  // keep the cursor in view (top third), like turning pages; pauses briefly after manual scrolling
+  scrollToCursor(ignoreUser = false) {
+    const el = this.osmd && this.osmd.cursor && this.osmd.cursor.cursorElement;
+    if (!el || el.style.display === 'none') return;
+    if (!ignoreUser && performance.now() - this.userScrollAt < 3500) return;
+    const sc = this.scroller;
+    const r = el.getBoundingClientRect(), c = sc.getBoundingClientRect();
+    if (!r.height) return;
+    const top = r.top - c.top, bot = r.bottom - c.top;
+    if (top >= c.height * 0.06 && bot <= c.height * 0.82) return;
+    const target = Math.max(0, sc.scrollTop + top - c.height * 0.18);
+    sc.scrollTo({ top: target, behavior: Math.abs(target - sc.scrollTop) > c.height * 2 ? 'auto' : 'smooth' });
   }
 
   // key signature (fifths, mode) at the beginning of the piece, read from the MusicXML
@@ -129,7 +205,7 @@ export class ScorePlayer {
     this.stop(true);
     await this.init();
     await this.osmd.load(xml, title);
-    this.osmd.zoom = this.zoom;
+    this.layoutView();
     this.osmd.render();
     this.osmd.cursor.show();
     this.buildSteps();
@@ -168,14 +244,19 @@ export class ScorePlayer {
     return [this.staves[0].id];
   }
 
-  rerender() {
-    if (!this.osmd || !this.steps.length) return;
-    this.osmd.zoom = this.zoom;
+  rerender(keepPlace = false) {
+    if (!this.osmd) return;
+    this.layoutView();
+    if (!this.steps.length) return;
+    // keep the reading position (relative) when the size changes
+    const sc = this.scroller, rel = sc.scrollHeight ? sc.scrollTop / sc.scrollHeight : 0;
     this.osmd.render();
     this.osmd.cursor.show();
     const p = this.pos;
     this.pos = -1;
     this.seek(p);
+    if (keepPlace || !this.autoScroll) sc.scrollTop = rel * sc.scrollHeight;
+    if (this.autoScroll) this.scrollToCursor(true);
   }
 
   setInstrumentVisible(staffIdx, visible) {
@@ -234,6 +315,9 @@ export class ScorePlayer {
     });
     this.totalT = t;
     this.steps = raw;
+    // notes per measure (for a calm keyboard view while playing)
+    this.measNotes = [];
+    for (const st of raw) { const a = this.measNotes[st.meas] || (this.measNotes[st.meas] = []); for (const n of st.notes) if (!n.tied) a.push(n); }
     this.measureCount = sheet.SourceMeasures.length;
     cursor.reset();
     this.pos = 0;
@@ -251,6 +335,7 @@ export class ScorePlayer {
       for (let i = 0; i < idx; i++) c.next();
     }
     this.pos = idx;
+    if (this.autoScroll) this.scrollToCursor(!this.playing);
     this.hooks.onStep();
   }
 
@@ -356,7 +441,7 @@ export class ScorePlayer {
       lead += n * beatSec;
     }
     this.t0 = ctx.currentTime + lead - st.t / this.rate;
-    this.interval = setInterval(() => this.tick(), 25);
+    this.interval = setInterval(() => this.tick(), 40);
     this.tick();
     this.hooks.onState();
   }
@@ -396,7 +481,9 @@ export class ScorePlayer {
   tick() {
     if (!this.playing) return;
     const now = this.engine.now;
-    const ahead = now + 0.15;
+    // generous look-ahead: drawing the score or the keyboard must not starve the audio
+    // (background tabs only tick about once a second)
+    const ahead = now + (document.hidden ? 2.5 : 0.6);
     // play-along: count missed notes
     if (this.mode === 'along' && this.windows.length) {
       this.windows = this.windows.filter((w) => {
@@ -492,9 +579,17 @@ export class ScorePlayer {
     if (this.metronome) this.scheduleClicks(s, when);
     this.later(when, () => {
       this.seek(idx);
-      const prac = s.notes.filter((n) => this.isPractice(n.staff) || this.mode === 'listen').map((n) => n.midi);
-      if (prac.length) this.hooks.ensureVisible(prac);
+      const use = (n) => (this.mode === 'listen' ? this.staffGain(n.staff) > 0 : this.isPractice(n.staff));
+      const prac = s.notes.filter((n) => !n.tied && use(n)).map((n) => n.midi);
+      if (prac.length) this.hooks.ensureVisible(prac, this.windowNotes(s.meas, use));
     });
+  }
+
+  // the notes of this and the next few measures: the keyboard shows a stable range instead of chasing every note
+  windowNotes(meas, use, span = 4) {
+    const out = [];
+    for (let m = meas; m < meas + span && m < (this.measNotes || []).length; m++) for (const n of this.measNotes[m] || []) if (use(n)) out.push(n.midi);
+    return out;
   }
 
   scheduleClicks(s, when) {

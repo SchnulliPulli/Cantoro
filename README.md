@@ -55,6 +55,10 @@
 - Temperaturen: gleichstufig, rein, pythagoreisch, mitteltönig, Werckmeister III, Kirnberger III, Vallotti – mit wählbarem Grundton
 
 ## Noten (capella .capx, MusicXML .musicxml/.xml/.mxl)
+- **Ansicht wie im PDF-Reader:** Seitenformat Endlos, A4 oder Letter (hoch/quer) und Größe „Seitenbreite“, „Ganze Seite“ oder 50–200 % (auch Lupe +/− und Zwei-Finger-Zoom). Beim Abspielen scrollt die Partitur automatisch mit (an/aus mit dem Pfeil-Knopf oder Taste A); scrollt man selbst, wartet das Mitscrollen kurz.
+- **Was abgespielt wird:** Unter der Leiste ein Knopf je Stimme/Hand – antippen schaltet an/aus, doppelt tippen spielt nur diese Stimme, „Alle“ schaltet alles wieder an.
+- **Ruhige Tastatur:** Beim Abspielen zeigt die Klaviatur den Tonbereich der nächsten Takte und verschiebt sich nur, wenn Töne sonst nicht sichtbar wären.
+- **capella-Import überarbeitet:** Stimmen, die erst später im Stück einsetzen, liegen jetzt zeitlich richtig; Noten über den Taktstrich werden als übergebundene Noten gelesen. Die Wiedergabe plant weiter voraus und schneidet gehaltene Töne nicht mehr ab (keine Aussetzer mehr bei dichten Stellen).
 - **Bibliothek:** Ordner (auch verschachtelt), Favoriten, Sortierung (zuletzt geöffnet, A–Z, neu), Stücke umbenennen/verschieben, Originaldatei exportieren; Sicherung als Datei. **Chorfolio-Sicherungen (ZIP)** werden mit Ordnern, Favoriten, Tempo, Mixer und Klang übernommen.
 - **Klang je Stück:** wie eingestellt, Klavier, Chor „Aah“ oder Stimmen „Ooh“ für die Singstimmen (Begleitung bleibt Klavier); Mixer (Lautstärke, Stumm, Solo) wird pro Stück gespeichert.
 - **Zeitleiste:** Position und Länge im aktuellen Tempo, Ziehen springt im Stück.

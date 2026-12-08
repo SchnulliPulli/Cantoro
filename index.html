@@ -151,6 +151,13 @@
             <button id="nextBar" class="tbtn" title="Takt vor (Bild↓)"><svg class="i"><use href="#i-next"/></svg></button>
           </div>
           <span class="bar-info"><small>Takt</small> <b id="barNum">–</b><span class="muted">/<span id="barTotal">–</span></span></span>
+          <div class="view-ctl" title="Ansicht wie im PDF-Reader">
+            <button id="vZoomOut" class="tbtn sm" title="Kleiner (−)"><svg class="i"><use href="#i-zoomout"/></svg></button>
+            <div class="sel-wrap view"><select id="viewFit" title="Größe"><option value="width">Seitenbreite</option><option value="page">Ganze Seite</option><option value="0.5">50 %</option><option value="0.75">75 %</option><option value="1">100 %</option><option value="1.25">125 %</option><option value="1.5">150 %</option><option value="2">200 %</option><option value="custom" hidden>–</option></select></div>
+            <button id="vZoomIn" class="tbtn sm" title="Größer (+)"><svg class="i"><use href="#i-zoomin"/></svg></button>
+            <div class="sel-wrap view pro"><select id="viewFmt" title="Seitenformat"><option value="Endless">Endlos</option><option value="A4_P">A4 hoch</option><option value="A4_L">A4 quer</option><option value="Letter_P">Letter hoch</option><option value="Letter_L">Letter quer</option></select></div>
+            <button id="autoScrollBtn" class="tbtn sm on" title="Automatisch mitscrollen beim Abspielen (A)"><svg class="i" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M5 20h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          </div>
           <div class="sel-wrap mode"><select id="modeSel" title="Übungsmodus">
             <option value="listen">Anhören</option>
             <option value="along">Mitspielen</option>
@@ -164,6 +171,7 @@
           <span id="singLive" class="sing-live hidden"></span>
           <span id="scoreStats" class="stats"></span>
         </div>
+        <div class="play-chips hidden" id="playChipsRow"><span class="pc-h">Abspielen:</span><div id="playChips" class="pc-list"></div></div>
         <div class="seek-row" id="seekRow"><span id="tNow">0:00</span><input type="range" id="seek" min="0" max="1000" value="0" aria-label="Position im Stück"><span id="tTotal">0:00</span></div>
         <div class="measure-map hidden" id="measureMapRow">
           <div id="measureMap" class="mmap" title="Fehler je Takt – antippen springt zum Takt"></div>
@@ -193,6 +201,7 @@
             <div class="oc-h">Tonart &amp; Ansicht</div>
             <div class="oc-row">Transponieren <select id="scoreTranspose"></select></div>
             <div class="oc-row"><span id="scoreKey" class="key-pill"></span></div>
+            <div class="oc-row"><label class="sw"><input type="checkbox" id="autoScrollChk" checked><span>Mitscrollen</span></label></div>
             <div class="oc-row"><button class="mini" id="zoomOut" title="Kleiner"><svg class="i sm"><use href="#i-zoomout"/></svg></button><button class="mini" id="zoomIn" title="Größer"><svg class="i sm"><use href="#i-zoomin"/></svg></button>
               <button class="mini" id="mixerBtn"><svg class="i sm"><use href="#i-sliders"/></svg> Stimmen-Mixer</button></div>
             <div class="oc-row"><button class="mini" id="spotReset" title="Fehlerstatistik dieses Stücks löschen">Fehlerkarte löschen</button></div>
