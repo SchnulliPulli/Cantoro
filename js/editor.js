@@ -1160,7 +1160,8 @@ export class Editor {
     const bigTouch = (t) => Math.max(t.radiusX || 0, t.radiusY || 0) > 22;
     el.addEventListener('touchstart', (e) => {
       if (this.pen.active) {
-        if (this.penContact) return; // the pen's own (compatibility) touch
+        if (this.penContact) { e.preventDefault(); return; } // the pen's own (compatibility) touch: no long-press text selection
+
         const now = performance.now();
         if (palm || [...e.touches].some(bigTouch) || now - (this.penNearT || 0) < 700) {
           palm = true; fscroll = null; ftap = null; pinch = null;
@@ -1234,6 +1235,9 @@ export class Editor {
     const penErase = (e) => isPen(e) && ((e.buttons & 2) || (e.buttons & 32) || e.button === 2 || e.button === 5 || this.pen.tool === 'erase');
     let hoverRaf = 0;
     const penNear = (e) => { if (isPen(e)) this.penNearT = performance.now(); };
+    // no browser text selection / callout on the sheet (a long press would select the part name "Klavier")
+    el.addEventListener('selectstart', (e) => e.preventDefault());
+    const noSel = () => { const s = window.getSelection && window.getSelection(); if (s && s.rangeCount && !s.isCollapsed) s.removeAllRanges(); };
     el.addEventListener('pointerdown', (e) => {
       if (isPen(e)) { this.penSeen(); this.penContact = true; penNear(e); }
       // palm rejection: with a pen in use, fingers only scroll / pinch
@@ -1241,7 +1245,10 @@ export class Editor {
       if (pinch || (e.pointerType === 'mouse' && e.button !== 0 && !isPen(e)) || this.play) return;
       this.penHover(null);
       if (penErase(e)) { e.preventDefault(); this.penErase(e.clientX, e.clientY); dn = { id: e.pointerId, x: e.clientX, y: e.clientY, erase: true }; return; }
-      const hit0 = this.pick(e.clientX, e.clientY, isPen(e) ? 1 : 5);
+      noSel();
+      let hit0 = this.pick(e.clientX, e.clientY, isPen(e) ? 1 : 5);
+      // selected notes can be grabbed a little more generously with the pen
+      if (!hit0 && isPen(e)) { const h2 = this.pick(e.clientX, e.clientY, 2); if (h2 && isSelHit(h2)) hit0 = h2; }
       // close to a note: drag it; further away a drag draws a lasso (a plain tap still selects the nearest note)
       const near = hit0 && (isPen(e) || hit0.d <= (e.pointerType === 'touch' ? 3.5 : 2.2));
       const hit = near ? hit0 : null;
@@ -1251,7 +1258,21 @@ export class Editor {
       // drag over empty space: lasso selection (mouse, pen – fingers only in multi-select mode)
       const canLasso = !hit && !(this.pre && this.pre.ev.length) && (e.pointerType !== 'touch' || this.multiMode || (this.pen.active && !this.pen.fingerScroll));
       dn = { id: e.pointerId, x: e.clientX, y: e.clientY, hit, canDrag, canLasso, add: mod || this.multiMode || (isPen(e) && this.pen.tool === 'select'), drag: null, pen: isPen(e) };
-      if (isPen(e)) e.preventDefault();
+      if (isPen(e)) {
+        e.preventDefault();
+        // long press on a note: grab it (selected, ready to drag – up/down = pitch, left/right = position)
+        if (hit && canDrag) {
+          const d0 = dn;
+          clearTimeout(this.holdT);
+          this.holdT = setTimeout(() => {
+            if (dn !== d0 || d0.drag || d0.lasso) return;
+            d0.held = true;
+            if (!isSelHit(hit)) { this.msel = []; this.staff = hit.gi; this.voice = hit.v; this.sel = hit.ei; this.anchor = null; this.selByUser = true; this.render(); this.notify(); }
+            if (navigator.vibrate) try { navigator.vibrate(12); } catch (err) { /* ignore */ }
+            showTip(d0.x, d0.y, '✥ ziehen: ↕ Tonhöhe · ↔ Position');
+          }, 380);
+        }
+      }
     });
     el.addEventListener('contextmenu', (e) => { if (this.pen.active) e.preventDefault(); });
     // pen hovering over the score (S Pen air view): preview of the note a tap would set
@@ -1279,6 +1300,7 @@ export class Editor {
       }
       if (!dn.drag) {
         if (!dn.canDrag || Math.hypot(dx, dy) < 7) return;
+        clearTimeout(this.holdT);
         try { el.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
         this.startDrag(dn, Math.abs(dx) > Math.abs(dy) ? 'x' : 'y');
       }
@@ -1289,7 +1311,10 @@ export class Editor {
     const up = (e) => {
       if (!dn || dn.id !== e.pointerId) return;
       const d = dn; dn = null;
+      clearTimeout(this.holdT);
       hideTip();
+      noSel();
+      if (d.held && !d.drag) return; // long press without moving: the note just stays grabbed / selected
       if (d.erase) return;
       if (d.lasso) {
         box.classList.add('hidden');
