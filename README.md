@@ -57,7 +57,7 @@
 ## Noten (capella .capx, MusicXML .musicxml/.xml/.mxl)
 - **Ansicht wie im PDF-Reader:** Schwebende Leiste unten rechts über den Noten: −/+ und ein Menü mit Größe (Seitenbreite, Ganze Seite, 50–200 %) und Seitenformat (Endlos, A4/Letter hoch/quer). Seiten stehen nebeneinander, wenn sie passen. Beim Abspielen scrollt die Partitur mit (Pfeil-Knopf oder Taste A); scrollt man selbst, wartet das Mitscrollen kurz.
 - **capella-Import:** Tempowechsel je System (z. B. Chor 120 → Choral 70) werden übernommen; kleine Stichnoten (Instrumental-Einsätze) erscheinen klein, klingen mit, zählen aber nicht als Übe-Noten.
-- **Lange Pausen überspringen** (Übe-Optionen, Standard an): Wo länger als zwei Takte nichts erklingt, geht es schnell bis einen Takt vor dem nächsten Einsatz.
+- **Lange Pausen:** Wo die gerade hörbaren Stimmen länger als zwei Takte schweigen, erscheint der Knopf „Pause überspringen“ (oder Taste S): Er springt einen Takt vor den nächsten Einsatz und spielt weiter. Wahlweise geht das automatisch (Übe-Optionen → „Lange Pausen automatisch überspringen“).
 - **Ladeanzeige** beim Öffnen von Noten; mehrere Stücke nacheinander antippen lädt sauber eins nach dem anderen.
 - **Übe-Vollbild (⛶-Knopf in der Noten-Leiste oder Taste F):** nur Noten und Klavier im Vollbild, ohne Leisten und Einstellungen. Eine kleine schwebende Steuerung (Beenden, Takt zurück/vor, Start/Pause, Taktanzeige) wird beim Spielen blass; Esc oder ✕ beendet.
 - **Zu einer Note springen:** In die Noten klicken/tippen setzt den Cursor auf die nächstgelegene Note (auch mitten im Takt); die Wiedergabe läuft von dort weiter bzw. startet dort.
