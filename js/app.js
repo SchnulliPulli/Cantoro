@@ -33,9 +33,11 @@ const DEFAULTS = {
   keysL: isPhone ? 10 : isTablet ? 15 : 24, keysP: isPhone ? 7 : isTablet ? 11 : 16,
   kbHPlay: isPhone ? 72 : isTablet ? 64 : 58, kbHPlayP: isPhone ? 50 : 48, kbH: isPhone ? 46 : 40, kbHScoreP: 28,
   labels: 'c', naming: 'de', dual: false, follow: true, theme: 'dark', pedalMode: 'auto',
-  a4: 440, temper: 'equal', temperRoot: 0, wake: true, vibrate: matchMedia('(pointer: coarse)').matches, pinchKeys: true, scale: '', startKeys: true, uiMode: 'auto', scoreFmt: 'Endless', scoreFit: 'width', autoScroll: true, skipRests: true,
+  a4: 440, temper: 'equal', temperRoot: 0, wake: true, vibrate: matchMedia('(pointer: coarse)').matches, pinchKeys: true, scale: '', startKeys: true, uiMode: 'auto', scoreFmt: 'Endless', scoreFit: 'width', autoScroll: true, skipRests: false,
 };
 const settings = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('webpiano-settings') || '{}') };
+// long rests: a skip button instead of rushing through them automatically (the automatic skip stays an option)
+if (!settings.restBtnV) { settings.restBtnV = 1; settings.skipRests = false; }
 if (settings.v !== 2) { // migrate from v1 (pixel key width) to bigger, count-based keys
   settings.v = 2;
   settings.keysL = DEFAULTS.keysL; settings.keysP = DEFAULTS.keysP;
@@ -300,6 +302,7 @@ function shortcut(e) {
   if (c === 'Enter' && scoreTab) { $('startToneBtn').click(); return true; }
   if (c === 'KeyA' && scoreTab && !e.shiftKey) { toggleAutoScroll(); return true; }
   if (c === 'KeyF' && scoreTab && !e.shiftKey) { setScoreFocus(!scoreFocus); return true; }
+  if (c === 'KeyS' && scoreTab && !e.shiftKey && !$('skipRestBtn').classList.contains('hidden')) { $('skipRestBtn').click(); return true; }
   return false;
 }
 window.addEventListener('keydown', (e) => {
@@ -488,7 +491,7 @@ const score = new ScorePlayer({
     flashOk: (m) => kbs.forEach((k) => k.flash(m, 'good', 250)),
     onState: () => updateScoreUI(),
     onStats: () => updateScoreStats(),
-    onStep: () => { $('barNum').textContent = score.currentMeasure(); markCurrentMeasure(); updateSeek(); if (scoreFocus) $('fbBar').textContent = `Takt ${score.currentMeasure()} / ${score.measureCount}`; },
+    onStep: () => { $('barNum').textContent = score.currentMeasure(); markCurrentMeasure(); updateSeek(); if (scoreFocus) $('fbBar').textContent = `Takt ${score.currentMeasure()} / ${score.measureCount}`; syncSkipRest(); },
     onTarget: (t) => onScoreTarget(t),
     currentSung: () => (pitch.running && pitch.stableMidi != null ? pitch.stableMidi - settings.transpose : null),
     onRate: (r, acc) => {
@@ -525,6 +528,7 @@ const scoreInto = { n: 0, ok: 0, sum: 0, cur: null }; // intonation while singin
 
 function updateScoreUI() {
   if (scoreFocus) { syncFocusBar(); fbWake(); }
+  syncSkipRest();
   $('playBtn').innerHTML = ico(score.playing ? 'pause' : 'play');
   $('playBtn').classList.toggle('on', score.playing);
   $('barTotal').textContent = score.measureCount || '–';
@@ -732,7 +736,7 @@ $('moreBtn').onclick = () => $('moreRow').classList.toggle('hidden');
 $('mixerBtn').onclick = () => { $('mixerRow').classList.toggle('hidden'); renderMixer(); };
 $('accomp').onchange = () => { score.accomp = $('accomp').checked; };
 $('countIn').onchange = () => { score.countIn = $('countIn').checked; };
-score.skipRests = settings.skipRests !== false;
+score.skipRests = !!settings.skipRests;
 $('skipRests').checked = score.skipRests;
 $('skipRests').onchange = () => { settings.skipRests = $('skipRests').checked; saveSettings(); score.setSkipRests(settings.skipRests); updateScoreUI(); };
 $('metroScore').onchange = () => { score.metronome = $('metroScore').checked; };
@@ -842,6 +846,7 @@ syncView();
 const chipOn = (i) => { const m = score.staffMix[i]; const solo = score.staffMix.some((x) => x.solo); return !!m && !m.mute && m.vol > 0 && (!solo || m.solo); };
 function renderPlayChips() {
   const st = score.staves || [];
+  if (typeof syncSkipRest === 'function') syncSkipRest();
   $('playChipsRow').classList.toggle('hidden', st.length < 2);
   if (st.length < 2) return;
   const all = st.every((_, i) => chipOn(i));
@@ -1441,6 +1446,13 @@ $('pmDual').onclick = () => { settings.dual = !settings.dual; $('sDual').checked
 window.addEventListener('popstate', () => { if (pianoMode) setPianoMode(false); if (scoreFocus) setScoreFocus(false); });
 
 // ---------------- practice fullscreen: only the score and the piano ----------------
+// long rest in the voices that are heard: offer a button to jump to one bar before the next entry
+function syncSkipRest() {
+  const r = score.steps.length ? score.restSkipTarget() : null;
+  $('skipRestBtn').classList.toggle('hidden', !r);
+  if (r) $('skipRestTxt').textContent = `${r.bars} Takte · weiter bei Takt ${score.steps[r.end] ? score.steps[r.end].meas + 1 : score.measureCount}`;
+}
+$('skipRestBtn').onclick = (e) => { e.stopPropagation(); if (score.skipRest()) syncSkipRest(); };
 let fbIdleT = null;
 function fbWake() {
   $('app').classList.remove('fb-idle');

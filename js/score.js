@@ -76,7 +76,7 @@ export class ScorePlayer {
     this.view = { format: 'Endless', fit: 'width' }; // fit: 'width' | 'page' | number (zoom)
     this.baseZoom = 1;
     this.autoScroll = true;
-    this.skipRests = true; // rush through long rests where nothing sounds
+    this.skipRests = false; // rush through long rests where nothing sounds (else: skip button)
     this.userScrollAt = 0;
   }
 
@@ -310,6 +310,37 @@ export class ScorePlayer {
       t += s.fast ? Math.min(0.12, s.dur * s.spw) : s.dur * s.spw;
     }
     this.totalT = t;
+  }
+
+  // a long rest of the voices that are heard right now (muted voices do not count): where does the
+  // music go on? -> { to: step one bar before the next entry, bars } or null
+  restSkipTarget(idx = this.pos) {
+    const st = this.steps;
+    const s = st[idx];
+    if (!s || s.fast) return null;
+    const heard = (n) => !n.tied && (this.staffGain(n.staff) > 0 || this.isPractice(n.staff));
+    if (s.notes.some(heard)) return null;
+    // nothing may still be ringing from before
+    for (let k = idx - 1; k >= 0 && k >= idx - 200; k--) {
+      if (st[k].notes.some((n) => heard(n) && st[k].ts + n.len > s.ts + 1e-9)) return null;
+      if (s.ts - st[k].ts > 8) break;
+    }
+    let j = idx + 1;
+    while (j < st.length && !st[j].notes.some(heard)) j++;
+    const end = j < st.length ? st[j].ts : st[st.length - 1].measEnd;
+    const bar = s.measEnd - s.measStart || 1;
+    if (end - s.ts <= 2.01 * bar) return null;
+    let to = idx;
+    while (to + 1 < st.length && st[to + 1].ts <= end - bar + 1e-9) to++;
+    if (to <= idx) return null;
+    return { to: Math.min(to, st.length - 1), bars: Math.max(1, Math.round((end - s.ts) / bar)), end: j };
+  }
+
+  skipRest() {
+    const r = this.restSkipTarget();
+    if (!r) return false;
+    this.gotoStep(r.to);
+    return true;
   }
 
   setSkipRests(on) {

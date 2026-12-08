@@ -1184,3 +1184,11 @@ svg.nt { width: 22px; height: 22px; pointer-events: none; }
   .pc-h { font-size: 11px; }
   .pchip { padding: 3px 10px; font-size: 12.5px; }
 }
+
+/* long rest: skip button over the score */
+.skip-rest { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 35; display: inline-flex; align-items: center; gap: 8px; padding: 10px 18px 10px 14px; border: 0; border-radius: 999px; background: var(--accent); color: #fff; font: inherit; font-weight: 700; font-size: 15px; box-shadow: 0 8px 28px rgba(0, 0, 0, .35); cursor: pointer; animation: skipin .25s ease-out; white-space: nowrap; }
+.skip-rest small { font-weight: 600; opacity: .85; font-size: 12.5px; }
+.skip-rest.hidden { display: none; }
+.skip-rest:active { transform: translateX(-50%) scale(.96); }
+@keyframes skipin { from { opacity: 0; transform: translate(-50%, 12px); } }
+@media (max-width: 520px) { .skip-rest { bottom: 70px; font-size: 14px; padding: 9px 14px 9px 11px; } .skip-rest small { display: none; } }

@@ -183,7 +183,7 @@
             <label class="sw"><input type="checkbox" id="accomp" checked><span>Rest begleiten</span></label>
             <label class="sw"><input type="checkbox" id="countIn" checked><span>Einzählen</span></label>
             <label class="sw"><input type="checkbox" id="metroScore"><span>Metronom</span></label>
-            <label class="sw" title="Wo länger als zwei Takte nichts erklingt (z. B. Orchester-Zwischenspiel), geht es schnell bis einen Takt vor dem Einsatz"><input type="checkbox" id="skipRests" checked><span>Lange Pausen überspringen</span></label>
+            <label class="sw" title="Wo länger als zwei Takte nichts erklingt (z. B. Orchester-Zwischenspiel), geht es schnell bis einen Takt vor dem Einsatz"><input type="checkbox" id="skipRests"><span>Lange Pausen automatisch überspringen</span></label>
             <label class="sw" title="Gesungene Töne zählen auch in anderer Oktave"><input type="checkbox" id="octFree"><span>Oktave egal</span></label>
           </div>
           <div class="opt-card loop">
@@ -207,6 +207,7 @@
       </div>
       <div class="score-area">
         <div id="osmd" class="sheet"></div>
+        <button id="skipRestBtn" class="skip-rest hidden" title="Zur Stelle einen Takt vor dem nächsten Einsatz springen (S)"><svg class="i"><use href="#i-next"/></svg><span>Pause überspringen</span><small id="skipRestTxt"></small></button>
         <div id="scoreLoading" class="score-loading hidden" role="status" aria-live="polite"><div class="sl-box"><span class="spinner"></span><b>Noten werden geladen …</b><small id="scoreLoadingTxt"></small></div></div>
         <div id="focusBar" class="focus-bar" role="toolbar" aria-label="Übe-Vollbild">
           <button id="fbExit" class="fb-b" title="Vollbild beenden (Esc)"><svg class="i"><use href="#i-x"/></svg></button>
