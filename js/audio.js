@@ -343,9 +343,10 @@ export class AudioEngine {
     tails.sort((a, b) => a.releasedAt - b.releasedAt);
     for (const v of tails) {
       if (over <= 0) return;
-      try { v.stop(); } catch (e) { /* ignore */ }
+      const end = v.release(now, 0.02);
       clearTimeout(v.cleanup);
       this.allVoices.delete(v);
+      setTimeout(() => { try { v.stop(); } catch (e) { /* ignore */ } }, Math.max(0, (end - now) * 1000) + 60);
       over--;
     }
     live.sort((a, b) => a.start - b.start);
@@ -354,6 +355,14 @@ export class AudioEngine {
 
   releaseVoice(v, t, fast) {
     if (v.releasedAt != null && v.releasedAt <= t) return;
+    if (v.start > t + 0.002) {
+      // not sounding yet (scheduled ahead): cancel it silently
+      clearTimeout(v.cleanup);
+      try { v.stop(); } catch (e) { /* ignore */ }
+      this.allVoices.delete(v);
+      v.releasedAt = t;
+      return;
+    }
     v.releasedAt = t;
     const end = v.release(t, fast);
     const ms = Math.max(0, (end - this.ctx.currentTime) * 1000) + 100;
@@ -411,7 +420,9 @@ export class AudioEngine {
     f.frequency.value = 1200 + 16000 * vel * vel;
     const g = ctx.createGain();
     const amp = 0.15 + 0.95 * Math.pow(vel, 1.6);
-    g.gain.setValueAtTime(amp, t);
+    g.gain.setValueAtTime(0, ctx.currentTime);
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(amp, t + 0.003);
     src.connect(f).connect(g).connect(this.bus);
     src.start(t);
     return {
@@ -427,6 +438,7 @@ export class AudioEngine {
   }
 
   envVoice(nodes, g, t, { attack = 0.005, peak = 0.5, decay = 1, sustain = 0, rel = 0.2 }) {
+    g.gain.setValueAtTime(0, this.ctx.currentTime);
     g.gain.setValueAtTime(0.0001, t);
     g.gain.linearRampToValueAtTime(peak, t + attack);
     if (sustain > 0) g.gain.setTargetAtTime(peak * sustain, t + attack, decay);
