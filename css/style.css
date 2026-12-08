@@ -1365,3 +1365,20 @@ svg.nt { width: 22px; height: 22px; pointer-events: none; }
   .bn svg.i { width: 20px; height: 20px; padding: 2px 12px; }
   .bottom-nav { padding-top: 2px; padding-bottom: calc(2px + var(--safe-b)); }
 }
+
+/* ---------- sync between devices ---------- */
+.cl-form { display: flex; flex-direction: column; gap: 8px; margin: 10px 0; max-width: 460px; }
+.cl-form label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
+.cl-form label.hidden { display: none; }
+.cl-form .cl-check { flex-direction: row; align-items: center; gap: 8px; color: var(--ink); }
+.cl-form .btn { align-self: flex-start; }
+.srow.cl-form { flex-direction: row; flex-wrap: wrap; align-items: flex-end; max-width: none; }
+.cl-in { background: var(--panel2); color: var(--ink); border: 1px solid var(--line); border-radius: 9px; padding: 8px 10px; font: inherit; font-size: 14px; min-width: 0; }
+.srow .cl-in { max-width: 220px; }
+.cl-in:focus { outline: none; border-color: var(--accent); }
+.cl-help { margin: 4px 0 8px; font-size: 13px; }
+.cl-help summary { cursor: pointer; color: var(--accent); font-weight: 650; }
+.cl-steps { margin: 8px 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; color: var(--ink2); line-height: 1.4; }
+.cl-steps code { font-size: 12px; background: var(--panel2); padding: 1px 4px; border-radius: 4px; word-break: break-all; }
+.cl-warn { color: #ff8b97; }
+.cl-devs small { line-height: 1.6; }

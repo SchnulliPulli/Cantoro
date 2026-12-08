@@ -23,6 +23,7 @@ import { PracticeLog, KeyDetector, problemSpots, heat, WARMUPS, warmupKeys } fro
 import { unzip } from './zip.js';
 import { analyze, accompaniment, injectHarmony, ACC_STYLES } from './harmony.js';
 import { Recorder, recordingToMidi, Metronome, AudioRecorder, connectMidi, store, download, b64, unb64 } from './tools.js';
+import { cloud, cloudInit, cloudState, cloudSync, scheduleCloud, configureCloud, finishRedirect, googleConnect, cloudApp, webdavConnect, dsmLogin, cloudDisconnect, setAuto, renameDevice, redirectUri, modeName } from './cloudsync.js';
 import { initData, configureData, docGet, docPut, docDel, docsIndexGet, docsIndexSet, flushData, storageInfo, requestPersist, backupBlob, backupName, restoreBackup, isCantoroBackup, folderSupported, folderInit, folderChoose, folderReconnect, folderForget, folderState, syncNow, markChanged, backupDue, backupDone, backupSnooze } from './data.js';
 import { SCHEMA, migrateRecord } from './schema.js';
 // data first: editor tabs live in IndexedDB (older data is moved there once, see data.js)
@@ -1201,6 +1202,150 @@ $('backupNagLater').onclick = () => { backupSnooze(1); $('backupNag').classList.
 setTimeout(checkBackupNag, 8000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(checkBackupNag, 2000); });
 folderInit().then(syncDataUI);
+
+// ----- sync between devices: Google Drive or NAS (cloudsync.js) -----
+let cloudMode = null, dsmNeedsOtp = false, cloudReloadDue = false;
+configureCloud({
+  onApplied: (r, startup) => {
+    renderLibrary();
+    const k = r.kinds;
+    if (k.has('doc') || k.has('tabs')) {
+      // the tab list was changed in place; reopen the shown tab if another device changed it
+      if (!docs.order.length) { const id = newDocId(); docPut(id, newScore('piano')); docs.order.push(id); docs.active = id; saveDocs(); }
+      if (!docs.order.includes(docs.active)) docs.active = docs.order[0];
+      const sc = isRef(docs.active) ? null : readDoc(docs.active);
+      if (sc && sc !== editor.sc) editor.openDoc(docKey(docs.active), sc, {});
+      renderDocTabs();
+    }
+    const n = r.pulled + r.removedHere;
+    if (k.has('ls')) {
+      // statistics and app data are read at start: reload right away at start, otherwise offer it
+      if (startup) { reloadApp(); return; }
+      cloudReloadDue = true; renderCloud();
+    }
+    toast(`Von anderem Gerät übernommen: ${n} ${n === 1 ? 'Änderung' : 'Änderungen'}`, 2500);
+  },
+});
+const cloudAgo = (t) => ago(t);
+function cloudHelp(mode) {
+  const ru = esc(redirectUri()), og = esc(location.origin);
+  if (mode === 'gdrive') return `<ol class="cl-steps"><li><a href="https://console.cloud.google.com/" target="_blank" rel="noopener">Google Cloud Console</a> → neues Projekt anlegen (kostenlos).</li>
+    <li>APIs &amp; Dienste → Bibliothek → <b>Google Drive API</b> aktivieren.</li>
+    <li>OAuth-Zustimmungsbildschirm: Typ <b>Extern</b>, App-Name z. B. „Cantoro“, deine E-Mail. Danach unter „Zielgruppe“ <b>App veröffentlichen</b> – der Zugriff „nur von der App erstellte Dateien“ braucht keine Google-Prüfung. Im Testmodus läuft die Anmeldung sonst nach 7 Tagen ab.</li>
+    <li>Anmeldedaten → <b>OAuth-Client-ID</b> → Typ <b>Webanwendung</b>. Autorisierte JavaScript-Quellen: <code>${og}</code>, autorisierte Weiterleitungs-URIs: <code>${ru}</code>.</li>
+    <li><b>Client-ID</b> und <b>Clientschlüssel</b> hier eintragen – auf jedem Gerät dieselben. Sie bleiben nur in diesem Browser. Die Daten liegen sichtbar im Ordner <b>Cantoro</b> in „Meine Ablage“.</li></ol>`;
+  if (mode === 'webdav') return `<ul class="cl-steps"><li><b>Synology:</b> Paket „WebDAV Server“ installieren, HTTPS aktivieren (Port 5006). Adresse z. B. <code>https://nas.example.de:5006/home/Cantoro</code>.</li>
+    <li><b>Nextcloud/ownCloud:</b> <code>https://cloud.example.de/remote.php/dav/files/BENUTZER/Cantoro</code> mit einem App-Passwort (Einstellungen → Sicherheit).</li>
+    <li>Der Browser darf den Server nur ansprechen, wenn er <b>CORS</b> für <code>${og}</code> erlaubt (Antwort-Kopfzeilen <code>Access-Control-Allow-Origin: ${og}</code>, <code>-Allow-Methods: GET, PUT, DELETE, MKCOL, PROPFIND, OPTIONS</code>, <code>-Allow-Headers: Authorization, Content-Type, Depth</code>, OPTIONS-Anfragen ohne Anmeldung mit 200 beantworten) – z. B. über den Reverse-Proxy des NAS. Läuft Cantoro auf dem NAS selbst (Web Station), ist das nicht nötig.</li>
+    <li>Das Passwort bleibt dafür in diesem Browser gespeichert.</li></ul>`;
+  return `<ul class="cl-steps"><li>Anmeldung mit deinem DSM-Konto; ist 2-Faktor-Anmeldung an, fragt Cantoro nach dem Code. „Angemeldet bleiben“ merkt sich das Gerät und das Passwort in diesem Browser.</li>
+    <li>Ordner: ein Pfad in einem freigegebenen Ordner, z. B. <code>/home/Cantoro</code> oder <code>/music/Cantoro</code>.</li>
+    <li>Die DSM-Schnittstelle erlaubt Browser-Zugriffe nur von derselben Adresse: Cantoro dafür auf dem NAS bereitstellen (Web Station, z. B. <code>https://nas.example.de/cantoro/</code>) oder im Reverse-Proxy CORS für <code>${og}</code> freigeben. Sonst WebDAV verwenden.</li></ul>`;
+}
+async function renderCloud() {
+  const box = $('cloudBody');
+  if (!box) return;
+  const st = cloudState();
+  const mode = cloudMode || st.mode || 'gdrive';
+  if (st.connected && (!cloudMode || cloudMode === st.mode)) {
+    const where = st.mode === 'gdrive' ? `Google Drive${st.account ? ' · ' + esc(st.account) : ''} · Ordner „Cantoro“` : st.mode === 'dsm' ? `${esc(st.account)} auf ${esc(st.host)} · ${esc(st.folder)}` : esc(st.host);
+    const status = st.busy ? 'Abgleich läuft …' : st.needLogin ? '<span class="cl-warn">Anmeldung abgelaufen – bitte neu anmelden</span>' : st.error ? `<span class="cl-warn">${esc(st.error)}</span>` : st.last ? `Zuletzt abgeglichen ${cloudAgo(st.last)}` : 'Noch nicht abgeglichen';
+    const devs = Object.entries(st.devices || {}).sort((a, b) => b[1].last - a[1].last);
+    box.innerHTML = `<div class="slist">
+      <div class="srow"><span><b>${esc(modeName(st.mode))}</b> <small class="muted">${where}</small><br><small class="muted" id="cloudStat">${status}</small></span>
+        <span class="data-btns"><button class="btn primary" id="clSync"${st.busy ? ' disabled' : ''}>Jetzt abgleichen</button><button class="btn ghost" id="clOff">Trennen</button></span></div>
+      ${st.needLogin ? loginRow(st.mode) : ''}
+      ${cloudReloadDue ? '<div class="srow"><span>Statistiken von einem anderen Gerät übernommen</span><button class="btn" id="clReload">Neu laden</button></div>' : ''}
+      <label class="srow sw"><span>Automatisch abgleichen <small class="muted">(beim Start und nach Änderungen)</small></span><input type="checkbox" id="clAuto"${st.auto ? ' checked' : ''}></label>
+      <label class="srow">Name dieses Geräts <input type="text" id="clDev" class="cl-in" maxlength="40" value="${esc(st.device ? st.device.name : '')}"></label>
+      ${devs.length ? `<div class="srow cl-devs"><span>Verbundene Geräte<br>${devs.map(([id, d]) => `<small class="muted">${esc(d.name)}${st.device && id === st.device.id ? ' (dieses)' : ''} · ${cloudAgo(d.last)}</small>`).join('<br>')}</span></div>` : ''}
+    </div>
+    <p class="muted small">Abgeglichen werden Bibliothek (Originaldateien und Ordner), Notensatz-Tabs, Aufnahmen sowie Übe-Statistiken. Die Einstellungen (Tastengröße, Ansicht …) bleiben je Gerät. Wurde etwas auf zwei Geräten zugleich geändert, gilt die neuere Änderung; Tabs und Ordner werden zusammengeführt.</p>`;
+    $('clSync').onclick = async () => { const r = await cloudSync(); if (r) toast(`Abgeglichen: ${r.pushed} hochgeladen, ${r.pulled} übernommen${r.removedHere + r.removedThere ? `, ${r.removedHere + r.removedThere} gelöscht` : ''}`, 3000); };
+    $('clOff').onclick = async () => { if (confirm('Abgleich trennen? Die Daten in diesem Browser und im Speicher bleiben erhalten.')) { await cloudDisconnect(); cloudMode = null; renderCloud(); } };
+    $('clAuto').onchange = (e) => setAuto(e.target.checked);
+    $('clDev').onchange = (e) => renameDevice(e.target.value);
+    if ($('clReload')) $('clReload').onclick = reloadApp;
+    bindLogin(st.mode);
+    return;
+  }
+  const app = mode === 'gdrive' ? await cloudApp() : {};
+  const c = cloud.cfg && cloud.cfg.mode === mode ? cloud.cfg : {};
+  box.innerHTML = `<p class="muted small">Alle Geräte, die mit demselben Speicher verbunden sind, haben dieselbe Bibliothek, dieselben Notensatz-Tabs und Aufnahmen. Ein neu verbundenes Gerät übernimmt zuerst den Stand aus dem Speicher und überschreibt dort nichts.</p>
+    <div class="seg" id="clModes">${Object.entries({ gdrive: 'Google Drive', webdav: 'WebDAV', dsm: 'Synology' }).map(([m, l]) => `<button class="segb${m === mode ? ' active' : ''}" data-m="${m}">${l}</button>`).join('')}</div>
+    <details class="cl-help"><summary>So richtest du ${mode === 'gdrive' ? 'Google Drive' : mode === 'dsm' ? 'die Synology' : 'WebDAV'} ein</summary>${cloudHelp(mode)}</details>
+    <div class="cl-form">${mode === 'gdrive' ? `
+      <label>Client-ID<input class="cl-in" id="clId" autocomplete="off" spellcheck="false" value="${esc(app.clientId || '')}"></label>
+      <label>Clientschlüssel (Client-Secret)<input class="cl-in" id="clSec" type="password" autocomplete="off" value="${esc(app.secret || '')}"></label>
+      <button class="btn primary" id="clGo">Mit Google Drive verbinden</button>` : mode === 'webdav' ? `
+      <label>WebDAV-Adresse des Ordners<input class="cl-in" id="clUrl" type="url" placeholder="https://…" value="${esc(c.url || '')}"></label>
+      <label>Benutzer<input class="cl-in" id="clUser" autocomplete="username" value="${esc(c.user || '')}"></label>
+      <label>Passwort<input class="cl-in" id="clPass" type="password" autocomplete="current-password"></label>
+      <button class="btn primary" id="clGo">Verbinden und testen</button>` : `
+      <label>NAS-Adresse<input class="cl-in" id="clHost" placeholder="https://nas.example.de:5001" value="${esc(c.host || '')}"></label>
+      <label>Ordner<input class="cl-in" id="clFolder" value="${esc(c.folder || '/home/Cantoro')}"></label>
+      <label>Benutzer<input class="cl-in" id="clUser" autocomplete="username" value="${esc(c.user || '')}"></label>
+      <label>Passwort<input class="cl-in" id="clPass" type="password" autocomplete="current-password"></label>
+      <label class="${dsmNeedsOtp ? '' : 'hidden'}" id="clOtpRow">2FA-Code<input class="cl-in" id="clOtp" inputmode="numeric" autocomplete="one-time-code"></label>
+      <label class="cl-check"><input type="checkbox" id="clRemember" checked> Angemeldet bleiben</label>
+      <button class="btn primary" id="clGo">Anmelden</button>`}
+    </div>`;
+  $('clModes').onclick = (e) => { const b = e.target.closest('[data-m]'); if (b) { cloudMode = b.dataset.m; dsmNeedsOtp = false; renderCloud(); } };
+  $('clGo').onclick = () => cloudConnect(mode);
+}
+function loginRow(mode) {
+  if (mode === 'gdrive') return '<div class="srow"><span>Google-Anmeldung erneuern</span><button class="btn" id="clRe">Neu verbinden</button></div>';
+  return `<div class="srow cl-form"><label>Passwort<input class="cl-in" id="clPass" type="password" autocomplete="current-password"></label>${mode === 'dsm' ? `<label class="${dsmNeedsOtp ? '' : 'hidden'}" id="clOtpRow">2FA-Code<input class="cl-in" id="clOtp" inputmode="numeric"></label>` : ''}<button class="btn primary" id="clRe">Anmelden</button></div>`;
+}
+function bindLogin(mode) {
+  const b = $('clRe');
+  if (!b) return;
+  b.onclick = async () => {
+    const c = cloud.cfg;
+    try {
+      if (mode === 'gdrive') { const a = await cloudApp(); await googleConnect(a.clientId || c.clientId, a.secret || c.secret); return; }
+      if (mode === 'webdav') await webdavConnect({ url: c.url, user: c.user, pass: $('clPass').value });
+      else await dsmLogin({ host: c.host, folder: c.folder, user: c.user, pass: $('clPass').value, otp: $('clOtp') && $('clOtp').value, remember: true });
+      dsmNeedsOtp = false; toast('Angemeldet'); renderCloud(); cloudSync();
+    } catch (e) { if (e.code === 403) { dsmNeedsOtp = true; renderCloud(); toast('Bitte den 2FA-Code eingeben', 3000); } else toast(e.message, 5000); }
+  };
+}
+async function cloudConnect(mode) {
+  const btn = $('clGo');
+  btn.disabled = true;
+  try {
+    if (mode === 'gdrive') { await googleConnect($('clId').value.trim(), $('clSec').value.trim()); return; }
+    if (mode === 'webdav') await webdavConnect({ url: $('clUrl').value, user: $('clUser').value, pass: $('clPass').value });
+    else await dsmLogin({ host: $('clHost').value, folder: $('clFolder').value, user: $('clUser').value, pass: $('clPass').value, otp: $('clOtp').value, remember: $('clRemember').checked });
+    cloudMode = null; dsmNeedsOtp = false;
+    toast('Verbunden – erster Abgleich läuft …', 2500);
+    renderCloud();
+    const r = await cloudSync();
+    if (r) toast(`Erster Abgleich: ${r.pushed} hochgeladen, ${r.pulled} übernommen`, 3500);
+  } catch (e) {
+    if (e.code === 403) { dsmNeedsOtp = true; $('clOtpRow').classList.remove('hidden'); toast('Bitte den 2FA-Code aus der Authenticator-App eingeben', 3500); }
+    else toast(e.message === 'Failed to fetch' ? 'Nicht erreichbar oder Zugriff nicht freigegeben (siehe Einrichtung)' : e.message, 6000);
+  } finally { if (btn.isConnected) btn.disabled = false; }
+}
+addEventListener('cantoro-cloud', () => {
+  // only the status line while a sync runs, so typing in a field is not interrupted
+  const s = $('cloudStat');
+  const st = cloudState();
+  if (s && st.connected && !st.needLogin && !(cloudMode && cloudMode !== st.mode)) {
+    s.innerHTML = st.busy ? 'Abgleich läuft …' : st.error ? `<span class="cl-warn">${esc(st.error)}</span>` : st.last ? `Zuletzt abgeglichen ${cloudAgo(st.last)}` : 'Noch nicht abgeglichen';
+    if ($('clSync')) $('clSync').disabled = st.busy;
+    if (!st.busy) setTimeout(() => { if (!document.activeElement || !document.activeElement.closest('#cloudBody')) renderCloud(); }, 0);
+  } else if (!document.activeElement || !document.activeElement.closest('#cloudBody')) renderCloud();
+});
+(async () => {
+  try {
+    const msg = await finishRedirect();
+    if (msg) { toast(msg + ' – erster Abgleich läuft …', 3000); showTab('settings'); }
+  } catch (e) { toast(e.message, 6000); showTab('settings'); }
+  await cloudInit();
+  renderCloud();
+  if (cloudState().connected && cloudState().auto) scheduleCloud(1200);
+})();
 // ask once for persistent storage (installed apps usually get it without a prompt)
 if (!localStorage.getItem('cantoro-persist-asked')) { localStorage.setItem('cantoro-persist-asked', '1'); requestPersist().then(syncDataUI); }
 const isZipBuf = (b) => { const u = new Uint8Array(b, 0, 4); return u[0] === 0x50 && u[1] === 0x4b; };

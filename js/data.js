@@ -7,6 +7,7 @@ import { SCHEMA, FORMATS, migrateScore, migrateRecord, migrateRecording, project
 import { toMusicXML } from './editor.js';
 import { zip } from './export.js';
 import { unzip } from './zip.js';
+import { hashItem, canon, kindOf } from './syncore.js';
 
 const enc = new TextEncoder();
 const LS_DATA_V = 'cantoro-data-v';
@@ -446,3 +447,105 @@ export function backupDue(every) {
 }
 export function backupDone() { localStorage.setItem('cantoro-lastbackup', String(Date.now())); }
 export function backupSnooze(days = 1) { localStorage.setItem('cantoro-backup-snooze', String(Date.now() + days * 864e5)); }
+
+// ---------- this device's data as sync items (see syncore.js / cloudsync.js) ----------
+// p:<id> library piece (original file + metadata) · folders · d:<id> notation tab · tabs (tab list)
+// r:<id> recording · ls:<key> statistics and other app data (settings of this device stay local)
+const LOCAL_ONLY = new Set(['webpiano-settings', 'webpiano-session', 'cantoro-folders', 'cantoro-libsel', 'cantoro-libsort', 'cantoro-ed-view', 'cantoro-ed-piece', 'cantoro-ed-hint', 'cantoro-last', 'cantoro-lastbackup', 'cantoro-changed', 'cantoro-backup-snooze', 'cantoro-persist-asked', 'cantoro-clip', 'cantoro-cmd-recent']);
+// an untouched "Neues Stück" tab stays on its device
+const blankDoc = (sc) => !sc || (sc.title === 'Neues Stück' && (sc.parts || []).every((p) => (p.staves || []).every((st) => !(st.ev || []).length && !(st.v2 || []).length)));
+const syncKey = (k) => APP_KEY(k) && !LOCAL_ONLY.has(k) && !k.startsWith('cantoro-sync');
+const recSig = new Map(); // id → [size, sig] (audio is hashed once)
+const mimeOf = (p) => (/\.(musicxml|xml)$/i.test(p) ? 'application/xml' : /\.json$/i.test(p) ? 'application/json' : 'application/octet-stream');
+export const syncLocal = {
+  async items() {
+    flushData();
+    const m = new Map();
+    const add = (k, meta, bytes, path, dh) => {
+      const d = bytes ? dh || sig(bytes) : undefined;
+      m.set(k, { meta, dh: d, h: hashItem(meta, d), path, type: path && mimeOf(path), getData: async () => bytes });
+    };
+    const folders = ctx.getFolders() || [];
+    add('folders', folders);
+    for (const r0 of await store.all('scores')) {
+      const r = migrateRecord(r0);
+      const { data, ...meta } = r;
+      const dir = folderPath(folders, r.folder);
+      add('p:' + r.id, meta, data ? new Uint8Array(data) : null, data ? 'Bibliothek/' + (dir ? dir + '/' : '') + safeName(r.file || r.name) : undefined);
+    }
+    for (const [id, sc] of docCache) {
+      if (blankDoc(sc)) continue;
+      const json = canon(sc);
+      add('d:' + id, null, enc.encode(JSON.stringify(projectObj(sc, ctx.appVersion), null, 1)), `Notensatz/${safeName(sc.title, 60)} [${id}].cantoro.json`, sig(enc.encode(json)));
+    }
+    if (docsIndex) {
+      const keep = (id) => docCache.has(id) ? !blankDoc(docCache.get(id)) : !!(docsIndex.meta && docsIndex.meta[id] && docsIndex.meta[id].ref);
+      const order = (docsIndex.order || []).filter(keep), meta = {};
+      for (const id of order) if (docsIndex.meta && docsIndex.meta[id]) meta[id] = docsIndex.meta[id];
+      add('tabs', { order, meta, closed: docsIndex.closed || [] });
+    }
+    for (const r0 of await store.all('recordings')) {
+      const r = migrateRecording(r0);
+      if (r.kind === 'audio' && r.blob) {
+        const { blob, ...meta } = r;
+        let c = recSig.get(r.id), bytes = null;
+        if (!c || c[0] !== blob.size) { bytes = new Uint8Array(await blob.arrayBuffer()); c = [blob.size, sig(bytes)]; recSig.set(r.id, c); }
+        const ext = AUDIO_EXT[(r.mime || '').split(';')[0]] || 'webm';
+        const it = { meta, dh: c[1], h: hashItem(meta, c[1]), path: `Aufnahmen/${safeName(r.name)} [${r.id}].${ext}`, type: r.mime || 'audio/webm', getData: async () => bytes || new Uint8Array(await blob.arrayBuffer()) };
+        m.set('r:' + r.id, it);
+      } else add('r:' + r.id, r);
+    }
+    for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && syncKey(k)) add('ls:' + k, localStorage.getItem(k)); }
+    return m;
+  },
+  async apply(k, R, bytes, l) {
+    const kind = kindOf(k), id = k.slice(k.indexOf(':') + 1);
+    if (kind === 'folders') ctx.setFolders(Array.isArray(R.meta) ? R.meta : []);
+    else if (kind === 'piece') {
+      let data = bytes ? bytes.slice().buffer : null;
+      if (!data) { const cur = await store.get('scores', id); data = cur ? cur.data : null; }
+      await store.put('scores', migrateRecord({ ...R.meta, data }));
+    } else if (kind === 'doc') {
+      const sc = readProjectObj(JSON.parse(new TextDecoder().decode(bytes)));
+      docCache.set(id, sc);
+      if (idb) await store.put('docs', { id, sc, updated: Date.now() }); else writeDoc(id);
+    } else if (kind === 'tabs') {
+      const cur = docsIndex || {};
+      const order = (R.meta.order || []).filter((x) => docCache.has(x) || (R.meta.meta && R.meta.meta[x] && R.meta.meta[x].ref));
+      const meta = { ...(R.meta.meta || {}) };
+      // this device's untouched new tabs stay
+      for (const x of cur.order || []) if (!order.includes(x) && docCache.has(x) && blankDoc(docCache.get(x))) { order.push(x); if (cur.meta && cur.meta[x]) meta[x] = cur.meta[x]; }
+      // in place: the app holds the same object
+      const next = { order, meta, closed: R.meta.closed || [], active: order.includes(cur.active) ? cur.active : order[0] || null };
+      if (docsIndex) Object.assign(docsIndex, next); else docsIndex = next;
+      writeIndex();
+    } else if (kind === 'rec') {
+      if (bytes) await store.put('recordings', migrateRecording({ ...R.meta, blob: new Blob([bytes], { type: R.meta.mime || 'audio/webm' }) }));
+      else if (R.meta && R.meta.kind === 'audio') { const cur = await store.get('recordings', id); if (cur) await store.put('recordings', migrateRecording({ ...R.meta, blob: cur.blob })); }
+      else await store.put('recordings', migrateRecording(R.meta));
+    } else if (kind === 'ls') localStorage.setItem(id, R.meta);
+  },
+  async remove(k) {
+    const kind = kindOf(k), id = k.slice(k.indexOf(':') + 1);
+    if (kind === 'piece') await store.del('scores', id);
+    else if (kind === 'doc') docDel(id);
+    else if (kind === 'rec') await store.del('recordings', id);
+    else if (kind === 'ls') localStorage.removeItem(id);
+  },
+  // lists: entries of both sides are kept
+  merge(k, l, R) {
+    if (k === 'folders') {
+      const out = [...(R.meta || [])];
+      for (const f of l.meta || []) if (!out.some((x) => x.id === f.id)) out.push(f);
+      return out;
+    }
+    if (k === 'tabs') {
+      const a = l.meta || {}, b = R.meta || {};
+      const order = [...new Set([...(b.order || []), ...(a.order || [])])];
+      const seen = new Set();
+      const closed = [...(a.closed || []), ...(b.closed || [])].filter((c) => { const key = c && (c.id || JSON.stringify(c).slice(0, 200)); if (seen.has(key)) return false; seen.add(key); return true; }).slice(0, 8);
+      return { order, meta: { ...(a.meta || {}), ...(b.meta || {}) }, closed };
+    }
+    return null;
+  },
+};

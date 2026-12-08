@@ -1,9 +1,9 @@
 // Offline support: app shell (stale-while-revalidate), vendored notation library, CDN piano samples,
 // and the Android share target (files shared into the app).
-const VERSION = 'webpiano-v39';
+const VERSION = 'webpiano-v40';
 const SHELL = [
   './', 'index.html', 'css/style.css', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
-  'js/app.js', 'js/audio.js', 'js/harmony.js', 'js/hints.js', 'js/data.js', 'js/schema.js', 'js/navorder.js', 'js/rhythm.js', 'js/singcap.js', 'js/keyboard.js', 'js/theory.js', 'js/score.js', 'js/musicxml.js', 'js/pitch.js', 'js/transpose.js',
+  'js/app.js', 'js/audio.js', 'js/harmony.js', 'js/hints.js', 'js/data.js', 'js/schema.js', 'js/navorder.js', 'js/rhythm.js', 'js/singcap.js', 'js/syncore.js', 'js/cloudsync.js', 'js/keyboard.js', 'js/theory.js', 'js/score.js', 'js/musicxml.js', 'js/pitch.js', 'js/transpose.js',
   'js/capella.js', 'js/zip.js', 'js/demos.js', 'js/trainer.js', 'js/tools.js', 'js/smart.js', 'js/editor.js', 'js/compose.js', 'js/export.js', 'js/omr.js', 'js/beat.js', 'js/fretpad.js', 'js/songs.js', 'js/teacher.js', 'js/tuner.js', 'js/guitar.js', 'vendor/opensheetmusicdisplay.min.js',
 ];
 self.addEventListener('install', (e) => {
@@ -33,6 +33,8 @@ self.addEventListener('fetch', (e) => {
     return;
   }
   if (e.request.method !== 'GET') return;
+  // NAS / WebDAV on the same server (sync): never from the cache
+  if (e.request.cache === 'no-store' || e.request.headers.has('Authorization') || url.pathname.includes('/webapi/')) return;
   const external = url.origin !== location.origin;
   if (external && !/tonejs\.github\.io|cdn\.jsdelivr\.net/.test(url.host)) return;
   const cacheName = external ? 'webpiano-ext' : VERSION;
