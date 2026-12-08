@@ -52,6 +52,7 @@
 
 ## Bedienung
 - **Navigation:** Handy hochkant mit Leiste unten (Klavier, Noten, Gesang, Üben, Mehr); ☰-Menü mit allen Bereichen und Aktionen; ⟳ lädt neu (Stück und Takt bleiben erhalten)
+- **Noten auf dem Handy hochkant:** möglichst viel Notenfläche – keine Kopfleiste (Stückname steht im Tab, Menü über „Mehr“), Werkzeugleiste in einer Zeile (Transport, Takt, Vollbild, Übe-Optionen); der Pfeil ⌄ blendet Modus, Tempo, Anfangston, Aufnahme, Mikrofon, Stimmen-Chips und Zeitleiste ein. Schmalere Tab-, Tastatur- und Navigationsleisten, Klaviatur standardmäßig etwas flacher (Teiler ziehen zum Anpassen).
 - **Nur-Tasten-Modus** (⛶): Vollbild nur mit Klaviatur – Cantoro startet standardmäßig darin (abschaltbar unter Optionen → „Beim Start im Tasten-Vollbild öffnen“); im Hochformat automatisch zwei Tastaturen; ✕, Esc oder Zurück beendet ihn
 - **Touch:** Zwei-Finger-Zoom direkt auf den Tasten oder der Übersichtsleiste (Tastenanzahl), im Notenblatt (Notengröße); von oben nach unten ziehen lädt die Seite neu – Tab, Stück und Takt bleiben erhalten
 - **PC-Tastatur:** zwei Reihen wie eine Klaviatur (Y/Z–M untere, Q–P obere Oktave), Shift = forte, ←/→ Oktave, Leertaste = Pedal bzw. Start/Pause, Bild↑/↓ Takte, Esc stoppt alles, Alt+1…9 Tabs, F1/? zeigt alle Kürzel; Beschriftung „PC-Tasten“ zeigt die Belegung auf dem Klavier
