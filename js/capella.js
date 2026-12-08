@@ -89,6 +89,17 @@ function parseDuration(dEl, curMeasure) {
   return { ticks: Math.round(ticks), type: TYPE_BY_DEN[dKey] || 'quarter', dots, tuplet };
 }
 
+// chord symbols typed as text objects at a note ("D7", "fis", "H7/Dis") – played by the auto accompaniment
+const CHORD_TXT = /^[A-Ha-h](is|es|s|#|♯|b|♭)?(m|min|moll|-|maj7|j7|Δ7?|M7|7|6|9|m7|m6|dim7?|°7?|o7?|ø7?|m7b5|aug|\+|sus[24]?|add9)?(\/[A-Ha-h](is|es|s|#|♯|b|♭)?)?$/;
+function chordTextOf(el) {
+  for (const t of descendants(el, 'text')) {
+    const c = kid(t, 'content');
+    const s = ((c && c.textContent) || '').trim();
+    if (s && s.length <= 10 && CHORD_TXT.test(s)) return s;
+  }
+  return '';
+}
+
 function parsePitch(s) {
   const m = /^([A-G])(\d)$/.exec(s || '');
   if (!m) return null;
@@ -247,7 +258,8 @@ export function capxToModel(doc, fileName = '') {
             if (!d) break;
             const disp = kid(el, 'display');
             const hidden = disp && disp.getAttribute('invisible') === 'true';
-            timed.push({ staff: li, voice: vi, t, ev: { rest: true, hidden, ...d } });
+            const chordText = chordTextOf(el);
+            timed.push({ staff: li, voice: vi, t, ev: { rest: true, hidden, ...d, ...(chordText ? { chordText } : {}) } });
             t += d.ticks;
             break;
           }
@@ -279,9 +291,10 @@ export function capxToModel(doc, fileName = '') {
               if (hy) hyphenOpen.add(n); else hyphenOpen.delete(n);
               lyrics.push({ n, text, syllabic });
             }
+            const chordText = chordTextOf(el);
             const dsp = kid(el, 'display');
             const cue = !!(dsp && dsp.getAttribute('small') === 'true'); // small notes: instrumental cues
-            timed.push({ staff: li, voice: vi, t, ev: { ...d, pitches, lyrics, ...(cue ? { cue } : {}) } });
+            timed.push({ staff: li, voice: vi, t, ev: { ...d, pitches, lyrics, ...(cue ? { cue } : {}), ...(chordText ? { chordText } : {}) } });
             t += d.ticks;
             break;
           }
@@ -401,7 +414,7 @@ export function capxToModel(doc, fileName = '') {
     pieces.forEach((pc, k) => {
       const first = k === 0, last = k === pieces.length - 1;
       const pitches = x.ev.pitches.map((p) => ({ ...p, tieStart: last ? p.tieStart : true, tieStop: first ? p.tieStop : true }));
-      place(x, { ticks: pc.ticks, type: pc.type, dots: pc.dots, pitches, lyrics: first ? x.ev.lyrics : [], ...(x.ev.cue ? { cue: true } : {}) }, pc.t);
+      place(x, { ticks: pc.ticks, type: pc.type, dots: pc.dots, pitches, lyrics: first ? x.ev.lyrics : [], ...(x.ev.cue ? { cue: true } : {}), ...(first && x.ev.chordText ? { chordText: x.ev.chordText } : {}) }, pc.t);
     });
   }
   // drop voices that are completely hidden padding (keeps the score clean)

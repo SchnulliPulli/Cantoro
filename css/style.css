@@ -1192,3 +1192,10 @@ svg.nt { width: 22px; height: 22px; pointer-events: none; }
 .skip-rest:active { transform: translateX(-50%) scale(.96); }
 @keyframes skipin { from { opacity: 0; transform: translate(-50%, 12px); } }
 @media (max-width: 520px) { .skip-rest { bottom: 70px; font-size: 14px; padding: 9px 14px 9px 11px; } .skip-rest small { display: none; } }
+
+/* auto accompaniment */
+.oc-sel { background: var(--panel2); color: var(--ink); border: 1px solid var(--line); border-radius: 9px; padding: 5px 8px; font: inherit; font-size: 13px; max-width: 100%; }
+.acc-vol { width: 90px; accent-color: var(--accent); }
+.acc-info { font-size: 12px; color: var(--muted); line-height: 1.35; padding-top: 4px; max-width: 240px; }
+.pchip.acc.on { border-color: #ffb020; background: color-mix(in srgb, #ffb020 22%, var(--panel2)); }
+.pchip.acc.on i { background: #ffb020; border-color: #ffb020; }

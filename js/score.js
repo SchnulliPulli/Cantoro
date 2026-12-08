@@ -76,6 +76,8 @@ export class ScorePlayer {
     this.view = { format: 'Endless', fit: 'width' }; // fit: 'width' | 'page' | number (zoom)
     this.baseZoom = 1;
     this.autoScroll = true;
+    this.acc = { on: false, inst: 'grand', vol: 0.6 }; // automatic accompaniment from chords / figured bass
+    this.accByMeas = null; // per measure: [{off, dur, midis, vel}]
     this.skipRests = false; // rush through long rests where nothing sounds (else: skip button)
     this.userScrollAt = 0;
   }
@@ -713,12 +715,30 @@ export class ScorePlayer {
       }
     }
     if (this.metronome && !s.fast) this.scheduleClicks(s, when);
+    if (this.acc.on && this.accByMeas && !s.fast) this.scheduleAcc(idx, when, tr);
     this.later(when, () => {
       this.seek(idx);
       const use = (n) => (this.mode === 'listen' ? this.staffGain(n.staff) > 0 : this.isPractice(n.staff));
       const prac = s.notes.filter((n) => !n.tied && use(n)).map((n) => n.midi);
       if (prac.length) this.hooks.ensureVisible(prac, this.windowNotes(s.meas, use));
     });
+  }
+
+  // accompaniment events that fall between this step and the next one
+  scheduleAcc(idx, when, tr = 0) {
+    const s = this.steps[idx];
+    const evs = this.accByMeas[s.meas];
+    if (!evs || !evs.length) return;
+    const nx = this.steps[idx + 1];
+    const o0 = s.ts - s.measStart;
+    const o1 = nx && nx.meas === s.meas && nx.ts > s.ts ? nx.ts - s.measStart : s.measEnd - s.measStart;
+    const spw = s.spw / this.rate;
+    for (const ev of evs) {
+      if (ev.off < o0 - 1e-6 || ev.off >= o1 - 1e-6) continue;
+      const at = when + (ev.off - o0) * spw;
+      const dur = Math.max(0.08, ev.dur * spw * 0.98);
+      for (const m of ev.midis) this.engine.playNoteAs(this.acc.inst, m + tr, Math.min(1, ev.vel * this.acc.vol * 1.6), at, dur);
+    }
   }
 
   // the notes of this and the next few measures: the keyboard shows a stable range instead of chasing every note
