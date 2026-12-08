@@ -2,6 +2,7 @@
 // real-time note recognition (play or sing to a metronome, quantised), MusicXML in/out.
 import { loadOSMD } from './score.js';
 import { playOrder } from './navorder.js';
+import { quantiseTake, takeLatency } from './rhythm.js';
 export const VOICES = 2;
 
 export const DIV = 48; // divisions per quarter note
@@ -2255,6 +2256,9 @@ export class Editor {
   pn(m, ...a) { this.engine.playNote(m + (this.hooks.transpose ? this.hooks.transpose() : 0), ...a); }
   noteOn(m, src = 'kb') {
     if (this.play) return;
+    // the microphone also hears the keys being played (speaker / acoustic piano): no phantom notes
+    if (src !== 'mic') this.lastKbAt = performance.now();
+    else if (performance.now() - (this.lastKbAt || -1e9) < 1500) return;
     if (this.rec) {
       if (this.rec.phase === 'rec' && (src !== 'mic' || this.rec.mic)) {
         const lat = src === 'mic' ? SING_LAT : 0;
@@ -2315,10 +2319,11 @@ export class Editor {
     const end = this.engine.now - r.t0;
     let notes = r.notes.filter((n) => n.on > -0.15).map((n) => ({ ...n, off: n.off == null ? end : n.off }));
     if (r.free) return this.finishFree(notes, r.grid);
+    // played on keys / MIDI: what the microphone heard at the same time is the instrument itself
+    if (notes.some((n) => n.src !== 'mic')) notes = notes.filter((n) => n.src !== 'mic');
     if (!notes.length) { this.hooks.toast && this.hooks.toast('Keine Töne erkannt.'); return; }
-    const secPerDiv = r.beatSec / ((4 / this.sc.beatType) * DIV);
-    const q = (s) => Math.max(0, Math.round(s / secPerDiv / r.grid)) * r.grid;
-    const qn = notes.map((n) => ({ m: n.m, a: q(n.on), b: Math.max(q(n.on) + r.grid, q(n.off)) }));
+    const qo = { beatSec: r.beatSec, beatDiv: (4 / this.sc.beatType) * DIV, grid: r.grid, latency: takeLatency(notes, r.beatSec) };
+    const qn = quantiseTake(notes, qo);
     // sung input goes to the pre-entry first
     if (notes.every((n) => n.src === 'mic')) {
       const ev = [];
@@ -2342,7 +2347,8 @@ export class Editor {
       const ev = this.staves[gi].ev;
       const have = this.timeOf(gi, ev.length - 1);
       if (base > have) decompose(base - have).forEach((p) => ev.push({ d: p.d, dots: p.dots, rest: true, n: [] }));
-      const mine = qn.filter((n) => (targets.length === 1 ? true : ti === 0 ? n.m >= 60 : n.m < 60));
+      // each hand on its own: a held note of one hand must not be cut by an attack of the other
+      const mine = targets.length === 1 ? qn : quantiseTake(notes.filter((n) => (ti === 0 ? n.m >= 60 : n.m < 60)), qo);
       this.appendQuantised(ev, mine);
     });
     this.staff = targets[0];
