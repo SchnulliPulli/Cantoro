@@ -38,12 +38,14 @@ const DEFAULTS = {
   instrument: 'grand', volume: 0.8, reverb: 0.18, velY: false, transpose: 0,
   keysL: isPhone ? 10 : isTablet ? 15 : 24, keysP: isPhone ? 7 : isTablet ? 11 : 16,
   kbHPlay: isPhone ? 72 : isTablet ? 64 : 58, kbHPlayP: isPhone ? 50 : 48, kbH: isPhone ? 46 : 40, kbHScoreP: 28,
-  labels: 'c', naming: 'de', dual: false, follow: true, theme: 'dark', pedalMode: 'auto',
+  labels: 'c', naming: 'de', dual: false, follow: false, theme: 'dark', pedalMode: 'auto',
   a4: 440, temper: 'equal', temperRoot: 0, wake: true, vibrate: matchMedia('(pointer: coarse)').matches, pinchKeys: true, scale: '', startKeys: true, playKeys: true, edHints: true, autoBackup: 'weekly', uiMode: 'auto', scoreFmt: 'Endless', scoreFit: 'width', autoScroll: true, skipRests: false, acc: { style: 'off', last: 'block', src: 'auto', inst: 'grand', vol: 0.6, bass: true, show: false },
 };
 const settings = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('webpiano-settings') || '{}') };
 // long rests: a skip button instead of rushing through them automatically (the automatic skip stays an option)
 if (!settings.restBtnV) { settings.restBtnV = 1; settings.skipRests = false; }
+// the keyboard stays where it is while music plays unless asked for (once for existing installs)
+if (!settings.followV) { settings.followV = 1; settings.follow = false; }
 if (settings.v !== 2) { // migrate from v1 (pixel key width) to bigger, count-based keys
   settings.v = 2;
   settings.keysL = DEFAULTS.keysL; settings.keysP = DEFAULTS.keysP;
@@ -1558,13 +1560,17 @@ function setKbH(v) {
 (() => {
   const r = $('resizer');
   let drag = null;
-  r.addEventListener('pointerdown', (e) => { drag = { y: e.clientY, h: activeTab === 'play' ? settings[playKey()] : settings[scoreKbKey()] }; r.setPointerCapture(e.pointerId); });
+  // a long press must not open the browser's context menu / text selection
+  r.addEventListener('contextmenu', (e) => e.preventDefault());
+  $('piano').addEventListener('contextmenu', (e) => { if (!e.target.closest('input, textarea')) e.preventDefault(); });
+  r.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
+  r.addEventListener('pointerdown', (e) => { e.preventDefault(); drag = { y: e.clientY, h: activeTab === 'play' ? settings[playKey()] : settings[scoreKbKey()] }; r.setPointerCapture(e.pointerId); r.classList.add('drag'); });
   r.addEventListener('pointermove', (e) => {
     if (!drag) return;
     const dy = drag.y - e.clientY;
     setKbH(drag.h + (dy / window.innerHeight) * 100);
   });
-  const end = () => { drag = null; if (score.steps.length && activeTab === 'score') { score.lastWidth = -1; } };
+  const end = () => { drag = null; r.classList.remove('drag'); if (score.steps.length && activeTab === 'score') { score.lastWidth = -1; } };
   r.addEventListener('pointerup', end);
   r.addEventListener('pointercancel', end);
 })();
@@ -5106,3 +5112,85 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
 }
 
 window.webpiano = { editor, plog: typeof plog !== 'undefined' ? plog : null,  engine, score, kbs: () => kbs, settings, pitch, fp };
+
+// ---------- notation editor: own context menu (mouse / PC) ----------
+const edCtx = document.createElement('div');
+edCtx.id = 'edCtx'; edCtx.className = 'dt-menu ed-ctx hidden';
+document.body.appendChild(edCtx);
+function edCtxItems(kind) {
+  const it = (id, label) => { const c = CMDS.find((x) => x.id === id); return c ? [id, label || c.label, c.k || ''] : null; };
+  const durRow = { row: DURS.map((d) => ['dur:' + d.id, NOTE_GLYPHS[d.id] || d.name, d.name]) };
+  const sub = (label, arr) => ({ sub: label, items: arr.filter(Boolean) });
+  const clip = [it('copy', 'Kopieren'), it('cut', 'Ausschneiden'), it('paste', 'Einfügen'), it('dupl', 'Duplizieren')];
+  const meas = sub('Takt', [it('mSel', 'Takt auswählen'), it('mIns', 'Takt davor einfügen'), it('mAdd', 'Takt anhängen'), it('mDel', 'Takt löschen'), '-', it('keyDlg', 'Tonart ändern …'), it('timeDlg', 'Taktart ändern …'), it('brk', 'Zeilenumbruch'), it('pbrk', 'Seitenumbruch')]);
+  const bars = sub('Wiederholung & Taktstrich', Object.keys(BARS).map((id) => it('bar:' + id, BARS[id])));
+  const jumps = sub('Sprungzeichen (D.C., D.S., Coda …)', Object.keys(NAVS).map((id) => it('nav:' + id, NAVS[id])));
+  if (kind === 'none') return [it('paste', 'Einfügen'), it('selAll', 'Alles auswählen'), '-', meas, bars, jumps, '-', it('undo', 'Rückgängig'), it('redo', 'Wiederholen'), it('play', 'Abspielen')];
+  if (kind === 'rest') return [durRow, it('dot', 'Punktiert'), it('tup', 'Triole'), '-', it('rest', 'In Note umwandeln'), it('del', 'Löschen'), '-', ...clip, '-', meas, bars, jumps, it('props', 'Eigenschaften …')];
+  return [
+    durRow,
+    it('dot', 'Punktiert'), it('tup', 'Triole'), it('tie', 'Haltebogen'), it('slur', 'Bindebogen'),
+    '-',
+    sub('Tonhöhe', [it('stepU', 'Halbton höher'), it('stepD', 'Halbton tiefer'), it('octU', 'Oktave höher'), it('octD', 'Oktave tiefer'), it('enh', 'Enharmonisch verwechseln')]),
+    sub('Akkord', [it('iv3', 'Terz darüber'), it('iv5', 'Quinte darüber'), it('iv6', 'Sexte darüber'), it('iv8', 'Oktave darüber'), '-', it('selTop', 'Nur oberste Note'), it('selBottom', 'Nur unterste Note'), it('chordsym', 'Akkordsymbol …')]),
+    sub('Artikulation', Object.keys(ARTS).map((id) => it('art:' + id, ARTS[id][1]))),
+    sub('Dynamik', [...DYNS.map((d) => it('dyn:' + d, d)), '-', it('cresc', 'Crescendo'), it('dim', 'Diminuendo'), it('pedal', 'Pedal')]),
+    sub('Auswahl', [it('selSame', 'Gleiche Tonhöhe'), it('selSamePc', 'Gleicher Tonname'), it('selMeas', 'Ganzer Takt'), it('selAll', 'Alles'), '-', it('durDouble', 'Notenwerte verdoppeln'), it('durHalf', 'Notenwerte halbieren'), it('invert', 'Umkehren'), it('retro', 'Krebs')]),
+    sub('Text & Verzierung', [it('lyric', 'Liedtext …'), it('chordsym', 'Akkordsymbol …'), it('grace', 'Vorschlagsnote'), it('grace2', 'Langer Vorschlag')]),
+    '-', ...clip,
+    '-', meas, bars, jumps,
+    '-', it('rest', 'In Pause umwandeln'), it('del', 'Löschen'), it('props', 'Eigenschaften …'),
+  ];
+}
+const NOTE_GLYPHS = { w: '𝅝', h: '𝅗𝅥', q: '♩', e: '♪', s: '𝅘𝅥𝅯', t: '𝅘𝅥𝅰' };
+function edCtxHtml(items) {
+  const ev = editor.selEv();
+  const onOf = (id) => { const c = CMDS.find((x) => x.id === id); try { return c && c.on && c.on(ev); } catch (e) { return false; } };
+  return items.filter(Boolean).map((x) => {
+    if (x === '-') return '<hr>';
+    if (x.row) return `<div class="ctx-row">${x.row.map(([id, g, t]) => `<button data-m="${id}" title="${esc(t)}" class="${onOf(id) ? 'on' : ''}">${g}</button>`).join('')}</div>`;
+    if (x.sub && !x.items.length) return '';
+    if (x.sub) return `<div class="ctx-sub"><button class="ctx-subbtn"><span>${esc(x.sub)}</span><small>›</small></button><div class="dt-menu ctx-panel">${edCtxHtml(x.items)}</div></div>`;
+    return `<button data-m="${x[0]}" class="${onOf(x[0]) ? 'on' : ''}"><span>${esc(x[1])}</span><small>${esc(x[2])}</small></button>`;
+  }).join('').replace(/^(<hr>)+|(<hr>)+$/g, '').replace(/(<hr>){2,}/g, '<hr>');
+}
+function openEdCtx(x, y, kind) {
+  edCtx.innerHTML = edCtxHtml(edCtxItems(kind));
+  edCtx.classList.remove('hidden');
+  const w = edCtx.offsetWidth, h = edCtx.offsetHeight;
+  const L = Math.max(6, Math.min(innerWidth - w - 6, x)), T = Math.max(6, Math.min(innerHeight - h - 6, y));
+  edCtx.style.left = L + 'px'; edCtx.style.top = T + 'px';
+  edCtx.classList.toggle('flip', L + w + 260 > innerWidth);
+}
+const closeEdCtx = () => edCtx.classList.add('hidden');
+$('edSheet').addEventListener('contextmenu', (e) => {
+  if (editor.pen && editor.pen.active) return;
+  if (!matchMedia('(pointer: fine)').matches && e.pointerType !== 'mouse') return;
+  e.preventDefault();
+  const h = editor.pick(e.clientX, e.clientY);
+  let kind = 'none';
+  if (h && !h.pre) {
+    const inSel = editor.selItems().some((s) => s.gi === h.gi && s.v === h.v && s.ei === h.ei);
+    if (!inSel) editor.onClick({ clientX: e.clientX, clientY: e.clientY, shiftKey: false, ctrlKey: false, metaKey: false });
+    const ev = editor.selEv();
+    kind = ev && ev.rest ? 'rest' : 'note';
+  }
+  openEdCtx(e.clientX, e.clientY, kind);
+});
+edCtx.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-m]'); if (!b) return;
+  closeEdCtx(); edAction(b.dataset.m);
+});
+document.addEventListener('pointerdown', (e) => { if (!edCtx.classList.contains('hidden') && !e.target.closest('#edCtx')) closeEdCtx(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !edCtx.classList.contains('hidden')) { closeEdCtx(); e.stopPropagation(); } }, true);
+window.addEventListener('blur', closeEdCtx);
+edCtx.addEventListener('pointerover', (e) => {
+  const s = e.target.closest('.ctx-sub');
+  if (!s) { if (e.target.closest('#edCtx > button, #edCtx > .ctx-row')) edCtx.querySelectorAll('.ctx-sub.open').forEach((x) => x.classList.remove('open')); return; }
+  const pn = s.querySelector('.ctx-panel'); if (!pn) return;
+  if (s.classList.contains('open')) return;
+  edCtx.querySelectorAll('.ctx-sub.open').forEach((x) => x.classList.remove('open'));
+  s.classList.add('open'); pn.style.top = '-6px';
+  const r = pn.getBoundingClientRect(); const over = r.bottom - (innerHeight - 6);
+  if (over > 0) pn.style.top = (-6 - Math.min(over, r.top - 6)) + 'px';
+});
