@@ -7,6 +7,7 @@ import { ScorePlayer, fileToMusicXML } from './score.js';
 import { simpleToMusicXML, scaleExercise, SCALE_KEYS } from './musicxml.js';
 import { DEMOS } from './demos.js';
 import { NoteTrainer, EarTrainer } from './trainer.js';
+import { SteadyTone } from './singcap.js';
 import { Editor, DURS, PRESETS, CLEFS, fromMusicXML, newScore, layout as edLayout, measNo, ARTS, BARS, NAVS, INSTRUMENTS as ED_INSTR, DIV as ED_DIV } from './editor.js';
 import { computeHints } from './hints.js';
 import { parseChord, chordLabel, harmonize, applyChords, chordsOf, suggestChords, accompany, PATTERNS, secondVoice, continuations, check as satzCheck, transposeScore, chordTones, KINDS } from './compose.js';
@@ -2999,6 +3000,7 @@ function devFromReference(mf) {
 }
 
 function onPitchFrame(ev) {
+  if (activeTab === 'edit') singFrame(ev);
   const has = ev.midiFloat != null;
   if (has && wu.running) wuFrame(ev);
   if (activeTab === 'score' && score.playing && scoreTarget && has) {
@@ -3731,6 +3733,7 @@ const editor = new Editor({
       $('edRec').classList.toggle('rec', !!ph);
       $('edRecTxt').textContent = ph === 'count' ? 'Einzählen …' : ph === 'free' ? 'Sing frei – ohne Metronom (Esc / Fertig = Ende)' : 'Aufnahme läuft – spiel oder sing! (Esc = fertig)';
       $('edRecNotes').textContent = '';
+      renderPre();
     },
   },
 });
@@ -3945,7 +3948,7 @@ $('edMicStep').onclick = async () => {
   if (editor.micStep) { if (!pitch.running) await setMic(true); editor.preOpen('sing'); }
   else if (editor.pre && editor.pre.src === 'sing' && !editor.pre.ev.length) editor.preClose();
   syncEditorUI(); renderPre();
-  toast(editor.micStep ? 'Singen: Töne landen zuerst in der Vor-Eingabe (Notenwert aus der Leiste). „Akkord sammeln“ stapelt Töne, „Übernehmen“ setzt sie.' : 'Gesangseingabe aus', 3500);
+  toast(editor.micStep ? (settings.singMode === 'auto' ? 'Singen (Auto): „Melodie singen“ tippen, singen, „Fertig“ – Töne und Notenwerte werden erkannt.' : 'Singen (Manuell): Ton singen und halten, dann antippen oder Leertaste – erst dann kommt er in die Vor-Eingabe.') : 'Gesangseingabe aus', 3800);
 };
 $('edRec').onclick = async () => {
   if (editor.rec) { editor.stopRecording(); return; }
@@ -4828,7 +4831,17 @@ function renderPre() {
   $('edPreTitle').textContent = PRE_TITLES[P.src] || 'Vor-Eingabe';
   $('edPreChord').classList.toggle('on', !!P.chord);
   $('edPreNext').classList.toggle('hidden', !P.chord);
-  $('edPreFree').classList.toggle('hidden', P.src !== 'sing' && P.src !== 'free');
+  const singing = P.src === 'sing' || P.src === 'free';
+  const auto = settings.singMode === 'auto';
+  $('edSingLive').classList.toggle('hidden', !singing);
+  $('edSingMan').classList.toggle('on', !auto); $('edSingAuto').classList.toggle('on', auto);
+  $('edSingTone').classList.toggle('hidden', auto);
+  $('edPreChord').classList.toggle('hidden', singing && auto);
+  $('edPreFree').classList.toggle('hidden', !singing || !auto);
+  const freeRec = !!(editor.rec && editor.rec.free);
+  $('edPreFree').classList.toggle('rec', freeRec);
+  $('edPreFreeTxt').textContent = freeRec ? 'Fertig – auswerten' : 'Melodie singen';
+  $('edSingHint').textContent = !pitch.running ? 'Mikrofon ist aus' : auto ? (freeRec ? 'Sing die Melodie … dann „Fertig“' : 'Ganze Melodie singen: Töne und Notenwerte werden erkannt') : 'Ton singen und halten – dann antippen oder Leertaste';
   $('edPreInfo').textContent = P.ev.length ? `${P.ev.length} ${P.ev.length === 1 ? 'Element' : 'Elemente'} · Enter = übernehmen` : (P.src === 'sing' ? (pitch.running ? 'Sing einen Ton …' : 'Mikrofon ist aus') : '');
   const last = P.ev.length - 1;
   $('edPreChips').innerHTML = P.ev.length ? P.ev.map((e, i) => `<button class="pre-chip${P.chord && i === last && !P.newChord ? ' open' : ''}" data-i="${i}" title="Antippen: anhören · lange drücken: entfernen">${e.rest ? '𝄽' : e.n.map((n) => noteName(n.m, settings.naming)).join('+')}<small>${DUR_NAME[e.d]}${e.dots ? '.' : ''}</small></button>`).join('')
@@ -5194,3 +5207,42 @@ edCtx.addEventListener('pointerover', (e) => {
   const r = pn.getBoundingClientRect(); const over = r.bottom - (innerHeight - 6);
   if (over > 0) pn.style.top = (-6 - Math.min(over, r.top - 6)) + 'px';
 });
+
+// ---------- sung input in the notation editor: manual (confirm each tone) / auto (whole melody) ----------
+var singSteady = new SteadyTone(), singCand = null;
+if (settings.singMode !== 'auto' && settings.singMode !== 'manual') settings.singMode = 'manual';
+function singFrame(ev) {
+  const f = { t: engine.now - 0.03, mf: ev.freq > 0 ? pitch.midiOf(ev.freq) - settings.transpose : null, rms: ev.rms || 0, clarity: ev.clarity || 0 };
+  if (editor.rec) { editor.micFrame(f); }
+  const P = editor.pre;
+  if (!P || (P.src !== 'sing' && P.src !== 'free')) return;
+  // what the speakers / keys play is not the voice
+  const busy = engine.autoUntil > engine.now || performance.now() - (editor.lastKbAt || -1e9) < 1500;
+  const r = singSteady && !busy ? singSteady.feed(f) : { level: 0, tone: null };
+  $('edSingLvl').style.width = Math.min(100, Math.round(r.level * 25)) + '%';
+  if (settings.singMode === 'auto' || editor.rec) return;
+  const tone = r.tone;
+  if ((tone && tone.m) === (singCand && singCand.m)) return;
+  singCand = tone;
+  const b = $('edSingTone');
+  b.disabled = !tone;
+  b.classList.toggle('ready', !!tone);
+  b.innerHTML = tone ? `<b>${noteName(tone.m, settings.naming)}</b><small>${tone.cents > 0 ? '+' : ''}${tone.cents} ct · antippen</small>` : `<b>–</b><small>${r.moving ? 'unruhig …' : 'Ton halten …'}</small>`;
+}
+function singConfirm() {
+  if (!singCand) return false;
+  editor.preAddNote(singCand.m);
+  const b = $('edSingTone');
+  b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop');
+  return true;
+}
+$('edSingTone').onclick = () => singConfirm();
+$('edSingMan').onclick = () => { settings.singMode = 'manual'; saveSettings(); if (editor.rec && editor.rec.free) editor.stopRecording(); renderPre(); };
+$('edSingAuto').onclick = () => { settings.singMode = 'auto'; saveSettings(); renderPre(); };
+document.addEventListener('keydown', (e) => {
+  if (e.code !== 'Space' || activeTab !== 'edit' || !editor.micStep || settings.singMode === 'auto') return;
+  if (e.target.closest && e.target.closest('input, textarea, select, [contenteditable]')) return;
+  if (!editor.pre || editor.pre.src !== 'sing') return;
+  e.preventDefault(); e.stopPropagation();
+  singConfirm();
+}, true);

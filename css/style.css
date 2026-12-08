@@ -1297,3 +1297,18 @@ svg.nt { width: 22px; height: 22px; pointer-events: none; }
 .ed-ctx .ctx-sub.open > .ctx-subbtn { background: var(--panel2); }
 .ed-ctx button { padding: 5px 10px; font-size: 13px; }
 .ed-ctx hr { margin: 3px 0; }
+
+/* sung input: live tone + modes */
+.sing-live { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.sing-modes { display: flex; gap: 4px; }
+.sing-tone { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; min-width: 92px; min-height: 52px; border-radius: 14px; border: 2px dashed var(--line); background: var(--panel2); color: var(--muted); cursor: pointer; padding: 4px 12px; line-height: 1.1; }
+.sing-tone b { font-size: 22px; }
+.sing-tone small { font-size: 11px; }
+.sing-tone.ready { border: 2px solid var(--accent); color: var(--ink); background: color-mix(in srgb, var(--accent) 18%, var(--panel2)); }
+.sing-tone.ready:hover { filter: brightness(1.15); }
+.sing-tone.pop { animation: singpop .25s ease-out; }
+@keyframes singpop { from { transform: scale(1.12); } to { transform: none; } }
+.sing-meter { width: 70px; height: 8px; border-radius: 4px; background: var(--panel2); overflow: hidden; }
+.sing-meter i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .08s linear; }
+#edPreFree.rec { background: #e5484d; color: #fff; border-color: #e5484d; }
+.ed-pre .chip.tgl.on, .sing-modes .chip.on { background: color-mix(in srgb, var(--accent) 22%, var(--panel2)); border-color: var(--accent); color: var(--ink); }

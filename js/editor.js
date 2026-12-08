@@ -3,6 +3,7 @@
 import { loadOSMD } from './score.js';
 import { playOrder } from './navorder.js';
 import { quantiseTake, takeLatency } from './rhythm.js';
+import { segmentSung } from './singcap.js';
 export const VOICES = 2;
 
 export const DIV = 48; // divisions per quarter note
@@ -2258,7 +2259,7 @@ export class Editor {
     if (this.play) return;
     // the microphone also hears the keys being played (speaker / acoustic piano): no phantom notes
     if (src !== 'mic') this.lastKbAt = performance.now();
-    else if (performance.now() - (this.lastKbAt || -1e9) < 1500) return;
+    else return; // sung input is read from the pitch track (micFrame), not from single note events
     if (this.rec) {
       if (this.rec.phase === 'rec' && (src !== 'mic' || this.rec.mic)) {
         const lat = src === 'mic' ? SING_LAT : 0;
@@ -2272,6 +2273,14 @@ export class Editor {
     const withHeld = this.held.size > 0 && this.lastLive && performance.now() - this.lastInsert < 4000;
     this.held.add(m);
     this.insert([m], { live: true, chord: withHeld });
+  }
+  // raw pitch frame while recording with the microphone: {t (audio clock), mf, rms, clarity}
+  micFrame(f) {
+    const r = this.rec;
+    if (!r || !r.mic || (r.phase !== 'rec' && !r.free)) return;
+    if (performance.now() - (this.lastKbAt || -1e9) < 1500) f = { ...f, mf: null }; // the keys are heard, not a voice
+    (r.frames || (r.frames = [])).push({ ...f, t: f.t - r.t0 });
+    if (f.mf != null && this.hooks.onRecNote && r.frames.length % 6 === 0) this.hooks.onRecNote([Math.round(f.mf)]);
   }
   noteOff(m, src = 'kb') {
     if (src !== 'mic') this.held.delete(m);
@@ -2318,7 +2327,10 @@ export class Editor {
     this.hooks.onRec && this.hooks.onRec(null);
     const end = this.engine.now - r.t0;
     let notes = r.notes.filter((n) => n.on > -0.15).map((n) => ({ ...n, off: n.off == null ? end : n.off }));
-    if (r.free) return this.finishFree(notes, r.grid);
+    // sung: tones from the whole pitch track (steady, long enough, re-attacks), not single events
+    const sung = r.frames && r.frames.length ? segmentSung(r.frames).filter((n) => n.on > -0.15).map((n) => ({ ...n, src: 'mic' })) : [];
+    if (r.free) return this.finishFree(sung, r.grid);
+    if (!notes.length) notes = sung;
     // played on keys / MIDI: what the microphone heard at the same time is the instrument itself
     if (notes.some((n) => n.src !== 'mic')) notes = notes.filter((n) => n.src !== 'mic');
     if (!notes.length) { this.hooks.toast && this.hooks.toast('Keine Töne erkannt.'); return; }
@@ -2363,18 +2375,16 @@ export class Editor {
     const merged = [];
     for (const n of notes) {
       const p = merged[merged.length - 1];
-      if (p && p.m === n.m && n.on - p.off < 0.045) p.off = Math.max(p.off, n.off);
+      if (p && p.m === n.m && !n.att && n.on - p.off < 0.045) p.off = Math.max(p.off, n.off);
       else merged.push({ ...n });
     }
     if (!merged.length) { this.hooks.toast && this.hooks.toast('Keine Töne erkannt – bitte deutlicher singen.'); return; }
     const bpm = estimateTempo(merged.map((n) => n.on));
     const beat = 60 / bpm;
-    const secPerDiv = beat / DIV;
     const o = merged[0].on;
-    const q = (s) => Math.max(0, Math.round((s - o) / secPerDiv / grid)) * grid;
     // sung lines are legato: a short gap before the next tone is breath / consonant, not a rest
     merged.forEach((n, i) => { const nx = merged[i + 1]; if (nx && nx.on - n.off < Math.max(0.18, (nx.on - n.on) * 0.4)) n.off = nx.on; });
-    const qn = merged.map((n) => ({ m: n.m, a: q(n.on), b: Math.max(q(n.on) + grid, q(n.off)) }));
+    const qn = quantiseTake(merged.map((n) => ({ m: n.m, on: n.on - o, off: n.off - o })), { beatSec: beat, beatDiv: DIV, grid, latency: 0 });
     const ev = [];
     this.appendQuantised(ev, qn);
     while (ev.length && ev[ev.length - 1].rest) ev.pop();
