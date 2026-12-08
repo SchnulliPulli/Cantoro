@@ -432,6 +432,8 @@ $('scrollLock').onclick = () => {
 // navigation by the user: "Klavier" opens the keys-only view – on phones in real fullscreen,
 // on tablets and computers it fills the app window (the window itself stays as it is)
 function navTo(t) {
+  // "Noten" opens the view that was used last (Ansehen & Üben or Bearbeiten)
+  if (t === 'score' && activeTab !== 'score' && activeTab !== 'edit' && settings.notenView === 'edit') t = 'edit';
   showTab(t);
   if (t === 'play' && settings.playKeys && !pianoMode) setPianoMode(true);
 }
@@ -442,17 +444,22 @@ function showTab(t) {
   plog.area = t === 'trainer' ? trainerMode : t;
   if (t === 'trainer' && trainerMode === 'dash') renderDash();
   $('pageTitle').textContent = TITLES[t] || '';
-  document.querySelectorAll('#bottomNav [data-tab]').forEach((b) => b.classList.toggle('active', b.dataset.tab === t));
-  $('bnMore').classList.toggle('active', ['tools', 'settings', 'edit', 'guitar', 'tune'].includes(t));
+  const navT = t === 'edit' ? 'score' : t; // "Noten" = reading/practising and editing
+  document.querySelectorAll('#bottomNav [data-tab]').forEach((b) => b.classList.toggle('active', b.dataset.tab === navT));
+  $('bnMore').classList.toggle('active', ['tools', 'settings', 'guitar', 'tune'].includes(t));
+  document.querySelectorAll('#dtView [data-view]').forEach((b) => b.classList.toggle('on', b.dataset.view === t));
+  if (t === 'score' || t === 'edit') { if (settings.notenView !== t) { settings.notenView = t; saveSettings(); } }
+  else $('library').classList.add('hidden');
   if (t !== 'tune' && typeof tuner !== 'undefined' && tuner.running) tnStop();
   if (t !== 'guitar' && typeof chordL !== 'undefined') gStopAll();
   applyKbH();
-  document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === t));
+  document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === navT));
   document.querySelectorAll('.panel').forEach((p) => p.classList.toggle('active', p.id === 'tab-' + t));
   if (t !== 'score' && score.playing) score.pause();
   if (t !== 'score' && scoreFocus) setScoreFocus(false);
   if (t !== 'edit') { if (editor.play) editor.stopPlay(); if (editor.rec) editor.stopRecording(); }
   if (t === 'edit') editorShown();
+  if (t === 'score' || t === 'edit') setTimeout(() => { if (docsReady) viewSync(); }, 0);
   if (t !== 'trainer' && noteTrainer.active) noteTrainer.stop();
   if (t === 'play') updateNow();
   if (t === 'voice') drawTrace();
@@ -631,6 +638,7 @@ async function openScoreNow(xml, piece) {
     updateScoreUI();
     updateScoreStats();
     $('osmd').scrollTop = 0;
+    linkTab(piece);
   } catch (e) {
     console.error(e);
     $('library').classList.remove('hidden');
@@ -1003,7 +1011,7 @@ async function importFiles(files) {
 }
 $('fileInput').onchange = (e) => { importFiles([...e.target.files]); e.target.value = ''; };
 
-async function openStored(id) {
+async function openStored(id, extra = {}) {
   const rec = await store.get('scores', id);
   if (!rec) return;
   $('library').classList.add('hidden');
@@ -1012,7 +1020,7 @@ async function openStored(id) {
     const xml = await fileToMusicXML(rec.data, rec.file);
     rec.opened = Date.now();
     store.put('scores', rec);
-    await openScore(xml, { id, kind: 'file', name: rec.name, settings: rec.settings || {} });
+    await openScore(xml, { id, kind: 'file', name: rec.name, settings: rec.settings || {}, ...extra });
   } catch (e) { scoreBusy(false); $('library').classList.remove('hidden'); toast('Fehler: ' + e.message, 5000); }
 }
 
@@ -1704,7 +1712,7 @@ $('fbNext').onclick = () => { $('nextBar').click(); fbWake(); };
 document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && scoreFocus && !pianoMode) setScoreFocus(false); });
 
 // ---------------- menu ----------------
-const TITLES = { edit: 'Notensatz', play: 'Klavier', score: 'Noten', voice: 'Gesang', trainer: 'Üben', tools: 'Metronom', settings: 'Optionen', guitar: 'Gitarre', tune: 'Stimmgerät' };
+const TITLES = { edit: 'Noten · Bearbeiten', play: 'Klavier', score: 'Noten', voice: 'Gesang', trainer: 'Üben', tools: 'Metronom', settings: 'Optionen', guitar: 'Gitarre', tune: 'Stimmgerät' };
 function openMenu(on) {
   $('menu').classList.toggle('hidden', !on);
   if (on) {
@@ -3724,7 +3732,7 @@ const editor = new Editor({
     focusText: () => { setPal(true); setTimeout(() => { const t = $('palText'); if (t) { t.focus(); t.select(); } }, 30); },
     onEdit: () => docEdited(),
     onPen: () => syncPenBar(),
-    persist: (key, sc) => docPut(key.slice('cantoro-doc-'.length), sc),
+    persist: (key, sc) => { if (key) docPut(key.slice('cantoro-doc-'.length), sc); },
     onRecNote: (ms) => { $('edRecNotes').textContent = ms.slice(-14).map((m) => noteName(m, settings.naming)).join(' · '); },
     mark: (m, on) => markAll(m, 'mark-auto', on),
     onPlay: (on) => { $('edPlay').innerHTML = ico(on ? 'stop' : 'play'); $('edPlay').classList.toggle('on', on); if (!on) kbs.forEach((k) => k.clearMarks('mark-auto')); },
@@ -3990,8 +3998,8 @@ async function editFromXml(xml, name) {
     toast('Zum Bearbeiten in neuem Tab geöffnet.', 2500);
   } catch (e) { toast('Konnte nicht geladen werden: ' + e.message, 4000); }
 }
-$('edFromScore').onclick = () => { if (!curXml) { toast('Im Noten-Bereich ist kein Stück geöffnet.'); return; } editFromXml(curXml, currentPiece && currentPiece.name); };
-$('editScoreBtn').onclick = () => { if (!curXml) { toast('Bitte zuerst ein Stück öffnen.'); return; } editFromXml(curXml, currentPiece && currentPiece.name); };
+$('edFromScore').onclick = () => { if (!curXml) { toast('In „Ansehen & Üben“ ist kein Stück geöffnet.'); return; } editFromXml(curXml, currentPiece && currentPiece.name); };
+$('editScoreBtn').onclick = () => { if (!curXml) { toast('Bitte zuerst ein Stück öffnen.'); return; } showTab('edit'); };
 $('edOpen').onchange = async (e) => {
   const f = e.target.files[0]; e.target.value = '';
   if (!f) return;
@@ -4032,7 +4040,6 @@ $('edPractice').onclick = async () => {
   if (!editor.staves.some((s) => s.ev.length)) { toast('Noch keine Noten gesetzt.'); return; }
   if (editor.play) editor.stopPlay();
   showTab('score');
-  await openScore(editor.xml(), { id: 'editor', kind: 'gen', name: editor.sc.title || 'Notensatz' });
 };
 
 // ----- chord symbol input -----
@@ -4287,29 +4294,110 @@ docs.closed = docs.closed || [];
 if (!docs.order.includes(docs.active)) docs.active = docs.order[0];
 { // start on the active tab without rendering yet
   const sc = readDoc(docs.active);
-  editor.storeKey = docKey(docs.active);
+  editor.storeKey = (docs.meta[docs.active] || {}).ref ? null : docKey(docs.active);
   if (sc && sc.parts) { editor.sc = sc; editor.staff = 0; editor.voice = 0; editor.sel = editor.ev.length - 1; }
   editorPieceId = (docs.meta[docs.active] || {}).piece || null;
 }
+var docsReady = true;
 function setDocMeta(patch, id = docs.active) { docs.meta[id] = { ...(docs.meta[id] || {}), ...patch }; saveDocs(); renderDocTabs(); }
-const docTitle = (id) => { const sc = id === docs.active ? editor.sc : readDoc(id); return (sc && sc.title) || 'Ohne Titel'; };
+const isRef = (id) => !!(docs.meta[id] && docs.meta[id].ref);
+const docTitle = (id) => { if (isRef(id)) return docs.meta[id].name || 'Stück'; const sc = id === docs.active ? editor.sc : readDoc(id); return (sc && sc.title) || 'Ohne Titel'; };
 const docBlank = () => editor.sc.title === 'Neues Stück' && !editor.staves.some((s) => s.ev.length || (s.v2 && s.v2.length)) && !editor.undoStack.length;
 let lastTitle = null;
 function docEdited() {
   const m = docs.meta[docs.active] || {};
   if (!m.dirty || lastTitle !== editor.sc.title) { lastTitle = editor.sc.title; setDocMeta({ dirty: true }); }
 }
-function activateDoc(id) {
+function activateDoc(id, { sync = true } = {}) {
   if (!docs.order.includes(id)) return;
-  if (id !== docs.active) docMem[docs.active] = editor.docState();
+  const was = docs.active;
+  if (id !== was && was && !isRef(was) && docs.order.includes(was)) docMem[was] = editor.docState();
   docs.active = id;
   saveDocs();
-  editorPieceId = (docs.meta[id] || {}).piece || null;
-  editor.openDoc(docKey(id), readDoc(id), docMem[id] || {});
+  const m = docs.meta[id] || {};
+  editorPieceId = m.piece || null;
+  // a tab that only points to a file (library / exercise) has no editable copy yet
+  if (id !== was || editor.storeKey !== (m.ref ? null : docKey(id))) {
+    if (m.ref) editor.openDoc(null, newScore('piano'));
+    else editor.openDoc(docKey(id), readDoc(id), docMem[id] || {});
+  }
   lastTitle = editor.sc.title;
   renderDocTabs();
   const t = $('dtList').querySelector('.dt.on');
   if (t) t.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  if (sync) viewSync();
+}
+// ----- one tab = one piece, shown in "Ansehen & Üben" (reader) or "Bearbeiten" (editor) -----
+function viewSync() {
+  if (activeTab === 'edit' && isRef(docs.active)) refToDoc(docs.active);
+  else if (activeTab === 'score') syncReader();
+}
+const refKey = (r) => r.kind + ':' + r.id;
+// a piece opened in the reader gets its tab (an existing one is reused)
+function linkTab(piece) {
+  if (!piece || piece.tab || !docs) return;
+  let ref = null;
+  if (piece.kind === 'file' || piece.kind === 'demo') ref = { kind: piece.kind, id: piece.id };
+  else if (piece.kind === 'gen' && origXml && origXml.length < 400000) ref = { kind: 'gen', id: 'g' + Date.now().toString(36), xml: origXml };
+  if (!ref) return;
+  let id = docs.order.find((x) => { const m = docs.meta[x] || {}; return (m.ref && refKey(m.ref) === refKey(ref)) || (ref.kind === 'file' && m.piece === ref.id && !m.dirty); });
+  if (!id) {
+    id = newDocId();
+    if (isRef(docs.active) || !docBlank()) docs.order.splice(docs.order.indexOf(docs.active) + 1, 0, id);
+    else { const old = docs.active; docs.order.splice(docs.order.indexOf(old), 1, id); delete docs.meta[old]; docDel(old); docs.active = null; }
+    docs.meta[id] = { ref, name: piece.name || 'Stück' };
+  }
+  piece.tab = id;
+  activateDoc(id, { sync: false });
+  if (activeTab === 'edit') refToDoc(id);
+}
+let readerXml = null, readerBusy = null;
+async function syncReader() {
+  const id = docs.active, m = docs.meta[id] || {};
+  if (readerBusy === id) return;
+  readerBusy = id;
+  try {
+    if (m.ref) {
+      const r = m.ref;
+      if (currentPiece && currentPiece.kind === r.kind && currentPiece.id === (r.kind === 'gen' ? 'gen' : r.id) && currentPiece.tab === id) return;
+      if (r.kind === 'file') await openStored(r.id, { tab: id });
+      else if (r.kind === 'demo') { const d = DEMOS.find((x) => x.id === r.id); if (d) await openScore(simpleToMusicXML(d), { id: d.id, kind: 'demo', name: d.title, tab: id }); }
+      else await openScore(r.xml, { id: 'gen', kind: 'gen', name: m.name, tab: id });
+      return;
+    }
+    // unchanged copy of a library piece: show the original file (capella details stay)
+    if (m.piece && !m.dirty && await store.get('scores', m.piece).catch(() => null)) {
+      if (!(currentPiece && currentPiece.id === m.piece && currentPiece.tab === id)) await openStored(m.piece, { tab: id });
+      return;
+    }
+    if (!editor.staves.some((st) => st.ev.length || (st.v2 && st.v2.length))) { $('library').classList.remove('hidden'); renderLibrary(); return; }
+    const xml = editor.xml();
+    if (currentPiece && currentPiece.id === 'doc:' + id && readerXml === xml) return;
+    readerXml = xml;
+    await openScore(xml, { id: 'doc:' + id, kind: 'gen', name: editor.sc.title || 'Notensatz', tab: id });
+  } finally { readerBusy = null; }
+}
+// "Bearbeiten" on a file tab: the same tab becomes an editable copy
+async function refToDoc(id) {
+  const m = docs.meta[id];
+  if (!m || !m.ref || m.converting) return;
+  m.converting = true;
+  try {
+    const r = m.ref;
+    let xml = null;
+    if (currentPiece && currentPiece.tab === id && origXml) xml = origXml;
+    else if (r.kind === 'file') { const rec = await store.get('scores', r.id); if (!rec) throw new Error('Datei nicht mehr in der Bibliothek'); xml = await fileToMusicXML(rec.data, rec.file); }
+    else if (r.kind === 'demo') { const d = DEMOS.find((x) => x.id === r.id); xml = d && simpleToMusicXML(d); }
+    else xml = r.xml;
+    if (!xml) throw new Error('Stück nicht gefunden');
+    const sc = fromMusicXML(xml);
+    if (m.name && (!sc.title || sc.title === 'Importiert')) sc.title = m.name;
+    docPut(id, sc);
+    docs.meta[id] = { piece: r.kind === 'file' ? r.id : null, dirty: r.kind !== 'file' };
+    saveDocs();
+    if (docs.active === id) { editorPieceId = docs.meta[id].piece; editor.openDoc(docKey(id), sc, {}); lastTitle = sc.title; }
+    renderDocTabs();
+  } catch (e) { delete m.converting; toast('Konnte nicht zum Bearbeiten geöffnet werden: ' + e.message, 4000); }
 }
 function newDoc(sc, meta = {}) {
   editor.flush();
@@ -4329,6 +4417,14 @@ function openInTab(sc, meta = {}) {
 }
 function closeDoc(id = docs.active, force = false) {
   const m = docs.meta[id] || {};
+  if (m.ref) {
+    docs.closed.unshift({ sc: null, meta: { ref: m.ref, name: m.name } }); docs.closed = docs.closed.slice(0, 8);
+    const i = docs.order.indexOf(id);
+    docs.order.splice(i, 1); delete docs.meta[id];
+    if (!docs.order.length) { docs.active = null; newDoc(newScore('piano')); return; }
+    if (id === docs.active) { docs.active = null; activateDoc(docs.order[Math.min(i, docs.order.length - 1)]); } else { saveDocs(); renderDocTabs(); }
+    return;
+  }
   const sc = id === docs.active ? editor.sc : readDoc(id);
   const hasNotes = sc && sc.parts && sc.parts.some((p) => p.staves.some((s) => s.ev.length));
   if (!force && m.dirty && hasNotes && !confirm(`„${(sc && sc.title) || 'Ohne Titel'}“ wurde seit dem letzten Speichern in der Bibliothek geändert.\n\nTab trotzdem schließen? (Über „Geschlossenen Tab wiederherstellen“ bekommst du ihn zurück.)`)) return;
@@ -4344,14 +4440,23 @@ function closeDoc(id = docs.active, force = false) {
 function reopenDoc() {
   const c = docs.closed.shift();
   if (!c) { toast('Kein geschlossener Tab vorhanden.'); return; }
+  if (c.meta && c.meta.ref) {
+    const id = newDocId();
+    docs.order.splice(docs.order.indexOf(docs.active) + 1, 0, id);
+    docs.meta[id] = { ...c.meta };
+    activateDoc(id);
+    return;
+  }
   newDoc(c.sc, { ...c.meta });
 }
 function dupDoc(id = docs.active) {
+  if (isRef(id)) { toast('Zum Duplizieren das Stück erst unter „Bearbeiten“ öffnen.'); return; }
   const sc = JSON.parse(JSON.stringify(id === docs.active ? editor.sc : readDoc(id)));
   sc.title = (sc.title || 'Ohne Titel') + ' (Kopie)';
   newDoc(sc, { dirty: true });
 }
 function renameDoc(id = docs.active) {
+  if (isRef(id)) { toast('Umbenennen: in den Dateien über ⋯ am Stück – oder unter „Bearbeiten“.'); return; }
   if (id !== docs.active) activateDoc(id);
   const el = $('dtList').querySelector(`.dt[data-id="${id}"] .dt-t`);
   if (!el) return;
@@ -4370,7 +4475,7 @@ function renderDocTabs() {
   list.innerHTML = docs.order.map((id) => {
     const m = docs.meta[id] || {};
     const t = esc(docTitle(id));
-    return `<div class="dt${id === docs.active ? ' on' : ''}" data-id="${id}" draggable="true" role="tab" aria-selected="${id === docs.active}" title="${t}${m.dirty ? ' – nicht in der Bibliothek gespeichert' : ''}\nDoppelklick: umbenennen · Mittelklick: schließen · Rechtsklick: Menü"><span class="dt-t">${t}</span>${m.dirty ? '<i class="dt-dot"></i>' : ''}<button class="dt-x" data-close="${id}" title="Tab schließen (Alt+W)"><svg class="i"><use href="#i-x"/></svg></button></div>`;
+    return `<div class="dt${id === docs.active ? ' on' : ''}${m.ref ? ' ref' : ''}" data-id="${id}" draggable="true" role="tab" aria-selected="${id === docs.active}" title="${t}${m.ref ? ' – Datei (zum Ändern „Bearbeiten“)' : m.dirty ? ' – nicht in der Bibliothek gespeichert' : ''}\nDoppelklick: umbenennen · Mittelklick: schließen · Rechtsklick: Menü"><span class="dt-t">${t}</span>${m.dirty ? '<i class="dt-dot"></i>' : ''}<button class="dt-x" data-close="${id}" title="Tab schließen (Alt+W)"><svg class="i"><use href="#i-x"/></svg></button></div>`;
   }).join('');
 }
 $('dtList').addEventListener('click', (e) => {
@@ -4430,7 +4535,7 @@ $('dtMenu').addEventListener('click', (e) => {
   if (m === 'new') openNewDlg();
   else if (m === 'dup') dupDoc();
   else if (m === 'rename') renameDoc();
-  else if (m === 'save') $('edSave').click();
+  else if (m === 'save') { if (isRef(docs.active)) toast('Dieses Stück liegt schon in den Dateien.'); else $('edSave').click(); }
   else if (m === 'close') closeDoc();
   else if (m === 'others') { if (confirm('Alle anderen Tabs schließen?')) docs.order.filter((id) => id !== docs.active).forEach((id) => closeDoc(id, true)); }
   else if (m === 'reopen') reopenDoc();
@@ -5245,4 +5350,19 @@ document.addEventListener('keydown', (e) => {
   if (!editor.pre || editor.pre.src !== 'sing') return;
   e.preventDefault(); e.stopPropagation();
   singConfirm();
+}, true);
+
+// shared bar of the "Noten" area: view switch and the common file browser
+document.querySelectorAll('#dtView [data-view]').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.view)));
+$('dtFiles').onclick = () => {
+  if (score.playing) score.pause();
+  if (editor.play) editor.stopPlay();
+  const lib = $('library');
+  lib.classList.toggle('hidden');
+  if (!lib.classList.contains('hidden')) { renderLibrary(); renderResume(); }
+};
+$('libNew').onclick = () => { $('library').classList.add('hidden'); openNewDlg(); };
+$('libClose').onclick = () => $('library').classList.add('hidden');
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !$('library').classList.contains('hidden') && (activeTab === 'score' || activeTab === 'edit') && score.steps.length) { $('library').classList.add('hidden'); e.stopPropagation(); }
 }, true);

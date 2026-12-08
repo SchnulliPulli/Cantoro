@@ -89,8 +89,7 @@
     <div id="pageTitle" class="page-title">Klavier</div>
     <nav class="tabs" role="tablist">
       <button class="tab active" data-tab="play" role="tab" title="Klavier (Alt+1)"><svg class="i"><use href="#i-piano"/></svg><span class="tl">Klavier</span></button>
-      <button class="tab" data-tab="score" role="tab" title="Noten (Alt+2)"><svg class="i"><use href="#i-music"/></svg><span class="tl">Noten</span></button>
-      <button class="tab" data-tab="edit" role="tab" title="Notensatz-Editor (Alt+7)"><svg class="i"><use href="#i-pen"/></svg><span class="tl">Notensatz</span></button>
+      <button class="tab" data-tab="score" role="tab" title="Noten: ansehen, üben, bearbeiten (Alt+2 / Alt+7)"><svg class="i"><use href="#i-music"/></svg><span class="tl">Noten</span></button>
       <button class="tab" data-tab="voice" role="tab" title="Gesang (Alt+3)"><svg class="i"><use href="#i-mic"/></svg><span class="tl">Gesang</span></button>
       <button class="tab" data-tab="trainer" role="tab" title="Üben (Alt+4)"><svg class="i"><use href="#i-target"/></svg><span class="tl">Üben</span></button>
       <button class="tab" data-tab="guitar" role="tab" title="Gitarre: Griffe, Lehrer, Griffbrett (Alt+8)"><svg class="i"><use href="#i-guitar"/></svg><span class="tl">Gitarre</span></button>
@@ -109,9 +108,14 @@
     </div>
   </header>
   <div id="docTabs" class="doctabs" role="tablist" aria-label="Geöffnete Stücke">
+    <button id="dtFiles" class="dt-files" title="Dateien: Bibliothek, Übungsstücke, öffnen, neu"><svg class="i"><use href="#i-folder"/></svg><span>Dateien</span></button>
     <div id="dtList" class="dt-list"></div>
     <button id="dtAdd" class="dt-add" title="Neues Stück in neuem Tab (Alt+N)"><svg class="i"><use href="#i-plus"/></svg></button>
     <button id="dtMore" class="dt-add" title="Tab-Menü"><svg class="i"><use href="#i-menu"/></svg></button>
+    <div id="dtView" class="dt-view" role="radiogroup" aria-label="Ansicht">
+      <button data-view="score" title="Ansehen, anhören und üben (Alt+2)"><svg class="i"><use href="#i-music"/></svg><span>Ansehen &amp; Üben</span></button>
+      <button data-view="edit" title="Bearbeiten im Notensatz (Alt+7)"><svg class="i"><use href="#i-pen"/></svg><span>Bearbeiten</span></button>
+    </div>
   </div>
   <div id="dtMenu" class="dt-menu hidden"></div>
 
@@ -143,7 +147,7 @@
     <section id="tab-score" class="panel">
       <div class="score-toolbar">
         <div class="row main">
-          <button id="libBtn" class="btn ghost" title="Bibliothek"><svg class="i"><use href="#i-book"/></svg><span class="bl">Bibliothek</span></button>
+          <button id="libBtn" class="btn ghost hidden" title="Dateien"><svg class="i"><use href="#i-book"/></svg><span class="bl">Dateien</span></button>
           <div class="transport">
             <button id="prevBar" class="tbtn" title="Takt zurück (Bild↑)"><svg class="i"><use href="#i-prev"/></svg></button>
             <button id="playBtn" class="tbtn play" title="Start/Pause (Leertaste)"><svg class="i"><use href="#i-play"/></svg></button>
@@ -159,7 +163,7 @@
           <label class="tempo" title="Tempo"><svg class="i"><use href="#i-clock"/></svg><input type="range" id="tempo" min="25" max="150" value="100" step="5"><span id="tempoVal">100%</span></label>
           <button id="startToneBtn" class="btn icon ghost pro" title="Anfangston: Tonika-Akkord + erster Ton deiner Stimme (Enter)"><svg class="i"><use href="#i-fork"/></svg></button>
           <button id="scoreRecBtn" class="btn icon ghost pro" title="Audio-Aufnahme (Mikrofon + Begleitung)"><svg class="i"><use href="#i-rec"/></svg></button>
-          <button id="editScoreBtn" class="btn icon ghost" title="Im Notensatz-Editor bearbeiten"><svg class="i"><use href="#i-pen"/></svg></button>
+          <button id="editScoreBtn" class="btn icon ghost" title="Bearbeiten (Alt+7)"><svg class="i"><use href="#i-pen"/></svg></button>
           <button id="focusBtn" class="btn icon ghost" title="Vollbild zum Üben: nur Noten und Klavier (F)"><svg class="i"><use href="#i-expand"/></svg></button>
           <button id="moreBtn" class="btn icon ghost" title="Übe-Optionen"><svg class="i"><use href="#i-sliders"/></svg></button>
           <span id="singLive" class="sing-live hidden"></span>
@@ -250,48 +254,6 @@
             <button data-fmt="A4_P">A4 hoch</button><button data-fmt="A4_L">A4 quer</button><button data-fmt="Letter_P">Letter hoch</button><button data-fmt="Letter_L">Letter quer</button>
           </div>
           <label class="sw vm-sw"><input type="checkbox" id="vmScroll" checked><span>Beim Abspielen mitscrollen</span></label>
-        </div>
-        <div id="library" class="library">
-          <div class="lib-inner">
-            <div class="lib-head">
-              <div>
-                <h2>Bibliothek</h2>
-                <p class="muted small">capella (.capx) · MusicXML (.musicxml, .xml, .mxl) – Dateien bleiben auf diesem Gerät. Chorfolio-Sicherungen (ZIP) lassen sich mit „Laden“ übernehmen.</p>
-              </div>
-              <div class="lib-actions">
-                <label class="btn primary"><svg class="i"><use href="#i-folder"/></svg> Datei öffnen<input type="file" id="fileInput" accept=".musicxml,.xml,.mxl,.capx,.cap" multiple hidden></label>
-                <button class="btn" id="backupBtn" title="Komplett-Sicherung als ZIP: Bibliothek, Notensatz-Tabs, Aufnahmen, Einstellungen"><svg class="i"><use href="#i-download"/></svg> Sichern</button>
-                <label class="btn" title="Sicherung laden (Cantoro-ZIP, ältere Cantoro .json oder Chorfolio-ZIP)"><svg class="i"><use href="#i-upload"/></svg> Laden<input type="file" id="restoreInput" accept=".json,.zip" hidden></label>
-              </div>
-            </div>
-            <div id="resumeCard" class="resume hidden"></div>
-            <input type="search" id="libSearch" placeholder="Stücke durchsuchen …" class="search">
-            <div class="lib-bar"><h3>Meine Stücke</h3><select id="libSort" aria-label="Sortierung"><option value="recent">Zuletzt geöffnet</option><option value="az">Titel A–Z</option><option value="new">Neu hinzugefügt</option></select></div>
-            <div id="libFolders" class="lib-folders"></div>
-            <div id="libList" class="lib-list"><p class="muted small">Noch keine eigenen Stücke – öffne eine Datei.</p></div>
-            <h3>Übungsstücke</h3>
-            <div id="demoList" class="lib-list"></div>
-            <h3>Tonleiter-Generator</h3>
-            <div class="scale-gen card">
-              <select id="sgKey"></select>
-              <select id="sgMode">
-                <option value="major">Dur</option>
-                <option value="minor">Moll (natürlich)</option>
-                <option value="harmonic">Moll (harmonisch)</option>
-              </select>
-              <select id="sgKind">
-                <option value="scale">Tonleiter</option>
-                <option value="arpeggio">Arpeggio (Dreiklang)</option>
-                <option value="chromatic">Chromatisch</option>
-              </select>
-              <select id="sgOct"><option value="1">1 Oktave</option><option value="2" selected>2 Oktaven</option></select>
-              <button class="btn primary" id="sgGo">Erzeugen</button>
-            </div>
-            <details class="omr">
-              <summary>Noten aus Scans / PDFs?</summary>
-              <p class="small">Gescannte Noten (Foto/PDF) müssen erst per Notenerkennung (OMR) in MusicXML umgewandelt werden. Im Browser allein ist das noch nicht zuverlässig genug. Bewährter Weg: den Scan mit einem OMR-Programm (z. B. das kostenlose <b>Audiveris</b> am PC oder capella-scan, ScanScore, PlayScore 2, Newzik) erkennen lassen, kurz korrigieren und als <b>MusicXML</b> exportieren – dann hier öffnen. Tipp: Auf dem Handy Dateien aus anderen Apps über „Teilen → Cantoro“ öffnen.</p>
-            </details>
-          </div>
         </div>
       </div>
     </section>
@@ -1032,6 +994,51 @@
         </div>
       </div>
     </section>
+    <!-- shared file browser of the "Noten" area (reader + editor) -->
+        <div id="library" class="library hidden">
+          <div class="lib-inner">
+            <div class="lib-head">
+              <div>
+                <h2>Dateien</h2>
+                <p class="muted small">Alle Stücke an einem Ort: capella (.capx), MusicXML (.musicxml, .xml, .mxl) und deine selbst gesetzten Stücke. Antippen öffnet das Stück als Tab – in der gerade gewählten Ansicht (Ansehen &amp; Üben oder Bearbeiten). Dateien bleiben auf diesem Gerät.</p>
+              </div>
+              <div class="lib-actions">
+                <label class="btn primary"><svg class="i"><use href="#i-folder"/></svg> Datei öffnen<input type="file" id="fileInput" accept=".musicxml,.xml,.mxl,.capx,.cap,.json,.cantoro" multiple hidden></label>
+                <button class="btn" id="libNew" title="Neues Stück im Notensatz (Alt+N)"><svg class="i"><use href="#i-plus"/></svg> Neues Stück</button>
+                <button class="btn" id="backupBtn" title="Komplett-Sicherung als ZIP: Bibliothek, Notensatz-Tabs, Aufnahmen, Einstellungen"><svg class="i"><use href="#i-download"/></svg> Sichern</button>
+                <label class="btn" title="Sicherung laden (Cantoro-ZIP, ältere Cantoro .json oder Chorfolio-ZIP)"><svg class="i"><use href="#i-upload"/></svg> Laden<input type="file" id="restoreInput" accept=".json,.zip" hidden></label>
+              </div>
+            </div>
+            <button class="help-x lib-x" id="libClose" title="Dateien schließen (Esc)"><svg class="i"><use href="#i-x"/></svg></button>
+            <div id="resumeCard" class="resume hidden"></div>
+            <input type="search" id="libSearch" placeholder="Stücke durchsuchen …" class="search">
+            <div class="lib-bar"><h3>Meine Stücke</h3><select id="libSort" aria-label="Sortierung"><option value="recent">Zuletzt geöffnet</option><option value="az">Titel A–Z</option><option value="new">Neu hinzugefügt</option></select></div>
+            <div id="libFolders" class="lib-folders"></div>
+            <div id="libList" class="lib-list"><p class="muted small">Noch keine eigenen Stücke – öffne eine Datei.</p></div>
+            <h3>Übungsstücke</h3>
+            <div id="demoList" class="lib-list"></div>
+            <h3>Tonleiter-Generator</h3>
+            <div class="scale-gen card">
+              <select id="sgKey"></select>
+              <select id="sgMode">
+                <option value="major">Dur</option>
+                <option value="minor">Moll (natürlich)</option>
+                <option value="harmonic">Moll (harmonisch)</option>
+              </select>
+              <select id="sgKind">
+                <option value="scale">Tonleiter</option>
+                <option value="arpeggio">Arpeggio (Dreiklang)</option>
+                <option value="chromatic">Chromatisch</option>
+              </select>
+              <select id="sgOct"><option value="1">1 Oktave</option><option value="2" selected>2 Oktaven</option></select>
+              <button class="btn primary" id="sgGo">Erzeugen</button>
+            </div>
+            <details class="omr">
+              <summary>Noten aus Scans / PDFs?</summary>
+              <p class="small">Gescannte Noten (Foto/PDF) müssen erst per Notenerkennung (OMR) in MusicXML umgewandelt werden. Im Browser allein ist das noch nicht zuverlässig genug. Bewährter Weg: den Scan mit einem OMR-Programm (z. B. das kostenlose <b>Audiveris</b> am PC oder capella-scan, ScanScore, PlayScore 2, Newzik) erkennen lassen, kurz korrigieren und als <b>MusicXML</b> exportieren – dann hier öffnen. Tipp: Auf dem Handy Dateien aus anderen Apps über „Teilen → Cantoro“ öffnen.</p>
+            </details>
+          </div>
+        </div>
   </main>
 
   <div id="resizer" title="Ziehen, um die Tastaturhöhe zu ändern"><span></span></div>
@@ -1076,7 +1083,6 @@
     <div class="menu-grid">
       <button class="mi" data-tab="play"><svg class="i"><use href="#i-piano"/></svg>Klavier</button>
       <button class="mi" data-tab="score"><svg class="i"><use href="#i-music"/></svg>Noten</button>
-      <button class="mi" data-tab="edit"><svg class="i"><use href="#i-pen"/></svg>Notensatz</button>
       <button class="mi" data-tab="voice"><svg class="i"><use href="#i-mic"/></svg>Gesang</button>
       <button class="mi" data-tab="trainer"><svg class="i"><use href="#i-target"/></svg>Üben</button>
       <button class="mi" data-tab="guitar"><svg class="i"><use href="#i-guitar"/></svg>Gitarre</button>
