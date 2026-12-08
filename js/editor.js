@@ -1035,6 +1035,7 @@ export class Editor {
         if (this.play) this.cursorTo(this.play.cursorT || 0); else this.osmd.cursor.hide();
         this.el.scrollTop = y;
         if (!this.play) this.scrollToSel();
+        this.drawFocus();
       }
     } catch (e) { console.error(e); this.hooks.toast && this.hooks.toast('Notensatz-Fehler: ' + e.message); }
     this.rendering = false;
@@ -1503,22 +1504,79 @@ export class Editor {
     return { d: this.cur.d, dots: this.cur.dots, ...(this.cur.tup ? { tup: true } : {}), rest, n: rest ? [] : ms.map((m) => ({ m, p: 0 })) };
   }
   insert(ms, { rest = false, chord = false, live = false } = {}) {
-    this.snapshot();
-    this.anchor = null; this.msel = [];
     const now = performance.now();
     const cur = this.selEv();
-    if (!rest && cur && !cur.rest && (chord || this.chordMode || (live && this.lastLive && now - this.lastInsert < 70))) {
+    const toChord = !rest && cur && !cur.rest && (chord || this.chordMode || (live && this.lastLive && now - this.lastInsert < 70));
+    // a new note only goes into the measure being worked on: into its free rests, never pushing later notes along
+    // a rest picked by hand is replaced by the new note (it starts right there)
+    const at = !toChord && cur && cur.rest && !cur.gr && this.selByUser ? this.sel : this.sel + 1;
+    if (!toChord) {
+      const fit = this.roomAt(at, evLen(this.newEvent(ms, rest)));
+      if (!fit.ok) { this.denyInsert(fit); return false; }
+    }
+    this.snapshot();
+    this.anchor = null; this.msel = [];
+    if (toChord) {
       for (const m of ms) if (!cur.n.some((n) => n.m === m)) cur.n.push({ m, p: 0 });
       cur.n.sort((a, b) => a.m - b.m);
     } else {
-      this.ev.splice(this.sel + 1, 0, this.newEvent(ms, rest));
-      this.sel++;
+      this.ev.splice(at, 0, this.newEvent(ms, rest));
+      this.sel = at;
       this.absorbRests(this.sel);
     }
     this.lastInsert = now;
     this.lastLive = live;
     this.selByUser = false;
     this.changed();
+    return true;
+  }
+  // room for a new event at index `at` of the current staff/voice: only the rests that follow, up to the barline
+  // (at the very end of the staff anything goes – new measures grow there)
+  roomAt(at, need) {
+    const ev = this.ev;
+    const L = layout(this.sc);
+    const t = at > 0 ? this.timeOf(this.staff, at - 1, this.voice) : 0;
+    const m = L.measAt(t);
+    if (at >= ev.length) return { ok: true, m, L };
+    const end = L.mStart[m] + L.mLen[m];
+    let avail = 0;
+    for (let k = at; k < ev.length && ev[k].rest && !ev[k].gr && t + avail < end; k++) avail += evLen(ev[k]);
+    avail = Math.max(0, Math.min(avail, end - t));
+    return { ok: need <= avail, m, L, avail };
+  }
+  denyInsert(fit) {
+    const no = measNo(fit.L, fit.m);
+    let msg;
+    if (fit.avail > 0) {
+      const pc = decompose(fit.avail)[0];
+      msg = `In Takt ${no} ist nur noch Platz für ${pc && DUR[pc.d] ? (pc.dots ? 'punktierte ' : '') + DUR[pc.d].name : 'einen kürzeren Wert'} – kürzeren Notenwert wählen`;
+    } else msg = `Takt ${no} ist voll – Note antippen und mit ↑↓ oder Notenwert ändern · Entf macht Platz · Einfg = neuer Takt`;
+    this.hooks.toast && this.hooks.toast(msg, 2600);
+    this.drawFocus(fit.m, true);
+  }
+  // the measure being worked on (where the next note goes) gets a soft highlight
+  focusMeas() {
+    const L = this.lay;
+    if (!L || this.play) return -1;
+    const t = this.sel >= 0 ? this.timeOf(this.staff, this.sel, this.voice) : 0;
+    const total = L.mStart[L.nMeas - 1] + L.mLen[L.nMeas - 1];
+    if (t >= total) return -1; // after the last measure: a new one will grow
+    return L.measAt(t);
+  }
+  drawFocus(m = this.focusMeas(), deny = false) {
+    const el = this.el;
+    if (!this.focusBox) { this.focusBox = document.createElement('div'); this.focusBox.className = 'ed-focus'; }
+    const box = this.focusBox;
+    const gs = this.osmd && this.osmd.GraphicSheet, svg = el.querySelector('svg');
+    const row = gs && m >= 0 && gs.MeasureList && gs.MeasureList[m];
+    const gm = row && row.find((g) => g && g.ParentStaff && g.ParentStaff.idInMusicSheet === this.staff);
+    if (!gm || !svg) { box.remove(); return; }
+    if (box.parentElement !== el) el.appendChild(box);
+    const u = 10 * this.osmd.zoom, r = svg.getBoundingClientRect(), c = el.getBoundingClientRect();
+    const a = gm.PositionAndShape.AbsolutePosition, w = gm.PositionAndShape.Size.width;
+    Object.assign(box.style, { left: r.left - c.left + el.scrollLeft + a.x * u + 'px', top: r.top - c.top + el.scrollTop + (a.y - 2) * u + 'px', width: w * u + 'px', height: 8 * u + 'px' });
+    box.classList.toggle('deny', deny);
+    if (deny) { clearTimeout(this.denyT); this.denyT = setTimeout(() => box.classList.remove('deny'), 900); }
   }
   // a new note overwrites the rests that follow it (keeps the measures intact)
   absorbRests(i) {

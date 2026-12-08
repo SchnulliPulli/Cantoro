@@ -1238,3 +1238,7 @@ svg.nt { width: 22px; height: 22px; pointer-events: none; }
 #edMulti.on { box-shadow: 0 0 0 2px var(--accent) inset; }
 @media (max-height: 500px) and (orientation: landscape) { .ed-selbar .pbtn { height: 30px; min-width: 30px; } }
 @media (max-width: 700px) { .ed-bar:has(.ed-selbar:not(.hidden)) .ed-row.sub { display: none; } }
+/* the measure being worked on */
+.ed-focus { position: absolute; z-index: 1; pointer-events: none; border-radius: 6px; background: color-mix(in srgb, #7468ff 7%, transparent); box-shadow: inset 0 0 0 1.5px #7468ff40; transition: background .2s, box-shadow .2s; }
+.ed-focus.deny { background: #ff546824; box-shadow: inset 0 0 0 2px #ff5468aa; animation: focusShake .35s; }
+@keyframes focusShake { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
