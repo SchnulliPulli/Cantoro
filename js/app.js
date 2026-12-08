@@ -8,6 +8,7 @@ import { simpleToMusicXML, scaleExercise, SCALE_KEYS } from './musicxml.js';
 import { DEMOS } from './demos.js';
 import { NoteTrainer, EarTrainer } from './trainer.js';
 import { Editor, DURS, PRESETS, CLEFS, fromMusicXML, newScore, layout as edLayout, measNo, ARTS, BARS, NAVS, INSTRUMENTS as ED_INSTR, DIV as ED_DIV } from './editor.js';
+import { computeHints } from './hints.js';
 import { parseChord, chordLabel, harmonize, applyChords, chordsOf, suggestChords, accompany, PATTERNS, secondVoice, continuations, check as satzCheck, transposeScore, chordTones, KINDS } from './compose.js';
 import { FORMATS, exportAs, readProject } from './export.js';
 import { imageToGray, recognise, toEvents } from './omr.js';
@@ -34,7 +35,7 @@ const DEFAULTS = {
   keysL: isPhone ? 10 : isTablet ? 15 : 24, keysP: isPhone ? 7 : isTablet ? 11 : 16,
   kbHPlay: isPhone ? 72 : isTablet ? 64 : 58, kbHPlayP: isPhone ? 50 : 48, kbH: isPhone ? 46 : 40, kbHScoreP: 28,
   labels: 'c', naming: 'de', dual: false, follow: true, theme: 'dark', pedalMode: 'auto',
-  a4: 440, temper: 'equal', temperRoot: 0, wake: true, vibrate: matchMedia('(pointer: coarse)').matches, pinchKeys: true, scale: '', startKeys: true, playKeys: true, uiMode: 'auto', scoreFmt: 'Endless', scoreFit: 'width', autoScroll: true, skipRests: false, acc: { style: 'off', last: 'block', src: 'auto', inst: 'grand', vol: 0.6, bass: true, show: false },
+  a4: 440, temper: 'equal', temperRoot: 0, wake: true, vibrate: matchMedia('(pointer: coarse)').matches, pinchKeys: true, scale: '', startKeys: true, playKeys: true, edHints: true, uiMode: 'auto', scoreFmt: 'Endless', scoreFit: 'width', autoScroll: true, skipRests: false, acc: { style: 'off', last: 'block', src: 'auto', inst: 'grand', vol: 0.6, bass: true, show: false },
 };
 const settings = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('webpiano-settings') || '{}') };
 // long rests: a skip button instead of rushing through them automatically (the automatic skip stays an option)
@@ -3160,6 +3161,8 @@ $('sWake').onchange = (e) => { settings.wake = e.target.checked; saveSettings();
 $('sVibrate').checked = settings.vibrate;
 $('sVibrate').onchange = (e) => { settings.vibrate = e.target.checked; saveSettings(); };
 $('sPlayKeys').checked = settings.playKeys;
+$('sEdHints').checked = settings.edHints !== false;
+$('sEdHints').onchange = (e) => { settings.edHints = e.target.checked; saveSettings(); renderHints(); };
 $('sPlayKeys').onchange = (e) => { settings.playKeys = e.target.checked; saveSettings(); };
 $('sStartKeys').checked = settings.startKeys;
 $('sStartKeys').onchange = (e) => { settings.startKeys = e.target.checked; saveSettings(); toast(e.target.checked ? 'Cantoro startet ab jetzt im Tasten-Vollbild' : 'Cantoro startet ab jetzt im letzten Bereich', 2200); };
@@ -3709,6 +3712,7 @@ function syncEditorUI() {
   if (document.activeElement !== $('edChordIn')) $('edChordIn').value = e && e.ch ? chordLabel(e.ch, sc.fifths, settings.naming === 'en' ? 'en' : 'de') : '';
   $('edRange').classList.toggle('on', !!editor.rangeMode || editor.isRange);
   $('edMulti').classList.toggle('on', !!editor.multiMode);
+  renderHints();
   {
     const show = editor.msel.length > 0 || editor.isRange || editor.multiMode;
     $('edSelBar').classList.toggle('hidden', !show);
@@ -3780,6 +3784,52 @@ $('edMulti').onclick = () => {
   syncEditorUI();
   toast(editor.multiMode ? 'Mehrfachauswahl: Noten antippen = dazu / weg · über freie Fläche ziehen = Lasso' : 'Mehrfachauswahl aus', 2200);
 };
+// ----- smart hints while entering notes (on by default, switchable) -----
+var hintActs = []; // var: syncEditorUI may run before this line
+function renderHints() {
+  const box = $('edHints');
+  const on = settings.edHints !== false && !editor.play && !editor.rec && !editor.msel.length && !editor.isRange && !$('tab-edit').hidden;
+  let h = null;
+  if (on) try { h = computeHints(editor, settings.naming === 'en' ? 'en' : 'de'); } catch (err) { console.warn('hints', err); }
+  hintActs = [];
+  const parts = [];
+  const chip = (cls, html, title, act) => { hintActs.push(act); return `<button class="hchip ${cls}" data-h="${hintActs.length - 1}" title="${title}">${html}</button>`; };
+  if (h) {
+    if (h.missing.length) parts.push(`<span class="hl">${h.chord ? `${h.chord.label} – es fehlt` : 'Es fehlt'}</span>` + h.missing.map((x) => chip('miss', `${x.label} <small>${x.role}</small>`, `${x.role} zum Akkord hinzufügen`, { type: 'add', m: x.m })).join(''));
+    if (h.next.length) parts.push('<span class="hl">Weiter</span>' + h.next.map((x) => chip('next', `${x.label}${x.dur ? ` <small>${DUR_NAME[x.dur.d] || ''}${x.dur.dots ? '.' : ''}</small>` : ''}${x.why ? ` <small>${x.why}</small>` : ''}`, 'Als nächste Note setzen (Maus darüber = anhören)', { type: 'note', ms: x.ms, dur: x.dur })).join(''));
+    if (h.chords.length) parts.push('<span class="hl">Nächster Akkord</span>' + h.chords.map((x) => chip('chd', `<b>${x.label}</b> <small>${x.deg}</small>`, 'Akkord mit guter Stimmführung setzen', { type: 'chord', ms: x.ms })).join(''));
+    if (h.fill) parts.push(`<span class="hl">Takt ${h.fill.no} frei</span>` + chip('fill', h.fill.parts.map((p) => p.name).join(' + '), 'Diesen Notenwert für die nächste Note wählen', { type: 'dur', d: h.fill.parts[0].d, dots: h.fill.parts[0].dots }));
+    else if (h.full) parts.push(`<span class="hl full">Takt ${h.full.no} ist voll</span>`);
+  }
+  box.classList.toggle('hidden', !parts.length);
+  if (!parts.length) { box.innerHTML = ''; return; }
+  box.innerHTML = '<svg class="i hi"><use href="#i-spark"/></svg>' + parts.map((p) => `<span class="hg">${p}</span>`).join('') + '<button class="hx" data-hx="1" title="Vorschläge ausschalten (Einstellungen)"><svg class="i"><use href="#i-x"/></svg></button>';
+}
+function applyHint(a) {
+  if (!a) return;
+  if (a.type === 'add') editor.addToChord(a.m);
+  else if (a.type === 'note' || a.type === 'chord') {
+    const keep = { d: editor.cur.d, dots: editor.cur.dots };
+    if (a.dur) { editor.cur.d = a.dur.d; editor.cur.dots = a.dur.dots; }
+    const ok = editor.insert(a.ms);
+    editor.cur.d = keep.d; editor.cur.dots = keep.dots;
+    if (ok) editor.audition(a.ms);
+  } else if (a.type === 'dur') { editor.cur.d = a.d; editor.cur.dots = a.dots; editor.cur.tup = false; syncEditorUI(); }
+}
+$('edHints').addEventListener('click', (e) => {
+  if (e.target.closest('[data-hx]')) { settings.edHints = false; saveSettings(); $('sEdHints').checked = false; renderHints(); toast('Vorschläge aus – unter Einstellungen wieder einschalten', 2200); return; }
+  const b = e.target.closest('[data-h]');
+  if (b) applyHint(hintActs[+b.dataset.h]);
+});
+$('edHints').addEventListener('pointerover', (e) => {
+  if (e.pointerType !== 'mouse') return;
+  const b = e.target.closest('[data-h]');
+  if (!b || b === $('edHints').lastHover) return;
+  $('edHints').lastHover = b;
+  const a = hintActs[+b.dataset.h];
+  if (a && (a.ms || a.m != null)) editor.audition(a.ms || [a.m], 0.35);
+});
+$('edHints').addEventListener('pointerleave', () => { $('edHints').lastHover = null; });
 const SEL_OPS = {
   left: () => editor.moveSelH(-1), right: () => editor.moveSelH(1),
   stepU: () => editor.stepSel(1), stepD: () => editor.stepSel(-1),
@@ -4469,6 +4519,7 @@ cmd('retro', 'Bearbeiten', 'Krebs (Reihenfolge umkehren)', () => editor.retrogra
 cmd('invert', 'Bearbeiten', 'Umkehrung (an der ersten Note spiegeln)', () => editor.invertSel(), { pal: 'edit', glyph: '<b style="font-family:inherit;font-size:12px">Umk.</b>' });
 cmd('moveLeft', 'Bearbeiten', 'Auswahl einen Platz nach links', () => editor.moveSelH(-1), { k: 'Alt+←' });
 cmd('moveRight', 'Bearbeiten', 'Auswahl einen Platz nach rechts', () => editor.moveSelH(1), { k: 'Alt+→' });
+cmd('hints', 'Bearbeiten', 'Intelligente Vorschläge ein/aus', () => { settings.edHints = settings.edHints === false; saveSettings(); $('sEdHints').checked = settings.edHints; renderHints(); toast(settings.edHints ? 'Vorschläge an' : 'Vorschläge aus', 1400); }, { on: () => settings.edHints !== false });
 cmd('stepUp', 'Bearbeiten', 'Tonleiterschritt höher', () => editor.stepSel(1), { k: 'Alt+↑' });
 cmd('stepDown', 'Bearbeiten', 'Tonleiterschritt tiefer', () => editor.stepSel(-1), { k: 'Alt+↓' });
 cmd('selAll', 'Bearbeiten', 'Alles auswählen', () => editor.selectAll(), { k: 'Strg+A', pal: 'edit', glyph: '<b style="font-family:inherit;font-size:12px">Alle</b>' });
