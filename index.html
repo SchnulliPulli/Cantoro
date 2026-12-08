@@ -160,6 +160,7 @@
           <button id="startToneBtn" class="btn icon ghost pro" title="Anfangston: Tonika-Akkord + erster Ton deiner Stimme (Enter)"><svg class="i"><use href="#i-fork"/></svg></button>
           <button id="scoreRecBtn" class="btn icon ghost pro" title="Audio-Aufnahme (Mikrofon + Begleitung)"><svg class="i"><use href="#i-rec"/></svg></button>
           <button id="editScoreBtn" class="btn icon ghost" title="Im Notensatz-Editor bearbeiten"><svg class="i"><use href="#i-pen"/></svg></button>
+          <button id="focusBtn" class="btn icon ghost" title="Vollbild zum Üben: nur Noten und Klavier (F)"><svg class="i"><use href="#i-expand"/></svg></button>
           <button id="moreBtn" class="btn icon ghost" title="Übe-Optionen"><svg class="i"><use href="#i-sliders"/></svg></button>
           <span id="singLive" class="sing-live hidden"></span>
           <span id="scoreStats" class="stats"></span>
@@ -203,6 +204,13 @@
       </div>
       <div class="score-area">
         <div id="osmd" class="sheet"></div>
+        <div id="focusBar" class="focus-bar" role="toolbar" aria-label="Übe-Vollbild">
+          <button id="fbExit" class="fb-b" title="Vollbild beenden (Esc)"><svg class="i"><use href="#i-x"/></svg></button>
+          <button id="fbPrev" class="fb-b" title="Takt zurück"><svg class="i"><use href="#i-prev"/></svg></button>
+          <button id="fbPlay" class="fb-b play" title="Start/Pause (Leertaste)"><svg class="i"><use href="#i-play"/></svg></button>
+          <button id="fbNext" class="fb-b" title="Takt vor"><svg class="i"><use href="#i-next"/></svg></button>
+          <span id="fbBar" class="fb-bar"></span>
+        </div>
         <div id="viewPill" class="view-pill" role="toolbar" aria-label="Ansicht">
           <button id="vZoomOut" class="vp-b" title="Kleiner (−)"><svg class="i"><use href="#i-zoomout"/></svg></button>
           <button id="vSizeBtn" class="vp-size" title="Größe und Seitenformat"><span id="vSizeTxt">Seitenbreite</span><svg class="i sm"><use href="#i-down"/></svg></button>
