@@ -120,8 +120,9 @@ export class ScorePlayer {
     // tap on a measure to jump there
     this.container.addEventListener('click', (e) => {
       if (!this.steps.length || this.container.dataset.noJump) return;
-      const m = this.measureAt(e.clientX, e.clientY);
-      if (m != null) this.gotoMeasure(m + 1);
+      const hit = this.noteAt(e.clientX, e.clientY);
+      if (hit) this.gotoStep(hit.step);
+      else { const m = this.measureAt(e.clientX, e.clientY); if (m != null) this.gotoMeasure(m + 1); }
     });
   }
 
@@ -147,6 +148,54 @@ export class ScorePlayer {
       }
     }
     return null;
+  }
+
+  // the note (step) under the mouse / finger: nearest note column in the measure that was hit
+  noteAt(cx, cy) {
+    const gs = this.osmd && this.osmd.GraphicSheet;
+    const svgs = [...this.page.querySelectorAll('svg')];
+    if (!svgs.length || !gs || !this.steps.length) return null;
+    const pages = gs.MusicPages || [];
+    const u = 10 * this.osmd.zoom;
+    let best = null;
+    for (const row of gs.MeasureList || []) {
+      for (const gm of row || []) {
+        if (!gm || !gm.PositionAndShape) continue;
+        const sys = gm.ParentMusicSystem;
+        const pi = sys && sys.Parent ? Math.max(0, pages.indexOf(sys.Parent)) : 0;
+        const r = (svgs[pi] || svgs[0]).getBoundingClientRect();
+        const x = (cx - r.left) / u, y = (cy - r.top) / u;
+        const b = gm.PositionAndShape;
+        const ax = b.AbsolutePosition.x, ay = b.AbsolutePosition.y;
+        if (!(x >= ax + b.BorderLeft && x <= ax + b.BorderRight && y >= ay + b.BorderTop - 2 && y <= ay + b.BorderBottom + 2)) continue;
+        // all staves of this system/measure column count, so a click between staves still finds the beat
+        const col = (row || []).filter(Boolean);
+        for (const g of col) {
+          for (const se of g.staffEntries || []) {
+            const src = se.sourceStaffEntry;
+            if (!src || !se.PositionAndShape) continue;
+            const ts = src.AbsoluteTimestamp ? src.AbsoluteTimestamp.RealValue : null;
+            if (ts == null) continue;
+            const d = Math.abs(se.PositionAndShape.AbsolutePosition.x - x);
+            if (!best || d < best.d) best = { d, ts };
+          }
+        }
+        break;
+      }
+      if (best) break;
+    }
+    if (!best) return null;
+    // the step starting at that time (or the last one before it)
+    let step = -1;
+    for (let i = 0; i < this.steps.length; i++) { if (this.steps[i].ts <= best.ts + 1e-6) step = i; else break; }
+    return step < 0 ? null : { step, ts: best.ts };
+  }
+
+  gotoStep(i) {
+    const was = this.playing;
+    if (was) this.pause();
+    this.seek(Math.max(0, Math.min(this.steps.length - 1, i)));
+    if (was) this.play();
   }
 
   // ---------- view: page format, size, auto-scroll ----------
