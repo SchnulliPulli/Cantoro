@@ -56,6 +56,7 @@
 
 ## Noten (capella .capx, MusicXML .musicxml/.xml/.mxl)
 - **Ansicht wie im PDF-Reader:** Seitenformat Endlos, A4 oder Letter (hoch/quer) und Größe „Seitenbreite“, „Ganze Seite“ oder 50–200 % (auch Lupe +/− und Zwei-Finger-Zoom). Beim Abspielen scrollt die Partitur automatisch mit (an/aus mit dem Pfeil-Knopf oder Taste A); scrollt man selbst, wartet das Mitscrollen kurz.
+- **Zu einer Note springen:** In die Noten klicken/tippen setzt den Cursor auf die nächstgelegene Note (auch mitten im Takt); die Wiedergabe läuft von dort weiter bzw. startet dort.
 - **Was abgespielt wird:** Unter der Leiste ein Knopf je Stimme/Hand – antippen schaltet an/aus, doppelt tippen spielt nur diese Stimme, „Alle“ schaltet alles wieder an.
 - **Ruhige Tastatur:** Beim Abspielen zeigt die Klaviatur den Tonbereich der nächsten Takte und verschiebt sich nur, wenn Töne sonst nicht sichtbar wären.
 - **capella-Import überarbeitet:** Stimmen, die erst später im Stück einsetzen, liegen jetzt zeitlich richtig; Noten über den Taktstrich werden als übergebundene Noten gelesen. Die Wiedergabe plant weiter voraus und schneidet gehaltene Töne nicht mehr ab (keine Aussetzer mehr bei dichten Stellen).
