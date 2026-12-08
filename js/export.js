@@ -1,6 +1,7 @@
 // Cantoro editor export: MusicXML, MXL, capella (.capx), MIDI, PDF / print, SVG, PNG, ABC, project file.
 import { DIV, DUR, evLen, layout, spell, toMusicXML, rootSpell, KINDS, chordLabel, playOrder } from './editor.js';
 import { loadOSMD } from './score.js';
+import { projectObj, readProjectObj } from './schema.js';
 
 // ---------- store-only ZIP writer ----------
 const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
@@ -360,13 +361,9 @@ export async function print(sc) {
 }
 
 // Cantoro project (lossless, re-openable)
-export function project(sc) { return new Blob([JSON.stringify({ cantoro: 1, score: sc }, null, 1)], { type: 'application/json' }); }
-export function readProject(text) {
-  const o = JSON.parse(text);
-  const sc = o && o.cantoro ? o.score : o;
-  if (!sc || !Array.isArray(sc.parts)) throw new Error('Keine Cantoro-Projektdatei');
-  return sc;
-}
+// project file: versioned (schema.js) – every older project file stays readable
+export function project(sc) { return new Blob([JSON.stringify(projectObj(sc), null, 1)], { type: 'application/json' }); }
+export function readProject(text) { return readProjectObj(JSON.parse(text)); }
 
 export const FORMATS = [
   { id: 'pdf', name: 'PDF', ext: 'pdf', desc: 'Druckfertige A4-Seiten' },

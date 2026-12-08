@@ -193,12 +193,16 @@ let dbp = null;
 function db() {
   if (!dbp) {
     dbp = new Promise((res, rej) => {
-      const r = indexedDB.open(DB, 1);
+      // v1: scores, recordings · v2: docs (notation editor tabs), kv (app data: tab list, folder handle …)
+      const r = indexedDB.open(DB, 2);
       r.onupgradeneeded = () => {
-        r.result.createObjectStore('scores', { keyPath: 'id' });
-        r.result.createObjectStore('recordings', { keyPath: 'id' });
+        const d = r.result;
+        for (const [name, opt] of [['scores', { keyPath: 'id' }], ['recordings', { keyPath: 'id' }], ['docs', { keyPath: 'id' }], ['kv', { keyPath: 'k' }]]) {
+          if (!d.objectStoreNames.contains(name)) d.createObjectStore(name, opt);
+        }
       };
-      r.onsuccess = () => res(r.result);
+      r.onsuccess = () => { const d = r.result; d.onversionchange = () => d.close(); res(d); };
+      r.onblocked = () => console.warn('Datenbank-Update wartet: Cantoro ist noch in einem anderen Tab offen.');
       r.onerror = () => rej(r.error);
     });
   }
@@ -214,12 +218,14 @@ async function tx(store, mode, fn) {
     t.onerror = () => rej(t.error);
   });
 }
+// changes are announced (folder sync, backup reminder listen to them)
+const changed = (name, id) => { if (name !== 'kv') try { window.dispatchEvent(new CustomEvent('cantoro-data', { detail: { store: name, id } })); } catch (e) { /* ignore */ } };
 export const store = {
   all: (name) => tx(name, 'readonly', (s) => s.getAll()),
   get: (name, id) => tx(name, 'readonly', (s) => s.get(id)),
-  put: (name, obj) => tx(name, 'readwrite', (s) => s.put(obj)),
-  del: (name, id) => tx(name, 'readwrite', (s) => s.delete(id)),
-  clear: (name) => tx(name, 'readwrite', (s) => s.clear()),
+  put: (name, obj) => tx(name, 'readwrite', (s) => s.put(obj)).then((r) => { changed(name, obj && (obj.id || obj.k)); return r; }),
+  del: (name, id) => tx(name, 'readwrite', (s) => s.delete(id)).then((r) => { changed(name, id); return r; }),
+  clear: (name) => tx(name, 'readwrite', (s) => s.clear()).then((r) => { changed(name, null); return r; }),
 };
 
 export function download(data, name, type = 'application/octet-stream') {

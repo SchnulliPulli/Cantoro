@@ -260,8 +260,8 @@
               </div>
               <div class="lib-actions">
                 <label class="btn primary"><svg class="i"><use href="#i-folder"/></svg> Datei öffnen<input type="file" id="fileInput" accept=".musicxml,.xml,.mxl,.capx,.cap" multiple hidden></label>
-                <button class="btn" id="backupBtn" title="Bibliothek sichern"><svg class="i"><use href="#i-download"/></svg> Sichern</button>
-                <label class="btn" title="Sicherung laden (Cantoro .json oder Chorfolio-ZIP)"><svg class="i"><use href="#i-upload"/></svg> Laden<input type="file" id="restoreInput" accept=".json,.zip" hidden></label>
+                <button class="btn" id="backupBtn" title="Komplett-Sicherung als ZIP: Bibliothek, Notensatz-Tabs, Aufnahmen, Einstellungen"><svg class="i"><use href="#i-download"/></svg> Sichern</button>
+                <label class="btn" title="Sicherung laden (Cantoro-ZIP, ältere Cantoro .json oder Chorfolio-ZIP)"><svg class="i"><use href="#i-upload"/></svg> Laden<input type="file" id="restoreInput" accept=".json,.zip" hidden></label>
               </div>
             </div>
             <div id="resumeCard" class="resume hidden"></div>
@@ -997,6 +997,19 @@
             <label class="srow">Transponieren (Tastatur) <select id="sTranspose"></select></label>
           </div>
         </div>
+        <div class="sgroup" id="dataCard">
+          <h3><svg class="i"><use href="#i-folder"/></svg> Daten &amp; Speicherort</h3>
+          <div class="slist">
+            <div class="srow"><span>Speicher <small class="muted" id="dataUse"></small></span><span id="dataPersist" class="data-badge">…</span></div>
+            <div class="srow" id="dataFolderRow"><span>Speicherort-Ordner <small class="muted" id="dataFolderTxt">Alles zusätzlich als normale Dateien in einem Ordner deiner Wahl – wird automatisch abgeglichen.</small></span>
+              <span class="data-btns"><button class="btn" id="dataFolderPick"><svg class="i"><use href="#i-folder"/></svg> Ordner wählen</button><button class="btn hidden" id="dataFolderSync">Abgleichen</button><button class="btn hidden" id="dataFolderRe">Wieder verbinden</button><button class="btn ghost hidden" id="dataFolderOff">Trennen</button></span></div>
+            <label class="srow">Automatische Sicherung <select id="sAutoBackup"><option value="off">Aus</option><option value="daily">Täglich</option><option value="weekly">Wöchentlich</option><option value="monthly">Monatlich</option></select></label>
+            <div class="srow"><span>Sicherung <small class="muted">Bibliothek, Notensatz-Tabs, Aufnahmen, Einstellungen</small></span>
+              <span class="data-btns"><button class="btn primary" id="dataBackup"><svg class="i"><use href="#i-download"/></svg> ZIP sichern</button><button class="btn hidden" id="dataShare">Teilen …</button><label class="btn"><svg class="i"><use href="#i-upload"/></svg> Laden<input type="file" id="dataRestore" accept=".zip,.json" hidden></label></span></div>
+          </div>
+          <p class="muted small hidden" id="dataNoFolder">Auf diesem Gerät darf der Browser keinen Ordner freigeben (das geht nur in Chrome/Edge am PC). Nutze die automatische Sicherung: die ZIP-Datei in „Downloads“ speichern oder z. B. an Google Drive teilen.</p>
+          <p class="muted small" id="dataInfo"></p>
+        </div>
         <div class="sgroup">
           <h3><svg class="i"><use href="#i-gear"/></svg> App</h3>
           <div class="slist">
@@ -1167,6 +1180,7 @@
     </table>
   </div>
 </div>
+<div id="backupNag" class="backup-nag hidden" role="status"><svg class="i"><use href="#i-download"/></svg><span id="backupNagTxt">Zeit für eine Sicherung deiner Noten.</span><button class="btn primary" id="backupNagGo">Sichern</button><button class="btn ghost" id="backupNagLater">Später</button></div>
 <div id="dropHint" class="drop-hint hidden">Datei hier ablegen</div>
 <script type="module" src="js/app.js"></script>
 </body>
