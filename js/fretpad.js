@@ -43,6 +43,7 @@ export class FretPad {
     this.o = Object.assign({ chords: [[0, '']], mode: 'learn', order: 'seq', bpm: 60, beatsPerChord: 4, lowTop: true, left: false, sound: false, autoStrum: true }, opts);
     this.build();
     this.queue = this.o.chords.map((c) => c.slice());
+    this.plan = null;
     if (this.o.order === 'rand') this.queue.sort(() => Math.random() - 0.5);
     this.idx = 0;
     this.stats = [];
@@ -164,8 +165,9 @@ export class FretPad {
     }
     const { r, t } = this.target;
     nm.textContent = chordName(r, t, this.naming());
+    const cur = this.queue[this.idx % this.queue.length];
     const nx = this.queue[(this.idx + 1) % this.queue.length];
-    sub.textContent = this.queue.length > 1 ? 'danach ' + chordName(nx[0], nx[1], this.naming()) : '';
+    sub.textContent = (cur[3] ? '♪ ' + cur[3] + (this.queue.length > 1 ? ' · ' : '') : '') + (this.queue.length > 1 ? 'danach ' + chordName(nx[0], nx[1], this.naming()) : '');
     if (this.o.mode !== 'beat') info.textContent = `${(this.idx % this.queue.length) + 1}/${this.queue.length}` + (this.stats.length ? ` · ✓ ${this.stats.filter((s) => s.ok).length}` : '');
   }
 
@@ -402,8 +404,8 @@ export class FretPad {
       while (b.t0 + (b.k + 4) * spb < this.engine.now + 0.15) {
         const when = b.t0 + (b.k + 4) * spb;
         const k = b.k;
-        const per = this.o.beatsPerChord;
-        this.engine.click(when, ((k % per) + per) % per === 0, k < 0 ? 1 : 0.55);
+        const meter = this.o.meter || this.o.beatsPerChord;
+        this.engine.click(when, ((k % meter) + meter) % meter === 0, k < 0 ? 1 : 0.55);
         const delay = Math.max(0, (when - this.engine.now) * 1000);
         setTimeout(() => this.onBeat(k, when), delay);
         b.k++;
@@ -413,24 +415,38 @@ export class FretPad {
     tick();
   }
   stopBeat() { clearTimeout(this.beatTimer); this.beat = null; }
+  // queue items may carry their own length in beats ([r, t, beats, lyric]) – songs
+  beatPlan() {
+    if (this.plan) return this.plan;
+    const starts = [];
+    let t = 0;
+    for (const q of this.queue) { starts.push(t); t += q[2] || this.o.beatsPerChord; }
+    return (this.plan = { starts, total: t });
+  }
   onBeat(k, when) {
     if (!this.beat || !this.el) return;
-    const per = this.o.beatsPerChord;
     const info = this.el.querySelector('#fpInfo');
-    if (k < 0) { info.textContent = `Einzählen ${k + 5}`; if (k === -1 && this.idx !== 0) this.setChord(0); return; }
-    const pos = k % per, bar = Math.floor(k / per);
+    const meter = this.o.meter || this.o.beatsPerChord;
+    if (k < 0) { info.textContent = `Einzählen ${k + meter + 1}`; if (k === -1 && this.idx !== 0) this.setChord(0); return; }
+    const { starts, total } = this.beatPlan();
+    const kk = k % total, round = Math.floor(k / total);
+    let i = starts.length - 1;
+    while (i > 0 && starts[i] > kk) i--;
+    const len = this.queue[i][2] || this.o.beatsPerChord;
+    const pos = kk - starts[i];
     if (pos === 0) {
-      // the chord of this bar must be held on the downbeat
+      if (this.idx % this.queue.length !== i) this.setChord(round * this.queue.length + i);
+      // the chord must be held on its first beat
       const c = this.check();
       this.stats.push({ r: this.target.r, t: this.target.t, ok: c.ok, ms: 0 });
       if (c.ok) { this.beat.hits++; if (this.o.autoStrum) this.strumNow(0.85, when); this.haptic(0.6); }
       else { this.beat.miss++; this.flash('✗ ' + chordName(this.target.r, this.target.t, this.naming()) + ' nicht rechtzeitig', 700, true); }
     } else if (this.o.autoStrum && this.check().ok) this.strumNow(0.5, when);
     // one beat before the change the next chord is shown, so the hand can move
-    if (pos === per - 1) this.setChord(bar + 1);
+    if (pos === len - 1) this.setChord(round * this.queue.length + i + 1);
     const b = this.beat;
-    info.textContent = `Schlag ${pos + 1}/${per} · ✓ ${b.hits} ✗ ${b.miss}`;
-    this.nextPreview = pos === per - 2;
+    info.textContent = `Schlag ${(k % meter) + 1}/${meter} · ✓ ${b.hits} ✗ ${b.miss}`;
+    this.nextPreview = len > 1 && pos === len - 2;
     this.draw();
   }
 

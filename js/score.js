@@ -464,7 +464,16 @@ export class ScorePlayer {
       const gain = this.staffGain(n.staff);
       const audible = (!practice || this.mode === 'listen') && (practice || this.mode === 'listen' || this.accomp) && gain > 0;
       const dur = n.len * spw;
-      if (audible) e.playNote(n.midi, 0.25 + 0.6 * gain, when, dur * 0.97);
+      if (audible) {
+        // sound per piece: 'app' = the app's instrument; otherwise voices sing (choir/ooh) or play piano, accompaniment stays piano
+        const vs = this.voiceSound || 'app';
+        if (vs === 'app') e.playNote(n.midi, 0.25 + 0.6 * gain, when, dur * 0.97);
+        else {
+          const st = this.staves.find((x) => x.id === n.staff);
+          const voice = st && st.role !== 'Instrument';
+          e.playNoteAs(voice && vs !== 'piano' ? vs : 'grand', n.midi, (voice && vs !== 'piano' ? 0.32 : 0.25) + 0.6 * gain, when, dur * 0.97);
+        }
+      }
       const cls = this.markCls(n.staff);
       if (practice && this.mode === 'along') {
         this.windows.push({ midi: n.midi, when, tol: Math.min(0.35, Math.max(0.15, dur * 0.6)), hit: false, meas: s.meas });

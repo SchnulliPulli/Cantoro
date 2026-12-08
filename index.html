@@ -156,6 +156,7 @@
           <span id="singLive" class="sing-live hidden"></span>
           <span id="scoreStats" class="stats"></span>
         </div>
+        <div class="seek-row" id="seekRow"><span id="tNow">0:00</span><input type="range" id="seek" min="0" max="1000" value="0" aria-label="Position im Stück"><span id="tTotal">0:00</span></div>
         <div class="measure-map hidden" id="measureMapRow">
           <div id="measureMap" class="mmap" title="Fehler je Takt – antippen springt zum Takt"></div>
           <button id="spotBtn" class="spot hidden"><svg class="i"><use href="#i-spark"/></svg><span id="spotTxt"></span></button>
@@ -198,17 +199,18 @@
             <div class="lib-head">
               <div>
                 <h2>Bibliothek</h2>
-                <p class="muted small">capella (.capx) · MusicXML (.musicxml, .xml, .mxl) – Dateien bleiben auf diesem Gerät.</p>
+                <p class="muted small">capella (.capx) · MusicXML (.musicxml, .xml, .mxl) – Dateien bleiben auf diesem Gerät. Chorfolio-Sicherungen (ZIP) lassen sich mit „Laden“ übernehmen.</p>
               </div>
               <div class="lib-actions">
                 <label class="btn primary"><svg class="i"><use href="#i-folder"/></svg> Datei öffnen<input type="file" id="fileInput" accept=".musicxml,.xml,.mxl,.capx,.cap" multiple hidden></label>
                 <button class="btn" id="backupBtn" title="Bibliothek sichern"><svg class="i"><use href="#i-download"/></svg> Sichern</button>
-                <label class="btn" title="Sicherung laden"><svg class="i"><use href="#i-upload"/></svg> Laden<input type="file" id="restoreInput" accept=".json" hidden></label>
+                <label class="btn" title="Sicherung laden (Cantoro .json oder Chorfolio-ZIP)"><svg class="i"><use href="#i-upload"/></svg> Laden<input type="file" id="restoreInput" accept=".json,.zip" hidden></label>
               </div>
             </div>
             <div id="resumeCard" class="resume hidden"></div>
             <input type="search" id="libSearch" placeholder="Stücke durchsuchen …" class="search">
-            <h3>Meine Stücke</h3>
+            <div class="lib-bar"><h3>Meine Stücke</h3><select id="libSort" aria-label="Sortierung"><option value="recent">Zuletzt geöffnet</option><option value="az">Titel A–Z</option><option value="new">Neu hinzugefügt</option></select></div>
+            <div id="libFolders" class="lib-folders"></div>
             <div id="libList" class="lib-list"><p class="muted small">Noch keine eigenen Stücke – öffne eine Datei.</p></div>
             <h3>Übungsstücke</h3>
             <div id="demoList" class="lib-list"></div>
@@ -599,13 +601,27 @@
     <section id="tab-guitar" class="panel">
       <div class="g-head">
         <div class="seg" id="gSeg">
+          <button class="segb" data-g="course"><svg class="i sm"><use href="#i-spark"/></svg> Kurs</button>
           <button class="segb active" data-g="chords"><svg class="i sm"><use href="#i-grid"/></svg> Griffe</button>
-          <button class="segb" data-g="teach"><svg class="i sm"><use href="#i-target"/></svg> Lehrer</button>
+          <button class="segb" data-g="songs"><svg class="i sm"><use href="#i-music"/></svg> Lieder</button>
+          <button class="segb" data-g="teach"><svg class="i sm"><use href="#i-target"/></svg> Übungen</button>
           <button class="segb" data-g="pad"><svg class="i sm"><use href="#i-hand"/></svg> Griff-Trainer</button>
           <button class="segb" data-g="board"><svg class="i sm"><use href="#i-guitar"/></svg> Griffbrett</button>
         </div>
         <button class="btn" id="gTune"><svg class="i"><use href="#i-fork"/></svg> Gitarre stimmen</button>
         <label class="chip tgl"><input type="checkbox" id="gLeft"><span>Linkshänder</span></label>
+      </div>
+      <div id="g-course" class="g-pane hidden">
+        <div class="card g-course-head">
+          <h3><svg class="i"><use href="#i-spark"/></svg> Gitarrenkurs – Schritt für Schritt</h3>
+          <p class="muted small">14 Schritte von der ersten Saite bis zum Barré und zur Pentatonik. Jeder Schritt erklärt dir, worauf es ankommt, und führt dich direkt zur passenden Übung, zum Griff-Trainer oder zu einem Lied. Hake ab, was du kannst – Cantoro merkt sich deinen Stand.</p>
+          <div class="gl-meter"><div id="gCourseBar"></div></div><span class="muted small" id="gCourseInfo"></span>
+        </div>
+        <div id="gCourse" class="g-course"></div>
+      </div>
+      <div id="g-songs" class="g-pane hidden">
+        <div id="gSongList" class="g-songs"></div>
+        <div id="gSong" class="card g-song hidden"></div>
       </div>
       <div id="g-chords" class="g-pane">
         <div class="card">
@@ -749,6 +765,7 @@
             <label class="srow">Pedal-Taste
               <select id="sPedal"><option value="auto">Tippen = umschalten, halten = halten</option><option value="toggle">Immer umschalten</option><option value="hold">Nur halten</option></select>
             </label>
+            <label class="srow sw"><span>Beim Start im Tasten-Vollbild öffnen</span><input type="checkbox" id="sStartKeys"></label>
             <label class="srow sw"><span>Zwei Tastaturen übereinander</span><input type="checkbox" id="sDual"></label>
             <label class="srow sw"><span>Tastatur folgt den Noten automatisch</span><input type="checkbox" id="sFollow" checked></label>
             <label class="srow sw"><span>Anschlagdynamik (weiter unten tippen = lauter)</span><input type="checkbox" id="sVelY"></label>
