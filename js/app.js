@@ -33,7 +33,7 @@ const DEFAULTS = {
   keysL: isPhone ? 10 : isTablet ? 15 : 24, keysP: isPhone ? 7 : isTablet ? 11 : 16,
   kbHPlay: isPhone ? 72 : isTablet ? 64 : 58, kbHPlayP: isPhone ? 50 : 48, kbH: isPhone ? 46 : 40,
   labels: 'c', naming: 'de', dual: false, follow: true, theme: 'dark', pedalMode: 'auto',
-  a4: 440, temper: 'equal', temperRoot: 0, wake: true, vibrate: matchMedia('(pointer: coarse)').matches, pinchKeys: true, scale: '', startKeys: true, uiMode: 'auto',
+  a4: 440, temper: 'equal', temperRoot: 0, wake: true, vibrate: matchMedia('(pointer: coarse)').matches, pinchKeys: true, scale: '', startKeys: true, uiMode: 'auto', scoreFmt: 'Endless', scoreFit: 'width', autoScroll: true,
 };
 const settings = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('webpiano-settings') || '{}') };
 if (settings.v !== 2) { // migrate from v1 (pixel key width) to bigger, count-based keys
@@ -295,6 +295,7 @@ function shortcut(e) {
   if (c === 'Home' && score.steps.length) { score.gotoMeasure(1); return true; }
   if (c === 'End' && score.steps.length) { score.gotoMeasure(score.measureCount); return true; }
   if (c === 'Enter' && scoreTab) { $('startToneBtn').click(); return true; }
+  if (c === 'KeyA' && scoreTab && !e.shiftKey) { toggleAutoScroll(); return true; }
   return false;
 }
 window.addEventListener('keydown', (e) => {
@@ -427,10 +428,6 @@ function showTab(t) {
   if (t !== 'edit') { if (editor.play) editor.stopPlay(); if (editor.rec) editor.stopRecording(); }
   if (t === 'edit') editorShown();
   if (t !== 'trainer' && noteTrainer.active) noteTrainer.stop();
-  if (t === 'score' && score.steps.length && $('osmd').clientWidth !== score.lastWidth) {
-    score.lastWidth = $('osmd').clientWidth;
-    score.rerender();
-  }
   if (t === 'play') updateNow();
   if (t === 'voice') drawTrace();
 }
@@ -480,7 +477,7 @@ const score = new ScorePlayer({
     transpose: () => settings.transpose,
     mark: markAll,
     clearMarks: () => kbs.forEach((k) => ['mark-r', 'mark-l', 'mark-auto', 'hint'].forEach((c) => k.clearMarks(c))),
-    ensureVisible: (ms) => followNotes(ms),
+    ensureVisible: (ms, win) => followNotes(ms, win),
     flashWrong: (m) => kbs.forEach((k) => k.flash(m, 'wrong')),
     flashOk: (m) => kbs.forEach((k) => k.flash(m, 'good', 250)),
     onState: () => updateScoreUI(),
@@ -505,13 +502,14 @@ const score = new ScorePlayer({
   },
 });
 
-function followNotes(ms) {
+function followNotes(ms, win = null) {
   if (!settings.follow || !ms.length) return;
+  const w = win || ms;
   if (kbs.length === 2) {
     const hi = ms.filter((m) => m >= 60), lo = ms.filter((m) => m < 60);
-    if (hi.length) kbs[0].ensureVisible(hi);
-    if (lo.length) kbs[1].ensureVisible(lo);
-  } else kbs[0].ensureVisible(ms);
+    if (hi.length) kbs[0].showRange(hi, w.filter((m) => m >= 60));
+    if (lo.length) kbs[1].showRange(lo, w.filter((m) => m < 60));
+  } else kbs[0].showRange(ms, w);
 }
 
 let currentPiece = null; // {id, kind:'file'|'demo'|'gen', name}
@@ -663,6 +661,7 @@ function renderMixer() {
     row.appendChild(r);
   });
   if (staves.length) saveMix();
+  renderPlayChips();
 }
 
 function mixPreset(mode, role) {
@@ -757,9 +756,75 @@ $('scoreTranspose').onchange = async () => {
   syncScoreKey();
   savePieceSettings({ transpose: scoreTrans });
 };
-$('zoomIn').onclick = () => { score.zoom = Math.min(2.5, score.zoom * 1.15); score.rerender(); };
-$('zoomOut').onclick = () => { score.zoom = Math.max(0.4, score.zoom / 1.15); score.rerender(); };
-if (isPhone) score.zoom = 0.75;
+// ----- view like a PDF reader: size, page format, auto-scroll -----
+score.baseZoom = isPhone ? 0.75 : 1;
+score.view = { format: settings.scoreFmt || 'Endless', fit: settings.scoreFit ?? 'width' };
+score.autoScroll = settings.autoScroll !== false;
+function syncView() {
+  const f = score.view.fit;
+  const sel = $('viewFit');
+  const opt = [...sel.options].find((o) => o.value === String(f));
+  const cu = sel.querySelector('[value=custom]');
+  if (opt && opt.value !== 'custom') { sel.value = String(f); cu.hidden = true; } else { cu.hidden = false; cu.textContent = Math.round(score.zoom * 100) + ' %'; sel.value = 'custom'; }
+  $('viewFmt').value = score.view.format;
+  [...sel.options].find((o) => o.value === 'page').disabled = score.view.format === 'Endless';
+  $('autoScrollBtn').classList.toggle('on', score.autoScroll);
+  $('autoScrollChk').checked = score.autoScroll;
+  settings.scoreFmt = score.view.format; settings.scoreFit = score.view.fit; settings.autoScroll = score.autoScroll;
+  saveSettings();
+}
+function setScoreView(patch) {
+  if (patch.format === 'Endless' && score.view.fit === 'page') patch.fit = 'width';
+  if (patch.format && patch.format !== 'Endless' && score.view.format === 'Endless' && typeof score.view.fit === 'number') patch.fit = 'width';
+  score.setView(patch);
+  syncView();
+}
+function zoomScore(k) { score.zoomBy(k); syncView(); }
+$('viewFit').onchange = () => { const v = $('viewFit').value; if (v !== 'custom') setScoreView({ fit: v === 'width' || v === 'page' ? v : +v }); };
+$('viewFmt').onchange = () => setScoreView({ format: $('viewFmt').value });
+$('vZoomIn').onclick = () => zoomScore(1.15);
+$('vZoomOut').onclick = () => zoomScore(1 / 1.15);
+$('zoomIn').onclick = () => zoomScore(1.15);
+$('zoomOut').onclick = () => zoomScore(1 / 1.15);
+function toggleAutoScroll() { score.autoScroll = !score.autoScroll; syncView(); if (score.autoScroll) score.scrollToCursor(true); toast('Mitscrollen ' + (score.autoScroll ? 'an' : 'aus'), 1000); }
+$('autoScrollBtn').onclick = toggleAutoScroll;
+$('autoScrollChk').onchange = () => { if ($('autoScrollChk').checked !== score.autoScroll) toggleAutoScroll(); };
+syncView();
+
+// ----- what plays: one chip per staff (tap = on/off, double tap = only this one) -----
+const chipOn = (i) => { const m = score.staffMix[i]; const solo = score.staffMix.some((x) => x.solo); return !!m && !m.mute && m.vol > 0 && (!solo || m.solo); };
+function renderPlayChips() {
+  const st = score.staves || [];
+  $('playChipsRow').classList.toggle('hidden', st.length < 2);
+  if (st.length < 2) return;
+  const all = st.every((_, i) => chipOn(i));
+  $('playChips').innerHTML = `<button class="pchip all${all ? ' on' : ''}" data-pc="all" title="Alle Stimmen abspielen"><i></i>Alle</button>` + st.map((s, i) => `<button class="pchip${chipOn(i) ? ' on' : ''}" data-pc="${i}" title="Antippen: an/aus · Doppelt tippen: nur diese Stimme"><i></i>${esc(s.label)}</button>`).join('');
+}
+function setPlayed(fn) {
+  const cur = score.staffMix.map((_, i) => chipOn(i));
+  score.staffMix.forEach((m, i) => {
+    const on = fn(i, cur[i]);
+    m.solo = false;
+    m.mute = !on;
+    if (on && m.vol <= 0) m.vol = 0.8;
+  });
+  saveMix();
+  if (!$('mixerRow').classList.contains('hidden')) renderMixer(); else renderPlayChips();
+}
+$('playChips').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-pc]');
+  if (!b) return;
+  if (b.dataset.pc === 'all') { setPlayed(() => true); return; }
+  const k = +b.dataset.pc;
+  setPlayed((i, on) => (i === k ? !on : on));
+});
+$('playChips').addEventListener('dblclick', (e) => {
+  const b = e.target.closest('[data-pc]');
+  if (!b || b.dataset.pc === 'all') return;
+  const k = +b.dataset.pc;
+  setPlayed((i) => i === k);
+  toast('Nur: ' + score.staves[k].label, 1200);
+});
 
 let saveT;
 function savePieceSettings(patch) {
@@ -2923,7 +2988,7 @@ async function restoreSession() {
   const dist = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
   sheet.addEventListener('touchstart', (e) => {
     if (e.touches.length === 2 && score.steps.length) {
-      const svg = sheet.querySelector('svg');
+      const svg = sheet.querySelector('.sheet-page') || sheet.querySelector('svg');
       pz = { d0: dist(e.touches), svg, scale: 1 };
       if (svg) svg.style.transformOrigin = '0 0';
     }
@@ -2939,7 +3004,7 @@ async function restoreSession() {
     const k = pz.scale;
     if (pz.svg) pz.svg.style.transform = '';
     pz = null;
-    if (Math.abs(k - 1) > 0.04) { score.zoom = Math.max(0.4, Math.min(2.5, score.zoom * k)); score.rerender(); }
+    if (Math.abs(k - 1) > 0.04) zoomScore(k);
   };
   sheet.addEventListener('touchend', end);
   sheet.addEventListener('touchcancel', end);

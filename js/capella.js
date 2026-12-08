@@ -31,6 +31,26 @@ export const roleOf = (n) => /sopran|soprano|canto|discant/i.test(n) ? 'Sopran'
   : /tenor/i.test(n) ? 'Tenor'
   : /\bbass[o]?\b|\bbass\d/i.test(n) && !/continuo|basso cont/i.test(n) ? 'Bass' : 'Instrument';
 
+// standard note values (with single dots) for splitting a length into tied notes
+const STD_LEN = [];
+for (const den of [1, 2, 4, 8, 16, 32, 64]) {
+  const base = (DIV * 4) / den;
+  if (Number.isInteger(base * 1.5)) STD_LEN.push({ type: TYPE_BY_DEN[den], dots: 1, ticks: base * 1.5 });
+  STD_LEN.push({ type: TYPE_BY_DEN[den], dots: 0, ticks: base });
+}
+STD_LEN.sort((a, b) => b.ticks - a.ticks);
+function splitTicks(ticks) {
+  const out = [];
+  let left = ticks, guard = 0;
+  while (left > 0 && guard++ < 64) {
+    const s = STD_LEN.find((x) => x.ticks <= left);
+    if (!s) { out.push({ type: '64th', dots: 0, ticks: left }); break; }
+    out.push(s);
+    left -= s.ticks;
+  }
+  return out;
+}
+
 const measureTicks = (t) => (t ? (t.beats * DIV * 4) / t.beatType : Infinity);
 
 function parseDuration(dEl, curMeasure) {
@@ -150,24 +170,25 @@ export function capxToModel(doc, fileName = '') {
       voices.forEach((v) => { sysLen = Math.max(sysLen, v.len); });
       content.set(li, voices);
     });
-    sysStarts.push(sysPos);
+    const sysStart = sysPos;
+    sysStarts.push(sysStart);
     sysPos += sysLen;
     for (let li = 0; li < nLayouts; li++) {
       const voices = content.get(li) || [];
       const nv = Math.max(voices.length, streams[li].length, 1);
       for (let vi = 0; vi < nv; vi++) {
-        if (!streams[li][vi]) {
-          // new voice appears: pad with time already elapsed in voice 0
-          const elapsed = streams[li][0] ? streamTime(streams[li][0]) : 0;
-          streams[li][vi] = elapsed ? [{ pad: elapsed }] : [];
-        }
+        const stream = streams[li][vi] || (streams[li][vi] = []);
+        // every voice starts this system at the same time (a voice that appears later, or skipped
+        // systems with hidden staves, must not shift the following music)
+        const have = streamTime(stream);
+        if (have < sysStart) stream.push({ pad: sysStart - have });
         const v = voices[vi];
         if (v) {
-          if (v.defTime && !streams[li][vi].defTime) streams[li][vi].defTime = v.defTime;
-          streams[li][vi].push(...v.items);
-          if (v.len < sysLen) streams[li][vi].push({ pad: sysLen - v.len });
+          if (v.defTime && !stream.defTime) stream.defTime = v.defTime;
+          stream.push(...v.items);
+          if (v.len < sysLen) stream.push({ pad: sysLen - v.len });
         } else {
-          streams[li][vi].push({ pad: sysLen });
+          stream.push({ pad: sysLen });
         }
       }
     }
@@ -325,37 +346,56 @@ export function capxToModel(doc, fileName = '') {
     return lo;
   };
   const voiceMap = new Map();
+  const place = (x, ev, t) => {
+    const mi = findM(t);
+    const key = mi + ':' + x.staff + ':' + x.voice;
+    if (!voiceMap.has(key)) {
+      const v = { staff: x.staff, voice: x.voice, events: [], pos: bounds[mi] };
+      voiceMap.set(key, v);
+      measures[mi].voices.push(v);
+    }
+    const v = voiceMap.get(key);
+    if (t > v.pos + 1e-6) v.events.push({ rest: true, hidden: true, ticks: Math.round(t - v.pos) });
+    if (t < v.pos - 1e-6) return; // overlapping material in one voice cannot be shown – drop it
+    v.events.push(ev);
+    v.pos = t + ev.ticks;
+  };
   for (const x of timed) {
     if (x.ev.ticks <= 0) continue;
-    // split padding / multi-measure rests across measures
+    // cut the event at measure boundaries
+    const segs = [];
     let t = x.t, left = x.ev.ticks;
-    while (left > 0) {
+    while (left > 1e-6) {
       const mi = findM(t);
       if (mi >= measures.length) break;
       const room = bounds[mi + 1] - t;
-      let ev = x.ev;
-      if (left > room + 1e-6 && (x.ev.rest || x.ev.measureRest)) {
-        ev = { rest: true, hidden: x.ev.hidden || x.ev.pad, ticks: room, measureRest: !x.ev.pad && x.ev.measureRest };
-      }
-      const key = mi + ':' + x.staff + ':' + x.voice;
-      if (!voiceMap.has(key)) {
-        const v = { staff: x.staff, voice: x.voice, events: [], pos: bounds[mi] };
-        voiceMap.set(key, v);
-        measures[mi].voices.push(v);
-      }
-      const v = voiceMap.get(key);
-      if (t > v.pos + 1e-6) v.events.push({ rest: true, hidden: true, ticks: Math.round(t - v.pos) });
-      const evc = { ...ev, ticks: Math.round(Math.min(ev.ticks, ev === x.ev ? ev.ticks : room)) };
-      if (evc.measureRest) evc.ticks = measures[mi].length;
-      if (evc.rest && evc.hidden && !evc.type) {
-        // type for hidden filler rests is not needed
-      }
-      v.events.push(evc);
-      v.pos = t + evc.ticks;
-      left -= evc.ticks;
-      t += evc.ticks;
-      if (ev === x.ev) break;
+      if (room <= 1e-6) break;
+      const len = Math.min(left, room);
+      segs.push({ t, len, mi });
+      t += len; left -= len;
     }
+    if (!segs.length) continue;
+    if (segs.length === 1 && Math.abs(segs[0].len - x.ev.ticks) < 1e-6) {
+      const ev = { ...x.ev, ticks: Math.round(x.ev.ticks) };
+      if (ev.measureRest) ev.ticks = measures[segs[0].mi].length;
+      place(x, ev, x.t);
+      continue;
+    }
+    if (x.ev.rest) {
+      for (const g of segs) {
+        const full = Math.abs(g.len - measures[g.mi].length) < 1e-6;
+        place(x, { rest: true, hidden: !!(x.ev.hidden || x.ev.pad), ticks: Math.round(g.len), measureRest: !!(x.ev.measureRest && full && !x.ev.pad) }, g.t);
+      }
+      continue;
+    }
+    // a note across a barline: tied pieces of standard lengths
+    const pieces = [];
+    for (const g of segs) { let tt = g.t; for (const d of splitTicks(Math.round(g.len))) { pieces.push({ t: tt, ...d }); tt += d.ticks; } }
+    pieces.forEach((pc, k) => {
+      const first = k === 0, last = k === pieces.length - 1;
+      const pitches = x.ev.pitches.map((p) => ({ ...p, tieStart: last ? p.tieStart : true, tieStop: first ? p.tieStop : true }));
+      place(x, { ticks: pc.ticks, type: pc.type, dots: pc.dots, pitches, lyrics: first ? x.ev.lyrics : [] }, pc.t);
+    });
   }
   // drop voices that are completely hidden padding (keeps the score clean)
   for (const m of measures) {

@@ -329,10 +329,27 @@ export class AudioEngine {
   }
 
   limitPolyphony() {
-    const max = 72;
+    const max = 96;
     if (this.allVoices.size <= max) return;
-    const arr = [...this.allVoices].sort((a, b) => a.start - b.start);
-    for (let i = 0; i < arr.length - max; i++) this.releaseVoice(arr[i], this.ctx.currentTime, 0.03);
+    const now = this.ctx.currentTime;
+    // free fading tails first (already released), then the oldest still sounding notes –
+    // never notes that are scheduled for later, and never held notes before tails
+    const tails = [], live = [];
+    for (const v of this.allVoices) {
+      if (v.releasedAt != null && v.releasedAt <= now) tails.push(v);
+      else if (v.start <= now) live.push(v);
+    }
+    let over = this.allVoices.size - max;
+    tails.sort((a, b) => a.releasedAt - b.releasedAt);
+    for (const v of tails) {
+      if (over <= 0) return;
+      try { v.stop(); } catch (e) { /* ignore */ }
+      clearTimeout(v.cleanup);
+      this.allVoices.delete(v);
+      over--;
+    }
+    live.sort((a, b) => a.start - b.start);
+    for (let i = 0; i < live.length && over > 0; i++, over--) this.releaseVoice(live[i], now, 0.03);
   }
 
   releaseVoice(v, t, fast) {

@@ -190,6 +190,30 @@ export class Keyboard {
     this.animateScroll(target);
   }
 
+  isVisible(m) {
+    const x = this.xOf(m);
+    return x >= this.scrollX && x + this.whiteW <= this.scrollX + this.viewport.clientWidth;
+  }
+
+  // calm following: show as many of the coming notes as fit, and only move when the current ones are out of view
+  showRange(now, win) {
+    if (!now.length) return;
+    if (now.every((m) => this.isVisible(m))) return;
+    const vw = this.viewport.clientWidth - this.whiteW * 2;
+    const ms = [...new Set([...(win && win.length ? win : []), ...now])].sort((a, b) => a - b);
+    const lo0 = Math.min(...now), hi0 = Math.max(...now);
+    // the widest run of notes that fits and contains the current notes
+    let best = [lo0, hi0], bestN = -1;
+    for (let i = 0, j = 0; i < ms.length; i++) {
+      if (ms[i] > lo0) break;
+      while (j + 1 < ms.length && this.xOf(ms[j + 1]) - this.xOf(ms[i]) <= vw) j++;
+      if (ms[j] < hi0) continue;
+      const n = j - i + 1;
+      if (n > bestN) { bestN = n; best = [ms[i], ms[j]]; }
+    }
+    this.ensureVisible(bestN < 0 ? now : best);
+  }
+
   xOf(m) {
     const wi = this.whites.indexOf(isBlack(m) ? m - 1 : m);
     return wi * this.whiteW + (isBlack(m) ? this.whiteW : 0);

@@ -190,6 +190,27 @@ input.n2 { width: 54px; } input.n3 { width: 76px; }
 .staff-chip.on { background: var(--right); color: #062312; border-color: var(--right); }
 .staff-chip.on.l { background: var(--left); color: #fff; border-color: var(--left); }
 .mode select { font-weight: 600; }
+/* PDF-like view controls */
+.view-ctl { display: inline-flex; align-items: center; gap: 2px; background: var(--panel2); border: 1px solid var(--line); border-radius: 14px; padding: 3px; }
+.view-ctl .tbtn.sm { width: 32px; height: 32px; }
+.view-ctl .tbtn.on { background: var(--accent); color: #fff; }
+.view-ctl select { background: transparent; border: 0; font-weight: 600; font-size: 13px; padding: 4px 18px 4px 6px; }
+/* playback selection */
+.play-chips { display: flex; align-items: center; gap: 8px; overflow-x: auto; scrollbar-width: none; }
+.play-chips.hidden { display: none; }
+.pc-h { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; flex: none; }
+.pc-list { display: flex; gap: 6px; flex: none; }
+.pchip { border: 1px solid var(--line); background: var(--panel2); color: var(--muted); border-radius: 18px; padding: 4px 11px; cursor: pointer; font-size: 13px; font-weight: 600; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; user-select: none; }
+.pchip i { width: 9px; height: 9px; border-radius: 50%; border: 2px solid currentColor; }
+.pchip.on { color: var(--ink); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 22%, var(--panel2)); }
+.pchip.on i { background: var(--accent); border-color: var(--accent); }
+.pchip.all { color: var(--ink2); }
+/* paged view: pages on a grey desk, like a PDF reader */
+.sheet.paged { background: #3a3d46; overflow-x: auto; }
+.sheet-page { margin: 0 auto; }
+.sheet.paged .sheet-page { padding: 14px 0 40px; }
+.sheet.paged .sheet-page > div { margin: 0 auto 14px; box-shadow: 0 4px 18px #0007; background: #fff; }
+.sheet.paged .sheet-page svg { display: block; }
 
 /* measure heat map */
 .measure-map { display: flex; align-items: center; gap: 10px; }
@@ -1103,3 +1124,10 @@ svg.nt { width: 22px; height: 22px; pointer-events: none; }
 .kd-grid.time button { font-size: 18px; font-family: serif; }
 .kd-scope { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; font-size: 14px; }
 .kd-scope input.n3, .row-inline input.n3 { width: 64px; background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 4px 6px; color: var(--ink); }
+
+@media (max-width: 720px) {
+  .view-ctl { display: none; }
+  .play-chips { gap: 6px; }
+  .pc-h { display: none; }
+  .pchip { padding: 3px 9px; font-size: 12px; }
+}
