@@ -190,11 +190,29 @@ input.n2 { width: 54px; } input.n3 { width: 76px; }
 .staff-chip.on { background: var(--right); color: #062312; border-color: var(--right); }
 .staff-chip.on.l { background: var(--left); color: #fff; border-color: var(--left); }
 .mode select { font-weight: 600; }
-/* PDF-like view controls */
-.view-ctl { display: inline-flex; align-items: center; gap: 2px; background: var(--panel2); border: 1px solid var(--line); border-radius: 14px; padding: 3px; }
-.view-ctl .tbtn.sm { width: 32px; height: 32px; }
-.view-ctl .tbtn.on { background: var(--accent); color: #fff; }
-.view-ctl select { background: transparent; border: 0; font-weight: 600; font-size: 13px; padding: 4px 18px 4px 6px; }
+/* PDF-like view controls: floating pill over the score */
+.view-pill { position: absolute; right: calc(14px + var(--safe-r)); bottom: 14px; z-index: 4; display: flex; align-items: center; gap: 2px; padding: 4px; border-radius: 16px; background: color-mix(in srgb, var(--panel) 88%, transparent); border: 1px solid var(--line); box-shadow: 0 6px 22px #0006; backdrop-filter: blur(8px); }
+.score-area:has(#library:not(.hidden)) .view-pill, .score-area:has(#library:not(.hidden)) .view-menu { display: none; }
+.vp-b { width: 36px; height: 34px; border: 0; background: transparent; color: var(--ink2); border-radius: 11px; display: grid; place-items: center; cursor: pointer; }
+.vp-b:hover { background: var(--panel3); color: var(--ink); }
+.vp-b.on { background: var(--accent); color: #fff; }
+.vp-size { height: 34px; min-width: 112px; border: 0; background: var(--panel2); color: var(--ink); border-radius: 11px; padding: 0 8px 0 12px; display: inline-flex; align-items: center; justify-content: space-between; gap: 6px; font-weight: 700; font-size: 13px; cursor: pointer; font-variant-numeric: tabular-nums; }
+.vp-size:hover { background: var(--panel3); }
+.vp-sep { width: 1px; height: 22px; background: var(--line); margin: 0 3px; }
+.view-menu { position: fixed; z-index: 60; width: min(300px, calc(100vw - 16px)); overflow: auto; padding: 10px 12px 12px; border-radius: 16px; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 10px 34px #0008; }
+.view-menu.hidden { display: none; }
+.vm-h { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; margin: 6px 2px 6px; font-weight: 700; }
+.vm-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; }
+.vm-grid button { grid-column: span 2; text-align: center; }
+.vm-grid button[data-fit=width], .vm-grid button[data-fit=page], #vmFmt button { grid-column: span 3; }
+.vm-grid button { border: 1px solid var(--line); background: var(--panel2); color: var(--ink); border-radius: 10px; padding: 6px 6px; font-size: 13px; cursor: pointer; }
+#vmFmt button.wide { grid-column: 1 / -1; }
+.vm-grid button small { color: var(--muted); font-size: 11px; }
+.vm-grid button:hover { background: var(--panel3); }
+.vm-grid button.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 24%, var(--panel2)); }
+.vm-grid button:disabled { opacity: .35; cursor: default; }
+.vm-sw { margin-top: 10px; font-size: 13px; }
+@media (max-width: 720px) { .view-pill { bottom: 10px; right: 10px; } .vp-size { min-width: 96px; } }
 /* playback selection */
 .play-chips { display: flex; align-items: center; gap: 8px; overflow-x: auto; scrollbar-width: none; }
 .play-chips.hidden { display: none; }
@@ -208,8 +226,9 @@ input.n2 { width: 54px; } input.n3 { width: 76px; }
 /* paged view: pages on a grey desk, like a PDF reader */
 .sheet.paged { background: #3a3d46; overflow-x: auto; }
 .sheet-page { margin: 0 auto; }
-.sheet.paged .sheet-page { padding: 14px 0 40px; }
-.sheet.paged .sheet-page > div { margin: 0 auto 14px; box-shadow: 0 4px 18px #0007; background: #fff; }
+.sheet:not(.paged) .sheet-page { padding-bottom: 60px; }
+.sheet.paged .sheet-page { padding: 14px 14px 70px; display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-start; gap: 14px; box-sizing: border-box; }
+.sheet.paged .sheet-page > div { margin: 0; box-shadow: 0 4px 18px #0007; background: #fff; flex: none; }
 .sheet.paged .sheet-page svg { display: block; }
 
 /* measure heat map */
@@ -1126,7 +1145,6 @@ svg.nt { width: 22px; height: 22px; pointer-events: none; }
 .kd-scope input.n3, .row-inline input.n3 { width: 64px; background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 4px 6px; color: var(--ink); }
 
 @media (max-width: 720px) {
-  .view-ctl { display: none; }
   .play-chips { gap: 6px; }
   .pc-h { display: none; }
   .pchip { padding: 3px 9px; font-size: 12px; }

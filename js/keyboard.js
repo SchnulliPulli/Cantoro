@@ -427,7 +427,7 @@ export class Keyboard {
     if (c <= 0) map.delete(midi); else map.set(midi, c);
     const el = this.keyEls.get(midi);
     if (el) el.classList.toggle(cls, c > 0);
-    if (cls !== 'down') this.drawNavSoon();
+    this.drawNavSoon();
   }
 
   clearMarks(cls) {
@@ -465,22 +465,23 @@ export class Keyboard {
     g.clearRect(0, 0, w, h);
     const n = this.whites.length;
     const ww = w / n;
+    // lit keys: the whole key in the overview lights up, so notes outside the big keyboard stay visible
+    const colors = { down: '#a78bfa', hint: '#ffd23f', 'mark-auto': '#ff9f1a', 'mark-l': '#3d8bff', 'mark-r': '#2ecc71' };
+    const lit = new Map();
+    for (const [cls, col] of Object.entries(colors)) { const map = this.marks.get(cls); if (map) for (const m of map.keys()) lit.set(m, col); }
     g.fillStyle = '#e9e9ee';
     g.fillRect(0, 0, w, h);
+    this.whites.forEach((m, i) => { const col = lit.get(m); if (col) { g.fillStyle = col; g.fillRect(i * ww, 0, ww, h); } });
     g.fillStyle = '#9a9aa6';
     for (let i = 1; i < n; i++) g.fillRect(i * ww, 0, 0.5, h);
     // C markers
     g.fillStyle = '#5b6cff55';
-    this.whites.forEach((m, i) => { if (m % 12 === 0) g.fillRect(i * ww, h - 3, ww, 3); });
-    g.fillStyle = '#22222a';
-    for (const b of this.blacks) g.fillRect((b.left / this.whiteW) * ww, 0, (b.w / this.whiteW) * ww, h * 0.6);
-    // marks
-    const colors = { 'mark-r': '#2ecc71', 'mark-l': '#3d8bff', 'mark-auto': '#ff9f1a' };
-    for (const [cls, col] of Object.entries(colors)) {
-      const map = this.marks.get(cls);
-      if (!map) continue;
-      g.fillStyle = col;
-      for (const m of map.keys()) g.fillRect((this.xOf(m) / this.whiteW) * ww - 1, h * 0.25, ww + 2, h * 0.5);
+    this.whites.forEach((m, i) => { if (m % 12 === 0 && !lit.has(m)) g.fillRect(i * ww, h - 3, ww, 3); });
+    for (const b of this.blacks) {
+      const col = lit.get(b.m);
+      g.fillStyle = col || '#22222a';
+      const x = (b.left / this.whiteW) * ww, bw = (b.w / this.whiteW) * ww;
+      g.fillRect(col ? x - 1 : x, 0, col ? bw + 2 : bw, h * 0.6);
     }
     // window
     const total = n * this.whiteW;
