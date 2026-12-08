@@ -250,6 +250,11 @@ export async function restoreBackup(buf) {
         out.tabs++;
       } catch (e) { console.warn('Tab nicht lesbar', f, e); }
     }
+    // tabs that only point to a library file / exercise
+    for (const id of t.order || []) {
+      const m = (t.meta || {})[id];
+      if (m && m.ref && !ix.order.includes(id)) { ix.order.push(id); ix.meta[id] = m; }
+    }
     ix.closed = [...ix.closed, ...(t.closed || [])].slice(0, 8);
     if (!ix.active) ix.active = ix.order[0] || null;
     docsIndex = ix; writeIndex();
