@@ -2,6 +2,7 @@
 // CapXML: zip containing score.xml. Middle C is "C5" in capella.
 import { unzip, decodeText, isZip } from './zip.js';
 import { DIV, TYPE_BY_DEN, toMusicXML } from './musicxml.js';
+import { navOfWords } from './navorder.js';
 
 const kids = (el, name) => el ? [...el.children].filter((c) => c.localName === name) : [];
 const kid = (el, name) => el ? [...el.children].find((c) => c.localName === name) : null;
@@ -108,21 +109,44 @@ function parsePitch(s) {
 
 export async function readCapx(buf, fileName = '') {
   let xmlText;
+  const rich = {};
   if (isZip(buf)) {
     const z = unzip(buf);
     const name = z.find((n) => /(^|\/)score\.xml$/i.test(n)) || z.find((n) => /\.xml$/i.test(n));
     if (!name) throw new Error('score.xml nicht in der capella-Datei gefunden');
     xmlText = await z.text(name);
+    // rich text objects (titles, headings, "D.C. al Fine" …) live in separate HTML files
+    for (const n of z.names.filter((x) => /\.html?$/i.test(x)).slice(0, 400)) {
+      try { rich[n.split('/').pop()] = htmlText(await z.text(n)); } catch (e) { /* ignore */ }
+    }
   } else {
     xmlText = decodeText(new Uint8Array(buf));
   }
   const doc = new DOMParser().parseFromString(xmlText, 'application/xml');
   if (doc.getElementsByTagName('parsererror').length) throw new Error('capella-XML konnte nicht gelesen werden');
-  const model = capxToModel(doc, fileName);
+  const model = capxToModel(doc, fileName, rich);
   return toMusicXML(model);
 }
 
-export function capxToModel(doc, fileName = '') {
+function htmlText(h) {
+  const d = new DOMParser().parseFromString(h, 'text/html');
+  d.querySelectorAll('style, script, head').forEach((x) => x.remove());
+  const sizes = [...h.matchAll(/font-size:\s*([\d.]+)pt/g)].map((m) => +m[1]);
+  return { s: (d.body ? d.body.innerText || d.body.textContent : '').replace(/\s+/g, ' ').trim(), size: sizes.length ? Math.max(...sizes) : 0 };
+}
+const DYN_RX = /^(ppp|pp|p|mp|mf|f|ff|fff|sf|sfz|fz|fp|rfz)$/;
+// a text draw object -> { s, h (font height), sym (capella music font) }
+function drawText(obj, rich) {
+  const t = kid(obj, 'text'), r = kid(obj, 'richText');
+  if (t) {
+    const f = kid(t, 'font'), c = kid(t, 'content');
+    return { s: ((c && c.textContent) || '').trim(), h: +(f && f.getAttribute('height')) || 0, sym: /capella/i.test((f && f.getAttribute('face')) || '') };
+  }
+  if (r) { const x = rich[(r.getAttribute('fileHtml') || '').split('/').pop()]; return x ? { s: x.s, h: x.size, rich: true } : null; }
+  return null;
+}
+
+export function capxToModel(doc, fileName = '', rich = {}) {
   const root = doc.documentElement;
   if (root.localName !== 'score') throw new Error('Keine CapXML-Partitur (Wurzelelement <score> fehlt)');
 
@@ -211,6 +235,7 @@ export function capxToModel(doc, fileName = '') {
   // Walk streams into timed events
   const keyChanges = [], timeChanges = [], barlines = [], clefChanges = [];
   const timed = []; // {staff, voice, t, ev}
+  const voltaObjs = [], marks = [];
   const lastClef = [];
   let firstTime = null;
   streams.forEach((voices, li) => {
@@ -221,7 +246,20 @@ export function capxToModel(doc, fileName = '') {
       if (li === 0 && vi === 0 && curTime) { timeChanges.push({ t: 0, time: curTime }); firstTime = curTime; }
       const tieOpen = new Set();
       const hyphenOpen = new Set();
+      const ends = []; // end time of every note object of this voice (for spans like voltas)
       for (const it of items) {
+        if (it.el) {
+          const k = ends.length;
+          for (const dob of kids(kid(it.el, 'drawObjects'), 'drawObj')) {
+            const vo = kid(dob, 'volta');
+            const basic = kid(dob, 'basic');
+            const range = +(basic && basic.getAttribute('noteRange')) || 0;
+            if (vo) { voltaObjs.push({ li, vi, t, k, range, ends, first: vo.getAttribute('firstNumber'), last: vo.getAttribute('lastNumber') }); continue; }
+            const tx = drawText(dob, rich);
+            if (tx && tx.s) marks.push({ li, vi, t, ...tx, end: it.el.localName === 'barline' });
+          }
+          ends.push(t + (it.ticks || 0));
+        }
         if (it.pad) {
           timed.push({ staff: li, voice: vi, t, ev: { rest: true, hidden: true, ticks: it.pad, pad: true } });
           t += it.pad;
@@ -342,8 +380,10 @@ export function capxToModel(doc, fileName = '') {
       const ex = measureTicks(timeAt(0));
       if (isFinite(ex) && m.length < ex) m.implicit = true;
     }
-    const bl = barlines.find((b) => Math.abs(b.t - e) < 1e-6);
-    const blStart = barlines.find((b) => Math.abs(b.t - s) < 1e-6);
+    // several barline objects can sit at one place (e.g. "single" + "repBegin"): the special one counts
+    const pickBar = (t, types) => { const at = barlines.filter((b) => Math.abs(b.t - t) < 1e-6); return at.find((b) => types.includes(b.type)) || at.find((b) => b.type !== 'single') || at[0]; };
+    const bl = pickBar(e, ['repEnd', 'repEndBegin', 'end', 'double', 'dashed']);
+    const blStart = pickBar(s, ['repBegin', 'repEndBegin']);
     if (bl) {
       if (bl.type === 'repEnd' || bl.type === 'repEndBegin') m.repeatEnd = true;
       else if (bl.type === 'end') m.barEnd = 'light-heavy';
@@ -357,6 +397,46 @@ export function capxToModel(doc, fileName = '') {
   }
   if (measures.length && !measures[measures.length - 1].barEnd && !measures[measures.length - 1].repeatEnd) {
     measures[measures.length - 1].barEnd = 'light-heavy';
+  }
+
+  // ---- voltas, jump marks (D.C., D.S., Fine, Segno, Coda, To Coda), dynamics and expression texts
+  const mAt = (t) => { let lo = 0; for (let i = 0; i < bounds.length - 1; i++) if (bounds[i] <= t + 1e-6) lo = i; return Math.min(lo, measures.length - 1); };
+  let vNo = 0, lastVEnd = -1;
+  for (const v of voltaObjs.sort((a, b) => a.t - b.t)) {
+    if (!measures.length) break;
+    const m0 = mAt(v.t);
+    if (measures[m0].volta) continue; // drawn in several staves: once is enough
+    const endT = v.range > 0 && v.ends[v.k + v.range - 1] != null ? v.ends[v.k + v.range - 1] : bounds[m0 + 1];
+    let m1 = mAt(Math.max(v.t, endT - 1));
+    vNo = m0 === lastVEnd + 1 ? vNo + 1 : 1;
+    const f = parseInt(v.first, 10), l = parseInt(v.last, 10);
+    const nums = f ? (l > f ? Array.from({ length: l - f + 1 }, (_, i) => f + i) : [f]) : [vNo];
+    vNo = nums[nums.length - 1];
+    for (let mi = m0; mi <= m1; mi++) measures[mi].volta = { number: nums.join(','), start: mi === m0, stop: mi === m1 };
+    lastVEnd = m1;
+  }
+  const SEGNO = /^(𝄋|%|segno)$/i, CODA = /^(𝄌|ø|Ø|⊕|coda)$/i;
+  const seenWords = new Set();
+  for (const mk of marks) {
+    const s = mk.s.replace(/\s+/g, ' ');
+    const mi = mAt(mk.t), m = measures[mi];
+    if (!m) continue;
+    const nav = SEGNO.test(s) && !mk.sym ? 'segno' : CODA.test(s) && !mk.sym ? 'coda' : navOfWords(s);
+    if (nav && s.length < 30) {
+      m.navs = m.navs || [];
+      if (!m.navs.some((x) => x.nav === nav)) m.navs.push({ nav, words: s });
+      continue;
+    }
+    if (mk.sym) continue; // music font symbols (fermatas, ornaments …) are not words
+    if (DYN_RX.test(s)) { m.dyns = m.dyns || []; if (!m.dyns.some((x) => x.staff === mk.li && Math.abs(x.t - mk.t) < 1)) m.dyns.push({ staff: mk.li, t: mk.t - bounds[mi], dyn: s }); continue; }
+    // expression / tempo texts (not the title block on the first page)
+    if (s.length > 40 || (mk.t === 0 && (mk.h >= 12 || mk.rich))) continue;
+    if (/^\d+$/.test(s) || CHORD_TXT.test(s)) continue;
+    const key = mi + ':' + s;
+    if (seenWords.has(key)) continue;
+    seenWords.add(key);
+    m.words = m.words || [];
+    m.words.push({ staff: mk.li, t: mk.t - bounds[mi], text: s });
   }
 
   // distribute events into measures
@@ -437,8 +517,10 @@ export function capxToModel(doc, fileName = '') {
     const c = kid(t, 'content');
     return { h: +(f && f.getAttribute('height')) || 0, s: ((c && c.textContent) || '').trim() };
   }).filter((t) => t.s && t.s.length > 2 && !/^\d+$/.test(t.s)).sort((a, b) => b.h - a.h);
-  const title = (titleEl && titleEl.textContent.trim()) || (texts[0] && texts[0].h >= 14 ? texts[0].s : '') || fileName.replace(/\.capx?$/i, '');
-  const composerText = texts.find((t) => t.s !== title && /\d{4}|\(|von |by /i.test(t.s));
+  const richTexts = Object.values(rich).filter((x) => x && x.s.length > 2).sort((a, b) => b.size - a.size);
+  const title = (titleEl && titleEl.textContent.trim()) || (texts[0] && texts[0].h >= 14 ? texts[0].s : '') || (richTexts[0] && richTexts[0].size >= 14 && richTexts[0].s.length < 60 ? richTexts[0].s : '') || fileName.replace(/\.capx?$/i, '');
+  const composerText = texts.find((t) => t.s !== title && /\d{4}|\(|von |by /i.test(t.s))
+    || richTexts.filter((t) => t.s !== title).find((t) => /\(\s*\d{4}\s*[-–]\s*\d{4}\s*\)|^(musik|melodie|satz|text|worte|komp\.?)\s*:/i.test(t.s));
 
   // parts: group piano-like staff pairs (curly brackets or same instrument name), others separate
   const parts = [];

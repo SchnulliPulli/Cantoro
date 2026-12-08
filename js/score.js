@@ -1,6 +1,7 @@
 // Score display (OpenSheetMusicDisplay) + practice playback engine.
 import { unzip, isZip, decodeText } from './zip.js';
 import { readCapx, roleOf } from './capella.js';
+import { playOrder, navFromXML } from './navorder.js';
 
 const OSMD_URL = new URL('../vendor/opensheetmusicdisplay.min.js', import.meta.url).href;
 let osmdPromise = null;
@@ -78,6 +79,7 @@ export class ScorePlayer {
     this.autoScroll = true;
     this.acc = { on: false, inst: 'grand', vol: 0.6 }; // automatic accompaniment from chords / figured bass
     this.accByMeas = null; // per measure: [{off, dur, midis, vel}]
+    this.playRepeats = true; // follow repeats, voltas, D.C. / D.S. / Coda while playing
     this.skipRests = false; // rush through long rests where nothing sounds (else: skip button)
     this.userScrollAt = 0;
   }
@@ -189,8 +191,12 @@ export class ScorePlayer {
     }
     if (!best) return null;
     // the step starting at that time (or the last one before it)
-    let step = -1;
-    for (let i = 0; i < this.steps.length; i++) { if (this.steps[i].ts <= best.ts + 1e-6) step = i; else break; }
+    // (with repeats a measure is played several times: take the pass nearest to the current position)
+    const st = this.steps;
+    let ci = -1, srcB = -Infinity;
+    for (const s of st) { const src = s.src ?? s.ts; if (src <= best.ts + 1e-6 && src > srcB) { srcB = src; ci = s.ci; } }
+    let step = -1, bd = Infinity;
+    st.forEach((s, i) => { if (s.ci === ci) { const d = Math.abs(i - Math.max(0, this.pos)); if (d < bd) { bd = d; step = i; } } });
     return step < 0 ? null : { step, ts: best.ts };
   }
 
@@ -268,6 +274,7 @@ export class ScorePlayer {
     this.loading = true; // no re-layout (resize observer) while the new piece is read
     try {
       await this.osmd.load(xml, title);
+      try { this.nav = navFromXML(xml); } catch (e) { this.nav = null; }
       this.renderSheet();
     } finally { this.loading = false; }
     this.osmd.cursor.show();
@@ -451,14 +458,39 @@ export class ScorePlayer {
       s.dur = dur;
       s.spw = 240 / s.bpm; // seconds per whole note
     });
-    this.steps = raw;
+    raw.forEach((s, i) => { s.ci = i; s.src = s.ts; });
+    this.steps = this.unfold(raw);
     this.retime();
     // notes per measure (for a calm keyboard view while playing)
     this.measNotes = [];
     for (const st of raw) { const a = this.measNotes[st.meas] || (this.measNotes[st.meas] = []); for (const n of st.notes) if (!n.tied) a.push(n); }
     this.measureCount = sheet.SourceMeasures.length;
     cursor.reset();
-    this.pos = 0;
+    this.pos = 0; this.cpos = 0;
+  }
+
+  // repeats, voltas, D.C. / D.S. al Fine / al Coda: the steps in playing order (a step keeps its
+  // cursor index ci and source time src; ts / measStart / measEnd are the unfolded times)
+  unfold(lin) {
+    const nav = this.nav;
+    this.playOrder = null;
+    if (!nav || !nav.any || !this.playRepeats) return lin;
+    const byM = new Map();
+    for (const s of lin) { const a = byM.get(s.meas) || []; a.push(s); byM.set(s.meas, a); }
+    const nM = Math.max(nav.n, ...lin.map((s) => s.meas + 1));
+    const order = playOrder(nav, nM).filter((m) => byM.has(m));
+    if (!order.length) return lin;
+    this.playOrder = order;
+    const out = [];
+    let off = lin[0].measStart, pass = new Map();
+    for (const m of order) {
+      const grp = byM.get(m);
+      const len = grp[0].measEnd - grp[0].measStart;
+      const k = (pass.get(m) || 0) + 1; pass.set(m, k);
+      for (const s of grp) out.push({ ...s, ts: off + (s.ts - s.measStart), measStart: off, measEnd: off + len, pass: k });
+      off += len;
+    }
+    return out;
   }
 
   // ---------- navigation ----------
@@ -467,11 +499,14 @@ export class ScorePlayer {
     idx = Math.max(0, Math.min(this.steps.length - 1, idx));
     const c = this.osmd.cursor;
     if (idx === this.pos) { this.hooks.onStep(); return; }
-    if (idx === this.pos + 1) c.next();
-    else {
+    const ci = this.steps[idx].ci ?? idx;
+    if (this.pos < 0 || this.cpos == null) this.cpos = -1;
+    if (ci === this.cpos + 1 && this.pos >= 0) c.next();
+    else if (ci !== this.cpos || this.pos < 0) {
       c.reset();
-      for (let i = 0; i < idx; i++) c.next();
+      for (let i = 0; i < ci; i++) c.next();
     }
+    this.cpos = ci;
     this.pos = idx;
     if (this.autoScroll) this.scrollToCursor(!this.playing);
     this.hooks.onStep();
@@ -495,7 +530,8 @@ export class ScorePlayer {
     const a = Math.max(1, Math.min(this.loop.a, this.loop.b));
     const b = Math.max(this.loop.a, this.loop.b);
     const ls = this.stepOfMeasure(a);
-    let le = this.steps.findIndex((s) => s.meas > b - 1);
+    // the loop ends where the playing order leaves the measure range (also at a repeat jump back)
+    let le = this.steps.findIndex((s, i) => i > ls && (s.meas > b - 1 || s.meas < a - 1 || (s.meas < this.steps[i - 1].meas && b > a)));
     if (le < 0) le = this.steps.length;
     return [ls, le];
   }

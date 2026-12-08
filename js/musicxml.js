@@ -70,7 +70,8 @@ export function toMusicXML(score) {
     o.push(`<part id="P${pi + 1}">`);
     score.measures.forEach((m, mi) => {
       o.push(`<measure number="${mi + 1}"${m.implicit ? ' implicit="yes"' : ''}>`);
-      if (m.repeatStart) o.push('<barline location="left"><bar-style>heavy-light</bar-style><repeat direction="forward"/></barline>');
+      const vo = m.volta;
+      if (m.repeatStart || (vo && vo.start)) o.push(`<barline location="left">${m.repeatStart ? '<bar-style>heavy-light</bar-style>' : ''}${vo && vo.start ? `<ending number="${vo.number}" type="start">${vo.number.replace(/,/g, ', ')}.</ending>` : ''}${m.repeatStart ? '<repeat direction="forward"/>' : ''}</barline>`);
       const a = m.attrs || {};
       const first = mi === 0;
       const myClefs = (a.clefs || []).filter((c) => local.has(c.staff)).map((c) => ({ ...c, staff: local.get(c.staff) }));
@@ -94,6 +95,17 @@ export function toMusicXML(score) {
       if (bpm && pi === 0) {
         o.push(`<direction placement="above"><direction-type><metronome><beat-unit>quarter</beat-unit><per-minute>${Math.round(bpm)}</per-minute></metronome></direction-type><staff>1</staff><sound tempo="${Math.round(bpm)}"/></direction>`);
       }
+      const firstStaff = part.staves[0];
+      const dirAt = (staffG, t, body, extra = '', place = 'above') => {
+        if (!local.has(staffG)) return;
+        o.push(`<direction placement="${place}"><direction-type>${body}</direction-type>${t > 0 ? `<offset>${Math.round(t)}</offset>` : ''}${n > 1 ? `<staff>${local.get(staffG) + 1}</staff>` : ''}${extra}</direction>`);
+      };
+      if (pi === 0) for (const nv of m.navs || []) {
+        if (nv.nav === 'segno') dirAt(firstStaff, 0, '<segno/>', '<sound segno="s1"/>');
+        else if (nv.nav === 'coda') dirAt(firstStaff, 0, '<coda/>', '<sound coda="c1"/>');
+      }
+      for (const w of m.words || []) dirAt(w.staff, w.t, `<words font-style="italic">${esc(w.text)}</words>`);
+      for (const d of m.dyns || []) dirAt(d.staff, d.t, `<dynamics><${d.dyn}/></dynamics>`, '', 'below');
       const voices = m.voices.filter((v) => local.has(v.staff)).map((v) => ({ ...v, staff: local.get(v.staff) }));
       for (let s = 0; s < n; s++) {
         if (!voices.some((v) => v.staff === s && v.events.length)) {
@@ -110,7 +122,13 @@ export function toMusicXML(score) {
         const num = v.staff * 4 + vcount[v.staff];
         for (const e of v.events) { o.push(noteXml(e, num, v.staff)); pos += e.ticks; }
       });
-      if (m.repeatEnd) o.push('<barline location="right"><bar-style>light-heavy</bar-style><repeat direction="backward"/></barline>');
+      if (pi === 0) for (const nv of m.navs || []) {
+        if (nv.nav === 'segno' || nv.nav === 'coda') continue;
+        const snd = { fine: ' fine="yes"', dc: ' dacapo="yes"', dcfine: ' dacapo="yes"', dccoda: ' dacapo="yes"', ds: ' dalsegno="s1"', dsfine: ' dalsegno="s1"', dscoda: ' dalsegno="s1"', tocoda: ' tocoda="c1"' }[nv.nav] || '';
+        o.push(`<direction placement="above"><direction-type><words font-weight="bold" font-style="italic">${esc(nv.words)}</words></direction-type>${n > 1 ? '<staff>1</staff>' : ''}<sound${snd}/></direction>`);
+      }
+      if (vo && vo.stop) o.push(`<barline location="right">${m.repeatEnd ? '<bar-style>light-heavy</bar-style>' : ''}<ending number="${vo.number}" type="${m.repeatEnd ? 'stop' : 'discontinue'}"/>${m.repeatEnd ? '<repeat direction="backward"/>' : ''}</barline>`);
+      else if (m.repeatEnd) o.push('<barline location="right"><bar-style>light-heavy</bar-style><repeat direction="backward"/></barline>');
       else if (m.barEnd) o.push(`<barline location="right"><bar-style>${m.barEnd}</bar-style></barline>`);
       o.push('</measure>');
     });
