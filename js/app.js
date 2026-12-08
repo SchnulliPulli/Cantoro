@@ -14,6 +14,7 @@ import { imageToGray, recognise, toEvents } from './omr.js';
 import { BeatDetector } from './beat.js';
 import { FretPad } from './fretpad.js';
 import { SONGS, COURSE, parseSong, chordInBar } from './songs.js';
+import { ONBOARD, placement, TYPE_TIPS, STEP_TASKS, chordFeedback, currentStep, buildSession, streak, PRAISE, STR_NAMES } from './teacher.js';
 import { TUNINGS, TRANSPOSE, RESPONSE, targetFreq, nearest, Tuner } from './tuner.js';
 import { STD, CTYPES, rootName, chordName as gChordName, voicings, diagramSVG, fretboardSVG, SCALES as G_SCALES, ChordListener, chordMatch, bestChords, STRUMS, PICKS, PROGRESSIONS, LESSONS, scaleRun } from './guitar.js';
 import { PracticeLog, KeyDetector, problemSpots, heat, WARMUPS, warmupKeys } from './smart.js';
@@ -1579,6 +1580,7 @@ tuner.on((ev) => {
     st.textContent = '✓ Gestimmt'; st.className = 'tn-state ok';
     if (p.strings && tnString != null && performance.now() - tnOkSince > 700 && !tnStrDone.has(tnString)) {
       tnStrDone.add(tnString);
+      if (tnStrDone.size === p.strings.length) window.dispatchEvent(new CustomEvent('cantoro-tuned'));
       haptic(0.6);
       if (tn.next) { const nx = p.strings.findIndex((_, i) => !tnStrDone.has(i)); if (nx >= 0) { tnString = nx; tn.auto = false; $('tnAuto').checked = false; } else toast('Alle Saiten gestimmt 🎸', 2000); }
       renderStrings();
@@ -1732,6 +1734,7 @@ $('gbMic').onchange = async () => {
 
 // ----- teacher -----
 let gLesson = null, gRun = null;
+let padHook = null, songHook = null, gtSess = null;
 function gStopAll() {
   if (gRun) { gRun.stop(); gRun = null; }
   gListenStop();
@@ -2041,7 +2044,7 @@ function renderSong() {
   const keyName = rootName(keyPc, gNaming()) + (keyM && keyM[3] ? '-Moll' : '-Dur');
   const used = songUsed();
   el.innerHTML = `<div class="gs-head"><div><h3>${esc(song.title)}</h3><p class="muted small">${esc(song.by)} · ${song.beats === 3 ? '¾-Takt' : '4/4-Takt'} · Tonart ${keyName}</p></div>
-    <button class="btn" id="gsClose" title="Liederliste"><svg class="i"><use href="#i-x"/></svg></button></div>
+    <span class="row-inline">${gtSess ? '<button class="btn primary" id="gsBackT">← Zurück zum Lehrer</button>' : ''}<button class="btn" id="gsClose" title="Liederliste"><svg class="i"><use href="#i-x"/></svg></button></span></div>
     <p class="g-tip">💡 ${esc(song.tip)}</p>
     <div class="gl-items gs-dia">${used.map(([r, t]) => `<div class="gl-item" data-ch="${r},${t}">${diagramSVG(voiceOf(r, t), { name: gName(r, t), left: gs.left })}</div>`).join('')}</div>
     <div class="gs-ctl">
@@ -2063,6 +2066,7 @@ function renderSong() {
     <div class="gs-now hidden" id="gsNow"><div class="gs-big"><small>jetzt</small><b id="gsCur">–</b></div><div class="gs-big nx"><small>danach</small><b id="gsNext">–</b></div><div id="gsCurDia" class="gs-curdia"></div></div>
     <div class="gs-sheet" id="gsSheet">${songSt.parsed.lines.map((ln) => `<div class="gs-line">${ln.bars.map((b) => `<span class="gs-bar" data-b="${b.idx}">${b.segs.map((sg) => `<span class="gs-seg"><b class="gs-ch">${sg.chord ? gName(...songChord(sg.chord)) : '&nbsp;'}</b><span class="gs-tx">${esc(sg.text) || '&nbsp;'}</span></span>`).join('')}</span>`).join('')}</div>`).join('')}</div>`;
   $('gsClose').onclick = () => { gStopAll(); songSt = null; el.classList.add('hidden'); renderSongList(); };
+  if ($('gsBackT')) $('gsBackT').onclick = () => { gStopAll(); setGMode('course'); };
   el.querySelector('.gs-dia').onclick = (e) => { const it = e.target.closest('[data-ch]'); if (it) { const [r, t] = it.dataset.ch.split(','); strum(voiceOf(+r, t)); } };
   $('gsTempo').oninput = () => { songSt.tempo = +$('gsTempo').value; $('gsTempoV').textContent = Math.round(song.bpm * songSt.tempo / 100) + ' BPM'; };
   $('gsStrum').onchange = () => { songSt.strum = $('gsStrum').value; gs.songStrum = { ...(gs.songStrum || {}), [song.id]: songSt.strum }; saveG(); };
@@ -2142,6 +2146,7 @@ async function playSong() {
     close(bar);
     const n = Object.keys(res).length;
     const pct = n ? Math.round((Object.values(res).filter(Boolean).length / n) * 100) : null;
+    if (songHook) { const h = songHook; songHook = null; h(pct); }
     if (pct != null) { gs.songs[song.id] = Math.max(gs.songs[song.id] || 0, pct); saveG(); $('gsInfo').textContent = `Ergebnis: ${pct} % der Takte sauber gegriffen${pct >= 90 ? ' – super!' : pct >= 70 ? ' – gut, noch ein Durchgang?' : ' – probier es langsamer.'}`; toast(`${song.title}: ${pct} %`, 2500); }
     else $('gsInfo').textContent = 'Fertig! Schalte „Mikrofon prüft“ ein, um eine Bewertung zu bekommen.';
     gStopAll(); renderSongList();
@@ -2165,8 +2170,318 @@ function songToPad() {
   fp.open({ chords: seq, mode: 'beat', order: 'seq', bpm: Math.round(song.bpm * songSt.tempo / 100), beatsPerChord: song.beats, meter: song.beats, lowTop: $('fpLowTop').checked, left: gs.left, sound: false, autoStrum: true });
 }
 
+// ----- guitar teacher: onboarding, daily session, measurable tasks with feedback -----
+const T = () => (gs.teach = gs.teach || { chordOk: {}, chordTry: {}, stepTasks: {}, days: [], songTempo: 80 });
+let gtObStep = 0, gtAns = {}, gtTaskOff = null;
+const today = () => new Date().toISOString().slice(0, 10);
+function say(html, cls = '') { return `<div class="gt-say ${cls}"><span class="gt-av">🎸</span><div>${html}</div></div>`; }
+function renderTeacher() {
+  const t = T();
+  const el = $('gtHome');
+  if (!t.level) { renderOnboard(); return; }
+  if (gtSess) { el.classList.add('hidden'); return; }
+  el.classList.remove('hidden');
+  const step = currentStep(gs);
+  const plan = buildSession(gs);
+  const min = Math.max(3, plan.tasks.reduce((a, x) => a + (x.min || 0), 0));
+  const st = streak(t.days);
+  const idx = step ? COURSE.indexOf(step) + 1 : COURSE.length;
+  const done = step ? Object.keys((t.stepTasks || {})[step.id] || {}).length : 0;
+  const tot = step ? (STEP_TASKS[step.id] || []).length : 0;
+  const greet = !(t.days || []).length ? 'Los geht’s mit deiner ersten Übung!' : t.days.includes(today()) ? 'Schön, dass du nochmal übst!' : st ? `Tag ${st + 1} in Folge – weiter so!` : 'Willkommen zurück!';
+  el.innerHTML = say(`<b>${greet}</b><br>${step ? `Heute geht es weiter mit <b>Schritt ${idx}: ${step.title}</b>${done ? ` (${done} von ${tot} Aufgaben erledigt)` : ''}.` : 'Du hast den ganzen Kurs geschafft! Jetzt lernst du am besten mit Liedern weiter.'}`) +
+    `<div class="gt-stats"><div><b>${st}</b><small>Tage in Folge 🔥</small></div><div><b>${Object.values(gs.course || {}).filter(Boolean).length}/${COURSE.length}</b><small>Schritte</small></div><div><b>${(t.days || []).length}</b><small>Übungstage</small></div></div>
+    <button class="btn primary big" id="gtStart"><svg class="i"><use href="#i-play"/></svg> Heutige Übung starten · ca. ${min} Min.</button>
+    <div class="gt-plan">${plan.tasks.filter((x) => x.type !== 'rate').map((x) => `<span>${gtIcon(x.type)} ${esc(x.title)}</span>`).join('')}</div>
+    <p class="muted small">${esc(TYPE_TIPS[t.type] || '')}</p>
+    <div class="row-inline"><button class="btn" id="gtRe">Einstufung ändern</button><span class="muted small">${t.minutes} Min./Tag · ${{ songs: 'Lieder begleiten', pick: 'Zupfen', solo: 'Melodien & Solos' }[t.goal] || ''}</span></div>`;
+  $('gtStart').onclick = () => startSession(plan);
+  $('gtRe').onclick = () => { t.level = null; gtObStep = 0; gtAns = {}; saveG(); renderTeacher(); };
+}
+const gtIcon = (ty) => ({ info: '📖', quiz: '❓', tune: '🎚️', notes: '🎯', pad: '✋', chord: '🎤', changes: '⏱️', strum: '🥁', song: '🎵', scale: '🎼', rate: '⭐' }[ty] || '•');
+function renderOnboard() {
+  const el = $('gtHome');
+  el.classList.remove('hidden');
+  const q = ONBOARD[gtObStep];
+  el.innerHTML = say(gtObStep === 0 ? '<b>Hallo, ich bin dein Gitarrenlehrer!</b><br>Fünf kurze Fragen, dann stelle ich dir einen Übungsplan zusammen, der genau zu dir passt.' : `Frage ${gtObStep + 1} von ${ONBOARD.length}`) +
+    `<h3 class="gt-q">${q.q}</h3><div class="gt-opts">${q.opts.map(([v, l, d]) => `<button class="gt-opt" data-v="${v}"><b>${l}</b>${d ? `<small>${d}</small>` : ''}</button>`).join('')}</div>
+    <div class="gt-dots">${ONBOARD.map((_, i) => `<span class="${i <= gtObStep ? 'on' : ''}"></span>`).join('')}</div>`;
+  el.querySelector('.gt-opts').onclick = (e) => {
+    const b = e.target.closest('[data-v]');
+    if (!b) return;
+    gtAns[q.id] = b.dataset.v;
+    if (gtObStep + 1 < ONBOARD.length) { gtObStep++; renderOnboard(); return; }
+    const t = T();
+    Object.assign(t, gtAns);
+    gs.left = t.hand === 'left'; $('gLeft').checked = gs.left;
+    gs.course = { ...placement(t.level), ...Object.fromEntries(Object.entries(gs.course || {}).filter(([, v]) => v)) };
+    if (t.level === 'new') t.songTempo = 70;
+    saveG();
+    renderCourse();
+    toast('Dein Übungsplan ist fertig!', 2000);
+  };
+}
+function startSession(plan) {
+  gtSess = { ...plan, i: 0, results: [], started: Date.now() };
+  $('gtHome').classList.add('hidden');
+  $('gtSession').classList.remove('hidden');
+  renderTask();
+  $('gtSession').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+function endTaskListeners() { if (gtTaskOff) { gtTaskOff(); gtTaskOff = null; } gStopAll(); }
+function taskDone(ok = true, note = '') {
+  const task = gtSess.tasks[gtSess.i];
+  endTaskListeners();
+  gtSess.results[gtSess.i] = ok;
+  const t = T();
+  if (ok && task.step != null && task.idx != null) { t.stepTasks[task.step] = t.stepTasks[task.step] || {}; t.stepTasks[task.step][task.idx] = true; }
+  saveG();
+  if (ok) haptic(0.7);
+  const box = $('gtTaskBody');
+  if (box && note !== null) box.insertAdjacentHTML('beforeend', say(`<b>${ok ? PRAISE[Math.floor(Math.random() * PRAISE.length)] : 'Kein Problem.'}</b> ${note}`, ok ? 'ok' : ''));
+  const nx = $('gtNext');
+  if (nx) { nx.textContent = gtSess.i + 1 < gtSess.tasks.length ? 'Weiter →' : 'Abschließen'; nx.classList.add('primary'); }
+}
+function nextTask() {
+  endTaskListeners();
+  gtSess.i++;
+  if (gtSess.i >= gtSess.tasks.length) { finishSession(); return; }
+  renderTask();
+}
+function finishSession() {
+  const t = T();
+  if (!t.days.includes(today())) t.days.push(today());
+  // the course step counts as done when all its tasks are done
+  const step = gtSess.step && COURSE.find((c) => c.id === gtSess.step);
+  let msg = '';
+  if (step) {
+    const all = (STEP_TASKS[step.id] || []).every((_, i) => (t.stepTasks[step.id] || {})[i]);
+    if (all) { gs.course[step.id] = true; const nx = currentStep(gs); msg = `<b>Schritt „${step.title}“ geschafft! 🎉</b><br>${nx ? `Nächstes Mal: <b>${nx.title}</b>.` : 'Damit hast du den ganzen Kurs abgeschlossen!'}`; }
+    else msg = `Gut gemacht! Beim nächsten Mal machen wir bei „${step.title}“ weiter.`;
+  }
+  saveG();
+  plog.activity && plog.activity();
+  const mins = Math.max(1, Math.round((Date.now() - gtSess.started) / 60000));
+  $('gtSession').innerHTML = say(`${msg}<br>Du hast heute ${mins} Minute${mins === 1 ? '' : 'n'} geübt. Bis morgen – regelmäßig kurz üben bringt am meisten!`, 'ok') + '<button class="btn primary" id="gtBack">Fertig</button>';
+  $('gtBack').onclick = () => { gtSess = null; $('gtSession').classList.add('hidden'); renderCourse(); };
+  gtSess = { done: true };
+}
+function renderTask() {
+  const task = gtSess.tasks[gtSess.i];
+  const n = gtSess.tasks.length;
+  const el = $('gtSession');
+  el.innerHTML = `<div class="gt-top"><button class="btn" id="gtQuit" title="Übung beenden"><svg class="i"><use href="#i-x"/></svg></button><div class="gt-prog">${gtSess.tasks.map((_, i) => `<span class="${i < gtSess.i ? (gtSess.results[i] ? 'ok' : 'skip') : i === gtSess.i ? 'cur' : ''}"></span>`).join('')}</div><span class="muted small">${gtSess.i + 1}/${n}</span></div>
+    <h3>${gtIcon(task.type)} ${esc(task.title)}</h3><div id="gtTaskBody" class="gt-body"></div>
+    <div class="row-inline gt-foot"><button class="btn" id="gtSkip">Überspringen</button><button class="btn" id="gtNext">Weiter →</button></div>`;
+  $('gtQuit').onclick = () => { endTaskListeners(); gtSess = null; el.classList.add('hidden'); renderCourse(); };
+  $('gtSkip').onclick = () => { gtSess.results[gtSess.i] = false; nextTask(); };
+  $('gtNext').onclick = () => { if (gtSess.results[gtSess.i] == null && !['info', 'rate'].includes(task.type) && !task.optional) { if (!confirm('Diese Aufgabe ist noch nicht geschafft. Trotzdem weiter?')) return; } nextTask(); };
+  const body = $('gtTaskBody');
+  body.innerHTML = task.html ? `<p>${task.html}</p>` : '';
+  (TASKS[task.type] || TASKS.info)(task, body);
+}
+const selfBtn = (label = 'Selbst abhaken ✓') => `<button class="btn" data-self>${label}</button>`;
+function bindSelf(body, note) { const b = body.querySelector('[data-self]'); if (b) b.onclick = () => taskDone(true, note || ''); }
+async function micOn() { await setMic(true); return pitch.running; }
+const TASKS = {
+  info(task, body) {
+    if (task.typeTip && TYPE_TIPS[T().type]) body.insertAdjacentHTML('beforeend', `<p class="g-tip">💡 ${TYPE_TIPS[T().type]}</p>`);
+    if (task.board === 'strings') body.insertAdjacentHTML('beforeend', `<div class="g-board">${fretboardSVG({ frets: 5, left: gs.left, marks: STD.map((m, s) => ({ s, f: 0, t: STR_NAMES[s], cls: 'root' })) })}</div>`);
+    if (task.board === 'frets') body.insertAdjacentHTML('beforeend', `<div class="g-board">${fretboardSVG({ frets: 5, left: gs.left, marks: [1, 2, 3, 4].map((f) => ({ s: 2, f, t: String(f) })) })}</div><p class="muted small">Finger 1–4 auf der D-Saite im 1.–4. Bund</p>`);
+    if (task.board === 'penta') body.insertAdjacentHTML('beforeend', `<div class="g-board">${fretboardSVG({ frets: 9, left: gs.left, marks: scaleRun('pentaMin', 9, 5).map((x) => ({ s: x.s, f: x.f, t: rootName(x.m % 12, gNaming()), cls: x.m % 12 === 9 ? 'root' : '' })) })}</div>`);
+    if (task.listen === 'open') { body.insertAdjacentHTML('beforeend', '<button class="btn" id="gtL">▶ Leere Saiten anhören (tief → hoch)</button>'); $('gtL').onclick = async () => { await engine.init(); STD.forEach((m, i) => engine.playNoteAs('guitar', m, 0.75, engine.now + 0.05 + i * 0.5, 1.2)); }; }
+    if (task.listen === 'arp') { body.insertAdjacentHTML('beforeend', '<button class="btn" id="gtL">▶ Arpeggio anhören</button>'); $('gtL').onclick = async () => { await engine.init(); const v = voiceOf(9, 'm'); const seq = pickStrings(v, 'arp'); for (let k = 0; k < 12; k++) for (const s of seq[k % seq.length]) engine.playNoteAs('guitar', STD[s] + v.frets[s], 0.65, engine.now + 0.05 + k * 0.28, 1.2); }; }
+    body.insertAdjacentHTML('beforeend', '<button class="btn primary" data-self>Verstanden – weiter ✓</button>');
+    body.querySelector('[data-self]').onclick = () => { taskDone(true, null); nextTask(); };
+  },
+  quiz(task, body) {
+    let q = 0, right = 0, ans = null;
+    const ask = () => {
+      if (q >= task.n) {
+        const ok = right >= task.pass;
+        body.querySelector('.gt-quiz').innerHTML = `<p><b>${right} von ${task.n} richtig.</b></p>${ok ? '' : '<button class="btn primary" id="gtAgain">Nochmal</button>'}`;
+        if (ok) taskDone(true, task.kind === 'strings' ? 'Du kennst die Saiten!' : 'Bünde zählen klappt!');
+        else $('gtAgain').onclick = () => { q = 0; right = 0; ask(); };
+        return;
+      }
+      let marks, opts;
+      if (task.kind === 'strings') { const s = Math.floor(Math.random() * 6); ans = STR_NAMES[s]; marks = [0, 1, 2, 3, 4, 5].map((f) => ({ s, f, t: '', cls: 'next' })); opts = STR_NAMES; engine.init().then(() => engine.playNoteAs('guitar', STD[s], 0.7, engine.now + 0.02, 1)); }
+      else { const s = Math.floor(Math.random() * 6), f = 1 + Math.floor(Math.random() * 5); ans = String(f); marks = [{ s, f, t: '?', cls: 'next' }]; opts = ['1', '2', '3', '4', '5']; }
+      body.querySelector('.gt-quiz').innerHTML = `<div class="g-board">${fretboardSVG({ frets: 5, left: gs.left, marks, labels: false })}</div><div class="g-chips gt-ans">${opts.map((o) => `<button data-a="${o}">${o}</button>`).join('')}</div><p class="muted small">Frage ${q + 1} von ${task.n} · ${right} richtig</p>`;
+      body.querySelector('.gt-ans').onclick = (e) => {
+        const b = e.target.closest('[data-a]');
+        if (!b) return;
+        const ok = b.dataset.a === ans;
+        if (ok) right++;
+        b.classList.add(ok ? 'on' : 'bad');
+        if (!ok) body.querySelector(`.gt-ans [data-a="${ans}"]`).classList.add('on');
+        q++; setTimeout(ask, ok ? 450 : 1100);
+      };
+    };
+    body.insertAdjacentHTML('beforeend', '<div class="gt-quiz"></div>');
+    ask();
+  },
+  tune(task, body) {
+    body.insertAdjacentHTML('beforeend', `<div class="row-inline"><button class="btn primary" id="gtTn"><svg class="i"><use href="#i-fork"/></svg> Stimmgerät öffnen</button>${selfBtn('Ist gestimmt ✓')}</div><p class="muted small">Wenn alle sechs Saiten grün waren, hake ich das automatisch ab. Danach unten „Gitarre“ → „Lehrer“ antippen.</p>`);
+    bindSelf(body);
+    const on = () => { const tdone = gtSess && gtSess.tasks[gtSess.i] === task; if (tdone) taskDone(true, 'Alle Saiten gestimmt.'); };
+    window.addEventListener('cantoro-tuned', on, { once: true });
+    gtTaskOff = () => window.removeEventListener('cantoro-tuned', on);
+    $('gtTn').onclick = () => { tnStrDone.clear(); tn.preset = 'gtr'; tn.next = true; saveTn(); tnSyncUI(); showTab('tune'); if (!tuner.running) tnStart(); };
+  },
+  notes(task, body) {
+    const ns = task.notes.map(([s, f]) => ({ s, f, m: STD[s] + f }));
+    let i = 0;
+    const draw = () => { body.querySelector('.g-board').innerHTML = fretboardSVG({ frets: 5, left: gs.left, labels: false, marks: ns.map((n, k) => ({ s: n.s, f: n.f, t: String(n.f), cls: k < i ? 'done' : k === i ? 'next' : '' })) }); };
+    body.insertAdjacentHTML('beforeend', `<div class="g-board"></div><p id="gtNInfo" class="gt-big-info">Spiel: ${STR_NAMES[ns[0].s]}-Saite, ${ns[0].f}. Bund</p><div class="row-inline"><button class="btn primary" id="gtNMic"><svg class="i"><use href="#i-mic"/></svg> Mikrofon an</button>${selfBtn()}</div>`);
+    draw(); bindSelf(body);
+    $('gtNMic').onclick = async () => {
+      if (!(await micOn())) { $('gtNInfo').textContent = 'Kein Mikrofon – spiel trotzdem und hake dann selbst ab.'; return; }
+      $('gtNMic').disabled = true;
+      const off = pitch.on((ev) => {
+        if (ev.type !== 'noteon' || i >= ns.length) return;
+        if (ev.midi === ns[i].m) { i++; draw(); haptic(0.4); if (i >= ns.length) taskDone(true, 'Jeder Ton war klar zu hören.'); else $('gtNInfo').textContent = `Gut! Jetzt: ${STR_NAMES[ns[i].s]}-Saite, ${ns[i].f}. Bund`; }
+        else if (Math.abs(ev.midi - ns[i].m) <= 2) $('gtNInfo').textContent = `Ich höre ${noteName(ev.midi, settings.naming)} – ${ev.midi < ns[i].m ? 'einen Bund weiter Richtung Korpus' : 'einen Bund weiter Richtung Kopf'}.`;
+      });
+      gtTaskOff = off;
+    };
+  },
+  pad(task, body) {
+    body.insertAdjacentHTML('beforeend', `<div class="gl-items">${task.chords.map(([r, t]) => `<div class="gl-item">${diagramSVG(voiceOf(r, t), { name: gName(r, t), left: gs.left })}</div>`).join('')}</div><div class="row-inline"><button class="btn primary" id="gtPad"><svg class="i"><use href="#i-hand"/></svg> Griff-Trainer öffnen</button>${selfBtn()}</div><p class="muted small">${task.mode === 'beat' ? 'Schaffe mindestens 60 % rechtzeitige Wechsel.' : 'Greif jeden Akkord einmal richtig – dann hake ich ab.'}</p>`);
+    bindSelf(body);
+    $('gtPad').onclick = () => {
+      padHook = (r) => {
+        if (!gtSess || gtSess.tasks[gtSess.i] !== task) return;
+        const ok = task.mode === 'beat' ? r.total >= 4 && r.ok / r.total >= 0.6 : r.ok >= task.chords.length;
+        if (ok) taskDone(true, task.mode === 'beat' ? `${r.ok} von ${r.total} Wechseln rechtzeitig.` : `Ø ${(r.avg / 1000).toFixed(1)} s pro Griff.`);
+        else body.insertAdjacentHTML('beforeend', say(task.mode === 'beat' ? `${r.ok} von ${r.total} rechtzeitig – nimm das Tempo etwas zurück und probier es nochmal.` : 'Noch nicht alle Griffe geschafft – probier es nochmal, der Lernmodus zeigt dir, wo die Finger hingehören.'));
+      };
+      engine.init();
+      fp.open({ chords: task.chords, mode: task.mode, order: 'seq', bpm: task.bpm || 60, beatsPerChord: 4, lowTop: $('fpLowTop').checked, left: gs.left, sound: false, autoStrum: true });
+    };
+  },
+  chord(task, body) {
+    const [r, t] = task.chord;
+    const tt = T(), k = r + ',' + t;
+    body.insertAdjacentHTML('beforeend', `<div class="gt-chord"><div class="gl-item">${diagramSVG(voiceOf(r, t), { name: gName(r, t), left: gs.left })}</div><div class="gt-chk"><div class="gl-meter"><div id="gtMeter"></div></div><div id="gtFb" class="gt-fb">Tippe auf „Prüfen“, greif den Akkord und schlag an.</div><div class="row-inline"><button class="btn primary" id="gtChk"><svg class="i"><use href="#i-mic"/></svg> Prüfen</button><button class="btn" id="gtPlayC">▶ Vorspielen</button>${selfBtn()}</div></div></div>`);
+    bindSelf(body);
+    $('gtPlayC').onclick = () => strum(voiceOf(r, t));
+    $('gtChk').onclick = async () => {
+      tt.chordTry[k] = (tt.chordTry[k] || 0) + 1; saveG();
+      let good = 0, lastFb = 0;
+      const ok = await gListenStart((ev) => {
+        const s = ev.energy > 0.002 ? chordMatch(ev.chroma, r, t) : 0;
+        $('gtMeter').style.width = Math.round(Math.max(0, (s - 0.5) / 0.45) * 100) + '%';
+        const now = performance.now();
+        if (now - lastFb > 600) { lastFb = now; const fb = chordFeedback(ev.chroma, ev.energy, r, t, gNaming()); $('gtFb').textContent = fb.text; $('gtFb').className = 'gt-fb ' + fb.level; }
+        const top = bestChords(ev.chroma)[0];
+        if (s > 0.8 && top.r === r) good++; else good = Math.max(0, good - 1);
+        if (good >= 6) { tt.chordOk[k] = (tt.chordOk[k] || 0) + 1; saveG(); taskDone(true, `${gName(r, t)} klingt sauber.`); }
+      });
+      if (!ok) { $('gtFb').textContent = 'Kein Mikrofon verfügbar – spiel den Akkord, vergleiche mit „Vorspielen“ und hake selbst ab.'; return; }
+      $('gtChk').disabled = true;
+      gtTaskOff = () => gListenStop();
+    };
+  },
+  changes(task, body) {
+    const [A, B] = task.pair;
+    body.insertAdjacentHTML('beforeend', `<div class="gl-items">${[A, B].map(([r, t]) => `<div class="gl-item">${diagramSVG(voiceOf(r, t), { name: gName(r, t), left: gs.left })}</div>`).join('')}</div><div class="row-inline"><button class="btn primary" id="gtCh"><svg class="i"><use href="#i-clock"/></svg> 60 Sekunden starten</button><span class="gl-big" id="gtChN">0</span><span class="muted small" id="gtChI">Ziel: ${task.goal} Wechsel</span></div><div class="gl-meter"><div id="gtChM"></div></div><div class="row-inline"><span class="muted small">Ohne Mikrofon? Zähl selbst:</span><input type="number" id="gtChSelf" class="n3" min="0" max="120" placeholder="0"><button class="btn" id="gtChSelfOk">Eintragen</button></div>`);
+    $('gtChSelfOk').onclick = () => { const n = +$('gtChSelf').value || 0; if (n >= task.goal) taskDone(true, `${n} Wechsel – Ziel erreicht!`); else body.insertAdjacentHTML('beforeend', say(`${n} Wechsel – fast! Das Ziel sind ${task.goal}. Noch eine Runde?`)); };
+    $('gtCh').onclick = async () => {
+      let count = 0, cur = null, stable = 0;
+      const end = performance.now() + 60000;
+      const ok = await gListenStart((ev) => {
+        const left = Math.max(0, end - performance.now());
+        $('gtChI').textContent = `noch ${Math.ceil(left / 1000)} s · Ziel ${task.goal}`;
+        $('gtChM').style.width = (100 - left / 600) + '%';
+        if (!left) {
+          gListenStop();
+          if (count >= task.goal) taskDone(true, `${count} Wechsel in einer Minute!`);
+          else body.insertAdjacentHTML('beforeend', say(`${count} Wechsel. Ziel sind ${task.goal} – achte auf den Ankerfinger und bewege alle Finger gleichzeitig. Noch eine Runde?`));
+          $('gtCh').disabled = false;
+          return;
+        }
+        if (ev.energy < 0.002) return;
+        const sa = chordMatch(ev.chroma, A[0], A[1]), sb = chordMatch(ev.chroma, B[0], B[1]);
+        const which = sa > 0.78 && sa > sb + 0.04 ? 'A' : sb > 0.78 && sb > sa + 0.04 ? 'B' : null;
+        if (which && which !== cur) { stable++; if (stable >= 3) { if (cur) { count++; $('gtChN').textContent = count; } cur = which; stable = 0; } } else stable = 0;
+      });
+      if (!ok) { $('gtChI').textContent = 'Kein Mikrofon – zähle selbst und trag die Zahl unten ein.'; return; }
+      $('gtCh').disabled = true;
+      gtTaskOff = () => gListenStop();
+    };
+  },
+  strum(task, body) {
+    const [r, t] = task.chord;
+    const v = voiceOf(r, t);
+    const pick = task.pattern.startsWith('pick:');
+    const pat = pick ? null : STRUMS.find((x) => x.id === task.pattern);
+    const beats = task.beats || (pat && pat.beats) || 4, per = beats * 2;
+    const steps = pick ? pickStrings(v, task.pattern.slice(5)).map((x) => x.map((s) => STR_NAMES[s]).join('+')) : pat.steps.map((d) => (d === 'D' ? '↓' : d === 'U' ? '↑' : '·'));
+    const cnt = beats === 3 ? ['1', '+', '2', '+', '3', '+'] : ['1', '+', '2', '+', '3', '+', '4', '+'];
+    body.insertAdjacentHTML('beforeend', `<div class="gt-chord"><div class="gl-item">${diagramSVG(v, { name: gName(r, t), left: gs.left })}</div><div class="gl-strum" id="gtSv">${steps.slice(0, per).map((d, i) => `<div class="st">${d}<small>${cnt[i] || ''}</small></div>`).join('')}</div></div>
+      <div class="row-inline"><button class="btn primary" id="gtSt"><svg class="i"><use href="#i-play"/></svg> ${task.bars} Takte mitspielen</button><label class="chip tgl"><input type="checkbox" id="gtSDemo" checked><span>Cantoro spielt mit</span></label><span class="muted small" id="gtSI">${Math.round(task.bpm * (T().songTempo || 80) / 80)} BPM</span></div>`);
+    $('gtSt').onclick = () => {
+      if (gRun) { gStopAll(); $('gtSt').innerHTML = ico('play') + ` ${task.bars} Takte mitspielen`; return; }
+      const onStep = (k) => { const c = k % per; [...$('gtSv').children].forEach((x, i) => x.classList.toggle('cur', i === c)); $('gtSI').textContent = `Takt ${Math.floor(k / per) + 1} von ${task.bars}`; };
+      onStep.schedule = (k, time) => {
+        if (!$('gtSDemo').checked) return;
+        if (pick) { const seq = pickStrings(v, task.pattern.slice(5)); for (const s of seq[k % seq.length]) engine.playNoteAs('guitar', STD[s] + v.frets[s], 0.6, time, 1.2); }
+        else { const d = pat.steps[k % pat.steps.length]; if (d) strum(v, d, time, d === 'D' && k % per === 0 ? 0.8 : 0.55, 0.5); }
+      };
+      gRun = stepper({ bpm: Math.round(task.bpm * (T().songTempo || 80) / 80), perBeat: 2, beats, steps: task.bars * per, onStep });
+      gRun.done = () => { gStopAll(); taskDone(true, 'Gleichmäßig bleiben ist das Wichtigste – nächstes Mal ohne Cantoros Begleitung probieren.'); };
+      $('gtSt').innerHTML = ico('stop') + ' Stopp';
+    };
+  },
+  song(task, body) {
+    const sg = SONGS.find((x) => x.id === task.song);
+    body.insertAdjacentHTML('beforeend', `<p class="g-tip">💡 ${esc(sg.tip)}</p><div class="row-inline"><button class="btn primary" id="gtSong"><svg class="i"><use href="#i-music"/></svg> „${esc(sg.title)}“ öffnen</button>${selfBtn('Gespielt ✓')}</div><p class="muted small">Ich stelle das Tempo auf ${T().songTempo || 80} %. Spiel das Lied einmal ganz durch – mit Mikrofon bekommst du eine Bewertung.</p>`);
+    bindSelf(body, 'Lied gespielt.');
+    $('gtSong').onclick = () => {
+      songHook = (pct) => {
+        if (!gtSess || gtSess.tasks[gtSess.i] !== task) return;
+        setGMode('course');
+        if (pct == null || pct >= 60) taskDone(true, pct == null ? 'Lied durchgespielt!' : `${pct} % der Takte sauber.`);
+        else $('gtTaskBody').insertAdjacentHTML('beforeend', say(`${pct} % der Takte waren sauber. Übe die Wechsel noch einmal einzeln, dann klappt es beim nächsten Durchgang besser.`));
+      };
+      setGMode('songs'); openSong(sg.id);
+      songSt.tempo = T().songTempo || 80; renderSong();
+    };
+  },
+  scale(task, body) {
+    const ns = scaleRun(task.scale, task.root, task.pos);
+    let i = 0;
+    const draw = () => { body.querySelector('.g-board').innerHTML = fretboardSVG({ frets: 9, left: gs.left, labels: false, marks: ns.map((n, k) => ({ s: n.s, f: n.f, t: rootName(n.m % 12, gNaming()), cls: k < i ? 'done' : k === i ? 'next' : '' })) }); };
+    body.insertAdjacentHTML('beforeend', `<div class="g-board"></div><p id="gtScI" class="gt-big-info">Erster Ton: ${noteName(ns[0].m, settings.naming)}</p><div class="row-inline"><button class="btn primary" id="gtSc"><svg class="i"><use href="#i-mic"/></svg> Mikrofon an</button><button class="btn" id="gtScD">▶ Vorspielen</button>${selfBtn()}</div>`);
+    draw(); bindSelf(body);
+    $('gtScD').onclick = async () => { await engine.init(); ns.forEach((n, k) => engine.playNoteAs('guitar', n.m, 0.7, engine.now + 0.05 + k * 0.32, 0.6)); };
+    $('gtSc').onclick = async () => {
+      if (!(await micOn())) return;
+      $('gtSc').disabled = true;
+      gtTaskOff = pitch.on((ev) => {
+        if (ev.type !== 'noteon' || i >= ns.length) return;
+        if (ev.midi === ns[i].m || ev.midi === ns[i].m + 12) { i++; draw(); if (i >= ns.length) taskDone(true, 'Die ganze Tonleiter!'); else $('gtScI').textContent = `Weiter: ${noteName(ns[i].m, settings.naming)} (${i}/${ns.length})`; }
+      });
+    };
+  },
+  rate(task, body) {
+    body.insertAdjacentHTML('beforeend', `<div class="gt-opts">${[['easy', '😌 Zu leicht', 'Ich erhöhe das Tempo.'], ['ok', '🙂 Genau richtig', 'So machen wir weiter.'], ['hard', '😓 Zu schwer', 'Ich nehme das Tempo zurück.']].map(([v, l, d]) => `<button class="gt-opt" data-r="${v}"><b>${l}</b><small>${d}</small></button>`).join('')}</div>`);
+    body.querySelector('.gt-opts').onclick = (e) => {
+      const b = e.target.closest('[data-r]');
+      if (!b) return;
+      const t = T();
+      t.songTempo = Math.max(60, Math.min(110, (t.songTempo || 80) + (b.dataset.r === 'easy' ? 10 : b.dataset.r === 'hard' ? -10 : 0)));
+      saveG();
+      gtSess.results[gtSess.i] = true;
+      nextTask();
+    };
+  },
+};
+
 // ----- course -----
 function renderCourse() {
+  renderTeacher();
   gs.course = gs.course || {};
   const done = COURSE.filter((c) => gs.course[c.id]).length;
   $('gCourseBar').style.width = Math.round((done / COURSE.length) * 100) + '%';
@@ -2207,6 +2522,7 @@ const fpSets = () => [
   { id: 'sel', name: 'Gewählter Akkord (Griffe)', ch: null },
 ];
 const fp = new FretPad({ engine, naming: gNaming, haptic: (v) => haptic(v), onResult: (r) => {
+  if (padHook) { const h = padHook; padHook = null; h(r); }
   if (!r.total) return;
   gs.pad = gs.pad || {};
   for (const s of r.stats) {
