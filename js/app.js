@@ -274,6 +274,7 @@ function shortcut(e) {
   }
   if (e.ctrlKey || e.metaKey) return false;
   if (c === 'F1' || e.key === '?') { toggleHelp(); return true; }
+  if (c === 'Escape' && !$('viewMenu').classList.contains('hidden')) { viewMenu(false); return true; }
   if (c === 'Escape') {
     if (!$('help').classList.contains('hidden')) toggleHelp(false);
     else if (!$('menu').classList.contains('hidden')) openMenu(false);
@@ -477,7 +478,8 @@ const score = new ScorePlayer({
     transpose: () => settings.transpose,
     mark: markAll,
     clearMarks: () => kbs.forEach((k) => ['mark-r', 'mark-l', 'mark-auto', 'hint'].forEach((c) => k.clearMarks(c))),
-    ensureVisible: (ms, win) => followNotes(ms, win),
+    // the big keyboard stays where it is while a piece plays; the overview strip above it shows every lit key
+    ensureVisible: () => {},
     flashWrong: (m) => kbs.forEach((k) => k.flash(m, 'wrong')),
     flashOk: (m) => kbs.forEach((k) => k.flash(m, 'good', 250)),
     onState: () => updateScoreUI(),
@@ -760,35 +762,56 @@ $('scoreTranspose').onchange = async () => {
 score.baseZoom = isPhone ? 0.75 : 1;
 score.view = { format: settings.scoreFmt || 'Endless', fit: settings.scoreFit ?? 'width' };
 score.autoScroll = settings.autoScroll !== false;
+const FMT_NAMES = { Endless: 'Endlos', A4_P: 'A4 hoch', A4_L: 'A4 quer', Letter_P: 'Letter hoch', Letter_L: 'Letter quer' };
 function syncView() {
   const f = score.view.fit;
-  const sel = $('viewFit');
-  const opt = [...sel.options].find((o) => o.value === String(f));
-  const cu = sel.querySelector('[value=custom]');
-  if (opt && opt.value !== 'custom') { sel.value = String(f); cu.hidden = true; } else { cu.hidden = false; cu.textContent = Math.round(score.zoom * 100) + ' %'; sel.value = 'custom'; }
-  $('viewFmt').value = score.view.format;
-  [...sel.options].find((o) => o.value === 'page').disabled = score.view.format === 'Endless';
+  const pct = Math.round(score.zoom * 100) + ' %';
+  $('vSizeTxt').textContent = f === 'width' ? 'Seitenbreite' : f === 'page' ? 'Ganze Seite' : pct;
+  $('vSizeBtn').title = `Größe und Seitenformat – ${FMT_NAMES[score.view.format] || ''}, ${pct}`;
+  document.querySelectorAll('#vmFit [data-fit]').forEach((b) => b.classList.toggle('on', b.dataset.fit === String(f)));
+  document.querySelectorAll('#vmFmt [data-fmt]').forEach((b) => b.classList.toggle('on', b.dataset.fmt === score.view.format));
   $('autoScrollBtn').classList.toggle('on', score.autoScroll);
-  $('autoScrollChk').checked = score.autoScroll;
+  $('vmScroll').checked = score.autoScroll;
   settings.scoreFmt = score.view.format; settings.scoreFit = score.view.fit; settings.autoScroll = score.autoScroll;
   saveSettings();
 }
 function setScoreView(patch) {
+  // "whole page" needs pages: from the endless view it switches to A4
+  if (patch.fit === 'page' && score.view.format === 'Endless' && !patch.format) patch.format = 'A4_P';
   if (patch.format === 'Endless' && score.view.fit === 'page') patch.fit = 'width';
-  if (patch.format && patch.format !== 'Endless' && score.view.format === 'Endless' && typeof score.view.fit === 'number') patch.fit = 'width';
   score.setView(patch);
   syncView();
 }
 function zoomScore(k) { score.zoomBy(k); syncView(); }
-$('viewFit').onchange = () => { const v = $('viewFit').value; if (v !== 'custom') setScoreView({ fit: v === 'width' || v === 'page' ? v : +v }); };
-$('viewFmt').onchange = () => setScoreView({ format: $('viewFmt').value });
+// the menu is placed on the screen next to the pill (the score area can be very short, e.g. on phones)
+function viewMenu(on = $('viewMenu').classList.contains('hidden')) {
+  const m = $('viewMenu');
+  m.classList.toggle('hidden', !on);
+  $('vSizeBtn').classList.toggle('on', on);
+  if (!on) return;
+  const r = $('viewPill').getBoundingClientRect();
+  const above = r.top - 70, below = innerHeight - r.bottom - 16;
+  Object.assign(m.style, { position: 'fixed', right: Math.max(8, innerWidth - r.right) + 'px', left: 'auto' });
+  if (above >= 300 || above >= below) Object.assign(m.style, { bottom: innerHeight - r.top + 8 + 'px', top: 'auto', maxHeight: Math.max(160, above) + 'px' });
+  else Object.assign(m.style, { top: r.bottom + 8 + 'px', bottom: 'auto', maxHeight: Math.max(160, below) + 'px' });
+}
+$('vSizeBtn').onclick = (e) => { e.stopPropagation(); viewMenu(); };
+$('viewMenu').addEventListener('click', (e) => {
+  e.stopPropagation();
+  const f = e.target.closest('[data-fit]');
+  if (f) { const v = f.dataset.fit; setScoreView({ fit: v === 'width' || v === 'page' ? v : +v }); viewMenu(false); return; }
+  const m = e.target.closest('[data-fmt]');
+  if (m) { setScoreView({ format: m.dataset.fmt }); }
+});
+document.addEventListener('click', (e) => { if (!$('viewMenu').classList.contains('hidden') && !e.target.closest('#viewMenu, #vSizeBtn')) viewMenu(false); });
+$('viewPill').addEventListener('click', (e) => e.stopPropagation());
 $('vZoomIn').onclick = () => zoomScore(1.15);
 $('vZoomOut').onclick = () => zoomScore(1 / 1.15);
 $('zoomIn').onclick = () => zoomScore(1.15);
 $('zoomOut').onclick = () => zoomScore(1 / 1.15);
-function toggleAutoScroll() { score.autoScroll = !score.autoScroll; syncView(); if (score.autoScroll) score.scrollToCursor(true); toast('Mitscrollen ' + (score.autoScroll ? 'an' : 'aus'), 1000); }
+function toggleAutoScroll() { score.autoScroll = !score.autoScroll; syncView(); if (score.autoScroll && score.playing) score.scrollToCursor(true); toast('Mitscrollen ' + (score.autoScroll ? 'an' : 'aus'), 1000); }
 $('autoScrollBtn').onclick = toggleAutoScroll;
-$('autoScrollChk').onchange = () => { if ($('autoScrollChk').checked !== score.autoScroll) toggleAutoScroll(); };
+$('vmScroll').onchange = () => { if ($('vmScroll').checked !== score.autoScroll) toggleAutoScroll(); };
 syncView();
 
 // ----- what plays: one chip per staff (tap = on/off, double tap = only this one) -----

@@ -213,13 +213,22 @@ export class ScorePlayer {
       const aw = W - 28, ah = H - 28;
       z = typeof this.view.fit === 'number' ? this.view.fit : this.view.fit === 'page' ? Math.min(aw / pw, ah / ph) : aw / pw;
       z = Math.max(0.25, Math.min(3, z));
+      // OSMD takes the page width from its container: exactly one page wide while it draws
       this.page.style.width = Math.round(pw * z) + 'px';
+      this.page.style.padding = '0';
     }
     this.zoom = Math.max(0.25, Math.min(3, z));
     if (this.osmd) {
       this.osmd.setOptions({ pageFormat: this.view.format });
       this.osmd.zoom = this.zoom;
     }
+  }
+  renderSheet() {
+    this.layoutView();
+    this.osmd.render();
+    // afterwards the pages may flow side by side when there is room (like a PDF reader)
+    this.page.style.width = '';
+    this.page.style.padding = '';
   }
   setView(patch) {
     Object.assign(this.view, patch);
@@ -254,8 +263,7 @@ export class ScorePlayer {
     this.stop(true);
     await this.init();
     await this.osmd.load(xml, title);
-    this.layoutView();
-    this.osmd.render();
+    this.renderSheet();
     this.osmd.cursor.show();
     this.buildSteps();
     this.staves = this.describeStaves();
@@ -295,17 +303,20 @@ export class ScorePlayer {
 
   rerender(keepPlace = false) {
     if (!this.osmd) return;
-    this.layoutView();
-    if (!this.steps.length) return;
+    if (!this.steps.length) { this.layoutView(); return; }
     // keep the reading position (relative) when the size changes
     const sc = this.scroller, rel = sc.scrollHeight ? sc.scrollTop / sc.scrollHeight : 0;
-    this.osmd.render();
+    const keepAuto = this.autoScroll;
+    this.autoScroll = false; // no jumping while re-drawing
+    this.renderSheet();
     this.osmd.cursor.show();
     const p = this.pos;
     this.pos = -1;
     this.seek(p);
-    if (keepPlace || !this.autoScroll) sc.scrollTop = rel * sc.scrollHeight;
-    if (this.autoScroll) this.scrollToCursor(true);
+    this.autoScroll = keepAuto;
+    if (p === 0 && !this.playing) sc.scrollTop = 0; // at the beginning: show title and first line
+    else if (this.playing && keepAuto) this.scrollToCursor(true);
+    else sc.scrollTop = rel * sc.scrollHeight;
   }
 
   setInstrumentVisible(staffIdx, visible) {
@@ -313,7 +324,7 @@ export class ScorePlayer {
     if (!s) return;
     s.instrument.Visible = visible;
     const p = this.pos;
-    this.osmd.render();
+    this.renderSheet();
     this.osmd.cursor.show();
     this.pos = -1;
     this.seek(p);
