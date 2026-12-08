@@ -612,7 +612,7 @@ button, .tab, .kb-bar, .topbar { user-select: none; -webkit-user-select: none; }
   .tuner-card { padding: 12px 14px; gap: 10px; }
   .tuner-card .btn { width: 100%; justify-content: center; }
   .vnote { font-size: 44px; }
-  .opts { max-height: 52vh; overflow: auto; }
+
   .tempo input { width: 60px; }
   .tempo svg.i { display: none; }
   .mode select { max-width: 116px; }
@@ -1382,3 +1382,74 @@ svg.nt { width: 22px; height: 22px; pointer-events: none; }
 .cl-steps code { font-size: 12px; background: var(--panel2); padding: 1px 4px; border-radius: 4px; word-break: break-all; }
 .cl-warn { color: #ff8b97; }
 .cl-devs small { line-height: 1.6; }
+
+/* ---------- Tools: one entry for tuner, metronome & recordings, guitar ---------- */
+.tab-caret { width: 14px; height: 14px; margin-left: -2px; opacity: .7; }
+.tools-pop { position: fixed; z-index: 90; min-width: 300px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 6px; box-shadow: 0 16px 44px #000a; display: flex; flex-direction: column; gap: 2px; }
+.tools-pop.hidden { display: none; }
+.tp-i { display: flex; align-items: center; gap: 12px; border: 0; background: none; color: var(--ink); padding: 9px 10px; border-radius: 10px; cursor: pointer; text-align: left; }
+.tp-i:hover, .tp-i.on { background: var(--panel2); }
+.tp-i svg.i { color: var(--accent); flex: none; }
+.tp-i span { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.tp-i b { font-weight: 650; font-size: 14px; }
+.tp-i small { color: var(--muted); font-size: 12px; }
+.tp-i kbd { font-size: 11px; color: var(--muted); background: var(--panel2); border: 1px solid var(--line); border-radius: 5px; padding: 1px 5px; }
+.tools-bar { display: none; flex: none; gap: 4px; padding: 6px calc(10px + var(--safe-r)) 6px calc(10px + var(--safe-l)); border-bottom: 1px solid var(--line); background: var(--bg, #0f1017); overflow-x: auto; scrollbar-width: none; }
+#app[data-tab="tools"] .tools-bar, #app[data-tab="tune"] .tools-bar, #app[data-tab="guitar"] .tools-bar { display: flex; }
+#app.pianomode .tools-bar { display: none !important; }
+.tools-bar button { flex: 1 1 0; min-width: 0; display: inline-flex; align-items: center; justify-content: center; gap: 7px; border: 1px solid var(--line); background: var(--panel2); color: var(--muted); padding: 7px 10px; border-radius: 10px; cursor: pointer; font-weight: 650; font-size: 13px; white-space: nowrap; }
+.tools-bar button span { overflow: hidden; text-overflow: ellipsis; }
+.tools-bar button.on { background: color-mix(in srgb, var(--accent) 22%, var(--panel2)); border-color: var(--accent); color: var(--ink); }
+.tools-bar button.on svg.i { color: var(--accent); }
+@media (max-width: 520px) { .tools-bar button { flex-direction: column; gap: 2px; font-size: 11px; padding: 5px 4px; } }
+/* menu: even tiles, tools open below */
+.menu-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.mi { min-width: 0; overflow-wrap: anywhere; hyphens: auto; }
+.mi.open { border-color: var(--accent); }
+.menu-tools { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 8px; padding: 6px; border-radius: 14px; background: color-mix(in srgb, var(--accent) 10%, var(--panel2)); }
+.menu-tools.hidden { display: none; }
+.menu-tools .ml { flex-direction: column; gap: 4px; padding: 8px 4px; font-size: 12.5px; text-align: center; justify-content: center; }
+.menu-tools .ml svg.i { color: var(--accent); }
+.menu-tools .ml.active { background: var(--panel3); }
+@media (max-height: 500px) and (orientation: landscape) { .menu-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+
+/* ---------- practice options: floating panel over the score ---------- */
+.score-toolbar .opts { position: absolute; top: calc(100% + 4px); left: calc(8px + var(--safe-l)); right: calc(8px + var(--safe-r)); z-index: 30; max-height: 60vh; overflow: auto; overscroll-behavior: contain;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); gap: 10px; padding: 10px 12px 12px; background: var(--panel); border: 1px solid var(--line2); border-radius: 16px; box-shadow: 0 18px 50px #000c; align-items: start; }
+.score-toolbar .opts.hidden { display: none; }
+.opts-head { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; position: sticky; top: -10px; z-index: 1; margin: -10px -12px 0; padding: 8px 8px 8px 14px; background: var(--panel); border-bottom: 1px solid var(--line); }
+.opts-head b { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; }
+.opts-head b svg.i { color: var(--accent); }
+.opts-x { width: 34px; height: 34px; border-radius: 10px; border: 0; background: var(--panel2); color: var(--ink); display: grid; place-items: center; cursor: pointer; }
+.opts-x:hover { background: var(--panel3); }
+.opts .opt-card { min-width: 0; }
+.opts .sw > span { white-space: normal; line-height: 1.3; }
+.opts .oc-row { min-width: 0; }
+.opts .oc-sel { min-width: 0; flex: 1 1 160px; }
+.opts .loop-range input[type=number] { width: 54px; }
+#moreBtn.on { background: color-mix(in srgb, var(--accent) 24%, transparent); color: var(--accent); }
+@media (max-width: 700px) and (orientation: portrait) { .score-toolbar .opts { left: 6px; right: 6px; } }
+#app.opts-open .view-pill, #app.opts-open .view-menu { visibility: hidden; }
+
+/* ---------- guided tour ---------- */
+.tour { position: fixed; inset: 0; z-index: 200; }
+.tour-hole { position: fixed; border-radius: 14px; box-shadow: 0 0 0 9999px #05060cc4, 0 0 0 2px var(--accent), 0 0 24px 4px #7468ff88; transition: all .28s ease; pointer-events: none; }
+.tour.center .tour-hole { box-shadow: 0 0 0 9999px #05060cd6; }
+.tour-bubble { position: fixed; background: var(--panel); color: var(--ink); border: 1px solid var(--line2); border-radius: 18px; padding: 14px 16px 12px; box-shadow: 0 20px 60px #000c; transition: top .28s ease, left .28s ease; }
+.tour-step { font-size: 11px; font-weight: 800; letter-spacing: .08em; color: var(--accent); text-transform: uppercase; }
+.tour-bubble h3 { margin: 4px 0 6px; font-size: 18px; letter-spacing: -.01em; }
+.tour-bubble p { margin: 0 0 12px; font-size: 14px; line-height: 1.45; color: var(--ink2); }
+.tour-bubble p b { color: var(--ink); }
+.tour-btns { display: flex; align-items: center; gap: 6px; }
+.tour-btns button { border: 1px solid var(--line); background: var(--panel2); color: var(--ink); border-radius: 10px; padding: 8px 12px; font: inherit; font-size: 14px; font-weight: 650; cursor: pointer; }
+.tour-btns button.primary { background: var(--grad); border-color: transparent; color: #fff; }
+.tour-btns .tour-skip { background: none; border-color: transparent; color: var(--muted); padding-left: 4px; }
+.tour-btns .hidden { display: none; }
+.tour-dots { flex: 1; display: flex; justify-content: center; gap: 4px; }
+.tour-dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--line2); }
+.tour-dots i.on { background: var(--accent); width: 16px; border-radius: 3px; }
+@media (max-width: 480px) { .tour-btns { flex-wrap: wrap; } .tour-dots { order: -1; flex-basis: 100%; margin-bottom: 10px; } .tour-btns .tour-next { margin-left: auto; } }
+.tour-btns button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.tour-btns button:focus:not(:focus-visible) { outline: none; }
+.tools-bar .tb-s { display: none; }
+@media (max-width: 520px) { .tools-bar .tb-l { display: none; } .tools-bar .tb-s { display: inline; } }

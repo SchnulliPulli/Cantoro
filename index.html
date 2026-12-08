@@ -92,9 +92,7 @@
       <button class="tab" data-tab="score" role="tab" title="Noten: ansehen, üben, bearbeiten (Alt+2 / Alt+7)"><svg class="i"><use href="#i-music"/></svg><span class="tl">Noten</span></button>
       <button class="tab" data-tab="voice" role="tab" title="Gesang (Alt+3)"><svg class="i"><use href="#i-mic"/></svg><span class="tl">Gesang</span></button>
       <button class="tab" data-tab="trainer" role="tab" title="Üben (Alt+4)"><svg class="i"><use href="#i-target"/></svg><span class="tl">Üben</span></button>
-      <button class="tab" data-tab="guitar" role="tab" title="Gitarre: Griffe, Lehrer, Griffbrett (Alt+8)"><svg class="i"><use href="#i-guitar"/></svg><span class="tl">Gitarre</span></button>
-      <button class="tab" data-tab="tune" role="tab" title="Stimmgerät (Alt+9)"><svg class="i"><use href="#i-fork"/></svg><span class="tl">Stimmen</span></button>
-      <button class="tab" data-tab="tools" role="tab" title="Metronom &amp; Aufnahmen (Alt+5)"><svg class="i"><use href="#i-metro"/></svg><span class="tl">Metronom</span></button>
+      <button class="tab" data-tab="tools" data-group="tools" id="toolsTabBtn" role="tab" aria-haspopup="menu" title="Tools: Stimmgerät, Metronom &amp; Aufnahmen, Gitarre"><svg class="i"><use href="#i-grid"/></svg><span class="tl">Tools</span><svg class="i sm tab-caret"><use href="#i-down"/></svg></button>
       <button class="tab" data-tab="settings" role="tab" title="Einstellungen (Alt+6)"><svg class="i"><use href="#i-gear"/></svg><span class="tl">Einstellungen</span></button>
     </nav>
     <div class="top-actions">
@@ -118,6 +116,16 @@
     </div>
   </div>
   <div id="dtMenu" class="dt-menu hidden"></div>
+  <div id="toolsPop" class="tools-pop hidden" role="menu">
+    <button class="tp-i" data-tab="tune" role="menuitem"><svg class="i"><use href="#i-fork"/></svg><span><b>Stimmgerät</b><small>Instrument und Stimme stimmen</small></span><kbd>Alt+9</kbd></button>
+    <button class="tp-i" data-tab="tools" role="menuitem"><svg class="i"><use href="#i-metro"/></svg><span><b>Metronom &amp; Aufnahmen</b><small>Takt, Tempo, deine Aufnahmen</small></span><kbd>Alt+5</kbd></button>
+    <button class="tp-i" data-tab="guitar" role="menuitem"><svg class="i"><use href="#i-guitar"/></svg><span><b>Gitarre</b><small>Griffe, Lehrer, Griffbrett</small></span><kbd>Alt+8</kbd></button>
+  </div>
+  <nav id="toolsBar" class="tools-bar" aria-label="Tools">
+    <button data-tab="tune"><svg class="i"><use href="#i-fork"/></svg><span>Stimmgerät</span></button>
+    <button data-tab="tools" title="Metronom &amp; Aufnahmen"><svg class="i"><use href="#i-metro"/></svg><span class="tb-l">Metronom &amp; Aufnahmen</span><span class="tb-s">Metronom</span></button>
+    <button data-tab="guitar"><svg class="i"><use href="#i-guitar"/></svg><span>Gitarre</span></button>
+  </nav>
 
   <main id="panels">
     <!-- PLAY -->
@@ -179,7 +187,8 @@
           <div id="measureMap" class="mmap" title="Fehler je Takt – antippen springt zum Takt"></div>
           <button id="spotBtn" class="spot hidden"><svg class="i"><use href="#i-spark"/></svg><span id="spotTxt"></span></button>
         </div>
-        <div class="opts hidden" id="moreRow">
+        <div class="opts hidden" id="moreRow" role="dialog" aria-label="Übe-Optionen">
+          <div class="opts-head"><b><svg class="i sm"><use href="#i-sliders"/></svg> Übe-Optionen</b><button class="opts-x" id="moreX" title="Schließen (Esc)"><svg class="i"><use href="#i-x"/></svg></button></div>
           <div class="opt-card wide">
             <div class="oc-h">Ich übe</div>
             <div id="practiceStaves" class="staff-chips"></div>
@@ -980,7 +989,18 @@
             <div class="srow"><span>Sicherung <small class="muted">Bibliothek, Notensatz-Tabs, Aufnahmen, Einstellungen</small></span>
               <span class="data-btns"><button class="btn primary" id="dataBackup"><svg class="i"><use href="#i-download"/></svg> ZIP sichern</button><button class="btn hidden" id="dataShare">Teilen …</button><label class="btn"><svg class="i"><use href="#i-upload"/></svg> Laden<input type="file" id="dataRestore" accept=".zip,.json" hidden></label></span></div>
           </div>
-          <p class="muted small hidden" id="dataNoFolder">Auf diesem Gerät darf der Browser keinen Ordner freigeben (das geht nur in Chrome/Edge am PC). Nutze die automatische Sicherung: die ZIP-Datei in „Downloads“ speichern oder z. B. an Google Drive teilen.</p>
+          <p class="muted small hidden" id="dataNoFolder">Auf diesem Gerät darf der Browser keinen Ordner freigeben (das geht nur in Chrome/Edge am PC). Nutze den <b>Abgleich zwischen Geräten</b> (weiter unten) oder die automatische Sicherung: die ZIP-Datei in „Downloads“ speichern oder z. B. an Google Drive teilen.</p>
+          <details class="cl-help" id="folderHelp"><summary>So richtest du einen lokalen Ordner ein</summary>
+            <ol class="cl-steps">
+              <li><b>Am PC in Chrome oder Edge</b> öffnen (auch als installierte App). Firefox, Safari und Handys erlauben Web-Apps keinen Ordnerzugriff – dort hilft der Abgleich zwischen Geräten oder die ZIP-Sicherung.</li>
+              <li>Auf <b>„Ordner wählen“</b> tippen und einen Ordner aussuchen, z. B. <i>Dokumente</i> oder <i>Musik</i>. Cantoro legt darin den Unterordner <b>Cantoro</b> an (wählst du direkt einen Ordner „Cantoro“, wird der genommen).</li>
+              <li>Die Frage des Browsers mit <b>„Dateien bearbeiten“ / „Änderungen speichern“</b> bestätigen. Bietet Chrome „Bei jedem Besuch erlauben“ an, das wählen – dann bleibt der Zugriff auch nach einem Neustart.</li>
+              <li>Danach liegt alles als normale Dateien im Ordner: <code>Bibliothek/</code> (deine Noten in deinen Ordnern), <code>Notensatz/</code>, <code>Aufnahmen/</code>, <code>App/</code>. Cantoro gleicht nach jeder Änderung automatisch ab.</li>
+              <li><b>Noten hinzufügen:</b> MusicXML-, capella- oder MIDI-Dateien einfach in <code>Cantoro/Bibliothek/</code> oder einen Unterordner legen – beim nächsten Abgleich erscheinen sie samt Ordner in der Bibliothek. Außen geänderte Dateien werden ebenfalls übernommen.</li>
+              <li>Fragt der Browser nach einem Neustart erneut, auf <b>„Wieder verbinden“</b> tippen.</li>
+              <li><b>Tipp:</b> Liegt der Ordner in einem Ordner von OneDrive, Google Drive für Desktop, Dropbox oder einem NAS-Laufwerk, ist er zusätzlich gesichert. Zum Abgleich mit Handy und Tablet dient „Abgleich zwischen Geräten“.</li>
+            </ol>
+          </details>
           <p class="muted small" id="dataInfo"></p>
         </div>
         <div class="sgroup" id="cloudCard">
@@ -993,6 +1013,7 @@
             <label class="srow">Bedienansicht <select id="sUiMode"><option value="auto">Automatisch (PC: Profi · Handy: Einfach)</option><option value="simple">Einfach – nur das Wichtigste</option><option value="pro">Profi – alle Funktionen</option></select></label>
             <label class="srow sw"><span>Bildschirm beim Üben anlassen</span><input type="checkbox" id="sWake"></label>
             <label class="srow">Design <select id="sTheme"><option value="dark">Dunkel</option><option value="light">Hell</option></select></label>
+            <div class="srow"><span>Einführung <small class="muted">kurze Tour durch alle Bereiche</small></span><button class="btn" id="tourBtn"><svg class="i"><use href="#i-spark"/></svg> Tour starten</button></div>
             <div class="srow hidden" id="installRow"><span>Cantoro als App</span><button class="btn primary hidden" id="installBtn2"><svg class="i"><use href="#i-download"/></svg> Installieren</button></div>
           </div>
           <p class="muted small" id="installHint">In Chrome: Menü ⋮ → „App installieren“ / „Zum Startbildschirm hinzufügen“. Danach startet Cantoro wie eine App im Vollbild und funktioniert offline.</p>
@@ -1091,10 +1112,13 @@
       <button class="mi" data-tab="score"><svg class="i"><use href="#i-music"/></svg>Noten</button>
       <button class="mi" data-tab="voice"><svg class="i"><use href="#i-mic"/></svg>Gesang</button>
       <button class="mi" data-tab="trainer"><svg class="i"><use href="#i-target"/></svg>Üben</button>
-      <button class="mi" data-tab="guitar"><svg class="i"><use href="#i-guitar"/></svg>Gitarre</button>
-      <button class="mi" data-tab="tune"><svg class="i"><use href="#i-fork"/></svg>Stimmgerät</button>
-      <button class="mi" data-tab="tools"><svg class="i"><use href="#i-metro"/></svg>Metronom &amp; Aufnahmen</button>
+      <button class="mi" id="miTools" aria-expanded="false"><svg class="i"><use href="#i-grid"/></svg>Tools</button>
       <button class="mi" data-tab="settings"><svg class="i"><use href="#i-gear"/></svg>Einstellungen</button>
+    </div>
+    <div class="menu-tools hidden" id="menuTools">
+      <button class="ml" data-tab="tune"><svg class="i"><use href="#i-fork"/></svg>Stimmgerät</button>
+      <button class="ml" data-tab="tools"><svg class="i"><use href="#i-metro"/></svg>Metronom &amp; Aufnahmen</button>
+      <button class="ml" data-tab="guitar"><svg class="i"><use href="#i-guitar"/></svg>Gitarre</button>
     </div>
     <div class="menu-sec">Klang</div>
     <div class="menu-inst"><div class="sel-wrap"><select id="mlInstrument" aria-label="Klang"></select></div></div>
@@ -1108,6 +1132,7 @@
       <button class="ml" data-act="stop"><svg class="i"><use href="#i-stop"/></svg>Alles stoppen</button>
       <button class="ml hidden" data-act="install" id="mlInstall"><svg class="i"><use href="#i-download"/></svg>Als App installieren</button>
       <button class="ml" data-act="uimode"><svg class="i"><use href="#i-sliders"/></svg><b id="mlUi">Bedienansicht: Automatisch</b></button>
+      <button class="ml" data-act="tour"><svg class="i"><use href="#i-spark"/></svg>Tour durch Cantoro</button>
       <button class="ml" data-act="help"><svg class="i"><use href="#i-keyboard"/></svg>Tastenkürzel &amp; Gesten</button>
       <button class="ml" data-act="reload"><svg class="i"><use href="#i-reload"/></svg>Neu laden</button>
     </div>
