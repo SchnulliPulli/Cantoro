@@ -81,6 +81,7 @@ function haptic(vel = 0.75, gliss = false) {
 }
 let kbs = [];
 let pianoMode = false;
+let scoreFocus = false; // practice fullscreen: only the score and the piano
 const held = new Map(); // midi -> {count, sounding}
 const recorder = new Recorder();
 let activeTab = 'play';
@@ -275,6 +276,7 @@ function shortcut(e) {
   if (e.ctrlKey || e.metaKey) return false;
   if (c === 'F1' || e.key === '?') { toggleHelp(); return true; }
   if (c === 'Escape' && !$('viewMenu').classList.contains('hidden')) { viewMenu(false); return true; }
+  if (c === 'Escape' && scoreFocus) { setScoreFocus(false); return true; }
   if (c === 'Escape') {
     if (!$('help').classList.contains('hidden')) toggleHelp(false);
     else if (!$('menu').classList.contains('hidden')) openMenu(false);
@@ -297,6 +299,7 @@ function shortcut(e) {
   if (c === 'End' && score.steps.length) { score.gotoMeasure(score.measureCount); return true; }
   if (c === 'Enter' && scoreTab) { $('startToneBtn').click(); return true; }
   if (c === 'KeyA' && scoreTab && !e.shiftKey) { toggleAutoScroll(); return true; }
+  if (c === 'KeyF' && scoreTab && !e.shiftKey) { setScoreFocus(!scoreFocus); return true; }
   return false;
 }
 window.addEventListener('keydown', (e) => {
@@ -426,6 +429,7 @@ function showTab(t) {
   document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === t));
   document.querySelectorAll('.panel').forEach((p) => p.classList.toggle('active', p.id === 'tab-' + t));
   if (t !== 'score' && score.playing) score.pause();
+  if (t !== 'score' && scoreFocus) setScoreFocus(false);
   if (t !== 'edit') { if (editor.play) editor.stopPlay(); if (editor.rec) editor.stopRecording(); }
   if (t === 'edit') editorShown();
   if (t !== 'trainer' && noteTrainer.active) noteTrainer.stop();
@@ -484,7 +488,7 @@ const score = new ScorePlayer({
     flashOk: (m) => kbs.forEach((k) => k.flash(m, 'good', 250)),
     onState: () => updateScoreUI(),
     onStats: () => updateScoreStats(),
-    onStep: () => { $('barNum').textContent = score.currentMeasure(); markCurrentMeasure(); updateSeek(); },
+    onStep: () => { $('barNum').textContent = score.currentMeasure(); markCurrentMeasure(); updateSeek(); if (scoreFocus) $('fbBar').textContent = `Takt ${score.currentMeasure()} / ${score.measureCount}`; },
     onTarget: (t) => onScoreTarget(t),
     currentSung: () => (pitch.running && pitch.stableMidi != null ? pitch.stableMidi - settings.transpose : null),
     onRate: (r, acc) => {
@@ -520,6 +524,7 @@ let scoreTrans = 0;
 const scoreInto = { n: 0, ok: 0, sum: 0, cur: null }; // intonation while singing along
 
 function updateScoreUI() {
+  if (scoreFocus) { syncFocusBar(); fbWake(); }
   $('playBtn').innerHTML = ico(score.playing ? 'pause' : 'play');
   $('playBtn').classList.toggle('on', score.playing);
   $('barTotal').textContent = score.measureCount || '–';
@@ -1372,12 +1377,12 @@ function setKbH(v) {
 })();
 
 // fullscreen
-async function toggleFullscreen(force) {
+async function toggleFullscreen(force, lock = true) {
   const on = force != null ? force : !document.fullscreenElement;
   try {
     if (on && !document.fullscreenElement) {
       await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
-      try { await screen.orientation.lock('landscape'); } catch (e) { /* not supported */ }
+      if (lock) try { await screen.orientation.lock('landscape'); } catch (e) { /* not supported */ }
     } else if (!on && document.fullscreenElement) {
       try { screen.orientation.unlock(); } catch (e) { /* ignore */ }
       await document.exitFullscreen();
@@ -1409,7 +1414,47 @@ function setPianoMode(on) {
 $('pianoModeBtn').onclick = () => setPianoMode(true);
 $('pmExit').onclick = () => setPianoMode(false);
 $('pmDual').onclick = () => { settings.dual = !settings.dual; $('sDual').checked = $('qDual').checked = settings.dual; $('pmDual').classList.toggle('on', settings.dual); saveSettings(); buildKeyboards(); };
-window.addEventListener('popstate', () => { if (pianoMode) setPianoMode(false); });
+window.addEventListener('popstate', () => { if (pianoMode) setPianoMode(false); if (scoreFocus) setScoreFocus(false); });
+
+// ---------------- practice fullscreen: only the score and the piano ----------------
+let fbIdleT = null;
+function fbWake() {
+  $('app').classList.remove('fb-idle');
+  clearTimeout(fbIdleT);
+  if (scoreFocus && score.playing) fbIdleT = setTimeout(() => $('app').classList.add('fb-idle'), 2500);
+}
+function setScoreFocus(on) {
+  if (on === scoreFocus) return;
+  if (on && !score.steps.length) { toast('Bitte zuerst ein Stück öffnen.'); return; }
+  scoreFocus = on;
+  $('app').classList.toggle('scorefocus', on);
+  if (on) {
+    if (activeTab !== 'score') showTab('score');
+    $('app').classList.remove('folded');
+    viewMenu(false);
+    history.pushState({ sf: 1 }, '');
+    toggleFullscreen(true, false);
+    toast('Übe-Vollbild – Esc oder ✕ beendet', 1800);
+  } else {
+    if (history.state && history.state.sf) history.back();
+    toggleFullscreen(false);
+    $('app').classList.remove('fb-idle');
+  }
+  syncFocusBar();
+  fbWake();
+}
+function syncFocusBar() {
+  $('fbPlay').innerHTML = ico(score.playing ? 'pause' : 'play');
+  $('fbPlay').classList.toggle('on', score.playing);
+  $('fbBar').textContent = score.steps.length ? `Takt ${score.currentMeasure()} / ${score.measureCount}` : '';
+}
+$('focusBtn').onclick = () => setScoreFocus(true);
+$('fbExit').onclick = () => setScoreFocus(false);
+$('fbPlay').onclick = () => { $('playBtn').click(); fbWake(); };
+$('fbPrev').onclick = () => { $('prevBar').click(); fbWake(); };
+$('fbNext').onclick = () => { $('nextBar').click(); fbWake(); };
+['pointermove', 'pointerdown'].forEach((ev) => $('osmd').addEventListener(ev, () => { if (scoreFocus) fbWake(); }, { passive: true }));
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && scoreFocus && !pianoMode) setScoreFocus(false); });
 
 // ---------------- menu ----------------
 const TITLES = { edit: 'Notensatz', play: 'Klavier', score: 'Noten', voice: 'Gesang', trainer: 'Üben', tools: 'Metronom', settings: 'Optionen', guitar: 'Gitarre', tune: 'Stimmgerät' };

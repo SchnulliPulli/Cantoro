@@ -1150,3 +1150,17 @@ svg.nt { width: 22px; height: 22px; pointer-events: none; }
   .pchip { padding: 3px 9px; font-size: 12px; }
 }
 .sheet-page svg { cursor: pointer; }
+
+/* practice fullscreen: only the score and the piano */
+.focus-bar { display: none; }
+#app.scorefocus .topbar, #app.scorefocus .bottom-nav, #app.scorefocus .doctabs, #app.scorefocus .score-toolbar,
+#app.scorefocus .kb-bar, #app.scorefocus .view-pill, #app.scorefocus .view-menu, #app.scorefocus #ptr { display: none !important; }
+#app.scorefocus .focus-bar { display: flex; position: absolute; top: calc(10px + var(--safe-t)); left: calc(10px + var(--safe-l)); z-index: 6; align-items: center; gap: 2px; padding: 4px; border-radius: 16px; background: color-mix(in srgb, var(--panel) 86%, transparent); border: 1px solid var(--line); box-shadow: 0 6px 22px #0006; backdrop-filter: blur(8px); transition: opacity .4s; }
+#app.scorefocus.fb-idle .focus-bar { opacity: .28; }
+#app.scorefocus .focus-bar:hover { opacity: 1; }
+.fb-b { width: 38px; height: 36px; border: 0; background: transparent; color: var(--ink2); border-radius: 11px; display: grid; place-items: center; cursor: pointer; }
+.fb-b:hover { background: var(--panel3); color: var(--ink); }
+.fb-b.play { width: 46px; background: var(--grad); color: #fff; }
+.fb-b.play.on { background: var(--panel3); color: var(--ink); }
+.fb-bar { font-size: 14px; font-variant-numeric: tabular-nums; padding: 0 10px 0 6px; color: var(--ink2); white-space: nowrap; }
+#app.scorefocus #piano { padding-bottom: var(--safe-b); }
