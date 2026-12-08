@@ -3659,12 +3659,15 @@ function syncPenBar() {
   $('pbDot').classList.toggle('on', !!editor.cur.dots);
   $('pbRest').classList.toggle('on', p.tool === 'rest');
   $('pbErase').classList.toggle('on', p.tool === 'erase');
+  $('pbSel').classList.toggle('on', p.tool === 'select');
   $('pbFinger').classList.toggle('on', p.fingerScroll);
   $('pbFinger').title = p.fingerScroll ? 'Finger scrollen und zoomen nur (Handballen werden ignoriert) – antippen: Finger dürfen auch bearbeiten' : 'Finger bearbeiten auch – antippen: Finger nur zum Scrollen';
 }
 $('penBar').addEventListener('pointerdown', (e) => e.stopPropagation());
-$('pbDurs').onclick = (e) => { const b = e.target.closest('[data-d]'); if (b) { editor.selByUser = false; editor.setDur(b.dataset.d); syncPenBar(); } };
-$('pbDot').onclick = () => { editor.selByUser = false; editor.toggleDot(); syncPenBar(); };
+// with notes selected the pen bar changes them, otherwise it sets the value for the next notes
+$('pbDurs').onclick = (e) => { const b = e.target.closest('[data-d]'); if (b) { if (!editor.msel.length) editor.selByUser = false; editor.setDur(b.dataset.d); syncPenBar(); } };
+$('pbDot').onclick = () => { if (!editor.msel.length) editor.selByUser = false; editor.toggleDot(); syncPenBar(); };
+$('pbSel').onclick = () => { editor.setPenTool('select'); if (editor.pen.tool === 'select') toast('Auswählen: Noten antippen, über freie Fläche ziehen = Lasso', 2200); };
 $('pbRest').onclick = () => editor.setPenTool('rest');
 $('pbErase').onclick = () => editor.setPenTool('erase');
 $('pbUndo').onclick = () => editor.undo();
@@ -3699,6 +3702,12 @@ function syncEditorUI() {
   syncPal();
   if (document.activeElement !== $('edChordIn')) $('edChordIn').value = e && e.ch ? chordLabel(e.ch, sc.fifths, settings.naming === 'en' ? 'en' : 'de') : '';
   $('edRange').classList.toggle('on', !!editor.rangeMode || editor.isRange);
+  $('edMulti').classList.toggle('on', !!editor.multiMode);
+  {
+    const show = editor.msel.length > 0 || editor.isRange || editor.multiMode;
+    $('edSelBar').classList.toggle('hidden', !show);
+    if (show) $('edSelTxt').textContent = editor.selCount ? selSummary() : 'Noten antippen …';
+  }
   $('edAssistBtn').classList.toggle('on', !$('edAssist').classList.contains('hidden'));
   if (!$('edAssist').classList.contains('hidden')) renderChordSugg();
   $('edStaves').innerHTML = '';
@@ -3715,7 +3724,8 @@ function syncEditorUI() {
   if (L && e) {
     const pc = ((editor.voice ? L.pieces2 : L.pieces)[editor.staff] || []).find((q) => q.ei === editor.sel);
     const r = editor.range();
-    if (editor.isRange) st = `Bereich: ${r[1] - r[0] + 1} Elemente · Strg+C/X/V/D · ↑↓ transponieren`;
+    if (editor.msel.length) st = `Auswahl: ${selSummary()} · ↑↓ / Alt+↑↓ / Strg+↑↓ · Ziehen verschiebt`;
+    else if (editor.isRange) st = `Bereich: ${r[1] - r[0] + 1} Elemente · Strg+C/X/V/D · ↑↓ transponieren`;
     else if (pc) st = `Takt ${measNo(L, L.measAt(pc.t))}${editor.voice ? ' · Stimme 2' : ''} · ${e.rest ? 'Pause' : e.n.map((n) => noteName(n.m, settings.naming)).join(' ')} · ${e.gr ? 'Vorschlag' : DUR_NAME[e.d] + (e.dots === 2 ? ' doppelt punktiert' : e.dots ? ' punktiert' : '') + (e.tup ? ' (Triole)' : '')}`;
   } else st = `${DUR_NAME[editor.cur.d]}${editor.cur.dots ? ' punktiert' : ''} · Klavier, MIDI oder A–H tippen`;
   $('edStatus').textContent = st;
@@ -3759,6 +3769,33 @@ document.querySelectorAll('[data-art]').forEach((b) => b.onclick = () => editor.
 $('edDyn').onchange = () => editor.setDyn($('edDyn').value);
 $('edMeas').onclick = () => editor.addMeasureRests(1);
 $('edDel').onclick = () => editor.del();
+$('edMulti').onclick = () => {
+  editor.multiMode = !editor.multiMode;
+  syncEditorUI();
+  toast(editor.multiMode ? 'Mehrfachauswahl: Noten antippen = dazu / weg · über freie Fläche ziehen = Lasso' : 'Mehrfachauswahl aus', 2200);
+};
+const SEL_OPS = {
+  stepU: () => editor.stepSel(1), stepD: () => editor.stepSel(-1),
+  semiU: () => editor.transposeSel(1), semiD: () => editor.transposeSel(-1),
+  octU: () => editor.transposeSel(12), octD: () => editor.transposeSel(-12),
+  durU: () => editor.scaleDur(1), durD: () => editor.scaleDur(-1),
+  retro: () => editor.retrograde(), inv: () => editor.invertSel(),
+  top: () => editor.filterSel('top'), bottom: () => editor.filterSel('bottom'),
+  same: () => editor.selectSamePitch(), meas: () => editor.selectMeasureAll(),
+  del: () => editor.del(),
+  clear: () => { editor.multiMode = false; if (editor.msel.length) editor.clearMulti(true); else editor.clearRange(); syncEditorUI(); },
+};
+$('edSelBar').addEventListener('click', (e) => { const b = e.target.closest('[data-sb]'); if (b && SEL_OPS[b.dataset.sb]) SEL_OPS[b.dataset.sb](); });
+// what the selection bar says: "5 Noten · 2 Systeme" / "Einzelton e'' im Akkord"
+function selSummary() {
+  const items = editor.selItems();
+  const tn = editor.targetNotes();
+  if (items.length === 1 && items[0].ni != null && tn[0]) return `Einzelton ${noteName(tn[0].n.m, settings.naming)} im Akkord`;
+  const evs = editor.targets();
+  const staves = new Set(items.map((s) => s.gi)).size;
+  const chords = evs.filter((e) => !e.rest && e.n.length > 1).length;
+  return `${tn.length} ${tn.length === 1 ? 'Note' : 'Noten'}${chords ? ` · ${chords} Akk.` : ''}${staves > 1 ? ` · ${staves} Systeme` : ''}`;
+}
 $('edMicStep').onclick = async () => {
   editor.micStep = !editor.micStep;
   if (editor.micStep) { if (!pitch.running) await setMic(true); editor.preOpen('sing'); }
@@ -4410,6 +4447,21 @@ cmd('home', 'Navigation', 'Zum Anfang', () => editor.gotoMeasure(0), { k: 'Pos1'
 cmd('end', 'Navigation', 'Zum Ende', () => { editor.sel = editor.ev.length - 1; editor.anchor = null; editor.render(); syncEditorUI(); }, { k: 'Ende' });
 cmd('nextStaff', 'Navigation', 'Nächstes System', () => editor.setStaff((editor.staff + 1) % editor.staves.length), { k: 'Tab' });
 cmd('range', 'Bearbeiten', 'Bereich auswählen (Tippen erweitert)', () => $('edRange').click(), { pal: 'edit', glyph: '<b style="font-family:inherit;font-size:13px">[ ]</b>', on: () => !!editor.rangeMode });
+cmd('multi', 'Bearbeiten', 'Mehrfachauswahl (Tippen wählt dazu, Ziehen = Lasso)', () => $('edMulti').click(), { k: 'Strg+Klick', pal: 'edit', glyph: '<b style="font-family:inherit;font-size:12px">⬚+</b>', on: () => !!editor.multiMode });
+cmd('selTop', 'Bearbeiten', 'Oberste Note jedes Akkords auswählen', () => editor.filterSel('top'), { pal: 'edit', glyph: '<b style="font-family:inherit;font-size:13px">⤒</b>' });
+cmd('selBottom', 'Bearbeiten', 'Unterste Note jedes Akkords auswählen', () => editor.filterSel('bottom'), { pal: 'edit', glyph: '<b style="font-family:inherit;font-size:13px">⤓</b>' });
+cmd('selInner', 'Bearbeiten', 'Mittelstimmen der Akkorde auswählen', () => editor.filterSel('inner'), { pro: 1 });
+cmd('selChordUp', 'Bearbeiten', 'Im Akkord: nächsthöhere Note auswählen', () => editor.chordNoteNav(1), { k: 'Alt+Shift+↑' });
+cmd('selChordDown', 'Bearbeiten', 'Im Akkord: nächsttiefere Note auswählen', () => editor.chordNoteNav(-1), { k: 'Alt+Shift+↓' });
+cmd('selSame', 'Bearbeiten', 'Alle Noten gleicher Tonhöhe auswählen', () => editor.selectSamePitch(), { pal: 'edit', glyph: '<b style="font-family:inherit;font-size:12px">=♪</b>' });
+cmd('selSamePc', 'Bearbeiten', 'Alle Noten gleichen Namens (alle Oktaven) auswählen', () => editor.selectSamePitch(true), { pro: 1 });
+cmd('selMeas', 'Bearbeiten', 'Takt in allen Systemen auswählen', () => editor.selectMeasureAll(), { pal: 'edit', glyph: '<b style="font-family:inherit;font-size:12px">|▦|</b>' });
+cmd('durDouble', 'Bearbeiten', 'Notenwerte verdoppeln (Augmentation)', () => editor.scaleDur(1), { pal: 'edit', glyph: '<b style="font-family:inherit;font-size:12px">×2♩</b>' });
+cmd('durHalf', 'Bearbeiten', 'Notenwerte halbieren (Diminution)', () => editor.scaleDur(-1), { pal: 'edit', glyph: '<b style="font-family:inherit;font-size:12px">÷2♩</b>' });
+cmd('retro', 'Bearbeiten', 'Krebs (Reihenfolge umkehren)', () => editor.retrograde(), { pal: 'edit', glyph: '<b style="font-family:inherit;font-size:12px">Krebs</b>' });
+cmd('invert', 'Bearbeiten', 'Umkehrung (an der ersten Note spiegeln)', () => editor.invertSel(), { pal: 'edit', glyph: '<b style="font-family:inherit;font-size:12px">Umk.</b>' });
+cmd('stepUp', 'Bearbeiten', 'Tonleiterschritt höher', () => editor.stepSel(1), { k: 'Alt+↑' });
+cmd('stepDown', 'Bearbeiten', 'Tonleiterschritt tiefer', () => editor.stepSel(-1), { k: 'Alt+↓' });
 cmd('selAll', 'Bearbeiten', 'Alles auswählen', () => editor.selectAll(), { k: 'Strg+A', pal: 'edit', glyph: '<b style="font-family:inherit;font-size:12px">Alle</b>' });
 cmd('copy', 'Bearbeiten', 'Kopieren', () => editor.copy(), { k: 'Strg+C', pal: 'edit', glyph: '<svg class="i"><use href="#i-copy"/></svg>' });
 cmd('cut', 'Bearbeiten', 'Ausschneiden', () => editor.cut(), { k: 'Strg+X', pal: 'edit', glyph: '<svg class="i"><use href="#i-cut"/></svg>' });

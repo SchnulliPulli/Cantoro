@@ -269,9 +269,9 @@ export function toMusicXML(sc, opt = {}) {
   const M = sc.meas || {};
   const A = (m) => M[m] || {};
   const color = opt.color || '#7468ff';
-  const marks = new Map((opt.marks || []).map((m) => [`${m.gi}:${m.ei}:${m.v || 0}`, m.color]));
-  const colorOf = (gi, ei, v) => {
-    const mk = marks.get(`${gi}:${ei}:${v}`);
+  const marks = new Map((opt.marks || []).map((m) => [`${m.gi}:${m.ei}:${m.v || 0}${m.ni != null ? ':' + m.ni : ''}`, m.color]));
+  const colorOf = (gi, ei, v, ni) => {
+    const mk = (ni != null && marks.get(`${gi}:${ei}:${v}:${ni}`)) || marks.get(`${gi}:${ei}:${v}`);
     if (mk) return mk;
     const s = opt.sel;
     if (s && s.gi === gi && (s.v || 0) === v && ei >= (s.a ?? s.ei) && ei <= (s.b ?? s.ei)) return color;
@@ -362,7 +362,8 @@ export function toMusicXML(sc, opt = {}) {
             const notes = e.rest ? [null] : e.n;
             notes.forEach((nt, ni) => {
               const b = [];
-              b.push(`<note${col}>`);
+              const nc = nt ? colorOf(q.gi, q.ei, v, ni) : cc;
+              b.push(`<note${nc ? ` color="${nc}"` : ''}>`);
               if (e.gr) b.push(`<grace${e.gr === 'app' ? '' : ' slash="yes"'}/>`);
               if (ni > 0) b.push('<chord/>');
               if (!nt) b.push(`<rest/>`);
@@ -381,7 +382,7 @@ export function toMusicXML(sc, opt = {}) {
               for (let i = 0; i < q.dots; i++) b.push('<dot/>');
               if (e.tup) b.push('<time-modification><actual-notes>3</actual-notes><normal-notes>2</normal-notes></time-modification>');
               if (stem && nt) b.push(`<stem>${stem}</stem>`);
-              if (cc && nt) b.push(`<notehead color="${cc}">normal</notehead>`);
+              if (nc && nt) b.push(`<notehead color="${nc}">normal</notehead>`);
               b.push(staffTag);
               const nots = [];
               if (tStop) nots.push('<tied type="stop"/>');
@@ -702,6 +703,9 @@ export class Editor {
     this.view = { mode: 'page', mpl: 0 };
     this.sel = -1; // selected event index in current staff (-1 = before first)
     this.anchor = null; // range selection: other end (index) or null
+    // free multi-selection (Ctrl+click, lasso, pen): [{gi, v, ei, ni?}] – ni = a single note of a chord
+    this.msel = [];
+    this.multiMode = false; // taps add to / remove from the selection (touch)
     this.cur = { d: 'q', dots: 0, tup: false };
     this.chordMode = false;
     this.undoStack = []; this.redoStack = [];
@@ -735,8 +739,207 @@ export class Editor {
     if (this.anchor == null || !this.ev[this.anchor]) return [this.sel, this.sel];
     return [Math.min(this.anchor, this.sel), Math.max(this.anchor, this.sel)];
   }
-  targets() { const r = this.range(); return r ? this.ev.slice(r[0], r[1] + 1) : []; }
+  targets() {
+    if (this.msel.length) { const out = []; for (const s of this.msel) { const e = this.list(s.gi, s.v)[s.ei]; if (e && !out.includes(e)) out.push(e); } return out; }
+    const r = this.range(); return r ? this.ev.slice(r[0], r[1] + 1) : [];
+  }
   get isRange() { const r = this.range(); return !!r && r[1] > r[0]; }
+  // ----- multi-selection -----
+  // what is selected, item by item: the free selection or the range in the current staff
+  selItems() {
+    if (this.msel.length) return this.msel;
+    const r = this.range();
+    if (!r) return [];
+    const out = [];
+    for (let i = r[0]; i <= r[1]; i++) out.push({ gi: this.staff, v: this.voice, ei: i });
+    return out;
+  }
+  // selected noteheads: [{e, n, s}] (a chord note selected alone gives only that note)
+  targetNotes() {
+    const out = [], seen = new Set();
+    for (const s of this.selItems()) {
+      const e = this.list(s.gi, s.v)[s.ei];
+      if (!e || e.rest) continue;
+      for (const n of s.ni != null ? [e.n[s.ni]].filter(Boolean) : e.n) if (!seen.has(n)) { seen.add(n); out.push({ e, n, s }); }
+    }
+    return out;
+  }
+  // after pitch changes: keep chords sorted (and free of doubled notes), keep single-note selections on their note
+  refreshNotes(tn) {
+    new Set(tn.map((x) => x.e)).forEach((e) => {
+      e.n.sort((a, b) => a.m - b.m);
+      e.n = e.n.filter((n, i) => !i || n.m !== e.n[i - 1].m);
+    });
+    for (const x of tn) if (x.s.ni != null) x.s.ni = x.e.n.indexOf(x.n);
+  }
+  get selCount() { return this.msel.length ? this.msel.length : this.range() ? this.range()[1] - this.range()[0] + 1 : 0; }
+  validateMulti() {
+    this.msel = this.msel.filter((s) => { const e = this.list(s.gi, s.v)[s.ei]; return e && (s.ni == null || (!e.rest && s.ni >= 0 && s.ni < e.n.length)); });
+  }
+  clearMulti(redraw = false) { if (!this.msel.length) return; this.msel = []; if (redraw) { this.render(); this.notify(); } }
+  setMulti(items, { add = false } = {}) {
+    const key = (s) => `${s.gi}:${s.v}:${s.ei}:${s.ni ?? ''}`;
+    const m = new Map((add ? this.msel : []).map((s) => [key(s), s]));
+    for (const s of items) {
+      // a whole event replaces single notes of it and the other way round
+      if (s.ni == null) for (const k of [...m.keys()]) { const o = m.get(k); if (o.gi === s.gi && o.v === s.v && o.ei === s.ei) m.delete(k); }
+      else if (m.has(key({ ...s, ni: null }))) continue;
+      m.set(key(s), { gi: s.gi, v: s.v, ei: s.ei, ...(s.ni != null ? { ni: s.ni } : {}) });
+    }
+    this.msel = [...m.values()].sort((a, b) => a.gi - b.gi || a.v - b.v || a.ei - b.ei || (a.ni ?? -1) - (b.ni ?? -1));
+    const last = this.msel[this.msel.length - 1];
+    if (last) { this.staff = last.gi; this.voice = last.v; this.sel = last.ei; }
+    this.anchor = null; this.selByUser = true;
+    this.render(); this.notify();
+    this.hooks.onPre && this.hooks.onPre();
+  }
+  // Ctrl+click / multi mode: add or remove an event
+  toggleMulti(h) {
+    let items = this.msel.length ? this.msel.slice() : this.selByUser && this.sel >= 0 && this.selEv() ? this.selItems().slice() : [];
+    const has = items.some((s) => s.gi === h.gi && s.v === h.v && s.ei === h.ei && (h.ni == null || s.ni == null || s.ni === h.ni));
+    if (has) items = items.filter((s) => !(s.gi === h.gi && s.v === h.v && s.ei === h.ei && (h.ni == null || s.ni == null || s.ni === h.ni)));
+    else items.push({ gi: h.gi, v: h.v, ei: h.ei, ...(h.ni != null ? { ni: h.ni } : {}) });
+    if (!items.length) { this.msel = []; this.render(); this.notify(); return; }
+    this.setMulti(items);
+    if (!has) { const e = this.list(h.gi, h.v)[h.ei]; if (e && !e.rest) this.audition(h.ni != null && e.n[h.ni] ? [e.n[h.ni].m] : e.n.map((n) => n.m), 0.3); }
+  }
+  inMulti(h) { return !!h && this.msel.some((s) => s.gi === h.gi && s.v === h.v && s.ei === h.ei); }
+  // event index of a drawn item, exact (null for rests the layout only adds to fill a bar)
+  exactEi(it) {
+    const pc = (it.v ? this.lay.pieces2 : this.lay.pieces)[it.gi];
+    if (!pc) return null;
+    const q = (it.g && pc.find((x) => x.len === 0 && x.t === it.t)) || pc.find((x) => it.t >= x.t && it.t < x.t + x.len);
+    return q ? q.ei : null;
+  }
+  // which note of its chord a drawn notehead is (noteheads ordered by height = pitch order)
+  niOf(it, all, ei) {
+    const e = this.list(it.gi, it.v)[ei];
+    if (!e || e.rest || e.n.length < 2) return null;
+    const sib = all.filter((o) => o.gi === it.gi && o.v === it.v && o.t === it.t && o.g === it.g).sort((a, b) => b.y - a.y);
+    if (sib.length !== e.n.length) return null;
+    const order = e.n.map((_, i) => i).sort((i, j) => e.n[i].m - e.n[j].m);
+    return order[sib.indexOf(it)] ?? null;
+  }
+  // lasso / box selection in screen coordinates
+  lassoSelect(x0, y0, x1, y1, add = false) {
+    const a = this.toUnits(Math.min(x0, x1), Math.min(y0, y1)), b = this.toUnits(Math.max(x0, x1), Math.max(y0, y1));
+    if (!a || !b || !this.lay) return 0;
+    const all = this.noteItems();
+    const inside = all.filter((it) => !it.g && it.x >= a.x - 0.4 && it.x <= b.x + 0.4 && it.y >= a.y - 0.4 && it.y <= b.y + 0.4);
+    const items = [], done = new Set();
+    for (const it of inside) {
+      const ei = this.exactEi(it);
+      if (ei == null) continue;
+      const k = `${it.gi}:${it.v}:${it.t}`;
+      const col = all.filter((o) => o.gi === it.gi && o.v === it.v && o.t === it.t && !o.g);
+      const colIn = inside.filter((o) => o.gi === it.gi && o.v === it.v && o.t === it.t);
+      if (colIn.length >= col.length) { if (!done.has(k)) { done.add(k); items.push({ gi: it.gi, v: it.v, ei }); } }
+      else { const ni = this.niOf(it, all, ei); items.push({ gi: it.gi, v: it.v, ei, ...(ni != null ? { ni } : {}) }); }
+    }
+    if (!items.length) { if (!add) this.clearMulti(true); return 0; }
+    this.setMulti(items, { add });
+    return items.length;
+  }
+  // keep the selected chords' top / bottom note only (or the other notes)
+  filterSel(which) {
+    const items = [];
+    for (const s of this.selItems()) {
+      const e = this.list(s.gi, s.v)[s.ei];
+      if (!e || e.rest) continue;
+      if (e.n.length < 2) { if (which !== 'inner') items.push({ gi: s.gi, v: s.v, ei: s.ei }); continue; }
+      const order = e.n.map((_, i) => i).sort((i, j) => e.n[i].m - e.n[j].m);
+      const pick = which === 'top' ? [order[order.length - 1]] : which === 'bottom' ? [order[0]] : order.slice(1, -1);
+      pick.forEach((ni) => items.push({ gi: s.gi, v: s.v, ei: s.ei, ni }));
+    }
+    if (!items.length) { this.hooks.toast && this.hooks.toast('Keine passenden Noten in der Auswahl'); return; }
+    this.setMulti(items);
+  }
+  // every note of the same pitch (whole score) – or the same pitch class with octaves
+  selectSamePitch(octaves = false) {
+    const tn = this.targetNotes();
+    if (!tn.length) { this.hooks.toast && this.hooks.toast('Erst eine Note auswählen'); return; }
+    const ms = new Set(tn.map((x) => (octaves ? x.n.m % 12 : x.n.m)));
+    const items = [];
+    this.staves.forEach((st, gi) => [0, 1].forEach((v) => {
+      if (v && !st.v2) return;
+      this.list(gi, v).forEach((e, ei) => {
+        if (e.rest) return;
+        const hit = e.n.map((n, ni) => (ms.has(octaves ? n.m % 12 : n.m) ? ni : -1)).filter((i) => i >= 0);
+        if (!hit.length) return;
+        if (hit.length === e.n.length) items.push({ gi, v, ei });
+        else hit.forEach((ni) => items.push({ gi, v, ei, ni }));
+      });
+    }));
+    this.setMulti(items);
+  }
+  // all events of the measure(s) at the selection, in every staff
+  selectMeasureAll() {
+    const { L } = this.measHere();
+    const ms = new Set();
+    for (const s of this.selItems().length ? this.selItems() : [{ gi: this.staff, v: this.voice, ei: Math.max(0, this.sel) }]) {
+      const pc = (s.v ? L.pieces2 : L.pieces)[s.gi] || [];
+      const q = pc.find((x) => x.ei === s.ei);
+      if (q) ms.add(L.measAt(q.t));
+    }
+    if (!ms.size) ms.add(this.measHere().m);
+    const items = [];
+    this.staves.forEach((st, gi) => [0, 1].forEach((v) => {
+      const pc = (v ? L.pieces2 : L.pieces)[gi] || [];
+      const seen = new Set();
+      for (const q of pc) if (ms.has(L.measAt(q.t)) && !seen.has(q.ei)) { seen.add(q.ei); items.push({ gi, v, ei: q.ei }); }
+    }));
+    this.setMulti(items);
+  }
+  // durations ×2 / ÷2 (augmentation / diminution)
+  scaleDur(dir) {
+    const ts = this.targets();
+    if (!ts.length) return;
+    this.snapshot();
+    let clipped = false;
+    ts.forEach((e) => {
+      const i = DURS.findIndex((d) => d.id === e.d) - dir;
+      if (i < 0 || i >= DURS.length) { clipped = true; return; }
+      e.d = DURS[i].id;
+    });
+    this.changed();
+    if (clipped && this.hooks.toast) this.hooks.toast('Manche Werte waren schon am Ende der Skala');
+  }
+  // retrograde: the selected events in reverse order (per staff / voice)
+  retrograde() {
+    const groups = new Map();
+    for (const s of this.selItems()) { const k = s.gi + ':' + s.v; if (!groups.has(k)) groups.set(k, new Set()); groups.get(k).add(s.ei); }
+    if (![...groups.values()].some((g) => g.size > 1)) { this.hooks.toast && this.hooks.toast('Mindestens zwei Noten auswählen'); return; }
+    this.snapshot();
+    for (const [k, g] of groups) {
+      const [gi, v] = k.split(':').map(Number);
+      const list = this.list(gi, v), idx = [...g].sort((a, b) => a - b), objs = idx.map((i) => list[i]);
+      idx.forEach((i, j) => { list[i] = objs[objs.length - 1 - j]; });
+    }
+    this.msel = this.msel.map((s) => ({ gi: s.gi, v: s.v, ei: s.ei }));
+    this.changed();
+  }
+  // inversion: mirror the selected notes (diatonically) around the first one
+  invertSel() {
+    const tn = this.targetNotes();
+    if (tn.length < 2) { this.hooks.toast && this.hooks.toast('Mindestens zwei Noten auswählen'); return; }
+    this.snapshot();
+    const F = this.fifthsHere();
+    const deg = (m) => { const s = spell(m, F, 0); return s.oct * 7 + STEPS.indexOf(s.step); };
+    const axis = deg(tn[0].n.m);
+    tn.forEach(({ n }) => { n.m = diatonicShift(n.m, 2 * (axis - deg(n.m)), F); n.p = 0; });
+    this.refreshNotes(tn);
+    this.changed();
+  }
+  // walk through the notes of the selected chord (Alt+Shift+↑/↓)
+  chordNoteNav(dir) {
+    const e = this.selEv();
+    if (!e || e.rest || e.n.length < 2) return;
+    const order = e.n.map((_, i) => i).sort((i, j) => e.n[i].m - e.n[j].m);
+    const cur = this.msel.length === 1 && this.msel[0].ni != null && this.msel[0].ei === this.sel ? order.indexOf(this.msel[0].ni) : -1;
+    const k = cur < 0 ? (dir > 0 ? order.length - 1 : 0) : Math.max(0, Math.min(order.length - 1, cur + dir));
+    this.setMulti([{ gi: this.staff, v: this.voice, ei: this.sel, ni: order[k] }]);
+    this.audition([e.n[order[k]].m], 0.3);
+  }
   staffLabel(gi) {
     let k = 0;
     for (const p of this.sc.parts) for (let i = 0; i < p.staves.length; i++, k++) if (k === gi) return p.staves.length > 1 ? `${p.name} ${i === 0 ? '(oben)' : '(unten)'}` : p.name;
@@ -768,7 +971,7 @@ export class Editor {
     this.sel = st.sel != null ? Math.min(st.sel, this.ev.length - 1) : this.ev.length - 1;
     this.undoStack = st.undo || []; this.redoStack = st.redo || [];
     if (st.zoom) this.zoom = st.zoom;
-    this.anchor = null; this.pre = null; this.marks = [];
+    this.anchor = null; this.pre = null; this.marks = []; this.msel = [];
     this.render().then(() => { if (st.scroll != null) this.el.scrollTop = st.scroll; });
     this.notify();
     this.hooks.onPre && this.hooks.onPre();
@@ -778,12 +981,12 @@ export class Editor {
     if (this.undoStack.length > 150) this.undoStack.shift();
     this.redoStack = [];
   }
-  restore(s) { const o = JSON.parse(s); this.sc = o.sc; this.staff = Math.min(o.staff, this.staves.length - 1); this.voice = o.voice || 0; this.sel = Math.min(o.sel, this.ev.length - 1); this.anchor = null; this.changed(); }
+  restore(s) { const o = JSON.parse(s); this.sc = o.sc; this.staff = Math.min(o.staff, this.staves.length - 1); this.voice = o.voice || 0; this.sel = Math.min(o.sel, this.ev.length - 1); this.anchor = null; this.msel = []; this.changed(); }
   undo() { if (!this.undoStack.length) return; this.redoStack.push(JSON.stringify({ sc: this.sc, staff: this.staff, sel: this.sel, voice: this.voice })); this.restore(this.undoStack.pop()); }
   redo() { if (!this.redoStack.length) return; this.undoStack.push(JSON.stringify({ sc: this.sc, staff: this.staff, sel: this.sel, voice: this.voice })); this.restore(this.redoStack.pop()); }
-  changed(noRender) { this.marks = []; this.save(); if (!noRender) this.render(); this.hooks.onEdit && this.hooks.onEdit(); this.hooks.onChange && this.hooks.onChange(); }
+  changed(noRender) { this.validateMulti(); this.marks = []; this.save(); if (!noRender) this.render(); this.hooks.onEdit && this.hooks.onEdit(); this.hooks.onChange && this.hooks.onChange(); }
   notify() { this.hooks.onChange && this.hooks.onChange(); }
-  setScore(sc) { this.snapshot(); this.sc = sc; this.staff = 0; this.voice = 0; this.sel = this.ev.length - 1; this.anchor = null; this.pre = null; this.changed(); this.hooks.onPre && this.hooks.onPre(); }
+  setScore(sc) { this.snapshot(); this.sc = sc; this.staff = 0; this.voice = 0; this.sel = this.ev.length - 1; this.anchor = null; this.msel = []; this.pre = null; this.changed(); this.hooks.onPre && this.hooks.onPre(); }
 
   // ----- rendering -----
   // score shown on screen: the real one plus the grey pre-entry after the selection
@@ -814,9 +1017,10 @@ export class Editor {
           });
         }
         const r = this.range();
-        const sel = r ? { gi: this.staff, a: r[0], b: r[1], v: this.voice } : null;
+        const sel = r && !this.msel.length ? { gi: this.staff, a: r[0], b: r[1], v: this.voice } : null;
         const view = this.viewScore();
-        const xml = toMusicXML(view.sc, { sel, marks: view.marks, chordWords: this.hooks.naming ? this.hooks.naming() : 'de' });
+        const mm = this.msel.map((s) => ({ gi: s.gi, ei: s.ei, v: s.v, ni: s.ni, color: '#7468ff' }));
+        const xml = toMusicXML(view.sc, { sel, marks: view.marks.concat(mm), chordWords: this.hooks.naming ? this.hooks.naming() : 'de' });
         this.lay = layout(view.sc);
         const y = this.el.scrollTop;
         await this.osmd.load(xml);
@@ -872,7 +1076,8 @@ export class Editor {
     const p = this.toUnits(cx, cy);
     if (!p || !this.lay) return null;
     let best = null;
-    for (const it of this.noteItems()) {
+    const all = this.noteItems();
+    for (const it of all) {
       const d = Math.abs(it.x - p.x) + Math.abs(it.y - p.y) * 0.6;
       if (!best || d < best.d) best = { d, it };
     }
@@ -889,14 +1094,27 @@ export class Editor {
       if (ei >= at && ei < at + n) pre = true;
       else if (ei >= at + n) ei -= n;
     }
-    return { gi, ei, v, pre, it: best.it };
+    const ni = !pre && hit ? this.niOf(best.it, all, ei) : null;
+    return { gi, ei, v, pre, ni, it: best.it, d: best.d };
   }
 
   // tap on a note / rest -> select it (Shift or range mode: extend the selection)
-  onClick(e) {
+  onClick(e, { add = false } = {}) {
     const h = this.pick(e.clientX, e.clientY);
-    if (!h) return;
+    const multi = add || e.ctrlKey || e.metaKey || this.multiMode;
+    if (!h) { if (!multi || (add && this.pen.tool === 'select')) this.clearMulti(true); return; }
     if (h.pre) { this.prePlay(); return; }
+    if (multi) { this.toggleMulti(h); return; }
+    // tap on the selected chord again: just the note under the pointer (once more: the whole chord)
+    const e0 = this.list(h.gi, h.v)[h.ei];
+    const same = h.gi === this.staff && h.v === this.voice && h.ei === this.sel && this.anchor == null && !e.shiftKey && !this.rangeMode;
+    if (same && h.ni != null && e0 && !e0.rest && e0.n.length > 1 && (!this.msel.length || (this.msel.length === 1 && this.msel[0].ei === h.ei))) {
+      const cur = this.msel[0];
+      if (cur && cur.ni === h.ni) { this.msel = []; this.render(); this.notify(); this.audition(e0.n.map((n) => n.m), 0.3); }
+      else { this.setMulti([{ gi: h.gi, v: h.v, ei: h.ei, ni: h.ni }]); this.audition([e0.n[h.ni].m], 0.4); }
+      return;
+    }
+    this.msel = [];
     const extend = (e.shiftKey || this.rangeMode) && h.gi === this.staff && h.v === this.voice && this.sel >= 0;
     if (extend) { if (this.anchor == null) this.anchor = this.sel; }
     else this.anchor = null;
@@ -925,7 +1143,16 @@ export class Editor {
       tip.style.left = (x - r.left) + 'px'; tip.style.top = (y - r.top - 54) + 'px';
     };
     const hideTip = () => tip.classList.add('hidden');
-    const isSelHit = (h) => h && !h.pre && h.gi === this.staff && h.v === this.voice && h.ei === this.sel;
+    // lasso rectangle (mouse or pen dragged over empty space)
+    const box = document.createElement('div');
+    box.className = 'ed-lasso hidden';
+    (el.parentElement || document.body).appendChild(box);
+    const showBox = (d, x, y) => {
+      const r = (el.parentElement || el).getBoundingClientRect();
+      box.classList.remove('hidden');
+      Object.assign(box.style, { left: Math.min(d.x, x) - r.left + 'px', top: Math.min(d.y, y) - r.top + 'px', width: Math.abs(x - d.x) + 'px', height: Math.abs(y - d.y) + 'px' });
+    };
+    const isSelHit = (h) => h && !h.pre && ((h.gi === this.staff && h.v === this.voice && h.ei === this.sel) || this.inMulti(h));
     el.addEventListener('touchstart', (e) => {
       if (e.touches.length === 2) {
         const [a, b] = e.touches;
@@ -937,8 +1164,8 @@ export class Editor {
       }
       const t = e.touches[0];
       if (this.pen.active && this.pen.fingerScroll) { fscroll = t ? { x: t.clientX, y: t.clientY } : null; return; }
-      // touching the selected note starts a drag instead of scrolling
-      if (t && isSelHit(this.pick(t.clientX, t.clientY, 5))) e.preventDefault();
+      // touching the selected note starts a drag instead of scrolling; in multi-select mode a finger draws a lasso
+      if (t) { const h = this.pick(t.clientX, t.clientY, 5); if (isSelHit(h) || (this.multiMode && !h)) e.preventDefault(); }
     }, { passive: false });
     let fscroll = null; // finger scrolling done by hand while the pen owns the sheet (touch-action: none)
     el.addEventListener('touchmove', (e) => {
@@ -979,10 +1206,16 @@ export class Editor {
       if (pinch || (e.pointerType === 'mouse' && e.button !== 0 && !isPen(e)) || this.play) return;
       this.penHover(null);
       if (penErase(e)) { e.preventDefault(); this.penErase(e.clientX, e.clientY); dn = { id: e.pointerId, x: e.clientX, y: e.clientY, erase: true }; return; }
-      const hit = this.pick(e.clientX, e.clientY, isPen(e) ? 1 : 5);
+      const hit0 = this.pick(e.clientX, e.clientY, isPen(e) ? 1 : 5);
+      // close to a note: drag it; further away a drag draws a lasso (a plain tap still selects the nearest note)
+      const near = hit0 && (isPen(e) || hit0.d <= (e.pointerType === 'touch' ? 3.5 : 2.2));
+      const hit = near ? hit0 : null;
+      const mod = e.shiftKey || e.ctrlKey || e.metaKey;
       // a pen is precise: any note can be dragged right away (no need to select it first)
-      const canDrag = hit && !hit.pre && !(this.pre && this.pre.ev.length) && (e.pointerType === 'mouse' ? !e.shiftKey : isPen(e) || isSelHit(hit));
-      dn = { id: e.pointerId, x: e.clientX, y: e.clientY, hit, canDrag, drag: null, pen: isPen(e) };
+      const canDrag = hit && !hit.pre && !(this.pre && this.pre.ev.length) && (e.pointerType === 'mouse' ? !mod && (!this.multiMode || isSelHit(hit)) : (isPen(e) && this.pen.tool !== 'select') || isSelHit(hit));
+      // drag over empty space: lasso selection (mouse, pen – fingers only in multi-select mode)
+      const canLasso = !hit && !(this.pre && this.pre.ev.length) && (e.pointerType !== 'touch' || this.multiMode || (this.pen.active && !this.pen.fingerScroll));
+      dn = { id: e.pointerId, x: e.clientX, y: e.clientY, hit, canDrag, canLasso, add: mod || this.multiMode || (isPen(e) && this.pen.tool === 'select'), drag: null, pen: isPen(e) };
       if (isPen(e)) e.preventDefault();
     });
     el.addEventListener('contextmenu', (e) => { if (this.pen.active) e.preventDefault(); });
@@ -999,6 +1232,12 @@ export class Editor {
       if (dn && dn.erase && dn.id === e.pointerId) { this.penErase(e.clientX, e.clientY, true); return; }
       if (!dn || dn.id !== e.pointerId || pinch) return;
       const dx = e.clientX - dn.x, dy = e.clientY - dn.y;
+      if (dn.lasso || (dn.canLasso && !dn.drag && Math.hypot(dx, dy) >= 8)) {
+        if (!dn.lasso) { dn.lasso = true; try { el.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ } this.penHover(null); }
+        e.preventDefault();
+        showBox(dn, e.clientX, e.clientY);
+        return;
+      }
       if (!dn.drag) {
         if (!dn.canDrag || Math.hypot(dx, dy) < 7) return;
         try { el.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
@@ -1013,8 +1252,14 @@ export class Editor {
       const d = dn; dn = null;
       hideTip();
       if (d.erase) return;
+      if (d.lasso) {
+        box.classList.add('hidden');
+        if (e.type === 'pointerup') this.lassoSelect(d.x, d.y, e.clientX, e.clientY, d.add);
+        return;
+      }
       if (d.drag) { if (e.type === 'pointercancel') this.cancelDrag(d); else this.endDrag(d); return; }
       if (e.type === 'pointerup' && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 10) {
+        if (d.pen && this.pen.tool === 'select') { this.onClick(e, { add: true }); return; }
         if (d.pen && !(d.hit && d.hit.pre)) {
           // pen: empty place, a rest or the rest tool -> set something there; on a note -> chord note or select
           const e0 = d.hit && this.list(d.hit.gi, d.hit.v)[d.hit.ei];
@@ -1107,7 +1352,7 @@ export class Editor {
       const e = this.list(tg.gi, tg.v)[tg.chordOf];
       if (!e || e.rest || e.n.some((n) => n.m === tg.m) || this.pen.tool === 'rest') return false;
     }
-    this.staff = tg.gi; this.voice = tg.v; this.anchor = null; this.selByUser = false;
+    this.staff = tg.gi; this.voice = tg.v; this.anchor = null; this.msel = []; this.selByUser = false;
     if (this.pen.tool === 'rest') { this.sel = tg.chordOf != null ? tg.chordOf : tg.after; this.insert([], { rest: true }); return true; }
     if (tg.chordOf != null) {
       const e = this.list(tg.gi, tg.v)[tg.chordOf];
@@ -1131,7 +1376,7 @@ export class Editor {
     const key = h.gi + ':' + h.v + ':' + h.ei;
     if (stroke && this.lastErase === key) return;
     this.lastErase = key;
-    this.staff = h.gi; this.voice = h.v; this.sel = h.ei; this.anchor = null;
+    this.staff = h.gi; this.voice = h.v; this.sel = h.ei; this.anchor = null; this.msel = [];
     this.del();
   }
   // hover preview: a small label with the pitch a tap would set (or "Radieren")
@@ -1139,7 +1384,8 @@ export class Editor {
     if (!this.tip) return;
     if (!h || this.play) { if (this.tip.dataset.pen) { this.tip.classList.add('hidden'); delete this.tip.dataset.pen; } return; }
     let txt = '';
-    if (h.erase) txt = '⌫ ' + (this.pick(h.x, h.y, 2) ? 'Note löschen' : 'Radierer');
+    if (this.pen.tool === 'select' && !h.erase) { const hp = this.pick(h.x, h.y, 1.5); txt = hp ? (this.inMulti(hp) ? '− abwählen' : '+ auswählen') : '⬚ ziehen = Lasso'; }
+    else if (h.erase) txt = '⌫ ' + (this.pick(h.x, h.y, 2) ? 'Note löschen' : 'Radierer');
     else {
       const tg = this.penTarget(h.x, h.y);
       if (!tg) { this.penHover(null); return; }
@@ -1155,6 +1401,15 @@ export class Editor {
   }
   startDrag(dn, axis) {
     const { gi, ei, v } = dn.hit;
+    if (this.inMulti(dn.hit) && (this.msel.length > 1 || this.msel[0].ni != null)) {
+      // move the whole selection up / down by scale steps
+      const tn = this.targetNotes();
+      if (!tn.length) return;
+      this.snapshot();
+      dn.drag = { group: true, axis: 'y', tn, orig: tn.map((x) => x.n.m), steps: 0, F: this.fifthsHere() };
+      return;
+    }
+    this.msel = [];
     this.staff = gi; this.voice = v; this.sel = ei; this.anchor = null; this.selByUser = true;
     const e = this.ev[ei];
     if (!e) return;
@@ -1164,6 +1419,18 @@ export class Editor {
   }
   dragTo(dn, cx, cy) {
     const d = dn.drag;
+    if (d.group) {
+      const u = 10 * this.osmd.zoom;
+      const steps = Math.round(-(cy - dn.y) / (u / 2));
+      if (steps !== d.steps) {
+        d.steps = steps;
+        d.tn.forEach((x, i) => { x.n.m = diatonicShift(d.orig[i], steps, d.F); x.n.p = 0; });
+        this.render();
+        this.auditionSel(d.tn, 0.25);
+      }
+      const names = d.tn.length <= 4 ? d.tn.map((x) => (this.hooks.noteName ? this.hooks.noteName(x.n.m) : x.n.m)).join(' ') : `${d.tn.length} Noten`;
+      return `↕ ${names}${steps ? ` (${steps > 0 ? '+' : ''}${steps})` : ''}`;
+    }
     const e = this.list(d.gi, d.v)[d.ei];
     if (!e) return '';
     const name = (ms) => ms.map((m) => (this.hooks.noteName ? this.hooks.noteName(m) : m)).join(' ');
@@ -1194,6 +1461,7 @@ export class Editor {
   }
   endDrag(dn) {
     const d = dn.drag;
+    if (d.group) { if (!d.steps) { this.undoStack.pop(); this.render(); return; } this.refreshNotes(d.tn); this.changed(); return; }
     const ev = this.list(d.gi, d.v);
     if (d.axis === 'x' && d.to !== d.ei) {
       const [e] = ev.splice(d.ei, 1);
@@ -1205,6 +1473,7 @@ export class Editor {
   cancelDrag(dn) {
     const d = dn.drag;
     if (!d) return;
+    if (d.group) { d.tn.forEach((x, i) => { x.n.m = d.orig[i]; }); this.undoStack.pop(); this.render(); return; }
     const e = this.list(d.gi, d.v)[d.ei];
     if (e) e.n = d.orig;
     this.undoStack.pop();
@@ -1235,7 +1504,7 @@ export class Editor {
   }
   insert(ms, { rest = false, chord = false, live = false } = {}) {
     this.snapshot();
-    this.anchor = null;
+    this.anchor = null; this.msel = [];
     const now = performance.now();
     const cur = this.selEv();
     if (!rest && cur && !cur.rest && (chord || this.chordMode || (live && this.lastLive && now - this.lastInsert < 70))) {
@@ -1293,35 +1562,43 @@ export class Editor {
     const ts = this.selByUser ? this.targets() : [];
     if (ts.length) { this.snapshot(); ts.forEach((e) => { if (this.cur.tup) e.tup = true; else delete e.tup; }); this.changed(); } else this.notify();
   }
+  // the selected notes (all of a chord or single chord notes) by semitones; ±12 = octave
   transposeSel(semi, pref) {
-    const ts = this.targets().filter((e) => !e.rest);
-    if (!ts.length) return;
+    const tn = this.targetNotes();
+    if (!tn.length) return;
     this.snapshot();
     const F = this.fifthsHere();
     const ka = keyAlter(F);
-    ts.forEach((e) => {
-      e.n.forEach((n) => { n.m += semi; n.p = Math.abs(semi) === 12 ? n.p : (pref != null ? pref : semi > 0 ? 1 : -1); });
-      // keep diatonic notes plain
-      e.n.forEach((n) => { const s0 = spell(n.m, F, 0); if (Math.abs(semi) !== 12 && s0.alter === ka[s0.step]) n.p = 0; });
+    tn.forEach(({ n }) => {
+      n.m += semi;
+      if (Math.abs(semi) === 12) return;
+      n.p = pref != null ? pref : semi > 0 ? 1 : -1;
+      const s0 = spell(n.m, F, 0); if (s0.alter === ka[s0.step]) n.p = 0; // keep diatonic notes plain
     });
+    this.refreshNotes(tn);
     this.changed();
-    if (ts.length === 1) this.audition(ts[0].n.map((n) => n.m));
+    this.auditionSel(tn);
   }
   // move notes by scale steps (used by Alt+arrows and drag)
   stepSel(steps) {
-    const ts = this.targets().filter((e) => !e.rest);
-    if (!ts.length) return;
+    const tn = this.targetNotes();
+    if (!tn.length) return;
     this.snapshot();
     const F = this.fifthsHere();
-    ts.forEach((e) => { e.n = e.n.map((n) => ({ m: diatonicShift(n.m, steps, F), p: 0 })); });
+    tn.forEach(({ n }) => { n.m = diatonicShift(n.m, steps, F); n.p = 0; });
+    this.refreshNotes(tn);
     this.changed();
-    if (ts.length === 1) this.audition(ts[0].n.map((n) => n.m), 0.3);
+    this.auditionSel(tn, 0.3);
+  }
+  // play what was just changed when it is one chord / note
+  auditionSel(tn, dur = 0.5) {
+    if (new Set(tn.map((x) => x.e)).size === 1) this.audition(tn.map((x) => x.n.m), dur);
   }
   enharmonic() {
-    const ts = this.targets().filter((e) => !e.rest);
-    if (!ts.length) return;
+    const tn = this.targetNotes();
+    if (!tn.length) return;
     this.snapshot();
-    ts.forEach((e) => e.n.forEach((n) => { const s = spell(n.m, this.sc.fifths, n.p || 0); n.p = s.alter > 0 ? -1 : s.alter < 0 ? 1 : (this.sc.fifths >= 0 ? -1 : 1); }));
+    tn.forEach(({ n }) => { const s = spell(n.m, this.sc.fifths, n.p || 0); n.p = s.alter > 0 ? -1 : s.alter < 0 ? 1 : (this.sc.fifths >= 0 ? -1 : 1); });
     this.changed();
   }
   toggleTie() { const e = this.selEv(); if (!e || e.rest) return; this.snapshot(); e.tie = !e.tie; this.changed(); }
@@ -1344,6 +1621,28 @@ export class Editor {
   nextNote() { for (let i = this.sel + 1; i < this.ev.length; i++) if (!this.ev[i].rest) { this.sel = i; this.anchor = null; this.render(); this.notify(); return true; } return false; }
   toRest() { const ts = this.targets(); if (!ts.length) return; this.snapshot(); const toR = !ts[0].rest; ts.forEach((e) => { e.rest = toR; if (toR) { e.n = []; delete e.tie; } else e.n = [{ m: this.refPitch(), p: 0 }]; }); this.changed(); }
   del() {
+    if (this.msel.length) {
+      // free selection: notes become rests (single chord notes are taken out), the measures stay intact
+      this.snapshot();
+      const drop = new Map();
+      for (const s of this.msel) {
+        const e = this.list(s.gi, s.v)[s.ei];
+        if (!e) continue;
+        if (s.ni != null && !e.rest) { if (!drop.has(e)) drop.set(e, new Set()); drop.get(e).add(e.n[s.ni]); }
+        else drop.set(e, null);
+      }
+      for (const [e, ns] of drop) {
+        if (ns && ns.size < e.n.length) e.n = e.n.filter((n) => !ns.has(n));
+        else if (!e.gr) { e.rest = true; e.n = []; delete e.tie; delete e.art; delete e.slS; delete e.slE; delete e.fing; }
+      }
+      // grace notes have no length: remove them
+      for (const s of this.msel) { const L0 = this.list(s.gi, s.v); const e = L0[s.ei]; if (e && e.gr && drop.get(e) === null) e.__del = true; }
+      this.staves.forEach((_, gi) => [0, 1].forEach((v) => { const L0 = this.list(gi, v); for (let i = L0.length - 1; i >= 0; i--) if (L0[i].__del) L0.splice(i, 1); }));
+      this.msel = [];
+      this.sel = Math.min(this.sel, this.ev.length - 1);
+      this.changed();
+      return;
+    }
     const r = this.range();
     if (!r) return;
     this.snapshot();
@@ -1354,6 +1653,7 @@ export class Editor {
     this.changed();
   }
   move(dx, extend = false) {
+    this.msel = [];
     if (extend) { if (this.anchor == null) this.anchor = this.sel; } else this.anchor = null;
     this.sel = Math.max(-1, Math.min(this.ev.length - 1, this.sel + dx));
     if (extend && this.sel < 0) this.sel = 0;
@@ -1362,13 +1662,13 @@ export class Editor {
     this.hooks.onPre && this.hooks.onPre();
     const e = this.selEv(); if (e && !e.rest && !extend) this.audition(e.n.map((n) => n.m), 0.3);
   }
-  selectAll() { if (!this.ev.length) return; this.anchor = 0; this.sel = this.ev.length - 1; this.selByUser = true; this.render(); this.notify(); }
+  selectAll() { if (!this.ev.length) return; this.msel = []; this.anchor = 0; this.sel = this.ev.length - 1; this.selByUser = true; this.render(); this.notify(); }
   clearRange() { if (this.anchor == null) return; this.anchor = null; this.render(); this.notify(); }
   setStaff(gi, voice = this.voice) {
     // keep the time position when switching staves / voices
     const t = this.timeOf(this.staff, this.sel, this.voice);
     this.staff = Math.max(0, Math.min(this.staves.length - 1, gi));
-    this.voice = voice;
+    this.voice = voice; this.msel = [];
     this.sel = this.indexAt(this.staff, t, this.voice);
     this.anchor = null;
     this.render(); this.notify();
@@ -1989,6 +2289,11 @@ export class Editor {
       if (vd) { this.setVoice(+vd[2] - 1); return true; }
       return false;
     }
+    if (e.altKey && !mod && e.shiftKey) {
+      if (c === 'ArrowUp') { this.chordNoteNav(1); return true; }
+      if (c === 'ArrowDown') { this.chordNoteNav(-1); return true; }
+      return false;
+    }
     if (e.altKey && !mod) {
       if (c === 'ArrowUp') { this.stepSel(1); return true; }
       if (c === 'ArrowDown') { this.stepSel(-1); return true; }
@@ -2013,6 +2318,7 @@ export class Editor {
       if (this.rec) { this.stopRecording(); return true; }
       if (this.play) { this.stopPlay(); return true; }
       if (this.pre && this.pre.ev.length) { this.preClear(); return true; }
+      if (this.msel.length) { this.clearMulti(true); return true; }
       if (this.anchor != null) { this.clearRange(); return true; }
       return false;
     }
