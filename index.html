@@ -321,33 +321,39 @@
           <button class="btn primary" id="edPractice" title="Im Noten-Bereich üben"><svg class="i"><use href="#i-target"/></svg><span class="bl">Üben</span></button>
         </div>
         <div class="ed-row pal">
-          <div class="pal-grp" id="edDurs"></div>
-          <button class="pbtn" id="edDot" title="Punktierung (.)"><b>.</b></button>
-          <button class="pbtn pro" id="edTup" title="Triole (Strg+3)"><b>3</b></button>
-          <button class="pbtn pro" id="edGrace" title="Vorschlagsnote vor der gewählten Note (Q)"><b style="font-size:11px">♪↗</b></button>
-          <button class="pbtn" id="edRest" title="Pause (0 oder R)"><svg viewBox="0 0 24 24" class="nt"><path d="M10 3l4 4.5-3 3.5 3.5 4.5c-2-1-4-.6-3.6 1.6.3 1.6 1.4 2.4 2.1 2.9-3-.7-4.8-2.8-3.6-5.2l2.3-2.6L9 8.6z" fill="currentColor"/></svg></button>
-          <span class="ed-sep"></span>
-          <button class="pbtn wide" id="edKeyBtn" title="Tonart, Tonartwechsel, Transponieren"><b>♯♭</b><span id="edKeyTxt">C-Dur</span></button>
-          <button class="pbtn wide" id="edTimeBtn" title="Taktart, Taktwechsel, Auftakt"><b id="edTimeTxt">4/4</b></button>
-          <span class="ed-sep"></span>
-          <button class="pbtn" id="edFlat" title="Halbton tiefer / ♭ (− oder ↓)"><b>♭</b></button>
-          <button class="pbtn" id="edSharp" title="Halbton höher / ♯ (+ oder ↑)"><b>♯</b></button>
-          <button class="pbtn pro" id="edEnh" title="Enharmonisch verwechseln (J)"><b>♯♭</b></button>
-          <button class="pbtn" id="edOctD" title="Oktave tiefer (Strg+↓)"><b>8<sub>−</sub></b></button>
-          <button class="pbtn" id="edOctU" title="Oktave höher (Strg+↑)"><b>8<sup>+</sup></b></button>
-          <span class="ed-sep"></span>
-          <button class="pbtn" id="edTie" title="Haltebogen zur nächsten Note (T)"><svg viewBox="0 0 24 24" class="nt"><path d="M3 13c4 5 14 5 18 0" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
-          <button class="pbtn pro" id="edSlur" title="Bindebogen (O) – über den Bereich oder bis zur nächsten Note"><svg viewBox="0 0 24 24" class="nt"><path d="M3 15c3-8 15-8 18 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
-          <button class="pbtn pro" id="edChord" title="Akkord-Modus: Tasten werden zur ausgewählten Note hinzugefügt (N)"><b>Akk</b></button>
-          <button class="pbtn" data-art="staccato" title="Staccato (S)"><b>•</b></button>
-          <button class="pbtn" data-art="accent" title="Akzent (V)"><b>&gt;</b></button>
-          <button class="pbtn pro" data-art="tenuto" title="Tenuto"><b>–</b></button>
-          <button class="pbtn pro" data-art="fermata" title="Fermate"><b>𝄐</b></button>
-          <div class="sel-wrap pro"><select id="edDyn" title="Dynamik"><option value="">Dyn.</option><option>pp</option><option>p</option><option>mp</option><option>mf</option><option>f</option><option>ff</option></select></div>
-          <span class="ed-sep"></span>
-          <button class="pbtn pro" id="edMeas" title="Takt mit Pausen auffüllen / neuer Takt (M)"><b>|+</b></button>
-          <button class="pbtn danger" id="edDel" title="Löschen (Entf / Rücktaste)"><svg class="i"><use href="#i-trash"/></svg></button>
-          <span class="ed-sep"></span>
+          <div class="pal-sec" data-l="Wert">
+            <div class="pal-grp" id="edDurs"></div>
+            <button class="pbtn" id="edDot" title="Punktierung (.)"><b>.</b></button>
+            <button class="pbtn pro" id="edTup" title="Triole (Strg+3)"><b>3</b></button>
+            <button class="pbtn pro" id="edGrace" title="Vorschlagsnote vor der gewählten Note (Q)"><b style="font-size:11px">♪↗</b></button>
+            <button class="pbtn" id="edRest" title="Pause (0 oder R)"><svg viewBox="0 0 24 24" class="nt"><path d="M10 3l4 4.5-3 3.5 3.5 4.5c-2-1-4-.6-3.6 1.6.3 1.6 1.4 2.4 2.1 2.9-3-.7-4.8-2.8-3.6-5.2l2.3-2.6L9 8.6z" fill="currentColor"/></svg></button>
+          </div>
+          <div class="pal-sec" data-l="Takt">
+            <button class="pbtn wide" id="edKeyBtn" title="Tonart, Tonartwechsel, Transponieren"><b>♯♭</b><span id="edKeyTxt">C-Dur</span></button>
+            <button class="pbtn wide" id="edTimeBtn" title="Taktart, Taktwechsel, Auftakt"><b id="edTimeTxt">4/4</b></button>
+          </div>
+          <div class="pal-sec" data-l="Ton">
+            <button class="pbtn" id="edFlat" title="Halbton tiefer / ♭ (− oder ↓)"><b>♭</b></button>
+            <button class="pbtn" id="edSharp" title="Halbton höher / ♯ (+ oder ↑)"><b>♯</b></button>
+            <button class="pbtn pro" id="edEnh" title="Enharmonisch verwechseln (J)"><b>♯♭</b></button>
+            <button class="pbtn" id="edOctD" title="Oktave tiefer (Strg+↓)"><b>8<sub>−</sub></b></button>
+            <button class="pbtn" id="edOctU" title="Oktave höher (Strg+↑)"><b>8<sup>+</sup></b></button>
+          </div>
+          <div class="pal-sec" data-l="Zeichen">
+            <button class="pbtn" id="edTie" title="Haltebogen zur nächsten Note (T)"><svg viewBox="0 0 24 24" class="nt"><path d="M3 13c4 5 14 5 18 0" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
+            <button class="pbtn pro" id="edSlur" title="Bindebogen (O) – über den Bereich oder bis zur nächsten Note"><svg viewBox="0 0 24 24" class="nt"><path d="M3 15c3-8 15-8 18 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+            <button class="pbtn pro" id="edChord" title="Akkord-Modus: Tasten werden zur ausgewählten Note hinzugefügt (N)"><b>Akk</b></button>
+            <button class="pbtn" data-art="staccato" title="Staccato (S)"><b>•</b></button>
+            <button class="pbtn" data-art="accent" title="Akzent (V)"><b>&gt;</b></button>
+            <button class="pbtn pro" data-art="tenuto" title="Tenuto"><b>–</b></button>
+            <button class="pbtn pro" data-art="fermata" title="Fermate"><b>𝄐</b></button>
+            <div class="sel-wrap pro"><select id="edDyn" title="Dynamik"><option value="">Dyn.</option><option>pp</option><option>p</option><option>mp</option><option>mf</option><option>f</option><option>ff</option></select></div>
+          </div>
+          <div class="pal-sec" data-l="Auswahl">
+            <button class="pbtn" id="edMulti" title="Mehrfachauswahl: Tippen wählt Noten dazu oder ab, Ziehen auf freier Fläche = Lasso (Strg+Klick / Maus ziehen)"><svg viewBox="0 0 24 24" class="nt"><rect x="3.5" y="3.5" width="17" height="17" rx="2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-dasharray="3 2.4"/><ellipse cx="10" cy="14.5" rx="3" ry="2.2" fill="currentColor" transform="rotate(-20 10 14.5)"/><path d="M12.8 13.5V7" stroke="currentColor" stroke-width="1.6"/></svg></button>
+            <button class="pbtn pro" id="edMeas" title="Takt mit Pausen auffüllen / neuer Takt (M)"><b>|+</b></button>
+            <button class="pbtn danger" id="edDel" title="Löschen (Entf / Rücktaste)"><svg class="i"><use href="#i-trash"/></svg></button>
+          </div>
           <button class="pbtn wide" id="edPalBtn" title="Paletten: Bögen, Dynamik, Wiederholungen, Sprünge, Text, Schlüssel, Tonart- und Taktwechsel … (P)"><svg class="i"><use href="#i-grid"/></svg><span class="bl">Paletten</span></button>
         </div>
         <div class="ed-row sub">
@@ -362,6 +368,31 @@
           <button class="pbtn pro" id="edCut" title="Ausschneiden (Strg+X)"><svg class="i"><use href="#i-cut"/></svg></button>
           <button class="pbtn pro" id="edPaste" title="Einfügen nach der Auswahl (Strg+V)"><svg class="i"><use href="#i-paste"/></svg></button>
           <button class="pbtn pro" id="edDup" title="Duplizieren (Strg+D)"><b>×2</b></button>
+        </div>
+        <div id="edSelBar" class="ed-selbar hidden" role="toolbar" aria-label="Auswahl">
+          <b id="edSelTxt" class="sb-txt">2 Noten</b>
+          <div class="pal-sec">
+            <button class="pbtn" data-sb="stepU" title="Tonleiterschritt höher (Alt+↑) – oder ausgewählte Noten nach oben ziehen"><b>▲</b></button>
+            <button class="pbtn" data-sb="stepD" title="Tonleiterschritt tiefer (Alt+↓)"><b>▼</b></button>
+            <button class="pbtn" data-sb="semiU" title="Halbton höher (↑)"><b>♯</b></button>
+            <button class="pbtn" data-sb="semiD" title="Halbton tiefer (↓)"><b>♭</b></button>
+            <button class="pbtn" data-sb="octU" title="Oktave höher (Strg+↑)"><b>8<sup>+</sup></b></button>
+            <button class="pbtn" data-sb="octD" title="Oktave tiefer (Strg+↓)"><b>8<sub>−</sub></b></button>
+          </div>
+          <div class="pal-sec">
+            <button class="pbtn txt" data-sb="durU" title="Notenwerte verdoppeln (Augmentation)">×2</button>
+            <button class="pbtn txt" data-sb="durD" title="Notenwerte halbieren (Diminution)">÷2</button>
+            <button class="pbtn txt" data-sb="retro" title="Krebs: Reihenfolge umkehren">Krebs</button>
+            <button class="pbtn txt" data-sb="inv" title="Umkehrung: Töne an der ersten Note spiegeln">Umk.</button>
+          </div>
+          <div class="pal-sec">
+            <button class="pbtn txt" data-sb="top" title="Nur die oberste Note jedes Akkords auswählen (Alt+Shift+↑ wandert im Akkord)">⤒ Oben</button>
+            <button class="pbtn txt" data-sb="bottom" title="Nur die unterste Note jedes Akkords auswählen">⤓ Unten</button>
+            <button class="pbtn txt" data-sb="same" title="Alle Noten mit gleicher Tonhöhe im Stück auswählen">= Ton</button>
+            <button class="pbtn txt" data-sb="meas" title="Ganzen Takt in allen Systemen auswählen">Takt</button>
+          </div>
+          <button class="pbtn danger" data-sb="del" title="Ausgewählte Noten löschen (werden zu Pausen)"><svg class="i"><use href="#i-trash"/></svg></button>
+          <button class="pbtn" data-sb="clear" title="Auswahl aufheben (Esc)"><svg class="i"><use href="#i-x"/></svg></button>
         </div>
         <div id="edPal" class="ed-pal hidden"></div>
       </div>
@@ -401,6 +432,7 @@
           <button class="pb-b" id="pbDot" title="Punktierung"><b>.</b></button>
           <span class="pb-sep"></span>
           <button class="pb-b" id="pbRest" title="Pausen setzen (nochmal tippen = wieder Noten)"><svg viewBox="0 0 24 24" class="nt"><path d="M10 3l4 4.5-3 3.5 3.5 4.5c-2-1-4-.6-3.6 1.6.3 1.6 1.4 2.4 2.1 2.9-3-.7-4.8-2.8-3.6-5.2l2.3-2.6L9 8.6z" fill="currentColor"/></svg></button>
+          <button class="pb-b" id="pbSel" title="Auswählen: Noten antippen wählt sie dazu, über freie Fläche ziehen = Lasso; ausgewählte Noten nach oben/unten ziehen"><svg viewBox="0 0 24 24" class="nt"><rect x="3.5" y="3.5" width="17" height="17" rx="2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-dasharray="3 2.4"/><path d="M9 8l7 5-3 .6L15 17l-1.6.8-2-3.4-2.4 2z" fill="currentColor"/></svg></button>
           <button class="pb-b" id="pbErase" title="Radierer – oder S-Pen-Taste gedrückt halten und über Noten wischen"><svg viewBox="0 0 24 24" class="nt"><path d="M4 16.5 13.5 7l5 5-7.5 7.5H7.5zM9 19.5h11" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg></button>
           <span class="pb-sep"></span>
           <button class="pb-b" id="pbUndo" title="Rückgängig"><svg class="i"><use href="#i-undo"/></svg></button>
