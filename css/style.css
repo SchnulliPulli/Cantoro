@@ -610,10 +610,10 @@ button, .tab, .kb-bar, .topbar { user-select: none; -webkit-user-select: none; }
   .tuner-card .btn { width: 100%; justify-content: center; }
   .vnote { font-size: 44px; }
   .opts { max-height: 52vh; overflow: auto; }
-  .tempo input { width: 70px; }
+  .tempo input { width: 60px; }
   .tempo svg.i { display: none; }
-  .mode select { max-width: 132px; }
-  .score-toolbar .btn.icon { min-width: 38px; padding: 6px; }
+  .mode select { max-width: 116px; }
+  .score-toolbar .btn.icon { min-width: 34px; padding: 6px 5px; }
   .ring { width: 116px; height: 116px; }
   .bpm-val b { font-size: 48px; }
 }
@@ -1164,3 +1164,23 @@ svg.nt { width: 22px; height: 22px; pointer-events: none; }
 .fb-b.play.on { background: var(--panel3); color: var(--ink); }
 .fb-bar { font-size: 14px; font-variant-numeric: tabular-nums; padding: 0 10px 0 6px; color: var(--ink2); white-space: nowrap; }
 #app.scorefocus #piano { padding-bottom: var(--safe-b); }
+
+/* loading indicator over the score */
+.score-loading { position: absolute; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center; background: color-mix(in srgb, var(--bg, #12131a) 55%, transparent); backdrop-filter: blur(2px); }
+.score-loading.hidden { display: none; }
+.sl-box { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 22px 28px; border-radius: 16px; background: var(--panel, #1c1e27); box-shadow: 0 10px 40px rgba(0, 0, 0, .35); max-width: 80%; text-align: center; }
+.sl-box small { color: var(--muted, #9aa0b4); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.spinner { width: 34px; height: 34px; border-radius: 50%; border: 3.5px solid color-mix(in srgb, var(--accent, #7c6cff) 25%, transparent); border-top-color: var(--accent, #7c6cff); animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* compact header above the score: voices and position share one row where there is room */
+.sub-row { display: flex; flex-direction: column; gap: 6px; }
+.sub-row .seek-row { padding-bottom: 0; }
+@media (min-width: 721px) {
+  .sub-row { flex-direction: row; align-items: center; gap: 14px; }
+  .sub-row .play-chips { flex: 0 1 auto; min-width: 0; }
+  .sub-row .seek-row { flex: 1 1 260px; min-width: 220px; padding: 0 4px; }
+  .score-toolbar { gap: 6px; padding-top: 6px; padding-bottom: 6px; }
+  .pc-h { font-size: 11px; }
+  .pchip { padding: 3px 10px; font-size: 12.5px; }
+}

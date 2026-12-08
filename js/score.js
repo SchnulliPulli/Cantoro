@@ -76,6 +76,7 @@ export class ScorePlayer {
     this.view = { format: 'Endless', fit: 'width' }; // fit: 'width' | 'page' | number (zoom)
     this.baseZoom = 1;
     this.autoScroll = true;
+    this.skipRests = true; // rush through long rests where nothing sounds
     this.userScrollAt = 0;
   }
 
@@ -262,8 +263,11 @@ export class ScorePlayer {
   async load(xml, title) {
     this.stop(true);
     await this.init();
-    await this.osmd.load(xml, title);
-    this.renderSheet();
+    this.loading = true; // no re-layout (resize observer) while the new piece is read
+    try {
+      await this.osmd.load(xml, title);
+      this.renderSheet();
+    } finally { this.loading = false; }
     this.osmd.cursor.show();
     this.buildSteps();
     this.staves = this.describeStaves();
@@ -272,6 +276,50 @@ export class ScorePlayer {
     this.pos = 0;
     this.seek(0);
     this.resetStats();
+    this.hooks.onState();
+  }
+
+  // playback times of all steps. Long stretches where nothing sounds (multi-measure rests while
+  // an orchestra plays) are shortened to one bar, so practice does not stall for a minute.
+  retime() {
+    const raw = this.steps;
+    if (!raw.length) { this.totalT = 0; return; }
+    raw.forEach((s) => { s.fast = false; });
+    if (this.skipRests) {
+      let until = 0, i = 0;
+      while (i < raw.length) {
+        const s = raw[i];
+        if (s.notes.length || s.ts < until - 1e-9) {
+          for (const n of s.notes) until = Math.max(until, s.ts + n.len);
+          i++; continue;
+        }
+        let j = i;
+        while (j < raw.length && !raw[j].notes.length) j++;
+        const end = j < raw.length ? raw[j].ts : raw[raw.length - 1].measEnd;
+        const bar = raw[i].measEnd - raw[i].measStart || 1;
+        if (end - raw[i].ts > 2.01 * bar) {
+          // keep the last bar before the entry in real time (count-in), rush through the rest
+          for (let k = i; k < j; k++) if (raw[k].ts < end - bar - 1e-9) raw[k].fast = true;
+        }
+        i = j;
+      }
+    }
+    let t = 0;
+    for (const s of raw) {
+      s.t = t;
+      t += s.fast ? Math.min(0.12, s.dur * s.spw) : s.dur * s.spw;
+    }
+    this.totalT = t;
+  }
+
+  setSkipRests(on) {
+    this.skipRests = on;
+    if (!this.steps.length) return;
+    const was = this.playing;
+    if (was) this.pause();
+    this.retime();
+    this.seek(this.pos);
+    if (was) this.play();
     this.hooks.onState();
   }
 
@@ -302,7 +350,7 @@ export class ScorePlayer {
   }
 
   rerender(keepPlace = false) {
-    if (!this.osmd) return;
+    if (!this.osmd || this.loading) return;
     if (!this.steps.length) { this.layoutView(); return; }
     // keep the reading position (relative) when the size changes
     const sc = this.scroller, rel = sc.scrollHeight ? sc.scrollTop / sc.scrollHeight : 0;
@@ -357,24 +405,21 @@ export class ScorePlayer {
           let len = n.Length.RealValue;
           if (tie && !tied && tie.Notes) len = tie.Notes.reduce((a, x) => a + x.Length.RealValue, 0);
           const staff = n.ParentStaffEntry.ParentStaff.idInMusicSheet;
-          notes.push({ midi: n.halfTone + 12, len, staff, tied });
+          notes.push({ midi: n.halfTone + 12, len, staff, tied, cue: !!n.IsCueNote });
         }
       }
       raw.push({ ts, meas, measStart, measEnd, bpm, notes, num: ts2 ? ts2.Numerator : 4, den: ts2 ? ts2.Denominator : 4 });
       cursor.next();
     }
-    let t = 0;
     raw.forEach((s, i) => {
       const nx = raw[i + 1];
       let dur = nx && nx.ts > s.ts ? nx.ts - s.ts : s.measEnd - s.ts;
       if (dur <= 0) dur = Math.max(0.0625, ...s.notes.map((n) => n.len));
       s.dur = dur;
       s.spw = 240 / s.bpm; // seconds per whole note
-      s.t = t;
-      t += dur * s.spw;
     });
-    this.totalT = t;
     this.steps = raw;
+    this.retime();
     // notes per measure (for a calm keyboard view while playing)
     this.measNotes = [];
     for (const st of raw) { const a = this.measNotes[st.meas] || (this.measNotes[st.meas] = []); for (const n of st.notes) if (!n.tied) a.push(n); }
@@ -439,7 +484,7 @@ export class ScorePlayer {
   }
 
   expectedOf(s) {
-    const ms = [...new Set(s.notes.filter((n) => !n.tied && this.isPractice(n.staff)).map((n) => n.midi))];
+    const ms = [...new Set(s.notes.filter((n) => !n.tied && !n.cue && this.isPractice(n.staff)).map((n) => n.midi))];
     if (this.singInput && ms.length > 1) return [Math.max(...ms)];
     return ms;
   }
@@ -447,7 +492,7 @@ export class ScorePlayer {
   // notes the user has to start with (first practice notes from the current position)
   startingNotes() {
     for (let i = this.pos; i < this.steps.length; i++) {
-      const ms = [...new Set(this.steps[i].notes.filter((n) => !n.tied && this.practice.has(n.staff)).map((n) => n.midi))];
+      const ms = [...new Set(this.steps[i].notes.filter((n) => !n.tied && !n.cue && this.practice.has(n.staff)).map((n) => n.midi))];
       if (ms.length) return this.singInput || ms.length > 1 ? [Math.max(...ms)] : ms;
     }
     return [];
@@ -607,7 +652,7 @@ export class ScorePlayer {
     const tr = this.hooks.transpose ? this.hooks.transpose() : 0;
     for (const n of s.notes) {
       if (n.tied) continue;
-      const practice = this.isPractice(n.staff);
+      const practice = !n.cue && this.isPractice(n.staff);
       if (practice && skipPractice) continue;
       const gain = this.staffGain(n.staff);
       const audible = (!practice || this.mode === 'listen') && (practice || this.mode === 'listen' || this.accomp) && gain > 0;
@@ -636,7 +681,7 @@ export class ScorePlayer {
         this.later(when + Math.max(0.06, dur * 0.92), () => this.hooks.mark(n.midi, cls, false));
       }
     }
-    if (this.metronome) this.scheduleClicks(s, when);
+    if (this.metronome && !s.fast) this.scheduleClicks(s, when);
     this.later(when, () => {
       this.seek(idx);
       const use = (n) => (this.mode === 'listen' ? this.staffGain(n.staff) > 0 : this.isPractice(n.staff));
