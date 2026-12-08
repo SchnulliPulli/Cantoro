@@ -41,6 +41,13 @@ function softClipCurve(n = 4096) {
   return c;
 }
 
+// stop all automation from time t on, but keep the value the curve has reached at t (a plain
+// cancelScheduledValues jumps back to the last event value, e.g. the attack peak -> audible click)
+function holdAt(param, t) {
+  if (param.cancelAndHoldAtTime) { try { param.cancelAndHoldAtTime(t); return; } catch (e) { /* fall through */ } }
+  param.cancelScheduledValues(t);
+}
+
 export class AudioEngine {
   constructor() {
     this.ctx = null;
@@ -109,7 +116,7 @@ export class AudioEngine {
     if (!this.drone) return;
     const { g, oscs } = this.drone;
     const t = this.ctx.currentTime;
-    g.gain.cancelScheduledValues(t);
+    holdAt(g.gain, t);
     g.gain.setTargetAtTime(0, t, 0.08);
     setTimeout(() => oscs.forEach((o) => { try { o.stop(); } catch (e) { /* ignore */ } }), 600);
     this.drone = null;
@@ -144,10 +151,10 @@ export class AudioEngine {
       this.comp.release.value = 0.25;
       this.limiter = ctx.createDynamicsCompressor();
       this.limiter.threshold.value = -6;
-      this.limiter.knee.value = 0;
+      this.limiter.knee.value = 4; // a soft knee and not-too-fast attack: no gain jumps inside one bass wave
       this.limiter.ratio.value = 20;
-      this.limiter.attack.value = 0.001;
-      this.limiter.release.value = 0.12;
+      this.limiter.attack.value = 0.003;
+      this.limiter.release.value = 0.15;
       this.trim = ctx.createGain();
       this.trim.gain.value = 0.95;
       this.clip = ctx.createWaveShaper();
@@ -416,7 +423,42 @@ export class AudioEngine {
   }
 
   // ---------- voice factories ----------
+  // notes that start together share a gain stage that is lowered with the number of notes, so a
+  // full chord does not pile up and drive the limiter into distortion (crackling)
   createVoice(midi, vel, t) {
+    if (!this.chordNodes) this.chordNodes = new Map();
+    const now = this.ctx.currentTime;
+    for (const [k, c] of this.chordNodes) {
+      if (c.t < now - 0.05 && k !== Math.round(t * 80)) {
+        this.chordNodes.delete(k);
+        if (c.live <= 0) { try { c.node.disconnect(); } catch (e) { /* ignore */ } }
+      }
+    }
+    const key = Math.round(t * 80); // notes within ~12 ms belong together
+    let c = this.chordNodes.get(key);
+    if (!c) { c = { t, n: 0, live: 0, node: this.ctx.createGain() }; c.node.connect(this.bus); this.chordNodes.set(key, c); }
+    c.n++;
+    const g = Math.pow(c.n, -0.35);
+    if (t > now + 0.003) c.node.gain.setValueAtTime(g, Math.max(now, c.t - 0.002));
+    else { holdAt(c.node.gain, now); c.node.gain.setTargetAtTime(g, now, 0.012); }
+    const keep = this.bus;
+    this.bus = c.node;
+    let v;
+    try { v = this.createVoiceRaw(midi, vel, t); } finally { this.bus = keep; }
+    if (v) {
+      c.live++;
+      const stop = v.stop;
+      let done = false;
+      v.stop = () => {
+        try { stop(); } finally {
+          if (!done) { done = true; if (--c.live <= 0 && !this.chordNodes.has(key)) setTimeout(() => { try { c.node.disconnect(); } catch (e) { /* ignore */ } }, 50); }
+        }
+      };
+    }
+    return v;
+  }
+
+  createVoiceRaw(midi, vel, t) {
     const inst = this.instrument;
     if (inst === 'grand') {
       if (this.sampleState === 'ready') return this.sampleVoice(midi, vel, t, this.nearestSample(midi));
@@ -456,7 +498,7 @@ export class AudioEngine {
       start: t,
       release: (rt, fast) => {
         const tc = fast ? fast / 4 : (midi > 88 ? 0.25 : 0.09);
-        g.gain.cancelScheduledValues(rt);
+        holdAt(g.gain, rt);
         g.gain.setTargetAtTime(0, rt, tc);
         return rt + tc * 6;
       },
@@ -474,7 +516,7 @@ export class AudioEngine {
       start: t,
       release: (rt, fast) => {
         const tc = fast ? fast / 4 : rel;
-        g.gain.cancelScheduledValues(rt);
+        holdAt(g.gain, rt);
         g.gain.setTargetAtTime(0, rt, tc);
         return rt + tc * 6;
       },
@@ -705,7 +747,7 @@ export class AudioEngine {
       start: t,
       release: (rt, fast) => {
         const tc = fast ? fast / 4 : 0.12;
-        g.gain.cancelScheduledValues(rt);
+        holdAt(g.gain, rt);
         g.gain.setTargetAtTime(0, rt, tc);
         return rt + tc * 6;
       },
