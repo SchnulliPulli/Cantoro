@@ -8,7 +8,7 @@ import { simpleToMusicXML, scaleExercise, SCALE_KEYS } from './musicxml.js';
 import { DEMOS } from './demos.js';
 import { NoteTrainer, EarTrainer } from './trainer.js';
 import { Editor, DURS, PRESETS, CLEFS, fromMusicXML, newScore, layout as edLayout, measNo, ARTS, BARS, NAVS, INSTRUMENTS as ED_INSTR, DIV as ED_DIV } from './editor.js';
-import { parseChord, chordLabel, harmonize, applyChords, chordsOf, suggestChords, accompany, PATTERNS, secondVoice, continuations, check as satzCheck, transposeScore, chordTones } from './compose.js';
+import { parseChord, chordLabel, harmonize, applyChords, chordsOf, suggestChords, accompany, PATTERNS, secondVoice, continuations, check as satzCheck, transposeScore, chordTones, KINDS } from './compose.js';
 import { FORMATS, exportAs, readProject } from './export.js';
 import { imageToGray, recognise, toEvents } from './omr.js';
 import { BeatDetector } from './beat.js';
@@ -156,7 +156,7 @@ function userDown(midi, vel = 0.8, fromMidi = false) {
   kbs.forEach((k) => k.setMark(midi, 'down', true));
   recorder.note(sounding, vel, true);
   onUserNote(midi);
-  if (activeTab === 'edit') editor.noteOn(sounding);
+  if (activeTab === 'edit') editor.noteOn(midi);
   updateNow();
   plog.activity();
   keyDet.add(sounding);
@@ -170,7 +170,7 @@ function userUp(midi, force = false) {
   if (h.count > 0 && !force) return;
   held.delete(midi);
   engine.noteOff(h.sounding, 'user');
-  if (activeTab === 'edit') editor.noteOff(h.sounding);
+  if (activeTab === 'edit') editor.noteOff(midi);
   kbs.forEach((k) => k.setMark(midi, 'down', false));
   recorder.note(h.sounding, 0, false);
   updateNow();
@@ -300,9 +300,14 @@ function shortcut(e) {
 window.addEventListener('keydown', (e) => {
   if (inField(e)) return;
   if (activeTab === 'edit' && edGlobalKey(e)) { e.preventDefault(); return; }
+  if (activeTab === 'edit' && !$('edKeyDlg').classList.contains('hidden')) { if (e.code === 'Escape') { closeKeyDlg(); e.preventDefault(); } return; }
   if (activeTab === 'edit' && $('edProps').classList.contains('hidden') && $('edNewDlg').classList.contains('hidden') && $('help').classList.contains('hidden') && (!editor.rec || e.code === 'Escape' || e.code === 'Space')) {
-    if (editor.key(e)) { e.preventDefault(); return; }
-    if (!e.altKey && !e.ctrlKey && !e.metaKey && !/^F\d+$/.test(e.code) && e.key !== '?') { if (KEYMAP[e.code] != null) e.preventDefault(); return; }
+    const pianoNote = edPianoOn && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && KEYMAP[e.code] != null;
+    if (!pianoNote) {
+      if (edPianoOn && !e.altKey && !e.ctrlKey && !e.metaKey && edPianoKey(e)) { e.preventDefault(); return; }
+      if (editor.key(e)) { e.preventDefault(); return; }
+      if (!e.altKey && !e.ctrlKey && !e.metaKey && !/^F\d+$/.test(e.code) && e.key !== '?') { if (KEYMAP[e.code] != null) e.preventDefault(); return; }
+    }
   }
   if (e.repeat && KEYMAP[e.code] != null) { e.preventDefault(); return; }
   if (e.code === 'Space' && !e.ctrlKey && !e.altKey && !e.metaKey) {
@@ -472,6 +477,7 @@ const score = new ScorePlayer({
   container: $('osmd'),
   engine,
   hooks: {
+    transpose: () => settings.transpose,
     mark: markAll,
     clearMarks: () => kbs.forEach((k) => ['mark-r', 'mark-l', 'mark-auto', 'hint'].forEach((c) => k.clearMarks(c))),
     ensureVisible: (ms) => followNotes(ms),
@@ -481,7 +487,7 @@ const score = new ScorePlayer({
     onStats: () => updateScoreStats(),
     onStep: () => { $('barNum').textContent = score.currentMeasure(); markCurrentMeasure(); updateSeek(); },
     onTarget: (t) => onScoreTarget(t),
-    currentSung: () => (pitch.running ? pitch.stableMidi : null),
+    currentSung: () => (pitch.running && pitch.stableMidi != null ? pitch.stableMidi - settings.transpose : null),
     onRate: (r, acc) => {
       $('tempo').value = Math.round(r * 100); $('tempoVal').textContent = Math.round(r * 100) + '%';
       toast(acc != null ? `Durchlauf ${Math.round(acc * 100)} % richtig → Tempo ${Math.round(r * 100)} %` : 'Tempo ' + Math.round(r * 100) + ' %', 1800);
@@ -1388,8 +1394,8 @@ pitch.on((ev) => {
     routeSung(ev.midi);
     plog.activity();
     if (wu.running) wuSung(ev.midi);
-    if (activeTab === 'edit' && !(engine.autoUntil > engine.now)) editor.noteOn(ev.midi, 'mic');
-  } else if (ev.type === 'noteoff') { markAll(ev.midi, 'sing', false); if (activeTab === 'edit') editor.noteOff(ev.midi, 'mic'); }
+    if (activeTab === 'edit' && !(engine.autoUntil > engine.now)) editor.noteOn(ev.midi - settings.transpose, 'mic');
+  } else if (ev.type === 'noteoff') { markAll(ev.midi, 'sing', false); if (activeTab === 'edit') editor.noteOff(ev.midi - settings.transpose, 'mic'); }
 });
 $('micBtn').onclick = () => setMic(!pitch.running);
 
@@ -2560,7 +2566,7 @@ $('vMic').onclick = () => setMic(!pitch.running);
 
 // sung notes act like played notes in score & trainers (without sound)
 function routeSung(midi) {
-  if (activeTab === 'score') { score.userNote(midi); return; }
+  if (activeTab === 'score') { score.userNote(midi - settings.transpose); return; }
   if (activeTab !== 'trainer') return;
   const wait = engine.autoUntil ? engine.autoUntil - engine.now : 0;
   if (wait > 0) { // ignore our own reference tones coming through the speaker
@@ -3320,6 +3326,7 @@ const editor = new Editor({
   engine,
   hooks: {
     toast: (m) => toast(m, 3500),
+    transpose: () => settings.transpose,
     naming: () => settings.naming,
     onChange: () => syncEditorUI(),
     noteName: (m) => noteName(m, settings.naming),
@@ -3363,6 +3370,8 @@ function syncEditorUI() {
   $('edV2').classList.toggle('on', editor.voice === 1);
   $('edSlur').classList.toggle('on', !!(e && (e.slS || e.slE)));
   $('edGrace').classList.toggle('on', !!(e && e.gr));
+  { const L = edLayout(sc); const m = editor.measHere().m; $('edKeyTxt').textContent = keyTxt(L.mKey[m], sc.mode); $('edTimeTxt').textContent = L.mTime[m].join('/'); }
+  renderChordBar();
   syncPal();
   if (document.activeElement !== $('edChordIn')) $('edChordIn').value = e && e.ch ? chordLabel(e.ch, sc.fifths, settings.naming === 'en' ? 'en' : 'de') : '';
   $('edRange').classList.toggle('on', !!editor.rangeMode || editor.isRange);
@@ -3534,6 +3543,215 @@ $('edChordIn').addEventListener('keydown', (e) => {
   } else if (e.key === 'Escape') $('edChordIn').blur();
 });
 $('edChordIn').addEventListener('blur', () => $('app').classList.remove('show-chord'));
+// ================= key / time / transpose dialog =================
+const keyTxt = (f, mode = 'major') => {
+  const en = settings.naming === 'en';
+  if (mode === 'minor') { const n = keyName(f + 3, en ? 'en' : 'de'); return en ? n + ' minor' : n.toLowerCase() + '-Moll'; }
+  const n = keyName(f, en ? 'en' : 'de');
+  return en ? n + ' major' : n + '-Dur';
+};
+const accTxt = (f) => (f > 0 ? f + '♯' : f < 0 ? -f + '♭' : 'ohne Vorzeichen');
+const IV_NAMES = ['Prime (0)', 'kleine Sekunde', 'große Sekunde', 'kleine Terz', 'große Terz', 'Quarte', 'Tritonus', 'Quinte', 'kleine Sexte', 'große Sexte', 'kleine Septime', 'große Septime', 'Oktave'];
+const kd = { mode: 'major', sel: 0, time: null };
+const scopeOf = (name) => (document.querySelector(`input[name="${name}"]:checked`) || {}).value;
+// measure index from a displayed measure number (respects the pickup numbering)
+function measIdx(L, no) { for (let k = 0; k < L.nMeas; k++) if (measNo(L, k) >= no) return k; return L.nMeas - 1; }
+function kdFrom(name, input) { if (scopeOf(name) !== 'here') return 0; const L = edLayout(editor.sc); return measIdx(L, +$(input).value || 1); }
+function renderKd() {
+  const sc = editor.sc;
+  const L = edLayout(sc);
+  const from = kdFrom('kdScope', 'kdFrom');
+  const cur = L.mKey[from];
+  document.querySelectorAll('#kdMode [data-mode]').forEach((b) => b.classList.toggle('on', b.dataset.mode === kd.mode));
+  $('kdGrid').innerHTML = Array.from({ length: 15 }, (_, i) => i - 7).map((f) => `<button class="kd-k${f === kd.sel ? ' on' : ''}${f === cur ? ' cur' : ''}" data-f="${f}">${keyTxt(f, kd.mode)}<small>${f ? accTxt(f) : 'keine'}</small></button>`).join('');
+  $('kdNow').textContent = (from ? `In Takt ${measNo(L, from)}: ` : 'Stück: ') + keyTxt(cur, sc.mode) + ' · ' + accTxt(cur);
+  const has = from > 0 && (sc.meas || {})[from] && sc.meas[from].key != null;
+  $('kdRemove').classList.toggle('hidden', !has);
+  const times = ['2/4', '3/4', '4/4', '5/4', '6/4', '2/2', '3/2', '3/8', '5/8', '6/8', '7/8', '9/8', '12/8'];
+  const tf = kdFrom('tdScope', 'tdFrom');
+  const ct = L.mTime[tf].join('/');
+  $('tdGrid').innerHTML = times.map((t) => `<button class="kd-k${t === (kd.time || ct) ? ' on' : ''}${t === ct ? ' cur' : ''}" data-t="${t}"><b>${t}</b></button>`).join('');
+  fillPickup($('tdPickup'), sc.beats, sc.beatType);
+  $('tdPickup').value = sc.pickup || 0;
+  if ($('tdPickup').selectedIndex < 0) $('tdPickup').value = '0';
+}
+function openKeyDlg(tab = 'key') {
+  const sc = editor.sc;
+  const { L, m } = editor.measHere();
+  const no = measNo(L, m);
+  $('kdFrom').value = no; $('tdFrom').value = no;
+  const M = sc.meas || {};
+  document.querySelector(`input[name="kdScope"][value="${m > 0 && M[m] && M[m].key != null ? 'here' : 'all'}"]`).checked = true;
+  document.querySelector(`input[name="tdScope"][value="${m > 0 && M[m] && M[m].time ? 'here' : 'all'}"]`).checked = true;
+  kd.mode = sc.mode === 'minor' ? 'minor' : 'major';
+  kd.sel = L.mKey[kdFrom('kdScope', 'kdFrom')];
+  kd.time = null;
+  const [b, bt] = L.mTime[kdFrom('tdScope', 'tdFrom')];
+  $('tdB').value = b; $('tdBt').value = bt;
+  $('trIv').innerHTML = IV_NAMES.map((n, i) => `<option value="${i}">${n}</option>`).join('');
+  $('trKey').innerHTML = '<option value="">–</option>' + Array.from({ length: 15 }, (_, i) => i - 7).map((f) => `<option value="${f}">${keyTxt(f, sc.mode)} (${accTxt(f)})</option>`).join('');
+  $('trScope').value = editor.isRange ? 'sel' : 'all';
+  kdTab(tab);
+  renderKd();
+  $('edKeyDlg').classList.remove('hidden');
+}
+const closeKeyDlg = () => $('edKeyDlg').classList.add('hidden');
+function kdTab(t) {
+  document.querySelectorAll('#edKeyDlg [data-kt]').forEach((b) => b.classList.toggle('on', b.dataset.kt === t));
+  document.querySelectorAll('#edKeyDlg [data-kp]').forEach((p) => p.classList.toggle('hidden', p.dataset.kp !== t));
+}
+$('edKeyBtn').onclick = () => openKeyDlg('key');
+$('edTimeBtn').onclick = () => openKeyDlg('time');
+$('edKeyDlg').addEventListener('click', (e) => {
+  if (e.target === $('edKeyDlg') || e.target.closest('[data-close-key]')) { closeKeyDlg(); return; }
+  const t = e.target.closest('[data-kt]'); if (t) { kdTab(t.dataset.kt); return; }
+  const md = e.target.closest('[data-mode]'); if (md) { kd.mode = md.dataset.mode; renderKd(); return; }
+  const k = e.target.closest('[data-f]'); if (k) { kd.sel = +k.dataset.f; renderKd(); if (e.detail > 1) $('kdApply').click(); return; }
+  const tm = e.target.closest('[data-t]'); if (tm) { kd.time = tm.dataset.t; const [b, bt] = kd.time.split('/'); $('tdB').value = b; $('tdBt').value = bt; renderKd(); if (e.detail > 1) $('tdApply').click(); }
+});
+// (input, not change: a change on blur would redraw the grid under the click that caused the blur)
+$('edKeyDlg').addEventListener('input', (e) => {
+  if (e.target.name === 'kdScope' || e.target.id === 'kdFrom' || e.target.name === 'tdScope' || e.target.id === 'tdFrom') renderKd();
+  if (e.target.id === 'tdB' || e.target.id === 'tdBt') { kd.time = `${$('tdB').value}/${$('tdBt').value}`; renderKd(); }
+});
+$('kdFrom').addEventListener('focus', () => { document.querySelector('input[name="kdScope"][value="here"]').checked = true; });
+$('tdFrom').addEventListener('focus', () => { document.querySelector('input[name="tdScope"][value="here"]').checked = true; });
+$('kdApply').onclick = () => {
+  const from = kdFrom('kdScope', 'kdFrom');
+  const semi = editor.setKey(kd.sel, { mode: kd.mode, from, transpose: $('kdTr').checked });
+  closeKeyDlg();
+  const L = edLayout(editor.sc);
+  toast((from ? `Tonartwechsel ab Takt ${measNo(L, from)}: ` : 'Tonart: ') + keyTxt(kd.sel, from ? editor.sc.mode : kd.mode) + (semi ? ` · Noten ${semi > 0 ? '+' : ''}${semi} Halbtöne` : ''), 2200);
+};
+$('kdRemove').onclick = () => {
+  const from = kdFrom('kdScope', 'kdFrom');
+  if (from > 0) { editor.setMeas({ key: null }, from); toast('Tonartwechsel entfernt', 1200); }
+  closeKeyDlg();
+};
+$('tdApply').onclick = () => {
+  const b = Math.max(1, Math.min(32, +$('tdB').value || 4)), bt = +$('tdBt').value || 4;
+  const from = kdFrom('tdScope', 'tdFrom');
+  editor.setTime(b, bt, from);
+  if (!from) { const p = +$('tdPickup').value || 0; if ((editor.sc.pickup || 0) !== p) editor.setProps({ pickup: p || undefined }); }
+  closeKeyDlg();
+  toast((from ? `Taktwechsel ab Takt ${measNo(edLayout(editor.sc), from)}: ` : 'Taktart: ') + b + '/' + bt, 1800);
+};
+$('trKey').onchange = () => {
+  const v = $('trKey').value;
+  if (v === '') return;
+  let semi = (((+v - editor.sc.fifths) * 7) % 12 + 12) % 12;
+  if (semi > 6) semi -= 12;
+  $('trIv').value = Math.abs(semi);
+  $('trDir').value = semi < 0 ? -1 : 1;
+};
+$('trIv').onchange = $('trDir').onchange = () => { $('trKey').value = ''; };
+$('trApply').onclick = () => {
+  const semi = +$('trIv').value * +$('trDir').value;
+  const target = $('trKey').value;
+  if (!semi && target === '') { closeKeyDlg(); return; }
+  if ($('trScope').value === 'sel') editor.transposeSel(semi);
+  else {
+    editor.snapshot();
+    transposeScore(editor.sc, semi);
+    if (target !== '') editor.sc.fifths = +target;
+    editor.changed();
+  }
+  closeKeyDlg();
+  toast(`Transponiert um ${semi > 0 ? '+' : ''}${semi} Halbtöne` + (target !== '' ? ' nach ' + keyTxt(+target, editor.sc.mode) : ''), 2000);
+};
+
+// ================= piano input (PC keyboard + on-screen piano) =================
+let edPianoOn = false;
+let edPianoLabels = null;
+function setEdPiano(on = !edPianoOn) {
+  edPianoOn = on;
+  $('edPianoBtn').classList.toggle('on', on);
+  $('edPianoHint').classList.toggle('hidden', !on);
+  if (on && settings.labels !== 'pc') { edPianoLabels = settings.labels; settings.labels = 'pc'; kbs.forEach((k) => k.updateLabels()); }
+  if (!on && edPianoLabels != null) { settings.labels = edPianoLabels; edPianoLabels = null; kbs.forEach((k) => k.updateLabels()); }
+  if (on) { if (kbs[0]) kbs[0].ensureVisible([kbdBase, kbdBase + 28]); toast('Klavier-Eingabe an – die PC-Tastatur spielt und schreibt Noten', 2200); }
+}
+// extra keys while piano input is on (letters and most digits are piano keys)
+function edPianoKey(e) {
+  const c = e.code;
+  if (c === 'Digit1' || c === 'Numpad0' || c === 'Numpad1') { editor.rest(); return true; }
+  if (c === 'Digit4' || c === 'NumpadDecimal') { editor.toggleDot(); return true; }
+  if (c === 'Digit8') { editor.toggleTie(); return true; }
+  if (c === 'PageUp') { setKbdBase(kbdBase + 12); return true; }
+  if (c === 'PageDown') { setKbdBase(kbdBase - 12); return true; }
+  return false;
+}
+$('edPianoBtn').onclick = () => setEdPiano();
+$('edPianoX').onclick = () => setEdPiano(false);
+
+// ================= chord input bar =================
+let chordBarOn = false;
+let lastVoicing = null;
+const DEG_MAJ = [[0, 'maj', 'I'], [2, 'min', 'ii'], [4, 'min', 'iii'], [5, 'maj', 'IV'], [7, 'maj', 'V'], [7, 'dom7', 'V7'], [9, 'min', 'vi'], [11, 'dim', 'vii°'], [0, 'maj7', 'Imaj7'], [2, 'min7', 'ii7']];
+const DEG_MIN = [[0, 'min', 'i'], [2, 'dim', 'ii°'], [3, 'maj', 'III'], [5, 'min', 'iv'], [7, 'maj', 'V'], [7, 'dom7', 'V7'], [8, 'maj', 'VI'], [10, 'maj', 'VII'], [0, 'min7', 'i7'], [5, 'min7', 'iv7']];
+function chordBarDegs() {
+  const f = editor.fifthsHere();
+  const minor = editor.sc.mode === 'minor';
+  const tonic = (((f * 7) % 12) + 12 + (minor ? 9 : 0)) % 12;
+  return { f, minor, list: (minor ? DEG_MIN : DEG_MAJ).map(([iv, k, rn]) => ({ ch: { r: (tonic + iv) % 12, k }, rn })) };
+}
+function renderChordBar() {
+  if (!chordBarOn) return;
+  const { f, minor, list } = chordBarDegs();
+  $('ecbKey').textContent = keyTxt(f, minor ? 'minor' : 'major') + ' – Stufen antippen oder Akkord tippen (auch Folgen: „C Am F G“)';
+  $('ecbDeg').innerHTML = list.map((d, i) => `<button class="pbtn wide ecb-d" data-i="${i}" title="${d.rn}"><small>${d.rn}</small><b>${chordLabel(d.ch, f, chordNaming())}</b></button>`).join('');
+}
+// voice a chord close to the previous one (or around the middle of the staff)
+function voiceChord(ch) {
+  const pcs = [...new Set(KINDS[ch.k].iv.map((i) => (ch.r + i) % 12))];
+  const clef = editor.clefAt(editor.staff, Math.max(0, editor.sel));
+  const center = /^F/.test(clef || '') ? 50 : 66;
+  let best = null, bestS = Infinity;
+  for (let inv = 0; inv < pcs.length; inv++) {
+    const order = pcs.slice(inv).concat(pcs.slice(0, inv));
+    for (let low = center - 12; low <= center + 6; low++) {
+      if ((low % 12 + 12) % 12 !== order[0]) continue;
+      const ms = [low];
+      for (const pc of order.slice(1)) { let m = ms[ms.length - 1] + 1; while ((m % 12 + 12) % 12 !== pc) m++; ms.push(m); }
+      let s;
+      if (lastVoicing && lastVoicing.length) s = ms.reduce((a, m) => a + Math.min(...lastVoicing.map((x) => Math.abs(x - m))), 0) + lastVoicing.reduce((a, x) => a + Math.min(...ms.map((m) => Math.abs(x - m))), 0) * 0.5;
+      else s = Math.abs(ms.reduce((a, b) => a + b, 0) / ms.length - center) + (inv ? 0.5 : 0);
+      if (ms[ms.length - 1] - ms[0] > 14) s += 6;
+      if (s < bestS) { bestS = s; best = ms; }
+    }
+  }
+  lastVoicing = best.slice();
+  const out = best.slice();
+  const bassPc = ch.b != null ? ch.b : $('ecbBass').checked ? ch.r : null;
+  if (bassPc != null) { let m = out[0] - 1; while ((m % 12 + 12) % 12 !== bassPc) m--; if (out[0] - m < 5) m -= 12; out.unshift(m); }
+  return out;
+}
+function putChord(ch) {
+  editor.insertChord(voiceChord(ch), $('ecbSym').checked ? ch : null);
+  syncEditorUI();
+}
+function setChordBar(on = !chordBarOn) {
+  chordBarOn = on;
+  lastVoicing = null;
+  $('edChordBar').classList.toggle('hidden', !on);
+  $('edChordBarBtn').classList.toggle('on', on);
+  if (on) { renderChordBar(); setTimeout(() => $('ecbIn').focus(), 30); }
+}
+$('edChordBarBtn').onclick = () => setChordBar();
+$('ecbX').onclick = () => setChordBar(false);
+$('ecbDeg').onclick = (e) => { const b = e.target.closest('[data-i]'); if (b) putChord(chordBarDegs().list[+b.dataset.i].ch); };
+$('ecbIn').addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') { e.preventDefault(); $('ecbIn').blur(); return; }
+  if (e.key !== 'Enter') return;
+  e.preventDefault();
+  const parts = $('ecbIn').value.trim().split(/[\s,;|]+/).filter(Boolean);
+  if (!parts.length) return;
+  const chs = parts.map((p) => parseChord(p, chordNaming()));
+  const bad = parts.filter((p, i) => !chs[i]);
+  if (bad.length) { toast('Nicht erkannt: ' + bad.join(', ') + ' – z. B. C, Am, G7, Fmaj7, D/F#, H7', 3000); return; }
+  chs.forEach((ch) => putChord(ch));
+  $('ecbIn').value = '';
+});
 // ----- range / clipboard -----
 $('edRange').onclick = () => { editor.rangeMode = !editor.rangeMode; if (!editor.rangeMode) editor.clearRange(); syncEditorUI(); toast(editor.rangeMode ? 'Bereich: Tippe die letzte Note des Bereichs an' : 'Bereichsauswahl aus', 2000); };
 $('edCopy').onclick = () => editor.copy();
@@ -3883,6 +4101,15 @@ cmd('rec', 'Eingabe', 'Erkennen: zum Metronom spielen oder singen', () => $('edR
 cmd('sing', 'Eingabe', 'Singen (Vor-Eingabe)', () => $('edMicStep').click());
 cmd('scan', 'Eingabe', 'Noten scannen (Kamera)', () => $('edCam').click());
 // piece
+cmd('keyDlg', 'Stück', 'Tonart / Vorzeichen / Tonartwechsel …', () => openKeyDlg('key'), { pal: 'layout', glyph: '<b>♯♭</b>' });
+cmd('timeDlg', 'Stück', 'Taktart / Taktwechsel / Auftakt …', () => openKeyDlg('time'), { pal: 'layout', glyph: '<b style="font-size:12px">¾</b>' });
+cmd('trDlg', 'Stück', 'Transponieren (Intervall oder Zieltonart) …', () => openKeyDlg('tr'));
+cmd('pianoIn', 'Eingabe', 'Klavier-Eingabe (PC-Tastatur als Klaviatur)', () => setEdPiano(), { k: 'F2' });
+cmd('chordBar', 'Eingabe', 'Akkord-Eingabe (Stufen / Akkordnamen als Noten)', () => setChordBar(), { k: 'F3' });
+for (let f = 1; f <= 5; f++) cmd('fing' + f, 'Text & Ausdruck', 'Fingersatz ' + f, () => editor.setFinger(f), { pal: 'art', glyph: `<b style="font-family:inherit;font-size:13px">${f}</b>`, on: (e) => e && e.fing === f });
+cmd('pedal', 'Bögen & Dynamik', 'Pedal (Ped. … *) über den Bereich', () => editor.setPedal(), { pal: 'lines', glyph: '<b style="font-size:12px">Ped.</b>', on: (e) => e && (e.ped || e.pedE) });
+cmd('metroPlay', 'Wiedergabe', 'Metronom bei Wiedergabe an/aus', () => { editor.metro = !editor.metro; toast('Metronom bei Wiedergabe: ' + (editor.metro ? 'an' : 'aus'), 1200); });
+cmd('solo', 'Wiedergabe', 'Nur aktuelles System abspielen (Solo) an/aus', () => { editor.solo = editor.solo == null ? editor.staff : null; toast(editor.solo == null ? 'Solo aus – alle Systeme' : 'Solo: nur System ' + (editor.solo + 1), 1400); });
 cmd('props', 'Stück', 'Titel, Tonart, Taktart, Instrumente …', () => openProps(true));
 cmd('assist', 'Stück', 'Assistent (Akkorde, Begleitung, 2. Stimme, Satz-Check)', () => $('edAssistBtn').click());
 for (let s = -6; s <= 6; s++) if (s) cmd('tr' + s, 'Stück', `Ganzes Stück transponieren ${s > 0 ? '+' : ''}${s} Halbtöne`, () => { editor.snapshot(); transposeScore(editor.sc, s); editor.changed(); toast(`Transponiert um ${s > 0 ? '+' : ''}${s}`, 1500); });
@@ -4038,7 +4265,9 @@ function edGlobalKey(e) {
     if (c === 'PageDown') { cycleDoc(1); return true; }
     if (c === 'PageUp') { cycleDoc(-1); return true; }
   }
-  if (!mod && !e.altKey && c === 'KeyP' && !editor.rec) { setPal(); return true; }
+  if (!mod && !e.altKey && c === 'KeyP' && !editor.rec && !edPianoOn) { setPal(); return true; }
+  if (!mod && !e.altKey && c === 'F2') { setEdPiano(); return true; }
+  if (!mod && !e.altKey && c === 'F3') { setChordBar(); return true; }
   return false;
 }
 
