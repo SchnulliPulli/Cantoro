@@ -24,7 +24,7 @@
 
 ## Bedienung
 - **Navigation:** Handy hochkant mit Leiste unten (Klavier, Noten, Gesang, Üben, Mehr); ☰-Menü mit allen Bereichen und Aktionen; ⟳ lädt neu (Stück und Takt bleiben erhalten)
-- **Nur-Tasten-Modus** (⛶): Vollbild nur mit Klaviatur; im Hochformat automatisch zwei Tastaturen; ✕, Esc oder Zurück beendet ihn
+- **Nur-Tasten-Modus** (⛶): Vollbild nur mit Klaviatur – Cantoro startet standardmäßig darin (abschaltbar unter Optionen → „Beim Start im Tasten-Vollbild öffnen“); im Hochformat automatisch zwei Tastaturen; ✕, Esc oder Zurück beendet ihn
 - **Touch:** Zwei-Finger-Zoom direkt auf den Tasten oder der Übersichtsleiste (Tastenanzahl), im Notenblatt (Notengröße); von oben nach unten ziehen lädt die Seite neu – Tab, Stück und Takt bleiben erhalten
 - **PC-Tastatur:** zwei Reihen wie eine Klaviatur (Y/Z–M untere, Q–P obere Oktave), Shift = forte, ←/→ Oktave, Leertaste = Pedal bzw. Start/Pause, Bild↑/↓ Takte, Esc stoppt alles, Alt+1…9 Tabs, F1/? zeigt alle Kürzel; Beschriftung „PC-Tasten“ zeigt die Belegung auf dem Klavier
 - Bildschirm bleibt beim Üben an, optionale Vibration, Tonleiter-Anzeige auf der Tastatur, Metronom-Schnellstart 🥁
@@ -42,6 +42,9 @@
 - Temperaturen: gleichstufig, rein, pythagoreisch, mitteltönig, Werckmeister III, Kirnberger III, Vallotti – mit wählbarem Grundton
 
 ## Noten (capella .capx, MusicXML .musicxml/.xml/.mxl)
+- **Bibliothek:** Ordner (auch verschachtelt), Favoriten, Sortierung (zuletzt geöffnet, A–Z, neu), Stücke umbenennen/verschieben, Originaldatei exportieren; Sicherung als Datei. **Chorfolio-Sicherungen (ZIP)** werden mit Ordnern, Favoriten, Tempo, Mixer und Klang übernommen.
+- **Klang je Stück:** wie eingestellt, Klavier, Chor „Aah“ oder Stimmen „Ooh“ für die Singstimmen (Begleitung bleibt Klavier); Mixer (Lautstärke, Stumm, Solo) wird pro Stück gespeichert.
+- **Zeitleiste:** Position und Länge im aktuellen Tempo, Ziehen springt im Stück.
 - Anhören, Mitspielen, Warte-Modus – per Tastatur, MIDI **oder Gesang (Mikrofon)**
 - Live-Intonationsanzeige beim Mitsingen (Cent-Abweichung zur Zielnote), Auswertung am Ende
 - Transponieren der Partitur mit korrekter Schreibweise der Vorzeichen
@@ -61,6 +64,8 @@
 - **Experten:** Kammerton 380–480 Hz (0,1 Hz), historische Stimmungen mit Grundton, transponierende Anzeige (B, Es, F, A), Ansprechzeit, Toleranz, Cent-Versatz (z. B. Stretch-Tuning), Rauschschwelle, Zehntel-Cent, Referenzton (einmalig oder gehalten), „App so stimmen“ überträgt alles auf Klavier und Noten.
 
 ## Gitarre
+- **Gitarrenkurs:** 14 Schritte mit Anleitung – Gitarre kennenlernen, Haltung & Stimmen, sauber greifen, Em/Am, Anschlag, Akkordwechsel, erstes Lied, G–C–D, Pop-/Folk-Schlag, Septakkorde, ¾-Takt, Zupfen, Barré, Pentatonik. Jeder Schritt führt direkt zur Übung, zum Griff-Trainer oder zum passenden Lied; der Fortschritt wird gespeichert.
+- **Lieder zum Begleiten:** 14 gemeinfreie Lieder (Bruder Jakob, Hejo spann den Wagen an, Kumbaya, Oh! Susanna, Amazing Grace, Stille Nacht, House of the Rising Sun …) mit Text und Akkorden. Mitspielen mit Einzählen, Metronom, Begleitung durch Cantoro (Schlag- oder Zupfmuster), mitlaufendem Takt, aktuellem/nächstem Akkord mit Griffbild, Tempo, Transponieren, „Einfache Griffe“ und Mikrofon-Prüfung jedes Takts; jedes Lied lässt sich auch im Griff-Trainer im Takt üben (mit Liedtext).
 - **Griffe:** alle 12 Grundtöne × 16 Akkordtypen mit bis zu 4 Griffvarianten (offen, Barré E-/A-Form), Fingersatz, Anschlagen/Zupfen zum Anhören, Linkshänder-Ansicht; „Zuhören“ erkennt gespielte Akkorde per Mikrofon.
 - **Gitarrenlehrer:** 9 Lektionen von den ersten Akkorden bis Barré, Septakkorde und Pentatonik – Akkord-Check per Mikrofon, 1-Minute-Wechsel mit Bestwert, Schlagmuster mit Metronom und Mitspiel-Begleitung, Akkordfolgen mit Takt-für-Takt-Prüfung, Zupfmuster als Tabulatur, Tonleitern auf dem Griffbrett mit Ton-für-Ton-Prüfung; Fortschritt wird gespeichert.
 - **Griff-Trainer:** Das Handy wird zum Stück Gitarrenhals mit echten Bundabständen (quer ≈ die ersten 4 Bünde). Finger auf die virtuellen Saiten legen: jede Saite wird live geprüft (grün/rot), Anschlagzone zum Schlagen oder Zupfen der gegriffenen Saiten, Saiten am Sattel dämpfen, Barré mit flachem Finger. Übungen: Lernen (Griff wird gezeigt), Prüfen (nur Akkordname, Zeit wird gemessen), Wechsel im Takt mit Metronom, freies Greifen mit Akkord-Erkennung; Bestzeiten je Akkord.

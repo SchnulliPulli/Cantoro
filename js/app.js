@@ -13,9 +13,11 @@ import { FORMATS, exportAs, readProject } from './export.js';
 import { imageToGray, recognise, toEvents } from './omr.js';
 import { BeatDetector } from './beat.js';
 import { FretPad } from './fretpad.js';
+import { SONGS, COURSE, parseSong, chordInBar } from './songs.js';
 import { TUNINGS, TRANSPOSE, RESPONSE, targetFreq, nearest, Tuner } from './tuner.js';
 import { STD, CTYPES, rootName, chordName as gChordName, voicings, diagramSVG, fretboardSVG, SCALES as G_SCALES, ChordListener, chordMatch, bestChords, STRUMS, PICKS, PROGRESSIONS, LESSONS, scaleRun } from './guitar.js';
 import { PracticeLog, KeyDetector, problemSpots, heat, WARMUPS, warmupKeys } from './smart.js';
+import { unzip } from './zip.js';
 import { Recorder, recordingToMidi, Metronome, AudioRecorder, connectMidi, store, download, b64, unb64 } from './tools.js';
 
 const $ = (id) => document.getElementById(id);
@@ -30,7 +32,7 @@ const DEFAULTS = {
   keysL: isPhone ? 10 : isTablet ? 15 : 24, keysP: isPhone ? 7 : isTablet ? 11 : 16,
   kbHPlay: isPhone ? 72 : isTablet ? 64 : 58, kbHPlayP: isPhone ? 50 : 48, kbH: isPhone ? 46 : 40,
   labels: 'c', naming: 'de', dual: false, follow: true, theme: 'dark', pedalMode: 'auto',
-  a4: 440, temper: 'equal', temperRoot: 0, wake: true, vibrate: matchMedia('(pointer: coarse)').matches, pinchKeys: true, scale: '',
+  a4: 440, temper: 'equal', temperRoot: 0, wake: true, vibrate: matchMedia('(pointer: coarse)').matches, pinchKeys: true, scale: '', startKeys: true,
 };
 const settings = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('webpiano-settings') || '{}') };
 if (settings.v !== 2) { // migrate from v1 (pixel key width) to bigger, count-based keys
@@ -475,7 +477,7 @@ const score = new ScorePlayer({
     flashOk: (m) => kbs.forEach((k) => k.flash(m, 'good', 250)),
     onState: () => updateScoreUI(),
     onStats: () => updateScoreStats(),
-    onStep: () => { $('barNum').textContent = score.currentMeasure(); markCurrentMeasure(); },
+    onStep: () => { $('barNum').textContent = score.currentMeasure(); markCurrentMeasure(); updateSeek(); },
     onTarget: (t) => onScoreTarget(t),
     currentSung: () => (pitch.running ? pitch.stableMidi : null),
     onRate: (r, acc) => {
@@ -514,7 +516,36 @@ function updateScoreUI() {
   $('playBtn').classList.toggle('on', score.playing);
   $('barTotal').textContent = score.measureCount || '–';
   $('barNum').textContent = score.steps.length ? score.currentMeasure() : '–';
+  updateSeek();
 }
+// time line: position / length of the piece at the current tempo; dragging seeks
+const fmtT = (sec) => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
+let seeking = false;
+function updateSeek() {
+  if (seeking) return;
+  const total = score.totalT || 0, rate = score.rate || 1;
+  const st = score.steps[score.pos];
+  const t = st ? st.t : 0;
+  $('tNow').textContent = fmtT(t / rate);
+  $('tTotal').textContent = fmtT(total / rate);
+  $('seek').value = total ? Math.round((t / total) * 1000) : 0;
+}
+$('seek').oninput = () => {
+  seeking = true;
+  const total = score.totalT || 0;
+  $('tNow').textContent = fmtT(((+$('seek').value / 1000) * total) / (score.rate || 1));
+};
+$('seek').onchange = () => {
+  seeking = false;
+  if (!score.steps.length) return;
+  const t = (+$('seek').value / 1000) * score.totalT;
+  let i = score.steps.findIndex((s) => s.t >= t - 1e-6);
+  if (i < 0) i = score.steps.length - 1;
+  const was = score.playing;
+  if (was) score.pause();
+  score.seek(i);
+  if (was) score.play();
+};
 function updateScoreStats() {
   const s = score.stats;
   if (score.mode === 'listen' || (!s.ok && !s.wrong && !s.missed)) { $('scoreStats').innerHTML = ''; return; }
@@ -544,6 +575,8 @@ async function openScore(xml, piece) {
     plog.piece = piece.name;
     rememberLast();
     autoVoice();
+    score.voiceSound = ps.sound || 'app';
+    if (Array.isArray(ps.mix) && ps.mix.length === score.staffMix.length) ps.mix.forEach((m, i) => Object.assign(score.staffMix[i], m));
     renderPracticeChips();
     renderMixer();
     updateScoreUI();
@@ -571,10 +604,23 @@ function renderPracticeChips() {
   });
 }
 
+function saveMix() {
+  savePieceSettings({ mix: score.staffMix.map((m) => ({ vol: m.vol, mute: m.mute, solo: m.solo })), sound: score.voiceSound || 'app' });
+}
 function renderMixer() {
   const row = $('mixerRow');
   row.innerHTML = '';
   const staves = score.staves || [];
+  if (staves.length) {
+    const snd = document.createElement('div');
+    snd.className = 'mix-presets';
+    const hasVoices = staves.some((s) => s.role !== 'Instrument');
+    snd.innerHTML = `Klang <select id="mixSound"><option value="app">Wie eingestellt (${esc((INSTRUMENTS.find((i) => i.id === settings.instrument) || {}).name || '')})</option><option value="piano">Klavier</option><option value="choir">Chor · Aah${hasVoices ? ' (Begleitung Klavier)' : ' (nur Singstimmen)'}</option><option value="ooh">Stimmen · Ooh${hasVoices ? ' (Begleitung Klavier)' : ' (nur Singstimmen)'}</option></select>`;
+    row.appendChild(snd);
+    const sel = snd.querySelector('select');
+    sel.value = score.voiceSound || 'app';
+    sel.onchange = () => { score.voiceSound = sel.value; saveMix(); };
+  }
   const roles = [...new Set(staves.filter((s) => s.role !== 'Instrument').map((s) => s.role))];
   if (roles.length) {
     const p = document.createElement('div');
@@ -596,7 +642,7 @@ function renderMixer() {
       <button class="mini ${m.mute ? 'active' : ''}" data-a="m" title="Stumm">M</button>
       <button class="mini ${m.solo ? 'active' : ''}" data-a="s" title="Solo">S</button>
       <button class="mini" data-a="v" title="Notenzeile ein-/ausblenden">${s.instrument.Visible === false ? '◌' : '👁'}</button>`;
-    r.querySelector('input').oninput = (e) => { m.vol = e.target.value / 100; };
+    r.querySelector('input').oninput = (e) => { m.vol = e.target.value / 100; saveMix(); };
     r.querySelector('[data-a=m]').onclick = () => { m.mute = !m.mute; renderMixer(); };
     r.querySelector('[data-a=s]').onclick = () => { const was = m.solo; score.staffMix.forEach((x) => { x.solo = false; }); m.solo = !was; renderMixer(); };
     r.querySelector('[data-a=v]').onclick = () => {
@@ -608,6 +654,7 @@ function renderMixer() {
     };
     row.appendChild(r);
   });
+  if (staves.length) saveMix();
 }
 
 function mixPreset(mode, role) {
@@ -724,7 +771,7 @@ async function importFiles(files) {
     try {
       const buf = await f.arrayBuffer();
       const xml = await fileToMusicXML(buf, f.name);
-      const rec = { id: 's' + Date.now() + Math.random().toString(36).slice(2, 7), name: f.name.replace(/\.(musicxml|xml|mxl|capx|cap)$/i, '').replace(/_/g, ' '), file: f.name, data: buf, added: Date.now(), opened: Date.now(), fav: false, settings: {} };
+      const rec = { id: 's' + Date.now() + Math.random().toString(36).slice(2, 7), name: f.name.replace(/\.(musicxml|xml|mxl|capx|cap)$/i, '').replace(/_/g, ' '), file: f.name, data: buf, added: Date.now(), opened: Date.now(), fav: false, settings: {}, folder: libFolders.some((x) => x.id === libSel) ? libSel : '' };
       await store.put('scores', rec);
       last = { rec, xml };
     } catch (e) {
@@ -750,25 +797,97 @@ async function openStored(id) {
   } catch (e) { toast('Fehler: ' + e.message, 5000); }
 }
 
+// folders: [{id, name, parent}] (nested), pieces carry rec.folder
+let libFolders = JSON.parse(localStorage.getItem('cantoro-folders') || '[]');
+let libSel = localStorage.getItem('cantoro-libsel') || 'all';
+const saveFolders = () => localStorage.setItem('cantoro-folders', JSON.stringify(libFolders));
+const folderPath = (id) => { const f = libFolders.find((x) => x.id === id); return f ? (f.parent ? folderPath(f.parent) + ' / ' : '') + f.name : ''; };
+function isUnder(id, top) { for (let f = libFolders.find((x) => x.id === id); f; f = libFolders.find((x) => x.id === f.parent)) if (f.id === top) return true; return false; }
+$('libSort').value = localStorage.getItem('cantoro-libsort') || 'recent';
+$('libSort').onchange = () => { localStorage.setItem('cantoro-libsort', $('libSort').value); renderLibrary(); };
+function libDialog(title, html, onOk) {
+  const d = document.createElement('div');
+  d.className = 'modal lib-dlg';
+  d.innerHTML = `<div class="modal-card"><h3>${title}</h3>${html}<div class="row-inline end"><button class="btn" data-x>Abbrechen</button><button class="btn primary" data-ok>OK</button></div></div>`;
+  document.body.appendChild(d);
+  const close = () => d.remove();
+  d.querySelector('[data-x]').onclick = close;
+  d.onclick = (e) => { if (e.target === d) close(); };
+  d.querySelector('[data-ok]').onclick = async () => { if ((await onOk(d)) !== false) close(); };
+  const inp = d.querySelector('input'); if (inp) setTimeout(() => inp.focus(), 50);
+  return d;
+}
+const folderOptions = (sel, skip) => '<option value="">Ohne Ordner</option>' + libFolders.filter((f) => !skip || !isUnder(f.id, skip)).map((f) => ({ f, p: folderPath(f.id) })).sort((a, b) => a.p.localeCompare(b.p, 'de')).map(({ f, p }) => `<option value="${f.id}" ${f.id === sel ? 'selected' : ''}>${esc(p)}</option>`).join('');
+function renderFolders(recs) {
+  const n = (id) => recs.filter((r) => r.folder && isUnder(r.folder, id)).length;
+  const chips = [['all', 'Alle', recs.length], ['fav', '★ Favoriten', recs.filter((r) => r.fav).length], ...libFolders.map((f) => ({ f, p: folderPath(f.id) })).sort((a, b) => a.p.localeCompare(b.p, 'de')).map(({ f, p }) => [f.id, '📁 ' + p, n(f.id)])];
+  if (!chips.some((c) => c[0] === libSel)) libSel = 'all';
+  $('libFolders').innerHTML = chips.map(([id, nm, c]) => `<button class="${id === libSel ? 'on' : ''}" data-f="${id}">${esc(nm)} <small>${c}</small></button>`).join('') +
+    '<button data-f="+" title="Neuer Ordner">＋ Ordner</button>' + (libFolders.some((f) => f.id === libSel) ? '<button data-f="edit" title="Ordner umbenennen/löschen">✎</button>' : '');
+}
+$('libFolders').onclick = (e) => {
+  const b = e.target.closest('[data-f]');
+  if (!b) return;
+  const id = b.dataset.f;
+  if (id === '+') {
+    const inside = libFolders.some((f) => f.id === libSel) ? libSel : '';
+    libDialog('Neuer Ordner', `<label class="srow">Name <input id="fdName" maxlength="80" placeholder="z. B. Weihnachten"></label><label class="srow">In Ordner <select id="fdParent">${folderOptions(inside)}</select></label>`, (d) => {
+      const name = d.querySelector('#fdName').value.trim();
+      if (!name) return false;
+      const f = { id: 'f' + Date.now().toString(36), name, parent: d.querySelector('#fdParent').value || null };
+      libFolders.push(f); saveFolders(); libSel = f.id; localStorage.setItem('cantoro-libsel', libSel); renderLibrary();
+    });
+    return;
+  }
+  if (id === 'edit') {
+    const f = libFolders.find((x) => x.id === libSel);
+    const d = libDialog('Ordner bearbeiten', `<label class="srow">Name <input id="fdName" maxlength="80" value="${esc(f.name)}"></label><label class="srow">In Ordner <select id="fdParent">${folderOptions(f.parent, f.id)}</select></label><button class="btn danger" id="fdDel">Ordner löschen (Stücke bleiben erhalten)</button>`, (dd) => {
+      f.name = dd.querySelector('#fdName').value.trim() || f.name; f.parent = dd.querySelector('#fdParent').value || null; saveFolders(); renderLibrary();
+    });
+    d.querySelector('#fdDel').onclick = async () => {
+      if (!confirm(`Ordner „${f.name}“ löschen? Die Stücke wandern eine Ebene nach oben.`)) return;
+      for (const x of libFolders) if (x.parent === f.id) x.parent = f.parent;
+      for (const r of await store.all('scores')) if (r.folder === f.id) { r.folder = f.parent || ''; await store.put('scores', r); }
+      libFolders = libFolders.filter((x) => x.id !== f.id); saveFolders(); libSel = 'all'; d.remove(); renderLibrary();
+    };
+    return;
+  }
+  libSel = id; localStorage.setItem('cantoro-libsel', libSel); renderLibrary();
+};
+function pieceDialog(r) {
+  const d = libDialog('Stück bearbeiten', `<label class="srow">Titel <input id="pdName" maxlength="200" value="${esc(r.name)}"></label><label class="srow">Ordner <select id="pdFolder">${folderOptions(r.folder)}</select></label><div class="row-inline"><button class="btn" id="pdOrig"><svg class="i"><use href="#i-download"/></svg> Originaldatei</button><button class="btn danger" id="pdDel"><svg class="i"><use href="#i-x"/></svg> Löschen</button></div>`, async (dd) => {
+    r.name = dd.querySelector('#pdName').value.trim() || r.name; r.folder = dd.querySelector('#pdFolder').value;
+    await store.put('scores', r);
+    if (currentPiece && currentPiece.id === r.id) { currentPiece.name = r.name; }
+    renderLibrary();
+  });
+  d.querySelector('#pdOrig').onclick = () => download(new Blob([r.data]), r.file, 'application/octet-stream');
+  d.querySelector('#pdDel').onclick = async () => { if (confirm(`„${r.name}“ aus der Bibliothek löschen?`)) { await store.del('scores', r.id); d.remove(); renderLibrary(); } };
+}
 async function renderLibrary() {
   let recs = [];
   try { recs = await store.all('scores'); } catch (e) { /* private mode */ }
+  renderFolders(recs);
   const q = $('libSearch').value.trim().toLowerCase();
-  recs = recs.filter((r) => !q || r.name.toLowerCase().includes(q));
-  recs.sort((a, b) => (b.fav - a.fav) || (b.opened - a.opened));
+  recs = recs.filter((r) => !q || r.name.toLowerCase().includes(q) || folderPath(r.folder).toLowerCase().includes(q));
+  if (libSel === 'fav') recs = recs.filter((r) => r.fav);
+  else if (libSel !== 'all') recs = recs.filter((r) => r.folder && isUnder(r.folder, libSel));
+  const sort = $('libSort').value;
+  recs.sort((a, b) => sort === 'az' ? a.name.localeCompare(b.name, 'de') : sort === 'new' ? b.added - a.added : (b.fav - a.fav) || (b.opened - a.opened));
   const box = $('libList');
-  if (!recs.length) { box.innerHTML = `<p class="muted small">${q ? 'Nichts gefunden.' : 'Noch keine eigenen Stücke – öffne eine Datei.'}</p>`; return; }
+  if (!recs.length) { box.innerHTML = `<p class="muted small">${q ? 'Nichts gefunden.' : libSel === 'all' ? 'Noch keine eigenen Stücke – öffne eine Datei.' : 'In dieser Ansicht sind noch keine Stücke. Über ⋯ an einem Stück kannst du es in einen Ordner legen.'}</p>`; return; }
   box.innerHTML = '';
   for (const r of recs) {
     const el = document.createElement('div');
     el.className = 'item';
     const ext = (r.file.split('.').pop() || '').toUpperCase();
-    el.innerHTML = `<span class="ic ${ext === 'CAPX' ? 'cap' : 'xml'}">${ext === 'CAPX' ? 'CAP' : 'XML'}</span><div class="tx"><div class="t1">${esc(r.name)}</div><div class="t2">${ext} · ${new Date(r.added).toLocaleDateString('de-DE')}</div></div>
-      <button class="act ${r.fav ? 'fav' : ''}" data-a="fav" title="Favorit">${r.fav ? '★' : '☆'}</button><button class="act" data-a="del" title="Löschen">${ico('x', 'i sm')}</button>`;
+    const fp = r.folder ? folderPath(r.folder) : '';
+    el.innerHTML = `<span class="ic ${ext === 'CAPX' ? 'cap' : 'xml'}">${ext === 'CAPX' ? 'CAP' : 'XML'}</span><div class="tx"><div class="t1">${esc(r.name)}</div><div class="t2">${ext} · ${new Date(r.added).toLocaleDateString('de-DE')}${fp ? ' · 📁 ' + esc(fp) : ''}</div></div>
+      <button class="act ${r.fav ? 'fav' : ''}" data-a="fav" title="Favorit">${r.fav ? '★' : '☆'}</button><button class="act" data-a="more" title="Umbenennen, Ordner, Originaldatei, Löschen">⋯</button>`;
     el.onclick = (e) => {
       const a = e.target.dataset.a;
       if (a === 'fav') { r.fav = !r.fav; store.put('scores', r).then(renderLibrary); return; }
-      if (a === 'del') { if (confirm(`„${r.name}“ aus der Bibliothek löschen?`)) store.del('scores', r.id).then(renderLibrary); return; }
+      if (a === 'more') { pieceDialog(r); return; }
       openStored(r.id);
     };
     box.appendChild(el);
@@ -788,17 +907,44 @@ for (const d of DEMOS) {
 $('backupBtn').onclick = async () => {
   const recs = await store.all('scores');
   if (!recs.length) { toast('Die Bibliothek ist leer.'); return; }
-  const data = { app: 'webpiano', version: 1, scores: recs.map((r) => ({ ...r, data: b64(r.data) })) };
+  const data = { app: 'webpiano', version: 1, folders: libFolders, scores: recs.map((r) => ({ ...r, data: b64(r.data) })) };
   download(JSON.stringify(data), `Cantoro-Sicherung-${new Date().toISOString().slice(0, 10)}.json`, 'application/json');
   toast('Sicherung erstellt.');
 };
+const isZipBuf = (b) => { const u = new Uint8Array(b, 0, 4); return u[0] === 0x50 && u[1] === 0x4b; };
+// take over a Chorfolio backup (library.json + scores/<id>.capx): folders, favourites, tempo, mixer and sound
+async function importChorfolio(buf) {
+  const z = unzip(buf);
+  if (!z.names.includes('library.json')) throw new Error('Keine Chorfolio-Sicherung (library.json fehlt)');
+  const d = JSON.parse(await z.text('library.json'));
+  if (!Array.isArray(d.pieces)) throw new Error('Keine gültige Chorfolio-Sicherung');
+  for (const f of d.folders || []) if (!libFolders.some((x) => x.id === 'cf' + f.id)) libFolders.push({ id: 'cf' + f.id, name: f.name, parent: f.parent ? 'cf' + f.parent : null });
+  saveFolders();
+  let n = 0;
+  for (const p of d.pieces) {
+    const name = z.find((x) => x === 'scores/' + p.id + '.capx') || z.find((x) => x.startsWith('scores/' + p.id + '.'));
+    if (!name) continue;
+    const bytes = await z.read(name);
+    const st = p.settings || {};
+    const snd = { aah: 'choir', ooh: 'ooh', piano: 'piano' }[st.sound] || 'app';
+    const mix = Array.isArray(st.vol) ? st.vol.map((v, i) => ({ vol: v / 100, mute: !!(st.muted && st.muted[i]), solo: false })) : undefined;
+    await store.put('scores', { id: 'cf' + p.id, name: p.title || p.filename || 'Stück', file: p.filename || name.slice(7), data: bytes.slice().buffer, added: p.added || Date.now(), opened: p.recent || p.added || Date.now(), fav: !!p.favorite, folder: p.folder ? 'cf' + p.folder : '', settings: { tempo: st.tempo || 100, sound: snd, ...(mix ? { mix } : {}) } });
+    n++;
+  }
+  if (d.own) localStorage.setItem('webpiano-ownvoice', d.own);
+  toast(`${n} ${n === 1 ? 'Stück' : 'Stücke'} und ${(d.folders || []).length} Ordner aus Chorfolio übernommen.`, 3500);
+  renderLibrary();
+}
 $('restoreInput').onchange = async (e) => {
   const f = e.target.files[0];
   e.target.value = '';
   if (!f) return;
   try {
-    const d = JSON.parse(await f.text());
+    const buf = await f.arrayBuffer();
+    if (isZipBuf(buf)) { await importChorfolio(buf); return; }
+    const d = JSON.parse(new TextDecoder().decode(buf));
     if (d.app !== 'webpiano' || !Array.isArray(d.scores)) throw new Error('Keine Cantoro-Sicherung');
+    if (Array.isArray(d.folders)) { for (const x of d.folders) if (!libFolders.some((y) => y.id === x.id)) libFolders.push(x); saveFolders(); }
     for (const r of d.scores) await store.put('scores', { ...r, data: unb64(r.data) });
     toast(`${d.scores.length} Stücke wiederhergestellt.`);
     renderLibrary();
@@ -1497,17 +1643,21 @@ async function strum(v, dir = 'D', when = 0, vel = 0.75, dur = 1.6) {
   ns.forEach((m, k) => engine.playNoteAs('guitar', m, vel * (dir === 'U' ? 0.75 : 1), t0 + k * (dir === 'U' ? 0.012 : 0.018), dur));
 }
 const voiceOf = (r, t) => voicings(r, t)[0];
-$('gSeg').onclick = (e) => {
-  const b = e.target.closest('[data-g]');
-  if (!b) return;
-  gMode = b.dataset.g;
-  document.querySelectorAll('#gSeg .segb').forEach((x) => x.classList.toggle('active', x === b));
-  ['chords', 'teach', 'pad', 'board'].forEach((k) => $('g-' + k).classList.toggle('hidden', k !== gMode));
+function setGMode(mode) {
+  gMode = mode;
+  gs.mode = mode; saveG();
+  document.querySelectorAll('#gSeg .segb').forEach((x) => x.classList.toggle('active', x.dataset.g === mode));
+  ['course', 'chords', 'songs', 'teach', 'pad', 'board'].forEach((k) => $('g-' + k).classList.toggle('hidden', k !== gMode));
   gStopAll();
   if (gMode === 'teach') renderLessons();
   if (gMode === 'board') renderBoard();
   if (gMode === 'pad') renderPad();
-};
+  if (gMode === 'course') renderCourse();
+  if (gMode === 'songs') renderSongList();
+  const b = document.querySelector(`#gSeg [data-g="${mode}"]`);
+  if (b && b.scrollIntoView) b.scrollIntoView({ block: 'nearest', inline: 'center' });
+}
+$('gSeg').onclick = (e) => { const b = e.target.closest('[data-g]'); if (b) setGMode(b.dataset.g); };
 $('gTune').onclick = () => { if (!preset().id.startsWith('gtr')) { tn.preset = 'gtr'; saveTn(); tnSyncUI(); } showTab('tune'); if (!tuner.running) tnStart(); };
 $('gLeft').checked = gs.left;
 $('gLeft').onchange = () => { gs.left = $('gLeft').checked; saveG(); renderChords(); renderBoard(); if (gLesson) renderLesson(); };
@@ -1586,6 +1736,7 @@ function gStopAll() {
   if (gRun) { gRun.stop(); gRun = null; }
   gListenStop();
   $('gListen').innerHTML = ico('mic') + ' Zuhören';
+  if ($('gsPlay')) { $('gsPlay').innerHTML = ico('play') + ' Mitspielen'; document.querySelectorAll('#gsSheet .gs-bar.cur').forEach((x) => x.classList.remove('cur')); }
 }
 function lessonProgress(l) {
   const d = gs.done[l.id] || {};
@@ -1855,6 +2006,200 @@ function bindLesson() {
   }
 }
 
+
+// ----- songs: lyrics with chords, play-along with accompaniment and microphone check -----
+const SIMPLE = { '7': '', maj7: '', m7: 'm', '9': '', sus4: '', sus2: '', '6': '', m6: 'm', add9: '', '5': '' };
+let songSt = null;
+const songChord = (c) => { if (!c) return null; let [r, t] = c; r = (r + songSt.trans + 12) % 12; if (songSt.simple && t in SIMPLE) t = SIMPLE[t]; return [r, t]; };
+const songStrums = (beats) => [...STRUMS.filter((x) => (x.beats || 4) === beats).map((x) => ({ id: x.id, name: x.name })), ...PICKS.map((x) => ({ id: 'pick:' + x.id, name: 'Zupfen: ' + x.name }))];
+function renderSongList() {
+  gs.songs = gs.songs || {};
+  const lv = ['', 'Einsteiger', 'Fortgeschritten', 'Mittelstufe'];
+  $('gSongList').innerHTML = SONGS.map((sg) => {
+    const ch = [...new Map(parseSong(sg).bars.flatMap((b) => b.chords).map((c) => [c.join(','), c])).values()];
+    const best = gs.songs[sg.id];
+    return `<button class="g-les${songSt && songSt.song.id === sg.id ? ' on' : ''}" data-song="${sg.id}"><span class="lv">Stufe ${sg.level} · ${lv[sg.level]} · ${sg.beats === 3 ? '¾' : '4/4'}</span><b>${esc(sg.title)}</b><span class="muted small">${esc(sg.by)}</span><span class="g-songch">${ch.map(([r, t]) => gName(r, t)).join(' · ')}</span>${best ? `<div class="pg"><div style="width:${best}%"></div></div>` : ''}</button>`;
+  }).join('');
+}
+$('gSongList').onclick = (e) => { const b = e.target.closest('[data-song]'); if (b) openSong(b.dataset.song); };
+function openSong(id) {
+  gStopAll();
+  const song = SONGS.find((x) => x.id === id);
+  gs.songTrans = gs.songTrans || {};
+  songSt = { song, parsed: parseSong(song), trans: gs.songTrans[id] || 0, simple: !!gs.songSimple, strum: (gs.songStrum && gs.songStrum[id]) || song.strum, tempo: 100, res: {} };
+  renderSongList();
+  renderSong();
+  $('gSong').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+function songUsed() { return [...new Map(songSt.parsed.bars.flatMap((b) => b.chords).map(songChord).filter(Boolean).map((c) => [c.join(','), c])).values()]; }
+function renderSong() {
+  const { song } = songSt;
+  const el = $('gSong');
+  el.classList.remove('hidden');
+  const keyM = /^([A-H])([#b]?)(m?)$/.exec(song.key);
+  const keyPc = keyM ? ((({ C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11, H: 11 })[keyM[1]] + (keyM[2] === '#' ? 1 : keyM[2] === 'b' ? -1 : 0) + songSt.trans + 24) % 12) : 0;
+  const keyName = rootName(keyPc, gNaming()) + (keyM && keyM[3] ? '-Moll' : '-Dur');
+  const used = songUsed();
+  el.innerHTML = `<div class="gs-head"><div><h3>${esc(song.title)}</h3><p class="muted small">${esc(song.by)} · ${song.beats === 3 ? '¾-Takt' : '4/4-Takt'} · Tonart ${keyName}</p></div>
+    <button class="btn" id="gsClose" title="Liederliste"><svg class="i"><use href="#i-x"/></svg></button></div>
+    <p class="g-tip">💡 ${esc(song.tip)}</p>
+    <div class="gl-items gs-dia">${used.map(([r, t]) => `<div class="gl-item" data-ch="${r},${t}">${diagramSVG(voiceOf(r, t), { name: gName(r, t), left: gs.left })}</div>`).join('')}</div>
+    <div class="gs-ctl">
+      <label>Tempo <input type="range" id="gsTempo" min="40" max="130" value="${songSt.tempo}"><b id="gsTempoV">${Math.round(song.bpm * songSt.tempo / 100)} BPM</b></label>
+      <label>Begleitung <select id="gsStrum">${songStrums(song.beats).map((x) => `<option value="${x.id}" ${x.id === songSt.strum ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
+      <label>Transponieren <span class="row-inline"><button class="btn" id="gsTrM">−</button><b id="gsTrV">${songSt.trans > 0 ? '+' : ''}${songSt.trans}</b><button class="btn" id="gsTrP">+</button></span></label>
+    </div>
+    <div class="row-inline">
+      <label class="chip tgl"><input type="checkbox" id="gsSimple" ${songSt.simple ? 'checked' : ''}><span>Einfache Griffe</span></label>
+      <label class="chip tgl"><input type="checkbox" id="gsAcc" ${gs.songAcc !== false ? 'checked' : ''}><span>Cantoro spielt mit</span></label>
+      <label class="chip tgl"><input type="checkbox" id="gsClick" ${gs.songClick !== false ? 'checked' : ''}><span>Metronom</span></label>
+      <label class="chip tgl"><input type="checkbox" id="gsMic" ${gs.songMic ? 'checked' : ''}><span>Mikrofon prüft meine Akkorde</span></label>
+    </div>
+    <div class="row-inline gs-go">
+      <button class="btn primary" id="gsPlay"><svg class="i"><use href="#i-play"/></svg> Mitspielen</button>
+      <button class="btn" id="gsPad"><svg class="i"><use href="#i-hand"/></svg> Im Griff-Trainer üben</button>
+      <span class="muted small" id="gsInfo">Cantoro zählt einen Takt ein. Der aktuelle Takt ist hervorgehoben.</span>
+    </div>
+    <div class="gs-now hidden" id="gsNow"><div class="gs-big"><small>jetzt</small><b id="gsCur">–</b></div><div class="gs-big nx"><small>danach</small><b id="gsNext">–</b></div><div id="gsCurDia" class="gs-curdia"></div></div>
+    <div class="gs-sheet" id="gsSheet">${songSt.parsed.lines.map((ln) => `<div class="gs-line">${ln.bars.map((b) => `<span class="gs-bar" data-b="${b.idx}">${b.segs.map((sg) => `<span class="gs-seg"><b class="gs-ch">${sg.chord ? gName(...songChord(sg.chord)) : '&nbsp;'}</b><span class="gs-tx">${esc(sg.text) || '&nbsp;'}</span></span>`).join('')}</span>`).join('')}</div>`).join('')}</div>`;
+  $('gsClose').onclick = () => { gStopAll(); songSt = null; el.classList.add('hidden'); renderSongList(); };
+  el.querySelector('.gs-dia').onclick = (e) => { const it = e.target.closest('[data-ch]'); if (it) { const [r, t] = it.dataset.ch.split(','); strum(voiceOf(+r, t)); } };
+  $('gsTempo').oninput = () => { songSt.tempo = +$('gsTempo').value; $('gsTempoV').textContent = Math.round(song.bpm * songSt.tempo / 100) + ' BPM'; };
+  $('gsStrum').onchange = () => { songSt.strum = $('gsStrum').value; gs.songStrum = { ...(gs.songStrum || {}), [song.id]: songSt.strum }; saveG(); };
+  const tr = (d) => { gStopAll(); songSt.trans = Math.max(-6, Math.min(6, songSt.trans + d)); gs.songTrans[song.id] = songSt.trans; saveG(); renderSong(); };
+  $('gsTrM').onclick = () => tr(-1); $('gsTrP').onclick = () => tr(1);
+  $('gsSimple').onchange = () => { songSt.simple = gs.songSimple = $('gsSimple').checked; saveG(); gStopAll(); renderSong(); };
+  $('gsAcc').onchange = () => { gs.songAcc = $('gsAcc').checked; saveG(); };
+  $('gsClick').onchange = () => { gs.songClick = $('gsClick').checked; saveG(); };
+  $('gsMic').onchange = () => { gs.songMic = $('gsMic').checked; saveG(); };
+  $('gsPlay').onclick = () => (gRun ? gStopAll() : playSong());
+  $('gsPad').onclick = () => songToPad();
+}
+// notes of a picking pattern for a voicing (B = bass string, B2 = next string)
+function pickStrings(v, id) {
+  const strs = v.frets.map((f, i) => (f >= 0 ? i : null)).filter((x) => x != null);
+  const P = PICKS.find((x) => x.id === id) || PICKS[0];
+  return P.seq.map((x) => (Array.isArray(x) ? x : [x]).map((y) => (y === 'B' ? strs[0] : y === 'B2' ? (strs[1] ?? strs[0]) : y)));
+}
+async function playSong() {
+  const { song, parsed } = songSt;
+  await engine.init();
+  const beats = song.beats, per = beats * 2;
+  const bpm = Math.round(song.bpm * songSt.tempo / 100);
+  const bars = parsed.bars;
+  const sid = songSt.strum;
+  const pat = sid.startsWith('pick:') ? null : STRUMS.find((x) => x.id === sid) || STRUMS[1];
+  const res = (songSt.res = {});
+  let bar = -1, best = 0;
+  document.querySelectorAll('#gsSheet .gs-bar').forEach((x) => x.classList.remove('cur', 'ok', 'bad'));
+  const chordAt = (k) => { const b = bars[Math.floor(k / per)]; return b ? songChord(chordInBar(b, (k % per) / per)) : null; };
+  let listening = false;
+  if ($('gsMic').checked) {
+    listening = await gListenStart((ev) => {
+      if (bar < 0 || ev.energy < 0.002) return;
+      const b = bars[bar];
+      if (!b || !b.chords.length) return;
+      for (const c of b.chords.map(songChord)) best = Math.max(best, chordMatch(ev.chroma, c[0], c[1]));
+    });
+  }
+  const close = (bi) => {
+    if (bi < 0 || !listening || !bars[bi].chords.length) return;
+    res[bi] = best > 0.76;
+    const e = document.querySelector(`#gsSheet [data-b="${bi}"]`);
+    if (e) e.classList.add(res[bi] ? 'ok' : 'bad');
+  };
+  $('gsNow').classList.remove('hidden');
+  const onStep = (k) => {
+    if (k % per === 0) {
+      close(bar);
+      bar = Math.floor(k / per); best = 0;
+      document.querySelectorAll('#gsSheet .gs-bar').forEach((x) => x.classList.toggle('cur', +x.dataset.b === bar));
+      const e = document.querySelector(`#gsSheet [data-b="${bar}"]`);
+      if (e) e.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    }
+    const c = chordAt(k);
+    let nk = k + 1; while (nk < bars.length * per && (chordAt(nk) || []).join() === (c || []).join()) nk++;
+    const n = chordAt(nk);
+    const cn = c ? gName(c[0], c[1]) : '–';
+    if ($('gsCur').textContent !== cn) { $('gsCur').textContent = cn; $('gsCurDia').innerHTML = c ? diagramSVG(voiceOf(c[0], c[1]), { name: '', left: gs.left }) : ''; }
+    $('gsNext').textContent = n ? gName(n[0], n[1]) : 'Ende';
+  };
+  onStep.schedule = (k, time) => {
+    if (!$('gsAcc').checked) return;
+    const c = chordAt(k);
+    if (!c) return;
+    const v = voiceOf(c[0], c[1]);
+    if (pat) {
+      const d = pat.steps[k % pat.steps.length];
+      if (d) strum(v, d, time, d === 'D' && k % per === 0 ? 0.8 : 0.55, 0.55);
+    } else {
+      const seq = pickStrings(v, sid.slice(5));
+      for (const s of seq[k % seq.length]) engine.playNoteAs('guitar', STD[s] + v.frets[s], 0.6, time, 1.3);
+    }
+  };
+  gRun = stepper({ bpm, perBeat: 2, beats, steps: bars.length * per, onStep, clicks: $('gsClick').checked });
+  gRun.done = () => {
+    close(bar);
+    const n = Object.keys(res).length;
+    const pct = n ? Math.round((Object.values(res).filter(Boolean).length / n) * 100) : null;
+    if (pct != null) { gs.songs[song.id] = Math.max(gs.songs[song.id] || 0, pct); saveG(); $('gsInfo').textContent = `Ergebnis: ${pct} % der Takte sauber gegriffen${pct >= 90 ? ' – super!' : pct >= 70 ? ' – gut, noch ein Durchgang?' : ' – probier es langsamer.'}`; toast(`${song.title}: ${pct} %`, 2500); }
+    else $('gsInfo').textContent = 'Fertig! Schalte „Mikrofon prüft“ ein, um eine Bewertung zu bekommen.';
+    gStopAll(); renderSongList();
+  };
+  $('gsPlay').innerHTML = ico('stop') + ' Stopp';
+  $('gsInfo').textContent = listening ? 'Einzählen … dann jeden Takt mitspielen – Cantoro prüft per Mikrofon.' : 'Einzählen …';
+}
+function songToPad() {
+  const { song, parsed } = songSt;
+  const seq = [];
+  for (const b of parsed.bars) {
+    const cs = b.chords.length ? b.chords : [null];
+    const text = b.segs.map((x) => x.text).join(' ').trim();
+    cs.forEach((c, i) => {
+      const len = Math.floor(song.beats / cs.length) + (i < song.beats % cs.length ? 1 : 0);
+      const ch = songChord(c) || (seq.length ? seq[seq.length - 1].slice(0, 2) : songChord(parsed.bars.find((x) => x.chords.length).chords[0]));
+      seq.push([ch[0], ch[1], len, text]);
+    });
+  }
+  engine.init();
+  fp.open({ chords: seq, mode: 'beat', order: 'seq', bpm: Math.round(song.bpm * songSt.tempo / 100), beatsPerChord: song.beats, meter: song.beats, lowTop: $('fpLowTop').checked, left: gs.left, sound: false, autoStrum: true });
+}
+
+// ----- course -----
+function renderCourse() {
+  gs.course = gs.course || {};
+  const done = COURSE.filter((c) => gs.course[c.id]).length;
+  $('gCourseBar').style.width = Math.round((done / COURSE.length) * 100) + '%';
+  $('gCourseInfo').textContent = `${done} von ${COURSE.length} Schritten geschafft`;
+  const cur = COURSE.find((c) => !gs.course[c.id]);
+  const open = gs.courseOpen || (cur && cur.id);
+  $('gCourse').innerHTML = COURSE.map((c, i) => `<div class="gc-step${gs.course[c.id] ? ' done' : ''}${c.id === open ? ' open' : ''}" data-c="${c.id}">
+    <button class="gc-head" data-open="${c.id}"><span class="gc-n">${gs.course[c.id] ? '✓' : i + 1}</span><b>${c.title}</b><span class="muted small">ca. ${c.min} Min.</span></button>
+    <div class="gc-body"><p>${c.text}</p><ul>${c.tips.map((t) => `<li>${t}</li>`).join('')}</ul>
+    <div class="row-inline">${c.actions.map((a, k) => `<button class="btn${k === 0 ? ' primary' : ''}" data-act="${c.id}:${k}">${esc(a.label)}</button>`).join('')}
+    <label class="chip tgl"><input type="checkbox" data-done="${c.id}" ${gs.course[c.id] ? 'checked' : ''}><span>Kann ich</span></label></div></div></div>`).join('');
+}
+$('gCourse').addEventListener('click', (e) => {
+  const o = e.target.closest('[data-open]');
+  if (o) { gs.courseOpen = gs.courseOpen === o.dataset.open ? '' : o.dataset.open; saveG(); renderCourse(); return; }
+  const a = e.target.closest('[data-act]');
+  if (!a) return;
+  const [cid, k] = a.dataset.act.split(':');
+  const act = COURSE.find((c) => c.id === cid).actions[+k];
+  if (act.t === 'tab') setGMode(act.g);
+  else if (act.t === 'tune') $('gTune').click();
+  else if (act.t === 'lesson') { setGMode('teach'); gLesson = LESSONS.find((l) => l.id === act.id); renderLessons(); renderLesson(); setTimeout(() => $('gLesson').scrollIntoView({ behavior: 'smooth', block: 'start' }), 50); }
+  else if (act.t === 'song') { setGMode('songs'); openSong(act.id); }
+  else if (act.t === 'pad') { engine.init(); fp.open({ chords: act.chords || [[0, '']], mode: act.mode || 'learn', order: 'seq', bpm: 60, beatsPerChord: 4, lowTop: $('fpLowTop').checked, left: gs.left, sound: false, autoStrum: true }); }
+});
+$('gCourse').addEventListener('change', (e) => {
+  const d = e.target.closest('[data-done]');
+  if (!d) return;
+  gs.course[d.dataset.done] = d.checked;
+  if (d.checked) { const nx = COURSE.find((c) => !gs.course[c.id]); gs.courseOpen = nx ? nx.id : ''; haptic(0.6); }
+  saveG(); renderCourse();
+});
+
 // ----- Griff-Trainer: the screen as a piece of fretboard -----
 const fpSets = () => [
   ...LESSONS.filter((l) => l.chords && l.chords.length).map((l) => ({ id: 'l:' + l.id, name: `${l.title}: ${l.chords.map(([r, t]) => gName(r, t)).join(' ')}`, ch: l.chords })),
@@ -1892,6 +2237,7 @@ $('fpStart').onclick = () => {
   fp.open({ chords: mode === 'beat' && set.seq ? set.seq : chords, mode, order: mode === 'beat' ? 'seq' : $('fpOrder').value, bpm: +$('fpBpm').value || 60, beatsPerChord: +$('fpPer').value || 4, lowTop: $('fpLowTop').checked, left: gs.left, sound: $('fpSound').checked, autoStrum: $('fpAuto').checked });
 };
 renderChords();
+setGMode(gs.mode || 'course');
 $('vMic').onclick = () => setMic(!pitch.running);
 
 // sung notes act like played notes in score & trainers (without sound)
@@ -2197,6 +2543,8 @@ $('sWake').checked = settings.wake;
 $('sWake').onchange = (e) => { settings.wake = e.target.checked; saveSettings(); applyWakeLock(); };
 $('sVibrate').checked = settings.vibrate;
 $('sVibrate').onchange = (e) => { settings.vibrate = e.target.checked; saveSettings(); };
+$('sStartKeys').checked = settings.startKeys;
+$('sStartKeys').onchange = (e) => { settings.startKeys = e.target.checked; saveSettings(); toast(e.target.checked ? 'Cantoro startet ab jetzt im Tasten-Vollbild' : 'Cantoro startet ab jetzt im letzten Bereich', 2200); };
 $('sPinch').checked = settings.pinchKeys;
 $('sPinch').onchange = (e) => { settings.pinchKeys = e.target.checked; kbs.forEach((k) => { k.pinchOnKeys = settings.pinchKeys; }); saveSettings(); };
 
@@ -3128,6 +3476,17 @@ if (params.has('shared')) { showTab('score'); importShared(); }
 if (params.has('tab') || params.has('shared')) history.replaceState(null, '', location.pathname);
 else restoreSession();
 applyScale();
+// start in the keys-only fullscreen (default, can be switched off in the options); not after a reload
+{
+  const nav = performance.getEntriesByType && performance.getEntriesByType('navigation')[0];
+  const reloaded = nav && nav.type === 'reload';
+  if (settings.startKeys && !params.has('tab') && !params.has('shared') && !reloaded) {
+    setPianoMode(true);
+    // real fullscreen needs a user gesture: enter it with the first touch
+    const once = () => { if (pianoMode && !document.fullscreenElement) toggleFullscreen(true); };
+    document.addEventListener('pointerdown', once, { once: true, capture: true });
+  }
+}
 
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   const hadController = !!navigator.serviceWorker.controller;
