@@ -416,11 +416,20 @@
             <span class="grow"></span>
             <button class="help-x" id="edPreX" title="Vor-Eingabe schließen"><svg class="i"><use href="#i-x"/></svg></button>
           </div>
+          <div id="edSingLive" class="sing-live hidden">
+            <div class="sing-modes" role="radiogroup" aria-label="Gesangseingabe">
+              <button class="chip tgl" id="edSingMan" title="Jeden gesungenen Ton einzeln bestätigen">Manuell</button>
+              <button class="chip tgl" id="edSingAuto" title="Ganze Melodie singen – Töne und Notenwerte werden automatisch erkannt">Auto (Melodie)</button>
+            </div>
+            <button id="edSingTone" class="sing-tone" title="Diesen Ton übernehmen (Leertaste)" disabled><b>–</b><small>Ton halten …</small></button>
+            <div class="sing-meter" title="Mikrofon-Pegel"><i id="edSingLvl"></i></div>
+            <span id="edSingHint" class="muted small"></span>
+          </div>
           <div id="edPreChips" class="ed-pre-chips"></div>
           <div class="ed-pre-act">
             <button class="chip tgl" id="edPreChord" title="Töne nacheinander zu einem Akkord sammeln">Akkord sammeln</button>
             <button class="chip" id="edPreNext" title="Nächster Akkord beginnen">Nächster Akkord</button>
-            <button class="chip" id="edPreFree" title="Frei singen ohne Metronom: Rhythmus und Tempo werden geschätzt"><svg class="i"><use href="#i-wave"/></svg> Phrase frei singen</button>
+            <button class="chip" id="edPreFree" title="Melodie frei singen (ohne Metronom): Töne, Rhythmus und Tempo werden erkannt"><svg class="i"><use href="#i-wave"/></svg> <span id="edPreFreeTxt">Melodie singen</span></button>
             <span class="grow"></span>
             <button class="tbtn" id="edPrePlay" title="Anhören"><svg class="i"><use href="#i-play"/></svg></button>
             <button class="tbtn" id="edPreUndo" title="Letzten Ton entfernen"><svg class="i"><use href="#i-undo"/></svg></button>
