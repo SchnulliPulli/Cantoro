@@ -3660,6 +3660,7 @@ function syncPenBar() {
   $('pbRest').classList.toggle('on', p.tool === 'rest');
   $('pbErase').classList.toggle('on', p.tool === 'erase');
   $('pbSel').classList.toggle('on', p.tool === 'select');
+  $('pbMove').classList.toggle('hidden', !(editor.msel.length || (editor.selByUser && editor.selEv() && !editor.selEv().rest) || editor.isRange));
   $('pbFinger').classList.toggle('on', p.fingerScroll);
   $('pbFinger').title = p.fingerScroll ? 'Finger scrollen und zoomen nur (Handballen werden ignoriert) – antippen: Finger dürfen auch bearbeiten' : 'Finger bearbeiten auch – antippen: Finger nur zum Scrollen';
 }
@@ -3667,6 +3668,11 @@ $('penBar').addEventListener('pointerdown', (e) => e.stopPropagation());
 // with notes selected the pen bar changes them, otherwise it sets the value for the next notes
 $('pbDurs').onclick = (e) => { const b = e.target.closest('[data-d]'); if (b) { if (!editor.msel.length) editor.selByUser = false; editor.setDur(b.dataset.d); syncPenBar(); } };
 $('pbDot').onclick = () => { if (!editor.msel.length) editor.selByUser = false; editor.toggleDot(); syncPenBar(); };
+$('pbMove').onclick = (e) => {
+  const b = e.target.closest('[data-mv]');
+  if (!b) return;
+  ({ up: () => editor.stepSel(1), down: () => editor.stepSel(-1), left: () => editor.moveSelH(-1), right: () => editor.moveSelH(1) })[b.dataset.mv]();
+};
 $('pbSel').onclick = () => { editor.setPenTool('select'); if (editor.pen.tool === 'select') toast('Auswählen: Noten antippen, über freie Fläche ziehen = Lasso', 2200); };
 $('pbRest').onclick = () => editor.setPenTool('rest');
 $('pbErase').onclick = () => editor.setPenTool('erase');
@@ -3775,6 +3781,7 @@ $('edMulti').onclick = () => {
   toast(editor.multiMode ? 'Mehrfachauswahl: Noten antippen = dazu / weg · über freie Fläche ziehen = Lasso' : 'Mehrfachauswahl aus', 2200);
 };
 const SEL_OPS = {
+  left: () => editor.moveSelH(-1), right: () => editor.moveSelH(1),
   stepU: () => editor.stepSel(1), stepD: () => editor.stepSel(-1),
   semiU: () => editor.transposeSel(1), semiD: () => editor.transposeSel(-1),
   octU: () => editor.transposeSel(12), octD: () => editor.transposeSel(-12),
@@ -4460,6 +4467,8 @@ cmd('durDouble', 'Bearbeiten', 'Notenwerte verdoppeln (Augmentation)', () => edi
 cmd('durHalf', 'Bearbeiten', 'Notenwerte halbieren (Diminution)', () => editor.scaleDur(-1), { pal: 'edit', glyph: '<b style="font-family:inherit;font-size:12px">÷2♩</b>' });
 cmd('retro', 'Bearbeiten', 'Krebs (Reihenfolge umkehren)', () => editor.retrograde(), { pal: 'edit', glyph: '<b style="font-family:inherit;font-size:12px">Krebs</b>' });
 cmd('invert', 'Bearbeiten', 'Umkehrung (an der ersten Note spiegeln)', () => editor.invertSel(), { pal: 'edit', glyph: '<b style="font-family:inherit;font-size:12px">Umk.</b>' });
+cmd('moveLeft', 'Bearbeiten', 'Auswahl einen Platz nach links', () => editor.moveSelH(-1), { k: 'Alt+←' });
+cmd('moveRight', 'Bearbeiten', 'Auswahl einen Platz nach rechts', () => editor.moveSelH(1), { k: 'Alt+→' });
 cmd('stepUp', 'Bearbeiten', 'Tonleiterschritt höher', () => editor.stepSel(1), { k: 'Alt+↑' });
 cmd('stepDown', 'Bearbeiten', 'Tonleiterschritt tiefer', () => editor.stepSel(-1), { k: 'Alt+↓' });
 cmd('selAll', 'Bearbeiten', 'Alles auswählen', () => editor.selectAll(), { k: 'Strg+A', pal: 'edit', glyph: '<b style="font-family:inherit;font-size:12px">Alle</b>' });
