@@ -22,6 +22,10 @@ import { PracticeLog, KeyDetector, problemSpots, heat, WARMUPS, warmupKeys } fro
 import { unzip } from './zip.js';
 import { analyze, accompaniment, injectHarmony, ACC_STYLES } from './harmony.js';
 import { Recorder, recordingToMidi, Metronome, AudioRecorder, connectMidi, store, download, b64, unb64 } from './tools.js';
+import { initData, configureData, docGet, docPut, docDel, docsIndexGet, docsIndexSet, flushData, storageInfo, requestPersist, backupBlob, backupName, restoreBackup, isCantoroBackup, folderSupported, folderInit, folderChoose, folderReconnect, folderForget, folderState, syncNow, markChanged, backupDue, backupDone, backupSnooze } from './data.js';
+import { SCHEMA, migrateRecord } from './schema.js';
+// data first: editor tabs live in IndexedDB (older data is moved there once, see data.js)
+await initData();
 
 const $ = (id) => document.getElementById(id);
 const ico = (n, cls = 'i') => `<svg class="${cls}"><use href="#i-${n}"/></svg>`;
@@ -35,7 +39,7 @@ const DEFAULTS = {
   keysL: isPhone ? 10 : isTablet ? 15 : 24, keysP: isPhone ? 7 : isTablet ? 11 : 16,
   kbHPlay: isPhone ? 72 : isTablet ? 64 : 58, kbHPlayP: isPhone ? 50 : 48, kbH: isPhone ? 46 : 40, kbHScoreP: 28,
   labels: 'c', naming: 'de', dual: false, follow: true, theme: 'dark', pedalMode: 'auto',
-  a4: 440, temper: 'equal', temperRoot: 0, wake: true, vibrate: matchMedia('(pointer: coarse)').matches, pinchKeys: true, scale: '', startKeys: true, playKeys: true, edHints: true, uiMode: 'auto', scoreFmt: 'Endless', scoreFit: 'width', autoScroll: true, skipRests: false, acc: { style: 'off', last: 'block', src: 'auto', inst: 'grand', vol: 0.6, bass: true, show: false },
+  a4: 440, temper: 'equal', temperRoot: 0, wake: true, vibrate: matchMedia('(pointer: coarse)').matches, pinchKeys: true, scale: '', startKeys: true, playKeys: true, edHints: true, autoBackup: 'weekly', uiMode: 'auto', scoreFmt: 'Endless', scoreFit: 'width', autoScroll: true, skipRests: false, acc: { style: 'off', last: 'block', src: 'auto', inst: 'grand', vol: 0.6, bass: true, show: false },
 };
 const settings = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('webpiano-settings') || '{}') };
 // long rests: a skip button instead of rushing through them automatically (the automatic skip stays an option)
@@ -1012,7 +1016,7 @@ async function openStored(id) {
 // folders: [{id, name, parent}] (nested), pieces carry rec.folder
 let libFolders = JSON.parse(localStorage.getItem('cantoro-folders') || '[]');
 let libSel = localStorage.getItem('cantoro-libsel') || 'all';
-const saveFolders = () => localStorage.setItem('cantoro-folders', JSON.stringify(libFolders));
+const saveFolders = () => { localStorage.setItem('cantoro-folders', JSON.stringify(libFolders)); window.dispatchEvent(new CustomEvent('cantoro-data', { detail: { store: 'folders' } })); };
 const folderPath = (id) => { const f = libFolders.find((x) => x.id === id); return f ? (f.parent ? folderPath(f.parent) + ' / ' : '') + f.name : ''; };
 function isUnder(id, top) { for (let f = libFolders.find((x) => x.id === id); f; f = libFolders.find((x) => x.id === f.parent)) if (f.id === top) return true; return false; }
 $('libSort').value = localStorage.getItem('cantoro-libsort') || 'recent';
@@ -1116,13 +1120,78 @@ for (const d of DEMOS) {
   $('demoList').appendChild(el);
 }
 
-$('backupBtn').onclick = async () => {
-  const recs = await store.all('scores');
-  if (!recs.length) { toast('Die Bibliothek ist leer.'); return; }
-  const data = { app: 'webpiano', version: 1, folders: libFolders, scores: recs.map((r) => ({ ...r, data: b64(r.data) })) };
-  download(JSON.stringify(data), `Cantoro-Sicherung-${new Date().toISOString().slice(0, 10)}.json`, 'application/json');
-  toast('Sicherung erstellt.');
+// ================= data: complete backup, restore, folder, reminder (see data.js / schema.js) =================
+configureData({
+  getFolders: () => libFolders,
+  setFolders: (f) => { libFolders = f; saveFolders(); },
+  toast: (m, ms) => toast(m, ms),
+  appVersion: 'Cantoro (Daten v' + SCHEMA + ')',
+  onImported: (r) => { renderLibrary(); toast(`Aus dem Ordner übernommen: ${r.imported} neu, ${r.updated} geändert`, 3000); },
+});
+async function makeBackup(share = false) {
+  toast('Sicherung wird erstellt …', 1500);
+  const blob = await backupBlob();
+  const name = backupName();
+  if (share && navigator.canShare) {
+    const file = new File([blob], name, { type: 'application/zip' });
+    if (navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file], title: 'Cantoro-Sicherung' }); backupDone(); syncDataUI(); return; } catch (e) { if (e.name === 'AbortError') return; }
+    }
+  }
+  download(blob, name);
+  backupDone();
+  toast(`Sicherung gespeichert: ${name} (${(blob.size / 1048576).toFixed(1)} MB)`, 3000);
+  syncDataUI();
+}
+$('backupBtn').onclick = () => makeBackup(false).catch((e) => toast('Sicherung fehlgeschlagen: ' + e.message, 5000));
+$('dataBackup').onclick = $('backupBtn').onclick;
+$('dataShare').onclick = () => makeBackup(true).catch((e) => toast('Sicherung fehlgeschlagen: ' + e.message, 5000));
+$('dataRestore').onchange = (e) => $('restoreInput').onchange(e);
+$('sAutoBackup').value = settings.autoBackup || 'weekly';
+$('sAutoBackup').onchange = (e) => { settings.autoBackup = e.target.value; saveSettings(); };
+$('dataPersist').onclick = async () => { if (await requestPersist()) toast('Daten werden jetzt dauerhaft gespeichert.'); else toast('Der Browser hat dauerhaften Speicher abgelehnt – App installieren oder regelmäßig sichern hilft.', 4000); syncDataUI(); };
+$('dataFolderPick').onclick = async () => {
+  try { const r = await folderChoose(); toast(`Ordner verbunden – ${r ? r.written : 0} Dateien abgelegt.`, 3000); } catch (e) { if (e.name !== 'AbortError') toast('Ordner: ' + e.message, 4000); }
+  syncDataUI();
 };
+$('dataFolderSync').onclick = async () => { const r = await syncNow(); if (r) toast(`Abgeglichen: ${r.written} geschrieben, ${r.imported} neu übernommen, ${r.updated} aktualisiert`, 3000); syncDataUI(); };
+$('dataFolderRe').onclick = async () => { try { await folderReconnect(); } catch (e) { toast(e.message); } syncDataUI(); };
+$('dataFolderOff').onclick = async () => { if (confirm('Ordner trennen? Die Dateien im Ordner bleiben erhalten.')) { await folderForget(); syncDataUI(); } };
+const ago = (t) => { if (!t) return 'noch nie'; const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'gerade eben' : m < 60 ? `vor ${m} Min.` : m < 1440 ? `vor ${Math.round(m / 60)} Std.` : `vor ${Math.round(m / 1440)} Tagen`; };
+async function syncDataUI() {
+  const info = await storageInfo();
+  const b = $('dataPersist');
+  b.textContent = info.persisted ? 'dauerhaft ✓' : info.persisted === false ? 'nicht dauerhaft – antippen' : 'unbekannt';
+  b.className = 'data-badge ' + (info.persisted ? 'ok' : 'warn');
+  $('dataUse').textContent = info.usage != null ? `${(info.usage / 1048576).toFixed(1)} MB belegt` : '';
+  const fs = folderState();
+  const sup = folderSupported();
+  $('dataFolderRow').classList.toggle('hidden', !sup);
+  $('dataNoFolder').classList.toggle('hidden', sup);
+  $('dataFolderPick').classList.toggle('hidden', fs.status === 'ok' || fs.status === 'needs-permission');
+  $('dataFolderSync').classList.toggle('hidden', fs.status !== 'ok');
+  $('dataFolderRe').classList.toggle('hidden', fs.status !== 'needs-permission');
+  $('dataFolderOff').classList.toggle('hidden', fs.status === 'none');
+  $('dataFolderTxt').textContent = fs.status === 'ok' ? `${fs.name} · zuletzt abgeglichen ${ago(fs.last)}${fs.error ? ' · Fehler: ' + fs.error : ''}` : fs.status === 'needs-permission' ? `${fs.name} – der Browser braucht nach dem Neustart deine Erlaubnis` : 'Alles zusätzlich als normale Dateien in einem Ordner deiner Wahl – wird automatisch abgeglichen.';
+  $('dataShare').classList.toggle('hidden', !(navigator.canShare && matchMedia('(pointer: coarse)').matches));
+  $('dataInfo').textContent = `Letzte Sicherung: ${ago(+(localStorage.getItem('cantoro-lastbackup') || 0))} · Datenformat v${SCHEMA} – ältere Daten und Sicherungen werden automatisch übernommen.`;
+}
+addEventListener('cantoro-folder', () => syncDataUI());
+addEventListener('cantoro-data', () => markChanged());
+// reminder: due and something changed since the last backup
+function checkBackupNag() {
+  if (!backupDue(settings.autoBackup || 'weekly')) { $('backupNag').classList.add('hidden'); return; }
+  const last = +(localStorage.getItem('cantoro-lastbackup') || 0);
+  $('backupNagTxt').textContent = last ? `Letzte Sicherung ${ago(last)} – jetzt deine Noten sichern?` : 'Deine Noten sind bisher nur in diesem Browser – jetzt sichern?';
+  $('backupNag').classList.remove('hidden');
+}
+$('backupNagGo').onclick = () => { $('backupNag').classList.add('hidden'); makeBackup(matchMedia('(pointer: coarse)').matches).catch((e) => toast(e.message, 4000)); };
+$('backupNagLater').onclick = () => { backupSnooze(1); $('backupNag').classList.add('hidden'); };
+setTimeout(checkBackupNag, 8000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(checkBackupNag, 2000); });
+folderInit().then(syncDataUI);
+// ask once for persistent storage (installed apps usually get it without a prompt)
+if (!localStorage.getItem('cantoro-persist-asked')) { localStorage.setItem('cantoro-persist-asked', '1'); requestPersist().then(syncDataUI); }
 const isZipBuf = (b) => { const u = new Uint8Array(b, 0, 4); return u[0] === 0x50 && u[1] === 0x4b; };
 // take over a Chorfolio backup (library.json + scores/<id>.capx): folders, favourites, tempo, mixer and sound
 async function importChorfolio(buf) {
@@ -1153,11 +1222,22 @@ $('restoreInput').onchange = async (e) => {
   if (!f) return;
   try {
     const buf = await f.arrayBuffer();
-    if (isZipBuf(buf)) { await importChorfolio(buf); return; }
+    if (isZipBuf(buf)) {
+      if (isCantoroBackup(unzip(buf).names)) {
+        if (!confirm('Sicherung wiederherstellen? Stücke, Notensatz-Tabs und Aufnahmen werden ergänzt (gleiche Stücke ersetzt), Einstellungen übernommen. Danach lädt die App neu.')) return;
+        flushData();
+        const r = await restoreBackup(buf);
+        toast(`Wiederhergestellt: ${r.pieces} Stücke, ${r.tabs} Tabs, ${r.recordings} Aufnahmen${r.newer ? ' (Sicherung aus neuerer Cantoro-Version)' : ''} – lädt neu …`, 3000);
+        setTimeout(() => location.reload(), 1600);
+        return;
+      }
+      await importChorfolio(buf); return;
+    }
     const d = JSON.parse(new TextDecoder().decode(buf));
+    if (d.format === 'cantoro-project' || d.cantoro) { openInTab(readProject(JSON.stringify(d))); showTab('edit'); toast('Projekt geöffnet', 1800); return; }
     if (d.app !== 'webpiano' || !Array.isArray(d.scores)) throw new Error('Keine Cantoro-Sicherung');
     if (Array.isArray(d.folders)) { for (const x of d.folders) if (!libFolders.some((y) => y.id === x.id)) libFolders.push(x); saveFolders(); }
-    for (const r of d.scores) await store.put('scores', { ...r, data: unb64(r.data) });
+    for (const r of d.scores) await store.put('scores', migrateRecord({ ...r, data: unb64(r.data) }));
     toast(`${d.scores.length} Stücke wiederhergestellt.`);
     renderLibrary();
   } catch (err) { toast('Laden fehlgeschlagen: ' + err.message, 5000); }
@@ -3636,6 +3716,7 @@ const editor = new Editor({
     focusText: () => { setPal(true); setTimeout(() => { const t = $('palText'); if (t) { t.focus(); t.select(); } }, 30); },
     onEdit: () => docEdited(),
     onPen: () => syncPenBar(),
+    persist: (key, sc) => docPut(key.slice('cantoro-doc-'.length), sc),
     onRecNote: (ms) => { $('edRecNotes').textContent = ms.slice(-14).map((m) => noteName(m, settings.naming)).join(' · '); },
     mark: (m, on) => markAll(m, 'mark-auto', on),
     onPlay: (on) => { $('edPlay').innerHTML = ico(on ? 'stop' : 'play'); $('edPlay').classList.toggle('on', on); if (!on) kbs.forEach((k) => k.clearMarks('mark-auto')); },
@@ -4182,13 +4263,13 @@ const DOCS_KEY = 'cantoro-docs';
 const docKey = (id) => 'cantoro-doc-' + id;
 const newDocId = () => 'd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
 let docs = null;
-try { docs = JSON.parse(localStorage.getItem(DOCS_KEY) || 'null'); } catch (e) { docs = null; }
+docs = docsIndexGet();
 const docMem = {}; // id -> editor state (undo history, selection, scroll) for this session
-function saveDocs() { try { localStorage.setItem(DOCS_KEY, JSON.stringify(docs)); } catch (e) { /* full */ } }
-function readDoc(id) { try { return JSON.parse(localStorage.getItem(docKey(id)) || 'null'); } catch (e) { return null; } }
+function saveDocs() { docsIndexSet(docs); }
+function readDoc(id) { return docGet(id); }
 if (!docs || !Array.isArray(docs.order) || !docs.order.length) {
   const id = newDocId();
-  localStorage.setItem(docKey(id), JSON.stringify(editor.sc));
+  docPut(id, editor.sc);
   docs = { order: [id], active: id, meta: { [id]: { piece: localStorage.getItem('cantoro-ed-piece') || null } }, closed: [] };
   saveDocs();
 }
@@ -4224,7 +4305,7 @@ function activateDoc(id) {
 function newDoc(sc, meta = {}) {
   editor.flush();
   const id = newDocId();
-  try { localStorage.setItem(docKey(id), JSON.stringify(sc)); } catch (e) { toast('Speicher voll – bitte Tabs schließen.', 4000); return null; }
+  docPut(id, sc);
   const at = docs.order.indexOf(docs.active) + 1;
   docs.order.splice(at, 0, id);
   docs.meta[id] = { piece: null, ...meta };
@@ -4247,7 +4328,7 @@ function closeDoc(id = docs.active, force = false) {
   const i = docs.order.indexOf(id);
   docs.order.splice(i, 1);
   delete docs.meta[id]; delete docMem[id];
-  localStorage.removeItem(docKey(id));
+  docDel(id);
   if (!docs.order.length) { docs.active = null; newDoc(newScore('piano')); return; }
   if (id === docs.active) { docs.active = null; activateDoc(docs.order[Math.min(i, docs.order.length - 1)]); } else { saveDocs(); renderDocTabs(); }
 }

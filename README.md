@@ -4,6 +4,13 @@
 
 **Live:** https://piano.daeubler.eu/
 
+## Daten, Sicherung & Speicherort
+- **Wo:** Bibliothek (Originaldateien + Ordner, Favoriten, Tempo, Mixer), Notensatz-Tabs, Aufnahmen und Einstellungen liegen im Browser-Speicher (IndexedDB). Die App bittet den Browser um *dauerhaften* Speicher (Status unter Einstellungen → Daten & Speicherort).
+- **Versioniertes Datenformat (`js/schema.js`):** jeder Datensatz, jede Projektdatei und jede Sicherung trägt eine Formatversion. Ältere Daten werden beim Lesen schrittweise auf den aktuellen Stand gehoben, unbekannte Felder bleiben erhalten. `node tests/schema.test.mjs` prüft mit Beispieldateien aller alten Formate (`tests/fixtures/`), dass sie lesbar bleiben.
+- **Komplett-Sicherung (ZIP):** Bibliothek als Originaldateien in ihren Ordnern, Notensatz-Tabs als `.cantoro.json` + `.musicxml`, Aufnahmen, Einstellungen, `manifest.json` mit Formatversion – auch ohne Cantoro lesbar. „Laden“ stellt Cantoro-ZIPs, alte `.json`-Sicherungen, Projektdateien und Chorfolio-Sicherungen wieder her.
+- **Speicherort-Ordner (Chrome/Edge am PC):** Ordner wählen → alles wird als normale Dateien in `…/Cantoro/` abgelegt und automatisch abgeglichen; neu hineingelegte Noten in `Bibliothek/<Ordner>/` übernimmt Cantoro samt Ordner, außen geänderte Dateien ebenso.
+- **Automatische Sicherung (Tablet/Handy):** täglich/wöchentlich/monatlich eine Erinnerung, sobald sich etwas geändert hat – ein Tipp speichert die ZIP oder teilt sie (z. B. an Google Drive).
+
 ## Notensatz-Editor
 - **Bedienansicht Einfach / Profi:** Automatisch (PC mit Maus und breitem Bildschirm = Profi mit allen Funktionen, Handy/Tablet = Einfach mit dem Wichtigsten) oder fest wählbar – per Knopf im Notensatz (Auto → Einfach → Profi), im Menü oder in Einstellungen → App. In der einfachen Ansicht bleiben Profi-Funktionen über „Paletten → Alle Profi-Paletten zeigen“ und die Befehlssuche (Lupe / Strg+K) erreichbar.
 - **Tonart & Takt (♯♭-Knopf / Taktart-Knopf):** Vorzeichen des Stücks in Dur oder Moll per Klick, Tonartwechsel und Taktwechsel ab beliebigem Takt (auch wieder entfernen), wahlweise mit Mittransponieren der Noten; Auftakt einstellen. Reiter „Transponieren“: um ein Intervall oder direkt in eine Zieltonart, ganzes Stück oder nur die Auswahl.

@@ -954,7 +954,7 @@ export class Editor {
   save() {
     clearTimeout(this.saveT);
     const k = this.storeKey, sc = this.sc;
-    this.pendingSave = () => { this.pendingSave = null; try { localStorage.setItem(k, JSON.stringify(sc)); } catch (e) { this.hooks.toast && this.hooks.toast('Speicher voll – bitte Tabs schließen oder in die Bibliothek sichern.'); } };
+    this.pendingSave = () => { this.pendingSave = null; if (this.hooks.persist) { this.hooks.persist(k, sc); return; } try { localStorage.setItem(k, JSON.stringify(sc)); } catch (e) { this.hooks.toast && this.hooks.toast('Speicher voll – bitte Tabs schließen oder in die Bibliothek sichern.'); } };
     this.saveT = setTimeout(() => this.pendingSave && this.pendingSave(), 300);
   }
   flush() { clearTimeout(this.saveT); if (this.pendingSave) this.pendingSave(); }
