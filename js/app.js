@@ -7,7 +7,7 @@ import { ScorePlayer, fileToMusicXML } from './score.js';
 import { simpleToMusicXML, scaleExercise, SCALE_KEYS } from './musicxml.js';
 import { DEMOS } from './demos.js';
 import { NoteTrainer, EarTrainer } from './trainer.js';
-import { Editor, DURS, PRESETS, CLEFS, fromMusicXML, newScore } from './editor.js';
+import { Editor, DURS, PRESETS, CLEFS, fromMusicXML, newScore, layout as edLayout, measNo, ARTS, BARS, NAVS, INSTRUMENTS as ED_INSTR, DIV as ED_DIV } from './editor.js';
 import { parseChord, chordLabel, harmonize, applyChords, chordsOf, suggestChords, accompany, PATTERNS, secondVoice, continuations, check as satzCheck, transposeScore, chordTones } from './compose.js';
 import { FORMATS, exportAs, readProject } from './export.js';
 import { imageToGray, recognise, toEvents } from './omr.js';
@@ -33,7 +33,7 @@ const DEFAULTS = {
   keysL: isPhone ? 10 : isTablet ? 15 : 24, keysP: isPhone ? 7 : isTablet ? 11 : 16,
   kbHPlay: isPhone ? 72 : isTablet ? 64 : 58, kbHPlayP: isPhone ? 50 : 48, kbH: isPhone ? 46 : 40,
   labels: 'c', naming: 'de', dual: false, follow: true, theme: 'dark', pedalMode: 'auto',
-  a4: 440, temper: 'equal', temperRoot: 0, wake: true, vibrate: matchMedia('(pointer: coarse)').matches, pinchKeys: true, scale: '', startKeys: true,
+  a4: 440, temper: 'equal', temperRoot: 0, wake: true, vibrate: matchMedia('(pointer: coarse)').matches, pinchKeys: true, scale: '', startKeys: true, uiMode: 'auto',
 };
 const settings = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('webpiano-settings') || '{}') };
 if (settings.v !== 2) { // migrate from v1 (pixel key width) to bigger, count-based keys
@@ -299,7 +299,8 @@ function shortcut(e) {
 }
 window.addEventListener('keydown', (e) => {
   if (inField(e)) return;
-  if (activeTab === 'edit' && $('edProps').classList.contains('hidden') && $('help').classList.contains('hidden') && (!editor.rec || e.code === 'Escape' || e.code === 'Space')) {
+  if (activeTab === 'edit' && edGlobalKey(e)) { e.preventDefault(); return; }
+  if (activeTab === 'edit' && $('edProps').classList.contains('hidden') && $('edNewDlg').classList.contains('hidden') && $('help').classList.contains('hidden') && (!editor.rec || e.code === 'Escape' || e.code === 'Space')) {
     if (editor.key(e)) { e.preventDefault(); return; }
     if (!e.altKey && !e.ctrlKey && !e.metaKey && !/^F\d+$/.test(e.code) && e.key !== '?') { if (KEYMAP[e.code] != null) e.preventDefault(); return; }
   }
@@ -1344,6 +1345,7 @@ $('menu').onclick = async (e) => {
   openMenu(false);
   switch (a.dataset.act) {
     case 'piano': setPianoMode(true); break;
+    case 'uimode': setUiMode({ auto: 'simple', simple: 'pro', pro: 'auto' }[settings.uiMode] || 'simple'); break;
     case 'mic': setMic(!pitch.running); break;
     case 'rec': $('recBtn').click(); break;
     case 'audio': toggleAudioRec(); break;
@@ -3323,8 +3325,10 @@ const editor = new Editor({
     noteName: (m) => noteName(m, settings.naming),
     onPre: () => renderPre(),
     chordTones: (ch) => chordTones(ch),
-    focusChord: () => { $('edChordIn').focus(); $('edChordIn').select(); },
+    focusChord: () => { $('app').classList.add('show-chord'); $('edChordIn').focus(); $('edChordIn').select(); },
     focusLyric: () => { $('edLyric').focus(); },
+    focusText: () => { setPal(true); setTimeout(() => { const t = $('palText'); if (t) { t.focus(); t.select(); } }, 30); },
+    onEdit: () => docEdited(),
     onRecNote: (ms) => { $('edRecNotes').textContent = ms.slice(-14).map((m) => noteName(m, settings.naming)).join(' · '); },
     mark: (m, on) => markAll(m, 'mark-auto', on),
     onPlay: (on) => { $('edPlay').innerHTML = ico(on ? 'stop' : 'play'); $('edPlay').classList.toggle('on', on); if (!on) kbs.forEach((k) => k.clearMarks('mark-auto')); },
@@ -3352,7 +3356,14 @@ function syncEditorUI() {
   document.querySelectorAll('[data-art]').forEach((b) => b.classList.toggle('on', !!(e && e.art && e.art.includes(b.dataset.art))));
   $('edTie').classList.toggle('on', !!(e && e.tie));
   $('edDyn').value = (e && e.dyn) || '';
-  if (document.activeElement !== $('edLyric')) $('edLyric').value = (e && e.lyr) || '';
+  if (document.activeElement !== $('edLyric')) $('edLyric').value = editor.getLyric();
+  $('edVerse').value = editor.verse;
+  $('edLyric').placeholder = `Liedtext ${editor.verse}. Strophe … (L · Enter = nächste, Silbe-)`;
+  $('edV1').classList.toggle('on', editor.voice === 0);
+  $('edV2').classList.toggle('on', editor.voice === 1);
+  $('edSlur').classList.toggle('on', !!(e && (e.slS || e.slE)));
+  $('edGrace').classList.toggle('on', !!(e && e.gr));
+  syncPal();
   if (document.activeElement !== $('edChordIn')) $('edChordIn').value = e && e.ch ? chordLabel(e.ch, sc.fifths, settings.naming === 'en' ? 'en' : 'de') : '';
   $('edRange').classList.toggle('on', !!editor.rangeMode || editor.isRange);
   $('edAssistBtn').classList.toggle('on', !$('edAssist').classList.contains('hidden'));
@@ -3369,14 +3380,20 @@ function syncEditorUI() {
   const L = editor.lay;
   let st = '';
   if (L && e) {
-    const pc = L.pieces[editor.staff].find((q) => q.ei === editor.sel);
+    const pc = ((editor.voice ? L.pieces2 : L.pieces)[editor.staff] || []).find((q) => q.ei === editor.sel);
     const r = editor.range();
     if (editor.isRange) st = `Bereich: ${r[1] - r[0] + 1} Elemente · Strg+C/X/V/D · ↑↓ transponieren`;
-    else if (pc) st = `Takt ${Math.floor(pc.t / L.measLen) + 1} · ${e.rest ? 'Pause' : e.n.map((n) => noteName(n.m, settings.naming)).join(' ')} · ${DUR_NAME[e.d]}${e.dots ? ' punktiert' : ''}${e.tup ? ' (Triole)' : ''}`;
+    else if (pc) st = `Takt ${measNo(L, L.measAt(pc.t))}${editor.voice ? ' · Stimme 2' : ''} · ${e.rest ? 'Pause' : e.n.map((n) => noteName(n.m, settings.naming)).join(' ')} · ${e.gr ? 'Vorschlag' : DUR_NAME[e.d] + (e.dots === 2 ? ' doppelt punktiert' : e.dots ? ' punktiert' : '') + (e.tup ? ' (Triole)' : '')}`;
   } else st = `${DUR_NAME[editor.cur.d]}${editor.cur.dots ? ' punktiert' : ''} · Klavier, MIDI oder A–H tippen`;
   $('edStatus').textContent = st;
   // properties
   $('edTitle').value = sc.title || '';
+  $('edSubtitle').value = sc.subtitle || '';
+  $('edLyricist').value = sc.lyricist || '';
+  $('edCopyright').value = sc.copyright || '';
+  $('edTempoText').value = sc.tempoText || '';
+  fillPickup($('edPickup'), sc.beats, sc.beatType); $('edPickup').value = sc.pickup || 0;
+  if (!$('edProps').classList.contains('hidden')) renderParts();
   $('edComposer').value = sc.composer || '';
   $('edKey').value = sc.fifths;
   $('edTime').value = `${sc.beats}/${sc.beatType}`;
@@ -3437,23 +3454,23 @@ $('edFileBtn').onclick = () => openProps(true);
 $('edProps').addEventListener('click', (e) => { if (e.target === $('edProps') || e.target.closest('[data-close-props]')) openProps(false); });
 $('edTitle').onchange = () => editor.setProps({ title: $('edTitle').value });
 $('edComposer').onchange = () => editor.setProps({ composer: $('edComposer').value });
+$('edSubtitle').onchange = () => editor.setProps({ subtitle: $('edSubtitle').value || undefined });
+$('edLyricist').onchange = () => editor.setProps({ lyricist: $('edLyricist').value || undefined });
+$('edCopyright').onchange = () => editor.setProps({ copyright: $('edCopyright').value || undefined });
+$('edTempoText').onchange = () => editor.setProps({ tempoText: $('edTempoText').value || undefined });
+$('edPickup').onchange = () => editor.setProps({ pickup: +$('edPickup').value || undefined });
 $('edKey').onchange = () => editor.setProps({ fifths: +$('edKey').value });
 $('edTime').onchange = () => { const [b, t] = $('edTime').value.split('/').map(Number); editor.setProps({ beats: b, beatType: t }); };
 $('edTempo').onchange = () => editor.setProps({ tempo: Math.max(20, Math.min(300, +$('edTempo').value || 90)) });
-$('edNew').onclick = () => {
-  if (editor.staves.some((s) => s.ev.length) && !confirm('Neues Stück anlegen? Das aktuelle bleibt über „Rückgängig“ erreichbar – speichere es vorher in der Bibliothek.')) return;
-  editor.setScore(newScore($('edPreset').value));
-  openProps(false);
-};
+$('edNew').onclick = () => { openProps(false); openNewDlg($('edPreset').value); };
 async function editFromXml(xml, name) {
   try {
     const sc = fromMusicXML(xml);
     if (name && (!sc.title || sc.title === 'Importiert')) sc.title = name;
-    editor.setScore(sc);
-    editorPieceId = null;
+    openInTab(sc);
     showTab('edit');
     openProps(false);
-    toast('Zum Bearbeiten geladen (erste Stimme je System).', 2500);
+    toast('Zum Bearbeiten in neuem Tab geöffnet.', 2500);
   } catch (e) { toast('Konnte nicht geladen werden: ' + e.message, 4000); }
 }
 $('edFromScore').onclick = () => { if (!curXml) { toast('Im Noten-Bereich ist kein Stück geöffnet.'); return; } editFromXml(curXml, currentPiece && currentPiece.name); };
@@ -3462,11 +3479,11 @@ $('edOpen').onchange = async (e) => {
   const f = e.target.files[0]; e.target.value = '';
   if (!f) return;
   try {
-    if (/\.(json|cantoro)$/i.test(f.name)) { editor.setScore(readProject(await f.text())); editorPieceId = null; openProps(false); toast('Projekt geöffnet', 1800); return; }
+    if (/\.(json|cantoro)$/i.test(f.name)) { openInTab(readProject(await f.text())); openProps(false); toast('Projekt geöffnet', 1800); return; }
     editFromXml(await fileToMusicXML(await f.arrayBuffer(), f.name), f.name.replace(/\.\w+$/, ''));
   } catch (err) { toast(err.message, 4000); }
 };
-let editorPieceId = localStorage.getItem('cantoro-ed-piece') || null;
+let editorPieceId = null; // library id of the piece in the active tab (set by the tab manager)
 $('edSave').onclick = async () => {
   const xml = editor.xml();
   const name = editor.sc.title || 'Neues Stück';
@@ -3474,7 +3491,7 @@ $('edSave').onclick = async () => {
   let rec = editorPieceId ? await store.get('scores', editorPieceId).catch(() => null) : null;
   if (rec) { rec.data = data; rec.name = name; rec.opened = Date.now(); }
   else { editorPieceId = 'e' + Date.now(); rec = { id: editorPieceId, name, file: name.replace(/[^\w\-äöüÄÖÜß ]/g, '') + '.musicxml', data, added: Date.now(), opened: Date.now(), fav: false, settings: {} }; }
-  localStorage.setItem('cantoro-ed-piece', editorPieceId);
+  setDocMeta({ piece: editorPieceId, dirty: false });
   await store.put('scores', rec);
   renderLibrary();
   toast(`„${name}“ in der Bibliothek gespeichert.`, 2500);
@@ -3516,12 +3533,539 @@ $('edChordIn').addEventListener('keydown', (e) => {
     $('edChordIn').value = '';
   } else if (e.key === 'Escape') $('edChordIn').blur();
 });
+$('edChordIn').addEventListener('blur', () => $('app').classList.remove('show-chord'));
 // ----- range / clipboard -----
 $('edRange').onclick = () => { editor.rangeMode = !editor.rangeMode; if (!editor.rangeMode) editor.clearRange(); syncEditorUI(); toast(editor.rangeMode ? 'Bereich: Tippe die letzte Note des Bereichs an' : 'Bereichsauswahl aus', 2000); };
 $('edCopy').onclick = () => editor.copy();
 $('edCut').onclick = () => editor.cut();
 $('edPaste').onclick = () => editor.paste();
 $('edDup').onclick = () => editor.duplicate();
+
+// ================= notation editor: document tabs =================
+const DOCS_KEY = 'cantoro-docs';
+const docKey = (id) => 'cantoro-doc-' + id;
+const newDocId = () => 'd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+let docs = null;
+try { docs = JSON.parse(localStorage.getItem(DOCS_KEY) || 'null'); } catch (e) { docs = null; }
+const docMem = {}; // id -> editor state (undo history, selection, scroll) for this session
+function saveDocs() { try { localStorage.setItem(DOCS_KEY, JSON.stringify(docs)); } catch (e) { /* full */ } }
+function readDoc(id) { try { return JSON.parse(localStorage.getItem(docKey(id)) || 'null'); } catch (e) { return null; } }
+if (!docs || !Array.isArray(docs.order) || !docs.order.length) {
+  const id = newDocId();
+  localStorage.setItem(docKey(id), JSON.stringify(editor.sc));
+  docs = { order: [id], active: id, meta: { [id]: { piece: localStorage.getItem('cantoro-ed-piece') || null } }, closed: [] };
+  saveDocs();
+}
+docs.meta = docs.meta || {};
+docs.closed = docs.closed || [];
+if (!docs.order.includes(docs.active)) docs.active = docs.order[0];
+{ // start on the active tab without rendering yet
+  const sc = readDoc(docs.active);
+  editor.storeKey = docKey(docs.active);
+  if (sc && sc.parts) { editor.sc = sc; editor.staff = 0; editor.voice = 0; editor.sel = editor.ev.length - 1; }
+  editorPieceId = (docs.meta[docs.active] || {}).piece || null;
+}
+function setDocMeta(patch, id = docs.active) { docs.meta[id] = { ...(docs.meta[id] || {}), ...patch }; saveDocs(); renderDocTabs(); }
+const docTitle = (id) => { const sc = id === docs.active ? editor.sc : readDoc(id); return (sc && sc.title) || 'Ohne Titel'; };
+const docBlank = () => editor.sc.title === 'Neues Stück' && !editor.staves.some((s) => s.ev.length || (s.v2 && s.v2.length)) && !editor.undoStack.length;
+let lastTitle = null;
+function docEdited() {
+  const m = docs.meta[docs.active] || {};
+  if (!m.dirty || lastTitle !== editor.sc.title) { lastTitle = editor.sc.title; setDocMeta({ dirty: true }); }
+}
+function activateDoc(id) {
+  if (!docs.order.includes(id)) return;
+  if (id !== docs.active) docMem[docs.active] = editor.docState();
+  docs.active = id;
+  saveDocs();
+  editorPieceId = (docs.meta[id] || {}).piece || null;
+  editor.openDoc(docKey(id), readDoc(id), docMem[id] || {});
+  lastTitle = editor.sc.title;
+  renderDocTabs();
+  const t = $('dtList').querySelector('.dt.on');
+  if (t) t.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+}
+function newDoc(sc, meta = {}) {
+  editor.flush();
+  const id = newDocId();
+  try { localStorage.setItem(docKey(id), JSON.stringify(sc)); } catch (e) { toast('Speicher voll – bitte Tabs schließen.', 4000); return null; }
+  const at = docs.order.indexOf(docs.active) + 1;
+  docs.order.splice(at, 0, id);
+  docs.meta[id] = { piece: null, ...meta };
+  activateDoc(id);
+  return id;
+}
+// open a score: reuse an empty tab, otherwise a new one
+function openInTab(sc, meta = {}) {
+  if (meta.piece) { const have = docs.order.find((id) => docs.meta[id] && docs.meta[id].piece === meta.piece); if (have) { activateDoc(have); return have; } }
+  if (docBlank()) { editor.setScore(sc); editor.undoStack = []; setDocMeta({ piece: null, dirty: false, ...meta }); editorPieceId = meta.piece || null; return docs.active; }
+  return newDoc(sc, meta);
+}
+function closeDoc(id = docs.active, force = false) {
+  const m = docs.meta[id] || {};
+  const sc = id === docs.active ? editor.sc : readDoc(id);
+  const hasNotes = sc && sc.parts && sc.parts.some((p) => p.staves.some((s) => s.ev.length));
+  if (!force && m.dirty && hasNotes && !confirm(`„${(sc && sc.title) || 'Ohne Titel'}“ wurde seit dem letzten Speichern in der Bibliothek geändert.\n\nTab trotzdem schließen? (Über „Geschlossenen Tab wiederherstellen“ bekommst du ihn zurück.)`)) return;
+  if (id === docs.active) editor.flush();
+  if (hasNotes) { docs.closed.unshift({ sc: id === docs.active ? editor.sc : sc, meta: m }); docs.closed = docs.closed.slice(0, 8); }
+  const i = docs.order.indexOf(id);
+  docs.order.splice(i, 1);
+  delete docs.meta[id]; delete docMem[id];
+  localStorage.removeItem(docKey(id));
+  if (!docs.order.length) { docs.active = null; newDoc(newScore('piano')); return; }
+  if (id === docs.active) { docs.active = null; activateDoc(docs.order[Math.min(i, docs.order.length - 1)]); } else { saveDocs(); renderDocTabs(); }
+}
+function reopenDoc() {
+  const c = docs.closed.shift();
+  if (!c) { toast('Kein geschlossener Tab vorhanden.'); return; }
+  newDoc(c.sc, { ...c.meta });
+}
+function dupDoc(id = docs.active) {
+  const sc = JSON.parse(JSON.stringify(id === docs.active ? editor.sc : readDoc(id)));
+  sc.title = (sc.title || 'Ohne Titel') + ' (Kopie)';
+  newDoc(sc, { dirty: true });
+}
+function renameDoc(id = docs.active) {
+  if (id !== docs.active) activateDoc(id);
+  const el = $('dtList').querySelector(`.dt[data-id="${id}"] .dt-t`);
+  if (!el) return;
+  const inp = document.createElement('input');
+  inp.value = editor.sc.title || '';
+  el.textContent = ''; el.appendChild(inp);
+  inp.focus(); inp.select();
+  const done = (ok) => { if (inp.dataset.done) return; inp.dataset.done = 1; if (ok && inp.value.trim() && inp.value.trim() !== editor.sc.title) editor.setProps({ title: inp.value.trim() }); renderDocTabs(); };
+  inp.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') done(true); if (e.key === 'Escape') done(false); });
+  inp.addEventListener('blur', () => done(true));
+  inp.addEventListener('pointerdown', (e) => e.stopPropagation());
+}
+function renderDocTabs() {
+  const list = $('dtList');
+  if (list.querySelector('input')) return;
+  list.innerHTML = docs.order.map((id) => {
+    const m = docs.meta[id] || {};
+    const t = esc(docTitle(id));
+    return `<div class="dt${id === docs.active ? ' on' : ''}" data-id="${id}" draggable="true" role="tab" aria-selected="${id === docs.active}" title="${t}${m.dirty ? ' – nicht in der Bibliothek gespeichert' : ''}\nDoppelklick: umbenennen · Mittelklick: schließen · Rechtsklick: Menü"><span class="dt-t">${t}</span>${m.dirty ? '<i class="dt-dot"></i>' : ''}<button class="dt-x" data-close="${id}" title="Tab schließen (Alt+W)"><svg class="i"><use href="#i-x"/></svg></button></div>`;
+  }).join('');
+}
+$('dtList').addEventListener('click', (e) => {
+  const x = e.target.closest('[data-close]');
+  if (x) { e.stopPropagation(); closeDoc(x.dataset.close); return; }
+  const t = e.target.closest('.dt');
+  if (t && t.dataset.id !== docs.active) activateDoc(t.dataset.id);
+});
+$('dtList').addEventListener('auxclick', (e) => { const t = e.target.closest('.dt'); if (t && e.button === 1) { e.preventDefault(); closeDoc(t.dataset.id); } });
+$('dtList').addEventListener('dblclick', (e) => { const t = e.target.closest('.dt'); if (t && !e.target.closest('[data-close]')) renameDoc(t.dataset.id); });
+$('dtList').addEventListener('contextmenu', (e) => { const t = e.target.closest('.dt'); if (!t) return; e.preventDefault(); if (t.dataset.id !== docs.active) activateDoc(t.dataset.id); openDtMenu(e.clientX, e.clientY); });
+// long press on a tab = menu (touch)
+let dtHold = null;
+$('dtList').addEventListener('pointerdown', (e) => { if (e.pointerType !== 'touch') return; const t = e.target.closest('.dt'); if (!t) return; dtHold = setTimeout(() => { dtHold = null; if (t.dataset.id !== docs.active) activateDoc(t.dataset.id); openDtMenu(e.clientX, e.clientY + 20); }, 550); });
+['pointerup', 'pointercancel', 'pointermove'].forEach((ev) => $('dtList').addEventListener(ev, (e) => { if (dtHold && (ev !== 'pointermove' || Math.abs(e.movementX) + Math.abs(e.movementY) > 6)) { clearTimeout(dtHold); dtHold = null; } }));
+// drag & drop reordering
+let dtDrag = null;
+$('dtList').addEventListener('dragstart', (e) => { const t = e.target.closest('.dt'); if (!t) return; dtDrag = t.dataset.id; e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/plain', dtDrag); } catch (err) { /* ignore */ } });
+$('dtList').addEventListener('dragover', (e) => {
+  const t = e.target.closest('.dt'); if (!t || !dtDrag) return;
+  e.preventDefault();
+  $('dtList').querySelectorAll('.dt').forEach((x) => x.classList.remove('drop-l', 'drop-r'));
+  const r = t.getBoundingClientRect();
+  t.classList.add(e.clientX < r.left + r.width / 2 ? 'drop-l' : 'drop-r');
+});
+$('dtList').addEventListener('drop', (e) => {
+  const t = e.target.closest('.dt'); if (!t || !dtDrag) return;
+  e.preventDefault();
+  const r = t.getBoundingClientRect();
+  const after = e.clientX >= r.left + r.width / 2;
+  const from = docs.order.indexOf(dtDrag);
+  docs.order.splice(from, 1);
+  let to = docs.order.indexOf(t.dataset.id); if (to < 0) to = docs.order.length;
+  docs.order.splice(after ? to + 1 : to, 0, dtDrag);
+  dtDrag = null; saveDocs(); renderDocTabs();
+});
+$('dtList').addEventListener('dragend', () => { dtDrag = null; $('dtList').querySelectorAll('.dt').forEach((x) => x.classList.remove('drop-l', 'drop-r')); });
+$('dtAdd').onclick = () => openNewDlg();
+function openDtMenu(x, y) {
+  const M = $('dtMenu');
+  const items = [
+    ['new', 'Neues Stück …', 'Alt+N'], ['dup', 'Tab duplizieren', ''], ['rename', 'Umbenennen', 'Doppelklick'], ['save', 'In Bibliothek speichern', ''],
+    '-', ['close', 'Tab schließen', 'Alt+W'], ['others', 'Andere Tabs schließen', ''], ['reopen', `Geschlossenen Tab wiederherstellen${docs.closed.length ? ` (${docs.closed.length})` : ''}`, 'Alt+Shift+T'],
+    '-', ...docs.order.map((id, i) => ['go:' + id, `${id === docs.active ? '● ' : ''}${docTitle(id)}`, i < 9 ? '' : '']),
+  ];
+  M.innerHTML = items.map((it) => (it === '-' ? '<hr>' : `<button data-m="${it[0]}"><span>${esc(it[1])}</span><small>${it[2]}</small></button>`)).join('');
+  M.classList.remove('hidden');
+  const w = M.offsetWidth, h = M.offsetHeight;
+  M.style.left = Math.max(6, Math.min(innerWidth - w - 6, x)) + 'px';
+  M.style.top = Math.max(6, Math.min(innerHeight - h - 6, y)) + 'px';
+}
+$('dtMore').onclick = (e) => { const r = $('dtMore').getBoundingClientRect(); openDtMenu(r.right - 250, r.bottom + 4); e.stopPropagation(); };
+$('dtMenu').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-m]'); if (!b) return;
+  $('dtMenu').classList.add('hidden');
+  const m = b.dataset.m;
+  if (m === 'new') openNewDlg();
+  else if (m === 'dup') dupDoc();
+  else if (m === 'rename') renameDoc();
+  else if (m === 'save') $('edSave').click();
+  else if (m === 'close') closeDoc();
+  else if (m === 'others') { if (confirm('Alle anderen Tabs schließen?')) docs.order.filter((id) => id !== docs.active).forEach((id) => closeDoc(id, true)); }
+  else if (m === 'reopen') reopenDoc();
+  else if (m.startsWith('go:')) activateDoc(m.slice(3));
+});
+document.addEventListener('pointerdown', (e) => { if (!$('dtMenu').classList.contains('hidden') && !e.target.closest('#dtMenu') && !e.target.closest('#dtMore')) $('dtMenu').classList.add('hidden'); });
+renderDocTabs();
+lastTitle = editor.sc.title;
+
+// ----- new piece wizard -----
+let nwPreset = 'piano';
+const pickupOpts = (b, bt) => {
+  const unit = (4 * ED_DIV) / bt;
+  const o = ['<option value="0">kein Auftakt</option>'];
+  for (let k = 1; k < b; k++) o.push(`<option value="${Math.round(unit * k)}">${k} Zählzeit${k > 1 ? 'en' : ''} (${k}/${bt})</option>`);
+  if (bt === 4) o.push(`<option value="${ED_DIV / 2}">eine Achtel</option>`);
+  return o.join('');
+};
+function fillPickup(sel, b, bt) { const v = sel.value; sel.innerHTML = pickupOpts(b, bt); sel.value = v; if (sel.selectedIndex < 0) sel.value = '0'; }
+function openNewDlg(preset) {
+  if (preset && PRESETS[preset]) nwPreset = preset;
+  $('nwPresets').innerHTML = Object.entries(PRESETS).map(([k, p]) => `<button data-p="${k}" class="${k === nwPreset ? 'on' : ''}">${esc(p.name)}<small>${esc(p.parts.map((x) => x.name).join(' · '))}</small></button>`).join('');
+  $('nwKey').innerHTML = $('edKey').innerHTML;
+  $('nwKey').value = 0;
+  $('nwTitle').value = ''; $('nwComposer').value = '';
+  const [b, bt] = $('nwTime').value.split('/').map(Number);
+  fillPickup($('nwPickup'), b, bt);
+  $('edNewDlg').classList.remove('hidden');
+  setTimeout(() => $('nwTitle').focus(), 50);
+}
+$('nwPresets').onclick = (e) => { const b = e.target.closest('[data-p]'); if (!b) return; nwPreset = b.dataset.p; $('nwPresets').querySelectorAll('[data-p]').forEach((x) => x.classList.toggle('on', x === b)); };
+$('nwPresets').ondblclick = (e) => { if (e.target.closest('[data-p]')) $('nwCreate').click(); };
+$('nwTime').onchange = () => { const [b, bt] = $('nwTime').value.split('/').map(Number); fillPickup($('nwPickup'), b, bt); };
+$('edNewDlg').addEventListener('click', (e) => { if (e.target === $('edNewDlg') || e.target.closest('[data-close-new]')) $('edNewDlg').classList.add('hidden'); });
+$('edNewDlg').addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') $('nwCreate').click(); if (e.key === 'Escape') $('edNewDlg').classList.add('hidden'); });
+$('nwCreate').onclick = () => {
+  const sc = newScore(nwPreset);
+  const [b, bt] = $('nwTime').value.split('/').map(Number);
+  sc.title = $('nwTitle').value.trim() || 'Neues Stück';
+  sc.composer = $('nwComposer').value.trim();
+  sc.fifths = +$('nwKey').value; sc.beats = b; sc.beatType = bt;
+  sc.tempo = Math.max(20, Math.min(300, +$('nwTempo').value || 90));
+  if (+$('nwPickup').value) sc.pickup = +$('nwPickup').value;
+  const bars = Math.max(0, Math.min(200, +$('nwBars').value || 0));
+  if (bars) {
+    const ml = Math.round((b * 4 * ED_DIV) / bt);
+    const total = (sc.pickup || 0) + bars * ml;
+    const fill = (len) => { const out = []; for (const [L, d, dots] of [[192, 'w', 0], [144, 'h', 1], [96, 'h', 0], [72, 'q', 1], [48, 'q', 0], [36, 'e', 1], [24, 'e', 0], [12, 's', 0], [6, 't', 0]]) while (len >= L) { out.push({ d, dots, rest: true, n: [] }); len -= L; } return out; };
+    sc.parts.forEach((p) => p.staves.forEach((s) => {
+      if (sc.pickup) s.ev.push(...fill(sc.pickup));
+      for (let i = 0; i < bars; i++) s.ev.push(...fill(ml));
+    }));
+    void total;
+  }
+  $('edNewDlg').classList.add('hidden');
+  if (docBlank()) { editor.setScore(sc); editor.undoStack = []; setDocMeta({ piece: null, dirty: false }); editorPieceId = null; }
+  else newDoc(sc);
+  if (bars) { editor.sel = -1; editor.anchor = null; editor.render(); }
+  showTab('edit');
+  toast(`„${sc.title}“ angelegt – Takt anklicken und losschreiben.`, 2500);
+};
+
+// ----- instruments (parts) in the properties dialog -----
+$('edAddInst').innerHTML = ED_INSTR.map(([n, st], i) => `<option value="${i}">${esc(n)}${st.length > 1 ? ' (2 Systeme)' : ''}</option>`).join('');
+function renderParts() {
+  const ps = editor.sc.parts;
+  $('edParts').innerHTML = ps.map((p, i) => `<div class="ed-part" data-pi="${i}"><input type="text" value="${esc(p.name)}" data-pname="${i}" aria-label="Name"><span class="muted">${p.staves.map((s) => CLEFS[s.clef] || s.clef).join(' + ')}</span>
+    <button class="tbtn" data-pmv="-1" ${i ? '' : 'disabled'} title="nach oben">↑</button><button class="tbtn" data-pmv="1" ${i < ps.length - 1 ? '' : 'disabled'} title="nach unten">↓</button>
+    <button class="tbtn" data-pdel title="Instrument entfernen" ${ps.length > 1 ? '' : 'disabled'}><svg class="i"><use href="#i-trash"/></svg></button></div>`).join('');
+}
+$('edParts').addEventListener('change', (e) => { const i = e.target.dataset.pname; if (i == null) return; editor.snapshot(); editor.sc.parts[+i].name = e.target.value.trim() || 'Stimme'; editor.changed(); });
+$('edParts').addEventListener('click', (e) => {
+  const row = e.target.closest('[data-pi]'); if (!row) return;
+  const i = +row.dataset.pi;
+  const ps = editor.sc.parts;
+  const mv = e.target.closest('[data-pmv]');
+  if (mv) { const j = i + +mv.dataset.pmv; if (j < 0 || j >= ps.length) return; editor.snapshot(); [ps[i], ps[j]] = [ps[j], ps[i]]; editor.staff = 0; editor.voice = 0; editor.sel = editor.ev.length - 1; editor.changed(); renderParts(); return; }
+  if (e.target.closest('[data-pdel]')) {
+    const has = ps[i].staves.some((s) => s.ev.some((x) => !x.rest));
+    if (has && !confirm(`„${ps[i].name}“ mit allen Noten entfernen?`)) return;
+    editor.snapshot(); ps.splice(i, 1); editor.staff = 0; editor.voice = 0; editor.sel = editor.ev.length - 1; editor.changed(); renderParts();
+  }
+});
+$('edAddPart').onclick = () => {
+  const [name, clefs] = ED_INSTR[+$('edAddInst').value];
+  editor.snapshot();
+  editor.sc.parts.push({ name: name.replace(/ \(klingend\)/, ''), staves: clefs.map((c) => ({ clef: c, ev: [] })) });
+  editor.changed(); renderParts();
+  toast(`${name} hinzugefügt`, 1500);
+};
+
+// ================= palettes (all symbols) =================
+const DYNS = ['ppp', 'pp', 'p', 'mp', 'mf', 'f', 'ff', 'fff', 'sf', 'sfz', 'fp'];
+const TEXTS = ['dolce', 'espressivo', 'legato', 'cantabile', 'rit.', 'accel.', 'a tempo', 'cresc.', 'dim.', 'pizz.', 'arco', 'solo', 'tutti', 'simile'];
+const TEMPI = [['Largo', 50], ['Adagio', 66], ['Andante', 84], ['Moderato', 104], ['Allegretto', 116], ['Allegro', 132], ['Vivace', 150], ['Presto', 176]];
+const BAR_GLYPH = { single: '|', double: '‖', final: '|▌', dashed: '┆', repS: '▌:', repE: ':▌', repSE: ':▌:', repB: '▌: :▌' };
+const ART_GLYPH = { staccato: '•', staccatissimo: '▾', tenuto: '–', accent: '>', 'strong-accent': '^', 'breath-mark': '’', caesura: '//', fermata: '𝄐', 'trill-mark': 'tr', mordent: '𝆙', 'inverted-mordent': '𝆘', turn: '𝆗', 'up-bow': 'V', 'down-bow': '⊓', arpeggiate: '⌇' };
+const ART_KEY = { staccato: 'S', accent: 'V' };
+const measHere = () => editor.measHere();
+const measAttr = () => editor.measAttr();
+function nextReh() { const used = Object.values(editor.sc.meas || {}).map((a) => a.reh).filter(Boolean); let i = 0; while (used.includes(String.fromCharCode(65 + i))) i++; return String.fromCharCode(65 + Math.min(25, i)); }
+function setTempoHere(bpm, text) {
+  const { m } = measHere();
+  if (m === 0) editor.setProps({ tempo: bpm, tempoText: text || undefined });
+  else editor.setMeas({ tempo: bpm, tempoText: text || null });
+  toast(`Tempo ${text ? text + ' ' : ''}♩ = ${bpm} ab Takt ${measNo(edLayout(editor.sc), m)}`, 1800);
+}
+function setKeyHere(f) { const { m } = measHere(); if (m === 0) editor.setProps({ fifths: f }); else editor.setMeas({ key: f }); }
+function setTimeHere(t) { const [b, bt] = t.split('/').map(Number); const { m } = measHere(); if (m === 0) editor.setProps({ beats: b, beatType: bt }); else editor.setMeas({ time: [b, bt] }); }
+function edAction(id) { const c = CMDS.find((x) => x.id === id); if (c) c.run(); }
+// command registry: drives the palettes, the command search and the shortcut list
+const CMDS = [];
+const cmd = (id, g, label, run, o = {}) => CMDS.push({ id, g, label, run, ...o });
+// notes
+cmd('dur:' + 'w', 'Noten', 'Ganze Note', () => editor.setDur('w'), { k: '7' });
+DURS.filter((d) => d.id !== 'w').forEach((d) => cmd('dur:' + d.id, 'Noten', d.name, () => editor.setDur(d.id), { k: d.key }));
+cmd('dot', 'Noten', 'Punktierung', () => editor.toggleDot(), { k: '.', pal: 'notes', glyph: '<b>.</b>', on: (e) => e && e.dots === 1 });
+cmd('dot2', 'Noten', 'Doppelpunktierung', () => editor.toggleDot(true), { k: 'Shift+.', pro: 1, pal: 'notes', glyph: '<b>..</b>', on: (e) => e && e.dots === 2 });
+cmd('tup', 'Noten', 'Triole', () => editor.toggleTup(), { k: 'Strg+3', pal: 'notes', glyph: '<b>3</b>', on: (e) => e && e.tup });
+cmd('rest', 'Noten', 'Pause', () => (editor.selByUser && editor.selEv() ? editor.toRest() : editor.rest()), { k: '0 / R' });
+cmd('grace', 'Noten', 'Vorschlag (kurz, Acciaccatura)', () => editor.addGrace(true), { k: 'Q', pal: 'notes', glyph: '<b style="font-size:12px">♪̸</b>' });
+cmd('grace2', 'Noten', 'Vorschlag (lang, Appoggiatura)', () => editor.addGrace(false), { k: 'Shift+Q', pro: 1, pal: 'notes', glyph: '<b style="font-size:12px">♪</b>' });
+cmd('tie', 'Noten', 'Haltebogen', () => editor.toggleTie(), { k: 'T' });
+cmd('chordmode', 'Noten', 'Akkord-Modus (Töne stapeln)', () => { editor.chordMode = !editor.chordMode; syncEditorUI(); }, { k: 'N', pal: 'edit', glyph: '<b style="font-family:inherit;font-size:12px">Akk</b>', on: () => editor.chordMode });
+for (let n = 2; n <= 8; n++) cmd('iv' + n, 'Noten', `${['', '', 'Sekunde', 'Terz', 'Quarte', 'Quinte', 'Sexte', 'Septime', 'Oktave'][n]} darüber hinzufügen`, () => editor.addInterval(n), { k: 'Shift+' + n, pro: 1, pal: 'notes', glyph: `<b style="font-size:12px">+${n}</b>` });
+cmd('enh', 'Noten', 'Enharmonisch verwechseln', () => editor.enharmonic(), { k: 'J', pal: 'notes', glyph: '<b>♯♭</b>' });
+cmd('octU', 'Noten', 'Oktave höher', () => editor.transposeSel(12), { k: 'Strg+↑' });
+cmd('octD', 'Noten', 'Oktave tiefer', () => editor.transposeSel(-12), { k: 'Strg+↓' });
+cmd('stepU', 'Noten', 'Diatonisch höher', () => editor.stepSel(1), { k: 'Alt+↑' });
+cmd('stepD', 'Noten', 'Diatonisch tiefer', () => editor.stepSel(-1), { k: 'Alt+↓' });
+cmd('v1', 'Noten', 'Stimme 1 (Hälse oben)', () => editor.setVoice(0), { k: 'Strg+Alt+1', pal: 'edit', glyph: '<b style="font-family:inherit;font-size:12px">St.1</b>', on: () => editor.voice === 0 });
+cmd('v2', 'Noten', 'Stimme 2 (Hälse unten)', () => editor.setVoice(1), { k: 'Strg+Alt+2', pal: 'edit', glyph: '<b style="font-family:inherit;font-size:12px">St.2</b>', on: () => editor.voice === 1 });
+// articulations
+Object.entries(ARTS).forEach(([id, [, name]]) => cmd('art:' + id, 'Artikulation', name, () => editor.toggleArt(id), { k: ART_KEY[id], pal: 'art', glyph: `<b>${ART_GLYPH[id]}</b>`, on: (e) => e && e.art && e.art.includes(id) }));
+// lines & dynamics
+cmd('slur', 'Bögen & Dynamik', 'Bindebogen / Phrasierungsbogen', () => editor.toggleSlur(), { k: 'O', pal: 'lines', glyph: '<svg viewBox="0 0 24 24" class="nt"><path d="M3 15c3-8 15-8 18 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>', on: (e) => e && (e.slS || e.slE) });
+cmd('cresc', 'Bögen & Dynamik', 'Crescendo-Gabel', () => editor.setHairpin('cresc'), { k: '<', pal: 'lines', glyph: '<b>&lt;</b>', on: (e) => e && e.hp === 'cresc' });
+cmd('dim', 'Bögen & Dynamik', 'Decrescendo-Gabel', () => editor.setHairpin('dim'), { k: '>', pal: 'lines', glyph: '<b>&gt;</b>', on: (e) => e && e.hp === 'dim' });
+DYNS.forEach((d) => cmd('dyn:' + d, 'Bögen & Dynamik', 'Dynamik ' + d, () => editor.setDyn(editor.selEv() && editor.selEv().dyn === d ? '' : d), { pal: 'lines', glyph: `<i>${d}</i>`, txt: true, on: (e) => e && e.dyn === d }));
+// text
+TEXTS.forEach((t) => cmd('txt:' + t, 'Text', 'Text: ' + t, () => editor.setText(editor.selEv() && editor.selEv().txt === t ? '' : t, /^(cresc|dim)/.test(t)), { pal: 'text', glyph: `<i>${t}</i>`, txt: true, on: (e) => e && e.txt === t }));
+cmd('txtFocus', 'Text', 'Eigenen Text / Ausdruck eingeben', () => editor.hooks.focusText(), { k: 'X' });
+cmd('lyric', 'Text', 'Liedtext eingeben', () => editor.hooks.focusLyric(), { k: 'L' });
+cmd('chordsym', 'Text', 'Akkordsymbol eingeben', () => editor.hooks.focusChord(), { k: 'K' });
+for (let v = 1; v <= 5; v++) cmd('verse' + v, 'Text', `Liedtext: ${v}. Strophe bearbeiten`, () => { editor.verse = v; syncEditorUI(); $('edLyric').focus(); });
+// measures & structure
+Object.entries(BARS).forEach(([id, name]) => cmd('bar:' + id, 'Takt & Struktur', 'Taktstrich: ' + name, () => editor.setMeas({ bar: id === 'single' ? null : id }), { pal: 'bars', glyph: `<b style="font-family:inherit;font-size:13px">${BAR_GLYPH[id]}</b>`, on: () => (measAttr().bar || 'single') === id }));
+['1', '2', '3', '1,2'].forEach((v) => cmd('volta:' + v, 'Takt & Struktur', `Volta / ${v}. Klammer`, () => editor.setMeas({ volta: measAttr().volta === v ? null : v }), { pal: 'bars', glyph: `<b style="font-family:inherit;font-size:12px">⌐${v}.</b>`, on: () => measAttr().volta === v }));
+Object.entries(NAVS).forEach(([id, name]) => cmd('nav:' + id, 'Takt & Struktur', 'Sprungzeichen: ' + name, () => editor.setMeas({ nav: measAttr().nav === id ? null : id }), { pal: 'jumps', glyph: `<i>${name.replace(/ [𝄋𝄌]$/, '') === name ? name : name.split(' ')[1]}</i>`, txt: true, on: () => measAttr().nav === id }));
+cmd('reh', 'Takt & Struktur', 'Studierzeichen (A, B, C …)', () => editor.setMeas({ reh: measAttr().reh ? null : nextReh() }), { pal: 'jumps', glyph: '<b style="font-family:inherit;font-size:12px;border:1.5px solid;padding:1px 4px">A</b>', on: () => !!measAttr().reh });
+cmd('brk', 'Takt & Struktur', 'Zeilenumbruch vor diesem Takt', () => editor.setMeas({ brk: measAttr().brk === 'line' ? null : 'line' }), { pal: 'layout', glyph: '<b style="font-family:inherit;font-size:13px">↵</b>', on: () => measAttr().brk === 'line' });
+cmd('pbrk', 'Takt & Struktur', 'Seitenumbruch vor diesem Takt', () => editor.setMeas({ brk: measAttr().brk === 'page' ? null : 'page' }), { pal: 'layout', glyph: '<b style="font-family:inherit;font-size:13px">⤓</b>', on: () => measAttr().brk === 'page' });
+cmd('mIns', 'Takt & Struktur', 'Leeren Takt davor einfügen', () => editor.insertMeasure(), { k: 'Einfg', pal: 'layout', glyph: '<b style="font-family:inherit;font-size:12px">+|</b>' });
+cmd('mAdd', 'Takt & Struktur', 'Takt am Ende anhängen', () => editor.addMeasureRests(1), { k: 'M', pal: 'layout', glyph: '<b style="font-family:inherit;font-size:12px">|+</b>' });
+cmd('mDel', 'Takt & Struktur', 'Takt(e) löschen (alle Systeme)', () => editor.deleteMeasures(), { k: 'Strg+Entf', pal: 'layout', glyph: '<b style="font-family:inherit;font-size:12px">−|</b>' });
+cmd('mSel', 'Takt & Struktur', 'Ganzen Takt auswählen', () => editor.selectMeasure(), { pal: 'layout', glyph: '<b style="font-family:inherit;font-size:12px">[|]</b>' });
+cmd('mPrev', 'Navigation', 'Vorheriger Takt', () => editor.jumpMeasure(-1), { k: 'Strg+←' });
+cmd('mNext', 'Navigation', 'Nächster Takt', () => editor.jumpMeasure(1), { k: 'Strg+→' });
+cmd('goto', 'Navigation', 'Gehe zu Takt …', () => { const n = prompt('Gehe zu Takt:', ''); if (n && +n >= 0) toast('Takt ' + editor.gotoMeasure(+n), 1000); }, { k: 'Strg+G' });
+cmd('home', 'Navigation', 'Zum Anfang', () => editor.gotoMeasure(0), { k: 'Pos1' });
+cmd('end', 'Navigation', 'Zum Ende', () => { editor.sel = editor.ev.length - 1; editor.anchor = null; editor.render(); syncEditorUI(); }, { k: 'Ende' });
+cmd('nextStaff', 'Navigation', 'Nächstes System', () => editor.setStaff((editor.staff + 1) % editor.staves.length), { k: 'Tab' });
+cmd('range', 'Bearbeiten', 'Bereich auswählen (Tippen erweitert)', () => $('edRange').click(), { pal: 'edit', glyph: '<b style="font-family:inherit;font-size:13px">[ ]</b>', on: () => !!editor.rangeMode });
+cmd('selAll', 'Bearbeiten', 'Alles auswählen', () => editor.selectAll(), { k: 'Strg+A', pal: 'edit', glyph: '<b style="font-family:inherit;font-size:12px">Alle</b>' });
+cmd('copy', 'Bearbeiten', 'Kopieren', () => editor.copy(), { k: 'Strg+C', pal: 'edit', glyph: '<svg class="i"><use href="#i-copy"/></svg>' });
+cmd('cut', 'Bearbeiten', 'Ausschneiden', () => editor.cut(), { k: 'Strg+X', pal: 'edit', glyph: '<svg class="i"><use href="#i-cut"/></svg>' });
+cmd('paste', 'Bearbeiten', 'Einfügen', () => editor.paste(), { k: 'Strg+V', pal: 'edit', glyph: '<svg class="i"><use href="#i-paste"/></svg>' });
+cmd('dupl', 'Bearbeiten', 'Duplizieren', () => editor.duplicate(), { k: 'Strg+D', pal: 'edit', glyph: '<b style="font-family:inherit;font-size:13px">×2</b>' });
+cmd('undo', 'Bearbeiten', 'Rückgängig', () => editor.undo(), { k: 'Strg+Z' });
+cmd('redo', 'Bearbeiten', 'Wiederholen', () => editor.redo(), { k: 'Strg+Y' });
+cmd('del', 'Bearbeiten', 'Löschen', () => editor.del(), { k: 'Entf' });
+cmd('play', 'Wiedergabe', 'Abspielen / Stopp (mit Wiederholungen)', () => editor.playStop(), { k: 'Leertaste' });
+cmd('playStart', 'Wiedergabe', 'Von Anfang abspielen', () => { if (editor.play) editor.stopPlay(); editor.startPlay(false); });
+cmd('playChords', 'Wiedergabe', 'Akkordsymbole mitspielen an/aus', () => { editor.playChords = !editor.playChords; toast('Akkorde mitspielen: ' + (editor.playChords ? 'an' : 'aus'), 1200); });
+cmd('rec', 'Eingabe', 'Erkennen: zum Metronom spielen oder singen', () => $('edRec').click());
+cmd('sing', 'Eingabe', 'Singen (Vor-Eingabe)', () => $('edMicStep').click());
+cmd('scan', 'Eingabe', 'Noten scannen (Kamera)', () => $('edCam').click());
+// piece
+cmd('props', 'Stück', 'Titel, Tonart, Taktart, Instrumente …', () => openProps(true));
+cmd('assist', 'Stück', 'Assistent (Akkorde, Begleitung, 2. Stimme, Satz-Check)', () => $('edAssistBtn').click());
+for (let s = -6; s <= 6; s++) if (s) cmd('tr' + s, 'Stück', `Ganzes Stück transponieren ${s > 0 ? '+' : ''}${s} Halbtöne`, () => { editor.snapshot(); transposeScore(editor.sc, s); editor.changed(); toast(`Transponiert um ${s > 0 ? '+' : ''}${s}`, 1500); });
+cmd('save', 'Datei', 'In Bibliothek speichern', () => $('edSave').click(), { k: 'Strg+S' });
+cmd('practice', 'Datei', 'Im Noten-Bereich üben', () => $('edPractice').click());
+FORMATS.forEach((f) => cmd('exp:' + f.id, 'Datei', `Exportieren: ${f.name} – ${f.desc}`, () => { openProps(true); const b = document.querySelector(`[data-exp="${f.id}"]`); if (b) b.click(); }));
+cmd('open', 'Datei', 'Datei öffnen (MusicXML, MXL, capella, Projekt)', () => $('edOpen').click(), { k: 'Strg+O' });
+// tabs
+cmd('tabNew', 'Tabs', 'Neues Stück in neuem Tab', () => openNewDlg(), { k: 'Alt+N' });
+cmd('tabClose', 'Tabs', 'Tab schließen', () => closeDoc(), { k: 'Alt+W' });
+cmd('tabReopen', 'Tabs', 'Geschlossenen Tab wiederherstellen', () => reopenDoc(), { k: 'Alt+Shift+T' });
+cmd('tabDup', 'Tabs', 'Tab duplizieren', () => dupDoc());
+cmd('tabRename', 'Tabs', 'Tab / Stück umbenennen', () => renameDoc());
+cmd('tabNext', 'Tabs', 'Nächster Tab', () => cycleDoc(1), { k: 'Alt+Bild↓' });
+cmd('tabPrev', 'Tabs', 'Vorheriger Tab', () => cycleDoc(-1), { k: 'Alt+Bild↑' });
+// view
+cmd('viewPage', 'Ansicht', 'Seitenansicht', () => setView({ mode: 'page' }));
+cmd('viewLine', 'Ansicht', 'Endlos-Ansicht (eine Zeile)', () => setView({ mode: 'line' }));
+[0, 2, 3, 4, 5, 6, 8].forEach((n) => cmd('mpl' + n, 'Ansicht', n ? `${n} Takte pro Zeile` : 'Takte pro Zeile automatisch', () => setView({ mpl: n })));
+cmd('zoomIn', 'Ansicht', 'Größer', () => editor.setZoom(1.15), { k: '=' });
+cmd('zoomOut', 'Ansicht', 'Kleiner', () => editor.setZoom(1 / 1.15));
+cmd('palettes', 'Ansicht', 'Paletten ein/aus', () => setPal(), { k: 'P' });
+cmd('uiAuto', 'Ansicht', 'Bedienansicht: Automatisch (PC Profi, Handy Einfach)', () => setUiMode('auto'));
+cmd('uiSimple', 'Ansicht', 'Bedienansicht: Einfach – nur das Wichtigste', () => setUiMode('simple'));
+cmd('uiPro', 'Ansicht', 'Bedienansicht: Profi – alle Funktionen', () => setUiMode('pro'));
+function cycleDoc(d) { const i = docs.order.indexOf(docs.active); activateDoc(docs.order[(i + d + docs.order.length) % docs.order.length]); }
+try { Object.assign(editor.view, JSON.parse(localStorage.getItem('cantoro-ed-view') || '{}')); } catch (e) { /* ignore */ }
+function setView(p) { Object.assign(editor.view, p); localStorage.setItem('cantoro-ed-view', JSON.stringify(editor.view)); editor.render(); syncPal(); }
+
+// palette drawer
+const PAL_GROUPS = [['notes', 'Noten'], ['lines', 'Bögen & Dynamik'], ['edit', 'Bearbeiten'], ['text', 'Text & Ausdruck'], ['bars', 'Taktstriche & Wiederholung'], ['art', 'Artikulation & Verzierung', 1], ['jumps', 'Sprünge & Marken', 1], ['layout', 'Takte & Umbruch', 1]];
+function renderPal() {
+  const keyOpts = $('edKey').innerHTML;
+  const times = ['2/4', '3/4', '4/4', '5/4', '6/4', '2/2', '3/2', '3/8', '5/8', '6/8', '7/8', '9/8', '12/8'];
+  let h = PAL_GROUPS.map(([g, name, pro]) => {
+    const its = CMDS.filter((c) => c.pal === g);
+    let extra = '';
+    if (g === 'text') extra = '<div class="pal-row"><input id="palText" type="text" placeholder="Eigener Text (X) …"><button class="btn" id="palTextOk">Setzen</button></div>';
+    if (g === 'layout') extra = `<div class="pal-row"><button class="btn small" data-view="page">Seite</button><button class="btn small" data-view="line">Endlos</button><div class="sel-wrap mini"><select id="palMpl" title="Takte pro Zeile"><option value="0">Takte/Zeile: auto</option>${[2, 3, 4, 5, 6, 8].map((n) => `<option value="${n}">${n} Takte/Zeile</option>`).join('')}</select></div></div>`;
+    return `<div class="pal-card${pro ? ' pro-card' : ''}"><h4>${name}</h4><div class="pal-items">${its.map((c) => `<button class="pbtn${c.txt ? ' txt' : ''}${c.pro ? ' pro' : ''}" data-cmd="${c.id}" title="${esc(c.label)}${c.k ? ' (' + c.k + ')' : ''}">${c.glyph}</button>`).join('')}</div>${extra}</div>`;
+  }).join('');
+  h += `<div class="pal-card pro-card"><h4>Ab dieser Stelle</h4>
+    <div class="pal-row"><label class="small">Schlüssel <div class="sel-wrap mini"><select id="palClef">${Object.entries(CLEFS).map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select></div></label></div>
+    <div class="pal-row"><label class="small">Tonart <div class="sel-wrap mini"><select id="palKey">${keyOpts}</select></div></label></div>
+    <div class="pal-row"><label class="small">Taktart <div class="sel-wrap mini"><select id="palTime">${times.map((t) => `<option>${t}</option>`).join('')}</select></div></label></div>
+    <div class="pal-row"><label class="small">Tempo ♩= <input id="palTempo" type="number" min="20" max="300"></label><div class="sel-wrap mini"><select id="palTempoTxt"><option value="">Bezeichnung</option>${TEMPI.map(([n, b]) => `<option value="${n}|${b}">${n} (${b})</option>`).join('')}<option value="a tempo|0">a tempo</option></select></div></div>
+    <div class="pal-note">Gilt ab dem Takt der Auswahl. Schlüssel ab der gewählten Note.</div></div>`;
+  h += `<div class="pal-card pal-more"><h4>Einfache Ansicht</h4><button class="btn" id="palAll">Alle Profi-Paletten zeigen</button><div class="pal-note">Oder <b>Strg+K</b> / Lupe: jede Funktion per Stichwort.</div></div>`;
+  $('edPal').innerHTML = h;
+}
+function syncPal() {
+  if ($('edPal').classList.contains('hidden')) return;
+  const e = editor.selEv();
+  $('edPal').querySelectorAll('[data-cmd]').forEach((b) => { const c = CMDS.find((x) => x.id === b.dataset.cmd); b.classList.toggle('on', !!(c && c.on && c.on(e))); });
+  $('edPal').querySelectorAll('[data-view]').forEach((b) => b.classList.toggle('primary', editor.view.mode === b.dataset.view));
+  if ($('palMpl')) $('palMpl').value = editor.view.mpl || 0;
+  const { L, m } = measHere();
+  const fe = document.activeElement;
+  if (fe !== $('palClef')) $('palClef').value = editor.clefAt(editor.staff, Math.max(0, editor.sel));
+  if (fe !== $('palKey')) $('palKey').value = L.mKey[m];
+  if (fe !== $('palTime')) $('palTime').value = L.mTime[m].join('/');
+  if (fe !== $('palTempo')) { let t = editor.sc.tempo; for (let k = 0; k <= m; k++) { const a = (editor.sc.meas || {})[k]; if (a && a.tempo) t = a.tempo; } $('palTempo').value = t; }
+}
+function setPal(on) {
+  const show = on == null ? $('edPal').classList.contains('hidden') : on;
+  if (show && !$('edPal').innerHTML) renderPal();
+  $('edPal').classList.toggle('hidden', !show);
+  $('edPalBtn').classList.toggle('on', show);
+  syncPal();
+}
+$('edPalBtn').onclick = () => setPal();
+$('edPal').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-cmd]');
+  if (b) { edAction(b.dataset.cmd); return; }
+  const v = e.target.closest('[data-view]');
+  if (v) setView({ mode: v.dataset.view });
+  if (e.target.id === 'palTextOk') applyPalText();
+  if (e.target.id === 'palAll') { const on = !$('app').classList.contains('pal-all'); $('app').classList.toggle('pal-all', on); e.target.textContent = on ? 'Profi-Paletten ausblenden' : 'Alle Profi-Paletten zeigen'; syncPal(); }
+});
+function applyPalText() { const t = $('palText').value.trim(); if (!editor.setText(t)) toast('Zuerst eine Note auswählen.'); $('palText').value = ''; $('palText').blur(); }
+$('edPal').addEventListener('keydown', (e) => { if (e.target.id === 'palText') { if (e.key === 'Enter') { e.preventDefault(); applyPalText(); } if (e.key === 'Escape') e.target.blur(); } if (e.target.id === 'palTempo' && e.key === 'Enter') e.target.blur(); });
+$('edPal').addEventListener('change', (e) => {
+  const id = e.target.id;
+  if (id === 'palMpl') setView({ mpl: +e.target.value });
+  if (id === 'palClef') editor.setClef(e.target.value);
+  if (id === 'palKey') setKeyHere(+e.target.value);
+  if (id === 'palTime') setTimeHere(e.target.value);
+  if (id === 'palTempo') setTempoHere(Math.max(20, Math.min(300, +e.target.value || 90)));
+  if (id === 'palTempoTxt' && e.target.value) {
+    const [n, b] = e.target.value.split('|');
+    setTempoHere(+b || editor.sc.tempo, n);
+    e.target.value = '';
+  }
+});
+// voices & verses
+$('edV1').onclick = () => editor.setVoice(0);
+$('edV2').onclick = () => editor.setVoice(1);
+$('edVerse').onchange = () => { editor.verse = +$('edVerse').value; syncEditorUI(); };
+$('edSlur').onclick = () => editor.toggleSlur();
+$('edGrace').onclick = () => editor.addGrace(true);
+
+// ================= command search =================
+let cmdSel = 0, cmdHits = [];
+const norm = (s) => s.toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss');
+function openCmd() {
+  $('cmdPal').classList.remove('hidden');
+  $('cmdIn').value = '';
+  renderCmd();
+  setTimeout(() => $('cmdIn').focus(), 20);
+}
+const closeCmd = () => $('cmdPal').classList.add('hidden');
+function renderCmd() {
+  const q = norm($('cmdIn').value.trim());
+  const words = q.split(/\s+/).filter(Boolean);
+  const recent = JSON.parse(localStorage.getItem('cantoro-cmd-recent') || '[]');
+  cmdHits = CMDS.filter((c) => { const h = norm(c.g + ' ' + c.label + ' ' + (c.k || '')); return words.every((w) => h.includes(w)); });
+  if (!words.length) cmdHits.sort((a, b) => (recent.includes(b.id) ? 1 : 0) - (recent.includes(a.id) ? 1 : 0) || recent.indexOf(a.id) - recent.indexOf(b.id));
+  cmdHits = cmdHits.slice(0, 60);
+  cmdSel = Math.min(cmdSel, Math.max(0, cmdHits.length - 1));
+  $('cmdList').innerHTML = cmdHits.length ? cmdHits.map((c, i) => `<div class="cmd${i === cmdSel ? ' on' : ''}" data-i="${i}"><span class="cg">${esc(c.g)}</span><span class="cl">${esc(c.label)}</span>${c.k ? `<kbd>${esc(c.k)}</kbd>` : ''}</div>`).join('') : '<div class="muted" style="padding:14px">Nichts gefunden.</div>';
+  const on = $('cmdList').querySelector('.cmd.on'); if (on) on.scrollIntoView({ block: 'nearest' });
+}
+function runCmd(i) {
+  const c = cmdHits[i]; if (!c) return;
+  closeCmd();
+  const recent = JSON.parse(localStorage.getItem('cantoro-cmd-recent') || '[]').filter((x) => x !== c.id);
+  recent.unshift(c.id); localStorage.setItem('cantoro-cmd-recent', JSON.stringify(recent.slice(0, 8)));
+  c.run();
+}
+$('cmdIn').addEventListener('input', () => { cmdSel = 0; renderCmd(); });
+$('cmdIn').addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowDown') { e.preventDefault(); cmdSel = Math.min(cmdHits.length - 1, cmdSel + 1); renderCmd(); }
+  else if (e.key === 'ArrowUp') { e.preventDefault(); cmdSel = Math.max(0, cmdSel - 1); renderCmd(); }
+  else if (e.key === 'Enter') { e.preventDefault(); runCmd(cmdSel); }
+  else if (e.key === 'Escape') { e.preventDefault(); closeCmd(); }
+});
+$('cmdList').addEventListener('click', (e) => { const r = e.target.closest('[data-i]'); if (r) runCmd(+r.dataset.i); });
+$('cmdPal').addEventListener('click', (e) => { if (e.target === $('cmdPal')) closeCmd(); });
+$('edCmdBtn').onclick = () => openCmd();
+
+// editor-wide shortcuts (also while dialogs are closed); returns true if handled
+function edGlobalKey(e) {
+  const c = e.code, mod = e.ctrlKey || e.metaKey;
+  if (mod && !e.altKey && (c === 'KeyK' || (e.shiftKey && c === 'KeyP'))) { openCmd(); return true; }
+  if (!$('edProps').classList.contains('hidden') || !$('edNewDlg').classList.contains('hidden')) return false;
+  if (mod && !e.altKey && c === 'KeyG') { edAction('goto'); return true; }
+  if (mod && !e.altKey && c === 'KeyS') { $('edSave').click(); return true; }
+  if (mod && !e.altKey && c === 'KeyO') { $('edOpen').click(); return true; }
+  if (e.altKey && !mod) {
+    if (c === 'KeyN') { openNewDlg(); return true; }
+    if (c === 'KeyW') { closeDoc(); return true; }
+    if (c === 'KeyT' && e.shiftKey) { reopenDoc(); return true; }
+    if (c === 'PageDown') { cycleDoc(1); return true; }
+    if (c === 'PageUp') { cycleDoc(-1); return true; }
+  }
+  if (!mod && !e.altKey && c === 'KeyP' && !editor.rec) { setPal(); return true; }
+  return false;
+}
+
+// ================= operating view: simple (phone) / pro (PC) =================
+const UI_NAMES = { auto: 'Automatisch', simple: 'Einfach', pro: 'Profi' };
+const proAuto = () => matchMedia('(pointer: fine)').matches && innerWidth >= 900;
+const uiPro = () => settings.uiMode === 'pro' || (settings.uiMode !== 'simple' && proAuto());
+function applyUiMode() {
+  const pro = uiPro();
+  $('app').classList.toggle('ui-simple', !pro);
+  $('app').classList.toggle('ui-pro', pro);
+  const auto = settings.uiMode === 'auto' || !UI_NAMES[settings.uiMode];
+  $('edUiTxt').textContent = (auto ? 'Auto · ' : '') + (pro ? 'Profi' : 'Einfach');
+  $('edUiBtn').classList.toggle('on', !auto);
+  $('mlUi').textContent = 'Bedienansicht: ' + (auto ? `Automatisch (${pro ? 'Profi' : 'Einfach'})` : UI_NAMES[settings.uiMode]);
+  $('sUiMode').value = UI_NAMES[settings.uiMode] ? settings.uiMode : 'auto';
+}
+function setUiMode(m, quiet) {
+  settings.uiMode = m; saveSettings(); applyUiMode();
+  if (!quiet) toast(m === 'auto' ? `Bedienansicht automatisch – hier: ${uiPro() ? 'Profi (alle Funktionen)' : 'Einfach (nur das Wichtigste)'}` : m === 'pro' ? 'Profi-Ansicht: alle Funktionen sichtbar' : 'Einfache Ansicht: nur das Wichtigste – mehr über „Paletten“ und die Lupe (Strg+K)', 2800);
+}
+// editor button cycles: Auto -> Einfach -> Profi -> Auto
+$('edUiBtn').onclick = () => setUiMode({ auto: 'simple', simple: 'pro', pro: 'auto' }[settings.uiMode] || 'simple');
+$('sUiMode').onchange = (e) => setUiMode(e.target.value);
+addEventListener('resize', () => { if (settings.uiMode === 'auto') applyUiMode(); });
+matchMedia('(pointer: fine)').addEventListener?.('change', () => { if (settings.uiMode === 'auto') applyUiMode(); });
+applyUiMode();
 
 // ----- pre-entry ("Vor-Eingabe") -----
 const PRE_TITLES = { sing: 'Vor-Eingabe · Singen', free: 'Vor-Eingabe · frei gesungen', rec: 'Vor-Eingabe · Aufnahme', idea: 'Vor-Eingabe · Vorschlag', scan: 'Vor-Eingabe · Scan' };
@@ -3663,7 +4207,7 @@ $('eaCheck').onclick = () => {
     editor.render(); editor.marks = keep; syncEditorUI();
   };
 };
-function measOf(gi, ei) { const L = editor.lay; const q = L && L.pieces[gi] && L.pieces[gi].find((p) => p.ei === ei); return q ? Math.floor(q.t / L.measLen) + 1 : '?'; }
+function measOf(gi, ei) { const L = editor.lay; const q = L && L.pieces[gi] && L.pieces[gi].find((p) => p.ei === ei); return q ? measNo(L, L.measAt(q.t)) : '?'; }
 $('eaTrGo').onclick = () => {
   editor.snapshot();
   transposeScore(editor.sc, +$('eaTr').value);
