@@ -1222,7 +1222,7 @@ export class Editor {
         if (palm) { palm = false; return; }
         if (tap && e.type === 'touchend' && this.pen.active && !this.penContact && performance.now() - tap.t < 450 && performance.now() - (this.penNearT || 0) > 700) {
           e.preventDefault();
-          this.focusAt(tap.x, tap.y);
+          this.fingerTap(tap.x, tap.y);
         }
       }
       endPinch(e);
@@ -1641,7 +1641,7 @@ export class Editor {
     const lk = this.focusLock;
     if (lk && lk.sel === this.sel && lk.gi === this.staff && lk.v === this.voice && lk.m < L.nMeas) return lk.m;
     const se = this.selEv();
-    const t = this.sel >= 0 ? this.timeOf(this.staff, this.sel - (se && se.rest && this.selByUser ? 1 : 0), this.voice) : 0;
+    const t = this.sel >= 0 ? this.timeOf(this.staff, this.sel - (se && this.selByUser ? 1 : 0), this.voice) : 0;
     const total = L.mStart[L.nMeas - 1] + L.mLen[L.nMeas - 1];
     if (t >= total) return -1; // after the last measure: a new one will grow
     return L.measAt(t);
@@ -1653,6 +1653,22 @@ export class Editor {
     if (!st || !gs) return null;
     const m = (gs.MeasureList || []).findIndex((row) => row && row.includes(st.gm));
     return m >= 0 ? { gi: st.gi, m, st } : null;
+  }
+  // finger tap in pen mode: first tap picks the measure, taps inside the active measure pick notes there
+  // (on a selected chord once more: a single chord note, as with the mouse)
+  fingerTap(cx, cy) {
+    const at = this.measAtPoint(cx, cy);
+    if (at && at.m === this.focusMeas() && at.gi === this.staff) {
+      const h = this.pick(cx, cy, 3.5);
+      if (h && !h.pre && h.gi === at.gi) {
+        const L = this.lay, pc = L && (h.v ? L.pieces2 : L.pieces)[h.gi];
+        const q = pc && pc.find((x) => x.ei === h.ei);
+        if (!q || L.measAt(q.t) === at.m) { this.onClick({ clientX: cx, clientY: cy }); return true; }
+      }
+      if (this.msel.length) { this.clearMulti(true); return true; }
+      return false;
+    }
+    return this.focusAt(cx, cy);
   }
   // finger tap in pen mode: work in this measure (the next pen note goes into its first rest)
   focusAt(cx, cy) {
