@@ -44,6 +44,8 @@ export const INSTRUMENTS = [
 ];
 export const CLEFS = { G: 'Violinschlüssel', G8: 'Tenorschlüssel (G8)', G8a: 'Violinschlüssel 8va', F: 'Bassschlüssel', C3: 'Altschlüssel', C4: 'Tenorschlüssel (C)', perc: 'Schlagzeug' };
 export const CLEF_HOME = { G: 71, G8: 59, G8a: 83, F: 50, C3: 60, C4: 57, perc: 71 };
+// middle staff line of each clef (step, octave) – for setting notes with a pen
+const MID_LINE = { G: ['B', 4], G8: ['B', 3], G8a: ['B', 5], F: ['D', 3], C3: ['C', 4], C4: ['A', 3], perc: ['B', 4] };
 
 // ---------- spelling ----------
 export const STEPS = ['C', 'D', 'E', 'F', 'G', 'A', 'B'];
@@ -709,6 +711,9 @@ export class Editor {
     this.rec = null;
     this.play = null;
     this.pre = null; // pre-entry: { ev: [...], src, chord: bool } shown grey after the selection
+    // stylus (S Pen & co.): tap on the staff = note at that pitch, side button / eraser = delete,
+    // fingers only scroll and zoom while a pen is in use (palm rejection)
+    this.pen = { active: false, tool: 'note', fingerScroll: true };
     this.marks = []; // [{gi, ei, color}] e.g. part-writing issues
     this.playChords = false;
     this.held = new Set();
@@ -931,10 +936,19 @@ export class Editor {
         return;
       }
       const t = e.touches[0];
+      if (this.pen.active && this.pen.fingerScroll) { fscroll = t ? { x: t.clientX, y: t.clientY } : null; return; }
       // touching the selected note starts a drag instead of scrolling
       if (t && isSelHit(this.pick(t.clientX, t.clientY, 5))) e.preventDefault();
     }, { passive: false });
+    let fscroll = null; // finger scrolling done by hand while the pen owns the sheet (touch-action: none)
     el.addEventListener('touchmove', (e) => {
+      if (fscroll && !pinch && e.touches.length === 1) {
+        const t = e.touches[0];
+        el.scrollTop -= t.clientY - fscroll.y; el.scrollLeft -= t.clientX - fscroll.x;
+        fscroll = { x: t.clientX, y: t.clientY };
+        e.preventDefault();
+        return;
+      }
       if (pinch && e.touches.length === 2) {
         e.preventDefault();
         const [a, b] = e.touches;
@@ -955,13 +969,34 @@ export class Editor {
     el.addEventListener('touchend', endPinch);
     el.addEventListener('touchcancel', endPinch);
 
+    const isPen = (e) => e.pointerType === 'pen';
+    const penErase = (e) => isPen(e) && ((e.buttons & 2) || (e.buttons & 32) || e.button === 2 || e.button === 5 || this.pen.tool === 'erase');
+    let hoverRaf = 0;
     el.addEventListener('pointerdown', (e) => {
-      if (pinch || (e.pointerType === 'mouse' && e.button !== 0) || this.play) return;
-      const hit = this.pick(e.clientX, e.clientY, 5);
-      const canDrag = hit && !hit.pre && !(this.pre && this.pre.ev.length) && (e.pointerType === 'mouse' ? !e.shiftKey : isSelHit(hit));
-      dn = { id: e.pointerId, x: e.clientX, y: e.clientY, hit, canDrag, drag: null };
+      if (isPen(e)) this.penSeen();
+      // palm rejection: with a pen in use, fingers only scroll / pinch
+      if (e.pointerType === 'touch' && this.pen.active && this.pen.fingerScroll) return;
+      if (pinch || (e.pointerType === 'mouse' && e.button !== 0 && !isPen(e)) || this.play) return;
+      this.penHover(null);
+      if (penErase(e)) { e.preventDefault(); this.penErase(e.clientX, e.clientY); dn = { id: e.pointerId, x: e.clientX, y: e.clientY, erase: true }; return; }
+      const hit = this.pick(e.clientX, e.clientY, isPen(e) ? 1 : 5);
+      // a pen is precise: any note can be dragged right away (no need to select it first)
+      const canDrag = hit && !hit.pre && !(this.pre && this.pre.ev.length) && (e.pointerType === 'mouse' ? !e.shiftKey : isPen(e) || isSelHit(hit));
+      dn = { id: e.pointerId, x: e.clientX, y: e.clientY, hit, canDrag, drag: null, pen: isPen(e) };
+      if (isPen(e)) e.preventDefault();
     });
+    el.addEventListener('contextmenu', (e) => { if (this.pen.active) e.preventDefault(); });
+    // pen hovering over the score (S Pen air view): preview of the note a tap would set
     el.addEventListener('pointermove', (e) => {
+      if (!isPen(e) || dn || e.buttons) return;
+      this.penSeen();
+      const x = e.clientX, y = e.clientY, er = penErase(e);
+      cancelAnimationFrame(hoverRaf);
+      hoverRaf = requestAnimationFrame(() => this.penHover(er ? { x, y, erase: true } : { x, y }));
+    });
+    el.addEventListener('pointerleave', (e) => { if (isPen(e)) this.penHover(null); });
+    el.addEventListener('pointermove', (e) => {
+      if (dn && dn.erase && dn.id === e.pointerId) { this.penErase(e.clientX, e.clientY, true); return; }
       if (!dn || dn.id !== e.pointerId || pinch) return;
       const dx = e.clientX - dn.x, dy = e.clientY - dn.y;
       if (!dn.drag) {
@@ -977,11 +1012,146 @@ export class Editor {
       if (!dn || dn.id !== e.pointerId) return;
       const d = dn; dn = null;
       hideTip();
+      if (d.erase) return;
       if (d.drag) { if (e.type === 'pointercancel') this.cancelDrag(d); else this.endDrag(d); return; }
-      if (e.type === 'pointerup' && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 10) this.onClick(e);
+      if (e.type === 'pointerup' && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 10) {
+        if (d.pen && !(d.hit && d.hit.pre)) {
+          // pen: empty place, a rest or the rest tool -> set something there; on a note -> chord note or select
+          const e0 = d.hit && this.list(d.hit.gi, d.hit.v)[d.hit.ei];
+          const free = !d.hit || !e0 || e0.rest || this.pen.tool === 'rest';
+          if (this.penTap(e.clientX, e.clientY, free ? null : d.hit)) return;
+        }
+        this.onClick(e);
+      }
     };
     el.addEventListener('pointerup', up);
     el.addEventListener('pointercancel', up);
+  }
+  // ----- stylus -----
+  penSeen() {
+    if (!this.pen.active) this.setPenActive(true);
+  }
+  setPenActive(on) {
+    this.pen.active = on;
+    this.el.classList.toggle('pen-on', on);
+    if (!on) this.penHover(null);
+    this.hooks.onPen && this.hooks.onPen(on);
+  }
+  setPenTool(t) { this.pen.tool = this.pen.tool === t ? 'note' : t; this.hooks.onPen && this.hooks.onPen(true); }
+  // staff under a screen point -> { gi, mid (y of the middle line, units), p, gm }
+  staffAt(cx, cy) {
+    const p = this.toUnits(cx, cy);
+    const gs = this.osmd && this.osmd.GraphicSheet;
+    if (!p || !gs) return null;
+    let best = null;
+    for (const row of gs.MeasureList || []) for (const gm of row || []) {
+      if (!gm || !gm.PositionAndShape || !gm.ParentStaff) continue;
+      const a = gm.PositionAndShape.AbsolutePosition, w = gm.PositionAndShape.Size.width;
+      if (p.x < a.x - 0.5 || p.x > a.x + w + 0.5) continue;
+      const mid = a.y + 2;
+      const d = Math.abs(p.y - mid);
+      if (d > 7) continue;
+      if (!best || d < best.d) best = { d, gi: gm.ParentStaff.idInMusicSheet, mid, gm, p };
+    }
+    return best;
+  }
+  // event index of a drawn note item (as in pick)
+  eiOfItem(it) {
+    const pc = (it.v ? this.lay.pieces2 : this.lay.pieces)[it.gi];
+    if (!pc) return -1;
+    const hit = pc.find((q) => it.t >= q.t && it.t < q.t + q.len);
+    if (hit) return hit.ei;
+    // a rest the layout only shows to fill the bar: it belongs after the last real event before it
+    let last = -1;
+    for (const q of pc) if (q.t <= it.t) last = Math.max(last, q.ei);
+    return last;
+  }
+  // what a pen tap at this point would do: { gi, v, after, chordOf, m }
+  penTarget(cx, cy) {
+    const st = this.staffAt(cx, cy);
+    if (!st || !this.lay || !this.staves[st.gi]) return null;
+    const gi = st.gi;
+    const v = gi === this.staff ? this.voice : 0;
+    const items = this.noteItems().filter((it) => it.gi === gi && it.v === v && !it.g);
+    const p = st.p;
+    // same column as an existing note (but away from its head): add a chord note
+    const real = (it) => { const pc = (it.v ? L0.pieces2 : L0.pieces)[it.gi]; return pc && pc.some((q) => it.t >= q.t && it.t < q.t + q.len); };
+    const L0 = this.lay;
+    const col = items.filter((it) => Math.abs(it.x - p.x) < 0.9 && real(it)).sort((a, b) => Math.abs(a.y - p.y) - Math.abs(b.y - p.y))[0];
+    let after = -1, chordOf = null;
+    if (col) chordOf = this.eiOfItem(col);
+    else {
+      let left = null;
+      for (const it of items) if (it.x < p.x && (!left || it.x > left.x)) left = it;
+      after = left ? this.eiOfItem(left) : -1;
+    }
+    const L = this.lay;
+    const t = after >= 0 || chordOf != null ? (() => { const pc = (v ? L.pieces2 : L.pieces)[gi]; const q = pc && pc.find((x) => x.ei === (chordOf != null ? chordOf : after)); return q ? q.t : 0; })() : 0;
+    const fifths = L.mKey[L.measAt(t)] ?? 0;
+    const clef = this.clefAt(gi, Math.max(0, chordOf != null ? chordOf : after));
+    const [step, oct] = MID_LINE[clef] || MID_LINE.G;
+    const steps = Math.round((st.mid - p.y) / 0.5);
+    const idx = oct * 7 + STEPS.indexOf(step) + steps;
+    const ns = STEPS[((idx % 7) + 7) % 7];
+    const m = (Math.floor(idx / 7) + 1) * 12 + STEP_PC[ns] + keyAlter(fifths)[ns];
+    return { gi, v, after, chordOf, m };
+  }
+  // pen tap: a note (or rest) at that place; on an existing note's column: add a chord note
+  penTap(cx, cy, hit = null) {
+    if (this.pre && this.pre.ev.length) return false;
+    const tg = this.penTarget(cx, cy);
+    if (!tg) return false;
+    if (hit) {
+      // tapped right on a notehead: select it (handled by the caller) unless the pitch is clearly another one
+      if (tg.chordOf == null || tg.chordOf !== hit.ei) return false;
+      const e = this.list(tg.gi, tg.v)[tg.chordOf];
+      if (!e || e.rest || e.n.some((n) => n.m === tg.m) || this.pen.tool === 'rest') return false;
+    }
+    this.staff = tg.gi; this.voice = tg.v; this.anchor = null; this.selByUser = false;
+    if (this.pen.tool === 'rest') { this.sel = tg.chordOf != null ? tg.chordOf : tg.after; this.insert([], { rest: true }); return true; }
+    if (tg.chordOf != null) {
+      const e = this.list(tg.gi, tg.v)[tg.chordOf];
+      if (e && !e.rest) {
+        this.sel = tg.chordOf;
+        if (!e.n.some((n) => n.m === tg.m)) this.insert([tg.m], { chord: true });
+        this.audition(this.selEv().n.map((n) => n.m));
+        return true;
+      }
+      // a rest in that column: put the note in its place
+      if (e && e.rest) { this.snapshot(); e.rest = false; e.n = [{ m: tg.m, p: 0 }]; this.sel = tg.chordOf; this.changed(); this.audition([tg.m]); return true; }
+    }
+    this.sel = tg.after;
+    this.insert([tg.m]);
+    this.audition([tg.m]);
+    return true;
+  }
+  penErase(cx, cy, stroke = false) {
+    const h = this.pick(cx, cy, stroke ? 1.2 : 2);
+    if (!h || h.pre) return;
+    const key = h.gi + ':' + h.v + ':' + h.ei;
+    if (stroke && this.lastErase === key) return;
+    this.lastErase = key;
+    this.staff = h.gi; this.voice = h.v; this.sel = h.ei; this.anchor = null;
+    this.del();
+  }
+  // hover preview: a small label with the pitch a tap would set (or "Radieren")
+  penHover(h) {
+    if (!this.tip) return;
+    if (!h || this.play) { if (this.tip.dataset.pen) { this.tip.classList.add('hidden'); delete this.tip.dataset.pen; } return; }
+    let txt = '';
+    if (h.erase) txt = '⌫ ' + (this.pick(h.x, h.y, 2) ? 'Note löschen' : 'Radierer');
+    else {
+      const tg = this.penTarget(h.x, h.y);
+      if (!tg) { this.penHover(null); return; }
+      const nm = this.hooks.noteName ? this.hooks.noteName(tg.m) : String(tg.m);
+      txt = this.pen.tool === 'rest' ? '𝄽 Pause' : (tg.chordOf != null ? '+ ' : '') + nm + ' · ' + (DUR[this.cur.d] ? DUR[this.cur.d].name : '') + (this.cur.dots ? ' punktiert' : '');
+    }
+    const r = (this.el.parentElement || this.el).getBoundingClientRect();
+    this.tip.textContent = txt;
+    this.tip.dataset.pen = '1';
+    this.tip.classList.remove('hidden');
+    this.tip.style.left = (h.x - r.left) + 'px';
+    this.tip.style.top = (h.y - r.top - 46) + 'px';
   }
   startDrag(dn, axis) {
     const { gi, ei, v } = dn.hit;
