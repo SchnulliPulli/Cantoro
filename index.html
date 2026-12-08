@@ -601,7 +601,7 @@
     <section id="tab-guitar" class="panel">
       <div class="g-head">
         <div class="seg" id="gSeg">
-          <button class="segb" data-g="course"><svg class="i sm"><use href="#i-spark"/></svg> Kurs</button>
+          <button class="segb" data-g="course"><svg class="i sm"><use href="#i-spark"/></svg> Lehrer</button>
           <button class="segb active" data-g="chords"><svg class="i sm"><use href="#i-grid"/></svg> Griffe</button>
           <button class="segb" data-g="songs"><svg class="i sm"><use href="#i-music"/></svg> Lieder</button>
           <button class="segb" data-g="teach"><svg class="i sm"><use href="#i-target"/></svg> Übungen</button>
@@ -612,8 +612,10 @@
         <label class="chip tgl"><input type="checkbox" id="gLeft"><span>Linkshänder</span></label>
       </div>
       <div id="g-course" class="g-pane hidden">
+        <div id="gtHome" class="card gt-home"></div>
+        <div id="gtSession" class="card gt-session hidden"></div>
         <div class="card g-course-head">
-          <h3><svg class="i"><use href="#i-spark"/></svg> Gitarrenkurs – Schritt für Schritt</h3>
+          <h3><svg class="i"><use href="#i-spark"/></svg> Kursübersicht – alle 14 Schritte</h3>
           <p class="muted small">14 Schritte von der ersten Saite bis zum Barré und zur Pentatonik. Jeder Schritt erklärt dir, worauf es ankommt, und führt dich direkt zur passenden Übung, zum Griff-Trainer oder zu einem Lied. Hake ab, was du kannst – Cantoro merkt sich deinen Stand.</p>
           <div class="gl-meter"><div id="gCourseBar"></div></div><span class="muted small" id="gCourseInfo"></span>
         </div>
