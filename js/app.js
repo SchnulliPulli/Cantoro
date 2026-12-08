@@ -34,7 +34,7 @@ const DEFAULTS = {
   keysL: isPhone ? 10 : isTablet ? 15 : 24, keysP: isPhone ? 7 : isTablet ? 11 : 16,
   kbHPlay: isPhone ? 72 : isTablet ? 64 : 58, kbHPlayP: isPhone ? 50 : 48, kbH: isPhone ? 46 : 40, kbHScoreP: 28,
   labels: 'c', naming: 'de', dual: false, follow: true, theme: 'dark', pedalMode: 'auto',
-  a4: 440, temper: 'equal', temperRoot: 0, wake: true, vibrate: matchMedia('(pointer: coarse)').matches, pinchKeys: true, scale: '', startKeys: true, uiMode: 'auto', scoreFmt: 'Endless', scoreFit: 'width', autoScroll: true, skipRests: false, acc: { style: 'off', last: 'block', src: 'auto', inst: 'grand', vol: 0.6, bass: true, show: false },
+  a4: 440, temper: 'equal', temperRoot: 0, wake: true, vibrate: matchMedia('(pointer: coarse)').matches, pinchKeys: true, scale: '', startKeys: true, playKeys: true, uiMode: 'auto', scoreFmt: 'Endless', scoreFit: 'width', autoScroll: true, skipRests: false, acc: { style: 'off', last: 'block', src: 'auto', inst: 'grand', vol: 0.6, bass: true, show: false },
 };
 const settings = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('webpiano-settings') || '{}') };
 // long rests: a skip button instead of rushing through them automatically (the automatic skip stays an option)
@@ -264,7 +264,7 @@ function shortcut(e) {
   const c = e.code;
   if (e.altKey && !e.ctrlKey && !e.metaKey) {
     const d = /^Digit([1-9])$/.exec(c);
-    if (d) { showTab(TAB_ORDER[+d[1] - 1]); return true; }
+    if (d) { navTo(TAB_ORDER[+d[1] - 1]); return true; }
     if (c === 'ArrowUp') { setKeys(currentKeys() - keyStep()); return true; }
     if (c === 'ArrowDown') { setKeys(currentKeys() + keyStep()); return true; }
     if (c === 'KeyW') { if (activeTab !== 'score') showTab('score'); practiceSpot(); return true; }
@@ -421,7 +421,13 @@ $('scrollLock').onclick = () => {
 };
 
 // ---------------- tabs ----------------
-document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
+// navigation by the user: "Klavier" opens the keys-only view – on phones in real fullscreen,
+// on tablets and computers it fills the app window (the window itself stays as it is)
+function navTo(t) {
+  showTab(t);
+  if (t === 'play' && settings.playKeys && !pianoMode) setPianoMode(true);
+}
+document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => navTo(b.dataset.tab)));
 function showTab(t) {
   activeTab = t;
   $('app').dataset.tab = t;
@@ -1508,10 +1514,10 @@ function setPianoMode(on) {
     if (activeTab !== 'play') showTab('play');
     $('app').classList.remove('folded');
     history.pushState({ pm: 1 }, '');
-    toggleFullscreen(true);
+    if (isPhone) toggleFullscreen(true); // tablets / computers: only fill the window
   } else {
     if (history.state && history.state.pm) history.back();
-    toggleFullscreen(false);
+    if (isPhone) toggleFullscreen(false);
     if (pmPrevTab !== 'play') showTab(pmPrevTab);
   }
   $('pmDual').classList.toggle('on', settings.dual);
@@ -1631,7 +1637,7 @@ $('reloadBtn').onclick = reloadApp;
 $('menu').onclick = async (e) => {
   if (e.target.id === 'menu' || e.target.closest('[data-close]')) { openMenu(false); return; }
   const t = e.target.closest('[data-tab]');
-  if (t) { openMenu(false); showTab(t.dataset.tab); return; }
+  if (t) { openMenu(false); navTo(t.dataset.tab); return; }
   const a = e.target.closest('[data-act]');
   if (!a) return;
   openMenu(false);
@@ -1649,7 +1655,7 @@ $('menu').onclick = async (e) => {
     default:
   }
 };
-document.querySelectorAll('#bottomNav [data-tab]').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
+document.querySelectorAll('#bottomNav [data-tab]').forEach((b) => b.addEventListener('click', () => navTo(b.dataset.tab)));
 
 // ---------------- microphone input (pitch) ----------------
 const pitch = new PitchInput();
@@ -3153,6 +3159,8 @@ $('sWake').checked = settings.wake;
 $('sWake').onchange = (e) => { settings.wake = e.target.checked; saveSettings(); applyWakeLock(); };
 $('sVibrate').checked = settings.vibrate;
 $('sVibrate').onchange = (e) => { settings.vibrate = e.target.checked; saveSettings(); };
+$('sPlayKeys').checked = settings.playKeys;
+$('sPlayKeys').onchange = (e) => { settings.playKeys = e.target.checked; saveSettings(); };
 $('sStartKeys').checked = settings.startKeys;
 $('sStartKeys').onchange = (e) => { settings.startKeys = e.target.checked; saveSettings(); toast(e.target.checked ? 'Cantoro startet ab jetzt im Tasten-Vollbild' : 'Cantoro startet ab jetzt im letzten Bereich', 2200); };
 $('sPinch').checked = settings.pinchKeys;
@@ -4889,7 +4897,7 @@ applyScale();
   if (settings.startKeys && !params.has('tab') && !params.has('shared') && !params.has('resume') && !reloaded) {
     setPianoMode(true);
     // real fullscreen needs a user gesture: enter it with the first touch
-    const once = () => { if (pianoMode && !document.fullscreenElement) toggleFullscreen(true); };
+    const once = () => { if (isPhone && pianoMode && !document.fullscreenElement) toggleFullscreen(true); };
     document.addEventListener('pointerdown', once, { once: true, capture: true });
   }
 }
