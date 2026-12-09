@@ -22,7 +22,7 @@ import { STD, CTYPES, rootName, chordName as gChordName, voicings, diagramSVG, f
 import { PracticeLog, KeyDetector, problemSpots, heat, WARMUPS, warmupKeys } from './smart.js';
 import { unzip } from './zip.js';
 import { analyze, accompaniment, injectHarmony, ACC_STYLES } from './harmony.js';
-import { Recorder, recordingToMidi, Metronome, AudioRecorder, connectMidi, store, download, b64, unb64 } from './tools.js';
+import { Recorder, recordingToMidi, Metronome, AudioRecorder, connectMidi, midi, midiSupported, store, download, b64, unb64 } from './tools.js';
 import { cloud, cloudInit, cloudState, cloudSync, scheduleCloud, configureCloud, finishRedirect, googleConnect, cloudApp, webdavConnect, dsmLogin, cloudDisconnect, setAuto, renameDevice, redirectUri, modeName } from './cloudsync.js';
 import { startTour, tourRunning } from './tour.js';
 import { initData, configureData, docGet, docPut, docDel, docsIndexGet, docsIndexSet, flushData, storageInfo, requestPersist, backupBlob, backupName, restoreBackup, isCantoroBackup, folderSupported, folderInit, folderChoose, folderReconnect, folderForget, folderState, syncNow, markChanged, backupDue, backupDone, backupSnooze } from './data.js';
@@ -73,6 +73,7 @@ function toast(msg, ms = 2600) {
 
 // ---------------- audio ----------------
 const engine = new AudioEngine();
+engine.perf = settings.audioPerf === 'auto' || !settings.audioPerf ? (isTouchDev ? 'stable' : 'fast') : settings.audioPerf;
 engine.instrument = settings.instrument;
 engine.volume = settings.volume;
 engine.reverb = settings.reverb;
@@ -170,7 +171,7 @@ function userDown(midi, vel = 0.8, fromMidi = false) {
   }
   engine.init();
   const sounding = midi + settings.transpose;
-  engine.noteOn(sounding, vel, 'user');
+  if (!(fromMidi && settings.midiLocal === false)) engine.noteOn(sounding, vel, 'user');
   held.set(midi, { count: h ? h.count : 1, sounding });
   kbs.forEach((k) => k.setMark(midi, 'down', true));
   recorder.note(sounding, vel, true);
@@ -625,9 +626,10 @@ function scoreBusy(on, txt = '') {
   return on ? new Promise((r) => requestAnimationFrame(() => setTimeout(r, 30))) : Promise.resolve();
 }
 // one piece at a time: a second tap while loading waits instead of mixing two scores
-let openChain = Promise.resolve();
+let openChain = Promise.resolve(), opening = 0;
 function openScore(xml, piece) {
-  const run = openChain.then(() => openScoreNow(xml, piece));
+  opening++;
+  const run = openChain.then(() => openScoreNow(xml, piece)).finally(() => { opening--; });
   openChain = run.catch(() => {});
   return run;
 }
@@ -1033,9 +1035,14 @@ function savePieceSettings(patch) {
 }
 
 // ----- library -----
+let importing = 0;
 async function importFiles(files) {
+  importing++;
+  try { await importFilesNow(files); } finally { importing--; }
+}
+async function importFilesNow(files) {
   let last = null;
-  if (files.length) { $('library').classList.add('hidden'); await scoreBusy(true, files.length > 1 ? files.length + ' Dateien' : files[0].name); }
+  if (files.length) { readerGen++; $('library').classList.add('hidden'); await scoreBusy(true, files.length > 1 ? files.length + ' Dateien' : files[0].name); }
   for (const f of files) {
     try {
       const buf = await f.arrayBuffer();
@@ -1683,15 +1690,47 @@ $('mStart').onclick = () => {
 renderDots();
 
 // ---------------- MIDI ----------------
-$('midiBtn').onclick = () => connectMidi(
-  (m, v, on) => (on ? userDown(m, v, true) : userUp(m, true)),
-  (on) => setPedal(on),
-  (s) => { $('midiStatus').textContent = s; },
-);
+// ----- MIDI keyboard -----
+let midiSoft = false;
+midi.opt = () => ({ device: settings.midiDev || '', channel: +settings.midiCh || 0, curve: settings.midiCurve || 'normal', octave: +settings.midiOct || 0 });
+midi.cb = {
+  note: (m, v, on) => (on ? userDown(m, midiSoft ? v * 0.6 : v, true) : userUp(m, true)),
+  pedal: (on) => { setPedal(on); $('midiPedalLed').classList.toggle('on', on); },
+  soft: (on) => { midiSoft = on; },
+  allOff: () => { for (const m of [...held.keys()]) userUp(m, true); },
+  status: (txt, inputs) => {
+    $('midiStatus').textContent = txt;
+    const sel = $('sMidiDev'), cur = settings.midiDev || '';
+    sel.innerHTML = '<option value="">Alle angeschlossenen Geräte</option>' + inputs.map((i) => `<option value="${esc(i.id)}">${esc(i.name)}</option>`).join('') + (cur && !inputs.some((i) => i.id === cur) ? `<option value="${esc(cur)}">(nicht angeschlossen)</option>` : '');
+    sel.value = cur;
+    $('midiBtn').innerHTML = `${ico('plug')} ${midi.access ? 'Neu suchen' : 'Verbinden'}`;
+    if (inputs.length && settings.midiAuto == null) { settings.midiAuto = true; saveSettings(); $('sMidiAuto').checked = true; }
+  },
+  monitor: (i) => { $('midiMon').textContent = `${noteName(i.midi, settings.naming)} · Anschlag ${i.vel} · Kanal ${i.ch} · ${i.dev}`; },
+};
+$('midiBtn').onclick = () => connectMidi(false);
+$('midiGoSettings').onclick = () => { navTo('settings'); setTimeout(() => $('midiCard').scrollIntoView({ block: 'start', behavior: 'smooth' }), 120); };
+$('sMidiCh').innerHTML = '<option value="0">Alle Kanäle</option>' + Array.from({ length: 16 }, (_, i) => `<option value="${i + 1}">Kanal ${i + 1}</option>`).join('');
+$('sMidiCh').value = String(settings.midiCh || 0);
+$('sMidiCurve').value = settings.midiCurve || 'normal';
+$('sMidiOct').value = String(settings.midiOct || 0);
+$('sMidiLocal').checked = settings.midiLocal !== false;
+$('sMidiAuto').checked = !!settings.midiAuto;
+const midiSet = (k, v) => { midi.cb.allOff(); settings[k] = v; saveSettings(); };
+$('sMidiDev').onchange = (e) => midiSet('midiDev', e.target.value);
+$('sMidiCh').onchange = (e) => midiSet('midiCh', +e.target.value);
+$('sMidiCurve').onchange = (e) => midiSet('midiCurve', e.target.value);
+$('sMidiOct').onchange = (e) => midiSet('midiOct', +e.target.value);
+$('sMidiLocal').onchange = (e) => midiSet('midiLocal', e.target.checked);
+$('sMidiAuto').onchange = (e) => midiSet('midiAuto', e.target.checked);
+if (!midiSupported()) { $('midiStatus').textContent = 'Dieser Browser kann kein Web-MIDI (iPhone/iPad). Chrome oder Edge am PC, Mac oder Android nutzen.'; $('midiBtn').disabled = true; }
+else if (settings.midiAuto) connectMidi(true);
 
 // ---------------- settings panel ----------------
 $('sVol').value = settings.volume * 100;
 $('sVol').oninput = (e) => { settings.volume = e.target.value / 100; engine.setVolume(settings.volume); saveSettings(); };
+$('sAudioPerf').value = settings.audioPerf || 'auto';
+$('sAudioPerf').onchange = (e) => { settings.audioPerf = e.target.value; saveSettings(); toast('Wird beim nächsten Start von Cantoro wirksam (oben ↻ Neu laden).', 3200); };
 $('sRev').value = settings.reverb * 100;
 $('sRev').oninput = (e) => { settings.reverb = e.target.value / 100; engine.setReverb(settings.reverb); saveSettings(); };
 $('sVelY').checked = settings.velY;
@@ -4555,12 +4594,17 @@ function linkTab(piece) {
   activateDoc(id, { sync: false });
   if (activeTab === 'edit') refToDoc(id);
 }
-let readerXml = null, readerBusy = null;
-async function syncReader() {
+let readerXml = null, readerGen = 0, readerChain = Promise.resolve();
+// every switch to "Ansehen" asks again; requests run one after another and an outdated one
+// (the tab or view changed meanwhile) does nothing – no dropped request, no stray library
+function syncReader() {
+  const g = ++readerGen;
+  readerChain = readerChain.then(() => (g === readerGen && activeTab === 'score' ? syncReaderNow(g) : null)).catch((e) => console.error(e));
+  return readerChain;
+}
+async function syncReaderNow(g) {
   const id = docs.active, m = docs.meta[id] || {};
-  if (readerBusy === id) return;
-  readerBusy = id;
-  try {
+  {
     if (m.ref) {
       const r = m.ref;
       if (currentPiece && currentPiece.kind === r.kind && currentPiece.id === (r.kind === 'gen' ? 'gen' : r.id) && currentPiece.tab === id) return;
@@ -4574,12 +4618,15 @@ async function syncReader() {
       if (!(currentPiece && currentPiece.id === m.piece && currentPiece.tab === id)) await openStored(m.piece, { tab: id });
       return;
     }
-    if (!editor.staves.some((st) => st.ev.length || (st.v2 && st.v2.length))) { $('library').classList.remove('hidden'); renderLibrary(); return; }
+    if (!editor.staves.some((st) => st.ev.length || (st.v2 && st.v2.length))) {
+      if (g === readerGen && activeTab === 'score' && !opening && !importing && !(currentPiece && currentPiece.tab === id)) { $('library').classList.remove('hidden'); renderLibrary(); }
+      return;
+    }
     const xml = editor.xml();
     if (currentPiece && currentPiece.id === 'doc:' + id && readerXml === xml) return;
     readerXml = xml;
     await openScore(xml, { id: 'doc:' + id, kind: 'gen', name: editor.sc.title || 'Notensatz', tab: id });
-  } finally { readerBusy = null; }
+  }
 }
 // "Bearbeiten" on a file tab: the same tab becomes an editable copy
 async function refToDoc(id) {
@@ -5593,3 +5640,4 @@ $('libClose').onclick = () => $('library').classList.add('hidden');
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && !$('library').classList.contains('hidden') && (activeTab === 'score' || activeTab === 'edit') && score.steps.length) { $('library').classList.add('hidden'); e.stopPropagation(); }
 }, true);
+window.__editor = editor; // used by the editor checks in tests

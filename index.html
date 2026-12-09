@@ -926,9 +926,8 @@
         </div>
         <div class="card">
           <h3><svg class="i"><use href="#i-plug"/></svg> MIDI-Keyboard</h3>
-          <p class="muted small">Digitalpiano per USB/Bluetooth anschließen (Chrome, Edge, Android). Funktioniert in allen Übungen; Haltepedal wird übernommen.</p>
-          <button class="btn" id="midiBtn">MIDI verbinden</button>
-          <div id="midiStatus" class="muted small"></div>
+          <p class="muted small">Digitalpiano oder Keyboard per USB/Bluetooth: spielt, übt und schreibt Noten wie die Bildschirm-Tasten. Gerät, Kanal, Anschlag und Pedal stellst du in den Einstellungen ein.</p>
+          <button class="btn" id="midiGoSettings"><svg class="i"><use href="#i-gear"/></svg> MIDI-Einstellungen</button>
         </div>
       </div>
     </section>
@@ -979,7 +978,22 @@
             <label class="srow">Lautstärke <input type="range" id="sVol" min="0" max="100"></label>
             <label class="srow">Hall <input type="range" id="sRev" min="0" max="100"></label>
             <label class="srow">Transponieren (Tastatur) <select id="sTranspose"></select></label>
+            <label class="srow"><span>Audio-Wiedergabe <small class="muted">„Stabil“ verhindert Knacken und Aussetzer bei großen Chorsätzen (etwas mehr Verzögerung beim Spielen)</small></span><select id="sAudioPerf"><option value="auto">Automatisch (Tablet/Handy: stabil)</option><option value="fast">Schnell – geringste Verzögerung</option><option value="stable">Stabil – gegen Knacken</option></select></label>
           </div>
+        </div>
+        <div class="sgroup" id="midiCard">
+          <h3><svg class="i"><use href="#i-plug"/></svg> MIDI-Keyboard (USB / Bluetooth)</h3>
+          <div class="slist">
+            <div class="srow"><span>Status <small class="muted" id="midiStatus">Nicht verbunden – Digitalpiano per USB anschließen, dann „Verbinden“.</small></span><button class="btn" id="midiBtn"><svg class="i"><use href="#i-plug"/></svg> Verbinden</button></div>
+            <label class="srow">Gerät <select id="sMidiDev"><option value="">Alle angeschlossenen Geräte</option></select></label>
+            <label class="srow">MIDI-Kanal <select id="sMidiCh"></select></label>
+            <label class="srow"><span>Anschlag <small class="muted">wie stark die Tastatur reagiert</small></span><select id="sMidiCurve"><option value="normal">Normal</option><option value="soft">Leicht (laut schon bei sanftem Anschlag)</option><option value="hard">Schwer (braucht kräftigen Anschlag)</option><option value="fixed">Fest (immer gleich laut)</option></select></label>
+            <label class="srow"><span>Oktave verschieben <small class="muted">für kleine Keyboards mit wenig Tasten</small></span><select id="sMidiOct"><option value="-2">−2 Oktaven</option><option value="-1">−1 Oktave</option><option value="0">keine</option><option value="1">+1 Oktave</option><option value="2">+2 Oktaven</option></select></label>
+            <label class="srow sw"><span>Klang aus Cantoro <small class="muted">aus, wenn das Digitalpiano selbst klingen soll – Noten werden trotzdem erkannt</small></span><input type="checkbox" id="sMidiLocal"></label>
+            <label class="srow sw"><span>Beim Start automatisch verbinden</span><input type="checkbox" id="sMidiAuto"></label>
+            <div class="srow"><span>Test <small class="muted" id="midiMon">Taste am Keyboard drücken …</small></span><span id="midiPedalLed" class="data-badge">Pedal</span></div>
+          </div>
+          <p class="muted small">Haltepedal (CC 64) und Leise-Pedal (CC 67) werden übernommen. Funktioniert in Chrome und Edge (PC, Mac, Android); Safari auf iPhone/iPad kann kein Web-MIDI.</p>
         </div>
         <div class="sgroup" id="dataCard">
           <h3><svg class="i"><use href="#i-folder"/></svg> Daten &amp; Speicherort</h3>
