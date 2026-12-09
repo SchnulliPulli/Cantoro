@@ -91,7 +91,7 @@ export function capx(sc) {
         let tup = 0;
         ps.forEach((q) => {
           const e = q.e;
-          const dur = `<duration base="${BASE[q.d] || '1/4'}"${q.dots ? ` dots="${q.dots}"` : ''}>${e.tup ? '<tuplet count="3"/>' : ''}</duration>`;
+          const dur = `<duration base="${BASE[q.d] || '1/4'}"${q.dots ? ` dots="${q.dots}"` : ''}>${e.tup ? `<tuplet count="${e.tup === true ? 3 : e.tup}"/>` : ''}</duration>`;
           if (e.tup) tup++;
           if (e.rest) o.push(`<rest>${dur}</rest>`);
           else {
