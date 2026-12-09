@@ -8,7 +8,7 @@ import { simpleToMusicXML, scaleExercise, SCALE_KEYS } from './musicxml.js';
 import { DEMOS } from './demos.js';
 import { NoteTrainer, EarTrainer } from './trainer.js';
 import { SteadyTone } from './singcap.js';
-import { Editor, DURS, PRESETS, CLEFS, fromMusicXML, newScore, layout as edLayout, measNo, ARTS, BARS, NAVS, INSTRUMENTS as ED_INSTR, DIV as ED_DIV, TUP_NAME, tupCount, TRANSP, transOf, transId, setPartTrans, setWritten, isWritten, hasTrans } from './editor.js';
+import { Editor, DURS, PRESETS, CLEFS, fromMusicXML, newScore, layout as edLayout, measNo, ARTS, BARS, NAVS, INSTRUMENTS as ED_INSTR, DIV as ED_DIV, TUP_NAME, tupCount, TRANSP, transOf, transId, setPartTrans, setWritten, isWritten, hasTrans, TAB_TUNINGS } from './editor.js';
 import { computeHints } from './hints.js';
 import { parseChord, chordLabel, harmonize, applyChords, chordsOf, suggestChords, accompany, PATTERNS, secondVoice, continuations, check as satzCheck, transposeScore, chordTones, KINDS } from './compose.js';
 import { FORMATS, exportAs, readProject, PAGE_FORMATS, layoutOf, partUnits } from './export.js';
@@ -5001,11 +5001,12 @@ function toggleConcert() {
 $('edConcert').onclick = toggleConcert;
 function renderParts() {
   const ps = editor.sc.parts;
-  $('edParts').innerHTML = ps.map((p, i) => `<div class="ed-part" data-pi="${i}"><input type="text" value="${esc(p.name)}" data-pname="${i}" aria-label="Name"><span class="muted">${p.staves.map((s) => CLEFS[s.clef] || s.clef).join(' + ')}</span><select data-ptrans="${i}" title="Transposition: in welcher Stimmung das Instrument notiert wird" aria-label="Transposition">${transOpts(p.trans)}</select>
+  $('edParts').innerHTML = ps.map((p, i) => `<div class="ed-part" data-pi="${i}"><input type="text" value="${esc(p.name)}" data-pname="${i}" aria-label="Name"><span class="muted">${p.staves.map((s) => CLEFS[s.clef] || s.clef).join(' + ')}</span><select data-ptrans="${i}" title="Transposition: in welcher Stimmung das Instrument notiert wird" aria-label="Transposition">${transOpts(p.trans)}</select>${p.staves.length === 1 ? `<select data-ptab="${i}" title="Tabulatur unter den Noten (Bünde und Saiten werden automatisch gewählt)" aria-label="Tabulatur"><option value="">ohne Tabulatur</option>${Object.entries(TAB_TUNINGS).map(([k, t]) => `<option value="${k}"${p.tab === k ? ' selected' : ''}>TAB ${esc(t.name)}</option>`).join('')}</select>` : ''}
     <button class="tbtn" data-pmv="-1" ${i ? '' : 'disabled'} title="nach oben">↑</button><button class="tbtn" data-pmv="1" ${i < ps.length - 1 ? '' : 'disabled'} title="nach unten">↓</button>
     <button class="tbtn" data-pdel title="Instrument entfernen" ${ps.length > 1 ? '' : 'disabled'}><svg class="i"><use href="#i-trash"/></svg></button></div>`).join('');
 }
 $('edParts').addEventListener('change', (e) => {
+  if (e.target.dataset.ptab != null) { editor.snapshot(); const pt = editor.sc.parts[+e.target.dataset.ptab]; if (e.target.value) pt.tab = e.target.value; else delete pt.tab; editor.changed(); return; }
   if (e.target.dataset.ptrans != null) { if (e.target.value === 'x') return; editor.snapshot(); setPartTrans(editor.sc, +e.target.dataset.ptrans, transOf(e.target.value)); editor.changed(); toast(e.target.value ? `Transponierend ${e.target.selectedOptions[0].textContent} – die Noten klingen gleich, nur die Schreibweise ändert sich` : 'Klingend notiert', 2200); return; }
   const i = e.target.dataset.pname; if (i == null) return; editor.snapshot(); editor.sc.parts[+i].name = e.target.value.trim() || 'Stimme'; editor.changed(); });
 $('edParts').addEventListener('click', (e) => {
@@ -5021,10 +5022,10 @@ $('edParts').addEventListener('click', (e) => {
   }
 });
 $('edAddPart').onclick = () => {
-  const [name, clefs, tid] = ED_INSTR[+$('edAddInst').value];
+  const [name, clefs, tid, extra] = ED_INSTR[+$('edAddInst').value];
   editor.snapshot();
   const tr = transOf(tid);
-  editor.sc.parts.push({ name, staves: clefs.map((c) => ({ clef: c, ev: [] })), ...(tr ? { trans: tr } : {}) });
+  editor.sc.parts.push({ name: name.replace(/ mit Tabulatur$/, ''), staves: clefs.map((c) => ({ clef: c, ev: [] })), ...(tr ? { trans: tr } : {}), ...(extra || {}) });
   editor.changed(); renderParts();
   toast(`${name} hinzugefügt`, 1500);
 };
