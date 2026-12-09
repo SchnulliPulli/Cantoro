@@ -424,11 +424,13 @@ details.omr summary { cursor: pointer; font-weight: 700; }
 #resizer { position: relative; }
 #resizer::before { content: ""; position: absolute; left: 0; right: 0; top: -10px; bottom: -6px; z-index: 5; }
 .topbar { touch-action: pan-x; }
+/* even at full size a strip stays above the grip, so it is never glued under the title bar */
+#app[data-tab="play"]:not(.pianomode) #panels { min-height: 34px; }
 .kb-bar { touch-action: pan-x; cursor: ns-resize; }
 .kb-bar .kb-btn { cursor: pointer; }
 
 /* ---------- piano ---------- */
-#piano { flex: none; height: var(--kb-h); min-height: 120px; display: flex; flex-direction: column; background: #0a0b10;
+#piano { flex: 0 1 auto; height: var(--kb-h); min-height: 120px; display: flex; flex-direction: column; background: #0a0b10;
   padding: 0 var(--safe-r) var(--safe-b) var(--safe-l); }
 .kb-bar { flex: none; display: flex; align-items: center; gap: 5px; padding: 4px 6px; background: linear-gradient(#1a1b25, #14151d); border-bottom: 1px solid #000; }
 .kb-grp { display: inline-flex; gap: 1px; background: #0e0f15; border-radius: 10px; padding: 1px; }

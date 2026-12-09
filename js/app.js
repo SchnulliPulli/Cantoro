@@ -1863,17 +1863,28 @@ function setKbH(v) {
     el.addEventListener('pointerdown', (e) => {
       if (!free(e) || pianoMode) return;
       e.preventDefault();
-      drag = { y: e.clientY, h: activeTab === 'play' ? settings[playKey()] : settings[scoreKbKey()], el };
+      drag = { y: e.clientY, h: activeTab === 'play' ? settings[playKey()] : settings[scoreKbKey()], el, moved: false };
       el.setPointerCapture(e.pointerId); r.classList.add('drag');
     });
     el.addEventListener('pointermove', (e) => {
       if (!drag || drag.el !== el) return;
       const dy = drag.y - e.clientY;
-      setKbH(drag.h + (dy / window.innerHeight) * 100);
+      if (Math.abs(dy) > 4) drag.moved = true;
+      if (drag.moved) setKbH(drag.h + (dy / window.innerHeight) * 100);
     });
-    el.addEventListener('pointerup', () => end());
+    // a tap on the grip (no drag) switches between a big and a half-height keyboard –
+    // works even where the browser takes vertical swipes for itself
+    el.addEventListener('pointerup', () => {
+      if (drag && !drag.moved && drag.el === r) {
+        const big = activeTab === 'play' ? 75 : 50, small = activeTab === 'play' ? 45 : 30;
+        setKbH(drag.h >= (big + small) / 2 ? small : big);
+      }
+      end();
+    });
     el.addEventListener('pointercancel', () => end());
   }
+  // while dragging, no touch movement anywhere may reach the browser (pull-to-refresh)
+  document.addEventListener('touchmove', (e) => { if (drag) e.preventDefault(); }, { passive: false, capture: true });
   function end() { if (!drag) return; drag = null; r.classList.remove('drag'); if (score.steps.length && activeTab === 'score') { score.lastWidth = -1; } }
 })();
 
