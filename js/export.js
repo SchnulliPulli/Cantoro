@@ -1,5 +1,8 @@
 // Cantoro editor export: MusicXML, MXL, capella (.capx), MIDI, PDF / print, SVG, PNG, ABC, project file.
-import { DIV, DUR, evLen, layout, spell, toMusicXML, rootSpell, KINDS, chordLabel, playOrder } from './editor.js';
+import { DIV, DUR, evLen, layout, spell, toMusicXML as xmlOf, rootSpell, KINDS, chordLabel, playOrder, scoreInView, hasTrans } from './editor.js';
+// files carry written pitch plus <transpose>; MIDI, capella and ABC sound at concert pitch
+const toMusicXML = (sc, o) => xmlOf(hasTrans(sc) ? scoreInView(sc, true) : sc, o);
+const concert = (sc) => (hasTrans(sc) ? scoreInView(sc, false) : sc);
 import { loadOSMD } from './score.js';
 import { projectObj, readProjectObj } from './schema.js';
 
@@ -50,6 +53,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<
 const CAP_CLEF = { G: 'treble', G8: 'G2-', F: 'bass', C3: 'alto' };
 const BASE = { w: '1/1', h: '1/2', q: '1/4', e: '1/8', s: '1/16', t: '1/32' };
 export function capx(sc) {
+  sc = concert(sc);
   const LY = layout(sc);
   const { staves, nMeas } = LY;
   const pieces = LY.pieces.map((ps) => ps.filter((q) => q.len > 0));
@@ -128,6 +132,7 @@ export function capx(sc) {
 // ---------- MIDI (SMF type 1, one track per staff) ----------
 const GM = (name) => /gesang|sopran|alt\b|tenor|bass\b|stimme|chor|voice/i.test(name) ? 52 : 0;
 export function midi(sc, { chords = false, chordTones = null } = {}) {
+  sc = concert(sc);
   const PPQ = DIV;
   const vlq = (n) => { const b = [n & 0x7f]; while ((n >>= 7)) b.unshift((n & 0x7f) | 0x80); return b; };
   const str = (s) => [...new TextEncoder().encode(s)];
@@ -205,6 +210,7 @@ export function midi(sc, { chords = false, chordTones = null } = {}) {
 
 // ---------- ABC notation ----------
 export function abc(sc, naming = 'en') {
+  sc = concert(sc);
   const L = 12; // unit = 1/16
   const keyN = ['Cb', 'Gb', 'Db', 'Ab', 'Eb', 'Bb', 'F', 'C', 'G', 'D', 'A', 'E', 'B', 'F#', 'C#'][sc.fifths + 7];
   const minN = ['Ab', 'Eb', 'Bb', 'F', 'C', 'G', 'D', 'A', 'E', 'B', 'F#', 'C#', 'G#', 'D#', 'A#'][sc.fifths + 7];
@@ -286,7 +292,7 @@ async function pages(sc, { format = null, zoom = null, multiRest = null } = {}) 
       R.MinimumDistanceBetweenSystems *= lay.sys; R.MinSkyBottomDistBetweenSystems *= lay.sys;
       R.StaffDistance *= lay.staff; R.BetweenStaffDistance *= lay.staff;
     }
-    await osmd.load(toMusicXML(sc));
+    await osmd.load(xmlOf(sc)); // as shown: written or concert view
     osmd.zoom = zoom != null ? zoom : lay.zoom;
     osmd.render();
     const svgs = [...host.querySelectorAll('svg')].map((s) => {
@@ -384,7 +390,7 @@ export function partUnits(sc, labels = null) {
 }
 // always made from the score, so it is never out of date
 export function partScore(sc, unit) {
-  const c = JSON.parse(JSON.stringify(sc));
+  const c = scoreInView(sc, true); // players read their written part
   const u = typeof unit === 'number' ? partUnits(sc)[unit] : unit;
   const part = c.parts[u.pi];
   part.staves = u.staves.map((si) => part.staves[si]);

@@ -1083,6 +1083,9 @@ svg.nt { width: 22px; height: 22px; pointer-events: none; }
 .ed-voices button.muted { text-decoration: line-through; opacity: .6; }
 .ed-voices .vmute { padding: 5px 8px; border-left: 1px solid var(--line); }
 .ed-voices .vmute.on { background: #ef4444; color: #fff; }
+.ed-concert { flex: 0 0 auto; white-space: nowrap; }
+.ed-concert.on { background: #f59e0b; color: #111; }
+.ed-part select { max-width: 210px; font-size: 12px; }
 .staff-chip .smute { margin-left: 6px; opacity: .55; font-size: 11px; padding: 0 2px; }
 .staff-chip .smute:hover { opacity: 1; }
 .staff-chip.muted { text-decoration: line-through; opacity: .65; }

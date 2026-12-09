@@ -4,7 +4,7 @@
 // of the user's choice (desktop Chrome / Edge) and the backup reminder.
 import { store } from './tools.js';
 import { SCHEMA, FORMATS, migrateScore, migrateRecord, migrateRecording, projectObj, readProjectObj, manifest, checkManifest, safeName } from './schema.js';
-import { toMusicXML } from './editor.js';
+import { toMusicXML, hasTrans, scoreInView } from './editor.js';
 import { zip } from './export.js';
 import { unzip } from './zip.js';
 import { hashItem, canon, kindOf } from './syncore.js';
@@ -164,7 +164,7 @@ export async function collectFiles({ musicxml = true } = {}) {
     const base = unique(used, `Notensatz/${safeName(sc.title, 60)} [${id}]`);
     tabs.push({ id, file: base.slice(10) + '.cantoro.json' });
     files.push({ name: base + '.cantoro.json', data: JSON.stringify(projectObj(sc, ctx.appVersion), null, 1), kind: 'doc', id });
-    if (musicxml) try { files.push({ name: base + '.musicxml', data: toMusicXML(sc) }); } catch (e) { /* the project file has it all */ }
+    if (musicxml) try { files.push({ name: base + '.musicxml', data: toMusicXML(hasTrans(sc) ? scoreInView(sc, true) : sc) }); } catch (e) { /* the project file has it all */ }
   }
   files.push({ name: 'Notensatz/tabs.json', data: JSON.stringify({ v: SCHEMA, order: ix.order || [], active: ix.active || null, meta: ix.meta || {}, closed: (ix.closed || []).map((c) => ({ ...c, sc: c.sc ? migrateScore(c.sc) : c.sc })), tabs }, null, 1) });
   // recordings
