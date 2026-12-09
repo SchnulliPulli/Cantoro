@@ -767,7 +767,8 @@ svg.nt { width: 22px; height: 22px; pointer-events: none; }
 .omr-stage video, .omr-stage canvas { width: 100%; max-height: 56vh; object-fit: contain; display: block; }
 .omr-stage .hidden { display: none; }
 .omr-empty { color: #9aa0b8; padding: 40px; }
-.omr-act { margin-bottom: 8px; }
+.omr-act { margin-bottom: 8px; flex-wrap: wrap; align-items: center; }
+.omr-add { display: inline-flex; gap: 6px; align-items: center; font-size: .9em; }
 .a2n-recs { max-width: 240px; }
 .a2n-prog { display: flex; align-items: center; gap: 10px; margin: 6px 0; }
 .a2n-prog.hidden { display: none; }

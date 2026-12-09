@@ -276,7 +276,7 @@ export class DocView {
     else if (a === 'zout') this.setZoom(this.zoom / 1.2);
     else if (a === 'fit') { if (this.zoom === 1) { this.fit = this.fit === 'page' ? 'width' : 'page'; localStorage.setItem('cantoro-dv-fit', this.fit); } this.setZoom(1); }
     else if (a === 'undo') this.doUndo();
-    else if (a === 'omr') this.pageImage().then((c) => { if (c && this.onOmr) this.onOmr(c, { name: this.rec.name || 'Dokument', page: (this.cur || 0) + 1, id: this.rec.id }); });
+    else if (a === 'omr') this.pageImage().then((c) => { if (c && this.onOmr) this.onOmr(c, { name: this.rec.name || 'Dokument', page: (this.cur || 0) + 1, id: this.rec.id, count: this.pages.length, pageImage: (i) => this.pageImage(i) }); });
     else if (a === 'clear') {
       const i = this.cur || 0;
       if (!(this.ann[i] || []).length) return;

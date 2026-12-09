@@ -1196,7 +1196,7 @@
     <div class="ed-props-box omr-box">
       <button class="help-x" id="omrX"><svg class="i"><use href="#i-x"/></svg></button>
       <h2><svg class="i"><use href="#i-camera"/></svg> Noten scannen</h2>
-      <p class="muted small">Notenblatt flach, gerade und hell ausgeleuchtet fotografieren – ein System oder eine Seite. PDFs und Fotos aus den Dateien: im Betrachter oben „Noten erkennen“. Die Erkennung läuft auf dem Gerät und erkennt Notenköpfe, Hälse, Fähnchen/Balken und Punkte; das Ergebnis landet in der Vor-Eingabe zum Prüfen. Pausen und Vorzeichen im Notentext bitte danach ergänzen.</p>
+      <p class="muted small">Notenblatt flach, gerade und hell ausgeleuchtet fotografieren – ganze Seiten gehen, mehrere Fotos werden zu einem Stück. PDFs aus den Dateien: im Betrachter oben „Noten erkennen“. Die Erkennung läuft auf dem Gerät: Notenzeilen und Systeme (Klavier, Chor), Schlüssel, Tonart, Taktart, Taktstriche, Notenköpfe, Hälse, Fähnchen/Balken, Punkte, Vorzeichen und Pausen. Gedruckte Noten klappen gut, Handschrift kaum – danach anhören und korrigieren.</p>
       <div class="omr-stage">
         <video id="omrVideo" playsinline muted class="hidden"></video>
         <canvas id="omrCanvas" class="hidden"></canvas>
@@ -1205,15 +1205,17 @@
       <div class="row-inline omr-act">
         <button class="btn" id="omrCamBtn"><svg class="i"><use href="#i-camera"/></svg> Kamera</button>
         <button class="btn primary hidden" id="omrShot"><svg class="i"><use href="#i-camera"/></svg> Aufnehmen</button>
-        <label class="btn"><svg class="i"><use href="#i-folder"/></svg> Foto wählen<input type="file" id="omrFile" accept="image/*" capture="environment" hidden></label>
+        <label class="btn"><svg class="i"><use href="#i-folder"/></svg> Fotos wählen<input type="file" id="omrFile" accept="image/*" multiple hidden></label>
+        <label class="omr-add"><input type="checkbox" id="omrAdd"> als weitere Seite anhängen</label>
       </div>
       <div class="form-grid">
-        <label>Schlüssel <select id="omrClef"><option value="G">Violinschlüssel</option><option value="F">Bassschlüssel</option><option value="G8">Tenor (G8)</option><option value="C3">Altschlüssel</option><option value="pairs">Klavier (Zeilenpaare G/F)</option></select></label>
+        <label>Schlüssel <select id="omrClef"><option value="auto">Automatisch</option><option value="G">Violinschlüssel</option><option value="F">Bassschlüssel</option><option value="G8">Tenor (G8)</option><option value="C3">Altschlüssel</option><option value="pairs">Klavier (Zeilenpaare G/F)</option></select></label>
         <label>Tonart <select id="omrKey"></select></label>
       </div>
       <p id="omrInfo" class="muted small"></p>
       <div class="row-inline">
-        <button class="btn primary" id="omrUse" disabled><svg class="i"><use href="#i-check"/></svg> In Vor-Eingabe</button>
+        <button class="btn primary" id="omrNew" disabled><svg class="i"><use href="#i-check"/></svg> Als neues Stück öffnen</button>
+        <button class="btn" id="omrUse" disabled>In Vor-Eingabe (erste Zeile)</button>
         <button class="btn" id="omrSave" disabled><svg class="i"><use href="#i-download"/></svg> Bild für Audiveris speichern</button>
       </div>
     </div>

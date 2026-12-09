@@ -12,7 +12,7 @@ import { Editor, DURS, PRESETS, CLEFS, fromMusicXML, newScore, layout as edLayou
 import { computeHints } from './hints.js';
 import { parseChord, chordLabel, harmonize, applyChords, chordsOf, suggestChords, accompany, PATTERNS, secondVoice, continuations, check as satzCheck, transposeScore, chordTones, KINDS } from './compose.js';
 import { FORMATS, exportAs, readProject, PAGE_FORMATS, layoutOf, partUnits } from './export.js';
-import { imageToGray, recognise, toEvents } from './omr.js';
+import { imageToGray, recognise, toScore, withOptions } from './omr.js';
 import { BeatDetector } from './beat.js';
 import { FretPad } from './fretpad.js';
 import { SONGS, COURSE, parseSong, chordInBar } from './songs.js';
@@ -1041,18 +1041,22 @@ const docView = new DocView($('docView'), {
   onSave: (rec) => { store.get('scores', rec.id).then((r) => { if (!r) return; r.ann = rec.ann; r.dvPage = rec.dvPage; return store.put('scores', r); }).catch((e) => toast('Speichern fehlgeschlagen: ' + e.message, 4000)); },
   onClose: () => { $('app').classList.remove('dv-open'); if (omr.fromDoc) return; renderLibrary(); if (activeTab === 'score' || activeTab === 'edit') $('library').classList.remove('hidden'); },
   // "Noten erkennen" in the PDF / picture viewer: a new piece in the editor, the page goes to the recognition
-  onOmr: (canvas, info) => {
+  onOmr: async (canvas, info) => {
+    // a PDF with several pages: all of them (up to 30) or only the open one
+    let pages = [canvas];
+    if (info.count > 1 && info.pageImage && confirm(`Alle ${info.count} Seiten erkennen?\n\nOK = alle Seiten als ein Stück, Abbrechen = nur Seite ${info.page}.`)) {
+      toast('Seiten werden gelesen …', 2000);
+      pages = [];
+      for (let i = 0; i < Math.min(30, info.count); i++) { const c = await info.pageImage(i); if (c) pages.push(c); }
+    }
     omr.fromDoc = info;
     docView.close();
     omr.fromDoc = null;
     $('library').classList.add('hidden');
     showTab('edit');
-    const sc = newScore('piano');
-    sc.title = `${String(info.name).replace(/\.(pdf|png|jpe?g|webp|gif)$/i, '')} – S. ${info.page}`;
-    openInTab(sc);
+    omr.title = String(info.name).replace(/\.(pdf|png|jpe?g|webp|gif)$/i, '') + (pages.length > 1 ? '' : ` – S. ${info.page}`);
     omrOpen(true);
-    omr.autoClef = true;
-    omrRun(canvas);
+    omrRun(pages);
   },
 });
 function openDocView(rec) {
@@ -5506,15 +5510,15 @@ $('eaTrGo').onclick = () => {
 };
 
 // ----- camera scan (OMR) -----
-const omr = { stream: null, img: null, res: null };
-$('omrKey').innerHTML = $('edKey').innerHTML;
+const omr = { stream: null, results: [], title: '' };
+$('omrKey').innerHTML = '<option value="auto">Automatisch</option>' + $('edKey').innerHTML;
 const omrOpen = (on) => {
   $('omr').classList.toggle('hidden', !on);
-  if (on) { $('omrKey').value = editor.sc.fifths; $('omrClef').value = editor.st.clef in { G: 1, F: 1, G8: 1, C3: 1 } ? editor.st.clef : 'G'; }
+  if (on) { $('omrKey').value = 'auto'; $('omrClef').value = 'auto'; }
   else omrStopCam();
 };
 function omrStopCam() { if (omr.stream) { omr.stream.getTracks().forEach((t) => t.stop()); omr.stream = null; } $('omrVideo').classList.add('hidden'); $('omrShot').classList.add('hidden'); }
-$('edCam').onclick = () => omrOpen(true);
+$('edCam').onclick = () => { omr.title = ''; omrOpen(true); };
 $('omrX').onclick = () => omrOpen(false);
 $('omr').addEventListener('click', (e) => { if (e.target === $('omr')) omrOpen(false); });
 $('omrCamBtn').onclick = async () => {
@@ -5523,7 +5527,7 @@ $('omrCamBtn').onclick = async () => {
     const v = $('omrVideo');
     v.srcObject = omr.stream; await v.play();
     v.classList.remove('hidden'); $('omrCanvas').classList.add('hidden'); $('omrEmpty').classList.add('hidden'); $('omrShot').classList.remove('hidden');
-  } catch (err) { toast('Kamera nicht verfügbar: ' + err.message + ' – „Foto wählen“ nutzen.', 4000); }
+  } catch (err) { toast('Kamera nicht verfügbar: ' + err.message, 3000); }
 };
 $('omrShot').onclick = () => {
   const v = $('omrVideo');
@@ -5531,32 +5535,44 @@ $('omrShot').onclick = () => {
   c.width = v.videoWidth; c.height = v.videoHeight;
   c.getContext('2d').drawImage(v, 0, 0);
   omrStopCam();
-  omrRun(c);
+  // another photo is added as the next page of the same piece
+  omrRun([c], omr.results.length > 0 && $('omrAdd').checked);
 };
 $('omrFile').onchange = async (e) => {
-  const f = e.target.files[0]; e.target.value = '';
-  if (!f) return;
-  const img = new Image();
-  img.src = URL.createObjectURL(f);
-  await img.decode().catch(() => {});
-  omrRun(img);
+  const files = [...e.target.files]; e.target.value = '';
+  if (!files.length) return;
+  const imgs = [];
+  for (const f of files.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))) {
+    const img = new Image();
+    img.src = URL.createObjectURL(f);
+    await img.decode().catch(() => {});
+    imgs.push(img);
+  }
+  if (!omr.title) omr.title = files[0].name.replace(/\.[^.]+$/, '');
+  omrRun(imgs, omr.results.length > 0 && $('omrAdd').checked);
 };
-$('omrClef').onchange = $('omrKey').onchange = () => omr.res && omrShow();
-function omrRun(src) {
+$('omrClef').onchange = $('omrKey').onchange = () => omr.results.length && omrShow();
+function omrRun(srcs, append = false) {
   $('omrInfo').textContent = 'Erkenne …';
   setTimeout(() => {
     try {
       const t0 = performance.now();
-      omr.res = recognise(imageToGray(src));
+      const out = srcs.map((src) => recognise(imageToGray(src)));
+      omr.results = append ? omr.results.concat(out) : out;
       omr.ms = Math.round(performance.now() - t0);
       omrShow();
     } catch (err) { console.error(err); $('omrInfo').textContent = 'Erkennung fehlgeschlagen: ' + err.message; }
   }, 30);
 }
+const CLEF_NAME = { G: 'Violin', G8: 'Tenor', G8a: 'Violin 8va', F: 'Bass', C3: 'Alt', C4: 'Tenor (C)' };
+// the score from all recognised pages with the choices of the dialog
+function omrScore() {
+  const rs = withOptions(omr.results, { clef: $('omrClef').value, fifths: $('omrKey').value });
+  return toScore(rs, { title: omr.title || editor.sc.title || 'Erkannte Noten' });
+}
 function omrShow() {
-  const { staves, img, angle } = omr.res;
-  // from a PDF page: an even number of staves is most likely piano (pairs), otherwise one melody line
-  if (omr.autoClef) { omr.autoClef = false; $('omrClef').value = staves.length >= 2 && staves.length % 2 === 0 ? 'pairs' : 'G'; }
+  const last = omr.results[omr.results.length - 1];
+  const { staves, img, angle } = last;
   const c = $('omrCanvas');
   c.width = img.w; c.height = img.h;
   const g = c.getContext('2d');
@@ -5568,35 +5584,52 @@ function omrShow() {
   staves.forEach((st, si) => {
     g.strokeStyle = '#4f8cffaa';
     st.lines.forEach((l) => { g.beginPath(); g.moveTo(st.left, l.y); g.lineTo(st.right, l.y); g.stroke(); });
-    g.fillStyle = '#4f8cff'; g.font = `${Math.round(st.s * 1.4)}px sans-serif`; g.fillText(String(si + 1), Math.max(2, st.left - st.s * 1.6), st.lines[2].y + st.s * 0.5);
+    g.fillStyle = '#4f8cff'; g.font = `${Math.round(st.s * 1.1)}px sans-serif`;
+    g.fillText(`${si + 1}${st.clef ? ' ' + (CLEF_NAME[st.clef] || st.clef) : ''}`, Math.max(2, st.left), st.top - st.s * 0.6);
+    g.strokeStyle = '#0ea5e9';
+    for (const x of st.bars || []) { g.beginPath(); g.moveTo(x, st.top - st.s * 0.4); g.lineTo(x, st.bottom + st.s * 0.4); g.stroke(); }
     for (const h of st.heads) {
       g.strokeStyle = h.filled ? '#22c55e' : '#f59e0b';
       g.strokeRect(h.x - st.s * 0.62, h.y - st.s * 0.44, st.s * 1.24, st.s * 0.88);
       if (h.stem) { g.strokeStyle = '#a855f7'; g.beginPath(); g.moveTo(h.stem.x, h.y); g.lineTo(h.stem.x, h.y + h.stem.dir * h.stem.len); g.stroke(); }
-      if (h.flags) { g.fillStyle = '#a855f7'; g.fillText('♪'.repeat(h.flags), h.x - st.s * 0.5, h.y + h.stem?.dir * (h.stem?.len || 0) - st.s * 0.3); }
+      if (h.acc) { g.fillStyle = '#ef4444'; g.fillText({ sharp: '♯', flat: '♭', natural: '♮' }[h.acc], h.x - st.s * 1.9, h.y + st.s * 0.4); }
     }
+    g.fillStyle = '#ef4444';
+    for (const r of st.rests || []) g.fillRect(r.x - st.s * 0.2, st.bottom + st.s * 0.5, st.s * 0.4, st.s * 0.4);
   });
   c.classList.remove('hidden'); $('omrEmpty').classList.add('hidden');
-  const cl = $('omrClef').value;
-  const evs = toEvents(staves, { clef: cl === 'pairs' ? 'G' : cl, fifths: +$('omrKey').value, pairs: cl === 'pairs' });
-  omr.evs = evs;
-  const n = evs.reduce((a, x) => a + x.length, 0);
-  $('omrInfo').textContent = staves.length
-    ? `${staves.length} Notensystem${staves.length > 1 ? 'e' : ''} · ${n} Noten/Akkorde erkannt${angle ? ` · Schräglage ${angle}° korrigiert` : ''} · ${omr.ms} ms. Grün = gefüllte, Orange = hohle Notenköpfe, Lila = Hals/Fähnchen.`
+  const sc = omr.results.some((r) => r.staves.length) ? omrScore() : null;
+  omr.sc = sc;
+  const sts = sc ? sc.parts.flatMap((p) => p.staves) : [];
+  const n = sts.reduce((a, st) => a + st.ev.filter((e) => !e.rest).length + (st.v2 || []).filter((e) => !e.rest).length, 0);
+  const meas = sts.length ? Math.round(sts[0].ev.reduce((a, e) => a + (DUR_LEN[e.d] || 0) * (e.dots ? 1.5 : 1), 0) / ((sc.beats * 192) / sc.beatType)) : 0;
+  const nSt = omr.results.reduce((a, r) => a + r.staves.length, 0);
+  $('omrInfo').textContent = nSt
+    ? `${omr.results.length > 1 ? omr.results.length + ' Seiten · ' : ''}${nSt} Notenzeilen · ${sc ? sc.parts.map((p) => p.name).join(', ') + ' · ' + sc.beats + '/' + sc.beatType + ' · ' + keyName(sc.fifths, settings.naming === 'en' ? 'en' : 'de') + '-Dur · ' : ''}≈${meas} Takte · ${n} Noten/Akkorde${angle ? ` · Schräglage ${angle}° korrigiert` : ''} · ${omr.ms} ms. Grün/Orange = Notenköpfe, Lila = Hälse, Rot = Vorzeichen/Pausen, Blau = Taktstriche.`
     : 'Keine Notenlinien gefunden – näher heran, gerader und heller fotografieren.';
-  $('omrUse').disabled = !n; $('omrSave').disabled = false;
+  $('omrUse').disabled = !n; $('omrNew').disabled = !n; $('omrSave').disabled = false;
 }
+const DUR_LEN = { w: 192, h: 96, q: 48, e: 24, s: 12, t: 6 };
+// whole piece: a new tab with all parts, clefs, key and metre
+$('omrNew').onclick = () => {
+  if (!omr.sc) return;
+  openInTab(omr.sc);
+  omrOpen(false);
+  toast(`„${omr.sc.title}“ geöffnet – anhören (Leertaste) und Fehler korrigieren.`, 3500);
+};
+// pre-entry: the first staff (and the lower piano staff) into the current piece
 $('omrUse').onclick = () => {
-  if (!omr.evs) return;
-  if ($('omrClef').value === 'pairs' && omr.evs.length === 2 && editor.partOf(editor.staff).part.staves.length === 2) {
+  if (!omr.sc) return;
+  const sts = omr.sc.parts.flatMap((p) => p.staves);
+  const pt = editor.partOf(editor.staff);
+  if (sts.length >= 2 && omr.sc.parts[0].staves.length === 2 && pt.part.staves.length === 2) {
     // grand staff: lower line goes directly into the lower staff, upper into the pre-entry
-    const pt = editor.partOf(editor.staff);
     editor.snapshot();
-    editor.staves[pt.first + 1].ev.push(...omr.evs[1]);
+    editor.staves[pt.first + 1].ev.push(...sts[1].ev);
     editor.staff = pt.first; editor.sel = editor.ev.length - 1;
     editor.changed();
   }
-  editor.preSet(omr.evs[0], 'scan');
+  editor.preSet(sts[0].ev, 'scan');
   omrOpen(false);
   toast('Scan in der Vor-Eingabe – prüfen, korrigieren und „Übernehmen“.', 3500);
 };
