@@ -1081,7 +1081,7 @@ async function importFilesNow(files) {
         continue;
       }
       const xml = await fileToMusicXML(buf, f.name);
-      const rec = { id: 's' + Date.now() + Math.random().toString(36).slice(2, 7), name: f.name.replace(/\.(musicxml|xml|mxl|capx|cap)$/i, '').replace(/_/g, ' '), file: f.name, data: buf, added: Date.now(), opened: Date.now(), fav: false, settings: {}, folder: libFolders.some((x) => x.id === libSel) ? libSel : '' };
+      const rec = { id: 's' + Date.now() + Math.random().toString(36).slice(2, 7), name: f.name.replace(/\.(musicxml|xml|mxl|capx|cap|midi?)$/i, '').replace(/_/g, ' '), file: f.name, data: buf, added: Date.now(), opened: Date.now(), fav: false, settings: {}, folder: libFolders.some((x) => x.id === libSel) ? libSel : '' };
       await store.put('scores', rec);
       last = { rec, xml };
     } catch (e) {

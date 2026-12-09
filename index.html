@@ -520,7 +520,7 @@
             <div class="sel-wrap"><select id="edPreset"></select></div>
             <button class="btn" id="edNew"><svg class="i"><use href="#i-file"/></svg> Neues Stück (neuer Tab)</button>
             <button class="btn" id="edFromScore"><svg class="i"><use href="#i-music"/></svg> Offenes Stück bearbeiten</button>
-            <label class="btn"><svg class="i"><use href="#i-folder"/></svg> Öffnen (MusicXML, MXL, capella, Projekt)<input type="file" id="edOpen" accept=".musicxml,.xml,.mxl,.capx,.json,.cantoro" hidden></label>
+            <label class="btn"><svg class="i"><use href="#i-folder"/></svg> Öffnen (MusicXML, MXL, capella, MIDI, Projekt)<input type="file" id="edOpen" accept=".musicxml,.xml,.mxl,.capx,.mid,.midi,.json,.cantoro" hidden></label>
           </div>
           <div class="row-inline">
             <button class="btn primary" id="edSave"><svg class="i"><use href="#i-book"/></svg> In Bibliothek speichern</button>
@@ -1053,7 +1053,7 @@
                 <p class="muted small lib-sub">Noten (capella, MusicXML), eigene Sätze, PDFs und Fotos – alles auf diesem Gerät.</p>
               </div>
               <div class="lib-actions">
-                <label class="btn primary"><svg class="i"><use href="#i-folder"/></svg> Datei öffnen<input type="file" id="fileInput" accept=".musicxml,.xml,.mxl,.capx,.cap,.json,.cantoro,.pdf,application/pdf,image/*" multiple hidden></label>
+                <label class="btn primary"><svg class="i"><use href="#i-folder"/></svg> Datei öffnen<input type="file" id="fileInput" accept=".musicxml,.xml,.mxl,.capx,.cap,.mid,.midi,audio/midi,.json,.cantoro,.pdf,application/pdf,image/*" multiple hidden></label>
                 <button class="btn" id="libNew" title="Neues Stück im Notensatz (Alt+N)"><svg class="i"><use href="#i-plus"/></svg> Neues Stück</button>
                 <button class="btn" id="backupBtn" title="Komplett-Sicherung als ZIP: Bibliothek, Notensatz-Tabs, Aufnahmen, Einstellungen"><svg class="i"><use href="#i-download"/></svg> Sichern</button>
                 <label class="btn" title="Sicherung laden (Cantoro-ZIP, ältere Cantoro .json oder Chorfolio-ZIP)"><svg class="i"><use href="#i-upload"/></svg> Laden<input type="file" id="restoreInput" accept=".json,.zip" hidden></label>

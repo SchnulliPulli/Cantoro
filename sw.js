@@ -1,10 +1,10 @@
 // Offline support: app shell (stale-while-revalidate), vendored notation library, CDN piano samples,
 // and the Android share target (files shared into the app).
-const VERSION = 'webpiano-v49';
+const VERSION = 'webpiano-v50';
 const SHELL = [
   './', 'index.html', 'css/style.css', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
   'js/app.js', 'js/audio.js', 'js/harmony.js', 'js/hints.js', 'js/data.js', 'js/schema.js', 'js/navorder.js', 'js/rhythm.js', 'js/singcap.js', 'js/syncore.js', 'js/cloudsync.js', 'js/tour.js', 'js/docview.js', 'js/keyboard.js', 'js/theory.js', 'js/score.js', 'js/musicxml.js', 'js/pitch.js', 'js/transpose.js',
-  'js/capella.js', 'js/zip.js', 'js/demos.js', 'js/trainer.js', 'js/tools.js', 'js/smart.js', 'js/editor.js', 'js/compose.js', 'js/export.js', 'js/omr.js', 'js/transcribe.js', 'js/beat.js', 'js/fretpad.js', 'js/songs.js', 'js/teacher.js', 'js/tuner.js', 'js/guitar.js', 'vendor/opensheetmusicdisplay.min.js', 'vendor/pdfjs/pdf.min.mjs', 'vendor/pdfjs/pdf.worker.min.mjs',
+  'js/capella.js', 'js/zip.js', 'js/demos.js', 'js/trainer.js', 'js/tools.js', 'js/smart.js', 'js/editor.js', 'js/compose.js', 'js/export.js', 'js/omr.js', 'js/transcribe.js', 'js/midifile.js', 'js/beat.js', 'js/fretpad.js', 'js/songs.js', 'js/teacher.js', 'js/tuner.js', 'js/guitar.js', 'vendor/opensheetmusicdisplay.min.js', 'vendor/pdfjs/pdf.min.mjs', 'vendor/pdfjs/pdf.worker.min.mjs',
 ];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
