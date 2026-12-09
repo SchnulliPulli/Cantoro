@@ -22,4 +22,24 @@ check('ghost brush', [{ m: 60, on: 0, off: 0.45 }, { m: 61, on: 0.01, off: 0.03 
 check('dotted', [{ m: 60, on: 0.0, off: 0.7 }, { m: 62, on: 0.76, off: 0.98 }, { m: 64, on: 1.0, off: 1.45 }], '60@0-72 62@72-96 64@96-144');
 // sixteenths when really played
 check('16ths', [0, 1, 2, 3].map((k) => ({ m: 60 + k, on: k * 0.125, off: k * 0.125 + 0.1 })), '60@0-12 61@12-24 62@24-36 63@36-48');
+// tapped on a touch screen: every key only ~90 ms, quarters stay quarters (no 16th + rests)
+check('tapped quarters', [0, 1, 2, 3, 4].map((k) => ({ m: 60 + k, on: k * 0.5 + rnd() * 0.04, off: k * 0.5 + 0.09 })), '60@0-48 61@48-96 62@96-144 63@144-192 64@192-240');
+// tapped: quarter, half rest, quarter, quarter / tapped half note
+check('tapped with rest', [{ m: 60, on: 0, off: 0.1 }, { m: 62, on: 1.5, off: 1.6 }, { m: 64, on: 2.0, off: 2.1 }, { m: 65, on: 2.5, off: 2.6 }], '60@0-48 62@144-192 64@192-240 65@240-288');
+check('tapped half', [{ m: 60, on: 0, off: 0.1 }, { m: 62, on: 0.5, off: 0.6 }, { m: 64, on: 1.5, off: 1.6 }, { m: 65, on: 2.0, off: 2.1 }], '60@0-48 62@48-144 64@144-192 65@192-240');
+// two hands: bass half notes held under melody quarters
+{
+  const ns = [{ m: 48, on: 0, off: 0.95 }, { m: 72, on: 0, off: 0.45 }, { m: 74, on: 0.5, off: 0.95 }, { m: 43, on: 1.0, off: 1.95 }, { m: 76, on: 1.0, off: 1.45 }, { m: 77, on: 1.5, off: 1.95 }];
+  const r = quantiseTake(ns, { beatSec, beatDiv, grid: 12, hands: true });
+  const got = r.map((n) => `${n.m}h${n.h}@${n.a}-${n.b}`).join(' ');
+  const want = '48h1@0-96 72h0@0-48 74h0@48-96 43h1@96-192 76h0@96-144 77h0@144-192';
+  if (got !== want) { fail++; console.log('FAIL hands\n  got ', got, '\n  want', want); } else console.log('ok   hands');
+}
+// hands: melody dips below middle C, stays in the right hand
+{
+  const ns = [64, 62, 60, 59, 57, 59, 60].map((m, k) => ({ m, on: k * 0.5, off: k * 0.5 + 0.45 })).concat([{ m: 45, on: 0, off: 1.9 }, { m: 41, on: 2, off: 3.4 }]);
+  const r = quantiseTake(ns, { beatSec, beatDiv, grid: 12, hands: true });
+  const lh = r.filter((n) => n.h === 1).map((n) => n.m).join(',');
+  if (lh !== '45,41') { fail++; console.log('FAIL hands melody low: LH =', lh); } else console.log('ok   hands melody low');
+}
 process.exit(fail ? 1 : 0);

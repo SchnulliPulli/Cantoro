@@ -192,6 +192,21 @@ export class AudioEngine {
   }
 
   get now() { return this.ctx ? this.ctx.currentTime : 0; }
+  // the audio time that is coming out of the speaker right now (currentTime runs ahead by the output
+  // latency – on phones and tablets often 50–250 ms). Key presses to a metronome are measured in
+  // this clock: the player reacts to the click they hear, not to the one being computed.
+  get heardNow() {
+    const c = this.ctx;
+    if (!c) return 0;
+    try {
+      const ts = c.getOutputTimestamp && c.getOutputTimestamp();
+      if (ts && ts.contextTime > 0 && ts.performanceTime > 0) {
+        const t = ts.contextTime + (performance.now() - ts.performanceTime) / 1000;
+        if (t <= c.currentTime + 0.02 && t > c.currentTime - 0.6) return t;
+      }
+    } catch (e) { /* not supported */ }
+    return c.currentTime - (c.outputLatency || 0) - (c.baseLatency || 0);
+  }
 
   makeImpulse(sec) {
     const ctx = this.ctx;
