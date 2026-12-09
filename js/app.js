@@ -4572,6 +4572,7 @@ function setEdPiano(on = !edPianoOn, quiet = false) {
 // extra keys while piano input is on (letters and most digits are piano keys)
 function edPianoKey(e) {
   const c = e.code;
+  if (editor.play && !/^Page(Up|Down)$/.test(c)) return /^(Digit|Numpad)/.test(c); // playing along: write nothing
   if (c === 'Digit1' || c === 'Numpad0' || c === 'Numpad1') { editor.rest(); return true; }
   if (c === 'Digit4' || c === 'NumpadDecimal') { editor.toggleDot(); return true; }
   if (c === 'Digit8') { editor.toggleTie(); return true; }

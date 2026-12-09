@@ -3123,7 +3123,7 @@ export class Editor {
     if (!this.play) return;
     this.play.timers.forEach(clearTimeout);
     this.play = null;
-    this.engine.stopAll();
+    this.engine.stopAll('auto'); // keys held by the player keep sounding
     try { this.osmd.cursor.hide(); } catch (e) { /* ignore */ }
     this.hooks.onPlay && this.hooks.onPlay(false);
   }
@@ -3132,6 +3132,8 @@ export class Editor {
   key(e) {
     const c = e.code, k = e.key;
     const mod = e.ctrlKey || e.metaKey;
+    // during playback the keys only play along: no notes, rests or deletions are written
+    if (this.play && !mod && /^(Key[A-Z]|Digit\d|Numpad\d|NumpadDecimal|Delete|Backspace|Enter|Period|Comma|Minus|Equal|BracketRight|Slash)$/.test(c)) return true;
     if (mod && e.altKey) {
       const vd = /^(Digit|Numpad)([1-4])$/.exec(c);
       if (vd) { this.setVoice(+vd[2] - 1); return true; }

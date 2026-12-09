@@ -402,7 +402,8 @@ export class AudioEngine {
       setTimeout(() => { try { v.stop(); } catch (e) { /* ignore */ } }, Math.max(0, (end - now) * 1000) + 60);
       over--;
     }
-    live.sort((a, b) => a.start - b.start);
+    // playing along: the notes the player holds on the keys are freed last, playback notes first
+    live.sort((a, b) => (a.channel === 'user') - (b.channel === 'user') || a.start - b.start);
     for (let i = 0; i < live.length && over > 0; i++, over--) this.releaseVoice(live[i], now, 0.03);
   }
 
