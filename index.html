@@ -293,6 +293,7 @@
           <button class="btn ghost" id="edChordBarBtn" title="Akkord-Eingabe: Akkorde per Name oder Stufe als Noten setzen (F3)"><b class="chd">Am7</b><span class="bl">Akkorde</span></button>
           <button class="btn ghost" id="edMicStep" title="Singen: Töne und Akkorde in die Vor-Eingabe einsingen, dann übernehmen"><svg class="i"><use href="#i-mic"/></svg><span class="bl">Singen</span></button>
           <button class="btn ghost pro" id="edCam" title="Noten mit der Kamera scannen (Notenerkennung)"><svg class="i"><use href="#i-camera"/></svg><span class="bl">Scan</span></button>
+          <button class="btn ghost pro" id="edA2N" title="Aufnahme oder Audiodatei in Noten umwandeln"><svg class="i"><use href="#i-mic"/></svg><span class="bl">Audio</span></button>
           <span class="ed-sep"></span>
           <button class="tbtn pro" id="edZoomOut" title="Kleiner"><svg class="i"><use href="#i-zoomout"/></svg></button>
           <button class="tbtn pro" id="edZoomIn" title="Größer"><svg class="i"><use href="#i-zoomin"/></svg></button>
@@ -1196,6 +1197,31 @@
       <div class="row-inline">
         <button class="btn primary" id="omrUse" disabled><svg class="i"><use href="#i-check"/></svg> In Vor-Eingabe</button>
         <button class="btn" id="omrSave" disabled><svg class="i"><use href="#i-download"/></svg> Bild für Audiveris speichern</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="a2n" class="ed-props omr hidden">
+    <div class="ed-props-box omr-box a2n-box">
+      <button class="help-x" id="a2nX"><svg class="i"><use href="#i-x"/></svg></button>
+      <h2><svg class="i"><use href="#i-mic"/></svg> Aufnahme in Noten</h2>
+      <p class="muted small">Ein Stück vorspielen oder vorsingen – oder eine Audiodatei wählen. Die Töne werden auf dem Gerät erkannt (KI-Modell „Basic Pitch“, offline), Tempo, Takt und Notenwerte geschätzt; das Ergebnis öffnet sich als neues Stück zum Anhören und Korrigieren. Am besten: ein Instrument bzw. eine Stimme, wenig Hall und Nebengeräusche.</p>
+      <div class="form-grid">
+        <label>Was ist zu hören? <select id="a2nKind"><option value="piano">Klavier / Tasteninstrument</option><option value="voice">Gesang oder Melodie-Instrument (einstimmig)</option><option value="mixed">Gemischt / mehrere Instrumente</option></select></label>
+        <label>Takt <select id="a2nTime"><option value="4/4">4/4</option><option value="3/4">3/4</option><option value="2/4">2/4</option><option value="2/2">2/2</option></select></label>
+        <label>Tempo <input id="a2nBpm" type="number" min="30" max="240" placeholder="automatisch"></label>
+        <label>Feinstes Raster <select id="a2nGrid"><option value="12">1/16</option><option value="24" selected>1/8</option></select></label>
+      </div>
+      <div class="row-inline omr-act">
+        <button class="btn primary" id="a2nRec"><svg class="i"><use href="#i-mic"/></svg> <span>Aufnehmen</span></button>
+        <label class="btn"><svg class="i"><use href="#i-folder"/></svg> Audiodatei wählen<input type="file" id="a2nFile" accept="audio/*,.mp3,.wav,.m4a,.ogg,.webm,.flac" hidden></label>
+        <select id="a2nRecs" class="a2n-recs"><option value="">Aus Cantoro-Aufnahmen …</option></select>
+      </div>
+      <div class="a2n-prog hidden"><div class="a2n-bar"><i></i></div><span id="a2nStat"></span></div>
+      <p id="a2nInfo" class="muted small"></p>
+      <div class="row-inline">
+        <button class="btn primary" id="a2nOpen" disabled><svg class="i"><use href="#i-check"/></svg> Als neues Stück öffnen</button>
+        <button class="btn" id="a2nAgain" disabled title="Mit geändertem Takt / Tempo / Raster neu setzen (ohne erneute Erkennung)">Neu setzen</button>
       </div>
     </div>
   </div>
