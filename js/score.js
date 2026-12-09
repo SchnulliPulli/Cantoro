@@ -453,7 +453,8 @@ export class ScorePlayer {
           let len = n.Length.RealValue;
           if (tie && !tied && tie.Notes) len = tie.Notes.reduce((a, x) => a + x.Length.RealValue, 0);
           const staff = n.ParentStaffEntry.ParentStaff.idInMusicSheet;
-          notes.push({ midi: n.halfTone + 12, len, staff, tied, cue: !!n.IsCueNote });
+          const inst = n.ParentStaffEntry.ParentStaff.ParentInstrument;
+          notes.push({ midi: n.halfTone + 12 + ((inst && inst.PlaybackTranspose) || 0), len, staff, tied, cue: !!n.IsCueNote });
         }
       }
       raw.push({ ts, meas, measStart, measEnd, bpm, notes, num: ts2 ? ts2.Numerator : 4, den: ts2 ? ts2.Denominator : 4 });

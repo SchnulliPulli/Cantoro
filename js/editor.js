@@ -41,10 +41,42 @@ export const INSTRUMENTS = [
   ['Klavier', ['G', 'F']], ['Orgel', ['G', 'F']], ['Cembalo', ['G', 'F']], ['Akkordeon', ['G', 'F']], ['Harfe', ['G', 'F']],
   ['Gesang', ['G']], ['Sopran', ['G']], ['Mezzosopran', ['G']], ['Alt', ['G']], ['Tenor', ['G8']], ['Bariton', ['F']], ['Bass', ['F']],
   ['Violine', ['G']], ['Viola', ['C3']], ['Violoncello', ['F']], ['Kontrabass', ['F']],
-  ['Flöte', ['G']], ['Blockflöte', ['G']], ['Oboe', ['G']], ['Klarinette (klingend)', ['G']], ['Saxophon (klingend)', ['G']], ['Fagott', ['F']],
-  ['Horn (klingend)', ['G']], ['Trompete (klingend)', ['G']], ['Posaune', ['F']], ['Tuba', ['F']],
+  ['Flöte', ['G']], ['Piccoloflöte', ['G'], '8va'], ['Altflöte in G', ['G'], 'G'], ['Blockflöte', ['G']], ['Oboe', ['G']], ['Englischhorn', ['G'], 'F'],
+  ['Klarinette in B', ['G'], 'B'], ['Klarinette in A', ['G'], 'A'], ['Es-Klarinette', ['G'], 'Es'], ['Bassklarinette in B', ['G'], 'BT'], ['Fagott', ['F']],
+  ['Sopransaxophon in B', ['G'], 'B'], ['Altsaxophon in Es', ['G'], 'EsA'], ['Tenorsaxophon in B', ['G'], 'BT'], ['Baritonsaxophon in Es', ['G'], 'EsB'],
+  ['Horn in F', ['G'], 'F'], ['Trompete in B', ['G'], 'B'], ['Trompete in C', ['G']], ['Flügelhorn in B', ['G'], 'B'], ['Posaune', ['F']], ['Tenorhorn in B', ['G'], 'BT'], ['Tuba', ['F']],
   ['Gitarre', ['G8']], ['E-Bass', ['F']], ['Ukulele', ['G']], ['Melodie', ['G']], ['Schlagzeug', ['perc']],
 ];
+// transposing instruments: sounding = written + chr semitones (dia = diatonic steps), as MusicXML <transpose>
+export const TRANSP = [
+  { id: 'B', name: 'in B (Klarinette, Trompete, Sopransax)', dia: -1, chr: -2 },
+  { id: 'A', name: 'in A (Klarinette)', dia: -2, chr: -3 },
+  { id: 'Es', name: 'in Es (Es-Klarinette)', dia: 2, chr: 3 },
+  { id: 'D', name: 'in D (Trompete)', dia: 1, chr: 2 },
+  { id: 'F', name: 'in F (Horn, Englischhorn)', dia: -4, chr: -7 },
+  { id: 'G', name: 'in G (Altflöte)', dia: -3, chr: -5 },
+  { id: 'EsA', name: 'in Es (Altsaxophon, Altklarinette)', dia: -5, chr: -9 },
+  { id: 'BT', name: 'in B, + Oktave (Tenorsax, Bassklarinette, Tenorhorn)', dia: -8, chr: -14 },
+  { id: 'EsB', name: 'in Es, + Oktave (Baritonsaxophon)', dia: -12, chr: -21 },
+  { id: '8va', name: 'Oktave höher klingend (Piccolo, Glockenspiel)', dia: 7, chr: 12 },
+  { id: '8vb', name: 'Oktave tiefer klingend (Kontrabass, Gitarre)', dia: -7, chr: -12 },
+];
+export const transOf = (id) => { const t = TRANSP.find((x) => x.id === id); return t ? { dia: t.dia, chr: t.chr } : null; };
+export const transId = (tr) => (tr ? (TRANSP.find((x) => x.dia === tr.dia && x.chr === tr.chr) || {}).id || 'x' : '');
+export const isWritten = (sc) => sc.written !== false;
+export const normKey = (f) => { while (f > 7) f -= 12; while (f < -7) f += 12; return f; };
+const FIFTHS_OF = { C: 0, G: 1, D: 2, A: 3, E: 4, B: 5, F: -1 };
+// written key = concert key + transKey (Bb instrument: +2, F horn: +1, Eb alto: +3)
+export function transKey(tr) {
+  if (!tr) return 0;
+  const si = ((tr.dia % 7) + 7) % 7, oct = Math.floor(tr.dia / 7);
+  const alter = tr.chr - (STEP_PC_[si] + 12 * oct);
+  return -(FIFTHS_OF['CDEFGAB'[si]] + 7 * alter);
+}
+const STEP_PC_ = [0, 2, 4, 5, 7, 9, 11];
+// shift of the drawn key / of the sound for a part in the current view (written view: stored = written pitch)
+export const partKeyShift = (sc, pi) => { const p = sc.parts[pi]; return p && p.trans && isWritten(sc) ? transKey(p.trans) : 0; };
+export const soundShift = (sc, pi) => { const p = sc.parts[pi]; return p && p.trans && isWritten(sc) ? p.trans.chr : 0; };
 export const CLEFS = { G: 'Violinschlüssel', G8: 'Tenorschlüssel (G8)', G8a: 'Violinschlüssel 8va', F: 'Bassschlüssel', C3: 'Altschlüssel', C4: 'Tenorschlüssel (C)', perc: 'Schlagzeug' };
 export const CLEF_HOME = { G: 71, G8: 59, G8a: 83, F: 50, C3: 60, C4: 57, perc: 71 };
 // middle staff line of each clef (step, octave) – for setting notes with a pen
@@ -117,6 +149,48 @@ export function spell(midi, fifths, pref = 0) {
   const natural = midi - res.alter;
   return { ...res, oct: Math.floor(natural / 12) - 1 };
 }
+// move a part between concert (dir +1: written → concert) and written pitch (dir -1), keeping the spelling
+function shiftPart(sc, pi, dir) {
+  const tr = sc.parts[pi] && sc.parts[pi].trans;
+  if (!tr) return;
+  const L = layout(sc), dk = transKey(tr);
+  const dia = dir * tr.dia, chr = dir * tr.chr;
+  L.staves.forEach((x) => {
+    if (x.pi !== pi) return;
+    VKEY.forEach((k) => {
+      let t = 0;
+      (x.s[k] || []).forEach((e) => {
+        const Fc = L.mKey[L.measAt(t)] ?? 0, Fw = normKey(Fc + dk);
+        const [Fs, Fd] = dir < 0 ? [Fc, Fw] : [Fw, Fc];
+        if (!e.rest && e.n) e.n.forEach((n) => {
+          const s = spell(n.m, Fs, n.p || 0);
+          const si = STEPS.indexOf(s.step) + dia, step = STEPS[((si % 7) + 7) % 7], oct = s.oct + Math.floor(si / 7);
+          const m2 = n.m + chr, alter = m2 - ((oct + 1) * 12 + STEP_PC[step]);
+          n.m = m2;
+          n.p = spell(m2, Fd, 0).step === step || Math.abs(alter) > 1 ? 0 : Math.sign(alter);
+        });
+        if (e.ch) { e.ch.r = (((e.ch.r + chr) % 12) + 12) % 12; if (e.ch.b != null) e.ch.b = (((e.ch.b + chr) % 12) + 12) % 12; delete e.ch.s; delete e.ch.bs; }
+        t += evLen(e);
+      });
+    });
+  });
+}
+// switch the whole score between written ("notiert") and concert ("klingend") view
+export function setWritten(sc, on) {
+  if (isWritten(sc) === !!on) return false;
+  sc.parts.forEach((_, pi) => shiftPart(sc, pi, on ? -1 : 1));
+  if (on) delete sc.written; else sc.written = false;
+  return true;
+}
+// give a part a transposition (null = concert); its notes keep their sound
+export function setPartTrans(sc, pi, tr) {
+  const W = isWritten(sc);
+  if (W) shiftPart(sc, pi, 1);
+  if (tr && tr.chr) sc.parts[pi].trans = { dia: tr.dia, chr: tr.chr }; else delete sc.parts[pi].trans;
+  if (W) shiftPart(sc, pi, -1);
+}
+export function scoreInView(sc, written) { const c = JSON.parse(JSON.stringify(sc)); setWritten(c, written); return c; }
+export const hasTrans = (sc) => sc.parts.some((p) => p.trans && p.trans.chr);
 export const evLen = (e) => {
   if (e.gr) return 0; // grace notes take no time
   const b = DUR[e.d].div;
@@ -301,19 +375,21 @@ export function toMusicXML(sc, opt = {}) {
     o.push(`<part id="P${pi + 1}">`);
     const myStaves = staves.map((x, gi) => ({ ...x, gi })).filter((x) => x.pi === pi);
     const multi = myStaves.length > 1;
+    const ks = partKeyShift(sc, pi), trx = isWritten(sc) && p.trans && p.trans.chr ? p.trans : null;
     for (let m = 0; m < nMeas; m++) {
       const a = A(m);
       const t0 = mStart[m], ml = mLen[m], t1 = t0 + ml;
-      const F = mKey[m];
+      const F = normKey(mKey[m] + ks);
       o.push(`<measure number="${measNo(L, m)}"${L.pickup && m === 0 ? ' implicit="yes"' : ''}>`);
       if (m > 0 && a.brk) o.push(a.brk === 'page' ? '<print new-page="yes"/>' : '<print new-system="yes"/>');
       if (m === 0) {
         o.push(`<attributes><divisions>${DIV}</divisions><key><fifths>${F}</fifths><mode>${sc.mode || 'major'}</mode></key>${timeXml(mTime[0])}`);
         if (multi) o.push(`<staves>${myStaves.length}</staves>`);
         myStaves.forEach((x, k) => o.push(clefXml(x.s.clef, multi ? ` number="${k + 1}"` : '')));
+        if (trx) o.push(`<transpose><diatonic>${trx.dia}</diatonic><chromatic>${trx.chr}</chromatic></transpose>`);
         o.push('</attributes>');
       } else {
-        const kc = F !== mKey[m - 1], tc = mTime[m] !== mTime[m - 1] && (mTime[m][0] !== mTime[m - 1][0] || mTime[m][1] !== mTime[m - 1][1]);
+        const kc = mKey[m] !== mKey[m - 1], tc = mTime[m] !== mTime[m - 1] && (mTime[m][0] !== mTime[m - 1][0] || mTime[m][1] !== mTime[m - 1][1]);
         if (kc || tc) o.push(`<attributes>${kc ? `<key><fifths>${F}</fifths></key>` : ''}${tc ? timeXml(mTime[m]) : ''}</attributes>`);
       }
       // left barline: repeat start / volta start
@@ -494,7 +570,7 @@ export function fromMusicXML(xml) {
     const ensure = (k) => { while (staves.length < k) staves.push({ clef: 'G', ev: [] }); };
     const slotOf = {}, slotN = {}, tl = {}, lastEv = {}, lastAny = {}, pend = {};
     const track = (st, slot) => { const k = VKEY[slot] || 'v2'; return staves[st - 1][k] || (staves[st - 1][k] = []); };
-    let mStart = 0, mi = 0, time = [4, 4], key = 0, volta = null;
+    let mStart = 0, mi = 0, time = [4, 4], key = 0, volta = null, ptr = null;
     part.querySelectorAll(':scope > measure').forEach((meas) => {
       let pos = 0, maxPos = 0;
       const toDiv = (d) => Math.round((d * DIV) / divisions);
@@ -504,8 +580,14 @@ export function fromMusicXML(xml) {
           if (txt(el, 'divisions')) divisions = +txt(el, 'divisions');
           if (txt(el, 'staves')) nStaves = +txt(el, 'staves');
           ensure(nStaves);
+          const tp = el.querySelector('transpose');
+          if (tp && mi === 0) {
+            const oc = +txt(tp, 'octave-change') || 0;
+            ptr = { dia: (+txt(tp, 'diatonic') || 0) + 7 * oc, chr: (+txt(tp, 'chromatic') || 0) + 12 * oc };
+            if (!ptr.chr) ptr = null;
+          }
           if (txt(el, 'key > fifths')) {
-            const f = +txt(el, 'key > fifths');
+            const f = normKey(+txt(el, 'key > fifths') - (ptr ? transKey(ptr) : 0));
             if (first) { if (mi === 0) { sc.fifths = f; if (txt(el, 'key > mode')) sc.mode = txt(el, 'key > mode'); } else if (f !== key) MA(mi).key = f; }
             key = f;
           }
@@ -675,7 +757,7 @@ export function fromMusicXML(xml) {
       while (s.ev.length && s.ev[s.ev.length - 1].rest) s.ev.pop();
       for (const k of VKEY.slice(1)) if (s[k]) { while (s[k].length && s[k][s[k].length - 1].rest) s[k].pop(); if (!s[k].some((e) => !e.rest)) delete s[k]; }
     });
-    sc.parts.push({ name: names[part.id] || `Stimme ${sc.parts.length + 1}`, staves });
+    sc.parts.push({ name: names[part.id] || `Stimme ${sc.parts.length + 1}`, staves, ...(ptr ? { trans: ptr } : {}) });
     if (first) nMeasImported = mi;
     first = false;
   });
@@ -1577,7 +1659,7 @@ export class Editor {
     }
     const L = this.lay;
     const t = after >= 0 || chordOf != null ? (() => { const pc = L.pv[v || 0][gi]; const q = pc && pc.find((x) => x.ei === (chordOf != null ? chordOf : after)); return q ? q.t : 0; })() : 0;
-    const fifths = L.mKey[L.measAt(t)] ?? 0;
+    const fifths = normKey((L.mKey[L.measAt(t)] ?? 0) + partKeyShift(this.sc, L.staves[gi] ? L.staves[gi].pi : 0));
     const clef = this.clefAt(gi, Math.max(0, chordOf != null ? chordOf : after));
     const [step, oct] = MID_LINE[clef] || MID_LINE.G;
     const steps = Math.round((st.mid - p.y) / 0.5);
@@ -1779,7 +1861,7 @@ export class Editor {
   fifthsHere() {
     const L = layout(this.sc);
     const t = this.sel >= 0 ? this.timeOf(this.staff, this.sel - 1, this.voice) : 0;
-    return L.mKey[L.measAt(t)];
+    return normKey(L.mKey[L.measAt(t)] + partKeyShift(this.sc, L.staves[this.staff] ? L.staves[this.staff].pi : 0));
   }
   measHere() { const L = layout(this.sc); const r = this.range(); const t = r ? this.timeOf(this.staff, r[0] - 1, this.voice) : this.timeOf(this.staff, this.ev.length - 1, this.voice); return { L, m: L.measAt(t) }; }
   newEvent(ms, rest = false) {
@@ -2041,7 +2123,8 @@ export class Editor {
     const tn = this.targetNotes();
     if (!tn.length) return;
     this.snapshot();
-    tn.forEach(({ n }) => { const s = spell(n.m, this.sc.fifths, n.p || 0); n.p = s.alter > 0 ? -1 : s.alter < 0 ? 1 : (this.sc.fifths >= 0 ? -1 : 1); });
+    const F = this.fifthsHere();
+    tn.forEach(({ n }) => { const s = spell(n.m, F, n.p || 0); n.p = s.alter > 0 ? -1 : s.alter < 0 ? 1 : (F >= 0 ? -1 : 1); });
     this.changed();
   }
   // tie: to the following note of the same pitch – or, like other notation programs, a new tied
@@ -2490,7 +2573,9 @@ export class Editor {
 
   // ----- input from piano / MIDI / microphone -----
   // playback/audition sounds at the keyboard's transposition, like the keys themselves
-  pn(m, ...a) { this.engine.playNote(m + (this.hooks.transpose ? this.hooks.transpose() : 0), ...a); }
+  pnRaw(m, ...a) { this.engine.playNote(m + (this.hooks.transpose ? this.hooks.transpose() : 0), ...a); }
+  // notes of the current staff sound at concert pitch (transposing instruments in written view)
+  pn(m, ...a) { const st = layout(this.sc).staves[this.staff]; this.pnRaw(m + (st ? soundShift(this.sc, st.pi) : 0), ...a); }
   noteOn(m, src = 'kb') {
     if (this.play) return;
     // the microphone also hears the keys being played (speaker / acoustic piano): no phantom notes
@@ -2732,9 +2817,10 @@ export class Editor {
         const when = base + (it.t - from) * spd;
         if (!seen.has(it.t)) { seen.add(it.t); cursorTimes.push([when, it.t]); }
         if (!e.rest) {
-          if (e.gr) { e.n.forEach((n) => this.pn(n.m, it.vel * 0.85, Math.max(this.engine.now, when - 0.07), 0.09)); continue; }
+          const sh = soundShift(this.sc, L.staves[it.gi].pi);
+          if (e.gr) { e.n.forEach((n) => this.pnRaw(n.m + sh, it.vel * 0.85, Math.max(this.engine.now, when - 0.07), 0.09)); continue; }
           const prev = ev[i - 1];
-          const ms = e.n.map((n) => n.m).filter((mm) => !(prev && prev.tie && !prev.rest && prev.n.some((p) => p.m === mm) && it.t > from));
+          const ms = e.n.map((n) => n.m + sh).filter((mm) => !(prev && prev.tie && !prev.rest && prev.n.some((p) => p.m + sh === mm) && it.t > from));
           let len = evLen(e), j = i;
           while (ev[j] && ev[j].tie && ev[j + 1] && !ev[j + 1].rest) { len += evLen(ev[j + 1]); j++; }
           const art = e.art || [];
@@ -2742,7 +2828,7 @@ export class Editor {
           const arp = art.includes('arpeggiate') ? 0.035 : 0;
           ms.forEach((mm, k) => {
             const w = when + k * arp;
-            this.pn(mm, it.vel, w, len * spd * f);
+            this.pnRaw(mm, it.vel, w, len * spd * f);
             at(w, () => this.hooks.mark && this.hooks.mark(mm, true));
             at(w + len * spd * 0.9, () => this.hooks.mark && this.hooks.mark(mm, false));
           });
@@ -2751,7 +2837,8 @@ export class Editor {
           let len = evLen(e), j = i + 1;
           const ml = L.mLen[m];
           while (ev[j] && !ev[j].ch && len < ml) { len += evLen(ev[j]); j++; }
-          this.hooks.chordTones(e.ch).forEach((mm) => this.pn(mm, 0.32, when, Math.min(len, ml) * spd * 0.95));
+          const shc = soundShift(this.sc, L.staves[it.gi].pi);
+          this.hooks.chordTones(e.ch).forEach((mm) => this.pnRaw(mm + shc, 0.32, when, Math.min(len, ml) * spd * 0.95));
         }
         if (it.gi === this.staff && it.v === this.voice) at(when, () => { this.playSel = i; this.hooks.onPlayPos && this.hooks.onPlayPos(it.gi, i); });
       }
@@ -2854,7 +2941,7 @@ export class Editor {
     return false;
   }
 
-  xml() { return toMusicXML(this.sc); }
+  xml() { return toMusicXML(hasTrans(this.sc) ? scoreInView(this.sc, true) : this.sc); }
 }
 
 // tempo from onset times (s): score candidate beat lengths by how well the inter-onset

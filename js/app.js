@@ -8,7 +8,7 @@ import { simpleToMusicXML, scaleExercise, SCALE_KEYS } from './musicxml.js';
 import { DEMOS } from './demos.js';
 import { NoteTrainer, EarTrainer } from './trainer.js';
 import { SteadyTone } from './singcap.js';
-import { Editor, DURS, PRESETS, CLEFS, fromMusicXML, newScore, layout as edLayout, measNo, ARTS, BARS, NAVS, INSTRUMENTS as ED_INSTR, DIV as ED_DIV } from './editor.js';
+import { Editor, DURS, PRESETS, CLEFS, fromMusicXML, newScore, layout as edLayout, measNo, ARTS, BARS, NAVS, INSTRUMENTS as ED_INSTR, DIV as ED_DIV, TRANSP, transOf, transId, setPartTrans, setWritten, isWritten, hasTrans } from './editor.js';
 import { computeHints } from './hints.js';
 import { parseChord, chordLabel, harmonize, applyChords, chordsOf, suggestChords, accompany, PATTERNS, secondVoice, continuations, check as satzCheck, transposeScore, chordTones, KINDS } from './compose.js';
 import { FORMATS, exportAs, readProject, PAGE_FORMATS, layoutOf, partUnits } from './export.js';
@@ -4145,6 +4145,7 @@ function syncEditorUI() {
     b.title = `Stimme ${v + 1}${used ? '' : ' (leer)'}${editor.isMuted(editor.staff, v) ? ' – stumm' : ''}`;
   });
   { const mu = editor.isMuted(editor.staff, editor.voice); $('edVMute').classList.toggle('on', mu); $('edVMute').textContent = mu ? '🔇' : '🔊'; }
+  { const ht = hasTrans(sc), w = isWritten(sc); $('edConcert').classList.toggle('hidden', !ht); $('edConcert').textContent = w ? 'Notiert' : 'Klingend'; $('edConcert').classList.toggle('on', !w); }
   $('edSlur').classList.toggle('on', !!(e && (e.slS || e.slE)));
   $('edGrace').classList.toggle('on', !!(e && e.gr));
   { const L = edLayout(sc); const m = editor.measHere().m; $('edKeyTxt').textContent = keyTxt(L.mKey[m], sc.mode); $('edTimeTxt').textContent = L.mTime[m].join('/'); }
@@ -4989,13 +4990,23 @@ $('nwCreate').onclick = () => {
 
 // ----- instruments (parts) in the properties dialog -----
 $('edAddInst').innerHTML = ED_INSTR.map(([n, st], i) => `<option value="${i}">${esc(n)}${st.length > 1 ? ' (2 Systeme)' : ''}</option>`).join('');
+const transOpts = (tr) => { const id = transId(tr); return `<option value="">klingend notiert (C)</option>${TRANSP.map((t) => `<option value="${t.id}"${t.id === id ? ' selected' : ''}>${esc(t.name)}</option>`).join('')}${id === 'x' ? `<option value="x" selected>eigene (${tr.chr > 0 ? '+' : ''}${tr.chr} Halbtöne)</option>` : ''}`; };
+function toggleConcert() {
+  editor.snapshot();
+  setWritten(editor.sc, !isWritten(editor.sc));
+  editor.changed();
+  toast(isWritten(editor.sc) ? 'Notiert: transponierende Instrumente wie in ihrer Stimme' : 'Klingend: alle Instrumente in tatsächlicher Tonhöhe', 1800);
+}
+$('edConcert').onclick = toggleConcert;
 function renderParts() {
   const ps = editor.sc.parts;
-  $('edParts').innerHTML = ps.map((p, i) => `<div class="ed-part" data-pi="${i}"><input type="text" value="${esc(p.name)}" data-pname="${i}" aria-label="Name"><span class="muted">${p.staves.map((s) => CLEFS[s.clef] || s.clef).join(' + ')}</span>
+  $('edParts').innerHTML = ps.map((p, i) => `<div class="ed-part" data-pi="${i}"><input type="text" value="${esc(p.name)}" data-pname="${i}" aria-label="Name"><span class="muted">${p.staves.map((s) => CLEFS[s.clef] || s.clef).join(' + ')}</span><select data-ptrans="${i}" title="Transposition: in welcher Stimmung das Instrument notiert wird" aria-label="Transposition">${transOpts(p.trans)}</select>
     <button class="tbtn" data-pmv="-1" ${i ? '' : 'disabled'} title="nach oben">↑</button><button class="tbtn" data-pmv="1" ${i < ps.length - 1 ? '' : 'disabled'} title="nach unten">↓</button>
     <button class="tbtn" data-pdel title="Instrument entfernen" ${ps.length > 1 ? '' : 'disabled'}><svg class="i"><use href="#i-trash"/></svg></button></div>`).join('');
 }
-$('edParts').addEventListener('change', (e) => { const i = e.target.dataset.pname; if (i == null) return; editor.snapshot(); editor.sc.parts[+i].name = e.target.value.trim() || 'Stimme'; editor.changed(); });
+$('edParts').addEventListener('change', (e) => {
+  if (e.target.dataset.ptrans != null) { if (e.target.value === 'x') return; editor.snapshot(); setPartTrans(editor.sc, +e.target.dataset.ptrans, transOf(e.target.value)); editor.changed(); toast(e.target.value ? `Transponierend ${e.target.selectedOptions[0].textContent} – die Noten klingen gleich, nur die Schreibweise ändert sich` : 'Klingend notiert', 2200); return; }
+  const i = e.target.dataset.pname; if (i == null) return; editor.snapshot(); editor.sc.parts[+i].name = e.target.value.trim() || 'Stimme'; editor.changed(); });
 $('edParts').addEventListener('click', (e) => {
   const row = e.target.closest('[data-pi]'); if (!row) return;
   const i = +row.dataset.pi;
@@ -5009,9 +5020,10 @@ $('edParts').addEventListener('click', (e) => {
   }
 });
 $('edAddPart').onclick = () => {
-  const [name, clefs] = ED_INSTR[+$('edAddInst').value];
+  const [name, clefs, tid] = ED_INSTR[+$('edAddInst').value];
   editor.snapshot();
-  editor.sc.parts.push({ name: name.replace(/ \(klingend\)/, ''), staves: clefs.map((c) => ({ clef: c, ev: [] })) });
+  const tr = transOf(tid);
+  editor.sc.parts.push({ name, staves: clefs.map((c) => ({ clef: c, ev: [] })), ...(tr ? { trans: tr } : {}) });
   editor.changed(); renderParts();
   toast(`${name} hinzugefügt`, 1500);
 };
@@ -5059,6 +5071,7 @@ cmd('v1', 'Noten', 'Stimme 1 (Hälse oben)', () => editor.setVoice(0), { k: 'Str
 cmd('v2', 'Noten', 'Stimme 2 (Hälse unten)', () => editor.setVoice(1), { k: 'Strg+Alt+2', pal: 'edit', glyph: '<b style="font-family:inherit;font-size:12px">St.2</b>', on: () => editor.voice === 1 });
 cmd('v3', 'Noten', 'Stimme 3 (Hälse oben)', () => editor.setVoice(2), { k: 'Strg+Alt+3', pal: 'edit', glyph: '<b style="font-family:inherit;font-size:12px">St.3</b>', on: () => editor.voice === 2 });
 cmd('v4', 'Noten', 'Stimme 4 (Hälse unten)', () => editor.setVoice(3), { k: 'Strg+Alt+4', pal: 'edit', glyph: '<b style="font-family:inherit;font-size:12px">St.4</b>', on: () => editor.voice === 3 });
+cmd('concert', 'Ansicht', 'Transponierende Instrumente: klingend / notiert umschalten', toggleConcert, { pal: 'edit', glyph: '♮', on: () => !isWritten(editor.sc) });
 cmd('vMute', 'Wiedergabe', 'Aktuelle Stimme stumm an/aus', () => $('edVMute').click(), { k: 'Strg+Alt+M', pal: 'edit', glyph: '🔇', on: () => editor.isMuted(editor.staff, editor.voice) });
 cmd('sMute', 'Wiedergabe', 'Aktuelles System stumm an/aus', () => { const on = editor.toggleMute(editor.staff, 0, true); toast(`${editor.staffLabel(editor.staff)} ${on ? 'stumm' : 'wieder hörbar'}`, 1200); }, { on: () => editor.isMuted(editor.staff, '*') });
 // articulations
