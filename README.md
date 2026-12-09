@@ -164,8 +164,9 @@
 - Gut: Klavier solo, Gesang/Melodie-Instrument. Grob: Chor, Band, mehrere Instrumente. Mit MIDI-Keyboard eingespielte Aufnahmen werden ohne KI direkt umgesetzt.
 
 ## Noten aus Scans und PDFs
-- **Noten erkennen:** im PDF-/Bild-Betrachter oben „Noten erkennen“ – die aktuelle Seite wird scharf gerendert, ein neues Stück angelegt und die Erkennung gestartet (gerade Anzahl Systeme → Klavier mit Violin-/Bassschlüssel, sonst eine Melodie). Ergebnis in der Vor-Eingabe prüfen und übernehmen. Im Notensatz auch per Kamera oder Foto („Scan“).
-- Die Erkennung läuft auf dem Gerät und erkennt klar gedruckte Melodien und einfache Akkorde (Notenköpfe, Hälse, Fähnchen/Balken, Punkte). Pausen, Vorzeichen im Notentext und dichte Mehrstimmigkeit bitte danach ergänzen. Für ganze Partituren: Seite als Bild speichern und mit einem OMR-Programm (z. B. Audiveris) in MusicXML umwandeln.
+- **Noten erkennen:** im PDF-/Bild-Betrachter oben „Noten erkennen“ – bei mehrseitigen PDFs wahlweise alle Seiten (bis 30) als ein Stück oder nur die offene Seite. Im Notensatz auch per Kamera oder Fotos („Scan“, mehrere Fotos = mehrere Seiten). „Als neues Stück öffnen“ legt die ganze Partitur an, „In Vor-Eingabe“ übernimmt nur die erste Zeile ins offene Stück.
+- Die Erkennung läuft auf dem Gerät: Schräglage wird ausgeglichen, Notenzeilen werden zu Systemen zusammengefasst (Klammer/Systemstrich → Klavier, vier Zeilen mit Bassschlüssel → Sopran/Alt/Tenor/Bass), Schlüssel (Violin, Tenor-8, Bass, Alt), Tonart, Taktart (aus Taktangabe und Taktlängen), Auftakt, Taktstriche, Notenköpfe, Hälse, Fähnchen/Balken, Punkte, Vorzeichen (gelten bis zum Taktende), Hilfslinien, Pausen und zwei Stimmen je Zeile (Hals hoch/runter). Liedtext, Taktnummern, Balken und Wiederholungspunkte werden nicht mehr als Noten gelesen. Schlüssel und Tonart stehen auf „Automatisch“ und lassen sich überstimmen.
+- Gemessen an gedruckten Testseiten (Chorsatz, Klavier, Melodie, auch als simuliertes Handyfoto): 95–100 % der Tonhöhen und 80–99 % der Notenwerte richtig. Handschrift, sehr dichte Klaviersätze, Triolen, Bindebögen und Dynamik werden nicht erkannt – nach dem Öffnen anhören und korrigieren.
 
 ## Tools
 Gesang, Üben, Stimmgerät, Metronom & Aufnahmen und Gitarre liegen unter **Tools** (oben in der Leiste bzw. unten „Tools“ auf dem Handy); innerhalb der Tools wechselt eine Leiste direkt zwischen ihnen.

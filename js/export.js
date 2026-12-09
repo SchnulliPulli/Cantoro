@@ -466,3 +466,4 @@ export async function exportAs(id, sc, opts = {}) {
   }
 }
 export { DUR, rootSpell };
+export const _render = { pages: (...a) => pages(...a), toCanvas: (...a) => svgToCanvas(...a) }; // used by the recognition checks
