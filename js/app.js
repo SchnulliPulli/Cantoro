@@ -1709,7 +1709,7 @@ async function renderRecordings() {
     const audio = r.kind === 'audio';
     const info = audio ? `🎙 Audio · ${Math.round(r.duration)} s` : `${Math.round(r.duration)} s · ${r.events.filter((e) => e.on).length} Töne`;
     el.innerHTML = `<button class="act play" data-a="play">${ico(playing ? 'stop' : 'play')}</button><div class="tx"><div class="t1">${esc(r.name)}</div><div class="t2">${info}</div></div>
-      <button class="act" data-a="midi" title="Speichern">${ico('download', 'i sm')}</button><button class="act" data-a="del" title="Löschen">${ico('x', 'i sm')}</button>`;
+      <button class="act" data-a="notes" title="In Noten umwandeln">${ico('music', 'i sm')}</button><button class="act" data-a="midi" title="Speichern">${ico('download', 'i sm')}</button><button class="act" data-a="del" title="Löschen">${ico('x', 'i sm')}</button>`;
     el.onclick = (e) => {
       const a = e.target.dataset.a;
       const fname = r.name.replace(/[^\w\- ]+/g, '_');
@@ -1717,6 +1717,7 @@ async function renderRecordings() {
       else if (a === 'midi' && audio) download(r.blob, fname + (/mp4/.test(r.mime) ? '.m4a' : /ogg/.test(r.mime) ? '.ogg' : '.webm'));
       else if (a === 'midi') download(recordingToMidi(r), fname + '.mid', 'audio/midi');
       else if (a === 'del') { if (confirm('Aufnahme löschen?')) store.del('recordings', r.id).then(renderRecordings); }
+      else if (a === 'notes') { a2nOpen(true); setTimeout(() => { const o = [...$('a2nRecs').options].find((x) => x.value === String(r.id)); if (o) { $('a2nRecs').value = o.value; $('a2nRecs').onchange({ target: $('a2nRecs') }); } }, 300); }
     };
     box.appendChild(el);
   }
@@ -5092,6 +5093,7 @@ cmd('playChords', 'Wiedergabe', 'Akkordsymbole mitspielen an/aus', () => { edito
 cmd('rec', 'Eingabe', 'Erkennen: zum Metronom spielen oder singen', () => $('edRec').click());
 cmd('sing', 'Eingabe', 'Singen (Vor-Eingabe)', () => $('edMicStep').click());
 cmd('scan', 'Eingabe', 'Noten scannen (Kamera)', () => $('edCam').click());
+cmd('a2n', 'Eingabe', 'Aufnahme / Audiodatei in Noten umwandeln', () => $('edA2N').click());
 // piece
 cmd('keyDlg', 'Stück', 'Tonart / Vorzeichen / Tonartwechsel …', () => openKeyDlg('key'), { pal: 'layout', glyph: '<b>♯♭</b>' });
 cmd('timeDlg', 'Stück', 'Taktart / Taktwechsel / Auftakt …', () => openKeyDlg('time'), { pal: 'layout', glyph: '<b style="font-size:12px">¾</b>' });
@@ -5543,6 +5545,123 @@ $('omrUse').onclick = () => {
   editor.preSet(omr.evs[0], 'scan');
   omrOpen(false);
   toast('Scan in der Vor-Eingabe – prüfen, korrigieren und „Übernehmen“.', 3500);
+};
+// ----- recording / audio file -> notes (Basic Pitch on the device) -----
+const a2n = { notes: null, name: '', rec: null, busy: false };
+function a2nOpen(on) {
+  $('a2n').classList.toggle('hidden', !on);
+  if (!on) { a2nStopRec(true); return; }
+  store.all('recordings').then((recs) => {
+    recs = recs.filter((r) => r.kind === 'audio' || (r.events && r.events.length)).sort((a, b) => b.created - a.created);
+    $('a2nRecs').innerHTML = '<option value="">Aus Cantoro-Aufnahmen …</option>' + recs.map((r) => `<option value="${esc(String(r.id))}">${esc(r.name)} · ${Math.round(r.duration)} s${r.kind === 'audio' ? '' : ' (Klavier)'}</option>`).join('');
+  }).catch(() => {});
+}
+const a2nStatus = (txt, p = null) => {
+  $('a2n').querySelector('.a2n-prog').classList.toggle('hidden', txt == null);
+  $('a2nStat').textContent = txt || '';
+  if (p != null) $('a2n').querySelector('.a2n-bar i').style.width = Math.round(p * 100) + '%';
+};
+async function a2nFromAudio(buf, name) {
+  if (a2n.busy) return;
+  a2n.busy = true; a2n.notes = null; $('a2nOpen').disabled = $('a2nAgain').disabled = true; $('a2nInfo').textContent = '';
+  try {
+    const T = await import('./transcribe.js');
+    const t0 = performance.now();
+    a2nStatus('Lade …', 0);
+    const notes = await T.transcribe(buf, { kind: $('a2nKind').value, onStatus: (t) => a2nStatus(t), onProgress: (p) => a2nStatus(`Erkenne Töne … ${Math.round(p * 100)} %`, p) });
+    a2n.notes = notes; a2n.name = name;
+    a2nStatus(null);
+    a2nPreview(Math.round((performance.now() - t0) / 1000));
+  } catch (e) { console.error(e); a2nStatus(null); $('a2nInfo').textContent = 'Erkennung fehlgeschlagen: ' + e.message; }
+  a2n.busy = false;
+}
+async function a2nPreview(sec) {
+  const T = await import('./transcribe.js');
+  if (!a2n.notes || !a2n.notes.length) { $('a2nInfo').textContent = 'Keine Töne erkannt – lauter oder näher am Instrument aufnehmen.'; return; }
+  const [b, bt] = $('a2nTime').value.split('/').map(Number);
+  const r = T.notesToScore(a2n.notes, { kind: $('a2nKind').value, beats: b, beatType: bt, bpm: +$('a2nBpm').value || null, grid: +$('a2nGrid').value, title: a2n.name });
+  a2n.res = r;
+  const dur = Math.max(...a2n.notes.map((n) => n.off));
+  $('a2nInfo').textContent = `${r.count} Töne in ${Math.round(dur)} s erkannt${sec != null ? ` (${sec} s Rechenzeit)` : ''} · Tempo ≈ ${r.bpm}${r.pickup ? ` · Auftakt ${r.pickup} ${r.pickup > 1 ? 'Schläge' : 'Schlag'}` : ''}. Takt, Tempo oder Raster ändern und „Neu setzen“ – oder öffnen.`;
+  if (!$('a2nBpm').value) $('a2nBpm').placeholder = `automatisch (≈ ${r.bpm})`;
+  $('a2nOpen').disabled = $('a2nAgain').disabled = false;
+}
+function a2nStopRec(discard = false) {
+  const R = a2n.rec;
+  if (!R) return;
+  a2n.rec = null;
+  clearInterval(R.timer);
+  $('a2nRec').classList.remove('rec'); $('a2nRec').querySelector('span').textContent = 'Aufnehmen';
+  if (discard) R.discard = true;
+  try { R.mr.stop(); } catch (e) { /* ignore */ }
+}
+$('edA2N').onclick = () => a2nOpen(true);
+$('a2nX').onclick = () => a2nOpen(false);
+$('a2n').addEventListener('click', (e) => { if (e.target === $('a2n')) a2nOpen(false); });
+$('a2nRec').onclick = async () => {
+  if (a2n.rec) { a2nStopRec(); return; }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    const mr = new MediaRecorder(stream);
+    const chunks = [];
+    const R = { mr, t0: Date.now(), discard: false };
+    mr.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
+    mr.onstop = async () => {
+      stream.getTracks().forEach((t) => t.stop());
+      if (R.discard || !chunks.length) return;
+      try {
+        await engine.init();
+        const buf = await engine.ctx.decodeAudioData(await new Blob(chunks, { type: mr.mimeType }).arrayBuffer());
+        a2nFromAudio(buf, `Aufnahme ${new Date().toLocaleDateString('de-DE')} ${new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}`);
+      } catch (e) { $('a2nInfo').textContent = 'Aufnahme konnte nicht gelesen werden: ' + e.message; }
+    };
+    mr.start(1000);
+    a2n.rec = R;
+    $('a2nRec').classList.add('rec');
+    R.timer = setInterval(() => { $('a2nRec').querySelector('span').textContent = `Stopp · ${Math.round((Date.now() - R.t0) / 1000)} s`; }, 500);
+    $('a2nRec').querySelector('span').textContent = 'Stopp · 0 s';
+    $('a2nInfo').textContent = 'Aufnahme läuft – spielen oder singen, dann „Stopp“.';
+  } catch (e) { $('a2nInfo').textContent = 'Kein Mikrofon: ' + e.message; }
+};
+$('a2nFile').onchange = async (e) => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (!f) return;
+  try { await engine.init(); const buf = await engine.ctx.decodeAudioData(await f.arrayBuffer()); a2nFromAudio(buf, f.name.replace(/\.[^.]+$/, '')); }
+  catch (err) { $('a2nInfo').textContent = 'Diese Audiodatei kann der Browser nicht lesen: ' + err.message; }
+};
+$('a2nRecs').onchange = async (e) => {
+  const id = e.target.value; e.target.value = '';
+  if (!id) return;
+  const all = await store.all('recordings');
+  const r = all.find((x) => String(x.id) === id);
+  if (!r) return;
+  if (r.kind === 'audio') {
+    try { await engine.init(); const buf = await engine.ctx.decodeAudioData(await r.blob.arrayBuffer()); a2nFromAudio(buf, r.name); }
+    catch (err) { $('a2nInfo').textContent = 'Aufnahme konnte nicht gelesen werden: ' + err.message; }
+    return;
+  }
+  // played on the keys: the notes are known exactly, only rhythm and bars are needed
+  const open = new Map(), notes = [];
+  for (const ev of r.events) {
+    if (ev.pedal != null) continue;
+    if (ev.on) open.set(ev.midi, { m: ev.midi, on: ev.t, vel: ev.vel || 0.7 });
+    else { const n = open.get(ev.midi); if (n) { n.off = ev.t; notes.push(n); open.delete(ev.midi); } }
+  }
+  open.forEach((n) => { n.off = r.duration; notes.push(n); });
+  a2n.notes = notes.sort((a, b) => a.on - b.on); a2n.name = r.name;
+  if ($('a2nKind').value === 'voice') $('a2nKind').value = 'piano';
+  a2nPreview();
+};
+$('a2nAgain').onclick = () => a2nPreview();
+['a2nTime', 'a2nGrid'].forEach((id) => { $(id).onchange = () => { if (a2n.notes) a2nPreview(); }; });
+$('a2nKind').onchange = () => { if (a2n.notes) $('a2nInfo').textContent = 'Art geändert – bitte neu aufnehmen bzw. Datei erneut wählen, damit die Erkennung dazu passt.'; };
+$('a2nOpen').onclick = () => {
+  if (!a2n.res) return;
+  a2nOpen(false);
+  $('library').classList.add('hidden');
+  showTab('edit');
+  newDoc(a2n.res.sc);
+  toast(`„${a2n.res.sc.title}“ als Noten geöffnet – anhören (Leertaste) und korrigieren.`, 3500);
 };
 $('omrSave').onclick = () => {
   // straightened grey image without the overlay – ready for Audiveris / other OMR programs
