@@ -3501,6 +3501,8 @@ $('sVibrate').checked = settings.vibrate;
 $('sVibrate').onchange = (e) => { settings.vibrate = e.target.checked; saveSettings(); };
 $('sPlayKeys').checked = settings.playKeys;
 $('sEdHints').checked = settings.edHints !== false;
+$('sEdPiano').checked = !!settings.edPiano;
+$('sEdPiano').onchange = (e) => { settings.edPiano = e.target.checked; saveSettings(); if (activeTab === 'edit') setEdPiano(e.target.checked, true); };
 $('sEdHints').onchange = (e) => { settings.edHints = e.target.checked; saveSettings(); renderHints(); };
 $('sPlayKeys').onchange = (e) => { settings.playKeys = e.target.checked; saveSettings(); };
 $('sStartKeys').checked = settings.startKeys;
@@ -4099,7 +4101,8 @@ let edShownOnce = false;
 function editorShown() {
   if (!edShownOnce) { edShownOnce = true; editor.render(); }
   syncEditorUI();
-  if (!localStorage.getItem('cantoro-ed-hint')) { localStorage.setItem('cantoro-ed-hint', '1'); toast('Notensatz: Notenwert wählen, dann Klaviertasten tippen (oder A–H auf der PC-Tastatur). Antippen einer Note wählt sie aus. „Erkennen“ setzt Gespieltes oder Gesungenes automatisch.', 7000); }
+  if (settings.edPiano && !edPianoOn && !isTouchDev) setEdPiano(true, true);
+  if (!localStorage.getItem('cantoro-ed-hint')) { localStorage.setItem('cantoro-ed-hint', '1'); toast(isTouchDev ? 'Notensatz: Notenwert wählen, dann Klaviertasten tippen. Antippen einer Note wählt sie aus. „Erkennen“ setzt Gespieltes oder Gesungenes automatisch.' : 'Notensatz: Notenwert wählen, dann Klaviertasten tippen – oder A–H auf der PC-Tastatur. F2 macht die PC-Tastatur zur Klaviatur (Y–M / Q–P wie im Klavier-Bereich).', 7000); }
 }
 $('edUndo').onclick = () => editor.undo();
 $('edRedo').onclick = () => editor.redo();
@@ -4421,13 +4424,14 @@ $('trApply').onclick = () => {
 // ================= piano input (PC keyboard + on-screen piano) =================
 let edPianoOn = false;
 let edPianoLabels = null;
-function setEdPiano(on = !edPianoOn) {
+function setEdPiano(on = !edPianoOn, quiet = false) {
   edPianoOn = on;
+  if (!quiet && !!settings.edPiano !== on) { settings.edPiano = on; saveSettings(); if ($('sEdPiano')) $('sEdPiano').checked = on; }
   $('edPianoBtn').classList.toggle('on', on);
   $('edPianoHint').classList.toggle('hidden', !on);
   if (on && settings.labels !== 'pc') { edPianoLabels = settings.labels; settings.labels = 'pc'; kbs.forEach((k) => k.updateLabels()); }
   if (!on && edPianoLabels != null) { settings.labels = edPianoLabels; edPianoLabels = null; kbs.forEach((k) => k.updateLabels()); }
-  if (on) { if (kbs[0]) kbs[0].ensureVisible([kbdBase, kbdBase + 28]); toast('Klavier-Eingabe an – die PC-Tastatur spielt und schreibt Noten', 2200); }
+  if (on) { if (kbs[0]) kbs[0].ensureVisible([kbdBase, kbdBase + 28]); if (!quiet) toast('Klavier-Eingabe an – die PC-Tastatur spielt und schreibt Noten (bleibt an, F2 = aus)', 2400); }
 }
 // extra keys while piano input is on (letters and most digits are piano keys)
 function edPianoKey(e) {

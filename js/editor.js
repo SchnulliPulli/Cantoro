@@ -1714,6 +1714,8 @@ export class Editor {
       this.ev.splice(at, 0, this.newEvent(ms, rest));
       this.sel = at;
       this.absorbRests(this.sel);
+      // triplet entry ends by itself once a group of three is complete (as in other notation programs)
+      if (this.cur.tup) { this.tupCount = (this.tupCount || 0) + 1; if (this.tupCount >= 3) { this.cur.tup = false; this.tupCount = 0; } }
     }
     this.lastInsert = now;
     this.lastLive = live;
@@ -1897,6 +1899,7 @@ export class Editor {
   }
   toggleTup() {
     this.cur.tup = !this.cur.tup;
+    this.tupCount = 0;
     const ts = this.selByUser ? this.targets() : [];
     if (ts.length) { this.snapshot(); ts.forEach((e) => { if (this.cur.tup) e.tup = true; else delete e.tup; }); this.changed(); } else this.notify();
   }
@@ -1950,7 +1953,20 @@ export class Editor {
     tn.forEach(({ n }) => { const s = spell(n.m, this.sc.fifths, n.p || 0); n.p = s.alter > 0 ? -1 : s.alter < 0 ? 1 : (this.sc.fifths >= 0 ? -1 : 1); });
     this.changed();
   }
-  toggleTie() { const e = this.selEv(); if (!e || e.rest) return; this.snapshot(); e.tie = !e.tie; this.changed(); }
+  // tie: to the following note of the same pitch – or, like other notation programs, a new tied
+  // note of the same pitch (current note value) right after the selected one
+  toggleTie() {
+    const e = this.selEv();
+    if (!e || e.rest) return;
+    const nx = this.ev[this.sel + 1];
+    const same = nx && !nx.rest && nx.n.length && e.n.every((n) => nx.n.some((q) => q.m === n.m));
+    if (e.tie || same) { this.snapshot(); if (e.tie) delete e.tie; else e.tie = true; this.changed(); return; }
+    const i = this.sel;
+    const keepSel = this.selByUser;
+    this.selByUser = false; // the new note goes after the selected one
+    if (this.insert(e.n.map((n) => n.m))) { this.ev[i].tie = true; this.ev[this.sel].n = e.n.map((n) => ({ ...n })); this.changed(); }
+    else this.selByUser = keepSel;
+  }
   toggleArt(a) {
     const ts = this.targets();
     if (!ts.length) return;
