@@ -51,6 +51,9 @@ function holdAt(param, t) {
 export class AudioEngine {
   constructor() {
     this.ctx = null;
+    // 'fast' = lowest latency (computers), 'stable' = bigger audio buffer and lighter effects
+    // (tablets / phones: no dropouts or crackling with full choir scores)
+    this.perf = 'fast';
     this.instrument = 'grand';
     this.volume = 0.8;
     this.reverb = 0.18;
@@ -137,7 +140,8 @@ export class AudioEngine {
     if (!this.ctx) {
       try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { /* ignore */ }
       const AC = window.AudioContext || window.webkitAudioContext;
-      this.ctx = new AC({ latencyHint: 'interactive' });
+      const stable = this.perf === 'stable';
+      try { this.ctx = new AC({ latencyHint: stable ? 'balanced' : 'interactive' }); } catch (e) { this.ctx = new AC(); }
       const ctx = this.ctx;
       this.master = ctx.createGain();
       this.master.gain.value = this.volume;
@@ -159,12 +163,12 @@ export class AudioEngine {
       this.trim.gain.value = 0.95;
       this.clip = ctx.createWaveShaper();
       this.clip.curve = softClipCurve();
-      this.clip.oversample = '2x';
+      this.clip.oversample = stable ? 'none' : '2x';
       this.bus = ctx.createGain(); // all voices go here
       this.dry = ctx.createGain();
       this.wet = ctx.createGain();
       this.convolver = ctx.createConvolver();
-      this.convolver.buffer = this.makeImpulse(2.4);
+      this.convolver.buffer = this.makeImpulse(stable ? 1.6 : 2.4);
       this.bus.connect(this.dry);
       this.bus.connect(this.convolver);
       this.convolver.connect(this.wet);
@@ -363,7 +367,7 @@ export class AudioEngine {
   }
 
   limitPolyphony() {
-    const max = 96;
+    const max = this.perf === 'stable' ? 48 : 96;
     if (this.allVoices.size <= max) return;
     const now = this.ctx.currentTime;
     // free fading tails first (already released), then the oldest still sounding notes –

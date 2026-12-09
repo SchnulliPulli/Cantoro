@@ -670,6 +670,9 @@ export class Editor {
     this.verse = 1; // lyric verse being edited
     this.storeKey = 'cantoro-editor';
     this.view = { mode: 'page', mpl: 0 };
+    // big pieces: only a section of measures around the work is drawn (drawing a whole choir
+    // piece takes seconds on a tablet). win = { a, b } measure indices or null = whole piece
+    this.win = null; this.winAll = false; this.winFocus = -1;
     this.sel = -1; // selected event index in current staff (-1 = before first)
     this.anchor = null; // range selection: other end (index) or null
     // free multi-selection (Ctrl+click, lasso, pen): [{gi, v, ei, ni?}] – ni = a single note of a chord
@@ -986,21 +989,44 @@ export class Editor {
           });
         }
         const r = this.range();
-        const sel = r && !this.msel.length ? { gi: this.staff, a: r[0], b: r[1], v: this.voice } : null;
+        // the selection is painted onto the drawn notes afterwards (no new drawing when only the
+        // selection changes); single notes of a chord still need the colour in the score itself
+        const domSel = !this.msel.some((q) => q.ni != null);
+        const sel = !domSel && r && !this.msel.length ? { gi: this.staff, a: r[0], b: r[1], v: this.voice } : null;
         const view = this.viewScore();
-        const mm = this.msel.map((s) => ({ gi: s.gi, ei: s.ei, v: s.v, ni: s.ni, color: '#7468ff' }));
+        const mm = domSel ? [] : this.msel.map((q) => ({ gi: q.gi, ei: q.ei, v: q.v, ni: q.ni, color: '#7468ff' }));
         const xml = toMusicXML(view.sc, { sel, marks: view.marks.concat(mm), chordWords: this.hooks.naming ? this.hooks.naming() : 'de' });
         this.lay = layout(view.sc);
-        const y = this.el.scrollTop;
+        let y = this.el.scrollTop;
+        const win0 = JSON.stringify(this.win);
+        this.updateWindow();
+        const key = xml + '|' + this.zoom + '|' + JSON.stringify(this.view) + '|' + JSON.stringify(this.win);
+        if (this.drawnKey === key && this.osmd.GraphicSheet && this.el.querySelector('svg') && !this.play) {
+          // same notes, same section: only the selection moved
+          this.paintSel(domSel);
+          this.scrollToSel();
+          this.drawFocus();
+          continue;
+        }
+        if (JSON.stringify(this.win) !== win0) y = 0;
         await this.osmd.load(xml);
         this.osmd.zoom = this.zoom;
         try {
           const R = this.osmd.EngravingRules;
+          // section of measures to draw (indices; the "number" fields stay off so a pickup does not shift it)
+          R.MinMeasureToDrawNumber = 0; R.MaxMeasureToDrawNumber = 0;
+          R.MinMeasureToDrawIndex = this.win ? this.win.a : 0;
+          R.MaxMeasureToDrawIndex = this.win ? this.win.b : Number.MAX_VALUE;
           R.RenderSingleHorizontalStaffline = this.view.mode === 'line';
           R.RenderXMeasuresPerLineAkaSystem = this.view.mpl || 0;
           R.CompactMode = !!this.view.compact;
         } catch (e) { /* older OSMD */ }
         this.osmd.render();
+        this.drawnKey = key;
+        this.items = null; // note positions are collected again on demand
+        this.painted = [];
+        this.paintSel(domSel);
+        this.drawWinBar();
         if (this.play) this.cursorTo(this.play.cursorT || 0); else this.osmd.cursor.hide();
         this.el.scrollTop = y;
         if (!this.play) this.scrollToSel();
@@ -1009,8 +1035,95 @@ export class Editor {
     } catch (e) { console.error(e); this.hooks.toast && this.hooks.toast('Notensatz-Fehler: ' + e.message); }
     this.rendering = false;
   }
+  // ----- drawn section of a big piece -----
+  measDrawn(m) { return !this.win || (m >= this.win.a && m <= this.win.b); }
+  winSize() { return Math.min(screen.width, screen.height) < 600 ? 8 : 16; }
+  setWindowAt(m, before = 3) {
+    const L = this.lay, n = L ? L.nMeas : 0, w = this.winSize();
+    let a = Math.max(0, m - before), b = Math.min(n - 1, a + w - 1);
+    a = Math.max(0, b - w + 1);
+    this.win = { a, b };
+  }
+  // whole piece for small ones (or on request); otherwise the section follows the measure being worked on
+  updateWindow() {
+    const L = this.lay;
+    if (!L || this.winAll || L.nMeas <= this.winSize() * 1.5 + 4) { this.win = null; return; }
+    let m = this.focusMeas();
+    if (m < 0) m = L.nMeas - 1;
+    if (this.play) m = L.measAt(this.play.cursorT || 0);
+    const moved = m !== this.winFocus;
+    this.winFocus = m;
+    if (!this.win || this.win.b >= L.nMeas) this.setWindowAt(m);
+    else if (moved && (m < this.win.a || m > this.win.b)) this.setWindowAt(m);
+  }
+  // page through the piece without moving the selection
+  shiftWindow(dir) {
+    const L = this.lay;
+    if (!this.win || !L) return;
+    const w = this.winSize(), step = Math.max(1, w - 2);
+    this.setWindowAt(Math.max(0, Math.min(L.nMeas - 1, this.win.a + dir * step)), 0);
+    this.render();
+    this.el.scrollTop = 0;
+  }
+  showAll(on) { this.winAll = on; this.win = null; this.render(); }
+  drawWinBar() {
+    const L = this.lay;
+    if (!this.winBar) {
+      this.winBar = document.createElement('div');
+      this.winBar.className = 'ed-winbar';
+      this.winBar.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-w]');
+        if (!b) return;
+        e.stopPropagation();
+        const w = b.dataset.w;
+        if (w === 'prev') this.shiftWindow(-1); else if (w === 'next') this.shiftWindow(1);
+        else if (w === 'all') this.showAll(true); else if (w === 'part') this.showAll(false);
+      });
+      this.winBar.addEventListener('pointerdown', (e) => e.stopPropagation());
+    }
+    const bar = this.winBar;
+    const big = L && L.nMeas > this.winSize() * 1.5 + 4;
+    if (!big) { bar.remove(); return; }
+    if (bar.parentElement !== this.el) this.el.prepend(bar);
+    if (this.win) {
+      bar.innerHTML = `<button data-w="prev" ${this.win.a <= 0 ? 'disabled' : ''} title="Vorherige Takte">‹</button><span>Takte <b>${measNo(L, this.win.a)}–${measNo(L, this.win.b)}</b> von ${measNo(L, L.nMeas - 1)}</span><button data-w="next" ${this.win.b >= L.nMeas - 1 ? 'disabled' : ''} title="Nächste Takte">›</button><button data-w="all" class="wb-all" title="Das ganze Stück zeichnen (bei großen Stücken langsam)">Ganzes Stück</button>`;
+    } else {
+      bar.innerHTML = `<span>Ganzes Stück · ${measNo(L, L.nMeas - 1)} Takte</span><button data-w="part" class="wb-all" title="Nur einen Ausschnitt um die Auswahl zeichnen – deutlich flüssiger">Ausschnitt (schneller)</button>`;
+    }
+  }
+  // colour the selected notes in the drawn sheet
+  paintSel(on = true) {
+    for (const g of this.painted || []) g.classList.remove('ed-selp');
+    this.painted = [];
+    const L = this.lay;
+    if (!on || !L || !this.osmd || !this.osmd.GraphicSheet) return;
+    const want = [];
+    const r = this.range();
+    if (r && !this.msel.length) for (let ei = r[0]; ei <= r[1]; ei++) want.push({ gi: this.staff, v: this.voice, ei });
+    for (const q of this.msel) want.push(q);
+    if (!want.length) return;
+    const pre = this.pre && this.pre.ev.length ? this.pre.ev.length : 0;
+    const items = this.noteItems();
+    for (const w of want) {
+      // indices of the shown score: the grey pre-entry sits right after the selection
+      const ei = pre && w.gi === this.staff && (w.v || 0) === this.voice && w.ei > this.sel ? w.ei + pre : w.ei;
+      const pc = ((w.v || 0) ? L.pieces2 : L.pieces)[w.gi];
+      if (!pc) continue;
+      for (const q of pc) {
+        if (q.ei !== ei) continue;
+        for (const it of items) {
+          if (it.gi !== w.gi || it.v !== (w.v || 0)) continue;
+          if (q.len ? (it.t >= q.t && it.t < q.t + q.len && !it.g) : (it.g && it.t === q.t)) {
+            let g = null;
+            try { g = it.gn.getSVGGElement && it.gn.getSVGGElement(); } catch (e) { g = null; }
+            if (g && g.classList && !g.classList.contains('ed-selp')) { g.classList.add('ed-selp'); this.painted.push(g); }
+          }
+        }
+      }
+    }
+  }
   scrollToSel() {
-    const els = this.el.querySelectorAll('[fill="#7468ff"], [fill="#7468FF"], [fill="#9aa0b8"]');
+    const els = this.el.querySelectorAll('.ed-selp, [fill="#7468ff"], [fill="#7468FF"], [fill="#9aa0b8"]');
     if (!els.length) return;
     const r = els[els.length - 1].getBoundingClientRect(), c = this.el.getBoundingClientRect();
     if (r.top < c.top + 20 || r.bottom > c.bottom - 20) this.el.scrollTop += r.top - c.top - c.height / 3;
@@ -1022,16 +1135,19 @@ export class Editor {
     const gs = this.osmd && this.osmd.GraphicSheet;
     const out = [];
     if (!gs) return out;
-    for (const row of gs.MeasureList || []) for (const gm of row || []) {
-      if (!gm || !gm.staffEntries) continue;
+    if (this.items && this.items.gs === gs) return this.items.list;
+    const rows = gs.MeasureList || [];
+    for (let mi = 0; mi < rows.length; mi++) for (const gm of rows[mi] || []) {
+      if (!gm || !gm.staffEntries || !this.measDrawn(mi)) continue;
       for (const se of gm.staffEntries) for (const gve of se.graphicalVoiceEntries || []) for (const gn of gve.notes || []) {
         const p = gn.PositionAndShape.AbsolutePosition;
         const sn = gn.sourceNote;
         const ve = sn.ParentVoiceEntry;
         const vid = ve && ve.ParentVoice ? ve.ParentVoice.VoiceId : 1;
-        out.push({ x: p.x, y: p.y, gi: sn.ParentStaff.idInMusicSheet, v: ((vid - 1) % 4) === 1 ? 1 : 0, g: !!(ve && ve.IsGrace), t: Math.round(sn.getAbsoluteTimestamp().RealValue * 4 * DIV) });
+        out.push({ x: p.x, y: p.y, gi: sn.ParentStaff.idInMusicSheet, v: ((vid - 1) % 4) === 1 ? 1 : 0, g: !!(ve && ve.IsGrace), t: Math.round(sn.getAbsoluteTimestamp().RealValue * 4 * DIV), gn });
       }
     }
+    this.items = { gs, list: out };
     return out;
   }
   toUnits(cx, cy) {
@@ -1326,8 +1442,9 @@ export class Editor {
     const gs = this.osmd && this.osmd.GraphicSheet;
     if (!p || !gs) return null;
     let best = null;
-    for (const row of gs.MeasureList || []) for (const gm of row || []) {
-      if (!gm || !gm.PositionAndShape || !gm.ParentStaff) continue;
+    const rows = gs.MeasureList || [];
+    for (let mi = 0; mi < rows.length; mi++) for (const gm of rows[mi] || []) {
+      if (!gm || !gm.PositionAndShape || !gm.ParentStaff || !this.measDrawn(mi)) continue;
       const a = gm.PositionAndShape.AbsolutePosition, w = gm.PositionAndShape.Size.width;
       if (p.x < a.x - 0.5 || p.x > a.x + w + 0.5) continue;
       const mid = a.y + 2;
@@ -1724,7 +1841,7 @@ export class Editor {
   placeMeasBox(box, gi, m) {
     const el = this.el;
     const gs = this.osmd && this.osmd.GraphicSheet, svg = el.querySelector('svg');
-    const row = gs && m >= 0 && gs.MeasureList && gs.MeasureList[m];
+    const row = gs && m >= 0 && this.measDrawn(m) && gs.MeasureList && gs.MeasureList[m];
     const gm = row && row.find((g) => g && g.ParentStaff && g.ParentStaff.idInMusicSheet === gi);
     if (!gm || !svg) { box.remove(); return false; }
     if (box.parentElement !== el) el.appendChild(box);
@@ -2419,6 +2536,11 @@ export class Editor {
   cursorTo(t) {
     const c = this.osmd && this.osmd.cursor;
     if (!c) return;
+    // playback runs past the drawn section: show the next one
+    if (this.win && this.lay && !this.rendering) {
+      const m = this.lay.measAt(t);
+      if (m < this.win.a || m > this.win.b) { this.setWindowAt(m, 0); this.render(); return; }
+    }
     try {
       const cur = () => Math.round(c.Iterator.currentTimeStamp.RealValue * 4 * DIV);
       if (c.hidden || c.Iterator.EndReached || cur() > t) { c.reset(); c.show(); }

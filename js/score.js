@@ -112,16 +112,18 @@ export class ScorePlayer {
     ['wheel', 'touchmove'].forEach((ev) => this.scroller.addEventListener(ev, manual, { passive: true }));
     this.scroller.addEventListener('keydown', (e) => { if (/^(PageUp|PageDown|ArrowUp|ArrowDown)$/.test(e.key)) manual(); });
     // re-layout when the available size changes (fit to width / whole page)
-    let rw = 0, rh = 0, rt = null;
-    new ResizeObserver(() => {
+    // compared with the size the sheet was last drawn at: a piece loaded while the view was hidden
+    // (width 0, e.g. while "Bearbeiten" was shown) is drawn again as soon as it becomes visible
+    let rt = null;
+    this.renderedW = 0; this.renderedH = 0;
+    new ResizeObserver(() => this.checkSize()).observe(this.scroller);
+    this.checkSize = () => {
       const w = this.scroller.clientWidth, h = this.scroller.clientHeight;
-      if (!w || !h || (Math.abs(w - rw) < 8 && (this.view.fit !== 'page' || Math.abs(h - rh) < 8))) return;
-      const first = !rw;
-      rw = w; rh = h;
-      if (first) return;
+      if (!w || !h || this.loading || !this.steps.length) return;
+      if (Math.abs(w - this.renderedW) < 8 && (this.view.fit !== 'page' || Math.abs(h - this.renderedH) < 8)) return;
       clearTimeout(rt);
-      rt = setTimeout(() => this.rerender(), 180);
-    }).observe(this.scroller);
+      rt = setTimeout(() => this.rerender(), this.renderedW ? 180 : 0);
+    };
     // tap on a measure to jump there
     this.container.addEventListener('click', (e) => {
       if (!this.steps.length || this.container.dataset.noJump) return;
@@ -235,6 +237,7 @@ export class ScorePlayer {
   renderSheet() {
     this.layoutView();
     this.osmd.render();
+    this.renderedW = this.scroller.clientWidth; this.renderedH = this.scroller.clientHeight;
     // afterwards the pages may flow side by side when there is room (like a PDF reader)
     this.page.style.width = '';
     this.page.style.padding = '';
@@ -286,6 +289,7 @@ export class ScorePlayer {
     this.seek(0);
     this.resetStats();
     this.hooks.onState();
+    this.checkSize && this.checkSize(); // drawn while hidden or resized meanwhile: draw again
   }
 
   // playback times of all steps. Long stretches where nothing sounds (multi-measure rests while

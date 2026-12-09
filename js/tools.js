@@ -160,29 +160,60 @@ export class AudioRecorder {
 }
 
 // ---------------- Web MIDI ----------------
-export async function connectMidi(onNote, onPedal, onStatus) {
-  if (!navigator.requestMIDIAccess) { onStatus('Web MIDI wird von diesem Browser nicht unterstützt (z. B. iOS Safari).'); return null; }
+// Digital pianos / keyboards over USB or Bluetooth. opt(): current settings
+// { device: '' (all) | input id, channel: 0 (all) | 1–16, curve: 'normal'|'soft'|'hard'|'fixed', fixedVel, octave, local }
+// cb: { note(midi, vel, on), pedal(on), soft(on), status(text, inputs), monitor(info) }
+export const midi = { access: null, inputs: [], opt: () => ({}), cb: {} };
+export const midiSupported = () => !!navigator.requestMIDIAccess;
+const CURVES = {
+  normal: (v) => v,
+  soft: (v) => Math.pow(v, 0.6), // light touch: louder with less force
+  hard: (v) => Math.pow(v, 1.6), // heavy touch: needs more force
+};
+function midiMessage(input, msg) {
+  const o = midi.opt(), cb = midi.cb;
+  if (o.device && o.device !== input.id) return;
+  const [st, d1, d2] = msg.data;
+  const cmd = st & 0xf0, ch = (st & 0x0f) + 1;
+  if (cmd < 0x80 || cmd > 0xe0) return; // clock, active sensing, sysex …
+  if (o.channel && ch !== o.channel) return;
+  const note = (n) => Math.max(0, Math.min(127, n + 12 * (o.octave || 0)));
+  if (cmd === 0x90 && d2 > 0) {
+    const raw = d2 / 127;
+    const vel = o.curve === 'fixed' ? (o.fixedVel || 0.75) : Math.max(0.05, Math.min(1, (CURVES[o.curve] || CURVES.normal)(raw)));
+    cb.note && cb.note(note(d1), vel, true);
+    cb.monitor && cb.monitor({ midi: note(d1), vel: d2, ch, dev: input.name });
+  } else if (cmd === 0x80 || (cmd === 0x90 && d2 === 0)) cb.note && cb.note(note(d1), 0, false);
+  else if (cmd === 0xb0 && d1 === 64) cb.pedal && cb.pedal(d2 >= 64);
+  else if (cmd === 0xb0 && d1 === 67) cb.soft && cb.soft(d2 >= 64);
+  else if (cmd === 0xb0 && (d1 === 120 || d1 === 123)) cb.allOff && cb.allOff();
+}
+function midiBind() {
+  const a = midi.access;
+  if (!a) return;
+  midi.inputs = [];
+  for (const input of a.inputs.values()) {
+    midi.inputs.push({ id: input.id, name: input.name || 'MIDI-Gerät', state: input.state });
+    input.onmidimessage = (m) => midiMessage(input, m);
+  }
+  const names = midi.inputs.map((i) => i.name);
+  midi.cb.status && midi.cb.status(names.length ? 'Verbunden: ' + names.join(', ') : 'Kein MIDI-Gerät gefunden – Keyboard per USB anschließen und einschalten.', midi.inputs);
+}
+// connect (asks for permission the first time). quiet: only when permission was already given
+export async function connectMidi(quiet = false) {
+  const cb = midi.cb;
+  if (!navigator.requestMIDIAccess) { cb.status && cb.status('Web MIDI wird von diesem Browser nicht unterstützt (iPhone/iPad: Safari kann kein MIDI). Chrome oder Edge am PC/Android nutzen.', []); return null; }
+  if (midi.access) { midiBind(); return midi.access; }
+  if (quiet) {
+    try { const p = await navigator.permissions.query({ name: 'midi' }); if (p.state !== 'granted') return null; } catch (e) { return null; }
+  }
   try {
-    const access = await navigator.requestMIDIAccess();
-    const bind = () => {
-      const names = [];
-      for (const input of access.inputs.values()) {
-        names.push(input.name);
-        input.onmidimessage = (msg) => {
-          const [st, d1, d2] = msg.data;
-          const cmd = st & 0xf0;
-          if (cmd === 0x90 && d2 > 0) onNote(d1, d2 / 127, true);
-          else if (cmd === 0x80 || (cmd === 0x90 && d2 === 0)) onNote(d1, 0, false);
-          else if (cmd === 0xb0 && d1 === 64) onPedal(d2 >= 64);
-        };
-      }
-      onStatus(names.length ? 'Verbunden: ' + names.join(', ') : 'Kein MIDI-Gerät gefunden. Gerät anschließen …');
-    };
-    access.onstatechange = bind;
-    bind();
-    return access;
+    midi.access = await navigator.requestMIDIAccess();
+    midi.access.onstatechange = () => midiBind();
+    midiBind();
+    return midi.access;
   } catch (e) {
-    onStatus('MIDI-Zugriff verweigert.');
+    cb.status && cb.status('MIDI-Zugriff verweigert – in den Website-Einstellungen des Browsers „MIDI-Geräte“ erlauben.', []);
     return null;
   }
 }
