@@ -157,7 +157,7 @@ function downbeat(notes, beats, n) {
   return k;
 }
 
-function appendNotes(sc, ev, ns, t0) {
+export function appendNotes(sc, ev, ns, t0) {
   const groups = new Map();
   for (const n of ns) { if (!groups.has(n.a)) groups.set(n.a, []); groups.get(n.a).push(n); }
   const onsets = [...groups.keys()].sort((x, y) => x - y);

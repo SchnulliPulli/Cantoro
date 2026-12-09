@@ -22,6 +22,10 @@ export function loadOSMD() {
 // Convert any supported file to MusicXML text
 export async function fileToMusicXML(buf, name) {
   const lower = name.toLowerCase();
+  if (/\.midi?$/.test(lower) || (buf.byteLength > 14 && new Uint8Array(buf, 0, 4).every((b, i) => b === [0x4d, 0x54, 0x68, 0x64][i]))) {
+    const { midiToMusicXML } = await import('./midifile.js');
+    return midiToMusicXML(buf, name.replace(/\.[^.]+$/, '').replace(/_/g, ' '));
+  }
   if (lower.endsWith('.capx') || lower.endsWith('.cap')) {
     if (lower.endsWith('.cap') && !isZip(buf)) throw new Error('Das alte capella-Format .cap (binär) wird nicht unterstützt. Bitte in capella als .capx speichern.');
     return readCapx(buf, name);
@@ -41,7 +45,7 @@ export async function fileToMusicXML(buf, name) {
   }
   const text = decodeText(new Uint8Array(buf));
   if (/<score\b[^>]*CapXML/i.test(text.slice(0, 2000))) return readCapx(buf, name);
-  if (!/<score-(partwise|timewise)/.test(text)) throw new Error('Unbekanntes Dateiformat. Unterstützt: MusicXML (.musicxml, .xml, .mxl) und capella (.capx)');
+  if (!/<score-(partwise|timewise)/.test(text)) throw new Error('Unbekanntes Dateiformat. Unterstützt: MusicXML (.musicxml, .xml, .mxl), capella (.capx) und MIDI (.mid)');
   return text;
 }
 
