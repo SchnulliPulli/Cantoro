@@ -32,9 +32,9 @@ const ico = (n) => `<svg class="i"><use href="#i-${n}"/></svg>`;
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 export class DocView {
-  constructor(root, { onSave, toast, onClose } = {}) {
+  constructor(root, { onSave, toast, onClose, onOmr } = {}) {
     this.root = root;
-    this.onSave = onSave; this.toast = toast || (() => {}); this.onClose = onClose;
+    this.onSave = onSave; this.toast = toast || (() => {}); this.onClose = onClose; this.onOmr = onOmr;
     this.rec = null; this.pdf = null; this.img = null;
     this.pages = []; // [{ el, cv, an, w, h, rendered, ratio }]
     this.ann = {};
@@ -60,6 +60,7 @@ export class DocView {
         <button class="dv-b" data-a="zout" title="Kleiner">−</button>
         <button class="dv-b dv-fit" data-a="fit" title="Ganze Seite / Seitenbreite">↔</button>
         <button class="dv-b" data-a="zin" title="Größer">+</button>
+        <button class="dv-b dv-omr" data-a="omr" title="Diese Seite in bearbeitbare Noten umwandeln (Noten-Erkennung)">${ico('music')}<span>Noten erkennen</span></button>
       </div>
       <div class="dv-tools">
         <button class="dv-t on" data-t="none" title="Blättern / ansehen">${ico('hand')}<span>Ansehen</span></button>
@@ -222,6 +223,27 @@ export class DocView {
     P.an.width = pw; P.an.height = ph;
     this.drawAnn(P);
   }
+  // the current page as a sharp picture for the note recognition (about 1800 px wide, white background)
+  async pageImage(i = this.cur || 0) {
+    const P = this.pages[i];
+    if (!P) return null;
+    const c = document.createElement('canvas');
+    const W = 1800;
+    try {
+      if (P.pg) {
+        const vp1 = P.pg.getViewport({ scale: 1 });
+        const vp = P.pg.getViewport({ scale: W / vp1.width });
+        c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+        await P.pg.render({ canvasContext: c.getContext('2d'), viewport: vp, background: '#ffffff' }).promise;
+      } else if (this.img) {
+        const sc = Math.min(1, 2400 / this.img.naturalWidth);
+        c.width = Math.round(this.img.naturalWidth * sc); c.height = Math.round(this.img.naturalHeight * sc);
+        const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+        g.drawImage(this.img, 0, 0, c.width, c.height);
+      } else return null;
+    } catch (e) { this.toast('Seite konnte nicht gelesen werden: ' + e.message, 3000); return null; }
+    return c;
+  }
   updatePageNo() {
     if (!this.pages.length) return;
     const mid = this.scroller.scrollTop + this.scroller.clientHeight * 0.35;
@@ -254,6 +276,7 @@ export class DocView {
     else if (a === 'zout') this.setZoom(this.zoom / 1.2);
     else if (a === 'fit') { if (this.zoom === 1) { this.fit = this.fit === 'page' ? 'width' : 'page'; localStorage.setItem('cantoro-dv-fit', this.fit); } this.setZoom(1); }
     else if (a === 'undo') this.doUndo();
+    else if (a === 'omr') this.pageImage().then((c) => { if (c && this.onOmr) this.onOmr(c, { name: this.rec.name || 'Dokument', page: (this.cur || 0) + 1, id: this.rec.id }); });
     else if (a === 'clear') {
       const i = this.cur || 0;
       if (!(this.ann[i] || []).length) return;
