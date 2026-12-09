@@ -5059,6 +5059,10 @@ cmd('dot2', 'Noten', 'Doppelpunktierung', () => editor.toggleDot(true), { k: 'Sh
 cmd('tup', 'Noten', 'Triole', () => editor.toggleTup(), { k: 'Strg+3', pal: 'notes', glyph: '<b>3</b>', on: (e) => e && e.tup === true });
 [[2, 'Duole (2 in der Zeit von 3, z. B. im 6/8)'], [5, 'Quintole (5 in der Zeit von 4)'], [6, 'Sextole (6 in der Zeit von 4)'], [7, 'Septole (7 in der Zeit von 4)'], [4, 'Quartole (4 in der Zeit von 3)'], [9, 'Nonole (9 in der Zeit von 8)']].forEach(([n, label]) => cmd('tup' + n, 'Noten', label, () => editor.toggleTup(n), { k: n === 4 || n === 9 ? '' : 'Strg+' + n, pal: 'notes', glyph: `<b>${n}</b>`, on: (e) => e && e.tup === n }));
 cmd('rest', 'Noten', 'Pause', () => (editor.selByUser && editor.selEv() ? editor.toRest() : editor.rest()), { k: '0 / R' });
+cmd('beamBreak', 'Noten', 'Balken hier trennen (neuer Balken ab dieser Note)', () => { if (!editor.setBeam('break')) toast('Erst Achtel oder kürzere Noten auswählen', 1500); }, { pro: 1, pal: 'notes', glyph: '<b style="font-size:12px">♪|♪</b>', on: (e) => e && e.bm === 'break' });
+cmd('beamJoin', 'Noten', 'Balken verbinden (ausgewählte Noten / mit der vorigen Note)', () => { if (!editor.setBeam('join')) toast('Erst Achtel oder kürzere Noten auswählen', 1500); }, { pro: 1, pal: 'notes', glyph: '<b style="font-size:12px">♫</b>', on: (e) => e && e.bm === 'join' });
+cmd('beamAuto', 'Noten', 'Balken wieder automatisch', () => editor.setBeam('auto'), { pro: 1, pal: 'notes', glyph: '<b style="font-size:11px">♫ A</b>' });
+cmd('caution', 'Noten', 'Warnvorzeichen an/aus (Vorzeichen auch dort zeigen, wo es nicht nötig wäre)', () => { const r = editor.toggleCaution(); if (r !== undefined) toast(r ? 'Warnvorzeichen an' : 'Warnvorzeichen aus', 1200); }, { pro: 1, pal: 'notes', glyph: '<b>(♮)</b>', on: (e) => e && !e.rest && e.n.some((n) => n.ca) });
 cmd('grace', 'Noten', 'Vorschlag (kurz, Acciaccatura)', () => editor.addGrace(true), { k: 'Q', pal: 'notes', glyph: '<b style="font-size:12px">♪̸</b>' });
 cmd('grace2', 'Noten', 'Vorschlag (lang, Appoggiatura)', () => editor.addGrace(false), { k: 'Shift+Q', pro: 1, pal: 'notes', glyph: '<b style="font-size:12px">♪</b>' });
 cmd('tie', 'Noten', 'Haltebogen', () => editor.toggleTie(), { k: 'T' });
@@ -5804,7 +5808,8 @@ function edCtxItems(kind) {
     durRow,
     it('dot', 'Punktiert'), it('tup', 'Triole'), tups, it('tie', 'Haltebogen'), it('slur', 'Bindebogen'),
     '-',
-    sub('Tonhöhe', [it('stepU', 'Halbton höher'), it('stepD', 'Halbton tiefer'), it('octU', 'Oktave höher'), it('octD', 'Oktave tiefer'), it('enh', 'Enharmonisch verwechseln')]),
+    sub('Tonhöhe', [it('stepU', 'Halbton höher'), it('stepD', 'Halbton tiefer'), it('octU', 'Oktave höher'), it('octD', 'Oktave tiefer'), it('enh', 'Enharmonisch verwechseln'), it('caution', 'Warnvorzeichen')]),
+    sub('Balken', [it('beamBreak', 'Hier trennen'), it('beamJoin', 'Verbinden'), it('beamAuto', 'Automatisch')]),
     sub('Akkord', [it('iv3', 'Terz darüber'), it('iv5', 'Quinte darüber'), it('iv6', 'Sexte darüber'), it('iv8', 'Oktave darüber'), '-', it('selTop', 'Nur oberste Note'), it('selBottom', 'Nur unterste Note'), it('chordsym', 'Akkordsymbol …')]),
     sub('Artikulation', Object.keys(ARTS).map((id) => it('art:' + id, ARTS[id][1]))),
     sub('Dynamik', [...DYNS.map((d) => it('dyn:' + d, d)), '-', it('cresc', 'Crescendo'), it('dim', 'Diminuendo'), it('pedal', 'Pedal')]),

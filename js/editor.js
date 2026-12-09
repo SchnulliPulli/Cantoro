@@ -370,6 +370,52 @@ const NAV_WORDS = { tocoda: 'To Coda', fine: 'Fine', dc: 'D.C.', dcfine: 'D.C. a
 const NAV_SOUND = { fine: ' fine="yes"', dc: ' dacapo="yes"', dcfine: ' dacapo="yes"', dccoda: ' dacapo="yes"', ds: ' dalsegno="1"', dsfine: ' dalsegno="1"', dscoda: ' dalsegno="1"', tocoda: ' tocoda="1"' };
 const BAR_STYLE = { double: 'light-light', final: 'light-heavy', dashed: 'dashed', repE: 'light-heavy', repSE: 'light-heavy', repB: 'light-heavy' };
 
+const ACC_XML = { '-2': 'flat-flat', '-1': 'flat', 0: 'natural', 1: 'sharp', 2: 'double-sharp' };
+// explicit beams for one measure of one voice (drawn with OSMD's auto-beaming off, so hand beams win: e.bm = 'break' | 'join'):
+// groups by beat as usual, then cut or joined where the user said so; secondary beams for 16ths/32nds
+function beamPlan(ps, tgs, t0, ts) {
+  const [b, bt] = ts || [4, 4];
+  const beat = bt === 8 && b % 3 === 0 ? 72 : bt >= 4 ? (4 * DIV) / bt : DIV;
+  const LEV = { e: 1, s: 2, t: 3 };
+  const lev = (q) => (q.e.rest || q.e.gr ? 0 : LEV[q.e.tup ? q.e.d : q.d] || 0);
+  const groups = [];
+  let cur = [], prev = null;
+  ps.forEach((q) => {
+    if (q.e.gr) return; // grace notes neither join nor cut a beam
+    const l = lev(q);
+    if (!l) { if (cur.length) groups.push(cur); cur = []; prev = null; return; }
+    let brk = !cur.length;
+    if (!brk) {
+      const bm = q.first ? q.e.bm : null;
+      if (bm === 'break') brk = true;
+      else if (bm !== 'join') {
+        const tg = tgs[q.ei], tp = tgs[prev.ei];
+        if ((tg && tg.start && q.first) || (!!tg !== !!tp)) brk = true;
+        else if (!tg && Math.floor((q.t - t0) / beat) !== Math.floor((prev.t - t0) / beat)) brk = true;
+      }
+    }
+    if (brk && cur.length) { groups.push(cur); cur = []; }
+    cur.push(q); prev = q;
+  });
+  if (cur.length) groups.push(cur);
+  const out = new Map();
+  groups.forEach((g) => {
+    if (g.length < 2) return;
+    const ls = g.map(lev);
+    g.forEach((q, i) => {
+      const parts = [];
+      for (let L = 1; L <= 3; L++) {
+        if (ls[i] < L) break;
+        const pIn = i > 0 && ls[i - 1] >= L, nIn = i < g.length - 1 && ls[i + 1] >= L;
+        const v = L === 1 ? (i === 0 ? 'begin' : i === g.length - 1 ? 'end' : 'continue')
+          : pIn && nIn ? 'continue' : pIn ? 'end' : nIn ? 'begin' : i === 0 ? 'forward hook' : 'backward hook';
+        parts.push(`<beam number="${L}">${v}</beam>`);
+      }
+      out.set(q, parts.join(''));
+    });
+  });
+  return out;
+}
 export function toMusicXML(sc, opt = {}) {
   const L = layout(sc);
   const { staves, pieces, pieces2, nMeas, mStart, mLen, mTime, mKey } = L;
@@ -441,6 +487,7 @@ export function toMusicXML(sc, opt = {}) {
         const emit = (ps, list, v, voiceNo, stem) => {
           let filled = 0;
           const tgs = tupGroups(list);
+          const beams = beamPlan(ps, tgs, t0, mTime[m]);
           ps.forEach((q) => {
             const e = q.e;
             const cc = colorOf(q.gi, q.ei, v);
@@ -486,10 +533,12 @@ export function toMusicXML(sc, opt = {}) {
               b.push(`<voice>${voiceNo}</voice>`);
               b.push(`<type>${e.tup || e.gr ? DUR[e.d].type : TYPE_BY_DIV[DUR[q.d] ? DUR[q.d].div : 48] || 'quarter'}</type>`);
               for (let i = 0; i < q.dots; i++) b.push('<dot/>');
+              if (nt && nt.ca && q.first) { const al = spell(nt.m, F, nt.p || 0).alter; b.push(`<accidental cautionary="yes"${nt.ca === 'p' ? ' parentheses="yes"' : ''}>${ACC_XML[al] || 'natural'}</accidental>`); }
               if (e.tup) { const r = tupRatio(e); b.push(`<time-modification><actual-notes>${r[0]}</actual-notes><normal-notes>${r[1]}</normal-notes></time-modification>`); }
               if (stem && nt) b.push(`<stem>${stem}</stem>`);
               if (nc && nt) b.push(`<notehead color="${nc}">normal</notehead>`);
               b.push(staffTag);
+              if (beams && ni === 0 && beams.has(q)) b.push(beams.get(q));
               const nots = [];
               if (tStop) nots.push('<tied type="stop"/>');
               if (tStart) nots.push('<tied type="start"/>');
@@ -695,6 +744,7 @@ export function fromMusicXML(xml) {
         }
         if (tag !== 'note') continue;
         const isChord = !!el.querySelector('chord');
+        const cau = () => { const ac = el.querySelector('accidental'); return ac && (ac.getAttribute('cautionary') === 'yes' || ac.getAttribute('parentheses') === 'yes') ? { ca: ac.getAttribute('parentheses') === 'yes' ? 'p' : 'c' } : {}; };
         const isGrace = !!el.querySelector('grace');
         const dur = isGrace ? 0 : +txt(el, 'duration') || 0;
         const st = +(txt(el, 'staff') || 1);
@@ -717,7 +767,7 @@ export function fromMusicXML(xml) {
           if (el.querySelector('slur[type=stop]')) ev.slE = true;
           if (el.querySelector('arpeggiate') && !(ev.art || []).includes('arpeggiate')) (ev.art || (ev.art = [])).push('arpeggiate');
         };
-        if (isChord && prevEv && midi != null && !prevEv.rest) { if (!prevEv.n.some((n) => n.m === midi)) prevEv.n.push({ m: midi, p: alter > 0 ? 1 : alter < 0 ? -1 : 0 }); notations(prevEv); if (el.querySelector('tie[type=start]')) prevEv.tie = true; continue; }
+        if (isChord && prevEv && midi != null && !prevEv.rest) { if (!prevEv.n.some((n) => n.m === midi)) prevEv.n.push({ m: midi, p: alter > 0 ? 1 : alter < 0 ? -1 : 0, ...cau() }); notations(prevEv); if (el.querySelector('tie[type=start]')) prevEv.tie = true; continue; }
         if (isChord) continue;
         const arr = track(st, slot);
         const absStart = mStart + toDiv(start);
@@ -742,7 +792,7 @@ export function fromMusicXML(xml) {
           }
           d = parts[0].d; dots = parts[0].dots;
         }
-        const ev = { d: d || 'e', dots, rest: isRest, n: isRest ? [] : [{ m: midi, p: alter > 0 ? 1 : alter < 0 ? -1 : 0 }] };
+        const ev = { d: d || 'e', dots, rest: isRest, n: isRest ? [] : [{ m: midi, p: alter > 0 ? 1 : alter < 0 ? -1 : 0, ...cau() }] };
         if (isGrace) { ev.gr = el.querySelector('grace').getAttribute('slash') === 'yes' ? true : 'app'; ev.dots = 0; }
         if (isTrip) ev.tup = tA === 3 ? true : tA;
         if (el.querySelector('tie[type=start]')) ev.tie = true;
@@ -1181,7 +1231,7 @@ export class Editor {
           this.osmd = new lib.OpenSheetMusicDisplay(this.el, {
             autoResize: true, backend: 'svg', drawTitle: true, drawSubtitle: true, drawComposer: true, drawLyricist: true, drawCredits: false,
             newSystemFromXML: true, newPageFromXML: true, drawMeasureNumbers: true, autoGenerateMultipleRestMeasuresFromRestMeasures: false,
-            drawPartNames: true, autoBeam: true, pageBackgroundColor: '#ffffff', coloringMode: 0,
+            drawPartNames: true, autoBeam: false, pageBackgroundColor: '#ffffff', coloringMode: 0,
             followCursor: true, cursorsOptions: [{ type: 0, color: '#ff8a3d', alpha: 0.55, follow: true }],
           });
         }
@@ -2178,6 +2228,27 @@ export class Editor {
       if (!e.art.length) delete e.art;
     });
     this.changed();
+  }
+  // beams by hand: 'break' = the beam starts anew at this note, 'join' = beamed to the note before it
+  setBeam(mode) {
+    const ts = this.targets().filter((e) => !e.rest && !e.gr);
+    if (!ts.length) return false;
+    this.snapshot();
+    if (mode === 'join') ts.forEach((e, i) => { if (i || ts.length === 1) e.bm = 'join'; else delete e.bm; });
+    else if (mode === 'break') { const on = ts[0].bm !== 'break'; ts.forEach((e) => { if (on) e.bm = 'break'; else delete e.bm; }); }
+    else ts.forEach((e) => delete e.bm);
+    this.changed();
+    return true;
+  }
+  // cautionary accidental (Warnvorzeichen) on / off
+  toggleCaution() {
+    const tn = this.targetNotes();
+    if (!tn.length) return null;
+    this.snapshot();
+    const next = tn[0].n.ca ? null : 'c';
+    tn.forEach(({ n }) => { if (next) n.ca = next; else delete n.ca; });
+    this.changed();
+    return next;
   }
   setDyn(d) { const e = this.range() ? this.ev[this.range()[0]] : null; if (!e) return; this.snapshot(); e.dyn = d || undefined; this.changed(); }
   setLyric(t) { const e = this.selEv(); if (!e || e.rest) return false; this.snapshot(); const k = this.verse === 1 ? 'lyr' : 'ly' + this.verse; if (t) e[k] = t; else delete e[k]; this.changed(); return true; }

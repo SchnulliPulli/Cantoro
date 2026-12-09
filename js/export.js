@@ -284,7 +284,7 @@ async function pages(sc, { format = null, zoom = null, multiRest = null } = {}) 
   host.style.cssText = 'position:fixed;left:-10000px;top:0;width:794px;background:#fff';
   document.body.appendChild(host);
   try {
-    const osmd = new lib.OpenSheetMusicDisplay(host, { autoResize: false, backend: 'svg', drawTitle: true, drawSubtitle: true, drawComposer: true, drawPartNames: true, autoBeam: true, pageFormat: format, pageBackgroundColor: '#ffffff', drawCredits: true, autoGenerateMultipleRestMeasuresFromRestMeasures: multiRest != null ? multiRest : lay.multiRest });
+    const osmd = new lib.OpenSheetMusicDisplay(host, { autoResize: false, backend: 'svg', drawTitle: true, drawSubtitle: true, drawComposer: true, drawPartNames: true, autoBeam: false, pageFormat: format, pageBackgroundColor: '#ffffff', drawCredits: true, autoGenerateMultipleRestMeasuresFromRestMeasures: multiRest != null ? multiRest : lay.multiRest });
     const R = osmd.EngravingRules;
     if (R) {
       const m = lay.margin;
