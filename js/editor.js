@@ -191,13 +191,38 @@ export function setPartTrans(sc, pi, tr) {
 }
 export function scoreInView(sc, written) { const c = JSON.parse(JSON.stringify(sc)); setWritten(c, written); return c; }
 export const hasTrans = (sc) => sc.parts.some((p) => p.trans && p.trans.chr);
+// tuplets: e.tup = true (triplet 3:2) or the number of notes (2 = duplet 2:3, 5 = quintuplet 5:4, 6, 7 …)
+export const TUP_NORMAL = { 2: 3, 3: 2, 4: 3, 5: 4, 6: 4, 7: 4, 9: 8, 10: 8, 11: 8, 12: 8 };
+export const TUP_NAME = { 2: 'Duole', 3: 'Triole', 4: 'Quartole', 5: 'Quintole', 6: 'Sextole', 7: 'Septole', 9: 'Nonole' };
+export const tupRatio = (e) => (!e || !e.tup ? null : e.tup === true ? [3, 2] : [e.tup, TUP_NORMAL[e.tup] || 2]);
+export const tupCount = (t) => (t === true ? 3 : t || 0);
+const nomLen = (e) => { const b = DUR[e.d].div; let l = b, add = b; for (let i = 0; i < (e.dots || 0); i++) { add /= 2; l += add; } return l; };
 export const evLen = (e) => {
   if (e.gr) return 0; // grace notes take no time
-  const b = DUR[e.d].div;
-  let l = b, add = b;
-  for (let i = 0; i < (e.dots || 0); i++) { add /= 2; l += add; }
-  return e.tup ? Math.round((l * 2) / 3) : l;
+  const l = nomLen(e), r = tupRatio(e);
+  if (!r) return l;
+  return e.tl != null ? e.tl : Math.round((l * r[1]) / r[0]);
 };
+// group the tuplets of one voice (a group is complete once it spans `actual` notes of its first value);
+// odd ratios (5:4 of 16ths = 9.6) get whole-tick lengths that add up exactly (10 9 10 9 10)
+export function tupGroups(ev) {
+  const info = [];
+  let g = null;
+  (ev || []).forEach((e, i) => {
+    const r = !e.gr && tupRatio(e);
+    if (!r) { if (e.tl != null) delete e.tl; g = null; info[i] = null; return; }
+    if (!g || g.done || g.r[0] !== r[0] || g.r[1] !== r[1]) g = { r, need: r[0] * DUR[e.d].div, acc: 0, done: false, first: i };
+    const l = nomLen(e);
+    const a = Math.round((g.acc * r[1]) / r[0]), b = Math.round(((g.acc + l) * r[1]) / r[0]);
+    g.acc += l;
+    const exact = (l * r[1]) / r[0];
+    if (b - a !== Math.round(exact) || !Number.isInteger(exact)) e.tl = b - a; else delete e.tl;
+    const start = g.first === i;
+    if (g.acc >= g.need - 0.5) g.done = true;
+    info[i] = { r, start, stop: g.done };
+  });
+  return info;
+}
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 export function decompose(len) {
   const out = [];
@@ -294,6 +319,7 @@ function measIdx(MS, t) {
 // ---------- layout: split events at barlines (ties), per staff and voice ----------
 export function layout(sc) {
   const staves = sc.parts.flatMap((p, pi) => p.staves.map((s, si) => ({ s, pi, si })));
+  staves.forEach(({ s }) => VKEY.forEach((k) => { if (s[k] && s[k].some((e) => e.tup)) tupGroups(s[k]); }));
   const rawLen = (ev) => (ev || []).reduce((a, e) => a + evLen(e), 0);
   const total = Math.max(0, ...staves.map(({ s }) => Math.max(...VKEY.map((k) => rawLen(s[k])))));
   const MS = measures(sc, total);
@@ -413,7 +439,8 @@ export function toMusicXML(sc, opt = {}) {
         const v1 = vs[0], more = vs.slice(1).some((p) => p.length);
         if (k > 0) o.push(`<backup><duration>${ml}</duration></backup>`);
         const emit = (ps, list, v, voiceNo, stem) => {
-          let tupAcc = 0, filled = 0;
+          let filled = 0;
+          const tgs = tupGroups(list);
           ps.forEach((q) => {
             const e = q.e;
             const cc = colorOf(q.gi, q.ei, v);
@@ -436,12 +463,8 @@ export function toMusicXML(sc, opt = {}) {
             if (q.first && e.hp) o.push(`<direction placement="below"><direction-type><wedge type="${e.hp === 'dim' ? 'diminuendo' : 'crescendo'}" number="1"/></direction-type>${staffTag}</direction>`);
             const prev = list[q.ei - 1];
             const tieIn = q.first && prev && prev.tie && !prev.rest;
-            let tupStart = false, tupStop = false;
-            if (e.tup) {
-              if (tupAcc === 0) tupStart = true;
-              tupAcc += q.len;
-              if (tupAcc >= DUR[e.d].div * 2 - 1) { tupStop = true; tupAcc = 0; }
-            } else tupAcc = 0;
+            const tg = tgs[q.ei];
+            const tupStart = !!(tg && tg.start), tupStop = !!(tg && tg.stop);
             const notes = e.rest ? [null] : e.n;
             notes.forEach((nt, ni) => {
               const b = [];
@@ -463,7 +486,7 @@ export function toMusicXML(sc, opt = {}) {
               b.push(`<voice>${voiceNo}</voice>`);
               b.push(`<type>${e.tup || e.gr ? DUR[e.d].type : TYPE_BY_DIV[DUR[q.d] ? DUR[q.d].div : 48] || 'quarter'}</type>`);
               for (let i = 0; i < q.dots; i++) b.push('<dot/>');
-              if (e.tup) b.push('<time-modification><actual-notes>3</actual-notes><normal-notes>2</normal-notes></time-modification>');
+              if (e.tup) { const r = tupRatio(e); b.push(`<time-modification><actual-notes>${r[0]}</actual-notes><normal-notes>${r[1]}</normal-notes></time-modification>`); }
               if (stem && nt) b.push(`<stem>${stem}</stem>`);
               if (nc && nt) b.push(`<notehead color="${nc}">normal</notehead>`);
               b.push(staffTag);
@@ -472,7 +495,7 @@ export function toMusicXML(sc, opt = {}) {
               if (tStart) nots.push('<tied type="start"/>');
               if (ni === 0 && q.first && e.slS) nots.push(`<slur type="start" number="${v + 1}"/>`);
               if (ni === 0 && q.last && e.slE) nots.push(`<slur type="stop" number="${v + 1}"/>`);
-              if (ni === 0 && tupStart) nots.push('<tuplet type="start" bracket="yes"/>');
+              if (ni === 0 && tupStart) nots.push(`<tuplet type="start" bracket="yes"${tupRatio(e)[0] === 3 ? '' : ' show-number="actual"'}/>`);
               if (ni === 0 && tupStop) nots.push('<tuplet type="stop"/>');
               if (nt && e.art && e.art.includes('arpeggiate') && e.n.length > 1) nots.push('<arpeggiate/>');
               if (ni === 0 && q.first && !(e.art && e.art.length) && e.fing) nots.push(`<technical><fingering>${esc(e.fing)}</fingering></technical>`);
@@ -704,7 +727,8 @@ export function fromMusicXML(xml) {
         }
         const len = toDiv(dur);
         const tup = el.querySelector('time-modification');
-        const isTrip = tup && txt(tup, 'actual-notes') === '3' && txt(tup, 'normal-notes') === '2';
+        const tA = tup ? +txt(tup, 'actual-notes') : 0, tN = tup ? +txt(tup, 'normal-notes') : 0;
+        const isTrip = !!tup && (TUP_NORMAL[tA] === tN || (tA === 3 && tN === 2));
         let d = typeToDur[txt(el, 'type')];
         let dots = Math.min(2, el.querySelectorAll('dot').length);
         const isRest = !pitchEl;
@@ -720,7 +744,7 @@ export function fromMusicXML(xml) {
         }
         const ev = { d: d || 'e', dots, rest: isRest, n: isRest ? [] : [{ m: midi, p: alter > 0 ? 1 : alter < 0 ? -1 : 0 }] };
         if (isGrace) { ev.gr = el.querySelector('grace').getAttribute('slash') === 'yes' ? true : 'app'; ev.dots = 0; }
-        if (isTrip) ev.tup = true;
+        if (isTrip) ev.tup = tA === 3 ? true : tA;
         if (el.querySelector('tie[type=start]')) ev.tie = true;
         const arts = [];
         Object.keys(ARTS).forEach((a) => { if (a !== 'arpeggiate' && a !== 'fermata' && el.querySelector(`articulations > ${a}, ornaments > ${a}, technical > ${a}`)) arts.push(a); });
@@ -1865,7 +1889,7 @@ export class Editor {
   }
   measHere() { const L = layout(this.sc); const r = this.range(); const t = r ? this.timeOf(this.staff, r[0] - 1, this.voice) : this.timeOf(this.staff, this.ev.length - 1, this.voice); return { L, m: L.measAt(t) }; }
   newEvent(ms, rest = false) {
-    return { d: this.cur.d, dots: this.cur.dots, ...(this.cur.tup ? { tup: true } : {}), rest, n: rest ? [] : ms.map((m) => ({ m, p: 0 })) };
+    return { d: this.cur.d, dots: this.cur.dots, ...(this.cur.tup ? { tup: this.cur.tup } : {}), rest, n: rest ? [] : ms.map((m) => ({ m, p: 0 })) };
   }
   insert(ms, { rest = false, chord = false, live = false } = {}) {
     const now = performance.now();
@@ -1888,7 +1912,7 @@ export class Editor {
       this.sel = at;
       this.absorbRests(this.sel);
       // triplet entry ends by itself once a group of three is complete (as in other notation programs)
-      if (this.cur.tup) { this.tupCount = (this.tupCount || 0) + 1; if (this.tupCount >= 3) { this.cur.tup = false; this.tupCount = 0; } }
+      if (this.cur.tup) { this.tupCount = (this.tupCount || 0) + 1; if (this.tupCount >= tupCount(this.cur.tup)) { this.cur.tup = false; this.tupCount = 0; } }
     }
     this.lastInsert = now;
     this.lastLive = live;
@@ -2062,7 +2086,7 @@ export class Editor {
     this.cur.d = d;
     this.cur.dots = 0;
     const ts = this.selByUser ? this.targets() : [];
-    if (ts.length) { this.snapshot(); ts.forEach((e) => { e.d = d; e.dots = 0; if (this.cur.tup) e.tup = true; else delete e.tup; }); this.changed(); }
+    if (ts.length) { this.snapshot(); ts.forEach((e) => { e.d = d; e.dots = 0; if (this.cur.tup) e.tup = this.cur.tup; else delete e.tup; }); this.changed(); }
     else this.notify();
   }
   toggleDot(dbl = false) {
@@ -2070,11 +2094,13 @@ export class Editor {
     const ts = this.selByUser ? this.targets() : [];
     if (ts.length) { this.snapshot(); ts.forEach((e) => { e.dots = this.cur.dots; }); this.changed(); } else this.notify();
   }
-  toggleTup() {
-    this.cur.tup = !this.cur.tup;
+  // n = 3 triplet, 2 duplet, 5 quintuplet, 6 sextuplet, 7 septuplet …; the same again switches it off
+  toggleTup(n = 3) {
+    const want = n === 3 ? true : n;
+    this.cur.tup = this.cur.tup === want ? false : want;
     this.tupCount = 0;
     const ts = this.selByUser ? this.targets() : [];
-    if (ts.length) { this.snapshot(); ts.forEach((e) => { if (this.cur.tup) e.tup = true; else delete e.tup; }); this.changed(); } else this.notify();
+    if (ts.length) { this.snapshot(); ts.forEach((e) => { if (this.cur.tup) e.tup = this.cur.tup; else { delete e.tup; delete e.tl; } }); this.changed(); } else this.notify();
   }
   // add one tone to the selected chord / note (hint "missing chord tone")
   addToChord(m) {
@@ -2890,7 +2916,7 @@ export class Editor {
     if (mod && c === 'KeyA') { this.selectAll(); return true; }
     if (mod && c === 'ArrowUp') { this.transposeSel(12); return true; }
     if (mod && c === 'ArrowDown') { this.transposeSel(-12); return true; }
-    if (mod && c === 'Digit3') { this.toggleTup(); return true; }
+    { const tm = mod && !e.altKey && /^Digit([2-7])$/.exec(c); if (tm && tm[1] !== '4') { this.toggleTup(+tm[1]); return true; } }
     if (mod && c === 'ArrowLeft') { this.jumpMeasure(-1); return true; }
     if (mod && c === 'ArrowRight') { this.jumpMeasure(1); return true; }
     if (mod && (c === 'Delete' || c === 'Backspace')) { this.deleteMeasures(); return true; }

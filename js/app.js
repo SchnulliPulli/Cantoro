@@ -8,7 +8,7 @@ import { simpleToMusicXML, scaleExercise, SCALE_KEYS } from './musicxml.js';
 import { DEMOS } from './demos.js';
 import { NoteTrainer, EarTrainer } from './trainer.js';
 import { SteadyTone } from './singcap.js';
-import { Editor, DURS, PRESETS, CLEFS, fromMusicXML, newScore, layout as edLayout, measNo, ARTS, BARS, NAVS, INSTRUMENTS as ED_INSTR, DIV as ED_DIV, TRANSP, transOf, transId, setPartTrans, setWritten, isWritten, hasTrans } from './editor.js';
+import { Editor, DURS, PRESETS, CLEFS, fromMusicXML, newScore, layout as edLayout, measNo, ARTS, BARS, NAVS, INSTRUMENTS as ED_INSTR, DIV as ED_DIV, TUP_NAME, tupCount, TRANSP, transOf, transId, setPartTrans, setWritten, isWritten, hasTrans } from './editor.js';
 import { computeHints } from './hints.js';
 import { parseChord, chordLabel, harmonize, applyChords, chordsOf, suggestChords, accompany, PATTERNS, secondVoice, continuations, check as satzCheck, transposeScore, chordTones, KINDS } from './compose.js';
 import { FORMATS, exportAs, readProject, PAGE_FORMATS, layoutOf, partUnits } from './export.js';
@@ -4128,6 +4128,7 @@ function syncEditorUI() {
   document.querySelectorAll('#edDurs [data-d]').forEach((b) => b.classList.toggle('on', b.dataset.d === editor.cur.d));
   $('edDot').classList.toggle('on', !!editor.cur.dots);
   $('edTup').classList.toggle('on', !!editor.cur.tup);
+  $('edTup').innerHTML = `<b>${editor.cur.tup ? tupCount(editor.cur.tup) : 3}</b>`;
   $('edChord').classList.toggle('on', editor.chordMode);
   $('edMicStep').classList.toggle('on', !!editor.micStep);
   const e = editor.selEv();
@@ -4183,7 +4184,7 @@ function syncEditorUI() {
     const r = editor.range();
     if (editor.msel.length) st = `Auswahl: ${selSummary()} · ↑↓ / Alt+↑↓ / Strg+↑↓ · Ziehen verschiebt`;
     else if (editor.isRange) st = `Bereich: ${r[1] - r[0] + 1} Elemente · Strg+C/X/V/D · ↑↓ transponieren`;
-    else if (pc) st = `Takt ${measNo(L, L.measAt(pc.t))}${editor.voice ? ' · Stimme ' + (editor.voice + 1) : ''} · ${e.rest ? 'Pause' : e.n.map((n) => noteName(n.m, settings.naming)).join(' ')} · ${e.gr ? 'Vorschlag' : DUR_NAME[e.d] + (e.dots === 2 ? ' doppelt punktiert' : e.dots ? ' punktiert' : '') + (e.tup ? ' (Triole)' : '')}`;
+    else if (pc) st = `Takt ${measNo(L, L.measAt(pc.t))}${editor.voice ? ' · Stimme ' + (editor.voice + 1) : ''} · ${e.rest ? 'Pause' : e.n.map((n) => noteName(n.m, settings.naming)).join(' ')} · ${e.gr ? 'Vorschlag' : DUR_NAME[e.d] + (e.dots === 2 ? ' doppelt punktiert' : e.dots ? ' punktiert' : '') + (e.tup ? ` (${TUP_NAME[tupCount(e.tup)] || tupCount(e.tup) + '-tole'})` : '')}`;
   } else st = `${DUR_NAME[editor.cur.d]}${editor.cur.dots ? ' punktiert' : ''} · Klavier, MIDI oder A–H tippen`;
   $('edStatus').textContent = st;
   // properties
@@ -5055,7 +5056,8 @@ cmd('dur:' + 'w', 'Noten', 'Ganze Note', () => editor.setDur('w'), { k: '7' });
 DURS.filter((d) => d.id !== 'w').forEach((d) => cmd('dur:' + d.id, 'Noten', d.name, () => editor.setDur(d.id), { k: d.key }));
 cmd('dot', 'Noten', 'Punktierung', () => editor.toggleDot(), { k: '.', pal: 'notes', glyph: '<b>.</b>', on: (e) => e && e.dots === 1 });
 cmd('dot2', 'Noten', 'Doppelpunktierung', () => editor.toggleDot(true), { k: 'Shift+.', pro: 1, pal: 'notes', glyph: '<b>..</b>', on: (e) => e && e.dots === 2 });
-cmd('tup', 'Noten', 'Triole', () => editor.toggleTup(), { k: 'Strg+3', pal: 'notes', glyph: '<b>3</b>', on: (e) => e && e.tup });
+cmd('tup', 'Noten', 'Triole', () => editor.toggleTup(), { k: 'Strg+3', pal: 'notes', glyph: '<b>3</b>', on: (e) => e && e.tup === true });
+[[2, 'Duole (2 in der Zeit von 3, z. B. im 6/8)'], [5, 'Quintole (5 in der Zeit von 4)'], [6, 'Sextole (6 in der Zeit von 4)'], [7, 'Septole (7 in der Zeit von 4)'], [4, 'Quartole (4 in der Zeit von 3)'], [9, 'Nonole (9 in der Zeit von 8)']].forEach(([n, label]) => cmd('tup' + n, 'Noten', label, () => editor.toggleTup(n), { k: n === 4 || n === 9 ? '' : 'Strg+' + n, pal: 'notes', glyph: `<b>${n}</b>`, on: (e) => e && e.tup === n }));
 cmd('rest', 'Noten', 'Pause', () => (editor.selByUser && editor.selEv() ? editor.toRest() : editor.rest()), { k: '0 / R' });
 cmd('grace', 'Noten', 'Vorschlag (kurz, Acciaccatura)', () => editor.addGrace(true), { k: 'Q', pal: 'notes', glyph: '<b style="font-size:12px">♪̸</b>' });
 cmd('grace2', 'Noten', 'Vorschlag (lang, Appoggiatura)', () => editor.addGrace(false), { k: 'Shift+Q', pro: 1, pal: 'notes', glyph: '<b style="font-size:12px">♪</b>' });
@@ -5791,15 +5793,16 @@ function edCtxItems(kind) {
   const it = (id, label) => { const c = CMDS.find((x) => x.id === id); return c ? [id, label || c.label, c.k || ''] : null; };
   const durRow = { row: DURS.map((d) => ['dur:' + d.id, NOTE_GLYPHS[d.id] || d.name, d.name]) };
   const sub = (label, arr) => ({ sub: label, items: arr.filter(Boolean) });
+  const tups = sub('Andere X-tolen', [it('tup2', 'Duole'), it('tup4', 'Quartole'), it('tup5', 'Quintole'), it('tup6', 'Sextole'), it('tup7', 'Septole'), it('tup9', 'Nonole')]);
   const clip = [it('copy', 'Kopieren'), it('cut', 'Ausschneiden'), it('paste', 'Einfügen'), it('dupl', 'Duplizieren')];
   const meas = sub('Takt', [it('mSel', 'Takt auswählen'), it('mIns', 'Takt davor einfügen'), it('mAdd', 'Takt anhängen'), it('mDel', 'Takt löschen'), '-', it('keyDlg', 'Tonart ändern …'), it('timeDlg', 'Taktart ändern …'), it('brk', 'Zeilenumbruch'), it('pbrk', 'Seitenumbruch')]);
   const bars = sub('Wiederholung & Taktstrich', Object.keys(BARS).map((id) => it('bar:' + id, BARS[id])));
   const jumps = sub('Sprungzeichen (D.C., D.S., Coda …)', Object.keys(NAVS).map((id) => it('nav:' + id, NAVS[id])));
   if (kind === 'none') return [it('paste', 'Einfügen'), it('selAll', 'Alles auswählen'), '-', meas, bars, jumps, '-', it('undo', 'Rückgängig'), it('redo', 'Wiederholen'), it('play', 'Abspielen')];
-  if (kind === 'rest') return [durRow, it('dot', 'Punktiert'), it('tup', 'Triole'), '-', it('rest', 'In Note umwandeln'), it('del', 'Löschen'), '-', ...clip, '-', meas, bars, jumps, it('props', 'Eigenschaften …')];
+  if (kind === 'rest') return [durRow, it('dot', 'Punktiert'), it('tup', 'Triole'), tups, '-', it('rest', 'In Note umwandeln'), it('del', 'Löschen'), '-', ...clip, '-', meas, bars, jumps, it('props', 'Eigenschaften …')];
   return [
     durRow,
-    it('dot', 'Punktiert'), it('tup', 'Triole'), it('tie', 'Haltebogen'), it('slur', 'Bindebogen'),
+    it('dot', 'Punktiert'), it('tup', 'Triole'), tups, it('tie', 'Haltebogen'), it('slur', 'Bindebogen'),
     '-',
     sub('Tonhöhe', [it('stepU', 'Halbton höher'), it('stepD', 'Halbton tiefer'), it('octU', 'Oktave höher'), it('octD', 'Oktave tiefer'), it('enh', 'Enharmonisch verwechseln')]),
     sub('Akkord', [it('iv3', 'Terz darüber'), it('iv5', 'Quinte darüber'), it('iv6', 'Sexte darüber'), it('iv8', 'Oktave darüber'), '-', it('selTop', 'Nur oberste Note'), it('selBottom', 'Nur unterste Note'), it('chordsym', 'Akkordsymbol …')]),
