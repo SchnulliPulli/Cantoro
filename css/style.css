@@ -1072,6 +1072,15 @@ svg.nt { width: 22px; height: 22px; pointer-events: none; }
 .ed-voices button { border: none; background: var(--panel2); color: var(--muted); padding: 5px 10px; font-size: 12px; font-weight: 700; cursor: pointer; }
 .ed-voices button.on[data-voice="0"] { background: #3b6cff; color: #fff; }
 .ed-voices button.on[data-voice="1"] { background: #19a974; color: #fff; }
+.ed-voices button.on[data-voice="2"] { background: #d97706; color: #fff; }
+.ed-voices button.on[data-voice="3"] { background: #a855f7; color: #fff; }
+.ed-voices button.muted { text-decoration: line-through; opacity: .6; }
+.ed-voices .vmute { padding: 5px 8px; border-left: 1px solid var(--line); }
+.ed-voices .vmute.on { background: #ef4444; color: #fff; }
+.staff-chip .smute { margin-left: 6px; opacity: .55; font-size: 11px; padding: 0 2px; }
+.staff-chip .smute:hover { opacity: 1; }
+.staff-chip.muted { text-decoration: line-through; opacity: .65; }
+.staff-chip.muted .smute { opacity: 1; }
 .sel-wrap.mini select { padding: 6px 22px 6px 8px; font-size: 13px; }
 .pbtn.wide { display: inline-flex; gap: 6px; padding: 0 10px; font-size: 13px; font-weight: 700; }
 .ed-pal { display: flex; gap: 10px; overflow: auto; padding: 4px 0 2px; max-height: min(30vh, 260px); align-items: flex-start; }

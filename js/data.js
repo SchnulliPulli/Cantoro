@@ -453,7 +453,7 @@ export function backupSnooze(days = 1) { localStorage.setItem('cantoro-backup-sn
 // r:<id> recording · ls:<key> statistics and other app data (settings of this device stay local)
 const LOCAL_ONLY = new Set(['webpiano-settings', 'webpiano-session', 'cantoro-folders', 'cantoro-libsel', 'cantoro-libsort', 'cantoro-ed-view', 'cantoro-ed-piece', 'cantoro-ed-hint', 'cantoro-last', 'cantoro-lastbackup', 'cantoro-changed', 'cantoro-backup-snooze', 'cantoro-persist-asked', 'cantoro-clip', 'cantoro-cmd-recent']);
 // an untouched "Neues Stück" tab stays on its device
-const blankDoc = (sc) => !sc || (sc.title === 'Neues Stück' && (sc.parts || []).every((p) => (p.staves || []).every((st) => !(st.ev || []).length && !(st.v2 || []).length)));
+const blankDoc = (sc) => !sc || (sc.title === 'Neues Stück' && (sc.parts || []).every((p) => (p.staves || []).every((st) => !(st.ev || []).length && !(st.v2 || []).length && !(st.v3 || []).length && !(st.v4 || []).length)));
 const syncKey = (k) => APP_KEY(k) && !LOCAL_ONLY.has(k) && !k.startsWith('cantoro-sync');
 const recSig = new Map(); // id → [size, sig] (audio is hashed once)
 const mimeOf = (p) => (/\.(musicxml|xml)$/i.test(p) ? 'application/xml' : /\.json$/i.test(p) ? 'application/json' : 'application/octet-stream');

@@ -527,7 +527,7 @@ export function transposeScore(sc, semi) {
   };
   sc.fifths = tf(sc.fifths);
   Object.values(sc.meas || {}).forEach((a) => { if (a.key != null) a.key = tf(a.key); });
-  sc.parts.forEach((p) => p.staves.forEach((s) => [...s.ev, ...(s.v2 || [])].forEach((e) => {
+  sc.parts.forEach((p) => p.staves.forEach((s) => [...s.ev, ...(s.v2 || []), ...(s.v3 || []), ...(s.v4 || [])].forEach((e) => {
     e.n.forEach((n) => { n.m += semi; n.p = 0; });
     if (e.ch) { e.ch.r = (e.ch.r + semi + 120) % 12; delete e.ch.s; if (e.ch.b != null) { e.ch.b = (e.ch.b + semi + 120) % 12; delete e.ch.bs; } }
   })));
