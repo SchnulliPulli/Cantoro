@@ -267,15 +267,27 @@ export function abc(sc, naming = 'en') {
 }
 
 // ---------- engraved pages (PDF / print / SVG / PNG) ----------
-async function pages(sc, { format = 'A4_P', zoom = 1 } = {}) {
+// page layout for print / PDF (sc.layout): format, size of the notes, margins, distances
+export const PAGE_FORMATS = { A4_P: ['A4 hoch', 595.28, 841.89], A4_L: ['A4 quer', 841.89, 595.28], A3_P: ['A3 hoch', 841.89, 1190.55], A5_P: ['A5 hoch', 419.53, 595.28], Letter_P: ['Letter', 612, 792] };
+export const layoutOf = (sc) => ({ format: 'A4_P', zoom: 1, margin: 1, sys: 1, staff: 1, multiRest: false, ...(sc.layout || {}) });
+async function pages(sc, { format = null, zoom = null, multiRest = null } = {}) {
+  const lay = layoutOf(sc);
+  format = format || lay.format;
   const lib = await loadOSMD();
   const host = document.createElement('div');
   host.style.cssText = 'position:fixed;left:-10000px;top:0;width:794px;background:#fff';
   document.body.appendChild(host);
   try {
-    const osmd = new lib.OpenSheetMusicDisplay(host, { autoResize: false, backend: 'svg', drawTitle: true, drawComposer: true, drawPartNames: true, autoBeam: true, pageFormat: format, pageBackgroundColor: '#ffffff', drawCredits: true });
+    const osmd = new lib.OpenSheetMusicDisplay(host, { autoResize: false, backend: 'svg', drawTitle: true, drawSubtitle: true, drawComposer: true, drawPartNames: true, autoBeam: true, pageFormat: format, pageBackgroundColor: '#ffffff', drawCredits: true, autoGenerateMultipleRestMeasuresFromRestMeasures: multiRest != null ? multiRest : lay.multiRest });
+    const R = osmd.EngravingRules;
+    if (R) {
+      const m = lay.margin;
+      R.PageLeftMargin *= m; R.PageRightMargin *= m; R.PageTopMargin *= m; R.PageBottomMargin *= m;
+      R.MinimumDistanceBetweenSystems *= lay.sys; R.MinSkyBottomDistBetweenSystems *= lay.sys;
+      R.StaffDistance *= lay.staff; R.BetweenStaffDistance *= lay.staff;
+    }
     await osmd.load(toMusicXML(sc));
-    osmd.zoom = zoom;
+    osmd.zoom = zoom != null ? zoom : lay.zoom;
     osmd.render();
     const svgs = [...host.querySelectorAll('svg')].map((s) => {
       const c = s.cloneNode(true);
@@ -312,8 +324,10 @@ export async function png(sc) {
   return new Blob([await toBytes(c, 'image/png')], { type: 'image/png' });
 }
 // PDF with one JPEG image per A4 page (no external library)
-export async function pdf(sc) {
-  const ps = await pages(sc, { format: 'A4_P' });
+export async function pdf(sc, opt = {}) {
+  const lay = layoutOf(sc);
+  const ps = await pages(sc, opt);
+  const [, W, H] = PAGE_FORMATS[lay.format] || PAGE_FORMATS.A4_P;
   const imgs = [];
   for (const p of ps) { const c = await svgToCanvas(p, 2.2); imgs.push({ w: c.width, h: c.height, data: await toBytes(c, 'image/jpeg', 0.92) }); }
   const enc = new TextEncoder();
@@ -332,7 +346,6 @@ export async function pdf(sc) {
   obj(3, () => put(`<< /Title (${t(sc.title)}) /Author (${t(sc.composer)}) /Creator (Cantoro) >>`));
   imgs.forEach((im, i) => {
     const pid = pageIds[i], cid = pid + 1, iid = pid + 2;
-    const W = 595.28, H = 841.89;
     obj(pid, () => put(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /XObject << /Im${i} ${iid} 0 R >> >> /Contents ${cid} 0 R >>`));
     const cs = `q ${W} 0 0 ${H} 0 0 cm /Im${i} Do Q`;
     obj(cid, () => put(`<< /Length ${cs.length} >>\nstream\n${cs}\nendstream`));
@@ -345,8 +358,56 @@ export async function pdf(sc) {
   put(x + `trailer\n<< /Size ${total} /Root 1 0 R /Info 3 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
   return new Blob(chunks, { type: 'application/pdf' });
 }
+// single parts (Einzelstimmen): one per singer / player. A part with several staves (a choir written
+// as one part) is split into its staves; keyboard instruments keep their staves together.
+const KEYS = /klavier|piano|orgel|organ|cembalo|harpsi|harfe|harp|akkordeon|accord|keyboard|celesta|marimba/i;
+export function partUnits(sc, labels = null) {
+  const out = [];
+  let gi = 0;
+  sc.parts.forEach((p, pi) => {
+    const n = p.staves.length;
+    if (n === 1 || KEYS.test(p.name || '')) out.push({ pi, staves: p.staves.map((_, i) => i), name: p.name || `Stimme ${out.length + 1}` });
+    else {
+      // a choir in one part: name the staves by their voices
+      const base = String(p.name || 'Stimme').replace(/[.:]+$/, '');
+      const clefs = p.staves.map((st) => st.clef);
+      const satb = n === 4 ? ['Sopran', 'Alt', 'Tenor', 'Bass'] : n === 2 && clefs[0] === 'G' && clefs[1] === 'F' ? ['Frauenstimmen', 'Männerstimmen'] : null;
+      p.staves.forEach((_, si) => {
+        const lb = labels && labels[gi + si];
+        const uniq = lb && labels.filter((x) => x === lb).length === 1 && !/\((oben|unten)\)/.test(lb);
+        out.push({ pi, staves: [si], name: uniq ? lb : satb ? satb[si] : `${base} ${si + 1}` });
+      });
+    }
+    gi += n;
+  });
+  return out;
+}
+// always made from the score, so it is never out of date
+export function partScore(sc, unit) {
+  const c = JSON.parse(JSON.stringify(sc));
+  const u = typeof unit === 'number' ? partUnits(sc)[unit] : unit;
+  const part = c.parts[u.pi];
+  part.staves = u.staves.map((si) => part.staves[si]);
+  if (u.staves.length < sc.parts[u.pi].staves.length) part.name = u.name;
+  c.parts = [part];
+  c.subtitle = u.name;
+  delete c.muted;
+  c.layout = { ...(c.layout || {}), multiRest: true };
+  return c;
+}
+const fileSafe = (s) => String(s || 'Stimme').replace(/[\\/:*?"<>|]/g, '').trim() || 'Stimme';
+export async function partsZip(sc, kind = 'pdf', labels = null) {
+  const files = [];
+  const units = partUnits(sc, labels);
+  for (let k = 0; k < units.length; k++) {
+    const ps = partScore(sc, units[k]);
+    const blob = kind === 'pdf' ? await pdf(ps) : new Blob([toMusicXML(ps)]);
+    files.push({ name: `${String(k + 1).padStart(2, '0')} ${fileSafe(units[k].name)}.${kind === 'pdf' ? 'pdf' : 'musicxml'}`, data: new Uint8Array(await blob.arrayBuffer()) });
+  }
+  return zip(files);
+}
 export async function print(sc) {
-  const ps = await pages(sc, { format: 'A4_P' });
+  const ps = await pages(sc);
   const f = document.createElement('iframe');
   f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
   document.body.appendChild(f);
@@ -384,6 +445,8 @@ export async function exportAs(id, sc, opts = {}) {
     case 'capx': return capx(sc);
     case 'mid': return midi(sc, opts);
     case 'pdf': return pdf(sc);
+    case 'parts-pdf': return opts.part != null ? pdf(partScore(sc, partUnits(sc, opts.labels)[opts.part])) : partsZip(sc, 'pdf', opts.labels);
+    case 'parts-xml': return opts.part != null ? new Blob([toMusicXML(partScore(sc, partUnits(sc, opts.labels)[opts.part]))], { type: 'application/vnd.recordare.musicxml+xml' }) : partsZip(sc, 'xml', opts.labels);
     case 'png': return png(sc);
     case 'svg': return svg(sc);
     case 'abc': return new Blob([abc(sc, opts.naming)], { type: 'text/plain' });
