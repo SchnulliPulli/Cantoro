@@ -11,7 +11,7 @@ import { SteadyTone } from './singcap.js';
 import { Editor, DURS, PRESETS, CLEFS, fromMusicXML, newScore, layout as edLayout, measNo, ARTS, BARS, NAVS, INSTRUMENTS as ED_INSTR, DIV as ED_DIV } from './editor.js';
 import { computeHints } from './hints.js';
 import { parseChord, chordLabel, harmonize, applyChords, chordsOf, suggestChords, accompany, PATTERNS, secondVoice, continuations, check as satzCheck, transposeScore, chordTones, KINDS } from './compose.js';
-import { FORMATS, exportAs, readProject } from './export.js';
+import { FORMATS, exportAs, readProject, PAGE_FORMATS, layoutOf, partUnits } from './export.js';
 import { imageToGray, recognise, toEvents } from './omr.js';
 import { BeatDetector } from './beat.js';
 import { FretPad } from './fretpad.js';
@@ -4323,7 +4323,7 @@ $('edLyric').addEventListener('keydown', (e) => {
   } else if (e.key === 'Escape') $('edLyric').blur();
 });
 // properties / file dialog
-const openProps = (on) => { $('edProps').classList.toggle('hidden', !on); if (on) syncEditorUI(); };
+const openProps = (on) => { $('edProps').classList.toggle('hidden', !on); if (on) { syncEditorUI(); renderPartsUi(); } };
 $('edFileBtn').onclick = () => openProps(true);
 $('edProps').addEventListener('click', (e) => { if (e.target === $('edProps') || e.target.closest('[data-close-props]')) openProps(false); });
 $('edTitle').onchange = () => editor.setProps({ title: $('edTitle').value });
@@ -4385,6 +4385,37 @@ $('edExports').onclick = async (e) => {
   } catch (err) { console.error(err); toast('Export fehlgeschlagen: ' + err.message, 4000); }
   b.classList.remove('busy');
 };
+// single parts and page layout (export panel)
+function renderPartsUi() {
+  const sc = editor.sc;
+  $('edPartSel').innerHTML = `<option value="">Alle Stimmen (ZIP)</option>` + partUnits(sc, staffLabels()).map((u, i) => `<option value="${i}">${esc(u.name)}</option>`).join('');
+  const L = layoutOf(sc);
+  $('edPgFmt').innerHTML = Object.entries(PAGE_FORMATS).map(([k, v]) => `<option value="${k}">${v[0]}</option>`).join('');
+  $('edPgFmt').value = L.format; $('edPgZoom').value = String(L.zoom); $('edPgMargin').value = String(L.margin); $('edPgSys').value = String(L.sys); $('edPgStaff').value = String(L.staff); $('edPgMulti').checked = !!L.multiRest;
+}
+const staffLabels = () => editor.staves.map((_, gi) => editor.staffLabel(gi));
+const partExport = async (kind, btn) => {
+  if (!editor.staves.some((s) => s.ev.length)) { toast('Noch keine Noten gesetzt.'); return; }
+  const v = $('edPartSel').value, part = v === '' ? null : +v;
+  btn.classList.add('busy');
+  try {
+    const labels = staffLabels(), units = partUnits(editor.sc, labels);
+    const blob = await exportAs(kind === 'pdf' ? 'parts-pdf' : 'parts-xml', editor.sc, { part, labels });
+    const base = (editor.sc.title || 'Cantoro').replace(/[\\/:*?"<>|]/g, '');
+    download(blob, part == null ? `${base} – Stimmen.zip` : `${base} – ${(units[part].name || 'Stimme').replace(/[\\/:*?"<>|]/g, '')}.${kind === 'pdf' ? 'pdf' : 'musicxml'}`);
+    toast(part == null ? `${units.length} Stimmen exportiert` : 'Stimme exportiert', 1800);
+  } catch (err) { console.error(err); toast('Export fehlgeschlagen: ' + err.message, 4000); }
+  btn.classList.remove('busy');
+};
+$('edPartPdf').onclick = (e) => partExport('pdf', e.currentTarget);
+$('edPartXml').onclick = (e) => partExport('xml', e.currentTarget);
+['edPgFmt', 'edPgZoom', 'edPgMargin', 'edPgSys', 'edPgStaff', 'edPgMulti'].forEach((id) => {
+  $(id).onchange = () => {
+    editor.snapshot();
+    editor.sc.layout = { format: $('edPgFmt').value, zoom: +$('edPgZoom').value, margin: +$('edPgMargin').value, sys: +$('edPgSys').value, staff: +$('edPgStaff').value, multiRest: $('edPgMulti').checked };
+    editor.changed(true);
+  };
+});
 $('edPractice').onclick = async () => {
   if (!editor.staves.some((s) => s.ev.length)) { toast('Noch keine Noten gesetzt.'); return; }
   if (editor.play) editor.stopPlay();

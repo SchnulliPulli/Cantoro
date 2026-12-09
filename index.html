@@ -528,6 +528,23 @@
           <h3>Exportieren</h3>
           <div id="edExports" class="ed-exports"></div>
           <label class="sw small"><input type="checkbox" id="edExpChords"><span>MIDI: Akkordsymbole als Begleitspur</span></label>
+          <h3>Einzelstimmen</h3>
+          <p class="muted small">Pro Sänger oder Instrument eine eigene Stimme – immer aus der aktuellen Partitur erzeugt, mit zusammengefassten Mehrtaktpausen.</p>
+          <div class="row-inline wrap">
+            <div class="sel-wrap"><select id="edPartSel"></select></div>
+            <button class="btn" id="edPartPdf"><svg class="i"><use href="#i-download"/></svg> PDF</button>
+            <button class="btn" id="edPartXml"><svg class="i"><use href="#i-download"/></svg> MusicXML</button>
+          </div>
+          <h3>Seite &amp; Druck</h3>
+          <div class="form-grid">
+            <label>Format <select id="edPgFmt"></select></label>
+            <label>Notengröße <select id="edPgZoom"><option value="0.7">70 %</option><option value="0.8">80 %</option><option value="0.9">90 %</option><option value="1">100 %</option><option value="1.1">110 %</option><option value="1.25">125 %</option><option value="1.4">140 %</option></select></label>
+            <label>Ränder <select id="edPgMargin"><option value="0.5">schmal</option><option value="1">normal</option><option value="1.6">breit</option></select></label>
+            <label>Abstand der Zeilen <select id="edPgSys"><option value="0.6">eng</option><option value="1">normal</option><option value="1.5">weit</option><option value="2.2">sehr weit</option></select></label>
+            <label>Abstand der Systeme <select id="edPgStaff"><option value="0.7">eng</option><option value="1">normal</option><option value="1.4">weit</option></select></label>
+            <label class="sw small"><input type="checkbox" id="edPgMulti"><span>Mehrtaktpausen zusammenfassen</span></label>
+          </div>
+          <p class="muted small">Gilt für PDF, Drucken und Einzelstimmen; wird mit dem Stück gespeichert. Zeilenumbrüche setzt du mit „Zeilenumbruch“ am Takt (Takt &amp; Struktur).</p>
         </div>
       </div>
     </section>
