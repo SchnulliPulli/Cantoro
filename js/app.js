@@ -1853,16 +1853,28 @@ function setKbH(v) {
   // a long press must not open the browser's context menu / text selection
   r.addEventListener('contextmenu', (e) => e.preventDefault());
   $('piano').addEventListener('contextmenu', (e) => { if (!e.target.closest('input, textarea')) e.preventDefault(); });
-  r.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
-  r.addEventListener('pointerdown', (e) => { e.preventDefault(); drag = { y: e.clientY, h: activeTab === 'play' ? settings[playKey()] : settings[scoreKbKey()] }; r.setPointerCapture(e.pointerId); r.classList.add('drag'); });
-  r.addEventListener('pointermove', (e) => {
-    if (!drag) return;
-    const dy = drag.y - e.clientY;
-    setKbH(drag.h + (dy / window.innerHeight) * 100);
-  });
-  const end = () => { drag = null; r.classList.remove('drag'); if (score.steps.length && activeTab === 'score') { score.lastWidth = -1; } };
-  r.addEventListener('pointerup', end);
-  r.addEventListener('pointercancel', end);
+  // the grip and the empty space of the key toolbar both resize. Every touch there is claimed
+  // (no browser gesture): pulling down must never start the browser's pull-to-refresh
+  const bar = document.querySelector('#piano .kb-bar');
+  const free = (e) => e.currentTarget === r || !e.target.closest('button, input, select, .kb-btn');
+  for (const el of [r, bar]) {
+    el.addEventListener('touchstart', (e) => { if (free(e)) e.preventDefault(); }, { passive: false });
+    el.addEventListener('touchmove', (e) => { if (drag || el === r) e.preventDefault(); }, { passive: false });
+    el.addEventListener('pointerdown', (e) => {
+      if (!free(e) || pianoMode) return;
+      e.preventDefault();
+      drag = { y: e.clientY, h: activeTab === 'play' ? settings[playKey()] : settings[scoreKbKey()], el };
+      el.setPointerCapture(e.pointerId); r.classList.add('drag');
+    });
+    el.addEventListener('pointermove', (e) => {
+      if (!drag || drag.el !== el) return;
+      const dy = drag.y - e.clientY;
+      setKbH(drag.h + (dy / window.innerHeight) * 100);
+    });
+    el.addEventListener('pointerup', () => end());
+    el.addEventListener('pointercancel', () => end());
+  }
+  function end() { if (!drag) return; drag = null; r.classList.remove('drag'); if (score.steps.length && activeTab === 'score') { score.lastWidth = -1; } }
 })();
 
 // fullscreen

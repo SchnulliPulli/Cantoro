@@ -420,6 +420,12 @@ details.omr summary { cursor: pointer; font-weight: 700; }
 #resizer span { width: calc(100% - 28px); height: 4px; border-radius: 2px; background: repeating-linear-gradient(90deg, var(--line2) 0 22px, transparent 22px 30px); opacity: .85; pointer-events: none; }
 #resizer:hover span, #resizer.drag span { background: repeating-linear-gradient(90deg, var(--accent) 0 22px, transparent 22px 30px); opacity: 1; }
 @media (pointer: coarse) { #resizer { height: 22px; } }
+/* bigger invisible grip (the line itself stays thin); vertical pulls on the bars never reach the browser */
+#resizer { position: relative; }
+#resizer::before { content: ""; position: absolute; left: 0; right: 0; top: -10px; bottom: -6px; z-index: 5; }
+.topbar { touch-action: pan-x; }
+.kb-bar { touch-action: pan-x; cursor: ns-resize; }
+.kb-bar .kb-btn { cursor: pointer; }
 
 /* ---------- piano ---------- */
 #piano { flex: none; height: var(--kb-h); min-height: 120px; display: flex; flex-direction: column; background: #0a0b10;
