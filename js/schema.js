@@ -39,8 +39,8 @@ const SCORE_STEPS = [
       p.staves.forEach((s) => {
         s.clef = s.clef || 'G';
         s.ev = Array.isArray(s.ev) ? s.ev : [];
-        if (s.v2 != null && !Array.isArray(s.v2)) delete s.v2;
-        for (const list of [s.ev, s.v2 || []]) for (const e of list) {
+        for (const k of ['v2', 'v3', 'v4']) if (s[k] != null && !Array.isArray(s[k])) delete s[k];
+        for (const list of [s.ev, s.v2 || [], s.v3 || [], s.v4 || []]) for (const e of list) {
           if (!DURS.has(e.d)) e.d = 'q';
           e.dots = num(e.dots, 0);
           e.n = Array.isArray(e.n) ? e.n.filter((n) => isObj(n) && typeof n.m === 'number').map((n) => ({ ...n, p: num(n.p, 0) })) : [];

@@ -21,7 +21,7 @@ function soundingAt(L, sc, ed, t) {
   const pcs = new Set();
   let bass = null;
   L.staves.forEach((_, gi) => [0, 1].forEach((v) => {
-    const pc = (v ? L.pieces2 : L.pieces)[gi];
+    const pc = (L.pv ? L.pv[v || 0] : v ? L.pieces2 : L.pieces)[gi];
     if (!pc) return;
     const list = ed.list(gi, v);
     for (const q of pc) {

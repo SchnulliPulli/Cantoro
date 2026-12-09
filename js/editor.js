@@ -191,6 +191,9 @@ export const BARS = { single: 'Normal', double: 'Doppelstrich', final: 'Schlusss
 export const NAVS = { segno: 'Segno 𝄋', coda: 'Coda 𝄌', tocoda: 'To Coda', fine: 'Fine', dc: 'D.C.', dcfine: 'D.C. al Fine', dccoda: 'D.C. al Coda', ds: 'D.S.', dsfine: 'D.S. al Fine', dscoda: 'D.S. al Coda' };
 const NAV_START = new Set(['segno', 'coda']);
 export const lyrOf = (e, v = 1) => (v === 1 ? e.lyr : e['ly' + v]);
+// voices of a staff: up to four (1 and 3 stems up, 2 and 4 down)
+export const VKEY = ['ev', 'v2', 'v3', 'v4'];
+export const NV = VKEY.length;
 export const measLenOf = (b, bt) => Math.round((b * 4 * DIV) / bt);
 
 // measure grid: per-measure time signature and key from sc.meas, optional pickup (anacrusis)
@@ -218,7 +221,7 @@ function measIdx(MS, t) {
 export function layout(sc) {
   const staves = sc.parts.flatMap((p, pi) => p.staves.map((s, si) => ({ s, pi, si })));
   const rawLen = (ev) => (ev || []).reduce((a, e) => a + evLen(e), 0);
-  const total = Math.max(0, ...staves.map(({ s }) => Math.max(rawLen(s.ev), rawLen(s.v2))));
+  const total = Math.max(0, ...staves.map(({ s }) => Math.max(...VKEY.map((k) => rawLen(s[k])))));
   const MS = measures(sc, total);
   const boundAfter = (t) => { const i = measIdx(MS, t); return MS.starts[i] + MS.lens[i]; };
   const split = (ev, gi, v) => {
@@ -242,10 +245,10 @@ export function layout(sc) {
     });
     return out;
   };
-  const pieces = staves.map(({ s }, gi) => split(s.ev, gi, 0));
-  const pieces2 = staves.map(({ s }, gi) => split(s.v2, gi, 1));
+  const pv = VKEY.map((k, v) => staves.map(({ s }, gi) => split(s[k], gi, v)));
+  const [pieces, pieces2] = pv;
   return {
-    measLen: measLenOf(sc.beats, sc.beatType), staves, pieces, pieces2, nMeas: MS.n,
+    measLen: measLenOf(sc.beats, sc.beatType), staves, pieces, pieces2, pv, nMeas: MS.n,
     mStart: MS.starts, mLen: MS.lens, mTime: MS.times, mKey: MS.keys,
     measAt: (t) => measIdx(MS, t), pickup: !!sc.pickup,
   };
@@ -330,8 +333,8 @@ export function toMusicXML(sc, opt = {}) {
       }
       myStaves.forEach((x, k) => {
         const staffTag = multi ? `<staff>${k + 1}</staff>` : '';
-        const v1 = pieces[x.gi].filter((q) => q.t >= t0 && q.t < t1);
-        const v2 = pieces2[x.gi].filter((q) => q.t >= t0 && q.t < t1);
+        const vs = L.pv.map((pv) => pv[x.gi].filter((q) => q.t >= t0 && q.t < t1));
+        const v1 = vs[0], more = vs.slice(1).some((p) => p.length);
         if (k > 0) o.push(`<backup><duration>${ml}</duration></backup>`);
         const emit = (ps, list, v, voiceNo, stem) => {
           let tupAcc = 0, filled = 0;
@@ -433,17 +436,19 @@ export function toMusicXML(sc, opt = {}) {
         };
         if (!v1.length) o.push(`<note><rest measure="yes"/><duration>${ml}</duration><voice>${k * 4 + 1}</voice>${staffTag}</note>`);
         else {
-          const filled = emit(v1, x.s.ev, 0, k * 4 + 1, v2.length ? 'up' : null);
+          const filled = emit(v1, x.s.ev, 0, k * 4 + 1, more ? 'up' : null);
           if (filled < ml) decompose(ml - filled).forEach((r) => {
             o.push(`<note><rest/><duration>${r.len}</duration><voice>${k * 4 + 1}</voice><type>${DUR[r.d].type}</type>${'<dot/>'.repeat(r.dots)}${staffTag}</note>`);
           });
         }
-        if (v2.length) {
+        for (let sv = 1; sv < NV; sv++) {
+          const vx = vs[sv];
+          if (!vx.length) continue;
           o.push(`<backup><duration>${ml}</duration></backup>`);
-          const lead = v2[0].t - t0;
-          if (lead > 0) o.push(`<forward><duration>${lead}</duration><voice>${k * 4 + 2}</voice>${staffTag}</forward>`);
-          const filled = emit(v2, x.s.v2, 1, k * 4 + 2, 'down');
-          if (filled < ml) o.push(`<forward><duration>${ml - filled}</duration><voice>${k * 4 + 2}</voice>${staffTag}</forward>`);
+          const lead = vx[0].t - t0;
+          if (lead > 0) o.push(`<forward><duration>${lead}</duration><voice>${k * 4 + 1 + sv}</voice>${staffTag}</forward>`);
+          const filled = emit(vx, x.s[VKEY[sv]], sv, k * 4 + 1 + sv, sv % 2 ? 'down' : 'up');
+          if (filled < ml) o.push(`<forward><duration>${ml - filled}</duration><voice>${k * 4 + 1 + sv}</voice>${staffTag}</forward>`);
         }
       });
       if (pi === 0 && a.nav && !NAV_START.has(a.nav)) o.push(`<direction placement="above"><direction-type><words font-style="italic" font-weight="bold">${NAV_WORDS[a.nav]}</words></direction-type>${st1}<sound${NAV_SOUND[a.nav] || ''}/></direction>`);
@@ -488,7 +493,7 @@ export function fromMusicXML(xml) {
     const staves = [];
     const ensure = (k) => { while (staves.length < k) staves.push({ clef: 'G', ev: [] }); };
     const slotOf = {}, slotN = {}, tl = {}, lastEv = {}, lastAny = {}, pend = {};
-    const track = (st, slot) => (slot === 0 ? staves[st - 1].ev : (staves[st - 1].v2 || (staves[st - 1].v2 = [])));
+    const track = (st, slot) => { const k = VKEY[slot] || 'v2'; return staves[st - 1][k] || (staves[st - 1][k] = []); };
     let mStart = 0, mi = 0, time = [4, 4], key = 0, volta = null;
     part.querySelectorAll(':scope > measure').forEach((meas) => {
       let pos = 0, maxPos = 0;
@@ -591,7 +596,7 @@ export function fromMusicXML(xml) {
         ensure(st);
         const v = txt(el, 'voice') || '1';
         const vk = st + ':' + v;
-        if (slotOf[vk] == null) { const n = slotN[st] || 0; slotOf[vk] = n < 2 ? n : -1; slotN[st] = n + 1; }
+        if (slotOf[vk] == null) { const n = slotN[st] || 0; slotOf[vk] = n < NV ? n : -1; slotN[st] = n + 1; }
         const slot = slotOf[vk];
         const start = pos;
         if (!isChord) { pos += dur; maxPos = Math.max(maxPos, pos); }
@@ -668,7 +673,7 @@ export function fromMusicXML(xml) {
     // drop trailing rests, empty second voices
     staves.forEach((s) => {
       while (s.ev.length && s.ev[s.ev.length - 1].rest) s.ev.pop();
-      if (s.v2) { while (s.v2.length && s.v2[s.v2.length - 1].rest) s.v2.pop(); if (!s.v2.some((e) => !e.rest)) delete s.v2; }
+      for (const k of VKEY.slice(1)) if (s[k]) { while (s[k].length && s[k][s[k].length - 1].rest) s[k].pop(); if (!s[k].some((e) => !e.rest)) delete s[k]; }
     });
     sc.parts.push({ name: names[part.id] || `Stimme ${sc.parts.length + 1}`, staves });
     if (first) nMeasImported = mi;
@@ -739,7 +744,7 @@ export class Editor {
   get staves() { return this.sc.parts.flatMap((p) => p.staves); }
   get st() { return this.staves[this.staff]; }
   get ev() { return this.list(this.staff, this.voice); }
-  list(gi, v = 0) { const s = this.staves[gi]; if (!s) return []; return v ? (s.v2 || (s.v2 = [])) : s.ev; }
+  list(gi, v = 0) { const s = this.staves[gi]; if (!s) return []; if (!v) return s.ev; const k = VKEY[v] || 'v2'; return s[k] || (s[k] = []); }
   selEv() { return this.ev[this.sel] || null; }
   range() {
     if (this.sel < 0 || !this.selEv()) return null;
@@ -813,7 +818,7 @@ export class Editor {
   inMulti(h) { return !!h && this.msel.some((s) => s.gi === h.gi && s.v === h.v && s.ei === h.ei); }
   // event index of a drawn item, exact (null for rests the layout only adds to fill a bar)
   exactEi(it) {
-    const pc = (it.v ? this.lay.pieces2 : this.lay.pieces)[it.gi];
+    const pc = this.lay.pv[it.v || 0][it.gi];
     if (!pc) return null;
     const q = (it.g && pc.find((x) => x.len === 0 && x.t === it.t)) || pc.find((x) => it.t >= x.t && it.t < x.t + x.len);
     return q ? q.ei : null;
@@ -867,8 +872,8 @@ export class Editor {
     if (!tn.length) { this.hooks.toast && this.hooks.toast('Erst eine Note auswählen'); return; }
     const ms = new Set(tn.map((x) => (octaves ? x.n.m % 12 : x.n.m)));
     const items = [];
-    this.staves.forEach((st, gi) => [0, 1].forEach((v) => {
-      if (v && !st.v2) return;
+    this.staves.forEach((st, gi) => [0, 1, 2, 3].forEach((v) => {
+      if (v && !st[VKEY[v]]) return;
       this.list(gi, v).forEach((e, ei) => {
         if (e.rest) return;
         const hit = e.n.map((n, ni) => (ms.has(octaves ? n.m % 12 : n.m) ? ni : -1)).filter((i) => i >= 0);
@@ -884,14 +889,14 @@ export class Editor {
     const { L } = this.measHere();
     const ms = new Set();
     for (const s of this.selItems().length ? this.selItems() : [{ gi: this.staff, v: this.voice, ei: Math.max(0, this.sel) }]) {
-      const pc = (s.v ? L.pieces2 : L.pieces)[s.gi] || [];
+      const pc = L.pv[s.v || 0][s.gi] || [];
       const q = pc.find((x) => x.ei === s.ei);
       if (q) ms.add(L.measAt(q.t));
     }
     if (!ms.size) ms.add(this.measHere().m);
     const items = [];
-    this.staves.forEach((st, gi) => [0, 1].forEach((v) => {
-      const pc = (v ? L.pieces2 : L.pieces)[gi] || [];
+    this.staves.forEach((st, gi) => [0, 1, 2, 3].forEach((v) => {
+      const pc = L.pv[v || 0][gi] || [];
       const seen = new Set();
       for (const q of pc) if (ms.has(L.measAt(q.t)) && !seen.has(q.ei)) { seen.add(q.ei); items.push({ gi, v, ei: q.ei }); }
     }));
@@ -997,10 +1002,10 @@ export class Editor {
     const L = layout(this.sc);
     const LAST_ONLY = ['slE', 'pedE', 'hpE', 'tie'];
     let any = false;
-    this.staves.forEach((st, gi) => [0, 1].forEach((v) => {
-      const list = v ? st.v2 : st.ev;
+    this.staves.forEach((st, gi) => [0, 1, 2, 3].forEach((v) => {
+      const list = st[VKEY[v]];
       if (!list || !list.length) return;
-      const pc = (v ? L.pieces2 : L.pieces)[gi] || [];
+      const pc = L.pv[v || 0][gi] || [];
       const byEi = new Map();
       for (const q of pc) { if (!byEi.has(q.ei)) byEi.set(q.ei, []); byEi.get(q.ei).push(q); }
       if (![...byEi.values()].some((qs) => qs.length > 1 && !qs[0].e.tup)) return;
@@ -1052,7 +1057,7 @@ export class Editor {
     if (!this.pre || !this.pre.ev.length) return { sc: this.sc, marks: this.marks };
     const sc = JSON.parse(JSON.stringify(this.sc));
     const stf = sc.parts.flatMap((p) => p.staves)[this.staff];
-    const ev = this.voice ? (stf.v2 || (stf.v2 = [])) : stf.ev;
+    const ev = this.voice ? (stf[VKEY[this.voice]] || (stf[VKEY[this.voice]] = [])) : stf.ev;
     const at = this.sel + 1;
     ev.splice(at, 0, ...this.pre.ev.map((e) => JSON.parse(JSON.stringify(e))));
     const marks = this.pre.ev.map((_, i) => ({ gi: this.staff, ei: at + i, v: this.voice, color: PRE_COLOR }));
@@ -1193,7 +1198,7 @@ export class Editor {
     for (const w of want) {
       // indices of the shown score: the grey pre-entry sits right after the selection
       const ei = pre && w.gi === this.staff && (w.v || 0) === this.voice && w.ei > this.sel ? w.ei + pre : w.ei;
-      const pc = ((w.v || 0) ? L.pieces2 : L.pieces)[w.gi];
+      const pc = L.pv[w.v || 0][w.gi];
       if (!pc) continue;
       for (const q of pc) {
         if (q.ei !== ei) continue;
@@ -1230,7 +1235,7 @@ export class Editor {
         const sn = gn.sourceNote;
         const ve = sn.ParentVoiceEntry;
         const vid = ve && ve.ParentVoice ? ve.ParentVoice.VoiceId : 1;
-        out.push({ x: p.x, y: p.y, gi: sn.ParentStaff.idInMusicSheet, v: ((vid - 1) % 4) === 1 ? 1 : 0, g: !!(ve && ve.IsGrace), t: Math.round(sn.getAbsoluteTimestamp().RealValue * 4 * DIV), gn });
+        out.push({ x: p.x, y: p.y, gi: sn.ParentStaff.idInMusicSheet, v: (vid - 1) % 4, g: !!(ve && ve.IsGrace), t: Math.round(sn.getAbsoluteTimestamp().RealValue * 4 * DIV), gn });
       }
     }
     this.items = { gs, list: out };
@@ -1255,7 +1260,7 @@ export class Editor {
     }
     if (!best || best.d > maxD) return null;
     const { gi, t, v } = best.it;
-    const pc = (v ? this.lay.pieces2 : this.lay.pieces)[gi];
+    const pc = this.lay.pv[v || 0][gi];
     if (!pc) return null;
     const hit = (best.it.g && pc.find((q) => q.len === 0 && q.t === t)) || pc.find((q) => t >= q.t && t < q.t + q.len);
     let ei = hit ? hit.ei : this.staves[gi] ? this.list(gi, v).length - 1 : -1;
@@ -1542,7 +1547,7 @@ export class Editor {
   }
   // event index of a drawn note item (as in pick)
   eiOfItem(it) {
-    const pc = (it.v ? this.lay.pieces2 : this.lay.pieces)[it.gi];
+    const pc = this.lay.pv[it.v || 0][it.gi];
     if (!pc) return -1;
     const hit = pc.find((q) => it.t >= q.t && it.t < q.t + q.len);
     if (hit) return hit.ei;
@@ -1560,7 +1565,7 @@ export class Editor {
     const items = this.noteItems().filter((it) => it.gi === gi && it.v === v && !it.g);
     const p = st.p;
     // same column as an existing note (but away from its head): add a chord note
-    const real = (it) => { const pc = (it.v ? L0.pieces2 : L0.pieces)[it.gi]; return pc && pc.some((q) => it.t >= q.t && it.t < q.t + q.len); };
+    const real = (it) => { const pc = L0.pv[it.v || 0][it.gi]; return pc && pc.some((q) => it.t >= q.t && it.t < q.t + q.len); };
     const L0 = this.lay;
     const col = items.filter((it) => Math.abs(it.x - p.x) < 0.9 && real(it)).sort((a, b) => Math.abs(a.y - p.y) - Math.abs(b.y - p.y))[0];
     let after = -1, chordOf = null;
@@ -1571,7 +1576,7 @@ export class Editor {
       after = left ? this.eiOfItem(left) : -1;
     }
     const L = this.lay;
-    const t = after >= 0 || chordOf != null ? (() => { const pc = (v ? L.pieces2 : L.pieces)[gi]; const q = pc && pc.find((x) => x.ei === (chordOf != null ? chordOf : after)); return q ? q.t : 0; })() : 0;
+    const t = after >= 0 || chordOf != null ? (() => { const pc = L.pv[v || 0][gi]; const q = pc && pc.find((x) => x.ei === (chordOf != null ? chordOf : after)); return q ? q.t : 0; })() : 0;
     const fifths = L.mKey[L.measAt(t)] ?? 0;
     const clef = this.clefAt(gi, Math.max(0, chordOf != null ? chordOf : after));
     const [step, oct] = MID_LINE[clef] || MID_LINE.G;
@@ -1728,11 +1733,11 @@ export class Editor {
     let best = null;
     for (const it of d.items) { const dd = Math.abs(it.x - p.x) + Math.abs(it.y - p.y) * 0.25; if (!best || dd < best.dd) best = { dd, it }; }
     if (best) {
-      const pc = (d.v ? this.lay.pieces2 : this.lay.pieces)[d.gi];
+      const pc = this.lay.pv[d.v || 0][d.gi];
       const hit = pc && pc.find((q) => best.it.t >= q.t && best.it.t < q.t + q.len);
       if (hit) d.to = hit.ei;
     }
-    const meas = this.lay ? measNo(this.lay, this.lay.measAt((d.v ? this.lay.pieces2 : this.lay.pieces)[d.gi].find((q) => q.ei === d.to)?.t || 0)) : 1;
+    const meas = this.lay ? measNo(this.lay, this.lay.measAt(this.lay.pv[d.v || 0][d.gi].find((q) => q.ei === d.to)?.t || 0)) : 1;
     return d.to === d.ei ? '↔ hier lassen' : `↔ an Position ${d.to + 1} (Takt ${meas})`;
   }
   endDrag(dn) {
@@ -1860,7 +1865,7 @@ export class Editor {
     if (at && at.m === this.focusMeas() && at.gi === this.staff) {
       const h = this.pick(cx, cy, 3.5);
       if (h && !h.pre && h.gi === at.gi) {
-        const L = this.lay, pc = L && (h.v ? L.pieces2 : L.pieces)[h.gi];
+        const L = this.lay, pc = L && L.pv[h.v || 0][h.gi];
         const q = pc && pc.find((x) => x.ei === h.ei);
         if (!q || L.measAt(q.t) === at.m) { this.onClick({ clientX: cx, clientY: cy }); return true; }
       }
@@ -2088,7 +2093,7 @@ export class Editor {
       }
       // grace notes have no length: remove them
       for (const s of this.msel) { const L0 = this.list(s.gi, s.v); const e = L0[s.ei]; if (e && e.gr && drop.get(e) === null) e.__del = true; }
-      this.staves.forEach((_, gi) => [0, 1].forEach((v) => { const L0 = this.list(gi, v); for (let i = L0.length - 1; i >= 0; i--) if (L0[i].__del) L0.splice(i, 1); }));
+      this.staves.forEach((_, gi) => [0, 1, 2, 3].forEach((v) => { const L0 = this.list(gi, v); for (let i = L0.length - 1; i >= 0; i--) if (L0[i].__del) L0.splice(i, 1); }));
       this.msel = [];
       this.sel = Math.min(this.sel, this.ev.length - 1);
       this.changed();
@@ -2136,7 +2141,19 @@ export class Editor {
     if (this.sel >= 0 && this.timeOf(this.staff, this.sel, v) > t) this.sel--;
     this.anchor = null;
     this.changed();
-    this.hooks.toast && this.hooks.toast(v ? 'Stimme 2 (Hälse nach unten)' : 'Stimme 1');
+    this.hooks.toast && this.hooks.toast(`Stimme ${v + 1} (Hälse nach ${v % 2 ? 'unten' : 'oben'})${this.isMuted(this.staff, v) ? ' – stumm' : ''}`);
+  }
+  // mute: a single voice (gi:v) or a whole staff (gi:*); kept with the score
+  isMuted(gi, v) { const m = (this.sc && this.sc.muted) || []; return m.includes(gi + ':*') || m.includes(gi + ':' + v); }
+  toggleMute(gi = this.staff, v = this.voice, whole = false) {
+    const k = gi + ':' + (whole ? '*' : v);
+    const m = new Set(this.sc.muted || []);
+    if (m.has(k)) m.delete(k); else m.add(k);
+    if (m.size) this.sc.muted = [...m]; else delete this.sc.muted;
+    this.save();
+    if (this.play) { this.stopPlay(); this.startPlay(); }
+    this.notify();
+    return m.has(k);
   }
   timeOf(gi, ei, v = 0) { let t = 0; const ev = this.list(gi, v); for (let i = 0; i <= ei && i < ev.length; i++) t += evLen(ev[i]); return t; }
   indexAt(gi, t, v = 0) { let acc = 0; const ev = this.list(gi, v); for (let i = 0; i < ev.length; i++) { acc += evLen(ev[i]); if (acc >= t) return i; } return ev.length - 1; }
@@ -2308,7 +2325,7 @@ export class Editor {
     this.changed();
     return m;
   }
-  lists() { const out = []; this.staves.forEach((s, gi) => { out.push({ gi, v: 0, ev: s.ev }); if (s.v2) out.push({ gi, v: 1, ev: s.v2 }); }); return out; }
+  lists() { const out = []; this.staves.forEach((s, gi) => VKEY.forEach((k, v) => { if (v === 0 || s[k]) out.push({ gi, v, ev: s[k] || [] }); })); return out; }
   shiftMeas(from, by) {
     const M = this.sc.meas;
     if (!M) return;
@@ -2676,7 +2693,7 @@ export class Editor {
     // all onsets with velocity (dynamics, hairpins, accents) in source order
     const items = [];
     const VEL = { ppp: 0.22, pp: 0.3, p: 0.42, mp: 0.55, mf: 0.65, f: 0.8, ff: 0.92, fff: 1, sf: 0.95, sfz: 0.95, fp: 0.8 };
-    this.lists().filter(({ gi }) => this.solo == null || gi === this.solo).forEach(({ gi, v, ev }) => {
+    this.lists().filter(({ gi, v }) => (this.solo == null || gi === this.solo) && !this.isMuted(gi, v)).forEach(({ gi, v, ev }) => {
       let t = 0, vel = 0.65, ramp = null;
       ev.forEach((e, i) => {
         if (e.dyn) vel = VEL[e.dyn] || vel;
@@ -2760,8 +2777,9 @@ export class Editor {
     const c = e.code, k = e.key;
     const mod = e.ctrlKey || e.metaKey;
     if (mod && e.altKey) {
-      const vd = /^(Digit|Numpad)([12])$/.exec(c);
+      const vd = /^(Digit|Numpad)([1-4])$/.exec(c);
       if (vd) { this.setVoice(+vd[2] - 1); return true; }
+      if (c === 'KeyM') { const on = this.toggleMute(); this.hooks.toast && this.hooks.toast(`Stimme ${this.voice + 1} ${on ? 'stumm' : 'wieder hörbar'}`, 1200); return true; }
       return false;
     }
     if (e.altKey && !mod && e.shiftKey) {

@@ -4122,8 +4122,14 @@ function syncEditorUI() {
   if (document.activeElement !== $('edLyric')) $('edLyric').value = editor.getLyric();
   $('edVerse').value = editor.verse;
   $('edLyric').placeholder = `Liedtext ${editor.verse}. Strophe … (L · Enter = nächste, Silbe-)`;
-  $('edV1').classList.toggle('on', editor.voice === 0);
-  $('edV2').classList.toggle('on', editor.voice === 1);
+  ['edV1', 'edV2', 'edV3', 'edV4'].forEach((id, v) => {
+    const b = $(id);
+    b.classList.toggle('on', editor.voice === v);
+    b.classList.toggle('muted', editor.isMuted(editor.staff, v));
+    const used = v === 0 || (editor.st && (editor.st[['ev', 'v2', 'v3', 'v4'][v]] || []).some((x) => !x.rest));
+    b.title = `Stimme ${v + 1}${used ? '' : ' (leer)'}${editor.isMuted(editor.staff, v) ? ' – stumm' : ''}`;
+  });
+  { const mu = editor.isMuted(editor.staff, editor.voice); $('edVMute').classList.toggle('on', mu); $('edVMute').textContent = mu ? '🔇' : '🔊'; }
   $('edSlur').classList.toggle('on', !!(e && (e.slS || e.slE)));
   $('edGrace').classList.toggle('on', !!(e && e.gr));
   { const L = edLayout(sc); const m = editor.measHere().m; $('edKeyTxt').textContent = keyTxt(L.mKey[m], sc.mode); $('edTimeTxt').textContent = L.mTime[m].join('/'); }
@@ -4143,8 +4149,13 @@ function syncEditorUI() {
   $('edStaves').innerHTML = '';
   editor.staves.forEach((st, gi) => {
     const b = document.createElement('button');
-    b.className = 'staff-chip' + (gi === editor.staff ? ' on' : '');
+    const sm = editor.isMuted(gi, '*');
+    b.className = 'staff-chip' + (gi === editor.staff ? ' on' : '') + (sm ? ' muted' : '');
     b.textContent = editor.staffLabel(gi);
+    const mu = document.createElement('span');
+    mu.className = 'smute'; mu.textContent = sm ? '🔇' : '🔊'; mu.title = sm ? 'System wieder hörbar' : 'System beim Abspielen stummschalten';
+    mu.onclick = (ev) => { ev.stopPropagation(); const on = editor.toggleMute(gi, 0, true); toast(`${editor.staffLabel(gi)} ${on ? 'stumm' : 'wieder hörbar'}`, 1200); };
+    b.appendChild(mu);
     b.onclick = () => editor.setStaff(gi);
     $('edStaves').appendChild(b);
   });
@@ -4152,11 +4163,11 @@ function syncEditorUI() {
   const L = editor.lay;
   let st = '';
   if (L && e) {
-    const pc = ((editor.voice ? L.pieces2 : L.pieces)[editor.staff] || []).find((q) => q.ei === editor.sel);
+    const pc = (L.pv[editor.voice][editor.staff] || []).find((q) => q.ei === editor.sel);
     const r = editor.range();
     if (editor.msel.length) st = `Auswahl: ${selSummary()} · ↑↓ / Alt+↑↓ / Strg+↑↓ · Ziehen verschiebt`;
     else if (editor.isRange) st = `Bereich: ${r[1] - r[0] + 1} Elemente · Strg+C/X/V/D · ↑↓ transponieren`;
-    else if (pc) st = `Takt ${measNo(L, L.measAt(pc.t))}${editor.voice ? ' · Stimme 2' : ''} · ${e.rest ? 'Pause' : e.n.map((n) => noteName(n.m, settings.naming)).join(' ')} · ${e.gr ? 'Vorschlag' : DUR_NAME[e.d] + (e.dots === 2 ? ' doppelt punktiert' : e.dots ? ' punktiert' : '') + (e.tup ? ' (Triole)' : '')}`;
+    else if (pc) st = `Takt ${measNo(L, L.measAt(pc.t))}${editor.voice ? ' · Stimme ' + (editor.voice + 1) : ''} · ${e.rest ? 'Pause' : e.n.map((n) => noteName(n.m, settings.naming)).join(' ')} · ${e.gr ? 'Vorschlag' : DUR_NAME[e.d] + (e.dots === 2 ? ' doppelt punktiert' : e.dots ? ' punktiert' : '') + (e.tup ? ' (Triole)' : '')}`;
   } else st = `${DUR_NAME[editor.cur.d]}${editor.cur.dots ? ' punktiert' : ''} · Klavier, MIDI oder A–H tippen`;
   $('edStatus').textContent = st;
   // properties
@@ -4626,7 +4637,7 @@ var docsReady = true;
 function setDocMeta(patch, id = docs.active) { docs.meta[id] = { ...(docs.meta[id] || {}), ...patch }; saveDocs(); renderDocTabs(); }
 const isRef = (id) => !!(docs.meta[id] && docs.meta[id].ref);
 const docTitle = (id) => { if (isRef(id)) return docs.meta[id].name || 'Stück'; const sc = id === docs.active ? editor.sc : readDoc(id); return (sc && sc.title) || 'Ohne Titel'; };
-const docBlank = () => editor.sc.title === 'Neues Stück' && !editor.staves.some((s) => s.ev.length || (s.v2 && s.v2.length)) && !editor.undoStack.length;
+const docBlank = () => editor.sc.title === 'Neues Stück' && !editor.staves.some((s) => ['ev', 'v2', 'v3', 'v4'].some((k) => s[k] && s[k].length)) && !editor.undoStack.length;
 let lastTitle = null;
 function docEdited() {
   const m = docs.meta[docs.active] || {};
@@ -4699,7 +4710,7 @@ async function syncReaderNow(g) {
       if (!(currentPiece && currentPiece.id === m.piece && currentPiece.tab === id)) await openStored(m.piece, { tab: id });
       return;
     }
-    if (!editor.staves.some((st) => st.ev.length || (st.v2 && st.v2.length))) {
+    if (!editor.staves.some((st) => ['ev', 'v2', 'v3', 'v4'].some((k) => st[k] && st[k].length))) {
       if (g === readerGen && activeTab === 'score' && !opening && !importing && !(currentPiece && currentPiece.tab === id)) { $('library').classList.remove('hidden'); renderLibrary(); }
       return;
     }
@@ -5000,6 +5011,10 @@ cmd('stepU', 'Noten', 'Diatonisch höher', () => editor.stepSel(1), { k: 'Alt+�
 cmd('stepD', 'Noten', 'Diatonisch tiefer', () => editor.stepSel(-1), { k: 'Alt+↓' });
 cmd('v1', 'Noten', 'Stimme 1 (Hälse oben)', () => editor.setVoice(0), { k: 'Strg+Alt+1', pal: 'edit', glyph: '<b style="font-family:inherit;font-size:12px">St.1</b>', on: () => editor.voice === 0 });
 cmd('v2', 'Noten', 'Stimme 2 (Hälse unten)', () => editor.setVoice(1), { k: 'Strg+Alt+2', pal: 'edit', glyph: '<b style="font-family:inherit;font-size:12px">St.2</b>', on: () => editor.voice === 1 });
+cmd('v3', 'Noten', 'Stimme 3 (Hälse oben)', () => editor.setVoice(2), { k: 'Strg+Alt+3', pal: 'edit', glyph: '<b style="font-family:inherit;font-size:12px">St.3</b>', on: () => editor.voice === 2 });
+cmd('v4', 'Noten', 'Stimme 4 (Hälse unten)', () => editor.setVoice(3), { k: 'Strg+Alt+4', pal: 'edit', glyph: '<b style="font-family:inherit;font-size:12px">St.4</b>', on: () => editor.voice === 3 });
+cmd('vMute', 'Wiedergabe', 'Aktuelle Stimme stumm an/aus', () => $('edVMute').click(), { k: 'Strg+Alt+M', pal: 'edit', glyph: '🔇', on: () => editor.isMuted(editor.staff, editor.voice) });
+cmd('sMute', 'Wiedergabe', 'Aktuelles System stumm an/aus', () => { const on = editor.toggleMute(editor.staff, 0, true); toast(`${editor.staffLabel(editor.staff)} ${on ? 'stumm' : 'wieder hörbar'}`, 1200); }, { on: () => editor.isMuted(editor.staff, '*') });
 // articulations
 Object.entries(ARTS).forEach(([id, [, name]]) => cmd('art:' + id, 'Artikulation', name, () => editor.toggleArt(id), { k: ART_KEY[id], pal: 'art', glyph: `<b>${ART_GLYPH[id]}</b>`, on: (e) => e && e.art && e.art.includes(id) }));
 // lines & dynamics
@@ -5170,6 +5185,9 @@ $('edPal').addEventListener('change', (e) => {
 // voices & verses
 $('edV1').onclick = () => editor.setVoice(0);
 $('edV2').onclick = () => editor.setVoice(1);
+$('edV3').onclick = () => editor.setVoice(2);
+$('edV4').onclick = () => editor.setVoice(3);
+$('edVMute').onclick = () => { const on = editor.toggleMute(); toast(`Stimme ${editor.voice + 1} von ${editor.staffLabel(editor.staff)} ${on ? 'stumm' : 'wieder hörbar'}`, 1300); };
 $('edVerse').onchange = () => { editor.verse = +$('edVerse').value; syncEditorUI(); };
 $('edSlur').onclick = () => editor.toggleSlur();
 $('edGrace').onclick = () => editor.addGrace(true);

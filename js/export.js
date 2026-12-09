@@ -168,7 +168,7 @@ export function midi(sc, { chords = false, chordTones = null } = {}) {
     const c = ch++ % 16 === 9 ? ch++ % 16 : (ch - 1) % 16;
     const nm = p.staves.length > 1 ? `${p.name} ${si + 1}` : p.name;
     const evs = [{ t: 0, o: 0, b: [0xff, 0x03, ...vlq(str(nm).length), ...str(nm)] }, { t: 0, o: 0, b: [0xc0 | c, GM(p.name)] }];
-    [s.ev, s.v2 || []].forEach((list) => {
+    [s.ev, s.v2 || [], s.v3 || [], s.v4 || []].forEach((list) => {
       let t = 0, vel = 78;
       list.forEach((e, i) => {
         const L = evLen(e);
