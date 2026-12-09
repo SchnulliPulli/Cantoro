@@ -73,6 +73,11 @@
   <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01"/></symbol>
   <symbol id="i-power" viewBox="0 0 24 24"><path d="M18.36 6.64a9 9 0 1 1-12.73 0M12 2v10"/></symbol>
   <symbol id="i-key" viewBox="0 0 24 24"><path d="M3 5h18M3 9h18M3 13h18M3 17h18"/><circle cx="9" cy="15" r="2.2" fill="currentColor" stroke="none"/><path d="M11.2 15V4"/></symbol>
+  <symbol id="i-marker" viewBox="0 0 24 24"><path d="m9 11-6 6v3h9l3-3"/><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/></symbol>
+  <symbol id="i-text" viewBox="0 0 24 24"><path d="M4 7V4h16v3"/><path d="M9 20h6"/><path d="M12 4v16"/></symbol>
+  <symbol id="i-eraser" viewBox="0 0 24 24"><path d="m7 21-4.3-4.3a1 1 0 0 1 0-1.4l10-10a1 1 0 0 1 1.4 0l5.6 5.6a1 1 0 0 1 0 1.4L11 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></symbol>
+  <symbol id="i-pdf" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h2a1.5 1.5 0 0 1 0 3H8v-5"/></symbol>
+  <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/></symbol>
   <symbol id="i-pen" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></symbol>
   <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol>
   <symbol id="i-redo" viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></symbol>
@@ -1044,23 +1049,38 @@
             <div class="lib-head">
               <div>
                 <h2>Dateien</h2>
-                <p class="muted small">Alle Stücke an einem Ort: capella (.capx), MusicXML (.musicxml, .xml, .mxl) und deine selbst gesetzten Stücke. Antippen öffnet das Stück als Tab – in der gerade gewählten Ansicht (Ansehen &amp; Üben oder Bearbeiten). Dateien bleiben auf diesem Gerät.</p>
+                <p class="muted small lib-sub">Noten (capella, MusicXML), eigene Sätze, PDFs und Fotos – alles auf diesem Gerät.</p>
               </div>
               <div class="lib-actions">
-                <label class="btn primary"><svg class="i"><use href="#i-folder"/></svg> Datei öffnen<input type="file" id="fileInput" accept=".musicxml,.xml,.mxl,.capx,.cap,.json,.cantoro" multiple hidden></label>
+                <label class="btn primary"><svg class="i"><use href="#i-folder"/></svg> Datei öffnen<input type="file" id="fileInput" accept=".musicxml,.xml,.mxl,.capx,.cap,.json,.cantoro,.pdf,application/pdf,image/*" multiple hidden></label>
                 <button class="btn" id="libNew" title="Neues Stück im Notensatz (Alt+N)"><svg class="i"><use href="#i-plus"/></svg> Neues Stück</button>
                 <button class="btn" id="backupBtn" title="Komplett-Sicherung als ZIP: Bibliothek, Notensatz-Tabs, Aufnahmen, Einstellungen"><svg class="i"><use href="#i-download"/></svg> Sichern</button>
                 <label class="btn" title="Sicherung laden (Cantoro-ZIP, ältere Cantoro .json oder Chorfolio-ZIP)"><svg class="i"><use href="#i-upload"/></svg> Laden<input type="file" id="restoreInput" accept=".json,.zip" hidden></label>
               </div>
             </div>
             <button class="help-x lib-x" id="libClose" title="Dateien schließen (Esc)"><svg class="i"><use href="#i-x"/></svg></button>
-            <div id="resumeCard" class="resume hidden"></div>
-            <input type="search" id="libSearch" placeholder="Stücke durchsuchen …" class="search">
-            <div class="lib-bar"><h3>Meine Stücke</h3><select id="libSort" aria-label="Sortierung"><option value="recent">Zuletzt geöffnet</option><option value="az">Titel A–Z</option><option value="new">Neu hinzugefügt</option></select></div>
-            <div id="libFolders" class="lib-folders"></div>
-            <div id="libList" class="lib-list"><p class="muted small">Noch keine eigenen Stücke – öffne eine Datei.</p></div>
-            <h3>Übungsstücke</h3>
-            <div id="demoList" class="lib-list"></div>
+            <nav class="lib-tabs" id="libTabs" role="tablist">
+              <button data-sec="mine" class="on" role="tab"><svg class="i"><use href="#i-folder"/></svg> Meine Stücke</button>
+              <button data-sec="demos" role="tab"><svg class="i"><use href="#i-piano"/></svg> Übungsstücke</button>
+              <button data-sec="gen" role="tab"><svg class="i"><use href="#i-music"/></svg> Tonleitern</button>
+            </nav>
+            <section class="lib-sec" id="libSecMine">
+              <div id="resumeCard" class="resume hidden"></div>
+              <div id="libRecent" class="lib-recent hidden"></div>
+              <div class="lib-bar"><input type="search" id="libSearch" placeholder="Stücke durchsuchen …" class="search"><select id="libSort" aria-label="Sortierung"><option value="recent">Zuletzt geöffnet</option><option value="az">Titel A–Z</option><option value="new">Neu hinzugefügt</option></select></div>
+              <div class="lib-types" id="libTypes"><button data-ty="all" class="on">Alle</button><button data-ty="score">♪ Noten</button><button data-ty="doc">PDF &amp; Bilder</button></div>
+              <div id="libFolders" class="lib-folders"></div>
+              <div id="libList" class="lib-list"><p class="muted small">Noch keine eigenen Stücke – öffne eine Datei.</p></div>
+              <details class="omr">
+              <summary>Gescannte Noten abspielen?</summary>
+              <p class="small">PDFs und Fotos kannst du direkt öffnen, lesen und mit dem Stift beschriften. Zum Abspielen und Üben mit Cantoro müssen gescannte Noten erst per Notenerkennung (OMR) in MusicXML umgewandelt werden. Im Browser allein ist das noch nicht zuverlässig genug. Bewährter Weg: den Scan mit einem OMR-Programm (z. B. das kostenlose <b>Audiveris</b> am PC oder capella-scan, ScanScore, PlayScore 2, Newzik) erkennen lassen, kurz korrigieren und als <b>MusicXML</b> exportieren – dann hier öffnen. Tipp: Auf dem Handy Dateien aus anderen Apps über „Teilen → Cantoro“ öffnen.</p>
+            </details>
+            </section>
+            <section class="lib-sec hidden" id="libSecDemos">
+              <p class="muted small">Zum Ausprobieren und Üben – Antippen öffnet das Stück.</p>
+              <div id="demoList" class="lib-list"></div>
+            </section>
+            <section class="lib-sec hidden" id="libSecGen">
             <h3>Tonleiter-Generator</h3>
             <div class="scale-gen card">
               <select id="sgKey"></select>
@@ -1077,10 +1097,7 @@
               <select id="sgOct"><option value="1">1 Oktave</option><option value="2" selected>2 Oktaven</option></select>
               <button class="btn primary" id="sgGo">Erzeugen</button>
             </div>
-            <details class="omr">
-              <summary>Noten aus Scans / PDFs?</summary>
-              <p class="small">Gescannte Noten (Foto/PDF) müssen erst per Notenerkennung (OMR) in MusicXML umgewandelt werden. Im Browser allein ist das noch nicht zuverlässig genug. Bewährter Weg: den Scan mit einem OMR-Programm (z. B. das kostenlose <b>Audiveris</b> am PC oder capella-scan, ScanScore, PlayScore 2, Newzik) erkennen lassen, kurz korrigieren und als <b>MusicXML</b> exportieren – dann hier öffnen. Tipp: Auf dem Handy Dateien aus anderen Apps über „Teilen → Cantoro“ öffnen.</p>
-            </details>
+            </section>
           </div>
         </div>
   </main>
@@ -1116,6 +1133,7 @@
     <button class="bn" id="bnMore"><svg class="i"><use href="#i-menu"/></svg>Mehr</button>
   </nav>
 </div>
+<div id="docView" class="docview hidden"></div>
 <div id="toast" class="toast hidden"></div>
 <div id="ptr" class="ptr"><svg class="i"><use href="#i-reload"/></svg></div>
 <div id="menu" class="menu hidden">

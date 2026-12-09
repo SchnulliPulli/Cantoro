@@ -25,6 +25,7 @@ import { analyze, accompaniment, injectHarmony, ACC_STYLES } from './harmony.js'
 import { Recorder, recordingToMidi, Metronome, AudioRecorder, connectMidi, midi, midiSupported, store, download, b64, unb64 } from './tools.js';
 import { cloud, cloudInit, cloudState, cloudSync, scheduleCloud, configureCloud, finishRedirect, googleConnect, cloudApp, webdavConnect, dsmLogin, cloudDisconnect, setAuto, renameDevice, redirectUri, modeName } from './cloudsync.js';
 import { startTour, tourRunning } from './tour.js';
+import { DocView, docKind } from './docview.js';
 import { initData, configureData, docGet, docPut, docDel, docsIndexGet, docsIndexSet, flushData, storageInfo, requestPersist, backupBlob, backupName, restoreBackup, isCantoroBackup, folderSupported, folderInit, folderChoose, folderReconnect, folderForget, folderState, syncNow, markChanged, backupDue, backupDone, backupSnooze } from './data.js';
 import { SCHEMA, migrateRecord } from './schema.js';
 // data first: editor tabs live in IndexedDB (older data is moved there once, see data.js)
@@ -1034,6 +1035,17 @@ function savePieceSettings(patch) {
   }, 400);
 }
 
+// ----- PDF / image viewer with annotations (docview.js) -----
+const docView = new DocView($('docView'), {
+  toast: (m, ms) => toast(m, ms),
+  onSave: (rec) => { store.get('scores', rec.id).then((r) => { if (!r) return; r.ann = rec.ann; r.dvPage = rec.dvPage; return store.put('scores', r); }).catch((e) => toast('Speichern fehlgeschlagen: ' + e.message, 4000)); },
+  onClose: () => { $('app').classList.remove('dv-open'); renderLibrary(); if (activeTab === 'score' || activeTab === 'edit') $('library').classList.remove('hidden'); },
+});
+function openDocView(rec) {
+  $('library').classList.add('hidden');
+  $('app').classList.add('dv-open');
+  docView.open(rec);
+}
 // ----- library -----
 let importing = 0;
 async function importFiles(files) {
@@ -1043,9 +1055,17 @@ async function importFiles(files) {
 async function importFilesNow(files) {
   let last = null;
   if (files.length) { readerGen++; $('library').classList.add('hidden'); await scoreBusy(true, files.length > 1 ? files.length + ' Dateien' : files[0].name); }
+  let lastDoc = null;
   for (const f of files) {
     try {
       const buf = await f.arrayBuffer();
+      if (docKind({ file: f.name, mime: f.type }) !== 'score') {
+        // PDF / photo of sheet music: kept as it is, opened in the viewer (with pen annotations)
+        const rec = { id: 's' + Date.now() + Math.random().toString(36).slice(2, 7), name: f.name.replace(/\.[^.]+$/, '').replace(/_/g, ' '), file: f.name, mime: f.type || '', data: buf, added: Date.now(), opened: Date.now(), fav: false, settings: {}, ann: {}, folder: libFolders.some((x) => x.id === libSel) ? libSel : '' };
+        await store.put('scores', rec);
+        lastDoc = rec;
+        continue;
+      }
       const xml = await fileToMusicXML(buf, f.name);
       const rec = { id: 's' + Date.now() + Math.random().toString(36).slice(2, 7), name: f.name.replace(/\.(musicxml|xml|mxl|capx|cap)$/i, '').replace(/_/g, ' '), file: f.name, data: buf, added: Date.now(), opened: Date.now(), fav: false, settings: {}, folder: libFolders.some((x) => x.id === libSel) ? libSel : '' };
       await store.put('scores', rec);
@@ -1055,6 +1075,7 @@ async function importFilesNow(files) {
     }
   }
   renderLibrary();
+  if (lastDoc && !last) { scoreBusy(false); openDocView(lastDoc); return; }
   if (last) {
     showTab('score');
     await openScore(last.xml, { id: last.rec.id, kind: 'file', name: last.rec.name, settings: {} });
@@ -1065,6 +1086,7 @@ $('fileInput').onchange = (e) => { importFiles([...e.target.files]); e.target.va
 async function openStored(id, extra = {}) {
   const rec = await store.get('scores', id);
   if (!rec) return;
+  if (docKind(rec) !== 'score') { rec.opened = Date.now(); store.put('scores', rec); openDocView(rec); return; }
   $('library').classList.add('hidden');
   await scoreBusy(true, rec.name);
   try {
@@ -1078,6 +1100,7 @@ async function openStored(id, extra = {}) {
 // folders: [{id, name, parent}] (nested), pieces carry rec.folder
 let libFolders = JSON.parse(localStorage.getItem('cantoro-folders') || '[]');
 let libSel = localStorage.getItem('cantoro-libsel') || 'all';
+let libType = localStorage.getItem('cantoro-libtype') || 'all'; // all | score | doc (PDF & pictures)
 const saveFolders = () => { localStorage.setItem('cantoro-folders', JSON.stringify(libFolders)); window.dispatchEvent(new CustomEvent('cantoro-data', { detail: { store: 'folders' } })); };
 const folderPath = (id) => { const f = libFolders.find((x) => x.id === id); return f ? (f.parent ? folderPath(f.parent) + ' / ' : '') + f.name : ''; };
 function isUnder(id, top) { for (let f = libFolders.find((x) => x.id === id); f; f = libFolders.find((x) => x.id === f.parent)) if (f.id === top) return true; return false; }
@@ -1148,19 +1171,23 @@ async function renderLibrary() {
   renderFolders(recs);
   const q = $('libSearch').value.trim().toLowerCase();
   recs = recs.filter((r) => !q || r.name.toLowerCase().includes(q) || folderPath(r.folder).toLowerCase().includes(q));
+  renderRecent(recs, q);
+  if (libType !== 'all') recs = recs.filter((r) => (docKind(r) === 'score') === (libType === 'score'));
   if (libSel === 'fav') recs = recs.filter((r) => r.fav);
   else if (libSel !== 'all') recs = recs.filter((r) => r.folder && isUnder(r.folder, libSel));
   const sort = $('libSort').value;
   recs.sort((a, b) => sort === 'az' ? a.name.localeCompare(b.name, 'de') : sort === 'new' ? b.added - a.added : (b.fav - a.fav) || (b.opened - a.opened));
   const box = $('libList');
-  if (!recs.length) { box.innerHTML = `<p class="muted small">${q ? 'Nichts gefunden.' : libSel === 'all' ? 'Noch keine eigenen Stücke – öffne eine Datei.' : 'In dieser Ansicht sind noch keine Stücke. Über ⋯ an einem Stück kannst du es in einen Ordner legen.'}</p>`; return; }
+  if (!recs.length) { box.innerHTML = `<p class="muted small">${q ? 'Nichts gefunden.' : libType === 'doc' && libSel === 'all' ? 'Noch keine PDFs oder Fotos – über „Datei öffnen“ hinzufügen.' : libSel === 'all' ? 'Noch keine eigenen Stücke – öffne eine Datei.' : 'In dieser Ansicht sind noch keine Stücke. Über ⋯ an einem Stück kannst du es in einen Ordner legen.'}</p>`; return; }
   box.innerHTML = '';
   for (const r of recs) {
     const el = document.createElement('div');
     el.className = 'item';
     const ext = (r.file.split('.').pop() || '').toUpperCase();
     const fp = r.folder ? folderPath(r.folder) : '';
-    el.innerHTML = `<span class="ic ${ext === 'CAPX' ? 'cap' : 'xml'}">${ext === 'CAPX' ? 'CAP' : 'XML'}</span><div class="tx"><div class="t1">${esc(r.name)}</div><div class="t2">${ext} · ${new Date(r.added).toLocaleDateString('de-DE')}${fp ? ' · 📁 ' + esc(fp) : ''}</div></div>
+    const kind = docKind(r), nAnn = kind !== 'score' && r.ann ? Object.values(r.ann).reduce((a, l) => a + (l ? l.length : 0), 0) : 0;
+    const badge = kind === 'pdf' ? '<span class="ic pdf">PDF</span>' : kind === 'img' ? `<span class="ic img">${ico('image')}</span>` : `<span class="ic ${ext === 'CAPX' ? 'cap' : 'xml'}">${ext === 'CAPX' ? 'CAP' : 'XML'}</span>`;
+    el.innerHTML = `${badge}<div class="tx"><div class="t1">${esc(r.name)}</div><div class="t2">${ext} · ${new Date(r.added).toLocaleDateString('de-DE')}${nAnn ? ` · ✎ ${nAnn} Anmerkung${nAnn > 1 ? 'en' : ''}` : ''}${fp ? ' · 📁 ' + esc(fp) : ''}</div></div>
       <button class="act ${r.fav ? 'fav' : ''}" data-a="fav" title="Favorit">${r.fav ? '★' : '☆'}</button><button class="act" data-a="more" title="Umbenennen, Ordner, Originaldatei, Löschen">⋯</button>`;
     el.onclick = (e) => {
       const a = e.target.dataset.a;
@@ -1172,6 +1199,33 @@ async function renderLibrary() {
   }
 }
 $('libSearch').oninput = renderLibrary;
+// sections of the file browser and the kind of files shown
+function libSection(sec) {
+  document.querySelectorAll('#libTabs [data-sec]').forEach((b) => b.classList.toggle('on', b.dataset.sec === sec));
+  $('libSecMine').classList.toggle('hidden', sec !== 'mine');
+  $('libSecDemos').classList.toggle('hidden', sec !== 'demos');
+  $('libSecGen').classList.toggle('hidden', sec !== 'gen');
+  localStorage.setItem('cantoro-libsec', sec);
+}
+$('libTabs').onclick = (e) => { const b = e.target.closest('[data-sec]'); if (b) libSection(b.dataset.sec); };
+libSection(localStorage.getItem('cantoro-libsec') || 'mine');
+const syncTypes = () => document.querySelectorAll('#libTypes [data-ty]').forEach((b) => b.classList.toggle('on', b.dataset.ty === libType));
+syncTypes();
+$('libTypes').onclick = (e) => { const b = e.target.closest('[data-ty]'); if (!b) return; libType = b.dataset.ty; localStorage.setItem('cantoro-libtype', libType); syncTypes(); renderLibrary(); };
+// the last pieces at a glance (only without a search)
+function renderRecent(recs, q) {
+  const box = $('libRecent');
+  const last = q ? [] : recs.filter((r) => r.opened).sort((a, b) => b.opened - a.opened).slice(0, 8);
+  box.classList.toggle('hidden', last.length < 2);
+  if (last.length < 2) return;
+  box.innerHTML = '<div class="lr-h">Zuletzt geöffnet</div><div class="lr-row">' + last.map((r) => {
+    const k = docKind(r);
+    return `<button class="lr-i" data-id="${esc(r.id)}" title="${esc(r.name)}"><span class="lr-ic ${k}">${k === 'pdf' ? 'PDF' : k === 'img' ? ico('image') : ico('music')}</span><span class="lr-t">${esc(r.name)}</span></button>`;
+  }).join('') + '</div>';
+}
+$('libRecent').onclick = (e) => { const b = e.target.closest('[data-id]'); if (b) openStored(b.dataset.id); };
+// while the file browser is open the keyboard steps aside (more room for the list)
+new MutationObserver(() => $('app').classList.toggle('lib-open', !$('library').classList.contains('hidden'))).observe($('library'), { attributes: true, attributeFilter: ['class'] });
 
 $('demoList').innerHTML = '';
 for (const d of DEMOS) {

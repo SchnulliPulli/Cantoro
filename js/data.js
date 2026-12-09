@@ -332,7 +332,7 @@ async function fileAt(root, path, create) {
   for (const p of parts.slice(0, -1)) d = await d.getDirectoryHandle(p, { create });
   return d.getFileHandle(parts[parts.length - 1], { create });
 }
-const KNOWN = /\.(musicxml|xml|mxl|capx|mid|midi|mscz|abc)$/i;
+const KNOWN = /\.(musicxml|xml|mxl|capx|mid|midi|mscz|abc|pdf|png|jpe?g|webp|gif)$/i;
 async function* walk(d, base = '') {
   for await (const [name, h] of d.entries()) {
     if (h.kind === 'directory') yield* walk(h, base + name + '/');
