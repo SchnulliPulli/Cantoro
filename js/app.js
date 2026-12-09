@@ -1039,7 +1039,21 @@ function savePieceSettings(patch) {
 const docView = new DocView($('docView'), {
   toast: (m, ms) => toast(m, ms),
   onSave: (rec) => { store.get('scores', rec.id).then((r) => { if (!r) return; r.ann = rec.ann; r.dvPage = rec.dvPage; return store.put('scores', r); }).catch((e) => toast('Speichern fehlgeschlagen: ' + e.message, 4000)); },
-  onClose: () => { $('app').classList.remove('dv-open'); renderLibrary(); if (activeTab === 'score' || activeTab === 'edit') $('library').classList.remove('hidden'); },
+  onClose: () => { $('app').classList.remove('dv-open'); if (omr.fromDoc) return; renderLibrary(); if (activeTab === 'score' || activeTab === 'edit') $('library').classList.remove('hidden'); },
+  // "Noten erkennen" in the PDF / picture viewer: a new piece in the editor, the page goes to the recognition
+  onOmr: (canvas, info) => {
+    omr.fromDoc = info;
+    docView.close();
+    omr.fromDoc = null;
+    $('library').classList.add('hidden');
+    showTab('edit');
+    const sc = newScore('piano');
+    sc.title = `${String(info.name).replace(/\.(pdf|png|jpe?g|webp|gif)$/i, '')} – S. ${info.page}`;
+    openInTab(sc);
+    omrOpen(true);
+    omr.autoClef = true;
+    omrRun(canvas);
+  },
 });
 function openDocView(rec) {
   $('library').classList.add('hidden');
@@ -5485,6 +5499,8 @@ function omrRun(src) {
 }
 function omrShow() {
   const { staves, img, angle } = omr.res;
+  // from a PDF page: an even number of staves is most likely piano (pairs), otherwise one melody line
+  if (omr.autoClef) { omr.autoClef = false; $('omrClef').value = staves.length >= 2 && staves.length % 2 === 0 ? 'pairs' : 'G'; }
   const c = $('omrCanvas');
   c.width = img.w; c.height = img.h;
   const g = c.getContext('2d');
