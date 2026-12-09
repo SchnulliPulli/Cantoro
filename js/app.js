@@ -37,12 +37,13 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 // ---------------- settings ----------------
 const isPhone = Math.min(screen.width, screen.height) < 600;
 const isTablet = !isPhone && Math.min(screen.width, screen.height) < 1100 && matchMedia('(pointer: coarse)').matches;
+const isTouchDev = isPhone || isTablet; // phones and tablets (a computer with a touch screen counts as a computer)
 const DEFAULTS = {
   instrument: 'grand', volume: 0.8, reverb: 0.18, velY: false, transpose: 0,
   keysL: isPhone ? 10 : isTablet ? 15 : 24, keysP: isPhone ? 7 : isTablet ? 11 : 16,
   kbHPlay: isPhone ? 72 : isTablet ? 64 : 58, kbHPlayP: isPhone ? 50 : 48, kbH: isPhone ? 46 : 40, kbHScoreP: 22,
   labels: 'c', naming: 'de', dual: false, follow: false, theme: 'dark', pedalMode: 'auto',
-  a4: 440, temper: 'equal', temperRoot: 0, wake: true, vibrate: matchMedia('(pointer: coarse)').matches, pinchKeys: true, scale: '', startKeys: true, playKeys: true, edHints: true, autoBackup: 'weekly', uiMode: 'auto', scoreFmt: 'Endless', scoreFit: 'width', autoScroll: true, skipRests: false, acc: { style: 'off', last: 'block', src: 'auto', inst: 'grand', vol: 0.6, bass: true, show: false },
+  a4: 440, temper: 'equal', temperRoot: 0, wake: true, vibrate: matchMedia('(pointer: coarse)').matches, pinchKeys: true, scale: '', startKeys: isTouchDev, playKeys: isTouchDev, edHints: true, autoBackup: 'weekly', uiMode: 'auto', scoreFmt: 'Endless', scoreFit: 'width', autoScroll: true, skipRests: false, acc: { style: 'off', last: 'block', src: 'auto', inst: 'grand', vol: 0.6, bass: true, show: false },
 };
 const settings = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('webpiano-settings') || '{}') };
 // long rests: a skip button instead of rushing through them automatically (the automatic skip stays an option)
@@ -55,6 +56,8 @@ if (settings.v !== 2) { // migrate from v1 (pixel key width) to bigger, count-ba
   settings.kbHPlay = DEFAULTS.kbHPlay; settings.kbHPlayP = DEFAULTS.kbHPlayP; settings.velY = false;
   delete settings.keyW;
 }
+// computers: "Klavier" and the start no longer jump into the keys-only fullscreen (once for existing installs)
+if (!settings.pcKeysV) { settings.pcKeysV = 1; if (!isTouchDev) { settings.startKeys = false; settings.playKeys = false; } }
 if ((settings.hv || 0) < 1) { settings.hv = 1; settings.vibrate = DEFAULTS.vibrate; } // haptic key strike on by default on touch
 const isPortrait = () => window.innerHeight > window.innerWidth;
 const currentKeys = () => (isPortrait() ? settings.keysP : settings.keysL);
@@ -439,7 +442,7 @@ function navTo(t) {
   showTab(t);
   if (t === 'play' && settings.playKeys && !pianoMode) setPianoMode(true);
 }
-const TOOL_TABS = ['tune', 'tools', 'guitar'];
+const TOOL_TABS = ['voice', 'trainer', 'tune', 'tools', 'guitar'];
 document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => { if (b.dataset.group) openToolsPop(); else navTo(b.dataset.tab); }));
 // "Tools" in the top bar: a small menu with tuner, metronome & recordings, guitar
 function openToolsPop(on = $('toolsPop').classList.contains('hidden')) {
@@ -455,6 +458,7 @@ $('toolsPop').onclick = (e) => { const b = e.target.closest('[data-tab]'); if (b
 document.addEventListener('pointerdown', (e) => { if (!$('toolsPop').classList.contains('hidden') && !e.target.closest('#toolsPop, #toolsTabBtn')) openToolsPop(false); }, true);
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('toolsPop').classList.contains('hidden')) openToolsPop(false); });
 $('toolsBar').onclick = (e) => { const b = e.target.closest('[data-tab]'); if (b) navTo(b.dataset.tab); };
+window.__showTab = (t) => showTab(t); // used by the layout checks in tests
 function showTab(t) {
   activeTab = t;
   $('app').dataset.tab = t;
@@ -463,7 +467,9 @@ function showTab(t) {
   $('pageTitle').textContent = TITLES[t] || '';
   const navT = t === 'edit' ? 'score' : t; // "Noten" = reading/practising and editing
   document.querySelectorAll('#bottomNav [data-tab]').forEach((b) => b.classList.toggle('active', b.dataset.tab === navT));
-  $('bnMore').classList.toggle('active', ['tools', 'settings', 'guitar', 'tune'].includes(t));
+  $('bnTools').classList.toggle('active', TOOL_TABS.includes(t));
+  $('bnMore').classList.toggle('active', t === 'settings');
+  if (TOOL_TABS.includes(t) && settings.lastTool !== t) { settings.lastTool = t; saveSettings(); }
   document.querySelectorAll('#dtView [data-view]').forEach((b) => b.classList.toggle('on', b.dataset.view === t));
   if (t === 'score' || t === 'edit') { if (settings.notenView !== t) { settings.notenView = t; saveSettings(); } }
   else $('library').classList.add('hidden');
@@ -1918,6 +1924,7 @@ function reloadApp() {
 }
 $('menuBtn').onclick = () => openMenu($('menu').classList.contains('hidden'));
 $('bnMore').onclick = () => openMenu(true);
+$('bnTools').onclick = () => navTo(TOOL_TABS.includes(activeTab) ? activeTab : (TOOL_TABS.includes(settings.lastTool) ? settings.lastTool : 'voice'));
 $('reloadBtn').onclick = reloadApp;
 $('menu').onclick = async (e) => {
   if (e.target.id === 'menu' || e.target.closest('[data-close]')) { openMenu(false); return; }
@@ -5429,9 +5436,7 @@ function runTour() {
     { el: navEl('play'), title: 'Klavier', text: `Antippen öffnet die <b>Tasten im Vollbild</b>. ${phone || isPhone ? 'Hältst du das Handy <b>hochkant</b>, siehst du <b>zwei Klaviaturen übereinander</b>; drehst du es <b>quer</b>, eine breite Klaviatur – Cantoro wechselt automatisch.' : 'Mit ✕ oben links kommst du zur normalen Klavier-Seite mit Klängen und Einstellungen.'}` },
     { el: shownEl('.kb-bar'), title: 'Klaviatur-Leiste', text: 'Oktave verschieben (‹ ›), Tasten größer oder kleiner, Schiebe-Modus zum Verschieben per Wischen, Metronom und <b>Pedal</b>. Mehr Tasten zeigst du auch mit zwei Fingern (Zoom).' },
     { el: navEl('score'), title: 'Noten', text: '<b>capella</b>, <b>MusicXML</b> und MIDI öffnen, anhören und mitspielen oder mitsingen – mit Warte-Modus, Schleife und Tempo. Über <b>Dateien</b> erreichst du deine Bibliothek; der Umschalter oben wechselt zwischen <b>Ansehen &amp; Üben</b> und <b>Bearbeiten</b> im Notensatz.' },
-    { el: navEl('voice'), title: 'Gesang', text: 'Singe ins Mikrofon: Cantoro zeigt deine Tonhöhe live, misst deinen <b>Stimmumfang</b> und hilft beim Treffen von Tönen.' },
-    { el: navEl('trainer'), title: 'Üben', text: 'Gehörbildung, Noten lesen, Intervalle und Akkorde – mit Tagesziel, Serie und Statistik.' },
-    { el: shownEl('#toolsTabBtn', '#bnMore'), title: 'Tools', text: phone ? 'Unter <b>Mehr</b> findest du die <b>Tools</b> – <b>Stimmgerät</b>, <b>Metronom &amp; Aufnahmen</b> und <b>Gitarre</b> – sowie die Einstellungen und alle Aktionen.' : 'Hier sind die <b>Tools</b> zusammengefasst: <b>Stimmgerät</b>, <b>Metronom &amp; Aufnahmen</b> und <b>Gitarre</b>.' },
+    { el: shownEl('#toolsTabBtn', '#bnTools'), title: 'Tools', text: 'Unter <b>Tools</b> findest du <b>Gesang</b> (Tonhöhe live, Stimmumfang, Singen nach Noten), <b>Üben</b> (Gehörbildung, Noten lesen, Tagesziel), das <b>Stimmgerät</b>, <b>Metronom &amp; Aufnahmen</b> und die <b>Gitarre</b>. Oben wechselst du dann zwischen den Tools.' },
     { el: shownEl('#dataCard'), title: 'Deine Daten', text: 'Alles bleibt auf deinem Gerät. Hier sicherst du als ZIP, legst am PC einen <b>lokalen Ordner</b> fest (mit Anleitung) und darunter den <b>Abgleich zwischen Geräten</b> über Google Drive oder dein NAS.', before: () => { showTab('settings'); const c = $('dataCard'); if (c) c.scrollIntoView({ block: 'start' }); } },
     { title: 'Viel Spaß!', text: 'Die Tour findest du jederzeit wieder im <b>Menü</b> (☰ bzw. „Mehr“) unter <b>„Tour durch Cantoro“</b> und in den Einstellungen. Tastenkürzel zeigt <b>F1</b>.', before: () => showTab('play') },
   ], { onEnd: () => { localStorage.setItem('cantoro-tour', '1'); showTab('play'); } });
