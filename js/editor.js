@@ -389,7 +389,7 @@ export function tabPlan(lists, kind, clef) {
   const out = new Map();
   let pos = 0;
   lists.forEach((list) => (list || []).forEach((e) => {
-    if (e.rest || !e.n || !e.n.length) return;
+    if (e.rest || e.sl || !e.n || !e.n.length) return;
     const idx = e.n.map((_, i) => i).sort((a, b) => e.n[b].m - e.n[a].m);
     const used = open.map(() => false), cur = [];
     let best = null;
@@ -629,8 +629,9 @@ export function toMusicXML(sc, opt = {}) {
               for (let i = 0; i < q.dots; i++) b.push('<dot/>');
               if (nt && nt.ca && q.first) { const al = spell(nt.m, F, nt.p || 0).alter; b.push(`<accidental cautionary="yes"${nt.ca === 'p' ? ' parentheses="yes"' : ''}>${ACC_XML[al] || 'natural'}</accidental>`); }
               if (e.tup) { const r = tupRatio(e); b.push(`<time-modification><actual-notes>${r[0]}</actual-notes><normal-notes>${r[1]}</normal-notes></time-modification>`); }
-              if (stem && nt) b.push(`<stem>${stem}</stem>`);
-              if (nc && nt) b.push(`<notehead color="${nc}">normal</notehead>`);
+              if (nt && e.sl === 'b') b.push('<stem>none</stem>');
+              else if (stem && nt) b.push(`<stem>${stem}</stem>`);
+              if ((nc || e.sl) && nt) b.push(`<notehead${nc ? ` color="${nc}"` : ''}>${e.sl ? 'slash' : 'normal'}</notehead>`);
               b.push(staffTag);
               if (beams && ni === 0 && beams.has(q)) b.push(beams.get(q));
               const nots = [];
@@ -638,6 +639,8 @@ export function toMusicXML(sc, opt = {}) {
               if (tStart) nots.push('<tied type="start"/>');
               if (ni === 0 && q.first && e.slS) nots.push(`<slur type="start" number="${v + 1}"/>`);
               if (ni === 0 && q.last && e.slE) nots.push(`<slur type="stop" number="${v + 1}"/>`);
+              if (ni === 0 && q.first && prev && prev.gl && !prev.rest && !e.rest) nots.push(`<slide type="stop" number="${v + 5}"/>`);
+              if (ni === 0 && q.last && e.gl && list[q.ei + 1] && !list[q.ei + 1].rest) nots.push(`<slide type="start" number="${v + 5}" line-type="${e.gl === 'w' ? 'wavy' : 'solid'}">gliss.</slide>`);
               if (ni === 0 && tupStart) nots.push(`<tuplet type="start" bracket="yes"${tupRatio(e)[0] === 3 ? '' : ' show-number="actual"'}/>`);
               if (ni === 0 && tupStop) nots.push('<tuplet type="stop"/>');
               if (nt && e.art && e.art.includes('arpeggiate') && e.n.length > 1) nots.push('<arpeggiate/>');
@@ -870,6 +873,9 @@ export function fromMusicXML(xml) {
           if (el.querySelector('slur[type=start]')) ev.slS = true;
           if (el.querySelector('slur[type=stop]')) ev.slE = true;
           if (el.querySelector('arpeggiate') && !(ev.art || []).includes('arpeggiate')) (ev.art || (ev.art = [])).push('arpeggiate');
+          const gl = el.querySelector('glissando[type=start], slide[type=start]');
+          if (gl) ev.gl = gl.getAttribute('line-type') === 'wavy' ? 'w' : true;
+          if (txt(el, 'notehead') === 'slash') ev.sl = txt(el, 'stem') === 'none' ? 'b' : true;
         };
         if (isChord && prevEv && midi != null && !prevEv.rest) { if (!prevEv.n.some((n) => n.m === midi)) prevEv.n.push({ m: midi, p: alter > 0 ? 1 : alter < 0 ? -1 : 0, ...cau() }); notations(prevEv); if (el.querySelector('tie[type=start]')) prevEv.tie = true; continue; }
         if (isChord) continue;
@@ -2341,6 +2347,47 @@ export class Editor {
     });
     this.changed();
   }
+  // glissando from the selected note(s) to the next note: straight line, again = wavy line, again = off
+  toggleGliss() {
+    const ts = this.targets().filter((e) => !e.rest);
+    if (!ts.length) return null;
+    this.snapshot();
+    const next = !ts[0].gl ? true : ts[0].gl === true ? 'w' : null;
+    ts.forEach((e) => { if (next) e.gl = next; else delete e.gl; });
+    this.changed();
+    return next;
+  }
+  // rhythm slashes (lead sheets): the selected notes become slashes on the middle line and play the chord in force;
+  // selected rests become one slash per beat (without stems). Again = normal notes.
+  slashes() {
+    const r = this.range();
+    if (!r) return null;
+    const mid = (gi, ei) => { const [st, oc] = MID_LINE[this.clefAt(gi, ei)] || MID_LINE.G; return (oc + 1) * 12 + STEP_PC[st]; };
+    const sel = this.ev.slice(r[0], r[1] + 1);
+    const off = sel.length && sel.every((e) => e.sl || e.rest) && sel.some((e) => e.sl);
+    this.snapshot();
+    if (off) { sel.forEach((e) => { delete e.sl; }); this.changed(); return false; }
+    const L = layout(this.sc);
+    const out = [];
+    let t = this.timeOf(this.staff, r[0] - 1, this.voice);
+    sel.forEach((e, k) => {
+      const len = evLen(e);
+      const m = mid(this.staff, r[0] + k);
+      if (e.rest && !e.gr) {
+        const [b, bt] = L.mTime[L.measAt(t)];
+        const beat = bt === 8 && b % 3 === 0 ? 72 : (4 * DIV) / bt;
+        const bd = decompose(beat)[0];
+        let left = len;
+        while (left >= beat && bd) { out.push({ d: bd.d, dots: bd.dots, rest: false, sl: 'b', n: [{ m, p: 0 }] }); left -= beat; }
+        if (left > 0) decompose(left).forEach((x) => out.push({ d: x.d, dots: x.dots, rest: true, n: [] }));
+      } else if (!e.gr) { e.sl = true; e.n = [{ m, p: 0 }]; delete e.tie; out.push(e); } else out.push(e);
+      t += len;
+    });
+    this.ev.splice(r[0], sel.length, ...out);
+    this.sel = r[0] + out.length - 1; this.anchor = r[0];
+    this.changed();
+    return true;
+  }
   // beams by hand: 'break' = the beam starts anew at this note, 'join' = beamed to the note before it
   setBeam(mode) {
     const ts = this.targets().filter((e) => !e.rest && !e.gr);
@@ -3004,6 +3051,9 @@ export class Editor {
         t += evLen(e);
       });
     });
+    // chord symbols in force (for rhythm slashes): from all staves, by time
+    const chordsT = items.filter((it) => it.e.ch).map((it) => [it.t, it.e.ch]).sort((a, b) => a[0] - b[0]);
+    const chordAt = (t) => { let c = null; for (const [ct, ch] of chordsT) { if (ct > t) break; c = ch; } return c; };
     const t0 = this.engine.now + 0.12;
     const timers = [];
     const at = (when, fn) => timers.push(setTimeout(fn, Math.max(0, (when - this.engine.now) * 1000)));
@@ -3025,7 +3075,10 @@ export class Editor {
         const { e, ev, i } = it;
         const when = base + (it.t - from) * spd;
         if (!seen.has(it.t)) { seen.add(it.t); cursorTimes.push([when, it.t]); }
-        if (!e.rest) {
+        if (!e.rest && e.sl) {
+          const ch = this.hooks.chordTones && chordAt(it.t);
+          if (ch) { const sh = soundShift(this.sc, L.staves[it.gi].pi); this.hooks.chordTones(ch).forEach((mm) => this.pnRaw(mm + sh, it.vel * 0.8, when, evLen(e) * spd * 0.85)); }
+        } else if (!e.rest) {
           const sh = soundShift(this.sc, L.staves[it.gi].pi);
           if (e.gr) { e.n.forEach((n) => this.pnRaw(n.m + sh, it.vel * 0.85, Math.max(this.engine.now, when - 0.07), 0.09)); continue; }
           const prev = ev[i - 1];
@@ -3038,6 +3091,13 @@ export class Editor {
           ms.forEach((mm, k) => {
             const w = when + k * arp;
             this.pnRaw(mm, it.vel, w, len * spd * f);
+            // glissando: a quick run up/down to the next note in the second half of this one
+            const nx = ev[j + 1];
+            if (k === 0 && ev[j].gl && nx && !nx.rest && nx.n.length) {
+              const a = mm, b = nx.n[0].m + sh, steps = Math.abs(b - a) - 1;
+              const span = evLen(ev[j]) * spd * 0.55, g0 = w + len * spd - span;
+              for (let s = 1; s <= steps; s++) this.pnRaw(a + Math.sign(b - a) * s, it.vel * 0.55, g0 + (span * (s - 1)) / Math.max(1, steps), Math.max(0.05, span / Math.max(1, steps)));
+            }
             at(w, () => this.hooks.mark && this.hooks.mark(mm, true));
             at(w + len * spd * 0.9, () => this.hooks.mark && this.hooks.mark(mm, false));
           });

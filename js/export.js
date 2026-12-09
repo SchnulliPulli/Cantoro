@@ -174,11 +174,15 @@ export function midi(sc, { chords = false, chordTones = null } = {}) {
     const nm = p.staves.length > 1 ? `${p.name} ${si + 1}` : p.name;
     const evs = [{ t: 0, o: 0, b: [0xff, 0x03, ...vlq(str(nm).length), ...str(nm)] }, { t: 0, o: 0, b: [0xc0 | c, GM(p.name)] }];
     [s.ev, s.v2 || [], s.v3 || [], s.v4 || []].forEach((list) => {
-      let t = 0, vel = 78;
+      let t = 0, vel = 78, lastCh = null;
       list.forEach((e, i) => {
         const L = evLen(e);
         if (e.dyn) vel = VEL[e.dyn] || vel;
-        if (!e.rest && !e.gr) {
+        if (e.ch) lastCh = e.ch;
+        if (!e.rest && !e.gr && e.sl) {
+          // rhythm slashes sound as the chord symbol in force
+          if (chordTones && lastCh) unfold(t).forEach((tt) => chordTones(lastCh).forEach((m) => { evs.push({ t: tt, o: 1, b: [0x90 | c, m, Math.round(vel * 0.8)] }); evs.push({ t: tt + Math.max(6, Math.round(L * 0.9)), o: 0, b: [0x80 | c, m, 0] }); }));
+        } else if (!e.rest && !e.gr) {
           const prev = list[i - 1];
           e.n.forEach((n) => {
             if (prev && prev.tie && !prev.rest && prev.n.some((x) => x.m === n.m)) return;

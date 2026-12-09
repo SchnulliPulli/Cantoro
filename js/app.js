@@ -5060,6 +5060,8 @@ cmd('dot2', 'Noten', 'Doppelpunktierung', () => editor.toggleDot(true), { k: 'Sh
 cmd('tup', 'Noten', 'Triole', () => editor.toggleTup(), { k: 'Strg+3', pal: 'notes', glyph: '<b>3</b>', on: (e) => e && e.tup === true });
 [[2, 'Duole (2 in der Zeit von 3, z. B. im 6/8)'], [5, 'Quintole (5 in der Zeit von 4)'], [6, 'Sextole (6 in der Zeit von 4)'], [7, 'Septole (7 in der Zeit von 4)'], [4, 'Quartole (4 in der Zeit von 3)'], [9, 'Nonole (9 in der Zeit von 8)']].forEach(([n, label]) => cmd('tup' + n, 'Noten', label, () => editor.toggleTup(n), { k: n === 4 || n === 9 ? '' : 'Strg+' + n, pal: 'notes', glyph: `<b>${n}</b>`, on: (e) => e && e.tup === n }));
 cmd('rest', 'Noten', 'Pause', () => (editor.selByUser && editor.selEv() ? editor.toRest() : editor.rest()), { k: '0 / R' });
+cmd('gliss', 'Noten', 'Glissando zur nächsten Note (gerade → Wellenlinie → aus)', () => { const r = editor.toggleGliss(); if (r === null) toast('Erst die Startnote auswählen', 1400); else toast(r === 'w' ? 'Glissando als Wellenlinie' : r ? 'Glissando zur nächsten Note' : 'Glissando aus', 1300); }, { pro: 1, pal: 'lines', glyph: '<b style="font-size:11px">gliss.</b>', on: (e) => e && !!e.gl });
+cmd('slashes', 'Noten', 'Rhythmus-Schrägstriche (Slash-Notation): Pausen → ein Schrägstrich je Schlag, Noten → Rhythmus-Slashes; spielt den gültigen Akkord', () => { const r = editor.slashes(); if (r === null) toast('Erst Takte oder Noten auswählen', 1400); else toast(r ? 'Slash-Notation – Akkordsymbole darüber setzen (K)' : 'Wieder normale Noten', 1800); }, { pro: 1, pal: 'notes', glyph: '<b>/ /</b>', on: (e) => e && !!e.sl });
 cmd('beamBreak', 'Noten', 'Balken hier trennen (neuer Balken ab dieser Note)', () => { if (!editor.setBeam('break')) toast('Erst Achtel oder kürzere Noten auswählen', 1500); }, { pro: 1, pal: 'notes', glyph: '<b style="font-size:12px">♪|♪</b>', on: (e) => e && e.bm === 'break' });
 cmd('beamJoin', 'Noten', 'Balken verbinden (ausgewählte Noten / mit der vorigen Note)', () => { if (!editor.setBeam('join')) toast('Erst Achtel oder kürzere Noten auswählen', 1500); }, { pro: 1, pal: 'notes', glyph: '<b style="font-size:12px">♫</b>', on: (e) => e && e.bm === 'join' });
 cmd('beamAuto', 'Noten', 'Balken wieder automatisch', () => editor.setBeam('auto'), { pro: 1, pal: 'notes', glyph: '<b style="font-size:11px">♫ A</b>' });
@@ -5804,12 +5806,13 @@ function edCtxItems(kind) {
   const bars = sub('Wiederholung & Taktstrich', Object.keys(BARS).map((id) => it('bar:' + id, BARS[id])));
   const jumps = sub('Sprungzeichen (D.C., D.S., Coda …)', Object.keys(NAVS).map((id) => it('nav:' + id, NAVS[id])));
   if (kind === 'none') return [it('paste', 'Einfügen'), it('selAll', 'Alles auswählen'), '-', meas, bars, jumps, '-', it('undo', 'Rückgängig'), it('redo', 'Wiederholen'), it('play', 'Abspielen')];
-  if (kind === 'rest') return [durRow, it('dot', 'Punktiert'), it('tup', 'Triole'), tups, '-', it('rest', 'In Note umwandeln'), it('del', 'Löschen'), '-', ...clip, '-', meas, bars, jumps, it('props', 'Eigenschaften …')];
+  if (kind === 'rest') return [durRow, it('dot', 'Punktiert'), it('tup', 'Triole'), tups, '-', it('rest', 'In Note umwandeln'), it('slashes', 'Mit Schrägstrichen füllen (Slash)'), it('del', 'Löschen'), '-', ...clip, '-', meas, bars, jumps, it('props', 'Eigenschaften …')];
   return [
     durRow,
     it('dot', 'Punktiert'), it('tup', 'Triole'), tups, it('tie', 'Haltebogen'), it('slur', 'Bindebogen'),
     '-',
     sub('Tonhöhe', [it('stepU', 'Halbton höher'), it('stepD', 'Halbton tiefer'), it('octU', 'Oktave höher'), it('octD', 'Oktave tiefer'), it('enh', 'Enharmonisch verwechseln'), it('caution', 'Warnvorzeichen')]),
+    sub('Leadsheet', [it('slashes', 'Slash-Notation an/aus'), it('gliss', 'Glissando zur nächsten Note'), it('chordsym', 'Akkordsymbol …')]),
     sub('Balken', [it('beamBreak', 'Hier trennen'), it('beamJoin', 'Verbinden'), it('beamAuto', 'Automatisch')]),
     sub('Akkord', [it('iv3', 'Terz darüber'), it('iv5', 'Quinte darüber'), it('iv6', 'Sexte darüber'), it('iv8', 'Oktave darüber'), '-', it('selTop', 'Nur oberste Note'), it('selBottom', 'Nur unterste Note'), it('chordsym', 'Akkordsymbol …')]),
     sub('Artikulation', Object.keys(ARTS).map((id) => it('art:' + id, ARTS[id][1]))),
