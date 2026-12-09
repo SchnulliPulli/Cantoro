@@ -1395,7 +1395,7 @@ svg.nt { width: 22px; height: 22px; pointer-events: none; }
 .tp-i small { color: var(--muted); font-size: 12px; }
 .tp-i kbd { font-size: 11px; color: var(--muted); background: var(--panel2); border: 1px solid var(--line); border-radius: 5px; padding: 1px 5px; }
 .tools-bar { display: none; flex: none; gap: 4px; padding: 6px calc(10px + var(--safe-r)) 6px calc(10px + var(--safe-l)); border-bottom: 1px solid var(--line); background: var(--bg, #0f1017); overflow-x: auto; scrollbar-width: none; }
-#app[data-tab="tools"] .tools-bar, #app[data-tab="tune"] .tools-bar, #app[data-tab="guitar"] .tools-bar { display: flex; }
+#app[data-tab="tools"] .tools-bar, #app[data-tab="tune"] .tools-bar, #app[data-tab="guitar"] .tools-bar, #app[data-tab="voice"] .tools-bar, #app[data-tab="trainer"] .tools-bar { display: flex; }
 #app.pianomode .tools-bar { display: none !important; }
 .tools-bar button { flex: 1 1 0; min-width: 0; display: inline-flex; align-items: center; justify-content: center; gap: 7px; border: 1px solid var(--line); background: var(--panel2); color: var(--muted); padding: 7px 10px; border-radius: 10px; cursor: pointer; font-weight: 650; font-size: 13px; white-space: nowrap; }
 .tools-bar button span { overflow: hidden; text-overflow: ellipsis; }
@@ -1453,3 +1453,19 @@ svg.nt { width: 22px; height: 22px; pointer-events: none; }
 .tour-btns button:focus:not(:focus-visible) { outline: none; }
 .tools-bar .tb-s { display: none; }
 @media (max-width: 520px) { .tools-bar .tb-l { display: none; } .tools-bar .tb-s { display: inline; } }
+
+/* ---------- layout fixes: labels wrap instead of running under switches, sliders shrink ---------- */
+.srow > span:first-child:not(.rng):not(.data-btns), .srow.sw > span { white-space: normal; flex: 1 1 auto; min-width: 0; line-height: 1.35; display: block; }
+.srow > :last-child:not(:first-child) { flex-shrink: 0; }
+.srow > span:first-child:not(.rng) small { display: inline; }
+.rng { min-width: 0; max-width: 100%; }
+.rng input[type=range] { flex: 1 1 auto; min-width: 60px; width: 140px; }
+.rng b { flex: none; min-width: 4.5ch; }
+.form-grid .rng input[type=range] { width: auto; }
+.form-grid > * { min-width: 0; }
+/* Backup-Hinweis: auf schmalen Geräten umbrechen statt Text zu quetschen */
+.backup-nag { width: max-content; max-width: min(560px, calc(100vw - 20px)); flex-wrap: wrap; }
+.backup-nag > span { flex: 1 1 200px; min-width: 0; line-height: 1.35; }
+.backup-nag .btn { flex: none; }
+@media (max-width: 560px) { .backup-nag { width: calc(100vw - 20px); } .backup-nag > span { flex-basis: calc(100% - 40px); } .backup-nag .btn { flex: 1 1 0; } }
+body:has(.tour) .backup-nag { display: none; }

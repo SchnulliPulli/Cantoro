@@ -90,9 +90,7 @@
     <nav class="tabs" role="tablist">
       <button class="tab active" data-tab="play" role="tab" title="Klavier (Alt+1)"><svg class="i"><use href="#i-piano"/></svg><span class="tl">Klavier</span></button>
       <button class="tab" data-tab="score" role="tab" title="Noten: ansehen, üben, bearbeiten (Alt+2 / Alt+7)"><svg class="i"><use href="#i-music"/></svg><span class="tl">Noten</span></button>
-      <button class="tab" data-tab="voice" role="tab" title="Gesang (Alt+3)"><svg class="i"><use href="#i-mic"/></svg><span class="tl">Gesang</span></button>
-      <button class="tab" data-tab="trainer" role="tab" title="Üben (Alt+4)"><svg class="i"><use href="#i-target"/></svg><span class="tl">Üben</span></button>
-      <button class="tab" data-tab="tools" data-group="tools" id="toolsTabBtn" role="tab" aria-haspopup="menu" title="Tools: Stimmgerät, Metronom &amp; Aufnahmen, Gitarre"><svg class="i"><use href="#i-grid"/></svg><span class="tl">Tools</span><svg class="i sm tab-caret"><use href="#i-down"/></svg></button>
+      <button class="tab" data-tab="tools" data-group="tools" id="toolsTabBtn" role="tab" aria-haspopup="menu" title="Tools: Gesang, Üben, Stimmgerät, Metronom &amp; Aufnahmen, Gitarre"><svg class="i"><use href="#i-grid"/></svg><span class="tl">Tools</span><svg class="i sm tab-caret"><use href="#i-down"/></svg></button>
       <button class="tab" data-tab="settings" role="tab" title="Einstellungen (Alt+6)"><svg class="i"><use href="#i-gear"/></svg><span class="tl">Einstellungen</span></button>
     </nav>
     <div class="top-actions">
@@ -117,11 +115,15 @@
   </div>
   <div id="dtMenu" class="dt-menu hidden"></div>
   <div id="toolsPop" class="tools-pop hidden" role="menu">
+    <button class="tp-i" data-tab="voice" role="menuitem"><svg class="i"><use href="#i-mic"/></svg><span><b>Gesang</b><small>Stimme, Tonhöhe, Singen nach Noten</small></span><kbd>Alt+3</kbd></button>
+    <button class="tp-i" data-tab="trainer" role="menuitem"><svg class="i"><use href="#i-target"/></svg><span><b>Üben</b><small>Gehör, Noten lesen, Übungsplan</small></span><kbd>Alt+4</kbd></button>
     <button class="tp-i" data-tab="tune" role="menuitem"><svg class="i"><use href="#i-fork"/></svg><span><b>Stimmgerät</b><small>Instrument und Stimme stimmen</small></span><kbd>Alt+9</kbd></button>
     <button class="tp-i" data-tab="tools" role="menuitem"><svg class="i"><use href="#i-metro"/></svg><span><b>Metronom &amp; Aufnahmen</b><small>Takt, Tempo, deine Aufnahmen</small></span><kbd>Alt+5</kbd></button>
     <button class="tp-i" data-tab="guitar" role="menuitem"><svg class="i"><use href="#i-guitar"/></svg><span><b>Gitarre</b><small>Griffe, Lehrer, Griffbrett</small></span><kbd>Alt+8</kbd></button>
   </div>
   <nav id="toolsBar" class="tools-bar" aria-label="Tools">
+    <button data-tab="voice"><svg class="i"><use href="#i-mic"/></svg><span>Gesang</span></button>
+    <button data-tab="trainer"><svg class="i"><use href="#i-target"/></svg><span>Üben</span></button>
     <button data-tab="tune"><svg class="i"><use href="#i-fork"/></svg><span>Stimmgerät</span></button>
     <button data-tab="tools" title="Metronom &amp; Aufnahmen"><svg class="i"><use href="#i-metro"/></svg><span class="tb-l">Metronom &amp; Aufnahmen</span><span class="tb-s">Metronom</span></button>
     <button data-tab="guitar"><svg class="i"><use href="#i-guitar"/></svg><span>Gitarre</span></button>
@@ -1095,9 +1097,8 @@
   <nav id="bottomNav" class="bottom-nav">
     <button class="bn" data-tab="play"><svg class="i"><use href="#i-piano"/></svg>Klavier</button>
     <button class="bn" data-tab="score"><svg class="i"><use href="#i-music"/></svg>Noten</button>
-    <button class="bn" data-tab="voice"><svg class="i"><use href="#i-mic"/></svg>Gesang</button>
-    <button class="bn" data-tab="trainer"><svg class="i"><use href="#i-target"/></svg>Üben</button>
-    <button class="bn" id="bnMore"><svg class="i"><use href="#i-grid"/></svg>Mehr</button>
+    <button class="bn" id="bnTools"><svg class="i"><use href="#i-grid"/></svg>Tools</button>
+    <button class="bn" id="bnMore"><svg class="i"><use href="#i-menu"/></svg>Mehr</button>
   </nav>
 </div>
 <div id="toast" class="toast hidden"></div>
@@ -1110,12 +1111,12 @@
     <div class="menu-grid">
       <button class="mi" data-tab="play"><svg class="i"><use href="#i-piano"/></svg>Klavier</button>
       <button class="mi" data-tab="score"><svg class="i"><use href="#i-music"/></svg>Noten</button>
-      <button class="mi" data-tab="voice"><svg class="i"><use href="#i-mic"/></svg>Gesang</button>
-      <button class="mi" data-tab="trainer"><svg class="i"><use href="#i-target"/></svg>Üben</button>
       <button class="mi" id="miTools" aria-expanded="false"><svg class="i"><use href="#i-grid"/></svg>Tools</button>
       <button class="mi" data-tab="settings"><svg class="i"><use href="#i-gear"/></svg>Einstellungen</button>
     </div>
     <div class="menu-tools hidden" id="menuTools">
+      <button class="ml" data-tab="voice"><svg class="i"><use href="#i-mic"/></svg>Gesang</button>
+      <button class="ml" data-tab="trainer"><svg class="i"><use href="#i-target"/></svg>Üben</button>
       <button class="ml" data-tab="tune"><svg class="i"><use href="#i-fork"/></svg>Stimmgerät</button>
       <button class="ml" data-tab="tools"><svg class="i"><use href="#i-metro"/></svg>Metronom &amp; Aufnahmen</button>
       <button class="ml" data-tab="guitar"><svg class="i"><use href="#i-guitar"/></svg>Gitarre</button>
