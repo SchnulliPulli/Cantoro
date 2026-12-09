@@ -8,10 +8,10 @@ export function takeLatency(notes, beatSec) {
   const errs = notes.map((n) => { const b = n.on / beatSec; return (b - Math.round(b)) * beatSec; }).filter((e) => Math.abs(e) < beatSec * 0.22);
   if (errs.length < 3) return 0;
   const med = errs.sort((a, b) => a - b)[errs.length >> 1];
-  return Math.max(-0.15, Math.min(0.15, med));
+  return Math.max(-0.2, Math.min(0.2, med));
 }
 
-export function quantiseTake(notes, { beatSec, beatDiv, grid = 12, legato = true, latency = null } = {}) {
+export function quantiseTake(notes, { beatSec, beatDiv, grid = 12, legato = true, latency = null, hands = false } = {}) {
   if (!notes.length) return [];
   const secPerDiv = beatSec / beatDiv;
   // 1. accidental touches: very short notes right next to another onset (brushing a neighbour key)
@@ -55,22 +55,76 @@ export function quantiseTake(notes, { beatSec, beatDiv, grid = 12, legato = true
       else { clusters[i - 1].notes.push(...clusters[i].notes); clusters.splice(i, 1); i--; }
     }
   }
-  // 5. ends: legato playing – a short gap before the next attack is articulation, not a rest
+  // 5. two hands (grand staff): every attack is shared out between the hands, then each hand gets its
+  //    own note ends – a held bass note is not cut short by the melody's next attack
+  if (hands) {
+    assignHands(clusters);
+    const out = [];
+    for (const h of [0, 1]) {
+      const cs = clusters.map((c) => ({ ...c, notes: c.notes.filter((n) => n.h === h) })).filter((c) => c.notes.length);
+      out.push(...noteEnds(cs, { secPerDiv, beatSec, beatDiv, grid, legato, qOn }).map((n) => ({ ...n, h })));
+    }
+    return out.sort((x, y) => x.a - y.a || x.m - y.m);
+  }
+  return noteEnds(clusters, { secPerDiv, beatSec, beatDiv, grid, legato, qOn });
+}
+
+// which hand plays which note of every attack: each hand covers at most ~a ninth, and the hands move
+// smoothly (running centre of each hand) – instead of a hard split at middle C
+export function assignHands(clusters) {
+  let rh = 67, lh = 50;
+  for (const c of clusters) {
+    const ps = [...c.notes].sort((a, b) => a.m - b.m);
+    let best = null;
+    for (let k = 0; k <= ps.length; k++) {
+      const L = ps.slice(0, k), R = ps.slice(k);
+      const span = (xs) => (xs.length ? xs[xs.length - 1].m - xs[0].m : 0);
+      if (span(L) > 14 || span(R) > 14) continue;
+      let cost = 0;
+      for (const n of L) cost += Math.abs(n.m - lh) + Math.max(0, n.m - 64) * 1.5;
+      for (const n of R) cost += Math.abs(n.m - rh) + Math.max(0, 55 - n.m) * 1.5;
+      if (!best || cost < best.cost) best = { cost, k };
+    }
+    if (!best) best = { k: ps.findIndex((n) => n.m >= 60) < 0 ? ps.length : ps.findIndex((n) => n.m >= 60) };
+    ps.forEach((n, i) => { n.h = i < best.k ? 1 : 0; });
+    const mean = (xs) => xs.reduce((a, n) => a + n.m, 0) / xs.length;
+    const L = ps.slice(0, best.k), R = ps.slice(best.k);
+    if (R.length) rh = rh * 0.6 + mean(R) * 0.4;
+    if (L.length) lh = lh * 0.6 + mean(L) * 0.4;
+    if (rh - lh < 7) { const mid = (rh + lh) / 2; rh = mid + 3.5; lh = mid - 3.5; }
+  }
+}
+
+function noteEnds(clusters, { secPerDiv, beatSec, beatDiv, grid, legato, qOn }) {
+  // ends: legato playing – a short gap before the next attack is articulation, not a rest
   const out = [];
   const iois = clusters.slice(1).map((c, i) => c.a - clusters[i].a).sort((x, y) => x - y);
   const medIoi = iois.length ? iois[iois.length >> 1] : 0;
+  // how long this player holds the keys: on a touch screen notes are often only tapped. A player who
+  // taps every note short is not playing rests – their typical hold counts as a full note
+  const ratios = [];
+  clusters.forEach((c, i) => { const nx = clusters[i + 1]; if (nx) for (const n of c.notes) ratios.push(Math.min(1, (n.off - c.on) / Math.max(0.05, nx.on - c.on))); });
+  ratios.sort((x, y) => x - y);
+  const medR = ratios.length >= 3 ? ratios[ratios.length >> 1] : 1;
+  const holdScale = medR < 0.7 ? 0.9 / Math.max(0.12, medR) : 1;
   clusters.forEach((c, i) => {
     const nx = clusters[i + 1];
     for (const n of c.notes) {
       const minLen = grid;
-      let b = qOn(n.off);
+      const held = Math.min((n.off - c.on) * holdScale, nx ? nx.on - c.on : Infinity);
+      let b = qOn(c.on + held);
       if (nx) {
-        const gap = nx.on - n.off, ioi = nx.on - c.on;
-        if (legato && gap < Math.min(0.7 * ioi, 0.75 * beatSec)) b = nx.a;
+        const gap = nx.on - c.on - held, ioi = nx.on - c.on;
+        // a tapping player (keys only touched) can't show a short rest: only a clear silence of more
+        // than a beat counts – a quarter tapped before a long gap is more often a half note than quarter + rest
+        const rest = !legato || (gap >= (medR < 0.35 ? 1.25 : 0.45) * beatSec && gap >= 0.3 * ioi);
+        if (!rest) b = nx.a;
+        // a short (staccato) note before a rest still gets a plain value: up to a beat, at most half the way
+        else b = Math.max(b, c.a + Math.min(beatDiv, Math.floor((nx.a - c.a) / 2 / grid) * grid));
         b = Math.min(b, nx.a);
       } else {
         // the last note: round its length to a plain value (beat multiples when close)
-        const len = (n.off - c.on) / secPerDiv;
+        const len = held / secPerDiv;
         const beats = Math.round(len / beatDiv);
         if (medIoi && medIoi <= beatDiv && len < 0.75 * beatDiv && len >= 0.4 * medIoi && len < medIoi) { out.push({ m: n.m, a: c.a, b: c.a + medIoi }); continue; }
         b = c.a + (beats >= 1 && Math.abs(len - beats * beatDiv) < beatDiv * 0.45 ? beats * beatDiv : Math.max(minLen, Math.round(len / grid) * grid));

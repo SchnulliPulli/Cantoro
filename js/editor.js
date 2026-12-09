@@ -136,6 +136,41 @@ export function decompose(len) {
   return out;
 }
 
+// note values for a length that starts at time t, written the way it is read: split at barlines and
+// beats (ties), values that start where they belong (a half note on beat 1 or 3, not on beat 2),
+// rests never dotted across beats. MS = measures(sc, ...)
+export function decomposeAt(t, len, MS, rest = false) {
+  const out = [];
+  let p = t, left = len, guard = 0;
+  while (left > 0 && guard++ < 400) {
+    const i = measIdx(MS, p);
+    const ms = MS.starts[i], ml = MS.lens[i], [bn, bt] = MS.times[i] || [4, 4];
+    const compound = bt === 8 && bn % 3 === 0 && bn > 3;
+    const beat = compound ? (3 * 4 * DIV) / 8 : (4 * DIV) / bt;
+    const pos = p - ms, room = Math.min(left, ms + ml - p);
+    const ok = (L, dots) => {
+      if (L > room) return false;
+      if (L === ml) return pos === 0;
+      const base = dots ? (L * 2) / 3 : L;
+      if (L >= beat) {
+        if (pos % beat) return false;
+        if (rest && dots && !compound) return false;
+        // 4/4 and the like: nothing longer than a beat runs over the middle of the bar unless it starts the bar
+        const nb = Math.round(ml / beat);
+        if (!compound && nb === 4 && pos > 0 && pos < ml / 2 && pos + L > ml / 2) return false;
+        return true;
+      }
+      if (Math.floor(pos / beat) !== Math.floor((pos + L - 1) / beat)) return false;
+      return rest ? pos % base === 0 && (!dots || pos % beat === 0) : pos % (base / 2) === 0;
+    };
+    let v = VALUES.find(([L, , dots]) => ok(L, dots));
+    if (!v) v = VALUES.find(([L]) => L <= room && Math.floor(pos / beat) === Math.floor((pos + L - 1) / beat)) || VALUES.find(([L]) => L <= room) || VALUES[VALUES.length - 1];
+    out.push({ len: v[0], d: v[1], dots: v[2] });
+    p += v[0]; left -= v[0];
+  }
+  return out;
+}
+
 export function newScore(preset = 'piano') {
   const p = PRESETS[preset] || PRESETS.piano;
   return {
@@ -956,7 +991,58 @@ export class Editor {
   restore(s) { const o = JSON.parse(s); this.sc = o.sc; this.staff = Math.min(o.staff, this.staves.length - 1); this.voice = o.voice || 0; this.sel = Math.min(o.sel, this.ev.length - 1); this.anchor = null; this.msel = []; this.changed(); }
   undo() { if (!this.undoStack.length) return; this.redoStack.push(JSON.stringify({ sc: this.sc, staff: this.staff, sel: this.sel, voice: this.voice })); this.restore(this.undoStack.pop()); }
   redo() { if (!this.redoStack.length) return; this.undoStack.push(JSON.stringify({ sc: this.sc, staff: this.staff, sel: this.sel, voice: this.voice })); this.restore(this.redoStack.pop()); }
-  changed(noRender) { this.validateMulti(); this.marks = []; this.save(); if (!noRender) this.render(); this.hooks.onEdit && this.hooks.onEdit(); this.hooks.onChange && this.hooks.onChange(); }
+  // notes and rests that run over a barline become tied pieces, one per measure (as printed) – so a
+  // measure selection, copying or deleting a measure never reaches into the neighbouring one
+  splitAtBars() {
+    const L = layout(this.sc);
+    const LAST_ONLY = ['slE', 'pedE', 'hpE', 'tie'];
+    let any = false;
+    this.staves.forEach((st, gi) => [0, 1].forEach((v) => {
+      const list = v ? st.v2 : st.ev;
+      if (!list || !list.length) return;
+      const pc = (v ? L.pieces2 : L.pieces)[gi] || [];
+      const byEi = new Map();
+      for (const q of pc) { if (!byEi.has(q.ei)) byEi.set(q.ei, []); byEi.get(q.ei).push(q); }
+      if (![...byEi.values()].some((qs) => qs.length > 1 && !qs[0].e.tup)) return;
+      any = true;
+      const out = [], first = [], last = [];
+      list.forEach((e, ei) => {
+        const qs = byEi.get(ei);
+        first[ei] = out.length;
+        if (!qs || qs.length < 2 || e.tup || e.gr) { out.push(e); last[ei] = out.length - 1; return; }
+        qs.forEach((q, k) => {
+          const isFirst = k === 0, isLast = k === qs.length - 1;
+          let ne;
+          if (isFirst) { ne = { ...e }; LAST_ONLY.forEach((f) => delete ne[f]); }
+          else {
+            ne = { rest: !!e.rest, n: e.rest ? [] : e.n.map((n) => { const c = { ...n }; delete c.fing; return c; }) };
+            if (isLast) LAST_ONLY.forEach((f) => { if (e[f] != null) ne[f] = e[f]; });
+          }
+          ne.d = q.d; ne.dots = q.dots;
+          if (!ne.dots) delete ne.dots;
+          if (!e.rest && !isLast) ne.tie = true;
+          out.push(ne);
+        });
+        last[ei] = out.length - 1;
+      });
+      list.splice(0, list.length, ...out);
+      // keep the selection on the same music: the cursor after the whole note, a range from its start
+      if (gi === this.staff && v === this.voice) {
+        if (this.sel >= 0 && last[this.sel] != null) this.sel = last[this.sel];
+        if (this.anchor != null && first[this.anchor] != null) this.anchor = first[this.anchor];
+      }
+      if (this.msel.length) {
+        this.msel = this.msel.flatMap((s) => {
+          if (s.gi !== gi || (s.v || 0) !== v || first[s.ei] == null) return [s];
+          const r = [];
+          for (let k = first[s.ei]; k <= last[s.ei]; k++) r.push({ ...s, ei: k });
+          return r;
+        });
+      }
+    }));
+    return any;
+  }
+  changed(noRender) { this.splitAtBars(); this.validateMulti(); this.marks = []; this.save(); if (!noRender) this.render(); this.hooks.onEdit && this.hooks.onEdit(); this.hooks.onChange && this.hooks.onChange(); }
   notify() { this.hooks.onChange && this.hooks.onChange(); }
   setScore(sc) { this.snapshot(); this.sc = sc; this.staff = 0; this.voice = 0; this.sel = this.ev.length - 1; this.anchor = null; this.msel = []; this.pre = null; this.changed(); this.hooks.onPre && this.hooks.onPre(); }
 
@@ -2395,8 +2481,8 @@ export class Editor {
     else return; // sung input is read from the pitch track (micFrame), not from single note events
     if (this.rec) {
       if (this.rec.phase === 'rec' && (src !== 'mic' || this.rec.mic)) {
-        const lat = src === 'mic' ? SING_LAT : 0;
-        this.rec.notes.push({ m, on: this.engine.now - this.rec.t0 - lat, off: null, src });
+        const at = src === 'mic' ? this.engine.now - SING_LAT : this.engine.heardNow;
+        this.rec.notes.push({ m, on: at - this.rec.t0, off: null, src });
         this.hooks.onRecNote && this.hooks.onRecNote(this.rec.notes.map((n) => n.m));
       }
       return;
@@ -2419,7 +2505,7 @@ export class Editor {
     if (src !== 'mic') this.held.delete(m);
     if (!this.rec || this.rec.phase !== 'rec') return;
     const n = [...this.rec.notes].reverse().find((x) => x.m === m && x.off == null && x.src === src);
-    if (n) n.off = this.engine.now - this.rec.t0 - (src === 'mic' ? SING_LAT : 0);
+    if (n) n.off = (src === 'mic' ? this.engine.now - SING_LAT : this.engine.heardNow) - this.rec.t0;
   }
 
   // ----- real-time recognition (record to a metronome, quantise) -----
@@ -2468,7 +2554,9 @@ export class Editor {
     if (notes.some((n) => n.src !== 'mic')) notes = notes.filter((n) => n.src !== 'mic');
     if (!notes.length) { this.hooks.toast && this.hooks.toast('Keine Töne erkannt.'); return; }
     const qo = { beatSec: r.beatSec, beatDiv: (4 / this.sc.beatType) * DIV, grid: r.grid, latency: takeLatency(notes, r.beatSec) };
-    const qn = quantiseTake(notes, qo);
+    const pt0 = this.partOf(this.staff);
+    const twoHands = r.split && pt0.part.staves.length === 2 && notes.some((n) => n.src !== 'mic');
+    const qn = quantiseTake(notes, { ...qo, hands: twoHands });
     // sung input goes to the pre-entry first
     if (notes.every((n) => n.src === 'mic')) {
       const ev = [];
@@ -2493,8 +2581,8 @@ export class Editor {
       const have = this.timeOf(gi, ev.length - 1);
       if (base > have) decompose(base - have).forEach((p) => ev.push({ d: p.d, dots: p.dots, rest: true, n: [] }));
       // each hand on its own: a held note of one hand must not be cut by an attack of the other
-      const mine = targets.length === 1 ? qn : quantiseTake(notes.filter((n) => (ti === 0 ? n.m >= 60 : n.m < 60)), qo);
-      this.appendQuantised(ev, mine);
+      const mine = targets.length === 1 ? qn : qn.filter((n) => n.h === ti);
+      this.appendQuantised(ev, mine, base);
     });
     this.staff = targets[0];
     this.sel = this.ev.length - 1;
@@ -2527,17 +2615,20 @@ export class Editor {
     this.hooks.toast && this.hooks.toast(`${merged.length} Töne erkannt · Tempo ≈ ${bpm}${empty ? ' (übernommen)' : ''} – in der Vor-Eingabe prüfen.`);
     return bpm;
   }
-  appendQuantised(ev, ns) {
+  // t0: score time where the take starts (then values follow barlines and beats), null = plain values
+  appendQuantised(ev, ns, t0 = null) {
     const groups = new Map();
     for (const n of ns) { if (!groups.has(n.a)) groups.set(n.a, []); groups.get(n.a).push(n); }
     const onsets = [...groups.keys()].sort((x, y) => x - y);
     let t = 0;
+    const end0 = (t0 || 0) + Math.max(0, ...ns.map((n) => n.b)) + 4 * 4 * DIV;
+    const MS = t0 != null ? measures(this.sc, end0) : null;
     const push = (len, ms) => {
-      const parts = decompose(len);
+      const parts = MS ? decomposeAt(t0 + t, len, MS, !ms) : decompose(len);
       parts.forEach((p, i) => ev.push({ d: p.d, dots: p.dots, rest: !ms, n: ms ? ms.map((m) => ({ m, p: 0 })) : [], ...(ms && i < parts.length - 1 ? { tie: true } : {}) }));
     };
     onsets.forEach((a, i) => {
-      if (a > t) push(a - t, null);
+      if (a > t) { push(a - t, null); t = a; }
       const g = groups.get(a);
       const next = i + 1 < onsets.length ? onsets[i + 1] : Infinity;
       const end = Math.min(next, Math.max(...g.map((n) => n.b)));
