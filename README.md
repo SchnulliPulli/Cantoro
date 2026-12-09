@@ -38,6 +38,9 @@
 - **Wiedergabe & Export mit Wiederholungen:** Abspielen und MIDI folgen Wiederholungen, Klammern und Sprüngen, Tempowechseln, Dynamik, Gabeln, Artikulation und Arpeggio.
 - **Instrumente:** hinzufügen, umbenennen, umsortieren, entfernen; Untertitel, Textdichter, Copyright; Seiten- oder Endlos-Ansicht, Takte pro Zeile.
 - **Schnelle Eingabe:** Notenwert wählen und auf der Bildschirm-Klaviatur, per MIDI-Keyboard oder per PC-Tastatur (A–H, deutsch B = b) setzen; gleichzeitig gedrückte Tasten werden zum Akkord. Gesungene Töne lassen sich einzeln eingeben („Singen“).
+- **PC-Tastatur als Klaviatur:** F2 (oder Einstellungen → „Notensatz: PC-Tastatur als Klaviatur“, bleibt gespeichert) – Y/Z–M und Q–P liegen wie im Klavier-Bereich, gehaltene Tasten = Akkord, Bild↑/↓ = Oktave.
+- **Große Stücke flüssig:** Bei langen Stücken (z. B. Chorsätze mit 100+ Takten) zeichnet der Notensatz nur einen Ausschnitt von 16 Takten (Handy 8) um die Arbeitsstelle – Leiste „‹ Takte 21–36 von 116 ›“ zum Blättern, „Ganzes Stück“ zeigt alles. Auswahl und Pfeiltasten färben nur noch um, ohne neu zu zeichnen (statt Sekunden nur Millisekunden – auch mit Stift auf dem Tablet).
+- **Haltebogen (T):** bindet an die folgende gleiche Note oder setzt – wie in anderen Notenprogrammen – direkt eine gebundene Note gleicher Tonhöhe dahinter. Triolen (Strg+3) enden nach einer vollständigen Dreiergruppe von selbst.
 - **Noten-Erkennung:** „Erkennen“ zählt ein und nimmt zum Metronom auf, was du spielst oder singst; Tonhöhen und Rhythmus werden auf 1/16, 1/8 oder 1/4 quantisiert und gesetzt. Klavier wird bei c¹ auf zwei Systeme verteilt.
 - **Satz:** automatische Taktstriche und Haltebögen über Taktgrenzen, Punktierung, Triolen, Pausen, Vorzeichen nach Tonart, enharmonische Verwechslung, Staccato/Akzent/Tenuto/Fermate, Dynamik, Liedtext mit Silbentrennung (Silbe-), Notenschlüssel je System.
 - **Besetzungen:** Klavier, Singstimme, Gesang + Klavier, Chor SATB (mit/ohne Klavier), Bassschlüssel; Tonart, Taktart, Tempo jederzeit änderbar.
@@ -68,7 +71,11 @@
 - Große Tasten: Größe als Anzahl sichtbarer weißer Tasten, getrennt für Hoch-/Querformat (Standard Handy: 10 quer / 7 hoch)
 - Pinch-Zoom mit zwei Fingern auf der Übersichtsleiste, Schiebe-Modus (↔), zwei Tastaturen übereinander
 - Tastaturhöhe pro Tab und Ausrichtung, Klavier-Tab mit kompakter Kopfzeile
-- Pedal: Tippen = umschalten, Halten = halten (einstellbar); MIDI-Keyboard inkl. Haltepedal
+- Pedal: Tippen = umschalten, Halten = halten (einstellbar)
+- **MIDI-Keyboard / Digitalpiano (USB, Bluetooth):** Einstellungen → MIDI-Keyboard: Verbinden, Gerät, MIDI-Kanal, Anschlag (normal, leicht, schwer, fest), Oktave verschieben, „Klang aus Cantoro“ (aus, wenn das Digitalpiano selbst klingt), automatisch verbinden, Test-Anzeige. Haltepedal (CC 64) und Leise-Pedal (CC 67). Chrome/Edge auf PC, Mac und Android (Safari auf iPhone/iPad kann kein Web-MIDI).
+- Beliebig viele Finger gleichzeitig (Mehrfinger-Touch); an der PC-Tastatur begrenzt die Tastatur-Hardware oft auf 3–6 gleichzeitige Tasten – dafür MIDI oder Touch nutzen
+- Am PC öffnet „Klavier“ nicht mehr automatisch das Tasten-Vollbild (einstellbar; Handy/Tablet wie bisher)
+- **Audio-Wiedergabe** (Einstellungen → Klang): „Stabil“ nutzt einen größeren Audiopuffer und leichtere Effekte gegen Knacken und Aussetzer bei großen Chorsätzen – automatisch auf Tablet und Handy
 - Klänge: Konzertflügel (Salamander – lädt beim Start im Hintergrund, einheitlicher Klang über alle Tasten), E-Piano, Orgel, Cembalo, Streicher, Chor u. a.
 - Akkord-/Intervallerkennung, Transponieren, MIDI-Aufnahme und -Export
 
@@ -129,8 +136,18 @@
 - Metronom: 1–12 Schläge, Unterteilungen, Betonungsmuster, Tempo-Trainer, Lücken-Training, **Tempo-Erkennung per Mikrofon** (Klatschen oder laufende Musik; ½×/2×, übernehmen oder Metronom folgt laufend)
 - Audio-Aufnahmen (Mikrofon + App-Klang) zum Anhören und Herunterladen
 
+## PDFs und Fotos mit Anmerkungen
+- **Dateien → Datei öffnen** nimmt jetzt auch PDFs und Fotos/Bilder von Noten auf (auch über den Speicherort-Ordner und den Abgleich).
+- Eigener Betrachter: ganze Seite oder Seitenbreite, Zoom, Blättern mit ‹ ›, Bild↑/↓, Pfeiltasten, Leertaste oder Bluetooth-Fußpedal (Page-Turner); die zuletzt gelesene Seite wird gemerkt.
+- **Mit dem Stift beschriften:** Stift, Textmarker, Radierer (auch Stift-Taste / Stift-Rückseite), Farben, Strichstärke, Text und Musik-Stempel (Atemzeichen, Fermate, p–ff, cresc., dim., rit., a tempo, ♯ ♭ ♮, Fingersatz 1–5, 👓 Aufpassen …), Rückgängig, Seite leeren. Ein aktiver Stift schreibt auch im Ansehen-Modus, Finger blättern dann nur (Handballen-Erkennung).
+- Anmerkungen sind Vektoren je Seite – sie bleiben bei jedem Zoom an ihrer Stelle und wandern mit in Sicherung, Ordner-Abgleich und Geräte-Abgleich.
+- Die Dateien-Übersicht ist neu gegliedert: Reiter **Meine Stücke · Übungsstücke · Tonleitern**, Filter **Alle · Noten · PDF & Bilder**, Favoriten und Ordner, „Zuletzt geöffnet“ als Schnellzugriff; die Klaviatur macht Platz, solange die Dateien offen sind.
+
 ## Noten aus Scans
 Im Browser noch nicht zuverlässig. Empfehlung: Scan/PDF mit einem OMR-Programm (z. B. Audiveris) in MusicXML umwandeln und hier öffnen.
+
+## Tools
+Gesang, Üben, Stimmgerät, Metronom & Aufnahmen und Gitarre liegen unter **Tools** (oben in der Leiste bzw. unten „Tools“ auf dem Handy); innerhalb der Tools wechselt eine Leiste direkt zwischen ihnen.
 
 ## Technik
 Reines HTML/CSS/JavaScript (ES-Module), kein Build-Schritt. Notensatz: OpenSheetMusicDisplay 1.9.0 (BSD-3, lokal in `vendor/`). Tonhöhenerkennung: McLeod Pitch Method. Flügel-Samples: Salamander Grand Piano (CC-BY 3.0, per CDN, offline gecacht).
