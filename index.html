@@ -1228,7 +1228,8 @@
       <p class="muted small">Ein Stück vorspielen oder vorsingen – oder eine Audiodatei wählen. Die Töne werden auf dem Gerät erkannt (KI-Modell „Basic Pitch“, offline), Tempo, Takt und Notenwerte geschätzt; das Ergebnis öffnet sich als neues Stück zum Anhören und Korrigieren. Am besten: ein Instrument bzw. eine Stimme, wenig Hall und Nebengeräusche.</p>
       <div class="form-grid">
         <label>Was ist zu hören? <select id="a2nKind"><option value="piano">Klavier / Tasteninstrument</option><option value="voice">Gesang oder Melodie-Instrument (einstimmig)</option><option value="mixed">Gemischt / mehrere Instrumente</option></select></label>
-        <label>Takt <select id="a2nTime"><option value="4/4">4/4</option><option value="3/4">3/4</option><option value="2/4">2/4</option><option value="2/2">2/2</option></select></label>
+        <label>Takt <select id="a2nTime"><option value="auto">automatisch</option><option value="4/4">4/4</option><option value="3/4">3/4</option><option value="2/4">2/4</option><option value="2/2">2/2</option></select></label>
+        <label>Tonart <select id="a2nKey"></select></label>
         <label>Tempo <input id="a2nBpm" type="number" min="30" max="240" placeholder="automatisch"></label>
         <label>Feinstes Raster <select id="a2nGrid"><option value="12">1/16</option><option value="24" selected>1/8</option></select></label>
       </div>
