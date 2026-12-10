@@ -160,7 +160,8 @@
 ## Aufnahme in Noten (Audio → Noten)
 - Im Notensatz **„Audio“** (oder in den Aufnahmen bei Metronom & Aufnahmen das Noten-Symbol): ein Stück vorspielen/vorsingen, eine Audiodatei wählen (mp3, wav, m4a, ogg …) oder eine Cantoro-Aufnahme nehmen.
 - Die Töne erkennt ein KI-Modell direkt auf dem Gerät (**Basic Pitch** von Spotify, Apache-2.0, ca. 2 MB, danach offline). Danach: Tempo und Schläge werden verfolgt (auch wenn frei gespielt schneller/langsamer wird), Taktanfang und Auftakt geschätzt, Notenwerte nach Takt und Schlag gesetzt, Klavier auf zwei Systeme verteilt (Hände nach Lage), Obertöne/Geisternoten aussortiert; Gesang einstimmig mit passendem Schlüssel.
-- Takt, Tempo und feinstes Raster lassen sich ändern und „Neu setzen“ – ohne erneute Erkennung. Ergebnis öffnet sich als neues Stück.
+- **Tonart und Taktart** werden automatisch erkannt (Tonart aus Tonhöhenprofil und Tonleiter-Anteil, Dur/Moll; Taktart 3/4 oder 4/4 aus den Betonungen) – so stehen die Vorzeichen vorne statt an jeder Note. Gehaltene Basstöne, die die KI doppelt „anschlägt“, werden zusammengefasst, und gehaltene Töne behalten ihre gehörte Länge.
+- Takt, Tonart, Tempo und feinstes Raster lassen sich ändern und „Neu setzen“ – ohne erneute Erkennung. Ergebnis öffnet sich als neues Stück.
 - Gut: Klavier solo, Gesang/Melodie-Instrument. Grob: Chor, Band, mehrere Instrumente. Mit MIDI-Keyboard eingespielte Aufnahmen werden ohne KI direkt umgesetzt.
 
 ## Noten aus Scans und PDFs

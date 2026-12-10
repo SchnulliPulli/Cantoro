@@ -5635,6 +5635,7 @@ $('omrUse').onclick = () => {
 };
 // ----- recording / audio file -> notes (Basic Pitch on the device) -----
 const a2n = { notes: null, name: '', rec: null, busy: false };
+$('a2nKey').innerHTML = '<option value="auto">automatisch</option>' + $('edKey').innerHTML;
 function a2nOpen(on) {
   $('a2n').classList.toggle('hidden', !on);
   if (!on) { a2nStopRec(true); return; }
@@ -5665,11 +5666,14 @@ async function a2nFromAudio(buf, name) {
 async function a2nPreview(sec) {
   const T = await import('./transcribe.js');
   if (!a2n.notes || !a2n.notes.length) { $('a2nInfo').textContent = 'Keine Töne erkannt – lauter oder näher am Instrument aufnehmen.'; return; }
-  const [b, bt] = $('a2nTime').value.split('/').map(Number);
-  const r = T.notesToScore(a2n.notes, { kind: $('a2nKind').value, beats: b, beatType: bt, bpm: +$('a2nBpm').value || null, grid: +$('a2nGrid').value, title: a2n.name });
+  const tv = $('a2nTime').value, kv = $('a2nKey').value;
+  const [b, bt] = tv === 'auto' ? [0, 4] : tv.split('/').map(Number);
+  const r = T.notesToScore(a2n.notes, { kind: $('a2nKind').value, beats: b, beatType: bt, bpm: +$('a2nBpm').value || null, grid: +$('a2nGrid').value, title: a2n.name, fifths: kv === 'auto' ? null : +kv });
   a2n.res = r;
   const dur = Math.max(...a2n.notes.map((n) => n.off));
-  $('a2nInfo').textContent = `${r.count} Töne in ${Math.round(dur)} s erkannt${sec != null ? ` (${sec} s Rechenzeit)` : ''} · Tempo ≈ ${r.bpm}${r.pickup ? ` · Auftakt ${r.pickup} ${r.pickup > 1 ? 'Schläge' : 'Schlag'}` : ''}. Takt, Tempo oder Raster ändern und „Neu setzen“ – oder öffnen.`;
+  const nm = settings.naming === 'en' ? 'en' : 'de';
+  const keyTxt = r.key.mode === 'minor' ? keyName(r.sc.fifths + 3, nm).toLowerCase() + '-Moll' : keyName(r.sc.fifths, nm) + '-Dur';
+  $('a2nInfo').textContent = `${r.count} Töne in ${Math.round(dur)} s erkannt${sec != null ? ` (${sec} s Rechenzeit)` : ''} · ${r.beats}/${r.beatType}${r.autoTime ? ' (erkannt)' : ''} · ${keyTxt}${kv === 'auto' ? ' (erkannt)' : ''} · Tempo ≈ ${r.bpm}${r.pickup ? ` · Auftakt ${r.pickup} ${r.pickup > 1 ? 'Schläge' : 'Schlag'}` : ''}. Takt, Tonart, Tempo oder Raster ändern und „Neu setzen“ – oder öffnen.`;
   if (!$('a2nBpm').value) $('a2nBpm').placeholder = `automatisch (≈ ${r.bpm})`;
   $('a2nOpen').disabled = $('a2nAgain').disabled = false;
 }
@@ -5740,7 +5744,7 @@ $('a2nRecs').onchange = async (e) => {
   a2nPreview();
 };
 $('a2nAgain').onclick = () => a2nPreview();
-['a2nTime', 'a2nGrid'].forEach((id) => { $(id).onchange = () => { if (a2n.notes) a2nPreview(); }; });
+['a2nTime', 'a2nGrid', 'a2nKey'].forEach((id) => { $(id).onchange = () => { if (a2n.notes) a2nPreview(); }; });
 $('a2nKind').onchange = () => { if (a2n.notes) $('a2nInfo').textContent = 'Art geändert – bitte neu aufnehmen bzw. Datei erneut wählen, damit die Erkennung dazu passt.'; };
 $('a2nOpen').onclick = () => {
   if (!a2n.res) return;

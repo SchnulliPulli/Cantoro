@@ -11,7 +11,7 @@ export function takeLatency(notes, beatSec) {
   return Math.max(-0.2, Math.min(0.2, med));
 }
 
-export function quantiseTake(notes, { beatSec, beatDiv, grid = 12, legato = true, latency = null, hands = false } = {}) {
+export function quantiseTake(notes, { beatSec, beatDiv, grid = 12, legato = true, latency = null, hands = false, tapping = true } = {}) {
   if (!notes.length) return [];
   const secPerDiv = beatSec / beatDiv;
   // 1. accidental touches: very short notes right next to another onset (brushing a neighbour key)
@@ -62,11 +62,11 @@ export function quantiseTake(notes, { beatSec, beatDiv, grid = 12, legato = true
     const out = [];
     for (const h of [0, 1]) {
       const cs = clusters.map((c) => ({ ...c, notes: c.notes.filter((n) => n.h === h) })).filter((c) => c.notes.length);
-      out.push(...noteEnds(cs, { secPerDiv, beatSec, beatDiv, grid, legato, qOn }).map((n) => ({ ...n, h })));
+      out.push(...noteEnds(cs, { secPerDiv, beatSec, beatDiv, grid, legato, qOn, tapping }).map((n) => ({ ...n, h })));
     }
     return out.sort((x, y) => x.a - y.a || x.m - y.m);
   }
-  return noteEnds(clusters, { secPerDiv, beatSec, beatDiv, grid, legato, qOn });
+  return noteEnds(clusters, { secPerDiv, beatSec, beatDiv, grid, legato, qOn, tapping });
 }
 
 // which hand plays which note of every attack: each hand covers at most ~a ninth, and the hands move
@@ -95,7 +95,7 @@ export function assignHands(clusters) {
   }
 }
 
-function noteEnds(clusters, { secPerDiv, beatSec, beatDiv, grid, legato, qOn }) {
+function noteEnds(clusters, { secPerDiv, beatSec, beatDiv, grid, legato, qOn, tapping = true }) {
   // ends: legato playing – a short gap before the next attack is articulation, not a rest
   const out = [];
   const iois = clusters.slice(1).map((c, i) => c.a - clusters[i].a).sort((x, y) => x - y);
@@ -105,7 +105,8 @@ function noteEnds(clusters, { secPerDiv, beatSec, beatDiv, grid, legato, qOn }) 
   const ratios = [];
   clusters.forEach((c, i) => { const nx = clusters[i + 1]; if (nx) for (const n of c.notes) ratios.push(Math.min(1, (n.off - c.on) / Math.max(0.05, nx.on - c.on))); });
   ratios.sort((x, y) => x - y);
-  const medR = ratios.length >= 3 ? ratios[ratios.length >> 1] : 1;
+  // (a recording: the sound is held as long as it was heard – no tapping correction)
+  const medR = tapping && ratios.length >= 3 ? ratios[ratios.length >> 1] : 1;
   const holdScale = medR < 0.7 ? 0.9 / Math.max(0.12, medR) : 1;
   clusters.forEach((c, i) => {
     const nx = clusters[i + 1];
