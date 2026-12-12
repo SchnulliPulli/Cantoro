@@ -78,7 +78,8 @@ export async function syncRun(o) {
       if (R && R.path && R.path !== path) { try { await B.del(R.path); } catch (e) { /* ignore */ } used.delete(R.path); }
       used.set(path, k);
     }
-    remote.items[k] = { h, t: now(), dh: (l && l.dh) || undefined, path, meta, dev: o.device && o.device.id };
+    // t = when it was changed (not when it was uploaded): an older edit synced late must not beat a newer one
+    remote.items[k] = { h, t: Math.min(now(), o.localChangedAt || Infinity), dh: (l && l.dh) || undefined, path, meta, dev: o.device && o.device.id };
     dirty = true; res.pushed++; res.kinds.add(kindOf(k));
   };
   const pull = async (k, l, R) => {

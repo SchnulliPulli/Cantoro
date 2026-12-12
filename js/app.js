@@ -42,7 +42,7 @@ const isTouchDev = isPhone || isTablet; // phones and tablets (a computer with a
 const DEFAULTS = {
   instrument: 'grand', volume: 0.8, reverb: 0.18, velY: false, transpose: 0,
   keysL: isPhone ? 10 : isTablet ? 15 : 24, keysP: isPhone ? 7 : isTablet ? 11 : 16,
-  kbHPlay: isPhone ? 72 : isTablet ? 64 : 58, kbHPlayP: isPhone ? 50 : 48, kbH: isPhone ? 46 : 40, kbHScoreP: 22,
+  kbHPlay: isPhone ? 72 : isTablet ? 64 : 58, kbHPlayP: isPhone ? 50 : 48, kbH: isPhone ? 46 : 40, kbHScoreP: 22, kbHEditP: 28,
   labels: 'c', naming: 'de', dual: false, follow: false, theme: 'dark', pedalMode: 'auto',
   a4: 440, temper: 'equal', temperRoot: 0, wake: true, vibrate: matchMedia('(pointer: coarse)').matches, pinchKeys: true, scale: '', startKeys: isTouchDev, playKeys: isTouchDev, edHints: true, autoBackup: 'weekly', uiMode: 'auto', scoreFmt: 'Endless', scoreFit: 'width', autoScroll: true, skipRests: false, acc: { style: 'off', last: 'block', src: 'auto', inst: 'grand', vol: 0.6, bass: true, show: false },
 };
@@ -1073,10 +1073,18 @@ async function importFiles(files) {
 async function importFilesNow(files) {
   let last = null;
   if (files.length) { readerGen++; $('library').classList.add('hidden'); await scoreBusy(true, files.length > 1 ? files.length + ' Dateien' : files[0].name); }
-  let lastDoc = null;
+  let lastDoc = null, lastProject = false;
   for (const f of files) {
     try {
       const buf = await f.arrayBuffer();
+      // Cantoro project (export „Projekt“): opens losslessly in the editor, in its own tab
+      if (/\.(cantoro\.json|cantoro|json)$/i.test(f.name)) {
+        const sc = readProject(new TextDecoder().decode(buf));
+        scoreBusy(false); showTab('edit'); openInTab(sc); openProps(false);
+        toast(`Projekt „${sc.title || f.name}“ im Notensatz geöffnet`, 2200);
+        lastProject = true;
+        continue;
+      }
       if (docKind({ file: f.name, mime: f.type }) !== 'score') {
         // PDF / photo of sheet music: kept as it is, opened in the viewer (with pen annotations)
         const rec = { id: 's' + Date.now() + Math.random().toString(36).slice(2, 7), name: f.name.replace(/\.[^.]+$/, '').replace(/_/g, ' '), file: f.name, mime: f.type || '', data: buf, added: Date.now(), opened: Date.now(), fav: false, settings: {}, ann: {}, folder: libFolders.some((x) => x.id === libSel) ? libSel : '' };
@@ -1097,7 +1105,7 @@ async function importFilesNow(files) {
   if (last) {
     showTab('score');
     await openScore(last.xml, { id: last.rec.id, kind: 'file', name: last.rec.name, settings: {} });
-  } else if (files.length) { scoreBusy(false); if (!score.steps.length) $('library').classList.remove('hidden'); }
+  } else if (files.length && !lastProject) { scoreBusy(false); if (!score.steps.length) $('library').classList.remove('hidden'); }
 }
 $('fileInput').onchange = (e) => { importFiles([...e.target.files]); e.target.value = ''; };
 
@@ -1851,7 +1859,8 @@ function applyTheme() {
 
 const playKey = () => (isPortrait() ? 'kbHPlayP' : 'kbHPlay');
 // phones upright in the score tab: a lower keyboard of its own, so the notes keep room
-const scoreKbKey = () => (activeTab === 'score' && isPhone && isPortrait() ? 'kbHScoreP' : 'kbH');
+// (the editor gets one too: its toolbars already take a lot of the height)
+const scoreKbKey = () => (isPhone && isPortrait() && activeTab === 'score' ? 'kbHScoreP' : isPhone && isPortrait() && activeTab === 'edit' ? 'kbHEditP' : 'kbH');
 function applyKbH() {
   const v = activeTab === 'play' ? settings[playKey()] : settings[scoreKbKey()];
   document.documentElement.style.setProperty('--kb-h', v + '%');
@@ -4332,6 +4341,8 @@ $('edLyric').addEventListener('keydown', (e) => {
 const openProps = (on) => { $('edProps').classList.toggle('hidden', !on); if (on) { syncEditorUI(); renderPartsUi(); } };
 $('edFileBtn').onclick = () => openProps(true);
 $('edProps').addEventListener('click', (e) => { if (e.target === $('edProps') || e.target.closest('[data-close-props]')) openProps(false); });
+// Escape closes the panel – also while typing in one of its fields
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('edProps').classList.contains('hidden') && !document.querySelector('dialog[open]')) { e.preventDefault(); if (document.activeElement && $('edProps').contains(document.activeElement)) document.activeElement.blur(); openProps(false); } });
 $('edTitle').onchange = () => editor.setProps({ title: $('edTitle').value });
 $('edComposer').onchange = () => editor.setProps({ composer: $('edComposer').value });
 $('edSubtitle').onchange = () => editor.setProps({ subtitle: $('edSubtitle').value || undefined });
@@ -5828,7 +5839,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
   });
 }
 
-window.webpiano = { editor, plog: typeof plog !== 'undefined' ? plog : null,  engine, score, kbs: () => kbs, settings, pitch, fp };
+window.webpiano = { editor, cmds: CMDS, plog: typeof plog !== 'undefined' ? plog : null,  engine, score, kbs: () => kbs, settings, pitch, fp };
 
 // ---------- notation editor: own context menu (mouse / PC) ----------
 const edCtx = document.createElement('div');

@@ -334,13 +334,19 @@ export function layout(sc) {
       if (!L || e.tup || L <= boundAfter(t) - t) { out.push({ ...base, t, len: L, d: e.d, dots: e.dots || 0, first: true, last: true }); t += L; return; }
       let left = L, first = true;
       while (left > 0) {
-        const take = Math.min(left, boundAfter(t) - t);
+        // off-grid positions (after an unfinished tuplet) can leave a remainder no note value fits:
+        // decompose() rounds it, so keep the real time from `take`, never from the pieces (else t
+        // runs past the last barline, take turns negative and this loop never ends)
+        let take = Math.min(left, boundAfter(t) - t);
+        if (take <= 0) take = left;
+        const t0 = t;
         const parts = decompose(take);
         parts.forEach((p, k) => {
           const last = left - take === 0 && k === parts.length - 1;
-          out.push({ ...base, t, len: p.len, d: p.d, dots: p.dots, first, last });
+          out.push({ ...base, t, len: Math.min(p.len, Math.max(0, t0 + take - t)) || p.len, d: p.d, dots: p.dots, first, last });
           t += p.len; first = false;
         });
+        t = t0 + take;
         left -= take;
       }
     });
@@ -1175,11 +1181,11 @@ export class Editor {
     if (!ts.length) return;
     this.snapshot();
     let clipped = false;
-    ts.forEach((e) => {
+    this.refit(ts, () => ts.forEach((e) => {
       const i = DURS.findIndex((d) => d.id === e.d) - dir;
       if (i < 0 || i >= DURS.length) { clipped = true; return; }
       e.d = DURS[i].id;
-    });
+    }));
     this.changed();
     if (clipped && this.hooks.toast) this.hooks.toast('Manche Werte waren schon am Ende der Skala');
   }
@@ -1241,6 +1247,7 @@ export class Editor {
   docState() { return { staff: this.staff, voice: this.voice, sel: this.sel, verse: this.verse, undo: this.undoStack, redo: this.redoStack, zoom: this.zoom, scroll: this.el.scrollTop }; }
   openDoc(key, sc, st = {}) {
     this.flush();
+    this.msPerBar = 0;
     if (this.play) this.stopPlay();
     this.storeKey = key;
     this.sc = sc && sc.parts ? sc : newScore('piano');
@@ -1316,7 +1323,7 @@ export class Editor {
   }
   changed(noRender) { this.splitAtBars(); this.validateMulti(); this.marks = []; this.save(); if (!noRender) this.render(); this.hooks.onEdit && this.hooks.onEdit(); this.hooks.onChange && this.hooks.onChange(); }
   notify() { this.hooks.onChange && this.hooks.onChange(); }
-  setScore(sc) { this.snapshot(); this.sc = sc; this.staff = 0; this.voice = 0; this.sel = this.ev.length - 1; this.anchor = null; this.msel = []; this.pre = null; this.changed(); this.hooks.onPre && this.hooks.onPre(); }
+  setScore(sc) { this.snapshot(); this.sc = sc; this.msPerBar = 0; this.staff = 0; this.voice = 0; this.sel = this.ev.length - 1; this.anchor = null; this.msel = []; this.pre = null; this.changed(); this.hooks.onPre && this.hooks.onPre(); }
 
   // ----- rendering -----
   // score shown on screen: the real one plus the grey pre-entry after the selection
@@ -1381,7 +1388,10 @@ export class Editor {
           R.RenderXMeasuresPerLineAkaSystem = this.view.mpl || 0;
           R.CompactMode = !!this.view.compact;
         } catch (e) { /* older OSMD */ }
+        const tr0 = performance.now();
         this.osmd.render();
+        const bars = this.win ? this.win.b - this.win.a + 1 : (this.lay ? this.lay.nMeas : 0);
+        if (bars >= 4 && !this.view.compact) { const per = (performance.now() - tr0) / bars; this.msPerBar = this.msPerBar ? this.msPerBar * 0.6 + per * 0.4 : per; }
         this.drawnKey = key;
         this.items = null; // note positions are collected again on demand
         this.painted = [];
@@ -1397,7 +1407,12 @@ export class Editor {
   }
   // ----- drawn section of a big piece -----
   measDrawn(m) { return !this.win || (m >= this.win.a && m <= this.win.b); }
-  winSize() { return Math.min(screen.width, screen.height) < 600 ? 8 : 16; }
+  // bars drawn at once: 16 (8 on phones), fewer for dense scores (many staves / short notes) so
+  // that one edit redraws in about a third of a second (msPerBar is measured on every drawing)
+  winSize() {
+    const base = Math.min(screen.width, screen.height) < 600 ? 8 : 16;
+    return this.msPerBar ? Math.max(4, Math.min(base, Math.floor(340 / this.msPerBar))) : base;
+  }
   setWindowAt(m, before = 3) {
     const L = this.lay, n = L ? L.nMeas : 0, w = this.winSize();
     let a = Math.max(0, m - before), b = Math.min(n - 1, a + w - 1);
@@ -1413,7 +1428,7 @@ export class Editor {
     if (this.play) m = L.measAt(this.play.cursorT || 0);
     const moved = m !== this.winFocus;
     this.winFocus = m;
-    if (!this.win || this.win.b >= L.nMeas) this.setWindowAt(m);
+    if (!this.win || this.win.b >= L.nMeas || this.win.b - this.win.a + 1 > this.winSize() + 1) this.setWindowAt(m);
     else if (moved && (m < this.win.a || m > this.win.b)) this.setWindowAt(m);
   }
   // page through the piece without moving the selection
@@ -2250,17 +2265,46 @@ export class Editor {
     this.audition(add ? this.selEv().n.map((n) => n.m) : [m]);
   }
   rest() { this.insert([], { rest: true }); }
+  // change the values of existing events without moving the barlines of what follows (as notation
+  // programs do): a shorter value leaves rests behind it, a longer one takes the time of the
+  // following rests / notes of the same voice. Tuplets keep the old behaviour (the rest moves).
+  refit(ts, mutate) {
+    const where = [];
+    for (const L of this.lists()) ts.forEach((e) => { const i = L.ev.indexOf(e); if (i >= 0) where.push({ L, i, e, old: evLen(e), oldTup: !!e.tup }); });
+    mutate();
+    if (where.some((w) => w.oldTup || w.e.tup)) return;
+    const byList = new Map();
+    for (const w of where) { if (!byList.has(w.L.ev)) byList.set(w.L.ev, []); byList.get(w.L.ev).push(w); }
+    const rests = (len, ev, k) => { let t = 0; for (let i = 0; i < k; i++) t += evLen(ev[i]); return decomposeAt(t, len, measures(this.sc, t + len + 1), true).map((p) => ({ d: p.d, dots: p.dots, rest: true, n: [] })); };
+    for (const [ev, ws] of byList) {
+      ws.sort((a, b) => a.i - b.i);
+      // contiguous runs, last first so earlier indices stay valid
+      const runs = [];
+      for (const w of ws) { const r = runs[runs.length - 1]; if (r && w.i === r.end + 1) { r.end = w.i; r.delta += evLen(w.e) - w.old; } else runs.push({ end: w.i, delta: evLen(w.e) - w.old }); }
+      for (const r of runs.reverse()) {
+        const k0 = r.end + 1;
+        if (k0 >= ev.length || !r.delta) continue; // end of the staff: nothing behind it to keep in place
+        if (r.delta < 0) { ev.splice(k0, 0, ...rests(-r.delta, ev, k0)); continue; }
+        let extra = r.delta, k = k0;
+        while (extra > 0 && k < ev.length && !ev[k].tup) {
+          const l = evLen(ev[k]);
+          if (l <= extra) { extra -= l; ev.splice(k, 1); }
+          else { ev.splice(k, 1, ...rests(l - extra, ev, k)); extra = 0; }
+        }
+      }
+    }
+  }
   setDur(d) {
     this.cur.d = d;
     this.cur.dots = 0;
     const ts = this.selByUser ? this.targets() : [];
-    if (ts.length) { this.snapshot(); ts.forEach((e) => { e.d = d; e.dots = 0; if (this.cur.tup) e.tup = this.cur.tup; else delete e.tup; }); this.changed(); }
+    if (ts.length) { this.snapshot(); this.refit(ts, () => ts.forEach((e) => { e.d = d; e.dots = 0; if (this.cur.tup) e.tup = this.cur.tup; else delete e.tup; })); this.changed(); }
     else this.notify();
   }
   toggleDot(dbl = false) {
     this.cur.dots = dbl ? (this.cur.dots === 2 ? 0 : 2) : this.cur.dots ? 0 : 1;
     const ts = this.selByUser ? this.targets() : [];
-    if (ts.length) { this.snapshot(); ts.forEach((e) => { e.dots = this.cur.dots; }); this.changed(); } else this.notify();
+    if (ts.length) { this.snapshot(); this.refit(ts, () => ts.forEach((e) => { e.dots = this.cur.dots; })); this.changed(); } else this.notify();
   }
   // n = 3 triplet, 2 duplet, 5 quintuplet, 6 sextuplet, 7 septuplet …; the same again switches it off
   toggleTup(n = 3) {
