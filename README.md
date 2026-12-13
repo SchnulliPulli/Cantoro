@@ -88,7 +88,7 @@
 - Pedal: Tippen = umschalten, Halten = halten (einstellbar)
 - **MIDI-Keyboard / Digitalpiano (USB, Bluetooth):** Einstellungen → MIDI-Keyboard: Verbinden, Gerät, MIDI-Kanal, Anschlag (normal, leicht, schwer, fest), Oktave verschieben, „Klang aus Cantoro“ (aus, wenn das Digitalpiano selbst klingt), automatisch verbinden, Test-Anzeige. Haltepedal (CC 64) und Leise-Pedal (CC 67). Chrome/Edge auf PC, Mac und Android (Safari auf iPhone/iPad kann kein Web-MIDI).
 - Beliebig viele Finger gleichzeitig (Mehrfinger-Touch); an der PC-Tastatur begrenzt die Tastatur-Hardware oft auf 3–6 gleichzeitige Tasten – dafür MIDI oder Touch nutzen
-- Am PC öffnet „Klavier“ nicht mehr automatisch das Tasten-Vollbild (einstellbar; Handy/Tablet wie bisher)
+- Start im Tasten-Vollbild und „Klavier“ → Tasten-Vollbild gibt es nur auf dem Handy; auf Tablet und PC öffnet Cantoro normal (das Vollbild bleibt über ⛶ erreichbar). Schließen mit ✕ bleibt auf „Klavier“.
 - **Audio-Wiedergabe** (Einstellungen → Klang): „Stabil“ nutzt einen größeren Audiopuffer und leichtere Effekte gegen Knacken und Aussetzer bei großen Chorsätzen – automatisch auf Tablet und Handy
 - Klänge: Konzertflügel (Salamander – lädt beim Start im Hintergrund, einheitlicher Klang über alle Tasten), E-Piano, Orgel, Cembalo, Streicher, Chor u. a.
 - Akkord-/Intervallerkennung, Transponieren, MIDI-Aufnahme und -Export
