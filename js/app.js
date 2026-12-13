@@ -442,7 +442,7 @@ function navTo(t) {
   // "Noten" opens the view that was used last (Ansehen & Üben or Bearbeiten)
   if (t === 'score' && activeTab !== 'score' && activeTab !== 'edit' && settings.notenView === 'edit') t = 'edit';
   showTab(t);
-  if (t === 'play' && settings.playKeys && !pianoMode) setPianoMode(true);
+  if (t === 'play' && isPhone && settings.playKeys && !pianoMode) setPianoMode(true); // keys-only fullscreen: phones only
 }
 const TOOL_TABS = ['voice', 'trainer', 'tune', 'tools', 'guitar'];
 document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => { if (b.dataset.group) openToolsPop(); else navTo(b.dataset.tab); }));
@@ -1954,7 +1954,8 @@ function setPianoMode(on) {
   setTimeout(() => { if (isPortrait() && !settings.dual) buildKeyboards(); else kbs.forEach((k) => k.setVisibleKeys(currentKeys())); }, 80);
 }
 $('pianoModeBtn').onclick = () => setPianoMode(true);
-$('pmExit').onclick = () => setPianoMode(false);
+// closing with ✕ stays on the piano (back gesture still returns to where you came from)
+$('pmExit').onclick = () => { pmPrevTab = 'play'; setPianoMode(false); };
 $('pmDual').onclick = () => { settings.dual = !settings.dual; $('sDual').checked = $('qDual').checked = settings.dual; $('pmDual').classList.toggle('on', settings.dual); saveSettings(); buildKeyboards(); };
 window.addEventListener('popstate', () => { if (pianoMode) setPianoMode(false); if (scoreFocus) setScoreFocus(false); });
 
@@ -3611,6 +3612,8 @@ $('sEdPiano').onchange = (e) => { settings.edPiano = e.target.checked; saveSetti
 $('sEdHints').onchange = (e) => { settings.edHints = e.target.checked; saveSettings(); renderHints(); };
 $('sPlayKeys').onchange = (e) => { settings.playKeys = e.target.checked; saveSettings(); };
 $('sStartKeys').checked = settings.startKeys;
+// the keys-only fullscreen exists on phones only: tablets and computers do not offer the options
+if (!isPhone) [$('sStartKeys'), $('sPlayKeys')].forEach((x) => { const row = x.closest('.srow'); if (row) row.classList.add('hidden'); });
 $('sStartKeys').onchange = (e) => { settings.startKeys = e.target.checked; saveSettings(); toast(e.target.checked ? 'Cantoro startet ab jetzt im Tasten-Vollbild' : 'Cantoro startet ab jetzt im letzten Bereich', 2200); };
 $('sPinch').checked = settings.pinchKeys;
 $('sPinch').onchange = (e) => { settings.pinchKeys = e.target.checked; kbs.forEach((k) => { k.pinchOnKeys = settings.pinchKeys; }); saveSettings(); };
@@ -5798,7 +5801,7 @@ applyScale();
 {
   const nav = performance.getEntriesByType && performance.getEntriesByType('navigation')[0];
   const reloaded = nav && nav.type === 'reload';
-  if (settings.startKeys && !params.has('tab') && !params.has('shared') && !params.has('resume') && !reloaded) {
+  if (isPhone && settings.startKeys && !params.has('tab') && !params.has('shared') && !params.has('resume') && !reloaded) {
     setPianoMode(true);
     // real fullscreen needs a user gesture: enter it with the first touch
     const once = () => { if (isPhone && pianoMode && !document.fullscreenElement) toggleFullscreen(true, false); };
