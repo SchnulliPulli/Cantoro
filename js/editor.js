@@ -295,6 +295,55 @@ export function decomposeAt(t, len, MS, rest = false) {
   return out;
 }
 
+// one played line (notes {m, a, b} in divisions from the start of the take) -> events at the end of ev.
+// Beats with onsets or ends on thirds become triplets. t0: score time of the start (values then follow
+// barlines and beats), null = plain values
+export function notateLine(sc, ev, ns, t0 = null) {
+  const groups = new Map();
+  for (const n of ns) { if (!groups.has(n.a)) groups.set(n.a, []); groups.get(n.a).push(n); }
+  const onsets = [...groups.keys()].sort((x, y) => x - y);
+  if (!onsets.length) return;
+  const MS = t0 != null ? measures(sc, t0 + Math.max(0, ...ns.map((n) => n.b)) + 4 * 4 * DIV) : null;
+  // the line as gapless segments
+  const segs = [];
+  let t = 0;
+  onsets.forEach((a, i) => {
+    if (a > t) segs.push({ a: t, b: a, ms: null });
+    const g = groups.get(a), next = i + 1 < onsets.length ? onsets[i + 1] : Infinity;
+    const b = Math.max(a + 3, Math.min(next, Math.max(...g.map((n) => n.b))));
+    segs.push({ a, b, ms: [...new Set(g.map((n) => n.m))].sort((x, y) => x - y) });
+    t = b;
+  });
+  const T3 = DIV / 3, third = (x) => x % DIV === T3 || x % DIV === 2 * T3;
+  const trip = new Set();
+  for (const s of segs) for (const x of [s.a, s.b]) if (third(x)) trip.add(Math.floor(x / DIV));
+  // a line that stops inside a triplet: rests complete it
+  if (third(t)) segs.push({ a: t, b: (Math.floor(t / DIV) + 1) * DIV, ms: null });
+  const add = (p, ms, tie) => ev.push({ d: p.d, dots: p.dots || 0, ...(p.tup ? { tup: true } : {}), rest: !ms, n: ms ? ms.map((m) => ({ m, p: 0 })) : [], ...(ms && tie ? { tie: true } : {}) });
+  const quarterTriplet = (i) => {
+    const [x, y, z] = [segs[i], segs[i + 1], segs[i + 2]];
+    return z && x.a % DIV === 0 && x.b - x.a === 2 * T3 && y.b - y.a === 2 * T3 && z.b - z.a === 2 * T3;
+  };
+  for (let i = 0; i < segs.length; i++) {
+    if (quarterTriplet(i)) { for (let k = 0; k < 3; k++) add({ d: 'q', tup: true }, segs[i + k].ms); i += 2; continue; }
+    const { a, b, ms } = segs[i];
+    const parts = [];
+    let p = a;
+    while (p < b) {
+      const k = Math.floor(p / DIV), end = (k + 1) * DIV;
+      if (trip.has(k)) {
+        const e = Math.min(b, end), l = Math.round((e - p) / T3);
+        if (l >= 3) parts.push({ d: 'q', dots: 0 }); else parts.push({ d: l === 2 ? 'q' : 'e', dots: 0, tup: true });
+        p = e; continue;
+      }
+      let e = b; for (let q = k + 1; q * DIV < b; q++) if (trip.has(q)) { e = q * DIV; break; }
+      parts.push(...(MS ? decomposeAt(t0 + p, e - p, MS, !ms) : decompose(e - p)));
+      p = e;
+    }
+    parts.forEach((q, n) => add(q, ms, n < parts.length - 1));
+  }
+}
+
 // ---------- editing without moving what follows ----------
 // one rule for every edit: music behind the edited spot keeps its place in the measure
 const spanLen = (ev, a, b) => { let t = 0; for (let i = a; i <= b; i++) t += evLen(ev[i]); return t; };
@@ -3281,6 +3330,7 @@ export class Editor {
     let notes = r.notes.filter((n) => n.on > -0.15).map((n) => ({ ...n, off: n.off == null ? end : n.off }));
     // sung: tones from the whole pitch track (steady, long enough, re-attacks), not single events
     const sung = r.frames && r.frames.length ? segmentSung(r.frames).filter((n) => n.on > -0.15).map((n) => ({ ...n, src: 'mic' })) : [];
+    if (r.keys) return this.finishFreePlay(notes, r);
     if (r.free) return this.finishFree(sung, r.grid);
     if (!notes.length) notes = sung;
     // played on keys / MIDI: what the microphone heard at the same time is the instrument itself
@@ -3289,7 +3339,7 @@ export class Editor {
     const qo = { beatSec: r.beatSec, beatDiv: (4 / this.sc.beatType) * DIV, grid: r.grid, latency: takeLatency(notes, r.beatSec) };
     const pt0 = this.partOf(this.staff);
     const twoHands = r.split && pt0.part.staves.length === 2 && notes.some((n) => n.src !== 'mic');
-    const qn = quantiseTake(notes, { ...qo, hands: twoHands });
+    const qn = quantiseTake(notes, { ...qo, hands: twoHands, voices: notes.some((n) => n.src !== 'mic') });
     // sung input goes to the pre-entry first
     if (notes.every((n) => n.src === 'mic')) {
       const ev = [];
@@ -3299,29 +3349,76 @@ export class Editor {
       this.hooks.toast && this.hooks.toast(`${notes.length} gesungene Töne in der Vor-Eingabe – prüfen und „Übernehmen“.`);
       return;
     }
-    // target staves: whole part of the current staff, split at middle C for grand staves
-    const pt = this.partOf(this.staff);
-    const partStaves = [...Array(pt.part.staves.length).keys()].map((i) => pt.first + i);
-    const targets = r.split && partStaves.length === 2 ? partStaves : [this.staff];
     this.snapshot();
-    // align the target staves to a common start (end of the longest)
-    const startT = Math.max(...targets.map((gi) => this.timeOf(gi, this.staves[gi].ev.length - 1)));
-    const LL = layout(this.sc);
-    const mi = LL.measAt(startT);
-    const base = startT <= LL.mStart[mi] ? LL.mStart[mi] : LL.mStart[mi] + LL.mLen[mi];
-    targets.forEach((gi, ti) => {
-      const ev = this.staves[gi].ev;
-      const have = this.timeOf(gi, ev.length - 1);
-      if (base > have) decompose(base - have).forEach((p) => ev.push({ d: p.d, dots: p.dots, rest: true, n: [] }));
-      // each hand on its own: a held note of one hand must not be cut by an attack of the other
-      const mine = targets.length === 1 ? qn : qn.filter((n) => n.h === ti);
-      this.appendQuantised(ev, mine, base);
-    });
+    const targets = this.appendTake(qn, twoHands);
     this.staff = targets[0];
     this.sel = this.ev.length - 1;
     this.anchor = null;
     this.changed();
     this.hooks.toast && this.hooks.toast(`${notes.length} Töne erkannt und gesetzt (Raster ${r.grid === 12 ? '1/16' : r.grid === 24 ? '1/8' : '1/4'}).`);
+  }
+  // a quantised take behind what is already there: both hands on their staves, held notes in voice 2
+  appendTake(qn, hands) {
+    const pt = this.partOf(this.staff);
+    const targets = hands ? [pt.first, pt.first + 1] : [this.staff];
+    // align the target staves to a common start (end of the longest voice)
+    const startT = Math.max(...targets.map((gi) => Math.max(...VKEY.map((k) => (this.staves[gi][k] ? spanLen(this.staves[gi][k], 0, this.staves[gi][k].length - 1) : 0)))));
+    const LL = layout(this.sc);
+    const mi = LL.measAt(startT);
+    const base = startT <= LL.mStart[mi] ? LL.mStart[mi] : LL.mStart[mi] + LL.mLen[mi];
+    const MS = measures(this.sc, base + 4 * 4 * DIV);
+    targets.forEach((gi, ti) => {
+      // each hand on its own: a held note of one hand must not be cut by an attack of the other
+      const mine = hands ? qn.filter((n) => n.h === ti) : qn;
+      [mine.filter((n) => !n.v), mine.filter((n) => n.v)].forEach((ns, v) => {
+        if (v && !ns.length) return;
+        const st = this.staves[gi], ev = v ? st.v2 || (st.v2 = []) : st.ev;
+        const have = spanLen(ev, 0, ev.length - 1);
+        if (base > have) decomposeAt(have, base - have, MS, true).forEach((p) => ev.push({ d: p.d, dots: p.dots, rest: true, n: [] }));
+        this.appendQuantised(ev, ns, base);
+        tupGroups(ev);
+      });
+    });
+    return targets;
+  }
+  // free playing: no metronome. Beats and tempo follow the player, the first attack is the first beat
+  async startFreePlay({ grid = 12, split = true } = {}) {
+    if (this.rec) return this.stopRecording();
+    await this.engine.init();
+    this.rec = { phase: 'rec', free: true, keys: true, notes: [], grid, mic: false, split, t0: this.engine.now, timer: null };
+    this.hooks.onRec && this.hooks.onRec('freekeys');
+  }
+  async finishFreePlay(notes, r) {
+    if (!notes.length) { this.hooks.toast && this.hooks.toast('Keine Töne gespielt.'); return; }
+    const { readTempo, toBeat, detectKey } = await import('./transcribe.js');
+    const ns = notes.map((n) => ({ ...n, vel: 0.7 }));
+    const empty = !this.staves.some((s) => VKEY.some((k) => (s[k] || []).some((e) => !e.rest)));
+    const { beats, bpm } = readTempo(ns, { center: this.sc.tempo || 90, bpm: r.bpm || null });
+    const beatSec = 60 / bpm, b0 = Math.round(toBeat(beats, Math.min(...ns.map((n) => n.on))));
+    const steady = ns.map((n) => ({ m: n.m, on: Math.max(0, toBeat(beats, n.on) - b0) * beatSec, off: (toBeat(beats, n.off) - b0) * beatSec }));
+    const two = r.split && this.partOf(this.staff).part.staves.length === 2;
+    const qn = quantiseTake(steady, { beatSec, beatDiv: DIV, grid: r.grid, latency: 0, hands: two, voices: true });
+    this.snapshot();
+    this.lastFree = { notes, r, bpm, undo: this.undoStack.length };
+    let key = null;
+    if (empty) {
+      this.sc.tempo = Math.round(bpm);
+      if (!this.sc.fifths && ns.length >= 8) { key = detectKey(ns); if (key.sure) { this.sc.fifths = key.fifths; this.sc.mode = key.mode === 'minor' ? 'minor' : 'major'; } else key = null; }
+    }
+    const targets = this.appendTake(qn, two);
+    this.staff = targets[0]; this.voice = 0;
+    this.sel = this.ev.length - 1; this.anchor = null;
+    this.changed();
+    this.hooks.onFree && this.hooks.onFree(Math.round(bpm));
+    this.hooks.toast && this.hooks.toast(`${ns.length} Töne gesetzt · Tempo ≈ ${Math.round(bpm)}${empty ? ' (übernommen)' : ''}${key ? ' · Tonart erkannt' : ''}. Takt oder Noten lassen sich danach ändern, Strg+Z nimmt alles zurück.`, 4200);
+  }
+  // the same take again with another tempo reading (half / double …)
+  retakeFree(f) {
+    const L = this.lastFree;
+    if (!L || this.undoStack.length !== L.undo) return false; // something was edited since
+    this.undo();
+    this.finishFreePlay(L.notes, { ...L.r, bpm: L.bpm * f });
+    return true;
   }
   finishFree(notes, grid) {
     // clean up the pitch track: drop blips, merge re-attacks of the same pitch
@@ -3349,27 +3446,7 @@ export class Editor {
     return bpm;
   }
   // t0: score time where the take starts (then values follow barlines and beats), null = plain values
-  appendQuantised(ev, ns, t0 = null) {
-    const groups = new Map();
-    for (const n of ns) { if (!groups.has(n.a)) groups.set(n.a, []); groups.get(n.a).push(n); }
-    const onsets = [...groups.keys()].sort((x, y) => x - y);
-    let t = 0;
-    const end0 = (t0 || 0) + Math.max(0, ...ns.map((n) => n.b)) + 4 * 4 * DIV;
-    const MS = t0 != null ? measures(this.sc, end0) : null;
-    const push = (len, ms) => {
-      const parts = MS ? decomposeAt(t0 + t, len, MS, !ms) : decompose(len);
-      parts.forEach((p, i) => ev.push({ d: p.d, dots: p.dots, rest: !ms, n: ms ? ms.map((m) => ({ m, p: 0 })) : [], ...(ms && i < parts.length - 1 ? { tie: true } : {}) }));
-    };
-    onsets.forEach((a, i) => {
-      if (a > t) { push(a - t, null); t = a; }
-      const g = groups.get(a);
-      const next = i + 1 < onsets.length ? onsets[i + 1] : Infinity;
-      const end = Math.min(next, Math.max(...g.map((n) => n.b)));
-      const ms = [...new Set(g.map((n) => n.m))].sort((x, y) => x - y);
-      push(Math.max(end - a, 3), ms);
-      t = a + Math.max(end - a, 3);
-    });
-  }
+  appendQuantised(ev, ns, t0 = null) { notateLine(this.sc, ev, ns, t0); }
 
   // ----- playback with a running cursor -----
   playStop() { if (this.play) this.stopPlay(); else this.startPlay(); }

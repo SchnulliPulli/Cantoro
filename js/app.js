@@ -4121,10 +4121,12 @@ const editor = new Editor({
     onRecNote: (ms) => { $('edRecNotes').textContent = ms.slice(-14).map((m) => noteName(m, settings.naming)).join(' · '); },
     mark: (m, on) => markAll(m, 'mark-auto', on),
     onPlay: (on) => { $('edPlay').innerHTML = ico(on ? 'stop' : 'play'); $('edPlay').classList.toggle('on', on); if (!on) kbs.forEach((k) => k.clearMarks('mark-auto')); },
+    onFree: (bpm) => { $('edRetake').classList.remove('hidden'); $('edRetakeTxt').textContent = `Tempo ♩ = ${bpm}`; clearTimeout($('edRetake').timer); $('edRetake').timer = setTimeout(() => $('edRetake').classList.add('hidden'), 25000); },
     onRec: (ph) => {
+      if (ph) $('edRetake').classList.add('hidden');
       $('edRecOverlay').classList.toggle('hidden', !ph);
       $('edRec').classList.toggle('rec', !!ph);
-      $('edRecTxt').textContent = ph === 'count' ? 'Einzählen …' : ph === 'free' ? 'Sing frei – ohne Metronom (Esc / Fertig = Ende)' : 'Aufnahme läuft – spiel oder sing! (Esc = fertig)';
+      $('edRecTxt').textContent = ph === 'count' ? 'Einzählen …' : ph === 'freekeys' ? 'Spiel einfach los – Tempo und Notenwerte werden erkannt (Esc / Fertig = Ende)' : ph === 'free' ? 'Sing frei – ohne Metronom (Esc / Fertig = Ende)' : 'Aufnahme läuft – spiel oder sing! (Esc = fertig)';
       $('edRecNotes').textContent = '';
       renderPre();
     },
@@ -4365,7 +4367,18 @@ $('edRec').onclick = async () => {
   await editor.startRecording({ grid: +$('edGrid').value, mic: pitch.running, split: $('edSplit').checked, countIn: +$('edCount').value });
   if (!pitch.running) toast('Tipp: Mit eingeschaltetem Mikrofon wird auch Gesang erkannt.', 2500);
 };
+// play freely: tempo, beats and note values follow the player
+async function freePlay() {
+  if (editor.rec) { editor.stopRecording(); return; }
+  if (editor.play) editor.stopPlay();
+  await editor.startFreePlay({ grid: +$('edGrid').value, split: $('edSplit').checked });
+}
 $('edRecStop').onclick = () => editor.stopRecording();
+$('edRetake').onclick = (e) => {
+  const b = e.target.closest('[data-f]'); if (!b) return;
+  if (+b.dataset.f) { if (!editor.retakeFree(+b.dataset.f)) { toast('Die Noten wurden inzwischen geändert – Notenwerte über „×2 / ÷2“ in der Auswahl anpassen.', 3000); $('edRetake').classList.add('hidden'); } }
+  else $('edRetake').classList.add('hidden');
+};
 $('edLyric').addEventListener('keydown', (e) => {
   if (e.key === 'Enter' || (e.key === ' ' && $('edLyric').value.trim())) {
     e.preventDefault();
@@ -4422,7 +4435,8 @@ $('edFileBtn').onclick = (e) => popMenu(e.currentTarget, [
 ]);
 $('edInBtn').onclick = (e) => popMenu(e.currentTarget, [
   'Spielen und singen',
-  ['rec', 'Erkennen: zum Metronom spielen oder singen', '', () => $('edRec').click(), $('edRec').classList.contains('rec')],
+  ['rec', 'Zum Metronom spielen oder singen', '', () => $('edRec').click(), $('edRec').classList.contains('rec')],
+  ['hand', 'Frei am Klavier spielen (ohne Metronom)', '', () => freePlay()],
   ['mic', 'Singen: Ton für Ton übernehmen', '', () => $('edMicStep').click(), !!editor.micStep],
   !isTouchDev && ['keyboard', 'PC-Tastatur als Klavier', 'F2', () => $('edPianoBtn').click(), edPianoOn],
   ['music', 'Akkorde per Name oder Stufe', 'F3', () => $('edChordBarBtn').click(), $('edChordBarBtn').classList.contains('on')],
@@ -5265,6 +5279,7 @@ cmd('play', 'Wiedergabe', 'Abspielen / Stopp (mit Wiederholungen)', () => editor
 cmd('playStart', 'Wiedergabe', 'Von Anfang abspielen', () => { if (editor.play) editor.stopPlay(); editor.startPlay(false); });
 cmd('playChords', 'Wiedergabe', 'Akkordsymbole mitspielen an/aus', () => { editor.playChords = !editor.playChords; toast('Akkorde mitspielen: ' + (editor.playChords ? 'an' : 'aus'), 1200); });
 cmd('rec', 'Eingabe', 'Erkennen: zum Metronom spielen oder singen', () => $('edRec').click());
+cmd('recFree', 'Eingabe', 'Erkennen: frei am Klavier spielen, ohne Metronom', () => freePlay());
 cmd('sing', 'Eingabe', 'Singen (Vor-Eingabe)', () => $('edMicStep').click());
 cmd('scan', 'Eingabe', 'Noten scannen (Kamera)', () => $('edCam').click());
 cmd('a2n', 'Eingabe', 'Aufnahme / Audiodatei in Noten umwandeln', () => $('edA2N').click());
@@ -5543,7 +5558,7 @@ $('edPreOk').onclick = () => { const n = editor.preCommit(); if (n) toast(`${n} 
 $('edPreFree').onclick = async () => {
   if (editor.rec) { editor.stopRecording(); return; }
   if (!pitch.running) await setMic(true);
-  await editor.startFreeSing({ grid: +$('edGrid').value });
+  await editor.startFreeSing({ grid: Math.max(24, +$('edGrid').value) }); // sung rhythm: nothing finer than eighths
 };
 
 // ----- assistant -----

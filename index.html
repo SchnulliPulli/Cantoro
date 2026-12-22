@@ -447,6 +447,7 @@
           <button class="pb-b" id="pbClose" title="Stift-Modus beenden"><svg class="i"><use href="#i-x"/></svg></button>
         </div>
         <div id="edRecOverlay" class="ed-rec-ov hidden"><span class="rec-dot"></span><div class="ed-rec-col"><b id="edRecTxt">Einzählen …</b><span id="edRecNotes" class="ed-rec-notes"></span></div><button class="btn" id="edRecStop">Fertig</button></div>
+        <div id="edRetake" class="ed-retake hidden" role="group" aria-label="Tempo-Deutung ändern"><b id="edRetakeTxt"></b><span>Notenwerte zu lang oder zu kurz?</span><button data-f="0.5" title="Halbes Tempo: alle Notenwerte halb so lang">halb so lang</button><button data-f="2" title="Doppeltes Tempo: alle Notenwerte doppelt so lang">doppelt so lang</button><button data-f="0" class="ok">Passt</button></div>
       </div>
       <aside id="edAssist" class="ed-assist hidden">
         <div class="ea-head"><b><svg class="i"><use href="#i-spark"/></svg> Assistent</b><button class="help-x" id="edAssistX"><svg class="i"><use href="#i-x"/></svg></button></div>
@@ -523,11 +524,11 @@
           </div>
           <div class="pp hidden" data-pp="rec">
           <div class="form-grid">
-            <label>Raster <select id="edGrid"><option value="12">1/16</option><option value="24" selected>1/8</option><option value="48">1/4</option></select></label>
+            <label>Feinste Notenwerte <select id="edGrid"><option value="12" selected>1/16 und Triolen</option><option value="24">1/8 und Triolen</option><option value="48">nur Viertel</option></select></label>
             <label>Einzählen <select id="edCount"><option value="1" selected>1 Takt</option><option value="2">2 Takte</option><option value="0">aus</option></select></label>
-            <label class="sw"><input type="checkbox" id="edSplit" checked><span>Klavier: bei c¹ auf 2 Systeme teilen</span></label>
+            <label class="sw"><input type="checkbox" id="edSplit" checked><span>Klavier: Hände auf zwei Systeme verteilen</span></label>
           </div>
-          <p class="muted small">Erkennen: Nach dem Einzählen zum Metronom auf dem Klavier, per MIDI oder mit eingeschaltetem Mikrofon singen – Cantoro erkennt Tonhöhen und Rhythmus, quantisiert auf das Raster und setzt die Noten am Ende der gewählten Stimme. Gescannte Noten: per OMR (z. B. Audiveris) als MusicXML exportieren und über die Bibliothek öffnen, dann „Bearbeiten“.</p>
+          <p class="muted small"><b>Zum Metronom:</b> nach dem Einzählen auf dem Klavier oder MIDI-Keyboard spielen (oder mit Mikrofon singen) – am genauesten. <b>Frei spielen:</b> ohne Metronom, Tempo und Schläge folgen deinem Spiel; beginne auf der Eins. Akkorde, Pausen, Punktierungen und Triolen werden erkannt, liegen gebliebene Töne kommen in eine zweite Stimme. Die Noten landen hinter dem letzten Takt.</p>
           </div>
           <div class="pp hidden" data-pp="file">
           <div class="row-inline">

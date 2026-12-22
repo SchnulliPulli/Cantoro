@@ -434,6 +434,15 @@ function enclosed(orig, st, hd) {
   }
   return n >= Math.max(3, s * s * 0.04);
 }
+function lightMiddle({ gray, w, h }, hd, s) {
+  const at = (x, y) => { let a = 0; for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) a += gray[Math.max(0, Math.min(h - 1, y + j)) * w + Math.max(0, Math.min(w - 1, x + i))]; return a / 9; };
+  const X = Math.round(hd.x), Y = Math.round(hd.y), hw = s * 0.62, hh = s * 0.44;
+  let mid = 0, dark = 255, paper = 0;
+  for (let y = -Math.round(hh * 0.3); y <= hh * 0.3; y++) for (let x = -Math.round(hw * 0.4); x <= hw * 0.4; x++) mid = Math.max(mid, at(X + x, Y + y));
+  for (let y = -Math.round(hh); y <= hh; y++) for (let x = -Math.round(hw); x <= hw; x++) dark = Math.min(dark, at(X + x, Y + y));
+  for (let x = -3; x <= 3; x += 0.5) for (let y = -1.5; y <= 1.5; y += 0.5) paper = Math.max(paper, at(Math.round(X + x * s), Math.round(Y + y * s)));
+  return paper - dark > 40 && (mid - dark) / (paper - dark) > 0.4;
+}
 // plausibility of a head: filled heads need a stem, heads above / below the staff need ledger lines,
 // a flat block (whole / half rest) or a slice of text is no head
 function headOk(orig, D, st, hd) {
@@ -623,6 +632,8 @@ export function recognise(img) {
     st.fifths = kt.fifths; st.keyCount = kt.sharps + kt.flats; st.timeSig = kt.timeSig;
     st.startX = kt.xEnd + s * 0.3;
     heads = heads.filter((h) => h.x > st.startX).map((h) => analyseHead(clean, D, st, h)).filter((h) => headOk(bin, D, st, h));
+    // on a blurred photo the hole of a half note can close: in the grey image its middle is still lighter
+    heads.forEach((h) => { if (h.filled && h.stem && !h.flags && lightMiddle(img, h, s)) h.filled = false; });
     // a blob where another note's stem meets its beam is the beam, not a head
     heads = heads.filter((h) => !h.filled || !heads.some((g) => g !== h && g.stem && g.flags && g.stem.len < s * 4.9 && (g.stem.x - g.x) * g.stem.dir < 0 && Math.abs(g.stem.x - h.x) < s * 0.7 && Math.abs(h.y - g.y) > s * 2 && Math.abs(g.y + g.stem.dir * g.stem.len - h.y) < s * 1.3));
     // drop "heads" that are really parts of text or accidentals: no stem and not hollow-whole-like
