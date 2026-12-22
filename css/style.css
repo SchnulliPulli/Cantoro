@@ -1698,3 +1698,11 @@ body:has(.tour) .backup-nag { display: none; }
 .pp .form-grid .sw { grid-column: 1 / -1; }
 .pp .form-grid .sw span { white-space: normal; }
 @media (max-width: 420px) { .form-grid { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); } }
+
+/* after free playing: the other tempo readings are one tap away */
+.ed-retake { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); z-index: 7; display: flex; align-items: center; gap: 6px; max-width: calc(100% - 20px); padding: 6px 8px 6px 14px; border-radius: 14px; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 8px 26px #0007; font-size: 13px; white-space: nowrap; }
+.ed-retake.hidden { display: none; }
+.ed-retake span { color: var(--muted); margin-right: 4px; }
+.ed-retake button { border: 1px solid var(--line); background: var(--panel2); color: var(--ink); border-radius: 10px; padding: 7px 10px; font: inherit; font-weight: 650; cursor: pointer; }
+.ed-retake .ok { background: var(--accent); border-color: var(--accent); color: #fff; }
+@media (max-width: 700px) { .ed-retake { flex-wrap: wrap; white-space: normal; width: calc(100% - 20px); } .ed-retake span { flex: 1 1 55%; } }

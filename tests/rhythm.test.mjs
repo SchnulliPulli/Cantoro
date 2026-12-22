@@ -42,4 +42,14 @@ check('tapped half', [{ m: 60, on: 0, off: 0.1 }, { m: 62, on: 0.5, off: 0.6 }, 
   const lh = r.filter((n) => n.h === 1).map((n) => n.m).join(',');
   if (lh !== '45,41') { fail++; console.log('FAIL hands melody low: LH =', lh); } else console.log('ok   hands melody low');
 }
+// triplets: three even attacks in a beat, next to ordinary eighths
+check('triplet', [[60, 0, 1 / 3], [62, 1 / 3, 1 / 3], [64, 2 / 3, 1 / 3], [65, 1, 0.5], [67, 1.5, 0.5], [69, 2, 1]].map(([m, a, l]) => ({ m, on: a * 0.5 + rnd() * 0.02, off: (a + l) * 0.5 - 0.03 })), '60@0-16 62@16-32 64@32-48 65@48-72 67@72-96 69@96-144');
+check('quarter triplet', [[60, 0, 2 / 3], [62, 2 / 3, 2 / 3], [64, 4 / 3, 2 / 3], [65, 2, 1]].map(([m, a, l]) => ({ m, on: a * 0.5, off: (a + l) * 0.5 - 0.03 })), '60@0-32 62@32-64 64@64-96 65@96-144');
+// a held note under a moving melody in one hand goes to the second voice
+{
+  const ns = [{ m: 60, on: 0, off: 1.9 }, ...[67, 69, 71, 72].map((m, k) => ({ m, on: k * 0.5, off: k * 0.5 + 0.44 }))];
+  const got = quantiseTake(ns, { beatSec, beatDiv, grid: 12, voices: true }).map((n) => `${n.m}${n.v ? 'v2' : ''}@${n.a}-${n.b}`).sort().join(' ');
+  const want = '60v2@0-192 67@0-48 69@48-96 71@96-144 72@144-192';
+  if (got !== want) { fail++; console.log('FAIL held voice\n  got ', got, '\n  want', want); } else console.log('ok   held voice');
+}
 process.exit(fail ? 1 : 0);

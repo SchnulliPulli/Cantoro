@@ -2,15 +2,15 @@
 // Note detection: Basic Pitch (Spotify, Apache-2.0) on TensorFlow.js (vendor/basicpitch).
 // Then: beat tracking that follows the player's tempo, bar lines, quantising (js/rhythm.js),
 // two hands for piano, and a ready score for the editor.
-import { quantiseTake } from './rhythm.js';
-import { newScore, measures, decomposeAt, estimateTempo, DIV } from './editor.js';
+import { quantiseTake, gridCost } from './rhythm.js';
+import { newScore, notateLine, estimateTempo, DIV } from './editor.js';
 
-let bp = null;
+let bp = null, noGpu = false;
 async function load(onStatus) {
   if (bp) return bp;
   onStatus && onStatus('Lade Erkennung (einmalig ca. 2 MB) …');
   const tf = await import('../vendor/basicpitch/tf.fesm.min.js');
-  try { if (!(await tf.setBackend('webgl'))) throw new Error('no webgl'); } catch (e) { await tf.setBackend('cpu'); }
+  try { if (noGpu || !(await tf.setBackend('webgl'))) throw new Error('no webgl'); } catch (e) { await tf.setBackend('cpu'); }
   await tf.ready();
   const inf = await import('../vendor/basicpitch/inference.js');
   const tm = await import('../vendor/basicpitch/toMidi.js');
@@ -57,17 +57,75 @@ function monophonic(notes) {
   return out.filter((n) => n.off - n.on >= 0.06);
 }
 
+// strength of partial h of pitch m around time t (Hann window of 46 ms, mono 22.05 kHz)
+function partial(x, m, h, t) {
+  const SR = 22050, N = 1014, i0 = Math.round(t * SR) - (N >> 1);
+  if (i0 < 0 || i0 + N > x.length) return 0;
+  const w = (2 * Math.PI * 440 * 2 ** ((m - 69) / 12) * h) / SR;
+  let re = 0, im = 0;
+  for (let i = 0; i < N; i++) { const v = x[i0 + i] * (0.5 - 0.5 * Math.cos((2 * Math.PI * i) / N)); re += v * Math.cos(w * i); im += v * Math.sin(w * i); }
+  return Math.hypot(re, im) / N;
+}
+// The model likes to start a held note a second time, or a little before its real attack. The sound
+// itself decides: a struck note rises in all its partials, a repeated sung note has a short gap.
+function checkAttacks(x, notes, kind) {
+  const by = new Map();
+  for (const n of [...notes].sort((a, b) => a.on - b.on)) { if (!by.has(n.m)) by.set(n.m, []); by.get(n.m).push({ ...n }); }
+  const out = [];
+  for (const [m, list] of by) {
+    const kept = [];
+    for (const n of list) {
+      const p = kept[kept.length - 1];
+      if (!p || n.on - p.off > 0.05) { kept.push(n); continue; }
+      const st = [1, 2].map((h) => {
+        const e = []; for (let d = -6; d <= 6; d++) e.push(partial(x, m, h, n.on + d * 0.02));
+        const before = (e[0] + e[1] + e[2]) / 3 + 1e-7;
+        return { rise: Math.max(...e.slice(6)) / before, dip: Math.min(...e.slice(2, 9)) / before };
+      });
+      const rise = Math.min(...st.map((q) => q.rise)), dip = Math.min(...st.map((q) => q.dip));
+      if (rise > 5 && p.off - p.on < 0.24 && p.vel < n.vel) { kept[kept.length - 1] = n; continue; } // blip before the attack
+      if (rise < 1.25 && dip > 0.5) { p.off = Math.max(p.off, n.off); p.vel = Math.max(p.vel, n.vel); continue; } // still the same note
+      kept.push(n);
+    }
+    // struck notes fade, and the model lets go of them too early: they last until the damper falls
+    if (kind === 'piano') kept.forEach((n, i) => {
+      const end = Math.min(kept[i + 1] ? kept[i + 1].on - 0.02 : Infinity, n.off + 3, x.length / 22050 - 0.1);
+      const top = partial(x, m, 1, n.on + 0.08);
+      let t = n.off, e = partial(x, m, 1, t - 0.06), was = e;
+      if (e < top * 0.08) return;
+      while (t < end) {
+        e = partial(x, m, 1, t);
+        if (e < was * 0.6 || e > was * 1.35 || e < top * 0.05) break;
+        t += 0.03; was = was * 0.5 + e * 0.5;
+      }
+      n.off = Math.max(n.off, Math.min(t - 0.03, end));
+    });
+    out.push(...kept);
+  }
+  return out;
+}
+
 // audio -> [{ m, on, off, vel }] (seconds)
 export async function transcribe(audioBuffer, { kind = 'piano', onProgress, onStatus } = {}) {
-  const { model, tm } = await load(onStatus);
+  let { model, tm } = await load(onStatus);
   onStatus && onStatus('Bereite Audio vor …');
   const mono = await toMono22k(audioBuffer);
-  const frames = [], onsets = [], contours = [];
+  let frames = [], onsets = [], contours = [];
   onStatus && onStatus('Erkenne Töne …');
-  await model.evaluateModel(mono, (f, o, c) => { frames.push(...f); onsets.push(...o); contours.push(...c); }, (p) => onProgress && onProgress(p));
+  const run = () => model.evaluateModel(mono, (f, o, c) => { frames.push(...f); onsets.push(...o); contours.push(...c); }, (p) => onProgress && onProgress(p));
+  try { await run(); } catch (e) {
+    // graphics card gave up (old driver, lost context, no memory): once more on the processor
+    if (noGpu) throw e;
+    console.warn('GPU:', e.message);
+    noGpu = true; bp = null; frames = []; onsets = []; contours = [];
+    ({ model, tm } = await load(onStatus));
+    onStatus && onStatus('Grafikkarte streikt – rechne ohne sie weiter (dauert länger) …');
+    await run();
+  }
   const P = kind === 'voice' ? [0.5, 0.32, 11] : kind === 'piano' ? [0.5, 0.3, 7] : [0.45, 0.28, 8];
   const raw = tm.noteFramesToTime(tm.outputToNotesPoly(frames, onsets, P[0], P[1], P[2], true, null, null, true, 11));
   let notes = raw.map((n) => ({ m: n.pitchMidi, on: n.startTimeSeconds, off: n.startTimeSeconds + n.durationSeconds, vel: n.amplitude }));
+  notes = checkAttacks(mono, notes, kind);
   if (kind === 'voice') notes = monophonic(notes.filter((n) => n.m >= 36 && n.m <= 96));
   // octave / twelfth ghosts: a weaker note starting together with a strong one 12, 19 or 24 semitones
   // lower is mostly the lower note's overtone
@@ -105,6 +163,24 @@ export function trackBeats(notes, bpm = null) {
   if (!att.length) return { beats: [0], bpm: bpm || 90 };
   const tempo = bpm || estimateTempo(att.map((a) => a.t));
   let period = 60 / tempo;
+  // the estimate is a whole number and up to a few percent off: refine it on the first bars, otherwise
+  // the beats run away from the player before they can follow
+  if (!bpm) {
+    const head = att.filter((a) => a.t < att[0].t + period * 12);
+    let bs = -1, bp = period;
+    for (let f = 0.93; f <= 1.07; f += 0.005) {
+      const q = period * f;
+      let best = 0;
+      for (let ph = 0; ph < q; ph += 0.02) {
+        let v = 0;
+        for (const a of head) { const x = (a.t - att[0].t - ph) / q, d = Math.abs(x - Math.round(x)) * q, dh = Math.abs(x * 2 - Math.round(x * 2)) * q / 2; v += Math.exp(-(d * d) / 0.0018) + 0.4 * Math.exp(-(dh * dh) / 0.0018); }
+        if (v > best) best = v;
+      }
+      best -= Math.abs(f - 1) * 2;
+      if (best > bs) { bs = best; bp = q; }
+    }
+    period = bp;
+  }
   // phase: where the attacks line up best with the beat grid
   const t0a = att[0].t;
   let bestPh = 0, bestS = -1;
@@ -136,17 +212,64 @@ export function trackBeats(notes, bpm = null) {
       sw += w; sx += w * d;
     }
     if (sw > 0) {
-      const corr = (sx / sw) * 0.75;
+      // a weak or far attack (an off-beat 16th) pulls only a little: the expected place counts too
+      const corr = (sx / (sw + 0.25)) * 0.85;
       pred += corr;
       period = Math.max(p0 * 0.7, Math.min(p0 * 1.4, period + corr * 0.45));
     }
     beats.push(pred);
     t = pred;
   }
-  return { beats, bpm: tempo };
+  return { beats, bpm: bpm || Math.round(60 / p0) };
+}
+// the beats once more, from both sides: every attack now has a place in the bar, so each beat is the
+// straight line through the attacks around it (a player who pushes and holds back is followed smoothly)
+function smoothBeats(notes, beats, bpm) {
+  const bs = 60 / bpm;
+  for (let pass = 0; pass < 3; pass++) {
+    const at = gridCost(notes.map((n) => toBeat(beats, n.on) * bs), bs, { at: true }).filter((q) => q.b >= 0).map((q) => ({ b: q.b, t: q.on / bs }));
+    const P = at.map((q) => { const k = Math.max(0, Math.min(beats.length - 2, Math.floor(q.t))); return { b: q.b, t: beats[k] + (q.t - k) * (beats[k + 1] - beats[k]), w: q.b % 1 === 0 ? 1 : q.b % 0.5 === 0 ? 0.7 : 0.35 }; });
+    if (P.length < 6) return beats;
+    beats = beats.map((old, k) => {
+      let W = 0, X = 0, Y = 0, XX = 0, XY = 0, n = 0;
+      for (const p of P) { const d = p.b - k; if (Math.abs(d) > 4) continue; const w = p.w * Math.exp(-(d * d) / 4.5); W += w; X += w * d; Y += w * p.t; XX += w * d * d; XY += w * d * p.t; n++; }
+      const det = W * XX - X * X;
+      return n < 3 || det < 1e-3 ? old : (Y * XX - X * XY) / det;
+    });
+    for (let k = 1; k < beats.length; k++) if (beats[k] < beats[k - 1] + bs * 0.4) beats[k] = beats[k - 1] + bs * 0.4;
+  }
+  return beats;
+}
+// the tempo that was really played: the middle beat length
+function beatTempo(beats, fallback) {
+  const d = beats.slice(1).map((b, i) => b - beats[i]).slice(0, -1).sort((a, b) => a - b);
+  return d.length > 2 ? Math.round(60 / d[d.length >> 1]) : fallback;
+}
+// how well note values fit a set of beats: mean cost per attack (seconds off the grid plus a price for
+// fine positions) – used to choose between tempo readings (half, double, two thirds …)
+function readingCost(notes, beats, bpm, center) {
+  const bs = 60 / bpm;
+  const ons = notes.map((n) => toBeat(beats, n.on) * bs);
+  return gridCost(ons, bs) / Math.sqrt(bs) + 0.05 * Math.abs(Math.log2(bpm / center)) ** 1.5;
+}
+// free playing: the most plausible reading of tempo and beats. center = tempo of the piece, if known
+export function readTempo(notes, { center = 90, bpm = null } = {}) {
+  if (bpm) { const q = trackBeats(notes, bpm); return { ...q, beats: smoothBeats(notes, q.beats, q.bpm) }; }
+  const first = trackBeats(notes);
+  let best = null;
+  for (const f of [1, 0.5, 2, 2 / 3, 1.5]) {
+    const t = first.bpm * f;
+    if (t < 44 || t > 190) continue;
+    const q = { ...(f === 1 ? first : trackBeats(notes, t)) };
+    q.beats = smoothBeats(notes, q.beats, q.bpm);
+    const c = readingCost(notes, q.beats, t, center);
+    if (!best || c < best.c) best = { ...q, c };
+  }
+  best = best || first;
+  return { ...best, bpm: beatTempo(best.beats, best.bpm) };
 }
 // seconds -> beats (piecewise linear between tracked beats)
-function toBeat(beats, s) {
+export function toBeat(beats, s) {
   if (s <= beats[0]) return (s - beats[0]) / (beats[1] - beats[0] || 0.5);
   let lo = 0, hi = beats.length - 1;
   if (s >= beats[hi]) return hi + (s - beats[hi]) / (beats[hi] - beats[hi - 1] || 0.5);
@@ -169,26 +292,7 @@ function downbeat(notes, beats, n) {
   return k;
 }
 
-export function appendNotes(sc, ev, ns, t0) {
-  const groups = new Map();
-  for (const n of ns) { if (!groups.has(n.a)) groups.set(n.a, []); groups.get(n.a).push(n); }
-  const onsets = [...groups.keys()].sort((x, y) => x - y);
-  const MS = measures(sc, t0 + Math.max(0, ...ns.map((n) => n.b)) + 4 * 4 * DIV);
-  let t = 0;
-  const push = (len, ms) => {
-    decomposeAt(t0 + t, len, MS, !ms).forEach((p, i, parts) => ev.push({ d: p.d, dots: p.dots, rest: !ms, n: ms ? ms.map((m) => ({ m, p: 0 })) : [], ...(ms && i < parts.length - 1 ? { tie: true } : {}) }));
-  };
-  onsets.forEach((a, i) => {
-    if (a > t) { push(a - t, null); t = a; }
-    const g = groups.get(a);
-    const next = i + 1 < onsets.length ? onsets[i + 1] : Infinity;
-    const end = Math.min(next, Math.max(...g.map((n) => n.b)));
-    const ms = [...new Set(g.map((n) => n.m))].sort((x, y) => x - y);
-    const len = Math.max(end - a, 3);
-    push(len, ms);
-    t = a + len;
-  });
-}
+export function appendNotes(sc, ev, ns, t0) { notateLine(sc, ev, ns, t0); }
 
 // ---------- key (Krumhansl–Kessler profiles, weighted by duration) ----------
 const KK_MAJ = [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88];
@@ -216,11 +320,11 @@ export function detectKey(notes) {
     const rM = corr12(h, rot(KK_MAJ)), rm = corr12(h, rot(KK_MIN));
     // minor: natural minor = scale of the relative major, the raised 7th counts too
     const fM = inScale(t), fm = Math.min(1, inScale((t + 3) % 12) + h[(t + 11) % 12] / total);
-    const sM = rM + 1.2 * fM, sm = rm + 1.2 * fm - 0.04;
-    if (sM > best.sc) best = { r: rM, sc: sM, tonic: t, mode: 'major' };
-    if (sm > best.sc) best = { r: rm, sc: sm, tonic: t, mode: 'minor' };
+    const sM = rM + 6 * fM, sm = rm + 6 * fm - 0.04; // the scale counts most
+    if (sM > best.sc) best = { r: rM, f: fM, sc: sM, tonic: t, mode: 'major' };
+    if (sm > best.sc) best = { r: rm, f: fm, sc: sm, tonic: t, mode: 'minor' };
   }
-  if (best.r < 0.2) return { fifths: 0, mode: 'major', tonic: 0, sure: false };
+  if (best.r < 0.2 && best.f < 0.95) return { fifths: 0, mode: 'major', tonic: 0, sure: false };
   const fifths = FIFTHS_OF[best.mode === 'major' ? best.tonic : (best.tonic + 3) % 12];
   return { fifths, mode: best.mode, tonic: best.tonic, sure: best.r > 0.6 };
 }
@@ -252,7 +356,9 @@ export function detectMetre(notes, beats) {
 }
 // notes (seconds) -> score for the editor
 export function notesToScore(notes, { kind = 'piano', beats: nb = 4, beatType = 4, bpm = null, grid = 12, title = 'Aufnahme', fifths = null } = {}) {
-  const { beats, bpm: tempo } = trackBeats(notes, bpm);
+  let { beats, bpm: tempo } = trackBeats(notes, bpm);
+  beats = smoothBeats(notes, beats, tempo);
+  if (!bpm) tempo = beatTempo(beats, tempo);
   // "auto": the metre from the accents
   const autoTime = !nb;
   if (autoTime) { nb = detectMetre(notes, beats); beatType = 4; }
