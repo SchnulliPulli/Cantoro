@@ -1706,3 +1706,15 @@ body:has(.tour) .backup-nag { display: none; }
 .ed-retake button { border: 1px solid var(--line); background: var(--panel2); color: var(--ink); border-radius: 10px; padding: 7px 10px; font: inherit; font-weight: 650; cursor: pointer; }
 .ed-retake .ok { background: var(--accent); border-color: var(--accent); color: #fff; }
 @media (max-width: 700px) { .ed-retake { flex-wrap: wrap; white-space: normal; width: calc(100% - 20px); } .ed-retake span { flex: 1 1 55%; } }
+
+/* fullscreen button on the piano: in "Klavier" (and in the keys-only view once the system left the real fullscreen) */
+#app:not([data-tab="play"]) .kb-full, #app.pianomode.realfull .kb-full { display: none; }
+
+/* assistant: tabs instead of one long column */
+.ea-tabs { margin: 0; padding: 0 6px; flex: none; }
+.ea-tabs { gap: 0; }
+.ea-tabs button { padding: 9px 7px; font-size: 13px; }
+.ea-head { padding: 6px 12px; }
+#eaIdeas:not(:empty), #eaHarmInfo { margin-top: 8px; }
+#eaHarmInfo { margin-bottom: 0; }
+.ea-row .btn { white-space: nowrap; }

@@ -8,9 +8,9 @@ import { simpleToMusicXML, scaleExercise, SCALE_KEYS } from './musicxml.js';
 import { DEMOS } from './demos.js';
 import { NoteTrainer, EarTrainer } from './trainer.js';
 import { SteadyTone } from './singcap.js';
-import { Editor, DURS, PRESETS, CLEFS, fromMusicXML, newScore, layout as edLayout, measNo, ARTS, BARS, NAVS, INSTRUMENTS as ED_INSTR, DIV as ED_DIV, TUP_NAME, tupCount, TRANSP, transOf, transId, setPartTrans, setWritten, isWritten, hasTrans, TAB_TUNINGS } from './editor.js';
+import { Editor, DURS, PRESETS, CLEFS, fromMusicXML, newScore, layout as edLayout, measNo, ARTS, BARS, NAVS, INSTRUMENTS as ED_INSTR, DIV as ED_DIV, TUP_NAME, tupCount, TRANSP, transOf, transId, setPartTrans, setWritten, isWritten, hasTrans, TAB_TUNINGS, tupGroups } from './editor.js';
 import { computeHints } from './hints.js';
-import { parseChord, chordLabel, harmonize, applyChords, chordsOf, suggestChords, accompany, PATTERNS, secondVoice, continuations, check as satzCheck, transposeScore, chordTones, KINDS } from './compose.js';
+import { parseChord, chordLabel, harmonize, applyChords, chordsOf, suggestChords, accompany, PATTERNS, secondVoice, fourPart, modeOf, continuations, check as satzCheck, transposeScore, chordTones, KINDS } from './compose.js';
 import { FORMATS, exportAs, readProject, PAGE_FORMATS, layoutOf, partUnits } from './export.js';
 import { imageToGray, recognise, toScore, withOptions } from './omr.js';
 import { BeatDetector } from './beat.js';
@@ -43,7 +43,7 @@ const DEFAULTS = {
   instrument: 'grand', volume: 0.8, reverb: 0.18, velY: false, transpose: 0,
   keysL: isPhone ? 10 : isTablet ? 15 : 24, keysP: isPhone ? 7 : isTablet ? 11 : 16,
   kbHPlay: isPhone ? 72 : isTablet ? 64 : 58, kbHPlayP: isPhone ? 50 : 48, kbH: isPhone ? 46 : 40, kbHScoreP: 22, kbHEditP: 28,
-  labels: 'c', naming: 'de', dual: false, follow: false, theme: 'dark', pedalMode: 'auto',
+  labels: 'c', naming: 'de', dual: false, rowsLinked: true, follow: false, theme: 'dark', pedalMode: 'auto',
   a4: 440, temper: 'equal', temperRoot: 0, wake: true, vibrate: matchMedia('(pointer: coarse)').matches, pinchKeys: true, scale: '', startKeys: isTouchDev, playKeys: isTouchDev, edHints: true, autoBackup: 'weekly', uiMode: 'auto', scoreFmt: 'Endless', scoreFit: 'width', autoScroll: true, skipRests: false, acc: { style: 'off', last: 'block', src: 'auto', inst: 'grand', vol: 0.6, bass: true, show: false },
 };
 const settings = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('webpiano-settings') || '{}') };
@@ -118,12 +118,60 @@ function labelFn(m) {
   }
 }
 
+// two rows: the upper one goes on exactly where the lower one ends, and both move together (default).
+// kbs[0] = upper row, kbs[1] = lower row; positions are counted in white keys
+const rowsLinked = () => kbs.length === 2 && settings.rowsLinked !== false;
+let linking = false;
+function linkRows(from) {
+  if (!rowsLinked() || linking) return;
+  const [hi, lo] = kbs;
+  linking = true;
+  if (from === hi) lo.setScroll((hi.scrollX / hi.whiteW - lo.visibleWhites()) * lo.whiteW);
+  else hi.setScroll((lo.scrollX / lo.whiteW + lo.visibleWhites()) * hi.whiteW);
+  linking = false;
+}
+function wireRows() {
+  const [hi, lo] = kbs;
+  if (!lo) return;
+  const free = !rowsLinked();
+  hi.limits = free ? null : () => [Math.min(hi.maxScroll(), hi.viewport.clientWidth), hi.maxScroll()];
+  lo.limits = free ? null : () => [0, lo.maxScroll() - lo.viewport.clientWidth];
+  kbs.forEach((k) => {
+    k.onScroll = () => linkRows(k);
+    // let go: whole keys, so no key is cut in two between the rows
+    k.onScrollEnd = () => { if (rowsLinked()) k.animateScroll(Math.round(k.scrollX / k.whiteW) * k.whiteW); };
+  });
+}
+// number of visible keys on all rows; linked rows keep the place where they meet
+function showKeys(n, from) {
+  const lo = rowsLinked() && kbs[1];
+  const meet = lo ? lo.scrollX / lo.whiteW + lo.visibleWhites() : 0;
+  linking = true;
+  kbs.forEach((k) => { if (k !== from || Math.round(k.visibleKeys) !== n) k.setVisibleKeys(n); });
+  linking = false;
+  if (!lo) return;
+  if (from) linkRows(from); else lo.scrollToWhiteIndex(Math.round(meet) - n);
+}
+// make notes visible: linked rows count as one long keyboard
+function keysEnsure(now, win) {
+  if (!now.length || !kbs.length) return;
+  if (!rowsLinked()) { if (win) kbs[0].showRange(now, win); else kbs[0].ensureVisible(now); return; }
+  const [hi, lo] = kbs;
+  if (now.every((m) => hi.isVisible(m) || lo.isVisible(m))) return;
+  const n = lo.visibleWhites(), ix = (m) => lo.xOf(m) / lo.whiteW;
+  let a = Math.min(...now.map(ix)), b = Math.max(...now.map(ix));
+  if (win && win.length) { const wa = Math.min(a, ...win.map(ix)), wb = Math.max(b, ...win.map(ix)); if (wb - wa < 2 * n - 1) { a = wa; b = wb; } }
+  lo.animateScroll(Math.round((a + b + 1) / 2 - n) * lo.whiteW);
+}
+
 function buildKeyboards() {
   const box = $('keyboards');
   kbs.forEach((k) => k.releaseAll());
   box.innerHTML = '';
   kbs = [];
   const n = settings.dual || (pianoMode && isPortrait()) ? 2 : 1;
+  // linked rows meet at middle C
+  const loStart = settings.rowsLinked === false ? 36 : (() => { let m = 60; for (let i = 0; i < currentKeys() && m > 21; i++) { m--; if (isBlack(m)) m--; } return m; })();
   for (let i = 0; i < n; i++) {
     const div = document.createElement('div');
     box.appendChild(div);
@@ -132,7 +180,7 @@ function buildKeyboards() {
       onZoom: (v) => setKeys(v, kb),
       velocityByY: settings.velY,
       labelFn,
-      startMidi: n === 2 ? (i === 0 ? 60 : 36) : 48,
+      startMidi: n === 2 ? (i === 0 ? 60 : loStart) : 48,
       onPress: (m, v) => userDown(m, v),
       onRelease: (m) => userUp(m),
       onHaptic: haptic,
@@ -141,6 +189,7 @@ function buildKeyboards() {
     kb.pinchOnKeys = settings.pinchKeys;
     kbs.push(kb);
   }
+  wireRows();
   // restore held marks
   for (const m of held.keys()) kbs.forEach((k) => k.setMark(m, 'down', true));
   if (typeof applyScale === 'function' && settings.scale) setTimeout(applyScale, 0);
@@ -157,10 +206,10 @@ function updateKbInfoSoon() {
   requestAnimationFrame(() => { updateKbInfo.pending = false; updateKbInfo(); });
 }
 function updateKbInfo() {
-  const k = kbs[0];
+  const k = rowsLinked() ? kbs[1] : kbs[0], up = kbs[0];
   if (!k) return;
   const first = k.whites[Math.min(k.whites.length - 1, Math.floor(k.scrollX / k.whiteW + 0.01))];
-  const last = k.whites[Math.min(k.whites.length - 1, Math.floor((k.scrollX + k.viewport.clientWidth) / k.whiteW - 0.01))];
+  const last = up.whites[Math.min(up.whites.length - 1, Math.floor((up.scrollX + up.viewport.clientWidth) / up.whiteW - 0.01))];
   const tr = settings.transpose ? ` · Transp. ${settings.transpose > 0 ? '+' : ''}${settings.transpose}` : '';
   $('kbInfo').textContent = `${noteName(first, settings.naming)} – ${noteName(last, settings.naming)}${tr}`;
 }
@@ -261,7 +310,7 @@ const inField = (e) => {
 function setKbdBase(v) {
   kbdBase = Math.max(24, Math.min(84, v));
   kbs.forEach((k) => k.updateLabels());
-  if (kbs[0]) kbs[0].ensureVisible([kbdBase, kbdBase + 16]);
+  keysEnsure([kbdBase, kbdBase + 16]);
   toast('PC-Tastatur ab ' + noteName(kbdBase, settings.naming), 1200);
 }
 const TAB_ORDER = ['play', 'score', 'voice', 'trainer', 'tools', 'settings', 'edit', 'guitar', 'tune'];
@@ -357,7 +406,7 @@ window.addEventListener('keydown', (e) => {
   const m = kbdBase + off;
   kbdDown.set(e.code, m);
   userDown(m, e.shiftKey ? 1 : 0.75);
-  if (settings.follow) kbs[0].ensureVisible([m]);
+  if (settings.follow) keysEnsure([m]);
 });
 const kbdUpTimers = new Map();
 window.addEventListener('keyup', (e) => {
@@ -404,13 +453,14 @@ $('kbFold').onclick = () => {
   applyKbH();
   if (!f) setTimeout(() => kbs.forEach((k) => k.clampScroll()), 50);
 };
-$('octDown').onclick = () => kbs.forEach((k) => k.scrollOctave(-1));
-$('octUp').onclick = () => kbs.forEach((k) => k.scrollOctave(1));
+const octave = (d) => (rowsLinked() ? kbs.slice(1) : kbs).forEach((k) => k.scrollOctave(d));
+$('octDown').onclick = () => octave(-1);
+$('octUp').onclick = () => octave(1);
 // key size = number of visible white keys, stored per orientation
 function setKeys(n, from) {
   n = Math.max(isPortrait() ? 5 : 7, Math.min(isPortrait() ? 24 : 36, Math.round(n)));
   if (isPortrait()) settings.keysP = n; else settings.keysL = n;
-  kbs.forEach((k) => { if (k !== from || Math.round(k.visibleKeys) !== n) k.setVisibleKeys(n); });
+  showKeys(n, from);
   syncKeysUI();
   saveSettings();
 }
@@ -429,7 +479,7 @@ window.addEventListener('resize', () => {
   if (isPortrait() === lastPortrait) return;
   lastPortrait = isPortrait();
   if (pianoMode && !settings.dual) buildKeyboards();
-  else kbs.forEach((k) => k.setVisibleKeys(currentKeys()));
+  else showKeys(currentKeys());
   syncKeysUI();
   applyKbH();
 });
@@ -580,7 +630,8 @@ const score = new ScorePlayer({
 function followNotes(ms, win = null) {
   if (!settings.follow || !ms.length) return;
   const w = win || ms;
-  if (kbs.length === 2) {
+  if (rowsLinked()) keysEnsure(ms, w);
+  else if (kbs.length === 2) {
     const hi = ms.filter((m) => m >= 60), lo = ms.filter((m) => m < 60);
     if (hi.length) kbs[0].showRange(hi, w.filter((m) => m >= 60));
     if (lo.length) kbs[1].showRange(lo, w.filter((m) => m < 60));
@@ -783,8 +834,8 @@ $('playBtn').onclick = () => {
   if (score.playing) score.pause(); else { score.resetStats(); Object.assign(scoreInto, { n: 0, ok: 0, sum: 0 }); score.play(); }
 };
 $('stopBtn').onclick = () => score.stop();
-$('prevBar').onclick = () => score.steps.length && score.gotoMeasure(score.currentMeasure() - 1);
-$('nextBar').onclick = () => score.steps.length && score.gotoMeasure(score.currentMeasure() + 1);
+$('prevBar').onclick = () => score.steps.length && score.stepBar(-1);
+$('nextBar').onclick = () => score.steps.length && score.stepBar(1);
 $('modeSel').onchange = () => {
   const was = score.playing;
   if (was) score.pause();
@@ -1862,6 +1913,8 @@ $('sLabels').onchange = (e) => applyLabels(e.target.value);
 $('sNaming').value = settings.naming;
 $('sNaming').onchange = (e) => { settings.naming = e.target.value; kbs.forEach((k) => k.updateLabels()); saveSettings(); updateKbInfo(); };
 $('sDual').checked = settings.dual;
+$('sRows').checked = settings.rowsLinked !== false;
+$('sRows').onchange = (e) => { settings.rowsLinked = e.target.checked; saveSettings(); buildKeyboards(); };
 $('sDual').onchange = (e) => { settings.dual = e.target.checked; $('qDual').checked = settings.dual; saveSettings(); buildKeyboards(); };
 $('sFollow').checked = settings.follow;
 $('sFollow').onchange = (e) => { settings.follow = e.target.checked; saveSettings(); };
@@ -1983,9 +2036,14 @@ function setPianoMode(on) {
     if (pmPrevTab !== 'play') showTab(pmPrevTab);
   }
   $('pmDual').classList.toggle('on', settings.dual);
-  setTimeout(() => { if (isPortrait() && !settings.dual) buildKeyboards(); else kbs.forEach((k) => k.setVisibleKeys(currentKeys())); }, 80);
+  setTimeout(() => { if (isPortrait() && !settings.dual) buildKeyboards(); else showKeys(currentKeys()); }, 80);
 }
 $('pianoModeBtn').onclick = () => setPianoMode(true);
+// the way back into the fullscreen, right on the piano: keys-only view, or (when the system ended the
+// real fullscreen while the keys-only view stayed) the real fullscreen again
+$('kbFull').onclick = () => { if (!pianoMode) setPianoMode(true); else toggleFullscreen(true, false); };
+const syncFull = () => $('app').classList.toggle('realfull', !!document.fullscreenElement || !document.fullscreenEnabled || !isPhone);
+document.addEventListener('fullscreenchange', syncFull); syncFull();
 // closing with ✕ stays on the piano (back gesture still returns to where you came from)
 $('pmExit').onclick = () => { pmPrevTab = 'play'; setPianoMode(false); };
 $('pmDual').onclick = () => { settings.dual = !settings.dual; $('sDual').checked = $('qDual').checked = settings.dual; $('pmDual').classList.toggle('on', settings.dual); saveSettings(); buildKeyboards(); };
@@ -2036,8 +2094,8 @@ if ('mediaSession' in navigator) {
   act('play', () => { if (!score.playing && score.steps.length) $('playBtn').click(); });
   act('pause', () => { if (score.playing) $('playBtn').click(); });
   act('stop', () => score.stop());
-  act('previoustrack', () => score.steps.length && score.gotoMeasure(score.currentMeasure() - 1));
-  act('nexttrack', () => score.steps.length && score.gotoMeasure(score.currentMeasure() + 1));
+  act('previoustrack', () => score.steps.length && score.stepBar(-1));
+  act('nexttrack', () => score.steps.length && score.stepBar(1));
 }
 let fbIdleT = null;
 function fbWake() {
@@ -4695,7 +4753,7 @@ function setEdPiano(on = !edPianoOn, quiet = false) {
   $('edPianoHint').classList.toggle('hidden', !on);
   if (on && settings.labels !== 'pc') { edPianoLabels = settings.labels; settings.labels = 'pc'; kbs.forEach((k) => k.updateLabels()); }
   if (!on && edPianoLabels != null) { settings.labels = edPianoLabels; edPianoLabels = null; kbs.forEach((k) => k.updateLabels()); }
-  if (on) { if (kbs[0]) kbs[0].ensureVisible([kbdBase, kbdBase + 28]); if (!quiet) toast('Klavier-Eingabe an – die PC-Tastatur spielt und schreibt Noten (bleibt an, F2 = aus)', 2400); }
+  if (on) { keysEnsure([kbdBase, kbdBase + 28]); if (!quiet) toast('Klavier-Eingabe an – die PC-Tastatur spielt und schreibt Noten (bleibt an, F2 = aus)', 2400); }
 }
 // extra keys while piano input is on (letters and most digits are piano keys)
 function edPianoKey(e) {
@@ -5294,6 +5352,7 @@ cmd('pedal', 'Bögen & Dynamik', 'Pedal (Ped. … *) über den Bereich', () => e
 cmd('metroPlay', 'Wiedergabe', 'Metronom bei Wiedergabe an/aus', () => { editor.metro = !editor.metro; toast('Metronom bei Wiedergabe: ' + (editor.metro ? 'an' : 'aus'), 1200); });
 cmd('solo', 'Wiedergabe', 'Nur aktuelles System abspielen (Solo) an/aus', () => { editor.solo = editor.solo == null ? editor.staff : null; toast(editor.solo == null ? 'Solo aus – alle Systeme' : 'Solo: nur System ' + (editor.solo + 1), 1400); });
 cmd('props', 'Stück', 'Titel, Tonart, Taktart, Instrumente …', () => openProps(true));
+cmd('satb', 'Stück', 'Chorsatz (SATB) aus der Melodie erstellen', () => { openAssist(true); assistTab('voices'); });
 cmd('assist', 'Stück', 'Assistent (Akkorde, Begleitung, 2. Stimme, Satz-Check)', () => $('edAssistBtn').click());
 for (let s = -6; s <= 6; s++) if (s) cmd('tr' + s, 'Stück', `Ganzes Stück transponieren ${s > 0 ? '+' : ''}${s} Halbtöne`, () => { editor.snapshot(); transposeScore(editor.sc, s); editor.changed(); toast(`Transponiert um ${s > 0 ? '+' : ''}${s}`, 1500); });
 cmd('save', 'Datei', 'In Bibliothek speichern', () => $('edSave').click(), { k: 'Strg+S' });
@@ -5567,9 +5626,25 @@ $('eaTr').innerHTML = Array.from({ length: 23 }, (_, i) => i - 11).filter((v) =>
 const openAssist = (on) => { $('edAssist').classList.toggle('hidden', !on); syncEditorUI(); setTimeout(() => editor.osmd && editor.render(), 50); };
 $('edAssistBtn').onclick = () => openAssist($('edAssist').classList.contains('hidden'));
 $('edAssistX').onclick = () => openAssist(false);
+function assistTab(t) {
+  if (!$('eaTabs').querySelector(`[data-ea="${t}"]`)) t = 'chords';
+  $('eaTabs').querySelectorAll('[data-ea]').forEach((b) => { const on = b.dataset.ea === t; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); if (on) b.scrollIntoView({ block: 'nearest', inline: 'nearest' }); });
+  $('edAssist').querySelectorAll('[data-eap]').forEach((d) => d.classList.toggle('hidden', d.dataset.eap !== t));
+  $('edAssist').querySelector('.ea-body').scrollTop = 0;
+  settings.assistTab = t; saveSettings();
+}
+$('eaTabs').onclick = (e) => { const b = e.target.closest('[data-ea]'); if (b) assistTab(b.dataset.ea); };
+if (settings.assistTab) assistTab(settings.assistTab);
+// a generated staff may be replaced by the next try, anything written or changed by hand may not
+const staffSig = (st) => JSON.stringify(st.ev.map((e) => [e.d, e.dots || 0, e.rest ? 0 : e.n.map((n) => n.m)]));
+const isEmptyStaff = (st) => ['ev', 'v2', 'v3', 'v4'].every((k) => !(st[k] || []).some((e) => !e.rest));
+const isAutoStaff = (st) => !!st.auto && st.auto === staffSig(st).length + ':' + st.ev.length;
 function renderChordSugg() {
   const e = editor.selEv();
-  if (!e) { $('eaSugg').innerHTML = '<span class="muted small">Erst eine Note wählen.</span>'; return; }
+  const part = editor.isRange && !editor.voice;
+  $('eaHarm').lastChild.textContent = part ? ' Auswahl harmonisieren' : ' Harmonisieren';
+  $('eaHarmInfo').textContent = part ? 'Nur der markierte Bereich bekommt neue Akkorde.' : 'Ganzes Stück. Für einen Ausschnitt vorher Noten markieren.';
+  if (!e || editor.voice) { $('eaSugg').innerHTML = `<span class="muted small">${e ? 'Akkordsymbole gehören zu Stimme 1.' : 'Erst eine Note wählen.'}</span>`; return; }
   const list = suggestChords(editor.sc, editor.staff, editor.sel, chordNaming());
   $('eaSugg').innerHTML = list.map((c, i) => `<button class="chip${e.ch && e.ch.r === c.ch.r && e.ch.k === c.ch.k ? ' on' : ''}" data-sg="${i}" title="Stufe ${c.deg}"><b>${c.label}</b> <small>${c.deg}</small></button>`).join('');
   $('eaSugg').onclick = (ev) => {
@@ -5580,19 +5655,46 @@ function renderChordSugg() {
     editor.audition(chordTones(c.ch), 0.9);
   };
 }
+const MELODY1 = () => editor.st && editor.st.ev.some((e) => !e.rest);
 $('eaHarm').onclick = () => {
-  if (!editor.ev.some((e) => !e.rest)) { toast('Erst eine Melodie setzen.'); return; }
+  if (!MELODY1()) { toast('Erst eine Melodie setzen (Stimme 1).'); return; }
+  let segs = harmonize(editor.sc, editor.staff, $('eaPer').value);
+  if (editor.isRange && !editor.voice) {
+    const [a, b] = editor.range(), P = editor.lay.pieces[editor.staff];
+    const t0 = P.find((p) => p.ei === a).t, last = P.filter((p) => p.ei === b).pop(), t1 = last.t + last.len;
+    segs = segs.filter((x) => x.t < t1 && x.t + x.len > t0);
+  }
   editor.snapshot();
-  const segs = harmonize(editor.sc, editor.staff, $('eaPer').value);
   const n = applyChords(editor.st, segs);
   editor.changed();
-  toast(`${n} Akkorde gesetzt: ${segs.map((s) => s.deg).filter((d, i, a) => i === 0 || d !== a[i - 1]).slice(0, 12).join(' – ')}`, 4000);
+  const minor = modeOf(editor.sc, editor.staff) === 'minor';
+  toast(`${n} Akkorde gesetzt${minor ? ' (Moll)' : ''}: ${segs.map((s) => s.deg).filter((d, i, a) => i === 0 || d !== a[i - 1]).slice(0, 12).join(' – ')}`, 4000);
+};
+$('ea4Go').onclick = () => {
+  if (!MELODY1()) { toast('Erst eine Melodie setzen (Stimme 1).'); return; }
+  const src = JSON.parse(JSON.stringify(editor.sc)), gi = editor.staff;
+  const st = src.parts.flatMap((p) => p.staves)[gi];
+  let chords = chordsOf(src, gi);
+  if (!chords.length) { applyChords(st, harmonize(src, gi, $('eaPer').value)); chords = chordsOf(src, gi); }
+  const v = fourPart(src, gi, chords, { rhythm: $('ea4Rh').value });
+  const sc = { ...src, ...{ parts: newScore('satb').parts }, title: src.title };
+  // the melody as soprano: one tone at a time, nothing but voice 1
+  sc.parts[0].staves[0].ev = st.ev.map((e) => (e.rest || e.n.length < 2 ? e : { ...e, n: [e.n.reduce((a, n) => (n.m > a.m ? n : a))] }));
+  sc.parts[1].staves[0].ev = v.alt; sc.parts[2].staves[0].ev = v.tenor; sc.parts[3].staves[0].ev = v.bass;
+  sc.title = `${src.title || 'Neues Stück'} (Chorsatz)`;
+  const issues = satzCheck(sc);
+  const own = issues.filter((x) => x.type === 'par5' || x.type === 'par8').length;
+  const high = issues.some((x) => x.type === 'range' && x.gi === 0);
+  newDoc(sc, { dirty: true });
+  toast(`Chorsatz erstellt${own ? ` · ${own} Parallelen bitte prüfen` : ' · keine Parallelen'}${high ? ' · die Melodie liegt für Sopran ungewohnt, evtl. transponieren' : ''}`, 4500);
 };
 $('eaPlayCh').onchange = () => { editor.playChords = $('eaPlayCh').checked; };
-$('eaClearCh').onclick = () => { editor.snapshot(); editor.staves.forEach((s) => s.ev.forEach((e) => delete e.ch)); editor.changed(); };
+$('eaClearCh').onclick = () => { if (!editor.staves.some((s) => s.ev.some((e) => e.ch))) { toast('Keine Akkorde vorhanden.', 1500); return; } editor.snapshot(); editor.staves.forEach((s) => s.ev.forEach((e) => delete e.ch)); editor.changed(); };
 let ideaSeed = 1, ideas = [], ideaOn = -1;
 function showIdeas() {
   if (editor.sel < 0 || !editor.ev.some((e) => !e.rest)) { $('eaIdeas').innerHTML = '<span class="muted small">Erst ein paar Noten setzen und die letzte auswählen.</span>'; return; }
+  // never inside a triplet: go on behind it
+  { const g = tupGroups(editor.ev); while (g[editor.sel] && !g[editor.sel].stop && editor.ev[editor.sel + 1]) editor.sel++; }
   ideas = continuations(editor.sc, editor.staff, editor.sel, ideaSeed);
   ideaOn = -1;
   $('eaIdeas').innerHTML = ideas.map((x, i) => `<div class="ea-idea" data-id="${i}"><div class="grow"><b>${x.name}</b><small>${x.desc} · ${x.ev.filter((e) => !e.rest).map((e) => noteName(e.n[0].m, settings.naming)).join(' ')}</small></div><button class="tbtn" data-play="${i}" title="Anhören"><svg class="i"><use href="#i-play"/></svg></button><button class="tbtn" data-ins="${i}" title="Einfügen"><svg class="i"><use href="#i-check"/></svg></button></div>`).join('');
@@ -5610,31 +5712,32 @@ $('eaIdeas').onclick = (e) => {
   editor.prePlay();
 };
 $('eaAcc').onclick = () => {
-  if (!editor.ev.some((e) => !e.rest)) { toast('Erst eine Melodie setzen.'); return; }
+  if (!MELODY1()) { toast('Erst eine Melodie setzen (Stimme 1).'); return; }
   editor.snapshot();
   let chords = chordsOf(editor.sc, editor.staff);
   if (!chords.length) { applyChords(editor.st, harmonize(editor.sc, editor.staff, $('eaPer').value)); chords = chordsOf(editor.sc, editor.staff); }
   const pt = editor.partOf(editor.staff);
-  let target;
-  if (pt.part.staves.length === 2 && pt.idx === 0) target = pt.first + 1;
-  else {
-    const ex = editor.sc.parts.findIndex((p) => p.name === 'Begleitung');
-    if (ex < 0) editor.sc.parts.push({ name: 'Begleitung', staves: [{ clef: 'F', ev: [] }] });
-    const pi = ex < 0 ? editor.sc.parts.length - 1 : ex;
+  const free = (gi) => isEmptyStaff(editor.staves[gi]) || isAutoStaff(editor.staves[gi]);
+  let target = pt.part.staves.length === 2 && pt.idx === 0 && free(pt.first + 1) ? pt.first + 1 : -1;
+  if (target < 0) {
+    let pi = editor.sc.parts.findIndex((p, i) => p.name === 'Begleitung' && free(editor.sc.parts.slice(0, i).reduce((a, q) => a + q.staves.length, 0)));
+    if (pi < 0) { editor.sc.parts.push({ name: 'Begleitung', staves: [{ clef: 'F', ev: [] }] }); pi = editor.sc.parts.length - 1; }
     target = editor.sc.parts.slice(0, pi).reduce((a, p) => a + p.staves.length, 0);
   }
   const st = editor.staves[target];
   st.ev = accompany(editor.sc, chords, $('eaPat').value, st.clef === 'F' ? 'F' : 'G');
   editor.changed();
+  st.auto = staffSig(st).length + ':' + st.ev.length;
+  editor.save();
   toast(`Begleitung (${PATTERNS[$('eaPat').value]}) in „${editor.staffLabel(target)}“ erzeugt`, 3000);
 };
 $('ea2Go').onclick = () => {
-  if (!editor.ev.some((e) => !e.rest)) { toast('Erst eine Melodie setzen.'); return; }
+  if (!MELODY1()) { toast('Erst eine Melodie setzen (Stimme 1).'); return; }
   const [interval, dir] = $('ea2Int').value.split(',').map(Number);
   editor.snapshot();
   const voice = secondVoice(editor.sc, editor.staff, { interval, dir });
   if ($('ea2Mode').value === 'chord') {
-    editor.ev.forEach((e, i) => { const v = voice[i]; if (!e.rest && v && !v.rest) { for (const n of v.n) if (!e.n.some((x) => x.m === n.m)) e.n.push(n); e.n.sort((a, b) => a.m - b.m); } });
+    editor.st.ev.forEach((e, i) => { const v = voice[i]; if (!e.rest && v && !v.rest) { for (const n of v.n) if (!e.n.some((x) => x.m === n.m)) e.n.push(n); e.n.sort((a, b) => a.m - b.m); } });
   } else {
     const pt = editor.partOf(editor.staff);
     const pi = editor.sc.parts.indexOf(pt.part);
@@ -5645,20 +5748,20 @@ $('ea2Go').onclick = () => {
 };
 $('eaCheck').onclick = () => {
   const is = satzCheck(editor.sc);
-  editor.marks = is.flatMap((x) => [{ gi: x.gi, ei: x.ei, color: '#e5484d' }].concat(x.gi2 != null ? [{ gi: x.gi2, ei: x.ei2, color: '#e5484d' }] : []));
+  editor.marks = is.flatMap((x) => [{ gi: x.gi, v: x.v || 0, ei: x.ei, color: '#e5484d' }].concat(x.gi2 != null ? [{ gi: x.gi2, v: x.v2 || 0, ei: x.ei2, color: '#e5484d' }] : []));
   editor.render();
   $('eaCheckSum').textContent = is.length ? `${is.length} Hinweise` : 'Keine Probleme gefunden ✓';
-  $('eaIssues').innerHTML = is.slice(0, 80).map((x, i) => `<button class="ea-issue${/range|space/.test(x.type) ? ' warn' : ''}" data-is="${i}">${x.msg} · ${esc(editor.staffLabel(x.gi))}, Takt ${measOf(x.gi, x.ei)}</button>`).join('');
+  $('eaIssues').innerHTML = is.slice(0, 80).map((x, i) => `<button class="ea-issue${/range|space/.test(x.type) ? ' warn' : ''}" data-is="${i}">${x.msg} · ${esc(editor.staffLabel(x.gi))}, Takt ${measOf(x.gi, x.ei, x.v)}</button>`).join('');
   $('eaIssues').onclick = (e) => {
     const b = e.target.closest('[data-is]');
     if (!b) return;
     const x = is[+b.dataset.is];
     const keep = editor.marks;
-    editor.staff = x.gi; editor.sel = x.ei; editor.anchor = null; editor.selByUser = true;
+    editor.staff = x.gi; editor.voice = x.v || 0; editor.sel = x.ei; editor.anchor = null; editor.selByUser = true;
     editor.render(); editor.marks = keep; syncEditorUI();
   };
 };
-function measOf(gi, ei) { const L = editor.lay; const q = L && L.pieces[gi] && L.pieces[gi].find((p) => p.ei === ei); return q ? measNo(L, L.measAt(q.t)) : '?'; }
+function measOf(gi, ei, v = 0) { const L = editor.lay; const P = L && L.pv[v][gi]; const q = P && P.find((p) => p.ei === ei); return q ? measNo(L, L.measAt(q.t)) : '?'; }
 $('eaTrGo').onclick = () => {
   editor.snapshot();
   transposeScore(editor.sc, +$('eaTr').value);

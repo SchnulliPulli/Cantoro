@@ -451,48 +451,73 @@
       </div>
       <aside id="edAssist" class="ed-assist hidden">
         <div class="ea-head"><b><svg class="i"><use href="#i-spark"/></svg> Assistent</b><button class="help-x" id="edAssistX"><svg class="i"><use href="#i-x"/></svg></button></div>
+        <nav class="pp-tabs ea-tabs" id="eaTabs" role="tablist">
+          <button data-ea="chords" class="on" role="tab">Akkorde</button><button data-ea="voices" role="tab">Stimmen</button><button data-ea="acc" role="tab">Begleitung</button><button data-ea="ideas" role="tab">Ideen</button><button data-ea="check" role="tab">Prüfen</button>
+        </nav>
         <div class="ea-body">
-          <section class="ea-sec">
-            <h4>Akkorde</h4>
-            <p class="muted small">Passende Akkorde zur gewählten Note – antippen setzt das Symbol.</p>
-            <div id="eaSugg" class="ea-chips"></div>
-            <div class="ea-row">
-              <div class="sel-wrap"><select id="eaPer"><option value="measure">1 Akkord je Takt</option><option value="half" selected>2 je Takt</option><option value="beat">je Schlag</option></select></div>
-              <button class="btn" id="eaHarm"><svg class="i"><use href="#i-spark"/></svg> Harmonisieren</button>
-            </div>
-            <div class="ea-row">
-              <label class="sw"><input type="checkbox" id="eaPlayCh"><span>Akkorde mitspielen</span></label>
-              <button class="btn ghost" id="eaClearCh">Akkorde löschen</button>
-            </div>
-          </section>
-          <section class="ea-sec">
-            <h4>Wie geht's weiter?</h4>
-            <p class="muted small">Ideen ab der gewählten Note – erscheinen grau in den Noten.</p>
-            <div id="eaIdeas" class="ea-ideas"></div>
-            <div class="ea-row"><button class="btn" id="eaIdeasBtn"><svg class="i"><use href="#i-spark"/></svg> Vorschläge</button><button class="btn ghost" id="eaIdeasMore" title="Neue Varianten">↻ Neu würfeln</button></div>
-          </section>
-          <section class="ea-sec">
-            <h4>Begleitung</h4>
-            <div class="ea-row"><div class="sel-wrap"><select id="eaPat"></select></div><button class="btn" id="eaAcc">Erzeugen</button></div>
-            <p class="muted small">Nutzt die Akkordsymbole (sonst wird automatisch harmonisiert). Ziel: unteres System des Klaviers oder eine neue Stimme „Begleitung“.</p>
-          </section>
-          <section class="ea-sec">
-            <h4>Zweite Stimme</h4>
-            <div class="ea-row">
-              <div class="sel-wrap"><select id="ea2Int"><option value="3,-1">Terz darunter</option><option value="6,-1">Sexte darunter</option><option value="3,1">Terz darüber</option><option value="6,1">Sexte darüber</option></select></div>
-              <div class="sel-wrap"><select id="ea2Mode"><option value="staff">als neue Stimme</option><option value="chord">ins selbe System</option></select></div>
-              <button class="btn" id="ea2Go">Erzeugen</button>
-            </div>
-          </section>
-          <section class="ea-sec">
-            <h4>Satz-Check</h4>
-            <div class="ea-row"><button class="btn" id="eaCheck"><svg class="i"><use href="#i-eye"/></svg> Prüfen</button><span id="eaCheckSum" class="muted small"></span></div>
-            <div id="eaIssues" class="ea-issues"></div>
-          </section>
-          <section class="ea-sec">
-            <h4>Ganzes Stück transponieren</h4>
-            <div class="ea-row"><div class="sel-wrap"><select id="eaTr"></select></div><button class="btn" id="eaTrGo">Transponieren</button></div>
-          </section>
+          <div data-eap="chords">
+            <section class="ea-sec">
+              <h4>Zur gewählten Note</h4>
+              <div id="eaSugg" class="ea-chips"></div>
+            </section>
+            <section class="ea-sec">
+              <h4>Automatisch harmonisieren</h4>
+              <div class="ea-row">
+                <div class="sel-wrap"><select id="eaPer" aria-label="Wie oft wechseln die Akkorde"><option value="measure">1 Akkord je Takt</option><option value="half" selected>2 je Takt</option><option value="beat">je Schlag</option></select></div>
+                <button class="btn" id="eaHarm"><svg class="i"><use href="#i-spark"/></svg> Harmonisieren</button>
+              </div>
+              <p class="muted small" id="eaHarmInfo"></p>
+              <div class="ea-row">
+                <label class="sw"><input type="checkbox" id="eaPlayCh"><span>Akkorde mitspielen</span></label>
+                <button class="btn ghost" id="eaClearCh">Akkorde löschen</button>
+              </div>
+            </section>
+          </div>
+          <div data-eap="voices" class="hidden">
+            <section class="ea-sec">
+              <h4>Chorsatz (SATB)</h4>
+              <p class="muted small">Macht aus der gewählten Stimme einen vierstimmigen Satz: Sie wird Sopran, Alt, Tenor und Bass kommen dazu – mit Text, ohne Parallelen und in singbarer Lage. Vorhandene Akkordsymbole werden benutzt.</p>
+              <div class="ea-row">
+                <div class="sel-wrap"><select id="ea4Rh" aria-label="Rhythmus der Unterstimmen"><option value="melody">Rhythmus wie Melodie</option><option value="beat">ruhig, auf die Schläge</option></select></div>
+                <button class="btn" id="ea4Go"><svg class="i"><use href="#i-spark"/></svg> Als neues Stück</button>
+              </div>
+            </section>
+            <section class="ea-sec">
+              <h4>Zweite Stimme</h4>
+              <div class="ea-row">
+                <div class="sel-wrap"><select id="ea2Int" aria-label="Abstand"><option value="3,-1">Terz darunter</option><option value="6,-1">Sexte darunter</option><option value="3,1">Terz darüber</option><option value="6,1">Sexte darüber</option></select></div>
+                <div class="sel-wrap"><select id="ea2Mode" aria-label="Wohin"><option value="staff">als neue Stimme</option><option value="chord">ins selbe System</option></select></div>
+                <button class="btn" id="ea2Go">Erzeugen</button>
+              </div>
+            </section>
+            <section class="ea-sec">
+              <h4>Ganzes Stück transponieren</h4>
+              <div class="ea-row"><div class="sel-wrap"><select id="eaTr" aria-label="Halbtöne"></select></div><button class="btn" id="eaTrGo">Transponieren</button></div>
+            </section>
+          </div>
+          <div data-eap="acc" class="hidden">
+            <section class="ea-sec">
+              <h4>Begleitung aus den Akkorden</h4>
+              <div class="ea-row"><div class="sel-wrap"><select id="eaPat" aria-label="Muster"></select></div><button class="btn" id="eaAcc">Erzeugen</button></div>
+              <p class="muted small">Ohne Akkordsymbole wird zuerst harmonisiert. Ziel ist das leere untere Klaviersystem; steht dort schon etwas, entsteht eine eigene Stimme „Begleitung“. Ein anderes Muster ersetzt die erzeugte Begleitung.</p>
+            </section>
+          </div>
+          <div data-eap="ideas" class="hidden">
+            <section class="ea-sec">
+              <h4>Wie geht's weiter?</h4>
+              <p class="muted small">Ideen ab der gewählten Note. Antippen: anhören, sie erscheint grau in den Noten. Haken: übernehmen.</p>
+              <div class="ea-row"><button class="btn" id="eaIdeasBtn"><svg class="i"><use href="#i-spark"/></svg> Vorschläge</button><button class="btn ghost" id="eaIdeasMore" title="Neue Varianten">↻ Neu würfeln</button></div>
+              <div id="eaIdeas" class="ea-ideas"></div>
+            </section>
+          </div>
+          <div data-eap="check" class="hidden">
+            <section class="ea-sec">
+              <h4>Satz-Check</h4>
+              <p class="muted small">Prüft Quint- und Oktavparallelen, Stimmkreuzung, Abstände und Stimmumfang – auch bei zwei Stimmen je System (Sopran/Alt, Tenor/Bass).</p>
+              <div class="ea-row"><button class="btn" id="eaCheck"><svg class="i"><use href="#i-eye"/></svg> Prüfen</button><span id="eaCheckSum" class="muted small"></span></div>
+              <div id="eaIssues" class="ea-issues"></div>
+            </section>
+          </div>
         </div>
       </aside>
       </div>
@@ -995,6 +1020,7 @@
             <label class="srow sw"><span>Beim Start im Tasten-Vollbild öffnen</span><input type="checkbox" id="sStartKeys"></label>
             <label class="srow sw"><span>„Klavier“ öffnet das Tasten-Vollbild</span><input type="checkbox" id="sPlayKeys"></label>
             <label class="srow sw pro"><span>Zwei Tastaturen übereinander</span><input type="checkbox" id="sDual" class="pro"></label>
+            <label class="srow sw" title="Bei zwei Tastenreihen (Handy hochkant): die obere Reihe setzt die untere nach rechts fort"><span>Zwei Reihen: gemeinsam verschieben</span><input type="checkbox" id="sRows"></label>
             <div class="srow"><span>PC-Tastatur &amp; Kürzel</span><button class="btn" id="helpBtn2"><svg class="i"><use href="#i-keyboard"/></svg> Anzeigen</button></div>
           </div>
         </div>
@@ -1154,6 +1180,7 @@
     <div class="kb-bar">
       <button class="kb-btn pm-only" id="pmExit" title="Nur-Tasten-Modus beenden"><svg class="i"><use href="#i-x"/></svg></button>
       <button class="kb-btn pm-hide" id="kbFold" title="Tastatur ein-/ausklappen"><svg class="i"><use href="#i-down"/></svg></button>
+      <button class="kb-btn kb-full" id="kbFull" title="Klavier im Vollbild (F)" aria-label="Klavier im Vollbild"><svg class="i"><use href="#i-expand"/></svg></button>
       <span class="kb-grp">
         <button class="kb-btn" id="octDown" title="Oktave tiefer"><svg class="i"><use href="#i-left"/></svg></button>
         <button class="kb-btn" id="octUp" title="Oktave höher"><svg class="i"><use href="#i-right"/></svg></button>

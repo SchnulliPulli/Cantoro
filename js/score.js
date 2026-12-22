@@ -528,6 +528,24 @@ export class ScorePlayer {
     return i < 0 ? this.steps.length - 1 : i;
   }
 
+  // one bar on or back in playing order (also inside repeats); back first goes to the start of this bar
+  stepBar(dir) {
+    if (!this.steps.length) return;
+    const st = this.steps, startOf = (i) => { while (i > 0 && st[i - 1].measStart === st[i].measStart) i--; return i; };
+    const cur = startOf(this.pos);
+    let to;
+    if (dir > 0) { to = this.pos + 1; while (to < st.length && startOf(to) === cur) to++; if (to >= st.length) to = cur; }
+    else {
+      // while playing: shortly after the barline means the bar before
+      const late = this.pos > cur && (!this.playing || st[this.pos].ts - st[cur].ts > (st[cur].measEnd - st[cur].measStart) * 0.3);
+      to = late || !cur ? cur : startOf(cur - 1);
+    }
+    const was = this.playing;
+    if (was) this.pause();
+    this.seek(to);
+    if (was) this.play();
+  }
+
   gotoMeasure(m) {
     const was = this.playing;
     if (was) this.pause();
@@ -592,6 +610,12 @@ export class ScorePlayer {
     this.hooks.onMeasure && this.hooks.onMeasure(meas, m);
   }
 
+  // beats from the (complete) bar's start to this step; an upbeat bar counts from its end
+  beatPos(s) {
+    const len = s.measEnd - s.measStart, full = s.num / s.den;
+    const miss = s.meas === 0 && len < full - 1e-6 ? full - len : 0;
+    return (s.ts - s.measStart + miss) * s.den;
+  }
   // ---------- timing ----------
   later(ctxTime, fn) {
     const ms = Math.max(0, (ctxTime - this.engine.now) * 1000);
@@ -620,10 +644,15 @@ export class ScorePlayer {
     const st = this.steps[start];
     if (this.countIn) {
       const beatSec = (st.spw / st.den) / this.rate;
-      const n = st.num;
-      for (let i = 0; i < n; i++) this.engine.click(ctx.currentTime + lead + i * beatSec, i === 0);
-      lead += n * beatSec;
+      // the count leads into the place where the music starts: before an upbeat or in the middle of a
+      // bar the beats of that bar before it are counted (4/4 with one beat upbeat: 1 2 3 – play)
+      const pos = Math.max(0, this.beatPos(st)), whole = Math.floor(pos + 1e-6), part = pos - whole;
+      const n = whole >= 2 ? whole : whole + st.num;
+      for (let i = 0; i < n; i++) this.engine.click(ctx.currentTime + lead + i * beatSec, (n - i - whole) % st.num === 0);
+      if (part > 1e-3) this.engine.click(ctx.currentTime + lead + n * beatSec, whole === 0);
+      lead += (n + part) * beatSec;
     }
+    this.startAt = ctx.currentTime + lead;
     this.t0 = ctx.currentTime + lead - st.t / this.rate;
     this.interval = setInterval(() => this.tick(), 40);
     this.tick();
@@ -800,7 +829,7 @@ export class ScorePlayer {
 
   scheduleClicks(s, when) {
     const beat = 1 / s.den;
-    const rel = s.ts - s.measStart;
+    const rel = this.beatPos(s) * beat;
     let k = Math.ceil(rel / beat - 1e-6);
     for (;;) {
       const b = k * beat;
@@ -887,6 +916,7 @@ export class ScorePlayer {
       const now = this.engine.now;
       const w = this.windows.find((x) => !x.hit && this.matches(x.midi, midi) && Math.abs(now - x.when) <= x.tol);
       if (w) { w.hit = true; this.stats.ok++; this.count('ok', w.meas); this.hooks.flashOk && this.hooks.flashOk(midi); }
+      else if (now < (this.startAt || 0) - 0.35) return; // still counting in
       else { this.stats.wrong++; this.count('wrong'); this.hooks.flashWrong(midi); }
       this.hooks.onStats();
     }
