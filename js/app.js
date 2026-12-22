@@ -1382,7 +1382,7 @@ async function syncDataUI() {
   $('dataFolderSync').classList.toggle('hidden', fs.status !== 'ok');
   $('dataFolderRe').classList.toggle('hidden', fs.status !== 'needs-permission');
   $('dataFolderOff').classList.toggle('hidden', fs.status === 'none');
-  $('dataFolderTxt').textContent = fs.status === 'ok' ? `${fs.name} · zuletzt abgeglichen ${ago(fs.last)}${fs.error ? ' · Fehler: ' + fs.error : ''}` : fs.status === 'needs-permission' ? `${fs.name} – der Browser braucht nach dem Neustart deine Erlaubnis` : 'Alles zusätzlich als normale Dateien in einem Ordner deiner Wahl – wird automatisch abgeglichen.';
+  $('dataFolderTxt').textContent = fs.status === 'ok' ? `${fs.name} · zuletzt abgeglichen ${ago(fs.last)}${fs.error ? ' · Fehler: ' + fs.error : ''}` : fs.status === 'needs-permission' ? `${fs.name} – der Browser braucht nach dem Neustart deine Erlaubnis (er fragt beim ersten Klick im Notensatz)` : 'Alles zusätzlich als normale Dateien in einem Ordner deiner Wahl – wird automatisch abgeglichen.';
   $('dataShare').classList.toggle('hidden', !(navigator.canShare && matchMedia('(pointer: coarse)').matches));
   $('dataInfo').textContent = `Letzte Sicherung: ${ago(+(localStorage.getItem('cantoro-lastbackup') || 0))} · Datenformat v${SCHEMA} – ältere Daten und Sicherungen werden automatisch übernommen.`;
 }
@@ -1400,6 +1400,21 @@ $('backupNagLater').onclick = () => { backupSnooze(1); $('backupNag').classList.
 setTimeout(checkBackupNag, 8000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(checkBackupNag, 2000); });
 folderInit().then(syncDataUI);
+// after a restart the browser wants the folder access confirmed, and only a click may ask for it:
+// the first click in the notation editor opens the browser's own dialog. Asked once – a "no" is not repeated
+let folderAsked = false;
+addEventListener('cantoro-folder', (e) => { if (e.detail.status === 'ok') folderAsked = false; });
+function askFolder() {
+  // a moment later, so the click itself is done (it may also be the one that opens the editor)
+  setTimeout(async () => {
+    if (folderAsked || activeTab !== 'edit' || editor.rec || editor.play || folderState().status !== 'needs-permission') return;
+    folderAsked = true;
+    try { if (await folderReconnect()) toast(`Ordner „${folderState().name}“ verbunden`, 1800); } catch (e) { console.warn('Ordner-Zugriff', e); }
+    syncDataUI();
+  }, 30);
+}
+document.addEventListener('click', askFolder, true);
+document.addEventListener('pointerup', (e) => { if (e.pointerType !== 'mouse') askFolder(); }, true); // touch on the sheet makes no click
 
 // ----- sync between devices: Google Drive or NAS (cloudsync.js) -----
 let cloudMode = null, dsmNeedsOtp = false, cloudReloadDue = false;
