@@ -441,6 +441,7 @@
           </div>
         </div>
         <div id="edSheet" class="sheet ed-sheet"></div>
+        <div id="edLoading" class="score-loading hidden" role="status" aria-live="polite"><div class="sl-box"><span class="spinner"></span><b>Wird zum Bearbeiten vorbereitet …</b><small id="edLoadingTxt"></small></div></div>
         <div id="penBar" class="pen-bar hidden" role="toolbar" aria-label="Stift">
           <div class="pb-h" title="Stift-Modus: auf die Linien tippen setzt Noten">✎</div>
           <div id="pbDurs" class="pb-grp"></div>
@@ -1050,6 +1051,8 @@
             <label class="srow sw"><span>„Klavier“ öffnet das Tasten-Vollbild</span><input type="checkbox" id="sPlayKeys"></label>
             <label class="srow sw pro"><span>Zwei Tastaturen übereinander</span><input type="checkbox" id="sDual" class="pro"></label>
             <label class="srow sw" title="Bei zwei Tastenreihen (Handy hochkant): die obere Reihe setzt die untere nach rechts fort"><span>Zwei Reihen: gemeinsam verschieben</span><input type="checkbox" id="sRows"></label>
+            <label class="srow sw desk-only"><span>PC-Tastatur: Belegung „Zwei Hände“ <small class="muted">(links Y X C V B, rechts I O P Ü + – die Tasten blockieren sich dann kaum noch)</small></span><input type="checkbox" id="sPcHands"></label>
+            <div class="srow"><span>Kommen alle 10 Finger an?</span><button class="btn" id="keyTestBtn"><svg class="i"><use href="#i-hand"/></svg> Testen</button></div>
             <div class="srow"><span>PC-Tastatur &amp; Kürzel</span><button class="btn" id="helpBtn2"><svg class="i"><use href="#i-keyboard"/></svg> Anzeigen</button></div>
           </div>
         </div>
@@ -1347,6 +1350,7 @@
       <div class="hk-row"><span class="hk-lbl">Untere Reihe</span><kbd>Y/Z</kbd><kbd class="b">S</kbd><kbd>X</kbd><kbd class="b">D</kbd><kbd>C</kbd><kbd>V</kbd><kbd class="b">G</kbd><kbd>B</kbd><kbd class="b">H</kbd><kbd>N</kbd><kbd class="b">J</kbd><kbd>M</kbd><kbd>,</kbd></div>
     </div>
     <p class="muted small">Die Tasten liegen wie eine Klaviatur (dunkel = schwarze Tasten). Einstellungen → Beschriftung „PC-Tasten“ zeigt die Belegung direkt auf dem Klavier. Akkorde: einfach mehrere Tasten zusammen halten. Erklingt eine Taste im Akkord nicht, blockiert meist die PC-Tastatur selbst (viele Laptop-Tastaturen erkennen nur 3–4 Tasten gleichzeitig, je nach Kombination) – dann den Akkord auf beide Reihen verteilen oder MIDI/Touch nutzen. Im Notensatz-Tab sind die Buchstaben Eingabe-Kürzel; Akkorde dort über MIDI, Touch oder <kbd>Shift</kbd>+Buchstabe.</p>
+    <p><button class="btn" id="keyTestBtn2"><svg class="i"><use href="#i-hand"/></svg> Testen, wie viele Tasten gleichzeitig ankommen</button></p>
     <table class="help-t">
       <tr><td><kbd>Shift</kbd> + Note</td><td>forte (laut)</td></tr>
       <tr><td><kbd>←</kbd> <kbd>→</kbd></td><td>PC-Tastatur eine Oktave tiefer / höher</td></tr>

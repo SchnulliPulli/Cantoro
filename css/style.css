@@ -1755,3 +1755,6 @@ body:has(.tour) .backup-nag { display: none; }
   .ver-list { flex-direction: row; overflow-x: auto; } .ver-list h4 { align-self: center; white-space: nowrap; margin: 0 2px; } .ver-list button { flex: none; max-width: 200px; }
 }
 @media (max-width: 760px) { .ver-sheet svg { max-width: none; } }
+
+.kt-pad { display: grid; place-items: center; gap: 4px; min-height: 170px; border-radius: 14px; background: var(--panel2); border: 1px solid var(--line); touch-action: none; user-select: none; -webkit-user-select: none; padding: 10px; }
+.kt-pad b { font-size: 64px; line-height: 1; } .kt-pad span { font-size: 18px; letter-spacing: .06em; min-height: 22px; } .kt-pad small { color: var(--muted); }

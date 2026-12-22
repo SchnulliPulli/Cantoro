@@ -703,6 +703,24 @@ export function toMusicXML(sc, opt = {}) {
   sc.parts.forEach((p, i) => o.push(`<score-part id="P${i + 1}"><part-name>${esc(p.name)}</part-name>${p.abbr ? `<part-abbreviation>${esc(p.abbr)}</part-abbreviation>` : ''}</score-part>`));
   o.push('</part-list>');
   const lyricState = {};
+  // opt.win: only these measures are needed (the editor draws a section of a long piece). The others are
+  // written as empty bars – reading the file is most of the work, and measure numbers stay the same.
+  const inWin = opt.win ? (m) => m >= opt.win.a - 2 && m <= opt.win.b + 2 : () => true;
+  const force = new Map(); // slurs, hairpins, pedal reaching into the section from outside
+  if (opt.win) staves.forEach((x) => VKEY.forEach((k) => {
+    const list = x.s[k]; if (!list || !list.length) return;
+    let t = 0; const open = {}; let first = -1, last = -1;
+    const add = (i, f, val) => { if (i >= 0) force.set(list[i], { ...(force.get(list[i]) || {}), [f]: val }); };
+    const PAIR = [['slS', 'slE'], ['hp', 'hpE'], ['ped', 'pedE']];
+    list.forEach((e, i) => {
+      const drawn = inWin(L.measAt(t));
+      if (drawn && first < 0) { first = i; PAIR.forEach(([s]) => { if (open[s]) add(i, s, open[s]); }); }
+      if (!drawn && first >= 0 && last < 0) { last = i - 1; PAIR.forEach(([s, en]) => { if (open[s]) add(last, en, 1); }); }
+      PAIR.forEach(([s, en]) => { if (e[en] && s !== 'slS') open[s] = null; if (s === 'slS' && e.slE) open[s] = null; if (e[s]) open[s] = e[s]; if (s !== 'slS' && e[en]) open[s] = null; });
+      t += evLen(e);
+    });
+  }));
+  const has = (e, f) => e[f] || (force.size && force.has(e) && force.get(e)[f]);
   const timeXml = (t) => `<time><beats>${t[0]}</beats><beat-type>${t[1]}</beat-type></time>`;
   sc.parts.forEach((p, pi) => {
     o.push(`<part id="P${pi + 1}">`);
@@ -750,6 +768,14 @@ export function toMusicXML(sc, opt = {}) {
         const vs = L.pv.map((pv) => pv[x.gi].filter((q) => q.t >= t0 && q.t < t1));
         const v1 = vs[0], more = vs.slice(1).some((p) => p.length);
         if (k > 0) o.push(`<backup><duration>${ml}</duration></backup>`);
+        if (!inWin(m)) {
+          vs.forEach((vx, v) => vx.forEach((q) => {
+            if (q.first && q.e.clef && (q.t > 0 || v) && !x.tab) o.push(`<attributes>${clefXml(q.e.clef, multi ? ` number="${k + 1}"` : '')}</attributes>`);
+            if (q.first && !q.e.rest && !q.e.gr) for (let vv = 1; vv <= 6; vv++) { const w = lyrOf(q.e, vv); if (w) lyricState[`${x.gi}:${v}:${vv}`] = /-$/.test(w); }
+          }));
+          o.push(`<note><rest measure="yes"/><duration>${ml}</duration><voice>${k * 4 + 1}</voice>${staffTag}</note>`);
+          return;
+        }
         if (x.tab) {
           // tablature: the same notes with string and fret; tied-over notes and rests stay empty
           let firstV = true;
@@ -806,8 +832,8 @@ export function toMusicXML(sc, opt = {}) {
             }
             if (q.first && e.txt) o.push(`<direction placement="${e.txtBelow ? 'below' : 'above'}"><direction-type><words font-style="italic">${esc(e.txt)}</words></direction-type>${staffTag}</direction>`);
             if (q.first && e.dyn) o.push(`<direction placement="below"><direction-type><dynamics><${e.dyn}/></dynamics></direction-type>${staffTag}</direction>`);
-            if (q.first && e.ped) o.push(`<direction placement="below"><direction-type><pedal type="start" line="no"/></direction-type>${staffTag}</direction>`);
-            if (q.first && e.hp) o.push(`<direction placement="below"><direction-type><wedge type="${e.hp === 'dim' ? 'diminuendo' : 'crescendo'}" number="1"/></direction-type>${staffTag}</direction>`);
+            if (q.first && has(e, 'ped')) o.push(`<direction placement="below"><direction-type><pedal type="start" line="no"/></direction-type>${staffTag}</direction>`);
+            if (q.first && has(e, 'hp')) o.push(`<direction placement="below"><direction-type><wedge type="${has(e, 'hp') === 'dim' ? 'diminuendo' : 'crescendo'}" number="1"/></direction-type>${staffTag}</direction>`);
             const prev = list[q.ei - 1];
             const tieIn = q.first && prev && prev.tie && !prev.rest;
             const tg = tgs[q.ei];
@@ -843,8 +869,8 @@ export function toMusicXML(sc, opt = {}) {
               const nots = [];
               if (tStop) nots.push('<tied type="stop"/>');
               if (tStart) nots.push('<tied type="start"/>');
-              if (ni === 0 && q.first && e.slS) nots.push(`<slur type="start" number="${v + 1}"/>`);
-              if (ni === 0 && q.last && e.slE) nots.push(`<slur type="stop" number="${v + 1}"/>`);
+              if (ni === 0 && q.first && has(e, 'slS')) nots.push(`<slur type="start" number="${v + 1}"/>`);
+              if (ni === 0 && q.last && has(e, 'slE')) nots.push(`<slur type="stop" number="${v + 1}"/>`);
               if (ni === 0 && q.first && prev && prev.gl && !prev.rest && !e.rest) nots.push(`<slide type="stop" number="${v + 5}"/>`);
               if (ni === 0 && q.last && e.gl && list[q.ei + 1] && !list[q.ei + 1].rest) nots.push(`<slide type="start" number="${v + 5}" line-type="${e.gl === 'w' ? 'wavy' : 'solid'}">gliss.</slide>`);
               if (ni === 0 && tupStart) nots.push(`<tuplet type="start" bracket="yes"${tupRatio(e)[0] === 3 ? '' : ' show-number="actual"'}/>`);
@@ -879,8 +905,8 @@ export function toMusicXML(sc, opt = {}) {
               b.push('</note>');
               o.push(b.join(''));
             });
-            if (q.last && e.pedE) o.push(`<direction placement="below"><direction-type><pedal type="stop" line="no"/></direction-type>${staffTag}</direction>`);
-            if (q.last && e.hpE) o.push(`<direction placement="below"><direction-type><wedge type="stop" number="1"/></direction-type>${staffTag}</direction>`);
+            if (q.last && has(e, 'pedE')) o.push(`<direction placement="below"><direction-type><pedal type="stop" line="no"/></direction-type>${staffTag}</direction>`);
+            if (q.last && has(e, 'hpE')) o.push(`<direction placement="below"><direction-type><wedge type="stop" number="1"/></direction-type>${staffTag}</direction>`);
             filled = q.t + q.len - t0;
           });
           return filled;
@@ -1468,9 +1494,20 @@ export class Editor {
     this.undoStack = st.undo || []; this.redoStack = st.redo || [];
     if (st.zoom) this.zoom = st.zoom;
     this.anchor = null; this.pre = null; this.marks = []; this.msel = [];
-    this.render().then(() => { if (st.scroll != null) this.el.scrollTop = st.scroll; });
+    this.win = null; this.selByUser = false;
+    if (st.bar != null) this.selectBar(st.bar); // before drawing: one drawing instead of two
+    const drawn = this.render();
+    drawn.then(() => { if (st.scroll != null) this.el.scrollTop = st.scroll; });
     this.notify();
     this.hooks.onPre && this.hooks.onPre();
+    return drawn;
+  }
+  // cursor to the first note of a bar (0-based, pickup counts), without drawing
+  selectBar(m) {
+    const L = layout(this.sc), t = L.mStart[Math.max(0, Math.min(L.nMeas - 1, m))], ev = this.ev;
+    let acc = 0, idx = ev.length - 1;
+    for (let i = 0; i < ev.length; i++) { if (acc >= t) { idx = i; break; } acc += evLen(ev[i]); }
+    this.sel = idx;
   }
   snapshot() {
     this.undoStack.push(JSON.stringify({ sc: this.sc, staff: this.staff, sel: this.sel, voice: this.voice }));
@@ -1571,12 +1608,12 @@ export class Editor {
         const view = this.viewScore();
         const mm = domSel ? [] : this.msel.map((q) => ({ gi: q.gi, ei: q.ei, v: q.v, ni: q.ni, color: '#7468ff' }));
         const staffMap = [];
-        const xml = toMusicXML(view.sc, { sel, marks: view.marks.concat(mm), chordWords: this.hooks.naming ? this.hooks.naming() : 'de', staffMap });
-        this.staffMap = staffMap;
         this.lay = layout(view.sc);
         let y = this.el.scrollTop;
         const win0 = JSON.stringify(this.win);
         this.updateWindow();
+        const xml = toMusicXML(view.sc, { sel, marks: view.marks.concat(mm), chordWords: this.hooks.naming ? this.hooks.naming() : 'de', staffMap, win: this.win });
+        this.staffMap = staffMap;
         const key = xml + '|' + this.zoom + '|' + JSON.stringify(this.view) + '|' + JSON.stringify(this.win);
         if (this.drawnKey === key && this.osmd.GraphicSheet && this.el.querySelector('svg') && !this.play) {
           // same notes, same section: only the selection moved

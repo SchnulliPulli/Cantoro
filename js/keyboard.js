@@ -309,7 +309,9 @@ export class Keyboard {
     const down = (e) => {
       e.preventDefault();
       try { vp.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
-      if (e.pointerType === 'touch') touches.set(e.pointerId, { x0: e.clientX, x: e.clientX });
+      if (e.pointerType === 'touch') touches.set(e.pointerId, { x0: e.clientX, x: e.clientX, t: e.timeStamp });
+      // a third finger: this is playing, not zooming – never swallow keys
+      if (zoom && touches.size > 2) zoom = null;
       if (zoom) return;
       if (this.scrollMode) {
         drags.set(e.pointerId, { x: e.clientX, s: this.scrollX });
@@ -333,7 +335,8 @@ export class Keyboard {
         return;
       }
       // detect a pinch: two fingers moving apart / together in opposite directions
-      if (t && touches.size === 2 && this.pinchOnKeys) {
+      // (only right after both fingers came down together – later it is two hands playing and gliding)
+      if (t && touches.size === 2 && this.pinchOnKeys && [...touches.values()].every((x) => e.timeStamp - x.t < 700)) {
         const st = pinchState();
         const da = st.a.x - st.a.x0, db = st.b.x - st.b.x0;
         const d0 = Math.abs(st.a.x0 - st.b.x0);
