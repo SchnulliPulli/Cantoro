@@ -209,6 +209,13 @@
             <label class="sw" title="Wo länger als zwei Takte nichts erklingt (z. B. Orchester-Zwischenspiel), geht es schnell bis einen Takt vor dem Einsatz"><input type="checkbox" id="skipRests"><span>Lange Pausen automatisch überspringen</span></label>
             <label class="sw" title="Gesungene Töne zählen auch in anderer Oktave"><input type="checkbox" id="octFree"><span>Oktave egal</span></label>
           </div>
+          <div class="opt-card">
+            <div class="oc-h">Klang &amp; Ausdruck</div>
+            <label class="sw" title="Dynamik, rit. und accel., Fermaten, Triller, Vorschläge und Betonungen hörbar machen"><input type="checkbox" id="exOn"><span>Ausdruck spielen (Dynamik, rit., Triller …)</span></label>
+            <div class="oc-row"><span>Lebendigkeit</span> <select id="exHuman" class="oc-sel" title="Kleine Schwankungen wie bei Menschen"></select></div>
+            <div class="oc-row"><span>Swing</span> <select id="exSwing" class="oc-sel" title="Achtel ungleich spielen"></select></div>
+            <div class="oc-row"><button class="mini" id="scoreAudioBtn"><svg class="i sm"><use href="#i-download"/></svg> Als Audio speichern …</button></div>
+          </div>
           <div class="opt-card acc">
             <div class="oc-h">Auto-Begleitung</div>
             <div class="oc-row"><select id="accStyle" class="oc-sel" title="Begleitmuster"></select></div>
@@ -526,7 +533,7 @@
           <button class="help-x" data-close-props><svg class="i"><use href="#i-x"/></svg></button>
           <h2>Stück</h2>
           <nav class="pp-tabs" id="edPropTabs" role="tablist">
-            <button data-pt="piece" class="on" role="tab">Titel &amp; Takt</button><button data-pt="parts" role="tab">Instrumente</button><button data-pt="file" role="tab">Datei &amp; Export</button><button data-pt="page" role="tab">Seite &amp; Druck</button><button data-pt="rec" role="tab">Erkennung</button>
+            <button data-pt="piece" class="on" role="tab">Titel &amp; Takt</button><button data-pt="parts" role="tab">Instrumente</button><button data-pt="file" role="tab">Datei &amp; Export</button><button data-pt="play" role="tab">Wiedergabe</button><button data-pt="page" role="tab">Seite &amp; Druck</button><button data-pt="rec" role="tab">Erkennung</button>
           </nav>
           <div class="pp" data-pp="piece">
           <div class="form-grid">
@@ -568,6 +575,9 @@
           <h3>Exportieren</h3>
           <div id="edExports" class="ed-exports"></div>
           <label class="sw small"><input type="checkbox" id="edExpChords"><span>MIDI: Akkordsymbole als Begleitspur</span></label>
+          <h3>Audio und Übe-Dateien</h3>
+          <p class="muted small">Als MP3 oder WAV – das ganze Stück oder je Stimme eine Datei zum Üben, z. B. „Alt laut, Rest leise“.</p>
+          <div class="row-inline wrap"><button class="btn" id="edAudioBtn"><svg class="i"><use href="#i-headphones"/></svg> Als Audio speichern …</button></div>
           <h3>Einzelstimmen</h3>
           <p class="muted small">Pro Sänger oder Instrument eine eigene Stimme – immer aus der aktuellen Partitur erzeugt, mit zusammengefassten Mehrtaktpausen.</p>
           <div class="row-inline wrap">
@@ -575,6 +585,17 @@
             <button class="btn" id="edPartPdf"><svg class="i"><use href="#i-download"/></svg> PDF</button>
             <button class="btn" id="edPartXml"><svg class="i"><use href="#i-download"/></svg> MusicXML</button>
           </div>
+          </div>
+          <div class="pp hidden" data-pp="play">
+          <div class="form-grid">
+            <label>Swing (Achtel) <select id="edSwing"></select></label>
+            <label>Lebendigkeit <select id="edHuman"></select></label>
+            <label class="sw small"><input type="checkbox" id="edExprOn"><span>Ausdruck spielen: Dynamik, rit./accel., Fermaten, Triller</span></label>
+            <label class="sw small"><input type="checkbox" id="edPlMetro"><span>Metronom mitlaufen lassen</span></label>
+            <label class="sw small"><input type="checkbox" id="edPlChords"><span>Akkordsymbole mitspielen</span></label>
+            <label class="sw small"><input type="checkbox" id="edPlSolo"><span>Nur das aktuelle System</span></label>
+          </div>
+          <p class="muted small">Der Swing gehört zum Stück und wird mitgespeichert. „rit.“, „accel.“, „a tempo“, „cresc.“ und „dim.“ wirken, sobald sie als Text in den Noten stehen.</p>
           </div>
           <div class="pp hidden" data-pp="page">
           <div class="form-grid">

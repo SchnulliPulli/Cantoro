@@ -11,6 +11,8 @@ import { SteadyTone } from './singcap.js';
 import { Editor, DURS, PRESETS, CLEFS, fromMusicXML, newScore, layout as edLayout, measNo, ARTS, BARS, NAVS, INSTRUMENTS as ED_INSTR, DIV as ED_DIV, TUP_NAME, tupCount, TRANSP, transOf, transId, setPartTrans, setWritten, isWritten, hasTrans, TAB_TUNINGS, tupGroups } from './editor.js';
 import { computeHints } from './hints.js';
 import { parseChord, chordLabel, harmonize, applyChords, chordsOf, suggestChords, accompany, PATTERNS, secondVoice, fourPart, modeOf, continuations, check as satzCheck, transposeScore, chordTones, KINDS } from './compose.js';
+import { SWINGS } from './express.js';
+import { audioExport, voicesOf } from './audiofile.js';
 import { FORMATS, exportAs, readProject, PAGE_FORMATS, layoutOf, partUnits } from './export.js';
 import { imageToGray, recognise, toScore, withOptions } from './omr.js';
 import { BeatDetector } from './beat.js';
@@ -44,9 +46,10 @@ const DEFAULTS = {
   keysL: isPhone ? 10 : isTablet ? 15 : 24, keysP: isPhone ? 7 : isTablet ? 11 : 16,
   kbHPlay: isPhone ? 72 : isTablet ? 64 : 58, kbHPlayP: isPhone ? 50 : 48, kbH: isPhone ? 46 : 40, kbHScoreP: 22, kbHEditP: 28,
   labels: 'c', naming: 'de', dual: false, rowsLinked: true, follow: false, theme: 'dark', pedalMode: 'auto',
-  a4: 440, temper: 'equal', temperRoot: 0, wake: true, vibrate: matchMedia('(pointer: coarse)').matches, pinchKeys: true, scale: '', startKeys: isTouchDev, playKeys: isTouchDev, edHints: true, autoBackup: 'weekly', uiMode: 'auto', scoreFmt: 'Endless', scoreFit: 'width', autoScroll: true, skipRests: false, acc: { style: 'off', last: 'block', src: 'auto', inst: 'grand', vol: 0.6, bass: true, show: false },
+  a4: 440, temper: 'equal', temperRoot: 0, wake: true, vibrate: matchMedia('(pointer: coarse)').matches, pinchKeys: true, scale: '', startKeys: isTouchDev, playKeys: isTouchDev, edHints: true, autoBackup: 'weekly', uiMode: 'auto', scoreFmt: 'Endless', scoreFit: 'width', autoScroll: true, expr: { on: true, human: 0.5 }, skipRests: false, acc: { style: 'off', last: 'block', src: 'auto', inst: 'grand', vol: 0.6, bass: true, show: false },
 };
 const settings = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('webpiano-settings') || '{}') };
+settings.expr = { ...DEFAULTS.expr, ...(settings.expr || {}) };
 // long rests: a skip button instead of rushing through them automatically (the automatic skip stays an option)
 if (!settings.restBtnV) { settings.restBtnV = 1; settings.skipRests = false; }
 // the keyboard stays where it is while music plays unless asked for (once for existing installs)
@@ -601,6 +604,7 @@ const score = new ScorePlayer({
   engine,
   hooks: {
     transpose: () => settings.transpose,
+    expr: () => settings.expr,
     mark: markAll,
     clearMarks: () => kbs.forEach((k) => ['mark-r', 'mark-l', 'mark-auto', 'hint'].forEach((c) => k.clearMarks(c))),
     // the big keyboard stays where it is while a piece plays; the overview strip above it shows every lit key
@@ -4230,6 +4234,7 @@ const editor = new Editor({
     noteName: (m) => noteName(m, settings.naming),
     onPre: () => renderPre(),
     chordTones: (ch) => chordTones(ch),
+    expr: () => ({ on: settings.expr.on, human: settings.expr.human }),
     focusChord: () => { $('app').classList.add('show-chord'); $('edChordIn').focus(); $('edChordIn').select(); },
     focusLyric: () => { $('edLyric').focus(); },
     focusText: () => { setPal(true); setTimeout(() => { const t = $('palText'); if (t) { t.focus(); t.select(); } }, 30); },
@@ -4506,7 +4511,7 @@ $('edLyric').addEventListener('keydown', (e) => {
   } else if (e.key === 'Escape') $('edLyric').blur();
 });
 // properties / file dialog
-const openProps = (on, tab = 'piece') => { $('edProps').classList.toggle('hidden', !on); if (on) { propTab(tab); syncEditorUI(); renderPartsUi(); } };
+const openProps = (on, tab = 'piece') => { $('edProps').classList.toggle('hidden', !on); if (on) { propTab(tab); syncEditorUI(); renderPartsUi(); syncPlayUi(); } };
 // drop-down menu below a button: [icon, text, shortcut, action, on?] · '-' = line · string = heading
 let popFor = null, popActs = [];
 function popMenu(btn, items) {
@@ -4548,7 +4553,8 @@ $('edFileBtn').onclick = (e) => popMenu(e.currentTarget, [
   ['text', 'Titel, Tonart, Taktart …', '', () => openProps(true, 'piece')],
   ['sliders', 'Instrumente &amp; Systeme …', '', () => openProps(true, 'parts')],
   '-', ['plus', 'Neues Stück …', 'Alt+N', () => openNewDlg()], ['folder', 'Datei öffnen …', '', () => $('edOpen').click()], ['book', 'In Bibliothek speichern', 'Strg+S', () => $('edSave').click()],
-  '-', ['download', 'Exportieren (PDF, MusicXML, MIDI …)', '', () => openProps(true, 'file')], ['pdf', 'Seite &amp; Druck …', '', () => openProps(true, 'page')],
+  ['volume', 'Wiedergabe (Swing, Ausdruck) …', '', () => openProps(true, 'play')],
+  '-', ['download', 'Exportieren (PDF, MusicXML, MIDI …)', '', () => openProps(true, 'file')], ['headphones', 'Als Audio speichern …', '', () => audioDialog(editor.sc, staffLabels())], ['pdf', 'Seite &amp; Druck …', '', () => openProps(true, 'page')],
   '-', ['target', 'Dieses Stück üben', 'Alt+2', () => $('edPractice').click()],
 ]);
 $('edInBtn').onclick = (e) => popMenu(e.currentTarget, [
@@ -4563,7 +4569,7 @@ $('edInBtn').onclick = (e) => popMenu(e.currentTarget, [
   ['headphones', 'Aufnahme oder Audiodatei in Noten', '', () => $('edA2N').click()],
   '-', ['gear', 'Raster und Einzählen …', '', () => openProps(true, 'rec')],
 ]);
-const PROP_TITLES = { piece: 'Stück', parts: 'Instrumente &amp; Systeme', file: 'Datei &amp; Export', page: 'Seite &amp; Druck', rec: 'Noten-Erkennung' };
+const PROP_TITLES = { piece: 'Stück', parts: 'Instrumente &amp; Systeme', file: 'Datei &amp; Export', page: 'Seite &amp; Druck', play: 'Wiedergabe', rec: 'Noten-Erkennung' };
 function propTab(t) {
   $('edPropTabs').querySelectorAll('[data-pt]').forEach((b) => { b.classList.toggle('on', b.dataset.pt === t); b.setAttribute('aria-selected', b.dataset.pt === t); if (b.dataset.pt === t) b.scrollIntoView({ block: 'nearest', inline: 'nearest' }); });
   $('edProps').querySelectorAll('[data-pp]').forEach((p) => p.classList.toggle('hidden', p.dataset.pp !== t));
@@ -4632,6 +4638,85 @@ $('edExports').onclick = async (e) => {
     if (blob) toast(`${f.name} exportiert`, 1800);
   } catch (err) { console.error(err); toast('Export fehlgeschlagen: ' + err.message, 4000); }
   b.classList.remove('busy');
+};
+// ----- expression and swing (js/express.js), audio files (js/audiofile.js) -----
+const HUMAN = [[0, 'Exakt'], [0.5, 'Leicht'], [1, 'Deutlich']];
+const swOpts = (first) => first + SWINGS.map(([v, n]) => `<option value="${v}">${n}</option>`).join('');
+$('exHuman').innerHTML = $('edHuman').innerHTML = HUMAN.map(([v, n]) => `<option value="${v}">${n}</option>`).join('');
+$('exSwing').innerHTML = swOpts('<option value="">wie notiert</option>');
+$('edSwing').innerHTML = swOpts('');
+const nearOpt = (sel, v) => { const o = [...sel.options].filter((x) => x.value !== '').sort((a, b) => Math.abs(a.value - v) - Math.abs(b.value - v))[0]; sel.value = o.value; };
+function syncExpr() {
+  const x = settings.expr;
+  $('exOn').checked = $('edExprOn').checked = x.on;
+  nearOpt($('exHuman'), x.human); nearOpt($('edHuman'), x.human);
+  if (x.swing == null) $('exSwing').value = ''; else nearOpt($('exSwing'), x.swing);
+}
+function syncPlayUi() {
+  syncExpr();
+  nearOpt($('edSwing'), editor.sc.swing || 0);
+  $('edPlMetro').checked = !!editor.metro; $('edPlChords').checked = !!editor.playChords; $('edPlSolo').checked = editor.solo != null;
+}
+function setExpr(patch) {
+  Object.assign(settings.expr, patch);
+  if (settings.expr.swing == null) delete settings.expr.swing;
+  saveSettings(); syncExpr();
+  if (score.steps.length) score.setExpression();
+}
+$('exOn').onchange = $('edExprOn').onchange = (e) => setExpr({ on: e.target.checked });
+$('exHuman').onchange = $('edHuman').onchange = (e) => setExpr({ human: +e.target.value });
+$('exSwing').onchange = (e) => setExpr({ swing: e.target.value === '' ? null : +e.target.value });
+$('edSwing').onchange = () => editor.setProps({ swing: +$('edSwing').value || undefined });
+$('edPlMetro').onchange = () => { editor.metro = $('edPlMetro').checked; };
+$('edPlChords').onchange = () => { editor.playChords = $('edPlChords').checked; };
+$('edPlSolo').onchange = () => { editor.solo = $('edPlSolo').checked ? editor.staff : null; };
+syncExpr();
+function audioDialog(sc, labels, opt = {}) {
+  if (!sc || !sc.parts.some((p) => p.staves.some((s) => s.ev.some((e) => !e.rest)))) { toast('Noch keine Noten vorhanden.'); return; }
+  const units = voicesOf(sc, labels), many = units.length > 1;
+  const singing = units.some((u) => /sopran|alt|tenor|bass|bariton|chor|stimme|gesang|solo|mezzo|frauen|männer/i.test(u.name));
+  let stop = false, busy = false;
+  const d = libDialog('Als Audio speichern', `
+    ${many ? `<label class="srow">Was <select id="auWhat"><option value="all">Ganzes Stück</option><option value="practice">Übe-Dateien: eine je Stimme (ZIP)</option>${units.map((u, i) => `<option value="${i}">Übe-Datei: ${esc(u.name)}</option>`).join('')}</select></label>
+    <label class="srow hidden" id="auHowRow">Die eigene Stimme <select id="auHow"><option value="loud">laut, die anderen leise</option><option value="side">links, die anderen rechts</option><option value="solo">allein</option><option value="minus">weglassen (zum Mitsingen)</option></select></label>` : ''}
+    <label class="srow">Klang <select id="auSound"><option value="">Wie eingestellt</option><option value="grand">Klavier</option>${singing ? '<option value="choir">Singstimmen: Chor · Aah</option><option value="ooh">Singstimmen: Ooh</option>' : ''}<option value="strings">Streicher</option><option value="organ">Orgel</option></select></label>
+    <label class="srow">Tempo <select id="auRate"><option value="1">Original (♩ = ${sc.tempo || 90})</option><option value="0.9">90 %</option><option value="0.8">80 %</option><option value="0.7">70 %</option><option value="0.5">50 %</option></select></label>
+    <label class="srow">Format <select id="auFmt"><option value="mp3">MP3 (klein)</option><option value="wav">WAV (beste Qualität)</option></select></label>
+    <label class="sw small"><input type="checkbox" id="auCount"><span>Einzählen</span></label>
+    <label class="sw small"><input type="checkbox" id="auMetro"><span>Metronom durchgehend</span></label>
+    <div class="au-prog hidden" id="auProg"><div><i></i></div><span></span></div>`, async () => {
+    if (busy) return false;
+    busy = true;
+    const q = (id) => d.querySelector('#' + id), snd = q('auSound').value;
+    const sing = new Set(units.filter((u) => /sopran|alt|tenor|bass|bariton|chor|stimme|gesang|solo|mezzo|frauen|männer/i.test(u.name) && !/kontra|klar|sax|gitarre/i.test(u.name)).flatMap((u) => u.gis));
+    q('auProg').classList.remove('hidden'); d.querySelector('[data-ok]').disabled = true;
+    const show = (f, name) => { q('auProg').querySelector('i').style.width = Math.round(f * 100) + '%'; q('auProg').querySelector('span').textContent = `${Math.round(f * 100)} %${name ? ' – ' + name : ''}`; };
+    try {
+      await engine.init();
+      if (engine.sampleState === 'loading') { q('auProg').querySelector('span').textContent = 'Klavierklang wird geladen …'; for (let i = 0; i < 60 && engine.sampleState === 'loading' && !stop; i++) await new Promise((r) => setTimeout(r, 250)); }
+      const f = await audioExport(engine, sc, {
+        labels, what: many ? q('auWhat').value : 'all', how: many ? q('auHow').value : 'loud', format: q('auFmt').value, rate: +q('auRate').value, countIn: q('auCount').checked, metro: q('auMetro').checked,
+        expr: opt.expr || { on: settings.expr.on, human: settings.expr.human }, chordTones, playChords: !!editor.playChords && sc === editor.sc,
+        inst: snd === 'choir' || snd === 'ooh' ? (gi) => (sing.has(gi) ? snd : 'grand') : snd ? () => snd : null,
+      }, show, () => stop);
+      if (!f) return true;
+      download(f.blob, f.name);
+      toast(`„${f.name}“ gespeichert`, 2500);
+      return true;
+    } catch (e) { console.error(e); toast('Audio-Export: ' + e.message, 5000); busy = false; d.querySelector('[data-ok]').disabled = false; q('auProg').classList.add('hidden'); return false; }
+  });
+  d.querySelector('[data-ok]').textContent = 'Speichern';
+  d.querySelector('[data-x]').addEventListener('click', () => { stop = true; });
+  d.addEventListener('click', (e) => { if (e.target === d) stop = true; });
+  if (many) d.querySelector('#auWhat').onchange = (e) => d.querySelector('#auHowRow').classList.toggle('hidden', e.target.value === 'all');
+  return d;
+}
+$('edAudioBtn').onclick = () => audioDialog(editor.sc, staffLabels());
+$('scoreAudioBtn').onclick = () => {
+  if (!curXml) { toast('Öffne zuerst ein Stück.'); return; }
+  const sc = fromMusicXML(curXml);
+  if (currentPiece && (!sc.title || sc.title === 'Importiert')) sc.title = currentPiece.name;
+  audioDialog(sc, null, { expr: settings.expr });
 };
 // single parts and page layout (export panel)
 function renderPartsUi() {
@@ -5409,6 +5494,8 @@ cmd('pianoIn', 'Eingabe', 'Klavier-Eingabe (PC-Tastatur als Klaviatur)', () => s
 cmd('chordBar', 'Eingabe', 'Akkord-Eingabe (Stufen / Akkordnamen als Noten)', () => setChordBar(), { k: 'F3' });
 for (let f = 1; f <= 5; f++) cmd('fing' + f, 'Text & Ausdruck', 'Fingersatz ' + f, () => editor.setFinger(f), { pal: 'art', glyph: `<b style="font-family:inherit;font-size:13px">${f}</b>`, on: (e) => e && e.fing === f });
 cmd('pedal', 'Bögen & Dynamik', 'Pedal (Ped. … *) über den Bereich', () => editor.setPedal(), { pal: 'lines', glyph: '<b style="font-size:12px">Ped.</b>', on: (e) => e && (e.ped || e.pedE) });
+cmd('playOpts', 'Wiedergabe', 'Swing, Ausdruck und Lebendigkeit …', () => openProps(true, 'play'));
+cmd('audio', 'Datei', 'Als Audio speichern: MP3, WAV, Übe-Dateien je Stimme', () => audioDialog(editor.sc, staffLabels()));
 cmd('metroPlay', 'Wiedergabe', 'Metronom bei Wiedergabe an/aus', () => { editor.metro = !editor.metro; toast('Metronom bei Wiedergabe: ' + (editor.metro ? 'an' : 'aus'), 1200); });
 cmd('solo', 'Wiedergabe', 'Nur aktuelles System abspielen (Solo) an/aus', () => { editor.solo = editor.solo == null ? editor.staff : null; toast(editor.solo == null ? 'Solo aus – alle Systeme' : 'Solo: nur System ' + (editor.solo + 1), 1400); });
 cmd('props', 'Stück', 'Titel, Tonart, Taktart, Instrumente …', () => openProps(true));

@@ -2,6 +2,7 @@
 import { unzip, isZip, decodeText } from './zip.js';
 import { readCapx, roleOf } from './capella.js';
 import { playOrder, navFromXML } from './navorder.js';
+import { expressionOf } from './express.js';
 
 const OSMD_URL = new URL('../vendor/opensheetmusicdisplay.min.js', import.meta.url).href;
 let osmdPromise = null;
@@ -285,6 +286,8 @@ export class ScorePlayer {
       this.renderSheet();
     } finally { this.loading = false; }
     this.osmd.cursor.show();
+    this.xml = xml;
+    this.buildExpression();
     this.buildSteps();
     this.staves = this.describeStaves();
     this.staffMix = this.staves.map(() => ({ vol: 0.8, mute: false, solo: false }));
@@ -294,6 +297,27 @@ export class ScorePlayer {
     this.resetStats();
     this.hooks.onState();
     this.checkSize && this.checkSize(); // drawn while hidden or resized meanwhile: draw again
+  }
+
+  // dynamics, rit./accel., fermatas, ornaments, swing (js/express.js); without it every note sounds alike
+  buildExpression() {
+    this.expression = null;
+    const ex = this.hooks.expr ? this.hooks.expr() : null;
+    if (!this.xml || !ex || !(ex.on || ex.human || ex.swing)) return;
+    try { this.expression = expressionOf(this.xml, ex); } catch (e) { console.warn('Ausdruck', e); }
+  }
+  setExpression() {
+    if (this.playing) this.pause();
+    this.buildExpression();
+    if (this.steps.length) this.retime();
+    this.hooks.onState();
+  }
+  // seconds (at 100 %) from a step to a place `d` whole notes later in the same measure
+  secFrom(s, d) {
+    const x = this.expression;
+    if (!x || s.meas >= x.nMeas) return d * s.spw;
+    const o = s.ts - s.measStart;
+    return x.span(s.meas, o, o + d) * s.spw;
   }
 
   // playback times of all steps. Long stretches where nothing sounds (multi-measure rests while
@@ -324,7 +348,7 @@ export class ScorePlayer {
     let t = 0;
     for (const s of raw) {
       s.t = t;
-      t += s.fast ? Math.min(0.12, s.dur * s.spw) : s.dur * s.spw;
+      t += s.fast ? Math.min(0.12, s.dur * s.spw) : this.secFrom(s, s.dur);
     }
     this.totalT = t;
   }
@@ -770,7 +794,18 @@ export class ScorePlayer {
       if (audible) {
         // sound per piece: 'app' = the app's instrument; otherwise voices sing (choir/ooh) or play piano, accompaniment stays piano
         const vs = this.voiceSound || 'app';
-        if (vs === 'app') e.playNote(n.midi + tr, 0.25 + 0.6 * gain, when, dur * 0.97);
+        const perf = this.expression && this.expression.notes(n.staff, s.meas, s.ts - s.measStart, n.midi);
+        if (perf) {
+          const st = this.staves.find((x) => x.id === n.staff), voice = st && st.role !== 'Instrument';
+          const inst = vs === 'app' ? null : voice && vs !== 'piano' ? vs : 'grand';
+          const g0 = (inst && inst !== 'grand' ? 0.32 : 0.25) + 0.6 * gain;
+          for (const q of perf) {
+            const v0 = Math.max(0.05, Math.min(1, (g0 * q.vel) / 0.65)), w = Math.max(e.now, when + q.dt / this.rate);
+            if (this.expression.L.staves[q.gi] && this.expression.L.staves[q.gi].s.clef === 'perc') e.playDrum(q.m, v0, w);
+            else if (inst) e.playNoteAs(inst, q.m + tr, v0, w, q.dur / this.rate);
+            else e.playNote(q.m + tr, v0, w, q.dur / this.rate);
+          }
+        } else if (vs === 'app') e.playNote(n.midi + tr, 0.25 + 0.6 * gain, when, dur * 0.97);
         else {
           const st = this.staves.find((x) => x.id === n.staff);
           const voice = st && st.role !== 'Instrument';
@@ -814,7 +849,7 @@ export class ScorePlayer {
     const spw = s.spw / this.rate;
     for (const ev of evs) {
       if (ev.off < o0 - 1e-6 || ev.off >= o1 - 1e-6) continue;
-      const at = when + (ev.off - o0) * spw;
+      const at = when + this.secFrom(s, ev.off - o0) / this.rate;
       const dur = Math.max(0.08, ev.dur * spw * 0.98);
       for (const m of ev.midis) this.engine.playNoteAs(this.acc.inst, m + tr, Math.min(1, ev.vel * this.acc.vol * 1.6), at, dur);
     }
@@ -834,7 +869,7 @@ export class ScorePlayer {
     for (;;) {
       const b = k * beat;
       if (b >= rel + s.dur - 1e-6) break;
-      const tt = when + ((b - rel) * s.spw) / this.rate;
+      const tt = when + this.secFrom(s, b - rel) / this.rate;
       this.engine.click(tt, Math.abs(b) < 1e-6);
       k++;
     }
