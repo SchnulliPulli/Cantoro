@@ -605,7 +605,8 @@ export class ScorePlayer {
     const ctx = this.engine.ctx;
     this.playing = true;
     this.barrier = false;
-    this.waitIdx = -1;
+    this.waitIdx = this.lastWait = -1;
+    this.waitTok = (this.waitTok || 0) + 1;
     this.windows = [];
     let start = this.pos;
     if (start >= this.steps.length - 1 && !this.loop.on) start = 0;
@@ -640,7 +641,8 @@ export class ScorePlayer {
     this.target = null;
     this.hooks.onTarget && this.hooks.onTarget(null);
     this.barrier = false;
-    this.waitIdx = -1;
+    this.waitIdx = this.lastWait = -1;
+    this.waitTok = (this.waitTok || 0) + 1;
     this.hooks.onState();
   }
 
@@ -716,7 +718,8 @@ export class ScorePlayer {
       this.schedIdx++;
       if (this.mode === 'wait' && this.expectedOf(s).length) {
         this.barrier = true;
-        this.later(when, () => this.enterWait(idx));
+        const tok = this.waitTok;
+        this.later(when, () => { if (tok === this.waitTok) this.enterWait(idx); });
         break;
       }
       this.scheduleStep(idx, when);
@@ -761,7 +764,9 @@ export class ScorePlayer {
     }
     if (this.metronome && !s.fast) this.scheduleClicks(s, when);
     if (this.acc.on && this.accByMeas && !s.fast) this.scheduleAcc(idx, when, tr);
+    const tok = this.waitTok;
     this.later(when, () => {
+      if (tok !== this.waitTok) return; // the player is already further on
       this.seek(idx);
       const use = (n) => (this.mode === 'listen' ? this.staffGain(n.staff) > 0 : this.isPractice(n.staff));
       const prac = s.notes.filter((n) => !n.tied && use(n)).map((n) => n.midi);
@@ -810,7 +815,8 @@ export class ScorePlayer {
     if (!this.playing) return;
     const s = this.steps[idx];
     this.seek(idx);
-    this.waitIdx = idx;
+    this.waitIdx = this.lastWait = idx;
+    this.waitTok++;
     this.expected = new Set(this.expectedOf(s));
     this.hit = new Set();
     this.waitStart = performance.now();
@@ -845,9 +851,22 @@ export class ScorePlayer {
     this.tick();
   }
 
+  // wait mode: whoever plays the next right key before its time takes the music along
+  waitAhead(midi) {
+    if (this.lastWait < 0 || this.singInput) return;
+    const end = this.loop.on ? this.loopRange()[1] : this.steps.length;
+    let i = this.lastWait + 1;
+    while (i < end && !this.expectedOf(this.steps[i]).length) i++;
+    if (i >= end || !this.expectedOf(this.steps[i]).some((x) => this.matches(x, midi))) return;
+    this.barrier = true;
+    this.schedIdx = i + 1;
+    this.enterWait(i);
+  }
+
   // user input from keyboard / MIDI
   userNote(midi) {
     if (!this.playing) return;
+    if (this.mode === 'wait' && this.waitIdx < 0) this.waitAhead(midi);
     if (this.mode === 'wait' && this.waitIdx >= 0) {
       const exp = [...this.expected].find((x) => this.matches(x, midi));
       if (exp != null) {

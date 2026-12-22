@@ -68,6 +68,7 @@ function toast(msg, ms = 2600) {
   const t = $('toast');
   t.textContent = msg;
   t.classList.remove('hidden');
+  toast.at = Date.now();
   clearTimeout(toast.timer);
   toast.timer = setTimeout(() => t.classList.add('hidden'), ms);
 }
@@ -393,9 +394,14 @@ window.addEventListener('blur', () => {
   for (const m of [...held.keys()]) userUp(m, true);
 });
 
+const syncFold = () => $('kbFold').classList.toggle('flip', $('app').classList.contains('folded'));
 $('kbFold').onclick = () => {
   const f = $('app').classList.toggle('folded');
-  $('kbFold').classList.toggle('flip', f);
+  syncFold();
+  autoFold = false;
+  // phones held sideways: opened or folded by hand in "Noten" stays that way
+  if (isPhone && !isPortrait() && activeTab !== 'play') { settings.kbOpenL = !f; saveSettings(); }
+  applyKbH();
   if (!f) setTimeout(() => kbs.forEach((k) => k.clampScroll()), 50);
 };
 $('octDown').onclick = () => kbs.forEach((k) => k.scrollOctave(-1));
@@ -426,6 +432,12 @@ window.addEventListener('resize', () => {
   else kbs.forEach((k) => k.setVisibleKeys(currentKeys()));
   syncKeysUI();
   applyKbH();
+});
+let fitTimer = 0;
+window.addEventListener('resize', () => {
+  // not while a text field has the focus: the on-screen keyboard resizes the window, too
+  if (document.activeElement && document.activeElement.matches('input, textarea')) return;
+  clearTimeout(fitTimer); fitTimer = setTimeout(applyKbH, 150);
 });
 let scrollLock = false;
 $('scrollLock').onclick = () => {
@@ -462,6 +474,8 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('tool
 $('toolsBar').onclick = (e) => { const b = e.target.closest('[data-tab]'); if (b) navTo(b.dataset.tab); };
 window.__showTab = (t) => showTab(t); // used by the layout checks in tests
 function showTab(t) {
+  // a hint that belongs to the area just left must not cover the next one
+  if (t !== activeTab && Date.now() - (toast.at || 0) > 400) $('toast').classList.add('hidden');
   activeTab = t;
   $('app').dataset.tab = t;
   plog.area = t === 'trainer' ? trainerMode : t;
@@ -485,6 +499,7 @@ function showTab(t) {
   if (t !== 'score' && scoreFocus) setScoreFocus(false);
   if (t !== 'edit') { if (editor.play) editor.stopPlay(); if (editor.rec) editor.stopRecording(); }
   if (t === 'edit') editorShown();
+  if (t === 'score' || t === 'edit') fitKb(); // now that the toolbars have their height
   if (t === 'score' || t === 'edit') setTimeout(() => { if (docsReady) viewSync(); }, 0);
   if (t !== 'trainer' && noteTrainer.active) noteTrainer.stop();
   if (t === 'play') updateNow();
@@ -1864,8 +1879,25 @@ const scoreKbKey = () => (isPhone && isPortrait() && activeTab === 'score' ? 'kb
 function applyKbH() {
   const v = activeTab === 'play' ? settings[playKey()] : settings[scoreKbKey()];
   document.documentElement.style.setProperty('--kb-h', v + '%');
+  fitKb();
   $('sKbH').value = settings.kbH; $('sKbHv').textContent = settings.kbH + '%';
   $('sKbHPlay').value = settings[playKey()]; $('sKbHPlayv').textContent = settings[playKey()] + '%';
+}
+// Noten: while the keyboard still has its default height, the sheet gets its share first – the keys
+// shrink (phones held sideways: fold away) as far as toolbars and window leave no room. A height set by hand wins.
+let autoFold = false;
+function fitKb() {
+  const app = $('app'), notes = activeTab === 'score' || activeTab === 'edit';
+  if (autoFold) { app.classList.remove('folded'); autoFold = false; syncFold(); }
+  if (!notes || pianoMode || app.classList.contains('folded') || settings[scoreKbKey()] !== DEFAULTS[scoreKbKey()]) return;
+  const bar = document.querySelector(activeTab === 'score' ? '#tab-score .score-toolbar' : '#tab-edit .ed-bar');
+  const total = $('panels').offsetHeight + $('piano').offsetHeight, kb = $('piano').offsetHeight;
+  if (!bar || !bar.offsetHeight || !kb) return;
+  const room = total - bar.offsetHeight - 12, want = Math.max(150, window.innerHeight * 0.36);
+  if (room - kb >= want) return;
+  const min = isPhone ? 130 : 170;
+  if (isPhone && !isPortrait() && room - min < 100 && !settings.kbOpenL) { app.classList.add('folded'); autoFold = true; syncFold(); return; }
+  document.documentElement.style.setProperty('--kb-h', Math.round(Math.min(kb, Math.max(min, room - want))) + 'px');
 }
 function setKbH(v) {
   if (activeTab === 'play') settings[playKey()] = Math.max(30, Math.min(92, v));
@@ -1891,7 +1923,7 @@ function setKbH(v) {
     el.addEventListener('pointerdown', (e) => {
       if (!free(e) || pianoMode) return;
       e.preventDefault();
-      drag = { y: e.clientY, h: activeTab === 'play' ? settings[playKey()] : settings[scoreKbKey()], el, moved: false };
+      drag = { y: e.clientY, h: activeTab === 'play' ? settings[playKey()] : ($('piano').offsetHeight / window.innerHeight) * 100, el, moved: false };
       el.setPointerCapture(e.pointerId); r.classList.add('drag');
     });
     el.addEventListener('pointermove', (e) => {
@@ -4143,8 +4175,9 @@ function syncEditorUI() {
   if (editor.pen && editor.pen.active) syncPenBar();
   document.querySelectorAll('#edDurs [data-d]').forEach((b) => b.classList.toggle('on', b.dataset.d === editor.cur.d));
   $('edDot').classList.toggle('on', !!editor.cur.dots);
-  $('edTup').classList.toggle('on', !!editor.cur.tup);
-  $('edTup').innerHTML = `<b>${editor.cur.tup ? tupCount(editor.cur.tup) : 3}</b>`;
+  const selTup = editor.cur.tup || (editor.selByUser && editor.selEv() && editor.selEv().tup);
+  $('edTup').classList.toggle('on', !!selTup);
+  $('edTup').innerHTML = `<b>${selTup ? tupCount(selTup) : 3}</b>`;
   $('edChord').classList.toggle('on', editor.chordMode);
   $('edMicStep').classList.toggle('on', !!editor.micStep);
   const e = editor.selEv();
@@ -4788,6 +4821,12 @@ async function syncReaderNow(g) {
   }
 }
 // "Bearbeiten" on a file tab: the same tab becomes an editable copy
+let editFrom = 0;
+// cursor to a bar (0-based) without selecting the note, so that the next key does not change it
+function editorAtBar(i) {
+  editor.gotoMeasure(i + (editor.sc.pickup ? 0 : 1));
+  editor.selByUser = false; editor.notify();
+}
 async function refToDoc(id) {
   const m = docs.meta[id];
   if (!m || !m.ref || m.converting) return;
@@ -4805,7 +4844,7 @@ async function refToDoc(id) {
     docPut(id, sc);
     docs.meta[id] = { piece: r.kind === 'file' ? r.id : null, dirty: r.kind !== 'file' };
     saveDocs();
-    if (docs.active === id) { editorPieceId = docs.meta[id].piece; editor.openDoc(docKey(id), sc, {}); lastTitle = sc.title; }
+    if (docs.active === id) { editorPieceId = docs.meta[id].piece; editor.openDoc(docKey(id), sc, {}); lastTitle = sc.title; if (!docBlank()) editorAtBar(editFrom); editFrom = 0; }
     renderDocTabs();
   } catch (e) { delete m.converting; toast('Konnte nicht zum Bearbeiten geöffnet werden: ' + e.message, 4000); }
 }
@@ -5969,7 +6008,13 @@ document.addEventListener('keydown', (e) => {
 }, true);
 
 // shared bar of the "Noten" area: view switch and the common file browser
-document.querySelectorAll('#dtView [data-view]').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.view)));
+document.querySelectorAll('#dtView [data-view]').forEach((b) => b.addEventListener('click', () => {
+  const from = activeTab === 'score' && b.dataset.view === 'edit' && score.steps.length ? score.currentMeasure() - 1 : 0;
+  showTab(b.dataset.view);
+  // "Bearbeiten" opens at the bar shown in the reader
+  if (isRef(docs.active)) editFrom = from; else if (from > 0) editorAtBar(from);
+}));
+
 $('dtFiles').onclick = () => {
   if (score.playing) score.pause();
   if (editor.play) editor.stopPlay();

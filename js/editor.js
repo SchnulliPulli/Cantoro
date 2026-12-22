@@ -206,13 +206,37 @@ export const evLen = (e) => {
 };
 // group the tuplets of one voice (a group is complete once it spans `actual` notes of its first value);
 // odd ratios (5:4 of 16ths = 9.6) get whole-tick lengths that add up exactly (10 9 10 9 10)
+// info[i] = { r, start, stop, miss } – miss: nominal length still missing until the group is full
 export function tupGroups(ev) {
   const info = [];
   let g = null;
+  // length of the group starting at i: the span its notes fill exactly – first the usual one
+  // (n of the first value), for "quarter + eighth" in a triplet n of the next smaller value,
+  // for "eighth, rest, quarter, quarter" n of the next larger one
+  const span = (i, r) => {
+    const base = r[0] * DUR[ev[i].d].div;
+    let all = 0;
+    for (const k of [0.5, 1, 2, 4, 8]) {
+      const need = base * k;
+      if (k < 1 && (need * r[1]) / r[0] < DIV) continue;
+      let acc = 0;
+      for (let j = i; j < ev.length && acc < need; j++) {
+        if (ev[j].gr) continue;
+        const q = tupRatio(ev[j]);
+        if (!q || q[0] !== r[0] || q[1] !== r[1]) break;
+        acc += nomLen(ev[j]);
+        if (acc === need && (k >= 1 || j > i)) return need;
+      }
+      all = Math.max(all, acc);
+    }
+    // not full yet: the smallest span that holds what is there
+    return base * ([1, 2, 4, 8].find((k) => base * k >= all) || 1);
+  };
   (ev || []).forEach((e, i) => {
-    const r = !e.gr && tupRatio(e);
+    if (e.gr) { info[i] = null; return; }
+    const r = tupRatio(e);
     if (!r) { if (e.tl != null) delete e.tl; g = null; info[i] = null; return; }
-    if (!g || g.done || g.r[0] !== r[0] || g.r[1] !== r[1]) g = { r, need: r[0] * DUR[e.d].div, acc: 0, done: false, first: i };
+    if (!g || g.done || g.r[0] !== r[0] || g.r[1] !== r[1]) g = { r, need: span(i, r), acc: 0, done: false, first: i };
     const l = nomLen(e);
     const a = Math.round((g.acc * r[1]) / r[0]), b = Math.round(((g.acc + l) * r[1]) / r[0]);
     g.acc += l;
@@ -220,7 +244,7 @@ export function tupGroups(ev) {
     if (b - a !== Math.round(exact) || !Number.isInteger(exact)) e.tl = b - a; else delete e.tl;
     const start = g.first === i;
     if (g.acc >= g.need - 0.5) g.done = true;
-    info[i] = { r, start, stop: g.done };
+    info[i] = { r, start, stop: g.done, miss: Math.max(0, g.need - g.acc) };
   });
   return info;
 }
@@ -269,6 +293,132 @@ export function decomposeAt(t, len, MS, rest = false) {
     p += v[0]; left -= v[0];
   }
   return out;
+}
+
+// ---------- editing without moving what follows ----------
+// one rule for every edit: music behind the edited spot keeps its place in the measure
+const spanLen = (ev, a, b) => { let t = 0; for (let i = a; i <= b; i++) t += evLen(ev[i]); return t; };
+const asRests = (parts, tup) => parts.map((p) => ({ d: p.d, dots: p.dots, ...(tup ? { tup } : {}), rest: true, n: [] }));
+const restsFrom = (sc, ev, k, len) => { const t = spanLen(ev, 0, k - 1); return asRests(decomposeAt(t, len, measures(sc, t + len + 1), true)); };
+// last index of the tuplet group that contains k
+function groupEnd(ev, k, g = tupGroups(ev)) { let b = k; while (g[b] && !g[b].stop && ev[b + 1] && (ev[b + 1].gr || (g[b + 1] && !g[b + 1].start))) b++; return b; }
+function groupStart(ev, k, g = tupGroups(ev)) { let a = k; while (a > 0 && !(g[a] && g[a].start)) a--; return a; }
+// unfinished tuplets in a list of events are filled up with rests of the tuplet
+function closeTuplet(evs) {
+  for (let i = 0; i < evs.length; i++) {
+    if (!evs[i].tup) continue;
+    const g = tupGroups(evs), b = groupEnd(evs, i, g);
+    if (!g[b].stop) evs.splice(b + 1, 0, ...asRests(decompose(g[b].miss), evs[b].tup));
+    i = groupEnd(evs, i);
+  }
+  tupGroups(evs);
+  return evs;
+}
+// tuplet groups that run over a barline (they cannot be written)
+function crossingTuplets(sc) {
+  const MS = measures(sc, Math.max(1, ...sc.parts.flatMap((p) => p.staves.flatMap((st) => VKEY.map((k) => spanLen(st[k] || [], 0, (st[k] || []).length - 1))))));
+  let n = 0;
+  sc.parts.forEach((p) => p.staves.forEach((st) => VKEY.forEach((k) => {
+    const ev = st[k];
+    if (!ev || !ev.some((e) => e.tup)) return;
+    const g = tupGroups(ev);
+    let t = 0, end = 0;
+    ev.forEach((e, i) => {
+      if (g[i] && g[i].start) { const m = measIdx(MS, t); end = MS.starts[m] + MS.lens[m]; }
+      t += evLen(e);
+      if (g[i] && t > end) { n++; end = Infinity; }
+    });
+  })));
+  return n;
+}
+// a tie needs the same pitch right behind it
+function fixTie(ev, i) {
+  const e = ev[i];
+  if (!e || !e.tie) return;
+  let j = i + 1; while (ev[j] && ev[j].gr) j++;
+  if (ev[j] && (ev[j].rest || !e.n.some((n) => ev[j].n.some((q) => q.m === n.m)))) delete e.tie;
+}
+// take `len` ticks from index k on; what is cut off a longer event stays as rests.
+// Returns how many sounding events were overwritten.
+function eatTime(sc, ev, k, len) {
+  let lost = 0;
+  while (len > 0 && k < ev.length) {
+    const b = ev[k].tup ? groupEnd(ev, k) : k;
+    const l = spanLen(ev, k, b);
+    for (let i = k; i <= b; i++) if (!ev[i].rest && !ev[i].gr) lost++;
+    ev.splice(k, b - k + 1);
+    if (l > len) ev.splice(k, 0, ...restsFrom(sc, ev, k, l - len));
+    len -= l;
+  }
+  return lost;
+}
+// write events over whatever stands at index k
+function putAt(sc, ev, k, evs) {
+  tupGroups(evs);
+  const lost = eatTime(sc, ev, k, spanLen(evs, 0, evs.length - 1));
+  ev.splice(k, 0, ...evs);
+  fixTie(ev, k - 1); fixTie(ev, k + evs.length - 1);
+  if (k + evs.length === ev.length && evs.length) delete ev[ev.length - 1].tie; // nothing behind it to tie to
+  return lost;
+}
+// index of the event starting at time t (the list is filled up with rests, a longer event is divided there)
+function openAt(sc, ev, t) {
+  tupGroups(ev);
+  const total = spanLen(ev, 0, ev.length - 1);
+  if (total < t) ev.push(...restsFrom(sc, ev, ev.length, t - total));
+  let acc = 0, i = 0;
+  while (i < ev.length && acc + evLen(ev[i]) <= t) { acc += evLen(ev[i]); i++; }
+  if (i >= ev.length || acc === t) return i;
+  if (ev[i].tup) {
+    const g = tupGroups(ev), a = groupStart(ev, i, g), b = groupEnd(ev, i, g), t0 = spanLen(ev, 0, a - 1), l = spanLen(ev, a, b);
+    ev.splice(a, b - a + 1);
+    const head = restsFrom(sc, ev, a, t - t0);
+    ev.splice(a, 0, ...head);
+    ev.splice(a + head.length, 0, ...restsFrom(sc, ev, a + head.length, t0 + l - t));
+    return a + head.length;
+  }
+  const e = ev[i], l = evLen(e), MS = measures(sc, acc + l + 1);
+  const part = (len, at) => decomposeAt(at, len, MS, !!e.rest).map((p) => ({ d: p.d, dots: p.dots, rest: !!e.rest, n: e.rest ? [] : e.n.map((n) => ({ m: n.m, p: n.p })) }));
+  const head = part(t - acc, acc), tail = part(acc + l - t, t);
+  const all = [...head, ...tail];
+  if (!e.rest) all.forEach((x, k) => { if (k < all.length - 1) x.tie = true; });
+  Object.keys(e).forEach((k) => { if (!['d', 'dots', 'rest', 'n', 'tie', 'tup', 'tl'].includes(k)) head[0][k] = e[k]; });
+  if (e.tie) all[all.length - 1].tie = true;
+  ev.splice(i, 1, ...all);
+  return i + head.length;
+}
+const plainRest = (e) => e.rest && !e.gr && Object.keys(e).every((k) => ['d', 'dots', 'rest', 'n', 'tup', 'tl', 'tie'].includes(k));
+// neighbouring plain rests a..b are written as few rests as the meter allows (whole measures as one)
+function mergeRests(sc, ev, a, b) {
+  for (let i = b; i >= a;) {
+    if (!plainRest(ev[i])) { i--; continue; }
+    const g = tupGroups(ev);
+    let j = i;
+    if (ev[i].tup) {
+      const s = groupStart(ev, i, g);
+      if (s < a || groupEnd(ev, i, g) !== i || !ev.slice(s, i + 1).every(plainRest)) { i--; continue; }
+      j = s;
+    }
+    while (j - 1 >= a && plainRest(ev[j - 1])) {
+      if (!ev[j - 1].tup) { j--; continue; }
+      const s = groupStart(ev, j - 1, g);
+      if (s < a || !ev.slice(s, j).every(plainRest)) break;
+      j = s;
+    }
+    const len = spanLen(ev, j, i);
+    ev.splice(j, i - j + 1);
+    ev.splice(j, 0, ...restsFrom(sc, ev, j, len));
+    i = j - 1;
+  }
+}
+// slurs that lost their beginning or end
+function fixSlurs(ev) {
+  let open = null;
+  ev.forEach((e) => {
+    if (e.slE) { if (open) open = null; else delete e.slE; }
+    if (e.slS) { if (open) delete open.slS; open = e; }
+  });
+  if (open) delete open.slS;
 }
 
 export function newScore(preset = 'piano') {
@@ -721,6 +871,13 @@ export function toMusicXML(sc, opt = {}) {
 const NAV_RX = [[/d\.?\s*s\.?\s*al\s*fine/i, 'dsfine'], [/d\.?\s*s\.?\s*al\s*coda/i, 'dscoda'], [/^\s*(d\.?\s*s\.?|dal\s+segno)\s*$/i, 'ds'],
   [/d\.?\s*c\.?\s*al\s*fine/i, 'dcfine'], [/d\.?\s*c\.?\s*al\s*coda/i, 'dccoda'], [/^\s*(d\.?\s*c\.?|da\s+capo)\s*$/i, 'dc'], [/^\s*fine\s*$/i, 'fine'], [/to\s+coda/i, 'tocoda']];
 const CLEF_OF = (sign, line, oc) => (sign === 'F' ? 'F' : sign === 'C' ? (line === '4' ? 'C4' : 'C3') : sign === 'percussion' ? 'perc' : oc === '-1' ? 'G8' : oc === '1' ? 'G8a' : 'G');
+// rests at the end of a staff are not stored; those that complete a tuplet stay
+function popRests(ev) {
+  while (ev.length && ev[ev.length - 1].rest) {
+    const b = ev.length - 1;
+    if (ev[b].tup) { const a = groupStart(ev, b); if (ev.slice(a).some((e) => !e.rest)) return; ev.splice(a); } else ev.pop();
+  }
+}
 export function fromMusicXML(xml) {
   const doc = new DOMParser().parseFromString(xml, 'application/xml');
   if (doc.querySelector('parsererror')) throw new Error('MusicXML konnte nicht gelesen werden');
@@ -889,7 +1046,7 @@ export function fromMusicXML(xml) {
         const absStart = mStart + toDiv(start);
         if (!isGrace) {
           const have = tl[key2] || 0;
-          if (absStart > have) { decompose(absStart - have).forEach((p) => arr.push({ d: p.d, dots: p.dots, rest: true, n: [] })); tl[key2] = absStart; }
+          if (absStart > have + 1) { decompose(absStart - have).forEach((p) => arr.push({ d: p.d, dots: p.dots, rest: true, n: [] })); tl[key2] = absStart; }
         }
         const len = toDiv(dur);
         const tup = el.querySelector('time-modification');
@@ -898,7 +1055,7 @@ export function fromMusicXML(xml) {
         let d = typeToDur[txt(el, 'type')];
         let dots = Math.min(2, el.querySelectorAll('dot').length);
         const isRest = !pitchEl;
-        if (!isGrace && (!d || el.querySelector('rest[measure=yes]') || (tup && !isTrip) || (isRest && len !== evLen({ d, dots })))) {
+        if (!isGrace && (!d || el.querySelector('rest[measure=yes]') || (tup && !isTrip) || (isRest && Math.abs(len - (isTrip ? (nomLen({ d, dots }) * tN) / tA : nomLen({ d, dots }))) >= 1))) {
           const parts = decompose(len || 48);
           if (isRest) {
             parts.forEach((pp) => arr.push({ d: pp.d, dots: pp.dots, rest: true, n: [] }));
@@ -932,7 +1089,7 @@ export function fromMusicXML(xml) {
         }
         arr.push(ev);
         lastEv[key2] = ev;
-        if (!isGrace) { lastAny[st] = ev; tl[key2] = (tl[key2] || 0) + evLen(ev); }
+        if (!isGrace) { lastAny[st] = ev; tl[key2] = isTrip ? absStart + len : (tl[key2] || 0) + evLen(ev); }
       }
       // pickup: a short first measure
       const actual = toDiv(maxPos);
@@ -944,8 +1101,8 @@ export function fromMusicXML(xml) {
     });
     // drop trailing rests, empty second voices
     staves.forEach((s) => {
-      while (s.ev.length && s.ev[s.ev.length - 1].rest) s.ev.pop();
-      for (const k of VKEY.slice(1)) if (s[k]) { while (s[k].length && s[k][s[k].length - 1].rest) s[k].pop(); if (!s[k].some((e) => !e.rest)) delete s[k]; }
+      popRests(s.ev);
+      for (const k of VKEY.slice(1)) if (s[k]) { popRests(s[k]); if (!s[k].some((e) => !e.rest)) delete s[k]; }
     });
     [...tabSt].sort((a, b) => b - a).forEach((k) => staves.splice(k - 1, 1));
     sc.parts.push({ name: names[part.id] || `Stimme ${sc.parts.length + 1}`, staves, ...(ptr ? { trans: ptr } : {}), ...(ptab && staves.length === 1 ? { tab: ptab } : {}) });
@@ -1008,7 +1165,7 @@ export class Editor {
     this.held = new Set();
     this.metro = false; // click during playback
     this.solo = null; // play only this staff
-    try { this.clip = JSON.parse(localStorage.getItem('cantoro-clip') || 'null'); } catch (e) { this.clip = null; }
+    try { const c = JSON.parse(localStorage.getItem('cantoro-clip') || 'null'); this.clip = Array.isArray(c) ? [{ dg: 0, v: 0, ev: c }] : (c && c.rows) || null; } catch (e) { this.clip = null; }
     this.load();
     this.bindPointer();
   }
@@ -1179,14 +1336,15 @@ export class Editor {
   scaleDur(dir) {
     const ts = this.targets();
     if (!ts.length) return;
+    const x0 = crossingTuplets(this.sc);
     this.snapshot();
     let clipped = false;
-    this.refit(ts, () => ts.forEach((e) => {
+    this.refit(ts, (e) => {
       const i = DURS.findIndex((d) => d.id === e.d) - dir;
-      if (i < 0 || i >= DURS.length) { clipped = true; return; }
+      if (i < 0 || i >= DURS.length || nomLen({ ...e, d: DURS[i].id }) % 6) { clipped = true; return; }
       e.d = DURS[i].id;
-    }));
-    this.changed();
+    });
+    this.commit(x0);
     if (clipped && this.hooks.toast) this.hooks.toast('Manche Werte waren schon am Ende der Skala');
   }
   // retrograde: the selected events in reverse order (per staff / voice)
@@ -1333,7 +1491,7 @@ export class Editor {
     const stf = sc.parts.flatMap((p) => p.staves)[this.staff];
     const ev = this.voice ? (stf[VKEY[this.voice]] || (stf[VKEY[this.voice]] = [])) : stf.ev;
     const at = this.sel + 1;
-    ev.splice(at, 0, ...this.pre.ev.map((e) => JSON.parse(JSON.stringify(e))));
+    putAt(sc, ev, at, this.pre.ev.map((e) => JSON.parse(JSON.stringify(e))));
     const marks = this.pre.ev.map((_, i) => ({ gi: this.staff, ei: at + i, v: this.voice, color: PRE_COLOR }));
     return { sc, marks: this.marks.concat(marks) };
   }
@@ -2081,8 +2239,14 @@ export class Editor {
     // a new note only goes into the measure being worked on: into its free rests, never pushing later notes along
     // a rest picked by hand is replaced by the new note (it starts right there)
     const at = !toChord && cur && cur.rest && !cur.gr && this.selByUser ? this.sel : this.sel + 1;
-    if (!toChord) {
-      const fit = this.roomAt(at, evLen(this.newEvent(ms, rest)));
+    // inside a tuplet the next note fills its free places; starting one in front of rests reserves the whole group
+    const slot = !toChord && this.ev[at] && this.ev[at].rest && this.ev[at].tup ? this.tupletSlot(at, ms, rest) : null;
+    if (slot && !slot.ok) return false;
+    const ne = !toChord && !slot ? this.newEvent(ms, rest) : null;
+    const group = ne && ne.tup ? [ne, ...Array.from({ length: tupRatio(ne)[0] - 1 }, () => ({ d: ne.d, dots: ne.dots, tup: ne.tup, rest: true, n: [] }))] : null;
+    if (group) tupGroups(group);
+    if (ne) {
+      const fit = this.roomAt(at, group ? spanLen(group, 0, group.length - 1) : evLen(ne));
       if (!fit.ok) { this.denyInsert(fit); return false; }
     }
     this.snapshot();
@@ -2090,8 +2254,12 @@ export class Editor {
     if (toChord) {
       for (const m of ms) if (!cur.n.some((n) => n.m === m)) cur.n.push({ m, p: 0 });
       cur.n.sort((a, b) => a.m - b.m);
+    } else if (slot || group) {
+      if (slot) { this.ev.splice(at, slot.used, ...slot.evs); fixTie(this.ev, at - 1); } else putAt(this.sc, this.ev, at, group);
+      this.sel = at;
+      this.cur.tup = false; this.tupCount = 0;
     } else {
-      this.ev.splice(at, 0, this.newEvent(ms, rest));
+      this.ev.splice(at, 0, ne);
       this.sel = at;
       this.absorbRests(this.sel);
       // triplet entry ends by itself once a group of three is complete (as in other notation programs)
@@ -2102,6 +2270,16 @@ export class Editor {
     this.selByUser = false;
     this.changed();
     return true;
+  }
+  // a note typed onto the free rests of a tuplet: { ok, used, evs }
+  tupletSlot(at, ms, rest) {
+    const ev = this.ev, tup = ev[at].tup, end = groupEnd(ev, at);
+    const e = { ...this.newEvent(ms, rest), tup };
+    let used = 0, free = 0;
+    const need = nomLen(e);
+    while (at + used <= end && ev[at + used].rest && free < need) free += nomLen(ev[at + used++]);
+    if (free < need) { this.hooks.toast && this.hooks.toast(`${TUP_NAME[tupCount(tup)] || 'X-tole'}: hier ist nur noch Platz für einen kürzeren Notenwert`, 2400); return { ok: false }; }
+    return { ok: true, used, evs: [e, ...(free > need ? asRests(decompose(free - need), tup) : [])] };
   }
   // room for a new event at index `at` of the current staff/voice: only the rests that follow, up to the barline
   // (at the very end of the staff anything goes – new measures grow there)
@@ -2265,54 +2443,94 @@ export class Editor {
     this.audition(add ? this.selEv().n.map((n) => n.m) : [m]);
   }
   rest() { this.insert([], { rest: true }); }
-  // change the values of existing events without moving the barlines of what follows (as notation
-  // programs do): a shorter value leaves rests behind it, a longer one takes the time of the
-  // following rests / notes of the same voice. Tuplets keep the old behaviour (the rest moves).
+  // change the values of existing events; what follows keeps its place: a shorter value leaves rests
+  // behind it, a longer one takes the time of the following rests / notes of the same voice.
+  // Single notes of a tuplet are changed inside their group, the group keeps its length.
   refit(ts, mutate) {
-    const where = [];
-    for (const L of this.lists()) ts.forEach((e) => { const i = L.ev.indexOf(e); if (i >= 0) where.push({ L, i, e, old: evLen(e), oldTup: !!e.tup }); });
-    mutate();
-    if (where.some((w) => w.oldTup || w.e.tup)) return;
-    const byList = new Map();
-    for (const w of where) { if (!byList.has(w.L.ev)) byList.set(w.L.ev, []); byList.get(w.L.ev).push(w); }
-    const rests = (len, ev, k) => { let t = 0; for (let i = 0; i < k; i++) t += evLen(ev[i]); return decomposeAt(t, len, measures(this.sc, t + len + 1), true).map((p) => ({ d: p.d, dots: p.dots, rest: true, n: [] })); };
-    for (const [ev, ws] of byList) {
-      ws.sort((a, b) => a.i - b.i);
-      // contiguous runs, last first so earlier indices stay valid
-      const runs = [];
-      for (const w of ws) { const r = runs[runs.length - 1]; if (r && w.i === r.end + 1) { r.end = w.i; r.delta += evLen(w.e) - w.old; } else runs.push({ end: w.i, delta: evLen(w.e) - w.old }); }
-      for (const r of runs.reverse()) {
-        const k0 = r.end + 1;
-        if (k0 >= ev.length || !r.delta) continue; // end of the staff: nothing behind it to keep in place
-        if (r.delta < 0) { ev.splice(k0, 0, ...rests(-r.delta, ev, k0)); continue; }
-        let extra = r.delta, k = k0;
-        while (extra > 0 && k < ev.length && !ev[k].tup) {
-          const l = evLen(ev[k]);
-          if (l <= extra) { extra -= l; ev.splice(k, 1); }
-          else { ev.splice(k, 1, ...rests(l - extra, ev, k)); extra = 0; }
-        }
+    const want = new Set(ts);
+    let refused = false, lost = 0;
+    for (const { ev } of this.lists()) {
+      const idx = [];
+      ev.forEach((e, i) => { if (want.has(e)) { if (e.gr) mutate(e); else idx.push(i); } });
+      if (!idx.length) continue;
+      const g = tupGroups(ev), has = new Set(idx), segs = [];
+      const whole = (i) => { if (!g[i]) return true; const b = groupEnd(ev, i, g); for (let k = groupStart(ev, i, g); k <= b; k++) if (!ev[k].gr && !has.has(k)) return false; return true; };
+      for (const i of idx) {
+        const full = whole(i), s = segs[segs.length - 1];
+        if (s && s.full && full && ev.slice(s.b + 1, i).every((e) => e.gr)) s.b = i; else segs.push({ a: i, b: i, full });
       }
+      for (const { a, b, full } of segs.reverse()) {
+        if (!full) { if (!this.refitInTuplet(ev, a, mutate)) refused = true; continue; }
+        tupGroups(ev);
+        const old = spanLen(ev, a, b);
+        for (let i = a; i <= b; i++) if (want.has(ev[i]) && !ev[i].gr) mutate(ev[i]);
+        const part = closeTuplet(ev.slice(a, b + 1));
+        ev.splice(a, b - a + 1, ...part);
+        const k = a + part.length, delta = spanLen(ev, a, k - 1) - old;
+        if (delta < 0 && k < ev.length) ev.splice(k, 0, ...restsFrom(this.sc, ev, k, -delta));
+        if (delta > 0) lost += eatTime(this.sc, ev, k, delta);
+        fixTie(ev, k - 1);
+      }
+      fixSlurs(ev);
     }
+    if (refused) this.hooks.toast && this.hooks.toast('Passt nicht in die Triole / X-tole – ganze Gruppe auswählen oder kürzeren Wert nehmen', 2800);
+    else this.tellLost(lost);
   }
+  refitInTuplet(ev, i, mutate) {
+    const e = ev[i], old = { d: e.d, dots: e.dots }, n0 = nomLen(e), end = groupEnd(ev, i);
+    mutate(e);
+    let dn = nomLen(e) - n0;
+    if (dn < 0) { ev.splice(i + 1, 0, ...asRests(decompose(-dn), e.tup)); return true; }
+    let used = 0, free = 0;
+    while (i + 1 + used <= end && free < dn) { const x = ev[i + 1 + used++]; if (!x.gr) free += nomLen(x); }
+    if (free < dn) { e.d = old.d; e.dots = old.dots; return false; }
+    ev.splice(i + 1, used, ...(free > dn ? asRests(decompose(free - dn), e.tup) : []));
+    fixTie(ev, i);
+    return true;
+  }
+  tellLost(n) { if (n && this.hooks.toast) this.hooks.toast(`${n} folgende ${n === 1 ? 'Note' : 'Noten'} überschrieben – Rückgängig mit ↶ / Strg+Z`, 2400); }
   setDur(d) {
     this.cur.d = d;
     this.cur.dots = 0;
     const ts = this.selByUser ? this.targets() : [];
-    if (ts.length) { this.snapshot(); this.refit(ts, () => ts.forEach((e) => { e.d = d; e.dots = 0; if (this.cur.tup) e.tup = this.cur.tup; else delete e.tup; })); this.changed(); }
+    if (ts.length) { const x0 = crossingTuplets(this.sc); this.snapshot(); this.refit(ts, (e) => { e.d = d; e.dots = 0; }); this.commit(x0); }
     else this.notify();
   }
   toggleDot(dbl = false) {
     this.cur.dots = dbl ? (this.cur.dots === 2 ? 0 : 2) : this.cur.dots ? 0 : 1;
     const ts = this.selByUser ? this.targets() : [];
-    if (ts.length) { this.snapshot(); this.refit(ts, () => ts.forEach((e) => { e.dots = this.cur.dots; })); this.changed(); } else this.notify();
+    if (ts.length) { const x0 = crossingTuplets(this.sc); this.snapshot(); this.refit(ts, (e) => { const o = e.dots; e.dots = this.cur.dots; if (nomLen(e) % 6) e.dots = o; }); this.commit(x0); } else this.notify();
   }
-  // n = 3 triplet, 2 duplet, 5 quintuplet, 6 sextuplet, 7 septuplet …; the same again switches it off
+  // n = 3 triplet, 2 duplet, 5 quintuplet, 6 sextuplet, 7 septuplet …; the same again switches it off.
+  // One selected note is divided (note + rests to fill in), several notes become the group.
   toggleTup(n = 3) {
     const want = n === 3 ? true : n;
-    this.cur.tup = this.cur.tup === want ? false : want;
-    this.tupCount = 0;
-    const ts = this.selByUser ? this.targets() : [];
-    if (ts.length) { this.snapshot(); ts.forEach((e) => { if (this.cur.tup) e.tup = this.cur.tup; else { delete e.tup; delete e.tl; } }); this.changed(); } else this.notify();
+    const ts = (this.selByUser ? this.targets() : []).filter((e) => !e.gr);
+    if (!ts.length) { this.cur.tup = this.cur.tup === want ? false : want; this.tupCount = 0; this.notify(); return; }
+    const x0 = crossingTuplets(this.sc);
+    this.snapshot();
+    this.cur.tup = false; this.tupCount = 0;
+    if (ts.every((e) => e.tup === want)) {
+      const all = new Set(ts);
+      for (const { ev } of this.lists()) { const g = tupGroups(ev); ev.forEach((e, i) => { if (ts.includes(e)) { const b = groupEnd(ev, i, g); for (let k = groupStart(ev, i, g); k <= b; k++) if (!ev[k].gr) all.add(ev[k]); } }); }
+      this.refit([...all], (e) => { delete e.tup; delete e.tl; });
+      this.commit(x0);
+      return;
+    }
+    const plain = new Set(ts.filter((e) => !e.tup));
+    let small = false;
+    for (const { ev } of this.lists()) for (let i = ev.length - 1; i >= 0; i--) {
+      const e = ev[i];
+      if (!plain.has(e) || plain.has(ev[i - 1]) || plain.has(ev[i + 1])) continue;
+      plain.delete(e);
+      const r = tupRatio({ tup: want }), v = VALUES.find(([l]) => l >= 6 && l === nomLen(e) / r[1]);
+      if (!v) { small = true; continue; }
+      e.d = v[1]; e.dots = v[2]; e.tup = want; delete e.tie;
+      ev.splice(i + 1, 0, ...Array.from({ length: r[0] - 1 }, () => ({ d: v[1], dots: v[2], tup: want, rest: true, n: [] })));
+    }
+    if (plain.size) this.refit([...plain], (e) => { e.tup = want; });
+    if (small && this.hooks.toast) this.hooks.toast('Dieser Notenwert lässt sich so nicht weiter teilen');
+    this.commit(x0);
   }
   // add one tone to the selected chord / note (hint "missing chord tone")
   addToChord(m) {
@@ -2459,35 +2677,68 @@ export class Editor {
   setChord(ch) { const e = this.selEv(); if (!e) return false; this.snapshot(); if (ch) e.ch = ch; else delete e.ch; this.changed(); return true; }
   nextNote() { for (let i = this.sel + 1; i < this.ev.length; i++) if (!this.ev[i].rest) { this.sel = i; this.anchor = null; this.render(); this.notify(); return true; } return false; }
   toRest() { const ts = this.targets(); if (!ts.length) return; this.snapshot(); const toR = !ts[0].rest; ts.forEach((e) => { e.rest = toR; if (toR) { e.n = []; delete e.tie; } else e.n = [{ m: this.refPitch(), p: 0 }]; }); this.changed(); }
+  // notes become rests, so everything behind them stays in its measure; at the very end of the
+  // staff they are really removed (typing back). Strg+Entf removes whole measures.
   del() {
-    if (this.msel.length) {
-      // free selection: notes become rests (single chord notes are taken out), the measures stay intact
-      this.snapshot();
-      const drop = new Map();
-      for (const s of this.msel) {
-        const e = this.list(s.gi, s.v)[s.ei];
-        if (!e) continue;
-        if (s.ni != null && !e.rest) { if (!drop.has(e)) drop.set(e, new Set()); drop.get(e).add(e.n[s.ni]); }
-        else drop.set(e, null);
-      }
-      for (const [e, ns] of drop) {
-        if (ns && ns.size < e.n.length) e.n = e.n.filter((n) => !ns.has(n));
-        else if (!e.gr) { e.rest = true; e.n = []; delete e.tie; delete e.art; delete e.slS; delete e.slE; delete e.fing; }
-      }
-      // grace notes have no length: remove them
-      for (const s of this.msel) { const L0 = this.list(s.gi, s.v); const e = L0[s.ei]; if (e && e.gr && drop.get(e) === null) e.__del = true; }
-      this.staves.forEach((_, gi) => [0, 1, 2, 3].forEach((v) => { const L0 = this.list(gi, v); for (let i = L0.length - 1; i >= 0; i--) if (L0[i].__del) L0.splice(i, 1); }));
-      this.msel = [];
-      this.sel = Math.min(this.sel, this.ev.length - 1);
-      this.changed();
+    const multi = this.msel.length > 0, typing = !multi && !this.selByUser;
+    const items = this.selItems();
+    if (!items.length) return;
+    const r = multi ? null : this.range();
+    const atEnd = r && r[1] >= this.ev.length - 1;
+    const evs = items.map((s) => ({ s, e: this.list(s.gi, s.v || 0)[s.ei] })).filter((x) => x.e);
+    if (!atEnd && evs.every(({ e }) => plainRest(e))) {
+      if (typing) { this.sel = r[0] - 1; this.render(); this.notify(); return; }
+      this.hooks.toast && this.hooks.toast('Hier sind schon Pausen – ganze Takte löschen: Strg+Entf oder Takt → „Takt löschen“', 2600);
       return;
     }
-    const r = this.range();
-    if (!r) return;
     this.snapshot();
-    this.ev.splice(r[0], r[1] - r[0] + 1);
-    this.sel = Math.min(r[0], this.ev.length) - 1;
-    if (this.sel < 0 && this.ev.length) this.sel = 0;
+    if (atEnd) {
+      const g = tupGroups(this.ev), cut = r[0];
+      const inGroup = g[cut] && !g[cut].start && g[groupEnd(this.ev, cut, g)].stop;
+      if (!inGroup) {
+        this.ev.splice(cut);
+        fixTie(this.ev, cut - 1); if (this.ev[cut - 1] && !this.ev[cut]) delete this.ev[cut - 1].tie;
+        fixSlurs(this.ev);
+        this.sel = cut - 1; this.anchor = null;
+        this.changed();
+        return;
+      }
+    }
+    const byList = new Map();
+    for (const { s, e } of evs) {
+      const ev = this.list(s.gi, s.v || 0);
+      if (!byList.has(ev)) byList.set(ev, new Map());
+      const m = byList.get(ev);
+      if (s.ni != null && !e.rest) { if (m.get(e) !== null) m.set(e, (m.get(e) || new Set()).add(e.n[s.ni])); } else m.set(e, null);
+    }
+    for (const [ev, m] of byList) {
+      const gone = new Set();
+      for (const [e, ns] of m) {
+        if (ns && ns.size < e.n.length) { e.n = e.n.filter((n) => !ns.has(n)); continue; }
+        if (e.gr) { ev.splice(ev.indexOf(e), 1); continue; }
+        if (e.rest) ['ch', 'txt', 'txtBelow', 'dyn', 'art'].forEach((k) => delete e[k]);
+        else {
+          e.rest = true; e.n = [];
+          Object.keys(e).forEach((k) => { if (/^ly/.test(k) || ['tie', 'art', 'slS', 'slE', 'fing', 'gl', 'sl', 'bm', 'dyn'].includes(k)) delete e[k]; });
+        }
+        gone.add(e);
+      }
+      for (let b = ev.length - 1; b >= 0; b--) {
+        if (!gone.has(ev[b])) continue;
+        let a = b; while (a > 0 && gone.has(ev[a - 1])) a--;
+        mergeRests(this.sc, ev, a, b);
+        fixTie(ev, a - 1);
+        b = a;
+      }
+      fixSlurs(ev);
+    }
+    if (multi) { const s = this.msel[0]; this.staff = s.gi; this.voice = s.v || 0; this.msel = []; this.sel = Math.min(s.ei, this.ev.length - 1); }
+    else {
+      this.sel = typing ? r[0] - 1 : Math.min(r[0], this.ev.length - 1);
+      // typing back the first note of a tuplet at the end takes its empty places along
+      const rest = this.ev.slice(this.sel + 1);
+      if (typing && rest.some((e) => e.tup) && rest.every(plainRest)) popRests(this.ev);
+    }
     this.anchor = null;
     this.changed();
   }
@@ -2792,34 +3043,112 @@ export class Editor {
   }
 
   // ----- clipboard -----
+  // selected events by staff / voice; several staves keep their distance in time and staff
+  clipRows() {
+    const groups = new Map();
+    for (const s of this.selItems()) {
+      const v = s.v || 0, k = s.gi + ':' + v, e = this.list(s.gi, v)[s.ei];
+      if (!e) continue;
+      if (!groups.has(k)) groups.set(k, { gi: s.gi, v, at: new Map() });
+      const at = groups.get(k).at;
+      if (s.ni != null && !e.rest) { if (at.get(s.ei) !== null) at.set(s.ei, (at.get(s.ei) || new Set()).add(s.ni)); } else at.set(s.ei, null);
+    }
+    if (!groups.size) return null;
+    const rows = [...groups.values()].map(({ gi, v, at }) => {
+      const list = this.list(gi, v);
+      // a tuplet comes along as a whole group; members that were not selected become rests
+      const g = tupGroups(list), extra = new Set();
+      for (const i of at.keys()) if (g[i]) { const b = groupEnd(list, i, g); for (let k = groupStart(list, i, g); k <= b; k++) if (!list[k].gr && !at.has(k)) extra.add(k); }
+      const idx = [...at.keys(), ...extra].sort((a, b) => a - b);
+      const evs = idx.map((i) => { const c = extra.has(i) ? { d: list[i].d, dots: list[i].dots, tup: list[i].tup, rest: true, n: [] } : JSON.parse(JSON.stringify(list[i])), ns = at.get(i); if (ns) c.n = c.n.filter((_, k) => ns.has(k)); return { t: spanLen(list, 0, i - 1), l: evLen(list[i]), e: c }; });
+      return { gi, v, evs };
+    });
+    const g0 = Math.min(...rows.map((r) => r.gi)), t0 = Math.min(...rows.map((r) => r.evs[0].t));
+    const end = Math.max(...rows.map((r) => { const q = r.evs[r.evs.length - 1]; return q.t + q.l; }));
+    return {
+      g0, t0, end, count: rows.reduce((a, r) => a + r.evs.length, 0),
+      rows: rows.map((r) => {
+        const out = []; let t = t0;
+        for (const q of r.evs) { if (rows.length > 1 && q.t > t) out.push(...asRests(decompose(q.t - t))); out.push(q.e); t = q.t + q.l; }
+        return { dg: r.gi - g0, v: r.v, ev: closeTuplet(out) };
+      }),
+    };
+  }
+  selKey() { return (this.storeKey || '') + '|' + this.selItems().map((s) => `${s.gi}:${s.v || 0}:${s.ei}`).join(','); }
   copy() {
-    const ts = this.targets();
-    if (!ts.length) return false;
-    this.clip = JSON.parse(JSON.stringify(ts));
-    try { localStorage.setItem('cantoro-clip', JSON.stringify(this.clip)); } catch (e) { /* full */ }
-    this.hooks.toast && this.hooks.toast(`${ts.length} ${ts.length === 1 ? 'Element' : 'Elemente'} kopiert`);
+    const c = this.clipRows();
+    if (!c) return false;
+    this.clip = c.rows;
+    this.clipKey = this.selKey(); // pasting right away goes behind the copied spot, not onto it
+    try { localStorage.setItem('cantoro-clip', JSON.stringify({ rows: c.rows })); } catch (e) { /* full */ }
+    this.hooks.toast && this.hooks.toast(`${c.count} ${c.count === 1 ? 'Element' : 'Elemente'} kopiert${c.rows.length > 1 ? ` (${c.rows.length} Systeme/Stimmen)` : ''}`);
     return true;
   }
-  cut() { if (this.copy()) this.del(); }
+  cut() { if (this.copy()) { this.clipKey = null; this.del(); } }
+  // a selected range, measure or rest is where the music goes; otherwise it goes behind the cursor.
+  // It is written over what stands there – the measures behind it stay in place.
   paste() {
     if (!this.clip || !this.clip.length) { this.hooks.toast && this.hooks.toast('Zwischenablage ist leer'); return; }
-    this.snapshot();
-    const evs = JSON.parse(JSON.stringify(this.clip));
-    this.ev.splice(this.sel + 1, 0, ...evs);
-    this.anchor = this.sel + 1;
-    this.sel += evs.length;
-    this.selByUser = true;
+    const r = this.range(), e = this.selEv();
+    const target = this.msel.length || (r && r[1] > r[0]) || (this.selByUser && e && (e.rest || this.fillsMeasure(this.sel)));
+    this.pasteRows(this.clip, target && this.clipKey !== this.selKey());
+  }
+  // ends an edit that may move tuplets: one that would run over a barline is taken back
+  commit(before) {
+    if (crossingTuplets(this.sc) > before) {
+      this.restore(this.undoStack.pop());
+      this.hooks.toast && this.hooks.toast('Geht hier nicht: eine Triole / X-tole würde über den Taktstrich reichen', 2800);
+      return false;
+    }
+    // a tie into a rest means nothing
+    this.lists().forEach(({ ev }) => ev.forEach((e, i) => { if (e.tie && ev[i + 1] && ev[i + 1].rest) delete e.tie; }));
     this.changed();
+    return true;
+  }
+  fillsMeasure(i) {
+    const L = layout(this.sc), t = this.timeOf(this.staff, i - 1, this.voice), m = L.measAt(t);
+    return t === L.mStart[m] && evLen(this.ev[i]) >= L.mLen[m];
   }
   duplicate() {
-    const r = this.range();
-    if (!r) return;
+    const c = this.clipRows();
+    if (c) this.pasteRows(c.rows, false);
+  }
+  pasteRows(rows, onto) {
+    rows = JSON.parse(JSON.stringify(rows));
+    const x0 = crossingTuplets(this.sc);
     this.snapshot();
-    const evs = JSON.parse(JSON.stringify(this.ev.slice(r[0], r[1] + 1)));
-    this.ev.splice(r[1] + 1, 0, ...evs);
-    this.anchor = r[1] + 1;
-    this.sel = r[1] + evs.length;
-    this.changed();
+    let lost = 0, items = [];
+    const sel = this.clipRows();
+    const r = this.msel.length ? null : this.range();
+    // never into the middle of a tuplet group
+    let at = onto && r ? r[0] : r ? r[1] + 1 : 0;
+    if (r) { const g = tupGroups(this.ev); if (this.ev[at] && g[at] && !g[at].start) at = groupEnd(this.ev, at, g) + 1; }
+    if (rows.length === 1 && !this.msel.length) {
+      const ev = this.ev;
+      lost = putAt(this.sc, ev, at, rows[0].ev);
+      fixSlurs(ev);
+      this.anchor = rows[0].ev.length > 1 ? at : null;
+      this.sel = at + rows[0].ev.length - 1;
+    } else {
+      const t = r ? spanLen(this.ev, 0, at - 1) : sel ? (onto ? sel.t0 : sel.end) : 0;
+      const n = this.staves.length, high = Math.max(...rows.map((q) => q.dg));
+      const g0 = Math.max(0, Math.min(sel ? sel.g0 : this.staff, n - 1 - high));
+      for (const q of rows) {
+        if (g0 + q.dg >= n) continue;
+        const ev = this.list(g0 + q.dg, rows.length === 1 && this.msel.length ? this.msel[0].v || 0 : q.v);
+        const at = openAt(this.sc, ev, t);
+        lost += putAt(this.sc, ev, at, q.ev);
+        fixSlurs(ev);
+        q.ev.forEach((_, k) => items.push({ gi: g0 + q.dg, v: q.v, ei: at + k }));
+      }
+      this.anchor = null;
+      this.msel = items;
+      if (items.length) { this.staff = items[0].gi; this.voice = items[0].v; this.sel = items[0].ei; }
+    }
+    this.selByUser = true;
+    if (!this.commit(x0)) return;
+    this.clipKey = this.selKey(); // pasting again continues behind it
+    this.tellLost(lost);
   }
 
   // ----- pre-entry ("Vor-Eingabe"): sung notes / chords / ideas wait here until taken over -----
@@ -2846,7 +3175,8 @@ export class Editor {
     if (!this.pre || !this.pre.ev.length) return 0;
     const n = this.pre.ev.length;
     this.snapshot();
-    this.ev.splice(this.sel + 1, 0, ...this.pre.ev);
+    const lost = putAt(this.sc, this.ev, this.sel + 1, this.pre.ev);
+    this.tellLost(lost);
     this.sel += n;
     this.anchor = null;
     const keep = this.pre.src === 'sing';
