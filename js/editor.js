@@ -1611,18 +1611,19 @@ export class Editor {
         const w = b.dataset.w;
         if (w === 'prev') this.shiftWindow(-1); else if (w === 'next') this.shiftWindow(1);
         else if (w === 'all') this.showAll(true); else if (w === 'part') this.showAll(false);
+        else this.setZoom(w === 'in' ? 1.15 : 1 / 1.15);
       });
       this.winBar.addEventListener('pointerdown', (e) => e.stopPropagation());
     }
-    const bar = this.winBar;
+    const bar = this.winBar, host = this.el.parentElement;
     const big = L && L.nMeas > this.winSize() * 1.5 + 4;
-    if (!big) { bar.remove(); return; }
-    if (bar.parentElement !== this.el) this.el.prepend(bar);
-    if (this.win) {
-      bar.innerHTML = `<button data-w="prev" ${this.win.a <= 0 ? 'disabled' : ''} title="Vorherige Takte">‹</button><span>Takte <b>${measNo(L, this.win.a)}–${measNo(L, this.win.b)}</b> von ${measNo(L, L.nMeas - 1)}</span><button data-w="next" ${this.win.b >= L.nMeas - 1 ? 'disabled' : ''} title="Nächste Takte">›</button><button data-w="all" class="wb-all" title="Das ganze Stück zeichnen (bei großen Stücken langsam)">Ganzes Stück</button>`;
-    } else {
-      bar.innerHTML = `<span>Ganzes Stück · ${measNo(L, L.nMeas - 1)} Takte</span><button data-w="part" class="wb-all" title="Nur einen Ausschnitt um die Auswahl zeichnen – deutlich flüssiger">Ausschnitt (schneller)</button>`;
-    }
+    if (bar.parentElement !== host) host.append(bar);
+    const zoom = '<button data-w="out" title="Noten kleiner">−</button><button data-w="in" title="Noten größer (=)">+</button>';
+    if (big && this.win) {
+      bar.innerHTML = `<button data-w="prev" ${this.win.a <= 0 ? 'disabled' : ''} title="Vorherige Takte">‹</button><span title="Gezeichneter Ausschnitt"><i>Takte </i><b>${measNo(L, this.win.a)}–${measNo(L, this.win.b)}</b> / ${measNo(L, L.nMeas - 1)}</span><button data-w="next" ${this.win.b >= L.nMeas - 1 ? 'disabled' : ''} title="Nächste Takte">›</button><button data-w="all" class="wb-all" title="Ganzes Stück zeichnen (bei langen Stücken langsamer)">Alle</button>${zoom}`;
+    } else if (big) {
+      bar.innerHTML = `<span>${measNo(L, L.nMeas - 1)} Takte</span><button data-w="part" class="wb-all" title="Nur einen Ausschnitt um die Auswahl zeichnen – deutlich flüssiger">Ausschnitt</button>${zoom}`;
+    } else bar.innerHTML = zoom;
   }
   // colour the selected notes in the drawn sheet
   paintSel(on = true) {

@@ -2079,7 +2079,7 @@ $('fbNext').onclick = () => { $('nextBar').click(); fbWake(); };
 document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && scoreFocus && !pianoMode) setScoreFocus(false); });
 
 // ---------------- menu ----------------
-const TITLES = { edit: 'Noten · Bearbeiten', play: 'Klavier', score: 'Noten', voice: 'Gesang', trainer: 'Üben', tools: 'Metronom', settings: 'Optionen', guitar: 'Gitarre', tune: 'Stimmgerät' };
+const TITLES = { edit: 'Noten · Bearbeiten', play: 'Klavier', score: 'Noten', voice: 'Gesang', trainer: 'Üben', tools: 'Metronom', settings: 'Einstellungen', guitar: 'Gitarre', tune: 'Stimmgerät' };
 function openMenu(on) {
   $('menu').classList.toggle('hidden', !on);
   if (on) {
@@ -4337,6 +4337,7 @@ const SEL_OPS = {
   retro: () => editor.retrograde(), inv: () => editor.invertSel(),
   top: () => editor.filterSel('top'), bottom: () => editor.filterSel('bottom'),
   same: () => editor.selectSamePitch(), meas: () => editor.selectMeasureAll(),
+  copy: () => editor.copy(), cut: () => editor.cut(), paste: () => editor.paste(), dup: () => editor.duplicate(),
   del: () => editor.del(),
   clear: () => { editor.multiMode = false; if (editor.msel.length) editor.clearMulti(true); else editor.clearRange(); syncEditorUI(); },
 };
@@ -4374,8 +4375,70 @@ $('edLyric').addEventListener('keydown', (e) => {
   } else if (e.key === 'Escape') $('edLyric').blur();
 });
 // properties / file dialog
-const openProps = (on) => { $('edProps').classList.toggle('hidden', !on); if (on) { syncEditorUI(); renderPartsUi(); } };
-$('edFileBtn').onclick = () => openProps(true);
+const openProps = (on, tab = 'piece') => { $('edProps').classList.toggle('hidden', !on); if (on) { propTab(tab); syncEditorUI(); renderPartsUi(); } };
+// drop-down menu below a button: [icon, text, shortcut, action, on?] · '-' = line · string = heading
+let popFor = null, popActs = [];
+function popMenu(btn, items) {
+  const M = $('popMenu');
+  if (popFor === btn) { closePop(); return; }
+  closePop();
+  popActs = [];
+  M.innerHTML = items.filter(Boolean).map((it) => {
+    if (it === '-') return '<hr>';
+    if (typeof it === 'string') return `<h4>${it}</h4>`;
+    popActs.push(it[3]);
+    const radio = it[4] != null;
+    return `<button data-i="${popActs.length - 1}" role="${radio ? 'menuitemcheckbox' : 'menuitem'}"${radio ? ` aria-checked="${!!it[4]}"` : ''} class="${it[4] ? 'on' : ''}"><svg class="i"><use href="#i-${it[4] ? 'check' : it[0]}"/></svg><span>${it[1]}</span><small>${isTouchDev ? '' : it[2] || ''}</small></button>`;
+  }).join('');
+  M.classList.remove('hidden');
+  popFor = btn; btn.classList.add('open'); btn.setAttribute('aria-expanded', 'true');
+  const b = btn.getBoundingClientRect(), w = M.offsetWidth, h = M.offsetHeight;
+  M.style.left = Math.max(6, Math.min(innerWidth - w - 6, b.left)) + 'px';
+  M.style.top = Math.max(6, Math.min(innerHeight - h - 6, b.bottom + 5)) + 'px';
+}
+function closePop() {
+  if (!popFor) return false;
+  $('popMenu').classList.add('hidden'); popFor.classList.remove('open'); popFor.setAttribute('aria-expanded', 'false'); popFor = null;
+  return true;
+}
+$('popMenu').addEventListener('click', (e) => { const b = e.target.closest('[data-i]'); if (!b) return; const f = popActs[+b.dataset.i]; closePop(); f(); });
+document.addEventListener('pointerdown', (e) => { if (popFor && !e.target.closest('#popMenu') && !popFor.contains(e.target)) closePop(); }, true);
+document.addEventListener('keydown', (e) => {
+  if (!popFor) return;
+  if (e.key === 'Escape') { const b = popFor; e.preventDefault(); e.stopPropagation(); closePop(); b.focus(); return; }
+  if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+  e.preventDefault(); e.stopPropagation();
+  const L = [...$('popMenu').querySelectorAll('button')], i = L.indexOf(document.activeElement);
+  L[(i + (e.key === 'ArrowDown' ? 1 : i < 0 ? 0 : -1) + L.length) % L.length].focus();
+}, true);
+addEventListener('resize', closePop);
+
+$('edFileBtn').onclick = (e) => popMenu(e.currentTarget, [
+  ['text', 'Titel, Tonart, Taktart …', '', () => openProps(true, 'piece')],
+  ['sliders', 'Instrumente &amp; Systeme …', '', () => openProps(true, 'parts')],
+  '-', ['plus', 'Neues Stück …', 'Alt+N', () => openNewDlg()], ['folder', 'Datei öffnen …', '', () => $('edOpen').click()], ['book', 'In Bibliothek speichern', 'Strg+S', () => $('edSave').click()],
+  '-', ['download', 'Exportieren (PDF, MusicXML, MIDI …)', '', () => openProps(true, 'file')], ['pdf', 'Seite &amp; Druck …', '', () => openProps(true, 'page')],
+  '-', ['target', 'Dieses Stück üben', 'Alt+2', () => $('edPractice').click()],
+]);
+$('edInBtn').onclick = (e) => popMenu(e.currentTarget, [
+  'Spielen und singen',
+  ['rec', 'Erkennen: zum Metronom spielen oder singen', '', () => $('edRec').click(), $('edRec').classList.contains('rec')],
+  ['mic', 'Singen: Ton für Ton übernehmen', '', () => $('edMicStep').click(), !!editor.micStep],
+  !isTouchDev && ['keyboard', 'PC-Tastatur als Klavier', 'F2', () => $('edPianoBtn').click(), edPianoOn],
+  ['music', 'Akkorde per Name oder Stufe', 'F3', () => $('edChordBarBtn').click(), $('edChordBarBtn').classList.contains('on')],
+  'Vorlage übernehmen',
+  ['camera', 'Notenblatt scannen (Kamera, Foto)', '', () => $('edCam').click()],
+  ['headphones', 'Aufnahme oder Audiodatei in Noten', '', () => $('edA2N').click()],
+  '-', ['gear', 'Raster und Einzählen …', '', () => openProps(true, 'rec')],
+]);
+const PROP_TITLES = { piece: 'Stück', parts: 'Instrumente &amp; Systeme', file: 'Datei &amp; Export', page: 'Seite &amp; Druck', rec: 'Noten-Erkennung' };
+function propTab(t) {
+  $('edPropTabs').querySelectorAll('[data-pt]').forEach((b) => { b.classList.toggle('on', b.dataset.pt === t); b.setAttribute('aria-selected', b.dataset.pt === t); if (b.dataset.pt === t) b.scrollIntoView({ block: 'nearest', inline: 'nearest' }); });
+  $('edProps').querySelectorAll('[data-pp]').forEach((p) => p.classList.toggle('hidden', p.dataset.pp !== t));
+  $('edProps').querySelector('h2').innerHTML = PROP_TITLES[t];
+  $('edProps').querySelector('.ed-props-box').scrollTop = 0;
+}
+$('edPropTabs').onclick = (e) => { const b = e.target.closest('[data-pt]'); if (b) propTab(b.dataset.pt); };
 $('edProps').addEventListener('click', (e) => { if (e.target === $('edProps') || e.target.closest('[data-close-props]')) openProps(false); });
 // Escape closes the panel – also while typing in one of its fields
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('edProps').classList.contains('hidden') && !document.querySelector('dialog[open]')) { e.preventDefault(); if (document.activeElement && $('edProps').contains(document.activeElement)) document.activeElement.blur(); openProps(false); } });
@@ -5059,9 +5122,9 @@ function toggleConcert() {
 $('edConcert').onclick = toggleConcert;
 function renderParts() {
   const ps = editor.sc.parts;
-  $('edParts').innerHTML = ps.map((p, i) => `<div class="ed-part" data-pi="${i}"><input type="text" value="${esc(p.name)}" data-pname="${i}" aria-label="Name"><span class="muted">${p.staves.map((s) => CLEFS[s.clef] || s.clef).join(' + ')}</span><select data-ptrans="${i}" title="Transposition: in welcher Stimmung das Instrument notiert wird" aria-label="Transposition">${transOpts(p.trans)}</select>${p.staves.length === 1 ? `<select data-ptab="${i}" title="Tabulatur unter den Noten (Bünde und Saiten werden automatisch gewählt)" aria-label="Tabulatur"><option value="">ohne Tabulatur</option>${Object.entries(TAB_TUNINGS).map(([k, t]) => `<option value="${k}"${p.tab === k ? ' selected' : ''}>TAB ${esc(t.name)}</option>`).join('')}</select>` : ''}
-    <button class="tbtn" data-pmv="-1" ${i ? '' : 'disabled'} title="nach oben">↑</button><button class="tbtn" data-pmv="1" ${i < ps.length - 1 ? '' : 'disabled'} title="nach unten">↓</button>
-    <button class="tbtn" data-pdel title="Instrument entfernen" ${ps.length > 1 ? '' : 'disabled'}><svg class="i"><use href="#i-trash"/></svg></button></div>`).join('');
+  $('edParts').innerHTML = ps.map((p, i) => `<div class="ed-part" data-pi="${i}"><input type="text" value="${esc(p.name)}" data-pname="${i}" aria-label="Name" placeholder="Name"><span class="muted">${p.staves.map((s) => CLEFS[s.clef] || s.clef).join(' + ')}</span><select data-ptrans="${i}" title="Transposition: in welcher Stimmung das Instrument notiert wird" aria-label="Transposition">${transOpts(p.trans)}</select>${p.staves.length === 1 ? `<select data-ptab="${i}" title="Tabulatur unter den Noten (Bünde und Saiten werden automatisch gewählt)" aria-label="Tabulatur"><option value="">ohne Tabulatur</option>${Object.entries(TAB_TUNINGS).map(([k, t]) => `<option value="${k}"${p.tab === k ? ' selected' : ''}>TAB ${esc(t.name)}</option>`).join('')}</select>` : ''}
+    <span class="ed-part-act"><button class="tbtn" data-pmv="-1" ${i ? '' : 'disabled'} title="nach oben">↑</button><button class="tbtn" data-pmv="1" ${i < ps.length - 1 ? '' : 'disabled'} title="nach unten">↓</button>
+    <button class="tbtn" data-pdel title="Instrument entfernen" ${ps.length > 1 ? '' : 'disabled'}><svg class="i"><use href="#i-trash"/></svg></button></span></div>`).join('');
 }
 $('edParts').addEventListener('change', (e) => {
   if (e.target.dataset.ptab != null) { editor.snapshot(); const pt = editor.sc.parts[+e.target.dataset.ptab]; if (e.target.value) pt.tab = e.target.value; else delete pt.tab; editor.changed(); return; }
@@ -5220,7 +5283,7 @@ cmd('assist', 'Stück', 'Assistent (Akkorde, Begleitung, 2. Stimme, Satz-Check)'
 for (let s = -6; s <= 6; s++) if (s) cmd('tr' + s, 'Stück', `Ganzes Stück transponieren ${s > 0 ? '+' : ''}${s} Halbtöne`, () => { editor.snapshot(); transposeScore(editor.sc, s); editor.changed(); toast(`Transponiert um ${s > 0 ? '+' : ''}${s}`, 1500); });
 cmd('save', 'Datei', 'In Bibliothek speichern', () => $('edSave').click(), { k: 'Strg+S' });
 cmd('practice', 'Datei', 'Im Noten-Bereich üben', () => $('edPractice').click());
-FORMATS.forEach((f) => cmd('exp:' + f.id, 'Datei', `Exportieren: ${f.name} – ${f.desc}`, () => { openProps(true); const b = document.querySelector(`[data-exp="${f.id}"]`); if (b) b.click(); }));
+FORMATS.forEach((f) => cmd('exp:' + f.id, 'Datei', `Exportieren: ${f.name} – ${f.desc}`, () => { openProps(true, 'file'); const b = document.querySelector(`[data-exp="${f.id}"]`); if (b) b.click(); }));
 cmd('open', 'Datei', 'Datei öffnen (MusicXML, MXL, capella, Projekt)', () => $('edOpen').click(), { k: 'Strg+O' });
 // tabs
 cmd('tabNew', 'Tabs', 'Neues Stück in neuem Tab', () => openNewDlg(), { k: 'Alt+N' });
@@ -5254,16 +5317,26 @@ function renderPal() {
     let extra = '';
     if (g === 'text') extra = '<div class="pal-row"><input id="palText" type="text" placeholder="Eigener Text (X) …"><button class="btn" id="palTextOk">Setzen</button></div>';
     if (g === 'layout') extra = `<div class="pal-row"><button class="btn small" data-view="page">Seite</button><button class="btn small" data-view="line">Endlos</button><div class="sel-wrap mini"><select id="palMpl" title="Takte pro Zeile"><option value="0">Takte/Zeile: auto</option>${[2, 3, 4, 5, 6, 8].map((n) => `<option value="${n}">${n} Takte/Zeile</option>`).join('')}</select></div></div>`;
-    return `<div class="pal-card${pro ? ' pro-card' : ''}"><h4>${name}</h4><div class="pal-items">${its.map((c) => `<button class="pbtn${c.txt ? ' txt' : ''}${c.pro ? ' pro' : ''}" data-cmd="${c.id}" title="${esc(c.label)}${c.k ? ' (' + c.k + ')' : ''}">${c.glyph}</button>`).join('')}</div>${extra}</div>`;
+    return `<div class="pal-card${pro ? ' pro-card' : ''}" data-pg="${g}"><h4>${name}</h4><div class="pal-items">${its.map((c) => `<button class="pbtn${c.txt ? ' txt' : ''}${c.pro ? ' pro' : ''}" data-cmd="${c.id}" title="${esc(c.label)}${c.k ? ' (' + c.k + ')' : ''}">${c.glyph}</button>`).join('')}</div>${extra}</div>`;
   }).join('');
-  h += `<div class="pal-card pro-card"><h4>Ab dieser Stelle</h4>
+  h += `<div class="pal-card pro-card" data-pg="here"><h4>Ab dieser Stelle</h4>
     <div class="pal-row"><label class="small">Schlüssel <div class="sel-wrap mini"><select id="palClef">${Object.entries(CLEFS).map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select></div></label></div>
     <div class="pal-row"><label class="small">Tonart <div class="sel-wrap mini"><select id="palKey">${keyOpts}</select></div></label></div>
     <div class="pal-row"><label class="small">Taktart <div class="sel-wrap mini"><select id="palTime">${times.map((t) => `<option>${t}</option>`).join('')}</select></div></label></div>
     <div class="pal-row"><label class="small">Tempo ♩= <input id="palTempo" type="number" min="20" max="300"></label><div class="sel-wrap mini"><select id="palTempoTxt"><option value="">Bezeichnung</option>${TEMPI.map(([n, b]) => `<option value="${n}|${b}">${n} (${b})</option>`).join('')}<option value="a tempo|0">a tempo</option></select></div></div>
     <div class="pal-note">Gilt ab dem Takt der Auswahl. Schlüssel ab der gewählten Note.</div></div>`;
-  h += `<div class="pal-card pal-more"><h4>Einfache Ansicht</h4><button class="btn" id="palAll">Alle Profi-Paletten zeigen</button><div class="pal-note">Oder <b>Strg+K</b> / Lupe: jede Funktion per Stichwort.</div></div>`;
+const tabs = [...PAL_GROUPS, ['here', 'Tonart, Takt, Tempo', 1]];
+  h = `<div class="pal-tabs" role="tablist">${tabs.map(([g, name, pro]) => `<button data-pg="${g}" role="tab" class="${pro ? 'pro-card' : ''}">${name}</button>`).join('')}<button class="pal-more" id="palAll">Mehr …</button><button class="pal-x" data-palx title="Paletten schließen (P)"><svg class="i"><use href="#i-x"/></svg></button></div>` + h;
   $('edPal').innerHTML = h;
+  palTab();
+}
+// one palette at a time, chosen by tab: the sheet keeps its room
+function palTab(g = settings.palTab || 'notes') {
+  const P = $('edPal');
+  let b = P.querySelector(`.pal-tabs [data-pg="${g}"]`);
+  if (!b || (b.classList.contains('pro-card') && !uiPro() && !$('app').classList.contains('pal-all'))) b = P.querySelector('.pal-tabs [data-pg]');
+  P.querySelectorAll('[data-pg]').forEach((x) => { x.classList.toggle('cur', x.dataset.pg === b.dataset.pg); if (x.parentElement.classList.contains('pal-tabs')) x.setAttribute('aria-selected', x === b); });
+  b.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
 function syncPal() {
   if ($('edPal').classList.contains('hidden')) return;
@@ -5283,16 +5356,20 @@ function setPal(on) {
   if (show && !$('edPal').innerHTML) renderPal();
   $('edPal').classList.toggle('hidden', !show);
   $('edPalBtn').classList.toggle('on', show);
+  if (show) palTab();
   syncPal();
 }
 $('edPalBtn').onclick = () => setPal();
 $('edPal').addEventListener('click', (e) => {
   const b = e.target.closest('[data-cmd]');
   if (b) { edAction(b.dataset.cmd); return; }
+  if (e.target.closest('[data-palx]')) { setPal(false); return; }
+  const pt = e.target.closest('.pal-tabs [data-pg]');
+  if (pt) { settings.palTab = pt.dataset.pg; saveSettings(); palTab(); return; }
   const v = e.target.closest('[data-view]');
   if (v) setView({ mode: v.dataset.view });
   if (e.target.id === 'palTextOk') applyPalText();
-  if (e.target.id === 'palAll') { const on = !$('app').classList.contains('pal-all'); $('app').classList.toggle('pal-all', on); e.target.textContent = on ? 'Profi-Paletten ausblenden' : 'Alle Profi-Paletten zeigen'; syncPal(); }
+  if (e.target.id === 'palAll') { const on = !$('app').classList.contains('pal-all'); $('app').classList.toggle('pal-all', on); e.target.textContent = on ? 'Weniger' : 'Mehr …'; palTab(); syncPal(); }
 });
 function applyPalText() { const t = $('palText').value.trim(); if (!editor.setText(t)) toast('Zuerst eine Note auswählen.'); $('palText').value = ''; $('palText').blur(); }
 $('edPal').addEventListener('keydown', (e) => { if (e.target.id === 'palText') { if (e.key === 'Enter') { e.preventDefault(); applyPalText(); } if (e.key === 'Escape') e.target.blur(); } if (e.target.id === 'palTempo' && e.key === 'Enter') e.target.blur(); });
@@ -5388,8 +5465,6 @@ function applyUiMode() {
   $('app').classList.toggle('ui-simple', !pro);
   $('app').classList.toggle('ui-pro', pro);
   const auto = settings.uiMode === 'auto' || !UI_NAMES[settings.uiMode];
-  $('edUiTxt').textContent = (auto ? 'Auto · ' : '') + (pro ? 'Profi' : 'Einfach');
-  $('edUiBtn').classList.toggle('on', !auto);
   $('mlUi').textContent = 'Bedienansicht: ' + (auto ? `Automatisch (${pro ? 'Profi' : 'Einfach'})` : UI_NAMES[settings.uiMode]);
   $('sUiMode').value = UI_NAMES[settings.uiMode] ? settings.uiMode : 'auto';
 }
@@ -5398,7 +5473,21 @@ function setUiMode(m, quiet) {
   if (!quiet) toast(m === 'auto' ? `Bedienansicht automatisch – hier: ${uiPro() ? 'Profi (alle Funktionen)' : 'Einfach (nur das Wichtigste)'}` : m === 'pro' ? 'Profi-Ansicht: alle Funktionen sichtbar' : 'Einfache Ansicht: nur das Wichtigste – mehr über „Paletten“ und die Lupe (Strg+K)', 2800);
 }
 // editor button cycles: Auto -> Einfach -> Profi -> Auto
-$('edUiBtn').onclick = () => setUiMode({ auto: 'simple', simple: 'pro', pro: 'auto' }[settings.uiMode] || 'simple');
+$('edUiBtn').onclick = (e) => {
+  const m = UI_NAMES[settings.uiMode] ? settings.uiMode : 'auto';
+  popMenu(e.currentTarget, [
+    'Bedienung',
+    ['sliders', `Automatisch (hier: ${uiPro() ? 'Profi' : 'Einfach'})`, '', () => setUiMode('auto'), m === 'auto'],
+    ['sliders', 'Einfach – nur das Wichtigste', '', () => setUiMode('simple'), m === 'simple'],
+    ['sliders', 'Profi – alle Funktionen', '', () => setUiMode('pro'), m === 'pro'],
+    'Notenblatt',
+    ['file', 'Seiten', '', () => setView({ mode: 'page' }), editor.view.mode === 'page'],
+    ['music', 'Endlos in einer Zeile', '', () => setView({ mode: 'line' }), editor.view.mode === 'line'],
+    ['zoomin', 'Größer', '=', () => editor.setZoom(1.15)], ['zoomout', 'Kleiner', '', () => editor.setZoom(1 / 1.15)],
+    '-', ['spark', 'Vorschläge beim Eingeben', '', () => { settings.edHints = settings.edHints === false; saveSettings(); $('sEdHints').checked = settings.edHints; renderHints(); }, settings.edHints !== false],
+    ['search', 'Funktion suchen …', 'Strg+K', () => openCmd()],
+  ]);
+};
 $('sUiMode').onchange = (e) => setUiMode(e.target.value);
 addEventListener('resize', () => { if (settings.uiMode === 'auto') applyUiMode(); });
 matchMedia('(pointer: fine)').addEventListener?.('change', () => { if (settings.uiMode === 'auto') applyUiMode(); });
@@ -5863,7 +5952,7 @@ function runTour() {
     { el: navEl('score'), title: 'Noten', text: '<b>capella</b>, <b>MusicXML</b> und MIDI öffnen, anhören und mitspielen oder mitsingen – mit Warte-Modus, Schleife und Tempo. Über <b>Dateien</b> erreichst du deine Bibliothek; der Umschalter oben wechselt zwischen <b>Ansehen &amp; Üben</b> und <b>Bearbeiten</b> im Notensatz.' },
     { el: shownEl('#toolsTabBtn', '#bnTools'), title: 'Tools', text: 'Unter <b>Tools</b> findest du <b>Gesang</b> (Tonhöhe live, Stimmumfang, Singen nach Noten), <b>Üben</b> (Gehörbildung, Noten lesen, Tagesziel), das <b>Stimmgerät</b>, <b>Metronom &amp; Aufnahmen</b> und die <b>Gitarre</b>. Oben wechselst du dann zwischen den Tools.' },
     { el: shownEl('#dataCard'), title: 'Deine Daten', text: 'Alles bleibt auf deinem Gerät. Hier sicherst du als ZIP, legst am PC einen <b>lokalen Ordner</b> fest (mit Anleitung) und darunter den <b>Abgleich zwischen Geräten</b> über Google Drive oder dein NAS.', before: () => { showTab('settings'); const c = $('dataCard'); if (c) c.scrollIntoView({ block: 'start' }); } },
-    { title: 'Viel Spaß!', text: 'Die Tour findest du jederzeit wieder im <b>Menü</b> (☰ bzw. „Mehr“) unter <b>„Tour durch Cantoro“</b> und in den Einstellungen. Tastenkürzel zeigt <b>F1</b>.', before: () => showTab('play') },
+    { title: 'Viel Spaß!', text: 'Die Tour findest du jederzeit wieder im <b>Menü</b> (☰ bzw. „Mehr“) unter <b>„Tour starten“</b> und in den Einstellungen. Tastenkürzel zeigt <b>F1</b>.', before: () => showTab('play') },
   ], { onEnd: () => { localStorage.setItem('cantoro-tour', '1'); showTab('play'); } });
 }
 $('tourBtn').onclick = runTour;
@@ -6028,3 +6117,15 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && !$('library').classList.contains('hidden') && (activeTab === 'score' || activeTab === 'edit') && score.steps.length) { $('library').classList.add('hidden'); e.stopPropagation(); }
 }, true);
 window.__editor = editor; // used by the editor checks in tests
+
+// ----- settings: links to the sections -----
+{
+  const G = [...document.querySelectorAll('#tab-settings .sgroup')];
+  $('setNav').innerHTML = G.map((g, i) => { const h = g.querySelector('h3'); return `<button data-g="${i}">${h.querySelector('svg').outerHTML}<span>${h.textContent.trim().replace(/ \(.*\)/, '')}</span></button>`; }).join('');
+  $('setNav').onclick = (e) => {
+    const b = e.target.closest('[data-g]'); if (!b) return;
+    const g = G[+b.dataset.g];
+    g.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    g.classList.remove('flash'); void g.offsetWidth; g.classList.add('flash');
+  };
+}

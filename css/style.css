@@ -401,7 +401,8 @@ details.omr summary { cursor: pointer; font-weight: 700; }
 .tip { margin: 0; }
 
 /* ---------- settings ---------- */
-.settings { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 18px; align-items: start; max-width: 1200px; }
+.settings { columns: 340px 3; column-gap: 18px; max-width: 1320px; }
+.settings .sgroup { break-inside: avoid; margin: 0 0 18px; scroll-margin-top: 58px; }
 .sgroup h3 { margin: 0 0 8px 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); display: flex; align-items: center; gap: 7px; font-weight: 800; }
 .sgroup h3 svg.i { width: 16px; height: 16px; color: var(--accent); }
 .sgroup > p { margin: 8px 4px 0; }
@@ -609,7 +610,7 @@ button, .tab, .kb-bar, .topbar { user-select: none; -webkit-user-select: none; }
   .kb-grp .kb-btn { flex: 1; }
   .kb-btn.pedal { flex: 1.8; min-width: 0; }
   .panel { padding-left: calc(12px + var(--safe-l)); padding-right: calc(12px + var(--safe-r)); }
-  .cards, .settings { grid-template-columns: 1fr; }
+  .cards { grid-template-columns: 1fr; }
   .score-toolbar .row.main { gap: 6px; row-gap: 6px; }
   .score-toolbar .row.main > * { flex: none; }
   .transport { order: -1; }
@@ -805,7 +806,7 @@ svg.nt { width: 22px; height: 22px; pointer-events: none; }
   .tab { padding: 6px 10px; flex: none; }
   .brand { padding-right: 0; }
 }
-@media (min-width: 701px) and (max-width: 1500px) { .tabs .tl { display: none; } .tab { padding: 6px 11px; } }
+@media (min-width: 701px) and (max-width: 1023px) { .tabs .tab:not(.active) .tl { display: none; } .tab { padding: 6px 11px; } }
 
 /* ---------- metronome: tempo listening ---------- */
 .listen-box { background: var(--panel2); border: 1px solid var(--line); border-radius: 14px; padding: 12px; margin-top: 10px; display: flex; flex-direction: column; gap: 10px; }
@@ -1255,7 +1256,6 @@ svg.nt { width: 22px; height: 22px; pointer-events: none; }
 .pal-sec .pbtn:hover { background: var(--panel3); }
 .pal-sec .pal-grp { border: 0; background: transparent; padding: 0; }
 .ed-row.pal { gap: 6px; }
-@media (min-width: 1180px) { .ed-row.pal { flex-wrap: wrap; row-gap: 5px; overflow: visible; } }
 .pbtn.txt { font-family: inherit; font-weight: 700; font-size: 12.5px; padding: 0 9px; white-space: nowrap; }
 .ed-selbar { display: flex; align-items: center; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 3px 6px; border-radius: 13px; background: color-mix(in srgb, var(--accent) 14%, var(--panel)); border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line)); animation: sbIn .15s ease-out; }
 .ed-selbar::-webkit-scrollbar { display: none; }
@@ -1267,7 +1267,8 @@ svg.nt { width: 22px; height: 22px; pointer-events: none; }
 .ed-lasso { position: absolute; z-index: 6; pointer-events: none; border: 1.5px dashed var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); border-radius: 4px; }
 #edMulti.on { box-shadow: 0 0 0 2px var(--accent) inset; }
 @media (max-height: 500px) and (orientation: landscape) { .ed-selbar .pbtn { height: 30px; min-width: 30px; } }
-@media (max-width: 700px) { .ed-bar:has(.ed-selbar:not(.hidden)) .ed-row.sub { display: none; } }
+/* the selection bar takes the place of the voice/lyrics row: nothing jumps */
+.ed-bar:has(.ed-selbar:not(.hidden)) .ed-row.sub { display: none; }
 /* the measure being worked on */
 .ed-focus { position: absolute; z-index: 1; pointer-events: none; border-radius: 6px; background: color-mix(in srgb, #7468ff 7%, transparent); box-shadow: inset 0 0 0 1.5px #7468ff40; transition: background .2s, box-shadow .2s; }
 .ed-focus.deny { background: #ff546824; box-shadow: inset 0 0 0 2px #ff5468aa; animation: focusShake .35s; }
@@ -1375,7 +1376,6 @@ svg.nt { width: 22px; height: 22px; pointer-events: none; }
   .tbx-btn { display: inline-flex; margin-left: auto; }
   #tab-score .score-toolbar:not(.tbx) :is(.mode, .tempo, #startToneBtn, #scoreRecBtn, .tbx-only, .sub-row) { display: none; }
   #tab-score .score-toolbar.tbx .tbx-only { display: inline-flex; }
-  #editScoreBtn { display: none; } /* the view switch in the tab bar does this */
   .transport { padding: 2px; border-radius: 12px; }
   .tbtn { width: 34px; height: 30px; }
   .tbtn.play { width: 40px; }
@@ -1497,12 +1497,15 @@ svg.nt { width: 22px; height: 22px; pointer-events: none; }
 @media (max-width: 560px) { .backup-nag { width: calc(100vw - 20px); } .backup-nag > span { flex-basis: calc(100% - 40px); } .backup-nag .btn { flex: 1 1 0; } }
 body:has(.tour) .backup-nag { display: none; }
 /* Notensatz: Ausschnitt-Leiste bei großen Stücken */
-.ed-winbar { position: sticky; top: 0; left: 0; z-index: 6; display: flex; align-items: center; gap: 6px; padding: 5px 8px; margin: 0 0 4px; background: color-mix(in srgb, var(--panel) 92%, transparent); backdrop-filter: blur(6px); border-bottom: 1px solid var(--line); color: var(--ink); font-size: 13px; }
-.ed-winbar span { flex: 1 1 auto; min-width: 0; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ed-winbar button { flex: none; border: 1px solid var(--line); background: var(--panel2); color: var(--ink); border-radius: 9px; min-width: 38px; height: 32px; padding: 0 10px; font: inherit; font-weight: 650; cursor: pointer; }
-.ed-winbar button[data-w=prev], .ed-winbar button[data-w=next] { font-size: 20px; line-height: 1; }
-.ed-winbar button:disabled { opacity: .35; cursor: default; }
-.ed-winbar .wb-all { font-size: 12px; color: var(--muted); }
+/* bars shown + zoom: a small pill on the sheet, like in "Ansehen & Üben" */
+.ed-winbar { position: absolute; right: calc(12px + var(--safe-r)); bottom: 12px; z-index: 6; display: flex; align-items: center; gap: 2px; padding: 3px; border-radius: 14px; font-size: 13px; background: color-mix(in srgb, var(--panel) 90%, transparent); border: 1px solid var(--line); box-shadow: 0 6px 20px #0006; backdrop-filter: blur(6px); }
+.ed-winbar span { padding: 0 6px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ed-winbar i { font-style: normal; color: var(--muted); }
+.ed-winbar button { flex: none; border: 0; background: transparent; color: var(--ink); border-radius: 10px; min-width: 34px; height: 32px; padding: 0 8px; font: inherit; font-size: 19px; line-height: 1; font-weight: 650; cursor: pointer; }
+.ed-winbar button:hover { background: var(--panel3); }
+.ed-winbar button:disabled { opacity: .3; cursor: default; }
+.ed-winbar .wb-all { font-size: 12.5px; color: var(--muted); }
+@media (max-width: 700px), (max-height: 500px) { .ed-winbar i { display: none; } .ed-winbar { right: 8px; bottom: 8px; } }
 .ed-sheet .ed-selp path, .ed-sheet .ed-selp rect, .ed-sheet .ed-selp text { fill: #7468ff; stroke: #7468ff; }
 .ed-sheet .ed-selp path[fill=none] { fill: none; }
 .data-badge.on { background: color-mix(in srgb, var(--accent) 30%, var(--panel2)); color: var(--ink); }
@@ -1562,3 +1565,136 @@ body:has(.tour) .backup-nag { display: none; }
 /* while the file browser is open the keyboard steps aside */
 #app.lib-open:not(.pianomode) #piano, #app.lib-open:not(.pianomode) #resizer { display: none; }
 .dv-tools { flex-wrap: wrap; row-gap: 6px; }
+
+/* ================= layout pass: fewer rows, clear menus ================= */
+[hidden] { display: none !important; }
+#editScoreBtn { display: none; } /* the view switch in the tab bar does this */
+
+/* --- editor bar: three rows at most --- */
+.ed-row.main { gap: 3px; }
+.ed-row.main .btn { padding: 6px 10px; gap: 6px; white-space: nowrap; }
+.ed-row.main .car { width: 13px; height: 13px; opacity: .6; margin-left: -2px; }
+.ed-row.main .btn.open { background: var(--panel3); }
+.ed-row.main .btn.on { background: color-mix(in srgb, var(--accent) 24%, var(--panel2)); color: var(--ink); box-shadow: inset 0 0 0 1px var(--accent); }
+.ed-row.main .btn.ed-rec.rec { background: var(--bad); }
+/* input modes sit in the "Eingabe" menu; one that is running shows here, so it can be stopped with one tap */
+.ed-mode:not(.on):not(.rec) { display: none; }
+.ed-row.pal { gap: 5px; }
+.ed-row.pal, .ed-row.sub, .ed-selbar, .pal-tabs { overscroll-behavior-x: contain; }
+@media (pointer: fine) { .ed-row.pal .pbtn { min-width: 34px; height: 34px; } .ed-row.sub { min-height: 34px; } }
+.ed-row.sub .staff-chips { flex-wrap: nowrap; }
+.ed-row.sub .ed-lyric { flex: 1 1 180px !important; min-width: 150px; max-width: 420px; }
+.ed-row.sub .ed-chord-in { flex: 0 1 120px !important; min-width: 104px; }
+.ed-row.sub .ed-hints { flex: 0 1 auto; min-height: 0; padding: 0; gap: 6px; max-width: 46%; }
+.ed-row.sub .hchip { height: 28px; }
+.ed-row.sub .ed-hints .hx { margin-left: 0; }
+@media (max-width: 900px) { .ed-row.sub .ed-hints { flex: none; max-width: none; overflow: visible; } }
+@media (max-width: 1100px) { .ed-row.main .bl { display: none; } .ed-row.main .btn { padding: 6px 9px; } }
+@media (min-width: 701px) and (max-width: 1100px) { #edFileBtn .bl, #edInBtn .bl, #edPalBtn .bl { display: inline; } }
+@media (max-width: 700px) {
+  .ed-row.main { gap: 0; justify-content: space-between; }
+  .ed-row.main .ed-sep, #edCmdBtn { display: none; }
+  .ed-row.main .btn { padding: 6px 7px; }
+  .ed-row.main .car { display: none; }
+}
+
+/* --- palettes: one at a time, chosen by tab --- */
+.ed-pal { flex-direction: column; flex-wrap: nowrap; gap: 6px; align-items: stretch; overflow: hidden auto; padding: 0; max-height: min(34vh, 230px); }
+.pal-tabs { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; position: sticky; top: 0; z-index: 1; background: var(--panel); }
+.pal-tabs::-webkit-scrollbar { display: none; }
+.pal-tabs button { flex: none; border: 0; background: none; color: var(--muted); font: inherit; font-size: 12.5px; font-weight: 650; padding: 7px 10px; border-radius: 9px; cursor: pointer; white-space: nowrap; }
+.pal-tabs button:hover { background: var(--panel2); color: var(--ink); }
+.pal-tabs button.cur { background: var(--panel3); color: var(--ink); }
+.pal-tabs .pal-more { color: var(--accent); }
+.pal-tabs .pal-x { margin-left: auto; position: sticky; right: 0; background: var(--panel); padding: 4px 8px; }
+.pal-x svg.i { width: 16px; height: 16px; }
+#app.ui-pro .pal-tabs .pal-more, #app.ui-simple:not(.pal-all) .pal-tabs .pro-card { display: none; }
+#app .ed-pal .pal-card, #app.ui-simple.pal-all .ed-pal .pal-card { display: none; }
+#app .ed-pal .pal-card.cur, #app.ui-simple.pal-all .ed-pal .pal-card.cur { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; max-width: none; flex: none; padding: 6px 8px; }
+.ed-pal .pal-card h4 { display: none; }
+.ed-pal .pal-card .pal-row { margin-top: 0; }
+@media (pointer: coarse) { .ed-pal .pal-card .pbtn { min-width: 42px; height: 40px; } .pal-tabs button { padding: 9px 11px; } }
+
+/* --- drop-down menus --- */
+.pop-menu { min-width: 250px; max-width: min(92vw, 380px); max-height: calc(100dvh - 12px); overflow: auto; }
+.pop-menu button { justify-content: flex-start; align-items: center; gap: 11px; }
+.pop-menu button span { flex: 1; }
+.pop-menu button svg.i { width: 18px; height: 18px; color: var(--muted); flex: none; }
+.pop-menu button.on { font-weight: 650; }
+.pop-menu button.on svg.i { color: var(--accent); }
+.pop-menu button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.pop-menu h4 { margin: 8px 10px 3px; font-size: 11px; font-weight: 700; color: var(--muted); }
+.pop-menu h4:first-child { margin-top: 3px; }
+@media (pointer: coarse) { .dt-menu button { padding: 11px 10px; } }
+
+/* --- piece dialog: tabs instead of one long list --- */
+.pp-tabs { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; margin: 0 0 14px; border-bottom: 1px solid var(--line); }
+.pp-tabs::-webkit-scrollbar { display: none; }
+.pp-tabs button { flex: none; border: 0; background: none; color: var(--muted); font: inherit; font-size: 14px; font-weight: 650; padding: 9px 12px; cursor: pointer; border-bottom: 2px solid transparent; }
+.pp-tabs button.on { color: var(--ink); border-bottom-color: var(--accent); }
+.pp.hidden { display: none; }
+.pp > h3:first-child { margin-top: 0; }
+#edProps { align-items: start; padding-top: max(12px, 6vh); }
+.ed-part { flex-wrap: wrap; }
+.ed-part input { flex: 1 1 130px; min-width: 110px; }
+
+/* --- reader: the skip button never covers a panel or the zoom pill --- */
+.score-area:has(#library:not(.hidden)) .skip-rest, #app:has(#library:not(.hidden)) .skip-rest, #app.opts-open .skip-rest { display: none; }
+@media (max-width: 1200px) { .skip-rest { left: 12px; bottom: 14px; transform: none; animation: none; } .skip-rest:active { transform: scale(.96); } }
+@media (max-width: 860px) { .skip-rest small { display: none; } }
+@media (max-width: 520px) { .skip-rest { bottom: 64px; } }
+
+/* --- files --- */
+.lib-head { padding-right: 52px; }
+
+/* --- main menu: areas are already in the bar on top / at the bottom --- */
+@media (min-width: 701px) { .menu-areas { display: none; } }
+.menu-sec { text-transform: none; letter-spacing: 0; font-size: 12px; font-weight: 700; margin: 12px 4px 4px; }
+@media (max-width: 700px) { .menu-list { display: grid; grid-template-columns: 1fr 1fr; gap: 0 6px; } .menu-list .ml { padding-left: 6px; padding-right: 4px; } .menu-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+
+/* --- settings --- */
+.set-nav { position: sticky; top: calc(-1 * var(--set-pad, 14px)); z-index: 3; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; padding: 8px 0; margin: 0 0 8px; background: var(--bg); max-width: 1320px; }
+.set-nav::-webkit-scrollbar { display: none; }
+.set-nav button { flex: none; display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--panel2); color: var(--ink2); border-radius: 10px; padding: 7px 11px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.set-nav button:hover { border-color: var(--accent); color: var(--ink); }
+.set-nav svg.i { width: 16px; height: 16px; color: var(--accent); }
+.sgroup.flash .slist { animation: setFlash 1.1s ease-out; }
+@keyframes setFlash { 0%, 40% { box-shadow: 0 0 0 2px var(--accent); } }
+
+/* --- phone held sideways: title bar and open pieces share one line in "Noten" --- */
+@media (max-height: 500px) and (orientation: landscape) and (min-width: 640px) {
+  #app[data-tab="score"] .brand, #app[data-tab="edit"] .brand { display: none; }
+  #app[data-tab="score"] .tabs, #app[data-tab="edit"] .tabs { flex: none; }
+  #app[data-tab="score"] .doctabs, #app[data-tab="edit"] .doctabs { position: relative; z-index: 6; margin: -46px calc(102px + var(--safe-r)) 0 calc(214px + var(--safe-l)); height: 46px; padding: 8px 0 0; background: none; border: 0; pointer-events: none; }
+  #app[data-tab="score"] .doctabs > *, #app[data-tab="edit"] .doctabs > * { pointer-events: auto; }
+  .doctabs .dt-list { flex: 0 1 auto; }
+  .doctabs .dt-view { margin-left: auto; }
+  .doctabs .dt-files span { display: none; }
+}
+
+/* --- details --- */
+.ed-row :is(button, select, input):focus-visible, .ed-selbar button:focus-visible, .pal-tabs button:focus-visible, .pp-tabs button:focus-visible { outline-offset: -2px; }
+@media (max-width: 700px), (max-height: 500px) { .ed-row.pal .wide-only { display: none; } }
+.ed-main .ed-sheet { padding-bottom: 58px; } /* the pill never hides the last line for good */
+.ed-props-box { width: min(860px, 100%); }
+.ed-part-act { display: inline-flex; gap: 2px; margin-left: auto; flex: none; }
+.ed-part-act .tbtn { width: 34px; height: 34px; }
+@media (max-width: 700px) {
+  .ed-part { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 8px; }
+  .ed-part .muted { grid-column: 1; grid-row: 2; }
+  .ed-part-act { grid-column: 2; grid-row: 1; }
+  .ed-part select { max-width: none; width: 100%; grid-column: 1 / -1; }
+}
+@media (pointer: coarse) { .dt-menu button small { display: none; } }
+@media (pointer: fine) { .menu-list .ml { padding-top: 7px; padding-bottom: 7px; } }
+@media (max-height: 500px) and (orientation: landscape) and (min-width: 640px) {
+  .doctabs .dt-view span { display: none; }
+  .doctabs .dt-view button { padding: 6px 12px; }
+}
+@media (min-width: 701px) { .ed-part { flex-wrap: nowrap; } .ed-part input { flex: 1 1 90px; min-width: 90px; } .ed-part select { flex: 0 1 190px; min-width: 0; } }
+.pp .row-inline { flex-wrap: wrap; }
+.pp .row-inline .btn { white-space: normal; text-align: left; min-width: 0; }
+.pp .form-grid select { width: 100%; min-width: 0; }
+.pp .form-grid .sw { grid-column: 1 / -1; }
+.pp .form-grid .sw span { white-space: normal; }
+@media (max-width: 420px) { .form-grid { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); } }
