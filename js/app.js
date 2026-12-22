@@ -12,8 +12,9 @@ import { Editor, DURS, PRESETS, CLEFS, fromMusicXML, newScore, layout as edLayou
 import { computeHints } from './hints.js';
 import { parseChord, chordLabel, harmonize, applyChords, chordsOf, suggestChords, accompany, PATTERNS, secondVoice, fourPart, modeOf, continuations, check as satzCheck, transposeScore, chordTones, KINDS } from './compose.js';
 import { SWINGS } from './express.js';
+import * as versions from './versions.js';
 import { audioExport, voicesOf } from './audiofile.js';
-import { FORMATS, exportAs, readProject, PAGE_FORMATS, layoutOf, partUnits } from './export.js';
+import { _render, FORMATS, exportAs, readProject, PAGE_FORMATS, layoutOf, partUnits } from './export.js';
 import { imageToGray, recognise, toScore, withOptions } from './omr.js';
 import { BeatDetector } from './beat.js';
 import { FretPad } from './fretpad.js';
@@ -4552,7 +4553,7 @@ addEventListener('resize', closePop);
 $('edFileBtn').onclick = (e) => popMenu(e.currentTarget, [
   ['text', 'Titel, Tonart, Taktart …', '', () => openProps(true, 'piece')],
   ['sliders', 'Instrumente &amp; Systeme …', '', () => openProps(true, 'parts')],
-  '-', ['plus', 'Neues Stück …', 'Alt+N', () => openNewDlg()], ['folder', 'Datei öffnen …', '', () => $('edOpen').click()], ['book', 'In Bibliothek speichern', 'Strg+S', () => $('edSave').click()],
+  '-', ['plus', 'Neues Stück …', 'Alt+N', () => openNewDlg()], ['folder', 'Datei öffnen …', '', () => $('edOpen').click()], ['book', 'In Bibliothek speichern', 'Strg+S', () => $('edSave').click()], ['clock', 'Versionen …', '', () => openVersions()],
   ['volume', 'Wiedergabe (Swing, Ausdruck) …', '', () => openProps(true, 'play')],
   '-', ['download', 'Exportieren (PDF, MusicXML, MIDI …)', '', () => openProps(true, 'file')], ['headphones', 'Als Audio speichern …', '', () => audioDialog(editor.sc, staffLabels())], ['pdf', 'Seite &amp; Druck …', '', () => openProps(true, 'page')],
   '-', ['target', 'Dieses Stück üben', 'Alt+2', () => $('edPractice').click()],
@@ -4621,6 +4622,7 @@ $('edSave').onclick = async () => {
   else { editorPieceId = 'e' + Date.now(); rec = { id: editorPieceId, name, file: name.replace(/[^\w\-äöüÄÖÜß ]/g, '') + '.musicxml', data, added: Date.now(), opened: Date.now(), fav: false, settings: {} }; }
   setDocMeta({ piece: editorPieceId, dirty: false });
   await store.put('scores', rec);
+  versions.save(verRef(), editor.sc, 'saved').catch(() => {});
   renderLibrary();
   toast(`„${name}“ in der Bibliothek gespeichert.`, 2500);
 };
@@ -5020,13 +5022,14 @@ const docTitle = (id) => { if (isRef(id)) return docs.meta[id].name || 'Stück';
 const docBlank = () => editor.sc.title === 'Neues Stück' && !editor.staves.some((s) => ['ev', 'v2', 'v3', 'v4'].some((k) => s[k] && s[k].length)) && !editor.undoStack.length;
 let lastTitle = null;
 function docEdited() {
+  verSoon();
   const m = docs.meta[docs.active] || {};
   if (!m.dirty || lastTitle !== editor.sc.title) { lastTitle = editor.sc.title; setDocMeta({ dirty: true }); }
 }
 function activateDoc(id, { sync = true } = {}) {
   if (!docs.order.includes(id)) return;
   const was = docs.active;
-  if (id !== was && was && !isRef(was) && docs.order.includes(was)) docMem[was] = editor.docState();
+  if (id !== was && was && !isRef(was) && docs.order.includes(was)) { verFlush(); docMem[was] = editor.docState(); }
   docs.active = id;
   saveDocs();
   const m = docs.meta[id] || {};
@@ -5157,7 +5160,7 @@ function closeDoc(id = docs.active, force = false) {
   const sc = id === docs.active ? editor.sc : readDoc(id);
   const hasNotes = sc && sc.parts && sc.parts.some((p) => p.staves.some((s) => s.ev.length));
   if (!force && m.dirty && hasNotes && !confirm(`„${(sc && sc.title) || 'Ohne Titel'}“ wurde seit dem letzten Speichern in der Bibliothek geändert.\n\nTab trotzdem schließen? (Über „Geschlossenen Tab wiederherstellen“ bekommst du ihn zurück.)`)) return;
-  if (id === docs.active) editor.flush();
+  if (id === docs.active) { editor.flush(); verFlush(); }
   if (hasNotes) { docs.closed.unshift({ sc: id === docs.active ? editor.sc : sc, meta: m }); docs.closed = docs.closed.slice(0, 8); }
   const i = docs.order.indexOf(id);
   docs.order.splice(i, 1);
@@ -5273,6 +5276,105 @@ $('dtMenu').addEventListener('click', (e) => {
 document.addEventListener('pointerdown', (e) => { if (!$('dtMenu').classList.contains('hidden') && !e.target.closest('#dtMenu') && !e.target.closest('#dtMore')) $('dtMenu').classList.add('hidden'); });
 renderDocTabs();
 lastTitle = editor.sc.title;
+
+// ----- version history (js/versions.js): automatic snapshots while editing, compare, restore -----
+let verTimer = 0, verLast = 0;
+function verRef() { const m = docs.meta[docs.active] || {}; return { doc: docs.active, piece: m.piece || '' }; }
+// the state before the first change, then every three minutes of work
+function verSoon() {
+  if (!docsReady || isRef(docs.active)) return;
+  if (verTimer) return;
+  if (Date.now() - verLast > 18e4 && editor.undoStack.length) {
+    const u = editor.undoStack[editor.undoStack.length - 1];
+    try { const before = JSON.parse(u).sc; if (before && before.parts) versions.save(verRef(), before, 'auto').catch(() => {}); } catch (e) { /* not a full state */ }
+  }
+  verTimer = setTimeout(verFlush, 18e4);
+}
+function verFlush() {
+  if (!verTimer) return;
+  clearTimeout(verTimer); verTimer = 0; verLast = Date.now();
+  versions.save(verRef(), editor.sc, 'auto').catch(() => {});
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) verFlush(); });
+const verWhen = (t) => { const d = new Date(t), h = new Date(); const day = d.toDateString() === h.toDateString() ? 'Heute' : d.toDateString() === new Date(h - 864e5).toDateString() ? 'Gestern' : d.toLocaleDateString('de-DE', { day: 'numeric', month: 'short', year: d.getFullYear() === h.getFullYear() ? undefined : 'numeric' }); return [day, d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })]; };
+const VER_KIND = { auto: 'automatisch', saved: 'in Bibliothek gespeichert', named: '', before: 'vor dem Zurückholen' };
+let verAll = [], verSel = null, verSpot = 0, verCmp = null, verGen = 0;
+function nameVersion() {
+  if (isRef(docs.active)) return;
+  libDialog('Stand sichern', '<label class="srow">Name <input id="vnName" maxlength="80" placeholder="z. B. Fassung für die Probe"></label>', async (d) => {
+    const n = d.querySelector('#vnName').value.trim() || 'Fassung vom ' + new Date().toLocaleDateString('de-DE');
+    try { await versions.save(verRef(), editor.sc, 'named', n); toast(`„${n}“ gesichert`, 1800); } catch (e) { toast('Konnte nicht gesichert werden: ' + e.message, 4000); }
+    if (!$('verDlg').classList.contains('hidden')) loadVersions();
+  });
+}
+async function openVersions() {
+  if (isRef(docs.active)) { toast('Wechsle zuerst auf „Bearbeiten“.'); return; }
+  openProps(false); if (editor.play) editor.stopPlay();
+  verFlush();
+  $('verDlg').classList.remove('hidden');
+  verSel = null; await loadVersions();
+}
+const closeVersions = () => $('verDlg').classList.add('hidden');
+async function loadVersions() {
+  try { await versions.save(verRef(), editor.sc, 'auto'); verAll = await versions.list(verRef()); } catch (e) { $('verList').innerHTML = `<p class="muted small">Dieser Browser kann keine Versionen speichern (${esc(e.message)}).</p>`; return; }
+  let day = '';
+  $('verList').innerHTML = verAll.map((v, i) => {
+    const [d, t] = verWhen(v.at), h = d !== day ? `<h4>${d}</h4>` : ''; day = d;
+    return `${h}<button data-v="${v.id}"><b>${v.name ? esc(v.name) : t}</b><small>${v.name ? t + ' · ' : ''}${i === 0 ? 'jetziger Stand · ' : ''}${v.bars} Takte, ${v.notes} Noten${VER_KIND[v.kind] ? ' · ' + VER_KIND[v.kind] : ''}</small></button>`;
+  }).join('') || '<p class="muted small">Noch keine Versionen. Sie entstehen von selbst, während du arbeitest.</p>';
+  const pick = (verSel && verAll.find((v) => v.id === verSel)) || verAll[1] || verAll[0];
+  if (pick) showVersion(pick.id); else $('verMain').innerHTML = '';
+}
+const barList = (a, up) => { const n = a.map((m) => m + (up ? 0 : 1)), o = []; n.forEach((x) => { const l = o[o.length - 1]; if (l && l[1] === x - 1) l[1] = x; else o.push([x, x]); }); return o.map(([x, y]) => (x === y ? x : x + '–' + y)).join(', '); };
+async function showVersion(id) {
+  verSel = id; const v = verAll.find((x) => x.id === id), g = ++verGen;
+  $('verList').querySelectorAll('[data-v]').forEach((b) => b.classList.toggle('on', b.dataset.v === id));
+  const old = await versions.read(v);
+  if (g !== verGen) return;
+  const c = versions.compare(old, editor.sc);
+  verCmp = { old, c }; verSpot = 0;
+  const same = !c.changed.length && !c.added.length && !c.removed.length && !c.meta.length;
+  const what = [c.changed.length && `Takt ${barList(c.changed.map((x) => x[1]), c.pickup[1])} geändert`, c.added.length && `Takt ${barList(c.added, c.pickup[1])} neu`, c.removed.length && `Takt ${barList(c.removed, c.pickup[0])} (alte Zählung) entfernt`, c.meta.length && `außerdem anders: ${c.meta.join(', ')}`].filter(Boolean);
+  $('verMain').innerHTML = `<div class="ver-head"><div class="grow"><b>${v.name ? esc(v.name) : verWhen(v.at).join(', ')}</b><p class="muted small">${same ? 'Gleich wie der jetzige Stand.' : 'Seitdem: ' + what.join(' · ')}</p></div>
+    <div class="ver-act">${same ? '' : '<button class="btn primary" data-va="restore"><svg class="i"><use href="#i-undo"/></svg> Zurückholen</button>'}<button class="btn" data-va="tab">In neuem Tab öffnen</button><button class="tbtn" data-va="name" title="Benennen (bleibt dauerhaft erhalten)"><svg class="i"><use href="#i-pen"/></svg></button><button class="tbtn" data-va="del" title="Version löschen"><svg class="i"><use href="#i-trash"/></svg></button></div></div>
+    ${c.spots.length > 1 ? '<div class="ver-nav"><button class="mini" data-va="prev">‹</button><span id="verPos"></span><button class="mini" data-va="next">›</button></div>' : ''}
+    <div class="ver-cmp"><h4>${same ? 'Noten' : '<i class="vr"></i> Damals'}</h4><div class="ver-sheet" id="verA"></div>${same ? '' : '<h4><i class="vg"></i> Jetzt</h4><div class="ver-sheet" id="verB"></div>'}</div>`;
+  drawSpot();
+}
+async function drawSpot() {
+  const { old, c } = verCmp, g = verGen, n = c.spots.length, [a, b] = c.spots[verSpot] || [0, 0];
+  if ($('verPos')) $('verPos').textContent = `Stelle ${verSpot + 1} von ${n}`;
+  const w = innerWidth < 700 ? 3 : 7;
+  for (const [el, sc, m, marks] of [[$('verA'), old, a, c.marksA], [$('verB'), editor.sc, b, c.marksB]]) {
+    if (!el) continue;
+    const x = versions.crop(sc, Math.max(0, m - 1), Math.max(0, m - 1) + w, marks);
+    try { const [p] = await _render.pages(x.sc, { format: 'Endless', zoom: innerWidth < 700 ? 0.6 : 0.75, marks: x.marks, credits: false, multiRest: false }); if (g !== verGen) return; el.innerHTML = p.svg; } catch (e) { console.warn(e); el.textContent = 'Vorschau nicht möglich.'; }
+  }
+}
+$('verList').onclick = (e) => { const b = e.target.closest('[data-v]'); if (b) showVersion(b.dataset.v); };
+$('verNow').onclick = () => nameVersion();
+$('verX').onclick = closeVersions;
+$('verDlg').addEventListener('click', (e) => { if (e.target === $('verDlg')) closeVersions(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('verDlg').classList.contains('hidden') && !document.querySelector('.lib-dlg')) { e.preventDefault(); e.stopPropagation(); closeVersions(); } }, true);
+$('verMain').onclick = async (e) => {
+  const b = e.target.closest('[data-va]'); if (!b) return;
+  const a = b.dataset.va, v = verAll.find((x) => x.id === verSel);
+  if (a === 'prev' || a === 'next') { const n = verCmp.c.spots.length; verSpot = (verSpot + (a === 'next' ? 1 : n - 1)) % n; drawSpot(); return; }
+  if (a === 'restore') {
+    const sc = JSON.parse(JSON.stringify(verCmp.old));
+    await versions.save(verRef(), editor.sc, 'before').catch(() => {});
+    editor.setScore(sc); closeVersions();
+    toast('Frühere Version zurückgeholt – Rückgängig stellt den letzten Stand wieder her.', 3500);
+  } else if (a === 'tab') {
+    const sc = JSON.parse(JSON.stringify(verCmp.old)), [d, t] = verWhen(v.at);
+    sc.title = `${sc.title || 'Stück'} (${v.name || d + ' ' + t})`; closeVersions(); newDoc(sc, { dirty: true });
+  } else if (a === 'name') {
+    libDialog('Version benennen', `<label class="srow">Name <input id="vnName" maxlength="80" value="${esc(v.name || '')}"></label>`, async (d) => { await versions.rename(v.id, d.querySelector('#vnName').value.trim()); loadVersions(); });
+  } else if (a === 'del') {
+    if (!confirm('Diese Version löschen?')) return;
+    await versions.remove(v.id); verSel = null; loadVersions();
+  }
+};
 
 // ----- new piece wizard -----
 let nwPreset = 'piano';
@@ -5503,6 +5605,8 @@ cmd('satb', 'Stück', 'Chorsatz (SATB) aus der Melodie erstellen', () => { openA
 cmd('assist', 'Stück', 'Assistent (Akkorde, Begleitung, 2. Stimme, Satz-Check)', () => $('edAssistBtn').click());
 for (let s = -6; s <= 6; s++) if (s) cmd('tr' + s, 'Stück', `Ganzes Stück transponieren ${s > 0 ? '+' : ''}${s} Halbtöne`, () => { editor.snapshot(); transposeScore(editor.sc, s); editor.changed(); toast(`Transponiert um ${s > 0 ? '+' : ''}${s}`, 1500); });
 cmd('save', 'Datei', 'In Bibliothek speichern', () => $('edSave').click(), { k: 'Strg+S' });
+cmd('versions', 'Datei', 'Versionen: frühere Stände ansehen, vergleichen, zurückholen', () => openVersions());
+cmd('versionSave', 'Datei', 'Jetzigen Stand als Version sichern', () => nameVersion());
 cmd('practice', 'Datei', 'Im Noten-Bereich üben', () => $('edPractice').click());
 FORMATS.forEach((f) => cmd('exp:' + f.id, 'Datei', `Exportieren: ${f.name} – ${f.desc}`, () => { openProps(true, 'file'); const b = document.querySelector(`[data-exp="${f.id}"]`); if (b) b.click(); }));
 cmd('open', 'Datei', 'Datei öffnen (MusicXML, MXL, capella, Projekt)', () => $('edOpen').click(), { k: 'Strg+O' });

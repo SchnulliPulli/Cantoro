@@ -1730,3 +1730,28 @@ body:has(.tour) .backup-nag { display: none; }
 .au-prog { display: grid; gap: 4px; font-size: 12.5px; color: var(--muted); }
 .au-prog > div { height: 6px; border-radius: 3px; background: var(--panel2); overflow: hidden; }
 .au-prog i { display: block; height: 100%; width: 0; background: var(--accent); }
+
+/* version history */
+.ver-box { width: min(1180px, 100%); height: min(860px, 92vh); display: flex; flex-direction: column; overflow: hidden; }
+.ver-x { position: absolute; top: 12px; right: 12px; z-index: 2; }
+.ver-grid { flex: 1; min-height: 0; display: grid; grid-template-columns: 260px 1fr; gap: 16px; }
+.ver-side { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.ver-list { overflow: auto; min-height: 0; display: flex; flex-direction: column; gap: 4px; }
+.ver-list h4 { margin: 8px 0 2px; font-size: 12px; color: var(--muted); font-weight: 650; }
+.ver-list button { text-align: left; border: 1px solid transparent; background: var(--panel2); color: var(--ink); border-radius: 10px; padding: 7px 10px; font: inherit; font-size: 14px; cursor: pointer; display: flex; flex-direction: column; gap: 1px; }
+.ver-list button.on { border-color: var(--accent); }
+.ver-list small { color: var(--muted); font-size: 12px; }
+.ver-main { overflow: auto; min-width: 0; min-height: 0; }
+.ver-head { display: flex; gap: 10px; align-items: flex-start; flex-wrap: wrap; }
+.ver-head .grow { flex: 1 1 220px; } .ver-head p { margin: 2px 0 0; }
+.ver-act { display: flex; gap: 6px; flex-wrap: wrap; }
+.ver-nav { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 13px; color: var(--muted); }
+.ver-cmp h4 { margin: 12px 0 4px; font-size: 13px; display: flex; align-items: center; gap: 6px; }
+.ver-cmp i { width: 10px; height: 10px; border-radius: 50%; } .ver-cmp .vr { background: #d23b3b; } .ver-cmp .vg { background: #128a4a; }
+.ver-sheet { background: #fff; color: #111; border-radius: 10px; padding: 6px; overflow: auto; min-height: 90px; }
+.ver-sheet svg { display: block; max-width: 100%; height: auto; }
+@media (max-width: 760px) {
+  .ver-grid { grid-template-columns: 1fr; grid-template-rows: auto 1fr; gap: 8px; }
+  .ver-list { flex-direction: row; overflow-x: auto; } .ver-list h4 { align-self: center; white-space: nowrap; margin: 0 2px; } .ver-list button { flex: none; max-width: 200px; }
+}
+@media (max-width: 760px) { .ver-sheet svg { max-width: none; } }

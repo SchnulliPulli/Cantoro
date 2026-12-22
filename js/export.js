@@ -280,7 +280,7 @@ export function abc(sc, naming = 'en') {
 // page layout for print / PDF (sc.layout): format, size of the notes, margins, distances
 export const PAGE_FORMATS = { A4_P: ['A4 hoch', 595.28, 841.89], A4_L: ['A4 quer', 841.89, 595.28], A3_P: ['A3 hoch', 841.89, 1190.55], A5_P: ['A5 hoch', 419.53, 595.28], Letter_P: ['Letter', 612, 792] };
 export const layoutOf = (sc) => ({ format: 'A4_P', zoom: 1, margin: 1, sys: 1, staff: 1, multiRest: false, ...(sc.layout || {}) });
-async function pages(sc, { format = null, zoom = null, multiRest = null } = {}) {
+async function pages(sc, { format = null, zoom = null, multiRest = null, marks = null, credits = true } = {}) {
   const lay = layoutOf(sc);
   format = format || lay.format;
   const lib = await loadOSMD();
@@ -288,7 +288,7 @@ async function pages(sc, { format = null, zoom = null, multiRest = null } = {}) 
   host.style.cssText = 'position:fixed;left:-10000px;top:0;width:794px;background:#fff';
   document.body.appendChild(host);
   try {
-    const osmd = new lib.OpenSheetMusicDisplay(host, { autoResize: false, backend: 'svg', drawTitle: true, drawSubtitle: true, drawComposer: true, drawPartNames: true, autoBeam: false, pageFormat: format, pageBackgroundColor: '#ffffff', drawCredits: true, autoGenerateMultipleRestMeasuresFromRestMeasures: multiRest != null ? multiRest : lay.multiRest });
+    const osmd = new lib.OpenSheetMusicDisplay(host, { autoResize: false, backend: 'svg', drawTitle: credits, drawSubtitle: credits, drawComposer: credits, drawPartNames: true, autoBeam: false, pageFormat: format, pageBackgroundColor: '#ffffff', drawCredits: credits, autoGenerateMultipleRestMeasuresFromRestMeasures: multiRest != null ? multiRest : lay.multiRest });
     const R = osmd.EngravingRules;
     if (R) {
       const m = lay.margin;
@@ -296,7 +296,7 @@ async function pages(sc, { format = null, zoom = null, multiRest = null } = {}) 
       R.MinimumDistanceBetweenSystems *= lay.sys; R.MinSkyBottomDistBetweenSystems *= lay.sys;
       R.StaffDistance *= lay.staff; R.BetweenStaffDistance *= lay.staff;
     }
-    await osmd.load(xmlOf(sc)); // as shown: written or concert view
+    await osmd.load(marks ? toMusicXML(sc, { marks }) : xmlOf(sc)); // as shown: written or concert view
     osmd.zoom = zoom != null ? zoom : lay.zoom;
     osmd.render();
     const svgs = [...host.querySelectorAll('svg')].map((s) => {
