@@ -143,10 +143,14 @@ export class Keyboard {
 
   clampScroll() { this.setScroll(this.scrollX); }
 
+  // allowed scroll range; two linked rows keep room for each other (limits set from outside)
+  clampX(x) { const [a, b] = this.limits ? this.limits() : [0, this.maxScroll()]; return Math.max(a, Math.min(Math.max(a, b), x)); }
+
   setScroll(x) {
-    this.scrollX = Math.max(0, Math.min(this.maxScroll(), x));
+    this.scrollX = this.clampX(x);
     this.inner.style.transform = `translate3d(${-this.scrollX}px,0,0)`;
     this.drawNav();
+    this.onScroll && this.onScroll();
   }
 
   scrollToWhiteIndex(i) { this.setScroll(i * this.whiteW); }
@@ -164,9 +168,11 @@ export class Keyboard {
 
   animateScroll(target) {
     const from = this.scrollX;
-    const to = Math.max(0, Math.min(this.maxScroll(), target));
+    const to = this.clampX(target);
     const t0 = performance.now();
+    const run = (this._anim = (this._anim || 0) + 1);
     const step = (now) => {
+      if (run !== this._anim) return; // a newer movement took over
       const k = Math.min(1, (now - t0) / 220);
       const e = 1 - Math.pow(1 - k, 3);
       this.setScroll(from + (to - from) * e);
@@ -362,7 +368,7 @@ export class Keyboard {
       if (e.type === 'lostpointercapture' && touches.has(e.pointerId)) return;
       touches.delete(e.pointerId);
       if (zoom && touches.size === 0) zoom = null;
-      drags.delete(e.pointerId);
+      if (drags.delete(e.pointerId) && !drags.size) this.onScrollEnd && this.onScrollEnd();
       if (!this.pointers.has(e.pointerId)) return;
       const cur = this.pointers.get(e.pointerId);
       this.pointers.delete(e.pointerId);
@@ -410,7 +416,7 @@ export class Keyboard {
         this.zoomBy(pinch.keys, Math.max(10, Math.abs(a - b)) / pinch.d, this.viewport.getBoundingClientRect().left + this.viewport.clientWidth / 2);
       } else if (!pinch) navMove(e);
     });
-    const navUp = (e) => { navPts.delete(e.pointerId); if (navPts.size < 2) pinch = null; };
+    const navUp = (e) => { const had = navPts.delete(e.pointerId); if (navPts.size < 2) pinch = null; if (had && !navPts.size) this.onScrollEnd && this.onScrollEnd(); };
     this.nav.addEventListener('pointerup', navUp);
     this.nav.addEventListener('pointercancel', navUp);
   }

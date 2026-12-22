@@ -1,6 +1,6 @@
 // Cantoro composition assistant: chord symbols, automatic harmonisation, chord suggestions,
 // accompaniment patterns, second voice, melody continuation and a part-writing check.
-import { DIV, DUR, STEPS, STEP_PC, keyAlter, evLen, decompose, spell, layout, KINDS, rootSpell, stepName, chordLabel, diatonicShift } from './editor.js';
+import { DIV, DUR, STEPS, STEP_PC, keyAlter, evLen, decompose, spell, layout, measures, notateLine, KINDS, rootSpell, stepName, chordLabel, diatonicShift } from './editor.js';
 export { KINDS, rootSpell, stepName, chordLabel, diatonicShift };
 
 // ---------- chord symbols ----------
@@ -54,18 +54,37 @@ export function timeline(staff) {
   staff.ev.forEach((e, ei) => { const len = evLen(e); out.push({ t, len, e, ei }); t += len; });
   return out;
 }
-const measLenOf = (sc) => Math.round((sc.beats * 4 * DIV) / sc.beatType);
-const tonicPc = (sc) => (((sc.fifths * 7) % 12) + 12 + (sc.mode === 'minor' ? 9 : 0)) % 12;
-export function keyInfo(sc) { return { tonic: tonicPc(sc), minor: sc.mode === 'minor' }; }
+const stavesOf = (sc) => sc.parts.flatMap((p) => p.staves);
+const endOf = (tl) => (tl.length ? tl[tl.length - 1].t + tl[tl.length - 1].len : 0);
+// bar at time t: { m, start, len, end, key, beats, bt, beat } – pickup, metre and key changes included
+export function barAt(MS, t) {
+  let m = 0;
+  while (m + 1 < MS.n && MS.starts[m + 1] <= t) m++;
+  const [beats, bt] = MS.times[m];
+  const comp = bt === 8 && beats % 3 === 0 && beats > 3;
+  return { m, start: MS.starts[m], len: MS.lens[m], end: MS.starts[m] + MS.lens[m], key: MS.keys[m], beats, bt, beat: comp ? DIV * 1.5 : (DIV * 4) / bt };
+}
+// minor or major: said so by the piece, otherwise by its end (last tone) and the raised 7th
+export function modeOf(sc, gi) {
+  if (sc.mode === 'minor') return 'minor';
+  const tl = timeline(stavesOf(sc)[gi] || { ev: [] }).filter((x) => !x.e.rest);
+  if (!tl.length) return 'major';
+  const MS = measures(sc, endOf(tl)), x = tl[tl.length - 1], k = barAt(MS, x.t).key;
+  const min = (((k * 7 + 9) % 12) + 12) % 12, last = x.e.n[x.e.n.length - 1].m % 12;
+  if (last === min) return 'minor';
+  const lead = tl.some((y) => y.e.n.some((n) => n.m % 12 === (min + 11) % 12));
+  return lead && (last === (min + 3) % 12 || last === (min + 7) % 12) ? 'minor' : 'major';
+}
+const tonicOf = (fifths, minor) => (((fifths * 7) % 12) + 12 + (minor ? 9 : 0)) % 12;
 
 const scaleIndex = (m, fifths) => { const sp = spell(m, fifths, 0); return sp.oct * 7 + STEPS.indexOf(sp.step); };
 
 // ---------- harmonisation ----------
 // candidate chords with function (T/S/D) and a prior
-function candidates(sc) {
-  const T = tonicPc(sc);
+function candidates(fifths, minor) {
+  const T = tonicOf(fifths, minor);
   const at = (d) => (T + d) % 12;
-  if (sc.mode === 'minor') {
+  if (minor) {
     return [
       { r: at(0), k: 'min', f: 'T', deg: 'i', prior: 0.35 }, { r: at(5), k: 'min', f: 'S', deg: 'iv', prior: 0.2 },
       { r: at(7), k: 'maj', f: 'D', deg: 'V', prior: 0.2 }, { r: at(7), k: 'dom7', f: 'D', deg: 'V7', prior: 0.1 },
@@ -84,7 +103,7 @@ function candidates(sc) {
   ];
 }
 function transition(a, b) {
-  if (!a) return b.f === 'T' && /^(I|i)$/.test(b.deg) ? 0.6 : 0;
+  if (!a) return /^(I|i)$/.test(b.deg) ? 1.3 : /^(V|V7)$/.test(b.deg) ? 0.3 : -0.4; // pieces start at home (or with an upbeat on V)
   if (sameChord(a, b)) return 0.05;
   if (/^V/.test(a.deg) && a.deg.includes('/')) {
     // secondary dominant must resolve a fifth down
@@ -93,32 +112,38 @@ function transition(a, b) {
   const key = a.f + b.f;
   let s = { TS: 0.8, TD: 0.6, TT: 0.25, SD: 1.0, ST: 0.35, SS: 0.3, DT: 1.0, DS: -0.8, DD: 0.2 }[key];
   if (a.f === 'D' && /^(I|i)$/.test(b.deg)) s += 0.5;
+  if (/^ii/.test(a.deg) && b.f === 'T') s -= 0.6; // ii wants to go to V
   if (/^V/.test(a.deg) && /^(vi|VI)$/.test(b.deg)) s += 0.1;
   return s;
 }
 // melody weights per segment
 function segments(sc, gi, per) {
-  const ml = measLenOf(sc);
-  const tl = timeline(sc.parts.flatMap((p) => p.staves)[gi]);
-  const end = tl.length ? tl[tl.length - 1].t + tl[tl.length - 1].len : 0;
-  let segLen = ml;
-  if (per === 'half') segLen = sc.beats % 2 === 0 && sc.beats >= 4 ? ml / 2 : sc.beats === 6 && sc.beatType === 8 ? ml / 2 : ml;
-  if (per === 'beat') segLen = ml / (sc.beatType === 8 && sc.beats % 3 === 0 ? sc.beats / 3 : sc.beats);
-  const nSeg = Math.max(1, Math.ceil(end / segLen));
-  const beat = ml / sc.beats;
+  const tl = timeline(stavesOf(sc)[gi]);
+  const end = endOf(tl);
+  const MS = measures(sc, end);
   const segs = [];
-  for (let i = 0; i < nSeg; i++) {
-    const t0 = i * segLen, t1 = t0 + segLen;
-    const w = new Array(12).fill(0);
-    let first = null, low = null;
-    for (const n of tl) {
-      if (n.e.rest || n.t >= t1 || n.t + n.len <= t0) continue;
-      const ov = Math.min(t1, n.t + n.len) - Math.max(t0, n.t);
-      const acc = n.t === t0 ? 1.6 : n.t % beat === 0 ? 1.15 : 0.75;
-      for (const nt of n.e.n) { w[nt.m % 12] += ov * acc; if (low == null || nt.m < low) low = nt.m; }
-      if (first == null && n.t >= t0) first = n.e.n[n.e.n.length - 1].m;
+  for (let m = 0; m < MS.n && MS.starts[m] < end; m++) {
+    const B = barAt(MS, MS.starts[m]);
+    const nb = Math.round(((B.beats * 4 * DIV) / B.bt) / B.beat);
+    const full = (B.beats * 4 * DIV) / B.bt;
+    const step = per === 'beat' ? B.beat : per === 'half' && nb % 2 === 0 && nb >= 2 && full > 2 * DIV ? full / 2 : full;
+    // a pickup is counted from its end: its last segment is a whole one
+    let t0 = B.start;
+    while (t0 < B.end && t0 < end) {
+      const first = t0 === B.start ? B.len % step || step : step;
+      const t1 = Math.min(B.end, t0 + first);
+      const w = new Array(12).fill(0);
+      let fst = null, low = null;
+      for (const n of tl) {
+        if (n.e.rest || n.t >= t1 || n.t + n.len <= t0) continue;
+        const ov = Math.min(t1, n.t + n.len) - Math.max(t0, n.t);
+        const acc = n.t === t0 ? 1.6 : (n.t - B.start) % B.beat === 0 ? 1.15 : 0.75;
+        for (const nt of n.e.n) { w[nt.m % 12] += ov * acc; if (low == null || nt.m < low) low = nt.m; }
+        if (fst == null && n.t >= t0) fst = n.e.n[n.e.n.length - 1].m;
+      }
+      segs.push({ t: t0, len: Math.min(t1, end) - t0, w, first: fst, low, key: B.key, down: t0 === B.start });
+      t0 = t1;
     }
-    segs.push({ t: t0, len: Math.min(segLen, Math.max(1, end - t0)), w, first, low });
   }
   return segs;
 }
@@ -131,26 +156,32 @@ function emission(seg, c) {
   s /= tot;
   if (seg.first != null && pcs.has(seg.first % 12)) s += 0.15;
   if (seg.first != null && seg.first % 12 === c.r) s += 0.05;
+  // a secondary dominant needs its reason: the raised tone in the melody
+  if (/^V\/|^V7\//.test(c.deg) && !seg.w[(c.r + 4) % 12]) s -= 0.5;
   return s;
 }
 export function harmonize(sc, gi, per = 'measure') {
   const segs = segments(sc, gi, per);
-  const C = candidates(sc);
+  const minor = modeOf(sc, gi) === 'minor';
+  const sets = new Map();
+  const CS = segs.map((g) => { if (!sets.has(g.key)) sets.set(g.key, candidates(g.key, minor)); return sets.get(g.key); });
   const n = segs.length;
   if (!n) return [];
   // Viterbi
   const score = [], back = [];
   for (let i = 0; i < n; i++) {
     score.push([]); back.push([]);
+    const C = CS[i];
     C.forEach((c, j) => {
       let e = 2.2 * emission(segs[i], c) + c.prior;
       if (i === n - 1) e += /^(I|i)$/.test(c.deg) ? 2.0 : c.f === 'D' ? -0.8 : -0.3;
-      if (i === n - 2 && n > 2) e += c.f === 'D' ? 0.35 : 0;
+      if (i === n - 2 && n > 2) e += c.f === 'D' && !c.deg.includes('/') ? 0.8 : 0; // cadence
       if (i === 0) { score[i][j] = e + transition(null, c); back[i][j] = -1; return; }
       let best = -Infinity, bk = 0;
-      C.forEach((p, k) => {
+      CS[i - 1].forEach((p, k) => {
         const empty = !segs[i].w.some((v) => v);
-        const v = score[i - 1][k] + transition(p, c) + (empty && sameChord(p, c) ? 0.6 : 0);
+        // a new chord belongs on the downbeat: the same one carried over the barline counts less
+        const v = score[i - 1][k] + transition(p, c) - (segs[i].down && sameChord(p, c) ? 0.12 : 0) + (empty && sameChord(p, c) ? 0.6 : 0);
         if (v > best) { best = v; bk = k; }
       });
       score[i][j] = best + e; back[i][j] = bk;
@@ -158,13 +189,15 @@ export function harmonize(sc, gi, per = 'measure') {
   }
   let j = score[n - 1].indexOf(Math.max(...score[n - 1]));
   const path = [];
-  for (let i = n - 1; i >= 0; i--) { path.unshift(C[j]); j = back[i][j]; }
+  for (let i = n - 1; i >= 0; i--) { path.unshift(CS[i][j]); j = back[i][j]; }
   return segs.map((s, i) => ({ t: s.t, len: s.len, ch: { r: path[i].r, k: path[i].k }, deg: path[i].deg }));
 }
 // put chord symbols on the events that start each segment (repeated chords are not repeated)
 export function applyChords(staff, segs) {
-  staff.ev.forEach((e) => { delete e.ch; });
   const tl = timeline(staff);
+  if (!segs.length) return 0;
+  const from = segs[0].t, to = segs[segs.length - 1].t + segs[segs.length - 1].len;
+  tl.forEach((x) => { if (x.t >= from && x.t < to) delete x.e.ch; });
   let prev = null;
   let n = 0;
   for (const s of segs) {
@@ -180,9 +213,8 @@ export function applyChords(staff, segs) {
 export function chordsOf(sc, gi) {
   const staff = sc.parts.flatMap((p) => p.staves)[gi];
   const tl = timeline(staff);
-  const end = tl.length ? tl[tl.length - 1].t + tl[tl.length - 1].len : 0;
-  const ml = measLenOf(sc);
-  const total = Math.ceil(end / ml) * ml;
+  const end = endOf(tl);
+  const total = end ? measures(sc, end).end : 0;
   const out = [];
   tl.forEach((x) => { if (x.e.ch) out.push({ t: x.t, ch: x.e.ch }); });
   out.forEach((c, i) => { c.len = (i + 1 < out.length ? out[i + 1].t : total) - c.t; });
@@ -194,9 +226,9 @@ export function suggestChords(sc, gi, ei, naming = 'de') {
   const tl = timeline(staves[gi]);
   const x = tl[ei];
   if (!x) return [];
-  const ml = measLenOf(sc);
+  const B = barAt(measures(sc, endOf(tl)), x.t);
   const next = tl.find((y) => y.t > x.t && y.e.ch);
-  const t1 = Math.min(next ? next.t : Infinity, (Math.floor(x.t / ml) + 1) * ml, x.t + ml);
+  const t1 = Math.min(next ? next.t : Infinity, B.end);
   const w = new Array(12).fill(0);
   let first = null;
   for (const n of tl) {
@@ -206,31 +238,15 @@ export function suggestChords(sc, gi, ei, naming = 'de') {
     if (first == null) first = n.e.n[n.e.n.length - 1].m;
   }
   const prevX = [...tl.slice(0, ei)].reverse().find((y) => y.e.ch);
-  const C = candidates(sc);
+  const C = candidates(B.key, modeOf(sc, gi) === 'minor');
   const prevC = prevX ? C.find((c) => sameChord(c, prevX.e.ch)) || { ...prevX.e.ch, f: 'T', deg: '?' } : null;
   const seg = { w, first };
   const nextC = next ? C.find((c) => sameChord(c, next.e.ch)) : null;
   return C.map((c) => {
     let s = 2.2 * emission(seg, c) + c.prior + transition(prevC, c) * 0.8;
     if (nextC) s += transition(c, nextC) * 0.6;
-    return { ch: { r: c.r, k: c.k }, deg: c.deg, score: s, label: chordLabel(c, sc.fifths, naming) };
+    return { ch: { r: c.r, k: c.k }, deg: c.deg, score: s, label: chordLabel(c, B.key, naming) };
   }).sort((a, b) => b.score - a.score).slice(0, 6);
-}
-
-// ---------- events from timed notes ----------
-// notes: [{a, b, ms}] sorted, non-overlapping; fills gaps with rests; ties across splits
-export function timedToEvents(notes, from = 0) {
-  const ev = [];
-  let t = from;
-  const push = (len, ms) => {
-    decompose(len).forEach((p, i, arr) => ev.push({ d: p.d, dots: p.dots, rest: !ms, n: ms ? ms.map((m) => ({ m, p: 0 })) : [], ...(ms && i < arr.length - 1 ? { tie: true } : {}) }));
-  };
-  for (const n of notes) {
-    if (n.a > t) push(n.a - t, null);
-    if (n.b > n.a) push(n.b - n.a, n.ms);
-    t = Math.max(t, n.b);
-  }
-  return ev;
 }
 
 // ---------- accompaniment ----------
@@ -264,15 +280,18 @@ export const PATTERNS = {
   ballad: 'Ballade (Bass + Achtel-Akkord)',
 };
 export function accompany(sc, chords, pattern = 'oompah', clef = 'F') {
-  const ml = measLenOf(sc);
-  const beat = sc.beatType === 8 && sc.beats % 3 === 0 ? (DIV * 3) / 2 : (DIV * 4) / sc.beatType;
   const eighth = DIV / 2;
   const [lo, hi] = clef === 'F' ? [48, 62] : [55, 70];
   const bLo = clef === 'F' ? 36 : 48;
   const notes = [];
-  let prev = null;
-  const add = (a, b, ms) => { if (b > a) notes.push({ a, b, ms: [...new Set(ms)].sort((x, y) => x - y) }); };
-  for (const c of chords) {
+  let prev = null, lastCh = null;
+  const add = (a, b, ms) => { if (b > a) for (const m of new Set(ms)) notes.push({ m, a, b }); };
+  // chords that last over a barline are played again in every bar
+  const MS = measures(sc, chords.length ? chords[chords.length - 1].t + chords[chords.length - 1].len : 0);
+  const parts = [];
+  for (const c of chords) for (let t = c.t, e = c.t + c.len; t < e;) { const B = barAt(MS, t), b = Math.min(e, B.end); parts.push({ t, len: b - t, ch: c.ch, B }); if (b <= t) break; t = b; }
+  for (const c of parts) {
+    const { B } = c, beat = B.beat, nb = Math.round(((B.beats * 4 * DIV) / B.bt) / beat);
     const v = voicing(c.ch, prev, lo, hi);
     prev = v;
     const bass = bassOf(c.ch, bLo);
@@ -281,10 +300,12 @@ export function accompany(sc, chords, pattern = 'oompah', clef = 'F') {
     if (pattern === 'pulse') { for (let t = t0; t < t1; t += beat) add(t, Math.min(t1, t + beat), [bass, ...v]); continue; }
     if (pattern === 'oompah') {
       for (let t = t0; t < t1; t += beat) {
-        const inBar = (t % ml) / beat;
-        const isDown = inBar === 0 || (sc.beats === 4 && inBar === 2 && t !== t0);
-        if (isDown) add(t, Math.min(t1, t + beat), [inBar === 2 && sc.beats === 4 ? bass + 7 - (bass + 7 > bLo + 14 ? 12 : 0) : bass]);
+        // (a pickup is counted from its end)
+        const inBar = Math.round((t - B.start + (B.m === 0 ? (B.beats * 4 * DIV) / B.bt - B.len : 0)) / beat);
+        const isDown = inBar === 0 || (nb === 4 && inBar === 2) || (t === t0 && c.ch !== lastCh);
+        if (isDown) add(t, Math.min(t1, t + beat), [inBar === 2 && nb === 4 && c.ch === lastCh ? bass + 7 - (bass + 7 > bLo + 14 ? 12 : 0) : bass]);
         else add(t, Math.min(t1, t + beat), v);
+        lastCh = c.ch;
       }
       continue;
     }
@@ -306,7 +327,9 @@ export function accompany(sc, chords, pattern = 'oompah', clef = 'F') {
       for (let t = t0; t < t1; t += eighth, k++) add(t, Math.min(t1, t + eighth), k === 0 ? [bass] : (k % 2 ? v : [v[0]]));
     }
   }
-  return timedToEvents(notes, 0);
+  const ev = [];
+  notateLine(sc, ev, notes, 0);
+  return ev;
 }
 
 // ---------- second voice ----------
@@ -315,25 +338,141 @@ export function secondVoice(sc, gi, { interval = 3, dir = -1 } = {}) {
   const staff = staves[gi];
   const chords = chordsOf(sc, gi);
   const want = (interval - 1) * dir;
-  return timeline(staff).map((x) => {
+  const tl = timeline(staff), MS = measures(sc, endOf(tl));
+  let tied = null; // the tone a tie from before holds on to
+  return tl.map((x) => {
+    const fifths = barAt(MS, x.t).key;
     const e = JSON.parse(JSON.stringify(x.e));
-    delete e.lyr; delete e.ch; delete e.dyn;
-    if (e.rest) return e;
+    for (const k of Object.keys(e)) if (/^(lyr|ly\d|ch|dyn)$/.test(k)) delete e[k];
+    if (e.rest) { tied = null; return e; }
+    if (tied != null) { e.n = [{ m: tied, p: 0 }]; if (!e.tie) tied = null; return e; }
     const top = dir < 0 ? Math.max(...x.e.n.map((n) => n.m)) : Math.min(...x.e.n.map((n) => n.m));
-    let m = diatonicShift(top, want, sc.fifths);
+    let m = diatonicShift(top, want, fifths);
     const c = chords.find((cc) => x.t >= cc.t && x.t < cc.t + cc.len);
     if (c) {
       const pcs = chordPcs(c.ch);
       if (!pcs.has(((m % 12) + 12) % 12)) {
         // prefer a chord tone close to the wanted interval (third <-> sixth <-> fifth / fourth)
-        const alts = [want, want - Math.sign(want), want + Math.sign(want), want - 2 * Math.sign(want)].map((s) => diatonicShift(top, s, sc.fifths));
+        const alts = [want, want - Math.sign(want), want + Math.sign(want), want - 2 * Math.sign(want)].map((s) => diatonicShift(top, s, fifths));
         const hit = alts.find((a) => pcs.has(((a % 12) + 12) % 12) && Math.abs(a - top) >= 3);
         if (hit != null) m = hit;
       }
     }
     e.n = [{ m, p: 0 }];
+    tied = e.tie ? m : null;
     return e;
   });
+}
+
+// ---------- four-part choir setting (melody = soprano) ----------
+// rhythm: 'melody' (all sing the words together) or 'beat' (the lower voices move with the beats)
+// -> { alt, tenor, bass } as events; every state is a full spacing, a beam search finds the smoothest
+// way through that avoids parallels, crossings and doubled leading tones
+export function fourPart(sc, gi, chords, { rhythm = 'melody' } = {}) {
+  const tl = timeline(stavesOf(sc)[gi]);
+  const end = endOf(tl), MS = measures(sc, end), minor = modeOf(sc, gi) === 'minor';
+  const words = tl.some((x) => x.e.lyr);
+  const slots = [];
+  tl.forEach((x, i) => {
+    if (!x.len) return;
+    const prev = slots[slots.length - 1], held = i > 0 && tl[i - 1].e.tie;
+    if (x.e.rest) { if (!prev || !prev.rest) slots.push({ t: x.t, rest: true }); return; }
+    const s = Math.max(...x.e.n.map((n) => n.m)), B = barAt(MS, x.t);
+    const onBeat = (x.t - B.start) % B.beat === 0;
+    const own = !held && (rhythm === 'melody' ? !words || x.e.lyr || onBeat : onBeat);
+    if (own || !prev || prev.rest) slots.push({ t: x.t, s, e: x.e, key: B.key });
+    // a chord change inside a long note
+    for (const c of chords) if (c.t > x.t && c.t < x.t + x.len) slots.push({ t: c.t, s, e: null, key: B.key });
+    if (!own && prev && !prev.rest && chords.some((c) => c.t === x.t) && slots[slots.length - 1].t !== x.t) slots.push({ t: x.t, s, e: held ? null : x.e, key: B.key });
+  });
+  slots.forEach((q, i) => { q.b = i + 1 < slots.length ? slots[i + 1].t : end; q.ch = (chords.filter((c) => c.t <= q.t).pop() || chords[0] || {}).ch; });
+  const R = { a: [54, 74], t: [47, 67], b: [40, 60] };
+  const states = (q) => {
+    const c = q.ch, iv = KINDS[c.k].iv.map((i) => (c.r + i) % 12), pcs = new Set(iv);
+    const lead = (tonicOf(q.key, minor) + 11) % 12, third = iv[1], seventh = iv[3];
+    const out = [], sIn = pcs.has(q.s % 12);
+    for (let b = R.b[0]; b <= R.b[1]; b++) {
+      const bp = b % 12;
+      if (c.b != null ? bp !== c.b : !pcs.has(bp)) continue;
+      const inv = c.b != null ? 0 : bp === c.r ? 0 : bp === third ? 1.6 : bp === seventh ? 2.6 : 4;
+      for (let t = Math.max(R.t[0], b); t <= Math.min(R.t[1], q.s); t++) {
+        if (!pcs.has(t % 12) || t - b > 19) continue;
+        for (let a = Math.max(R.a[0], t); a <= Math.min(R.a[1], q.s); a++) {
+          if (!pcs.has(a % 12) || a - t > 12 || q.s - a > 12) continue;
+          const all = [q.s % 12, a % 12, t % 12, bp], cnt = (p) => all.filter((x) => x === p).length;
+          let cost = inv;
+          if (!cnt(third)) cost += 5;
+          if (!cnt(c.r)) cost += 3;
+          if (iv.length < 4 && !cnt(iv[2])) cost += 1.2;
+          if (seventh != null && !cnt(seventh)) cost += 2;
+          if (seventh != null && cnt(seventh) > 1) cost += 4;
+          if (cnt(third) > 1) cost += /maj|dom/.test(c.k) ? 1.6 : 0.5;
+          if (cnt(lead) > 1) cost += 5;
+          if (!sIn && q.s - a < 3) cost += 0.8;
+          if (q.s === a || a === t || t === b) cost += 0.9;
+          if (t - b > 12) cost += 0.4;
+          cost += Math.abs(a - 64) * 0.03 + Math.abs(t - 57) * 0.03 + Math.abs(b - 50) * 0.02;
+          out.push({ v: [q.s, a, t, b], cost });
+        }
+      }
+    }
+    return out.sort((x, y) => x.cost - y.cost).slice(0, 140);
+  };
+  const move = (p, n, P, N) => {
+    let c = 0;
+    const same = P.ch.r === N.ch.r && P.ch.k === N.ch.k;
+    for (let i = 1; i < 4; i++) {
+      const d = Math.abs(n[i] - p[i]);
+      c += d * (i === 3 ? 0.07 : 0.16) + (d > 7 ? (i === 3 && d === 12 ? 0.4 : 2) : 0) + (d === 6 ? 0.8 : 0);
+    }
+    if (same && p[3] !== n[3]) c += 0.3;
+    for (let i = 0; i < 4; i++) for (let j = i + 1; j < 4; j++) {
+      const di = n[i] - p[i], dj = n[j] - p[j];
+      if (!di || !dj || Math.sign(di) !== Math.sign(dj)) continue;
+      const x = (p[i] - p[j]) % 12, y = (n[i] - n[j]) % 12;
+      if ((x === 7 && y === 7) || (x === 0 && y === 0)) c += 12;
+      else if (i === 0 && j === 3 && (y === 7 || y === 0) && Math.abs(di) > 2) c += 1;
+    }
+    for (let i = 0; i < 3; i++) if (n[i + 1] > p[i] || n[i] < p[i + 1]) c += 0.8; // overlap
+    const T = tonicOf(P.key, minor), lead = (T + 11) % 12;
+    if (!same && N.ch.r === T) for (let i = 1; i < 4; i++) if (p[i] % 12 === lead && n[i] - p[i] !== 1) c += i === 3 ? 2 : 0.9;
+    const sev = KINDS[P.ch.k].iv[3];
+    if (!same && sev != null) for (let i = 1; i < 4; i++) if (p[i] % 12 === (P.ch.r + sev) % 12 && ![0, -1, -2].includes(n[i] - p[i])) c += 1.2;
+    return c;
+  };
+  let beam = null, last = null;
+  const path = [];
+  for (const q of slots) {
+    if (q.rest) { path.push(null); continue; }
+    let st = states(q);
+    // a soprano too low for a full setting: the voices share its tone
+    if (!st.length) { const a = Math.min(q.s, 74), t = Math.min(a, 67), b = Math.min(t, 48 + (q.ch.r % 12)); st = [{ v: [q.s, a, t, b > t ? b - 12 : b], cost: 20 }]; }
+    beam = st.map((x) => {
+      if (!beam) return { ...x, total: x.cost, from: null };
+      let best = null;
+      for (const y of beam) { const w = y.total + move(y.v, x.v, last, q); if (!best || w < best.w) best = { w, y }; }
+      return { ...x, total: best.w + x.cost, from: best.y };
+    }).sort((x, y) => x.total - y.total).slice(0, 60);
+    last = q; path.push(q);
+  }
+  let n = beam && beam[0];
+  for (let i = slots.length - 1; i >= 0; i--) if (path[i]) { slots[i].v = n.v; n = n.from; }
+  const line = (k) => {
+    const ns = [], src = [];
+    slots.forEach((q) => {
+      if (q.rest) return;
+      const p = ns[ns.length - 1];
+      // the melody only holds on: the same tone goes on, too
+      if (!q.e && p && p.b === q.t && p.m === q.v[k]) { p.b = q.b; return; }
+      ns.push({ m: q.v[k], a: q.t, b: q.b }); src.push(q.e);
+    });
+    const ev = [];
+    notateLine(sc, ev, ns, 0);
+    let i = -1, tied = false;
+    ev.forEach((e) => { if (e.rest) { tied = false; return; } if (!tied) { i++; const o = src[i]; if (o) for (const key of Object.keys(o)) if (/^(lyr|ly\d|lx\d?|syl)$/.test(key)) e[key] = o[key]; } tied = !!e.tie; });
+    return ev;
+  };
+  return { alt: line(1), tenor: line(2), bass: line(3) };
 }
 
 // ---------- melody continuation ----------
@@ -343,25 +482,26 @@ export function continuations(sc, gi, ei, seed = 1) {
   const tl = timeline(staff).slice(0, ei + 1);
   const notes = tl.filter((x) => !x.e.rest);
   if (!notes.length) return [];
-  const ml = measLenOf(sc);
-  const endT = tl[tl.length - 1].t + tl[tl.length - 1].len;
+  const endT = endOf(tl);
+  const B = barAt(measures(sc, endT + 1), endT), ml = (B.beats * 4 * DIV) / B.bt;
   // motif: the events of the last (up to) one measure
   const motif = [];
   let acc = 0;
   for (let i = tl.length - 1; i >= 0 && acc < ml; i--) { motif.unshift(tl[i]); acc += tl[i].len; }
   // finish the current measure first, if it is incomplete
-  const room = (ml - (endT % ml)) % ml;
-  const target = room ? room : ml;
+  const target = B.end - endT || ml;
   const rhythm = [];
   let tt = 0;
   for (const x of motif) {
     if (tt >= target) break;
+    if (!x.len) continue;
     const len = Math.min(x.len, target - tt);
     rhythm.push({ len, rest: x.e.rest, e: x.e });
     tt += len;
   }
   if (tt < target) rhythm.push({ len: target - tt, rest: false });
-  const fifths = sc.fifths;
+  const fifths = B.key;
+  const T = tonicOf(fifths, modeOf(sc, gi) === 'minor');
   const last = notes[notes.length - 1].e.n.slice(-1)[0].m;
   const pitches = notes.map((x) => x.e.n[x.e.n.length - 1].m);
   const lo = Math.min(...pitches) - 2, hi = Math.max(...pitches) + 2;
@@ -379,19 +519,13 @@ export function continuations(sc, gi, ei, seed = 1) {
     return base[Math.floor(R() * base.length)];
   };
   const build = (ps, name, desc) => {
-    let k = 0;
-    const ev = rhythm.map((r) => {
-      const d = decompose(r.len)[0];
-      if (r.rest && k > 0) return { d: d.d, dots: d.dots, rest: true, n: [] };
-      const m = ps[Math.min(k++, ps.length - 1)];
-      return { d: d.d, dots: d.dots, rest: false, n: [{ m, p: 0 }] };
-    });
-    // durations that need more than one note value: split with ties
+    let k = 0, t = 0;
+    const ns = [];
+    rhythm.forEach((r) => { if (!(r.rest && k > 0)) { ns.push({ m: ps[Math.min(k++, ps.length - 1)], a: t, b: t + r.len }); } t += r.len; });
     const out = [];
-    rhythm.forEach((r, i) => {
-      const parts = decompose(r.len);
-      parts.forEach((p, j) => out.push({ ...ev[i], d: p.d, dots: p.dots, n: ev[i].n.map((n) => ({ ...n })), ...(j < parts.length - 1 && !ev[i].rest ? { tie: true } : {}) }));
-    });
+    notateLine(sc, out, ns, endT);
+    const used = out.reduce((a, e) => a + evLen(e), 0);
+    if (used < target) decompose(target - used).forEach((p) => out.push({ d: p.d, dots: p.dots, rest: true, n: [] }));
     return { name, desc, ev: out };
   };
   const nNotes = rhythm.filter((r, i) => !r.rest || i === 0).length;
@@ -423,7 +557,6 @@ export function continuations(sc, gi, ei, seed = 1) {
   }
   // 4. cadence: lead stepwise to the tonic, last note long
   {
-    const T = tonicPc(sc);
     let tgt = last - ((last - T) % 12 + 12) % 12;
     if (last - tgt > 6) tgt += 12;
     const si = scaleIndex(last, fifths), ti = scaleIndex(tgt, fifths);
@@ -435,16 +568,14 @@ export function continuations(sc, gi, ei, seed = 1) {
     }
     ps[ps.length - 1] = tgt;
     // cadence rhythm: equal short values, then the rest of the measure on the tonic
-    const unit = Math.min(DIV, target / (n + 1));
-    const evs = [];
-    let used = 0;
-    ps.slice(0, -1).forEach((m) => { const d = decompose(unit)[0]; evs.push({ d: d.d, dots: d.dots, rest: false, n: [{ m, p: 0 }] }); used += unit; });
-    decompose(target - used).forEach((p, j, arr) => evs.push({ d: p.d, dots: p.dots, rest: false, n: [{ m: tgt, p: 0 }], ...(j < arr.length - 1 ? { tie: true } : {}) }));
+    const unit = Math.min(DIV, [48, 24, 12, 6].find((u) => u * (n + 1) <= target) || 6);
+    const evs = [], ns = ps.slice(0, -1).map((m, i) => ({ m, a: i * unit, b: (i + 1) * unit }));
+    ns.push({ m: tgt, a: ns.length * unit, b: target });
+    notateLine(sc, evs, ns, endT);
     res.push({ name: 'Schluss', desc: 'zur Tonika (Kadenz)', ev: evs });
   }
   // 5. answer: repeat the motif rhythm, start on a chord tone of the dominant
   if (motifP.length >= 2) {
-    const T = tonicPc(sc);
     const dom = [(T + 7) % 12, (T + 11) % 12, (T + 2) % 12];
     let start = last;
     for (let d = 0; d < 7; d++) { const up = diatonicShift(last, d, fifths), dn = diatonicShift(last, -d, fifths); if (dom.includes(dn % 12)) { start = dn; break; } if (dom.includes(up % 12)) { start = up; break; } }
@@ -469,9 +600,17 @@ export function check(sc) {
     const [lo, hi] = RANGES[x.role];
     x.s.ev.forEach((e, ei) => { if (e.rest) return; for (const n of e.n) { if (n.m < lo) issues.push({ gi, ei, type: 'range', msg: `${x.role}: zu tief` }); else if (n.m > hi) issues.push({ gi, ei, type: 'range', msg: `${x.role}: zu hoch` }); } });
   });
+  // closed score: two staves with two voices each = soprano/alto over tenor/bass
+  const filled = (ev) => (ev || []).some((e) => !e.rest);
+  const closed = staves.filter((x) => filled(x.s.ev));
+  let closedV = null;
+  if (closed.length === 2 && closed.every((x) => filled(x.s.v2)) && !staves.some((x) => x.role)) {
+    closedV = closed.flatMap((x, k) => ['ev', 'v2'].map((key, v) => ({ s: { ev: x.s[key] }, gi: staves.indexOf(x), v, role: [['Sopran', 'Alt'], ['Tenor', 'Bass']][k][v], name: x.name })));
+    for (const x of closedV) { const [lo, hi] = RANGES[x.role]; x.s.ev.forEach((e, ei) => { if (!e.rest) for (const n of e.n) if (n.m < lo || n.m > hi) issues.push({ gi: x.gi, v: x.v, ei, type: 'range', msg: `${x.role}: zu ${n.m < lo ? 'tief' : 'hoch'}` }); }); }
+  }
   // voices to compare
   const mono = (s) => s.ev.filter((e) => !e.rest).every((e) => e.n.length === 1);
-  let voices = staves.map((x, gi) => ({ ...x, gi })).filter((x) => x.role);
+  let voices = closedV || staves.map((x, gi) => ({ ...x, gi })).filter((x) => x.role && filled(x.s.ev));
   if (voices.length < 2) voices = staves.map((x, gi) => ({ ...x, gi })).filter((x) => x.s.ev.some((e) => !e.rest) && mono(x.s));
   if (voices.length < 2) {
     // one staff with two-note chords (e.g. melody in thirds): compare upper and lower notes
@@ -481,10 +620,11 @@ export function check(sc) {
       voices = [{ gi: two.gi, line: mk((a) => Math.max(...a)), name: 'oben' }, { gi: two.gi, line: mk((a) => Math.min(...a)), name: 'unten' }];
     }
   }
-  const lines = voices.map((v) => ({ gi: v.gi, role: v.role, line: v.line || timeline(v.s).map((y, i, arr) => ({ t: y.t, len: y.len, m: y.e.rest ? null : Math.max(...y.e.n.map((n) => n.m)), ei: y.ei, tied: i > 0 && arr[i - 1].e.tie })) }));
+  const lines = voices.map((v) => ({ gi: v.gi, v: v.v || 0, role: v.role, line: v.line || timeline(v.s).map((y, i, arr) => ({ t: y.t, len: y.len, m: y.e.rest ? null : Math.max(...y.e.n.map((n) => n.m)), ei: y.ei, tied: i > 0 && arr[i - 1].e.tie })) }));
   const at = (line, t) => line.find((y) => t >= y.t && t < y.t + y.len) || null;
   const times = [...new Set(lines.flatMap((l) => l.line.filter((y) => y.m != null && !y.tied).map((y) => y.t)))].sort((a, b) => a - b);
   const seen = new Set();
+  const who = (A, B) => (A.role && B.role ? ` ${A.role}/${B.role}` : '');
   for (let a = 0; a < lines.length; a++) for (let b = a + 1; b < lines.length; b++) {
     const A = lines[a], B = lines[b];
     for (let i = 1; i < times.length; i++) {
@@ -494,25 +634,25 @@ export function check(sc) {
       if (a1.m === a2.m || b1.m === b2.m) continue;
       if (Math.sign(a2.m - a1.m) !== Math.sign(b2.m - b1.m)) continue;
       const i1 = Math.abs(a1.m - b1.m) % 12, i2 = Math.abs(a2.m - b2.m) % 12;
-      const key = `${A.gi}:${a2.ei}:${B.gi}`;
+      const key = `${A.gi}:${A.v}:${a2.ei}:${B.gi}:${B.v}`;
       if (seen.has(key)) continue;
-      if (i1 === 7 && i2 === 7) { seen.add(key); issues.push({ gi: A.gi, ei: a2.ei, gi2: B.gi, ei2: b2.ei, type: 'par5', msg: 'Quintparallele' }); }
-      else if (i1 === 0 && i2 === 0) { seen.add(key); issues.push({ gi: A.gi, ei: a2.ei, gi2: B.gi, ei2: b2.ei, type: 'par8', msg: Math.abs(a2.m - b2.m) ? 'Oktavparallele' : 'Einklangparallele' }); }
+      if (i1 === 7 && i2 === 7) { seen.add(key); issues.push({ gi: A.gi, v: A.v, ei: a2.ei, gi2: B.gi, v2: B.v, ei2: b2.ei, type: 'par5', msg: `Quintparallele${who(A, B)}` }); }
+      else if (i1 === 0 && i2 === 0) { seen.add(key); issues.push({ gi: A.gi, v: A.v, ei: a2.ei, gi2: B.gi, v2: B.v, ei2: b2.ei, type: 'par8', msg: `${Math.abs(a2.m - b2.m) ? 'Oktavparallele' : 'Einklangparallele'}${who(A, B)}` }); }
     }
     // crossing / spacing between adjacent choir voices
     if (A.role && B.role && b === a + 1) {
       for (const t of times) {
         const x = at(A.line, t), y = at(B.line, t);
         if (!x || !y || x.m == null || y.m == null) continue;
-        if (x.m < y.m) issues.push({ gi: A.gi, ei: x.ei, type: 'cross', msg: `Stimmkreuzung ${A.role}/${B.role}` });
-        else if (B.role !== 'Bass' && x.m - y.m > 12) issues.push({ gi: A.gi, ei: x.ei, type: 'space', msg: `Abstand ${A.role}–${B.role} > Oktave` });
+        if (x.m < y.m) issues.push({ gi: A.gi, v: A.v, ei: x.ei, type: 'cross', msg: `Stimmkreuzung ${A.role}/${B.role}` });
+        else if (B.role !== 'Bass' && x.m - y.m > 12) issues.push({ gi: A.gi, v: A.v, ei: x.ei, type: 'space', msg: `Abstand ${A.role}–${B.role} > Oktave` });
       }
     }
   }
   // de-duplicate per event and type
   const out = [];
   const k2 = new Set();
-  for (const is of issues) { const k = `${is.gi}:${is.ei}:${is.type}`; if (!k2.has(k)) { k2.add(k); out.push(is); } }
+  for (const is of issues) { const k = `${is.gi}:${is.v || 0}:${is.ei}:${is.type}:${is.type === 'range' ? '' : is.msg}`; if (!k2.has(k)) { k2.add(k); out.push(is); } }
   return out.sort((x, y) => x.gi - y.gi || x.ei - y.ei);
 }
 
