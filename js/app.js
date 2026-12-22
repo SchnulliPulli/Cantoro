@@ -298,12 +298,26 @@ function setPedal(on) {
 })();
 
 // computer keyboard
-const KEYMAP = {
+const KEYSTD = {
   KeyZ: 0, KeyS: 1, KeyX: 2, KeyD: 3, KeyC: 4, KeyV: 5, KeyG: 6, KeyB: 7, KeyH: 8, KeyN: 9, KeyJ: 10, KeyM: 11,
   Comma: 12, KeyL: 13, Period: 14, Semicolon: 15, Slash: 16,
   KeyQ: 12, Digit2: 13, KeyW: 14, Digit3: 15, KeyE: 16, KeyR: 17, Digit5: 18, KeyT: 19, Digit6: 20, KeyY: 21, Digit7: 22, KeyU: 23,
   KeyI: 24, Digit9: 25, KeyO: 26, Digit0: 27, KeyP: 28, BracketLeft: 29, Equal: 30, BracketRight: 31,
 };
+// PC keyboards are wired as a grid: when three held keys form the corners of a rectangle the fourth is
+// swallowed by the keyboard itself (ghosting) and never reaches the app. In "Zwei Hände" the right hand sits on
+// the right end of the upper letter row (I O P Ü +) and continues where the left hand (Y X C V B) ends: ten
+// fingers then lie on (almost) ten different columns, where this cannot happen.
+const KEYMAP = {};
+function setPcLayout(id) {
+  Object.keys(KEYMAP).forEach((k) => delete KEYMAP[k]);
+  Object.assign(KEYMAP, KEYSTD);
+  if (id === 'hands') {
+    for (const c of ['KeyQ', 'Digit2', 'KeyW', 'Digit3', 'KeyE', 'KeyR', 'Digit5', 'KeyT', 'Digit6', 'KeyY', 'Digit7', 'KeyU', 'KeyI', 'Digit9', 'KeyO', 'Digit0', 'KeyP', 'BracketLeft', 'Equal', 'BracketRight']) KEYMAP[c] = KEYSTD[c] - 12;
+    KEYMAP.IntlBackslash = -1;
+  }
+}
+setPcLayout(settings.pcLayout);
 let kbdBase = 48;
 let spacePedal = false;
 const kbdDown = new Map();
@@ -375,11 +389,11 @@ function shortcut(e) {
   if (c === 'KeyA' && scoreTab && !e.shiftKey) { toggleAutoScroll(); return true; }
   if (c === 'KeyF' && scoreTab && !e.shiftKey) { setScoreFocus(!scoreFocus); return true; }
   if (c === 'KeyK' && scoreTab && !e.shiftKey) { toggleAcc(); return true; }
-  if (c === 'KeyS' && scoreTab && !e.shiftKey && !$('skipRestBtn').classList.contains('hidden')) { $('skipRestBtn').click(); return true; }
+  if (c === 'KeyS' && scoreTab && !e.shiftKey && !kbdDown.size && !$('skipRestBtn').classList.contains('hidden')) { $('skipRestBtn').click(); return true; }
   return false;
 }
 window.addEventListener('keydown', (e) => {
-  if (inField(e)) return;
+  if (inField(e) || rollTest) return;
   if (activeTab === 'edit' && edGlobalKey(e)) { e.preventDefault(); return; }
   if (activeTab === 'edit' && !$('edKeyDlg').classList.contains('hidden')) { if (e.code === 'Escape') { closeKeyDlg(); e.preventDefault(); } return; }
   if (activeTab === 'edit' && $('edProps').classList.contains('hidden') && $('edNewDlg').classList.contains('hidden') && $('help').classList.contains('hidden') && (!editor.rec || e.code === 'Escape' || e.code === 'Space')) {
@@ -412,6 +426,56 @@ window.addEventListener('keydown', (e) => {
   userDown(m, e.shiftKey ? 1 : 0.75);
   if (settings.follow) keysEnsure([m]);
 });
+// ----- test: how many keys / fingers arrive at the same time? -----
+let rollTest = null;
+function keyTest() {
+  if (rollTest) return;
+  stopEverything();
+  const hands = () => settings.pcLayout === 'hands';
+  const d = document.createElement('div');
+  d.className = 'modal lib-dlg';
+  d.innerHTML = `<div class="modal-card kt-card"><h3>Test: 10 Finger</h3>
+    <p class="muted small">Halte so viele ${isTouchDev ? 'Finger wie möglich im Feld' : 'Tasten wie möglich'} gleichzeitig gedrückt. Gezählt wird, was wirklich bei Cantoro ankommt.</p>
+    <div class="kt-pad"><b id="ktNow">0</b><span id="ktKeys"></span><small id="ktMax">Höchstwert: 0</small></div>
+    <p class="small" id="ktMsg"></p>
+    ${isTouchDev ? '' : `<label class="sw small"><input type="checkbox" id="ktHands"><span>Belegung „Zwei Hände“: links Y X C V B, rechts I O P Ü +</span></label>`}
+    <div class="row-inline end"><button class="btn" data-reset>Neu zählen</button><button class="btn primary" data-x>Fertig</button></div></div>`;
+  document.body.appendChild(d);
+  const down = new Map(), q = (id) => d.querySelector('#' + id);
+  let max = 0, tMax = 0;
+  const show = () => {
+    const n = down.size;
+    if (n > max) { max = n; tMax = performance.now(); }
+    q('ktNow').textContent = n; q('ktKeys').textContent = [...down.values()].join(' '); q('ktMax').textContent = 'Höchstwert: ' + max;
+    q('ktMsg').textContent = max >= 10 ? 'Alle zehn kommen an – alles in Ordnung.' : max < 2 ? '' : isTouchDev
+      ? `${max} Finger kamen an. Waren es mehr, begrenzt sie das Gerät oder eine Systemgeste: Am iPad „Gesten mit 4 & 5 Fingern“ (Einstellungen → Multitasking & Gesten), auf Android den Screenshot mit drei Fingern bzw. der Handfläche ausschalten.`
+      : `${max} Tasten kamen an. Hast du mehr gehalten, sperrt deine Tastatur die übrigen selbst (viele melden höchstens 6, manche Kombinationen nur 3). ${hands() ? 'Hilft auch „Zwei Hände“ nicht: linke Hand anschlagen, Leertaste (Pedal) halten, rechte Hand dazu – oder eine zweite USB-Tastatur bzw. eine mit „N-Key-Rollover“ nehmen.' : 'Probier unten die Belegung „Zwei Hände“ – damit blockieren sich die Tasten viel seltener.'}`;
+  };
+  void tMax;
+  const onKey = (e) => {
+    if (e.target.closest && e.target.closest('.kt-card input, .kt-card button') && (e.code === 'Space' || e.code === 'Enter' || e.code === 'Tab')) return;
+    e.preventDefault(); e.stopPropagation();
+    if (e.type === 'keydown') { if (e.code === 'Escape') { close(); return; } if (!e.repeat) down.set(e.code, (layoutMap && layoutMap.get(e.code) || (isDE && DE_KEYS[e.code]) || e.key || e.code).toUpperCase()); } else down.delete(e.code);
+    show();
+  };
+  const onPt = (e) => { e.preventDefault(); if (e.type === 'pointerdown') down.set(e.pointerId, '●'); else down.delete(e.pointerId); show(); };
+  const clear = () => { down.clear(); show(); };
+  const close = () => { rollTest = null; removeEventListener('keydown', onKey, true); removeEventListener('keyup', onKey, true); removeEventListener('blur', clear); d.remove(); };
+  addEventListener('keydown', onKey, true); addEventListener('keyup', onKey, true); addEventListener('blur', clear);
+  const pad = d.querySelector('.kt-pad');
+  ['pointerdown', 'pointerup', 'pointercancel'].forEach((t) => pad.addEventListener(t, onPt));
+  ['touchstart', 'touchmove'].forEach((t) => pad.addEventListener(t, (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false }));
+  d.querySelector('[data-x]').onclick = close;
+  d.querySelector('[data-reset]').onclick = () => { max = 0; clear(); };
+  if (q('ktHands')) { q('ktHands').checked = hands(); q('ktHands').onchange = (e) => { setPcHands(e.target.checked); e.target.blur(); max = 0; show(); }; }
+  rollTest = { close };
+  show();
+}
+function setPcHands(on) {
+  settings.pcLayout = on ? 'hands' : 'std'; saveSettings(); setPcLayout(settings.pcLayout);
+  $('sPcHands').checked = on; $('app').classList.toggle('pc-hands', on);
+  kbs.forEach((k) => k.updateLabels());
+}
 const kbdUpTimers = new Map();
 window.addEventListener('keyup', (e) => {
   if (e.code === 'Space') {
@@ -694,6 +758,12 @@ function updateScoreStats() {
 }
 
 // loading indicator over the score; the browser gets a frame to paint it before the heavy work
+// the new view and the note appear first, then the work starts
+function edBusy(on, txt = '') {
+  $('edLoading').classList.toggle('hidden', !on);
+  $('edLoadingTxt').textContent = txt || '';
+  return on ? new Promise((r) => requestAnimationFrame(() => setTimeout(r, 20))) : Promise.resolve();
+}
 function scoreBusy(on, txt = '') {
   $('scoreLoading').classList.toggle('hidden', !on);
   $('scoreLoadingTxt').textContent = txt;
@@ -3731,6 +3801,9 @@ function toggleHelp(force) {
 }
 $('helpBtn').onclick = () => toggleHelp(true);
 $('helpBtn2').onclick = () => toggleHelp(true);
+$('keyTestBtn').onclick = $('keyTestBtn2').onclick = () => { toggleHelp(false); keyTest(); };
+$('sPcHands').checked = settings.pcLayout === 'hands';
+$('sPcHands').onchange = (e) => { setPcHands(e.target.checked); if (e.target.checked) toast('Links Y X C V B, rechts I O P Ü + – fortlaufend, zehn Finger ohne Blockieren', 3500); };
 $('help').onclick = (e) => { if (e.target.id === 'help' || e.target.dataset.close != null) toggleHelp(false); };
 
 // quick metronome from the keyboard bar (uses the tools metronome settings)
@@ -4379,7 +4452,8 @@ function syncEditorUI() {
 $('edClefs').onchange = (e) => { const gi = e.target.dataset.clef; if (gi != null) { editor.snapshot(); editor.staves[+gi].clef = e.target.value; editor.changed(); } };
 let edShownOnce = false;
 function editorShown() {
-  if (!edShownOnce) { edShownOnce = true; editor.render(); }
+  // a tab that still points to a file is turned into an editable copy right away – nothing to draw before
+  if (!edShownOnce && !(docsReady && isRef(docs.active))) { edShownOnce = true; editor.render(); }
   syncEditorUI();
   if (settings.edPiano && !edPianoOn && !isTouchDev) setEdPiano(true, true);
   if (!localStorage.getItem('cantoro-ed-hint')) { localStorage.setItem('cantoro-ed-hint', '1'); toast(isTouchDev ? 'Notensatz: Notenwert wählen, dann Klaviertasten tippen. Antippen einer Note wählt sie aus. „Erkennen“ setzt Gespieltes oder Gesungenes automatisch.' : 'Notensatz: Notenwert wählen, dann Klaviertasten tippen – oder A–H auf der PC-Tastatur. F2 macht die PC-Tastatur zur Klaviatur (Y–M / Q–P wie im Klavier-Bereich).', 7000); }
@@ -5114,6 +5188,8 @@ async function refToDoc(id) {
   const m = docs.meta[id];
   if (!m || !m.ref || m.converting) return;
   m.converting = true;
+  const show = docs.active === id && activeTab === 'edit';
+  if (show) await edBusy(true, m.name);
   try {
     const r = m.ref;
     let xml = null;
@@ -5127,9 +5203,9 @@ async function refToDoc(id) {
     docPut(id, sc);
     docs.meta[id] = { piece: r.kind === 'file' ? r.id : null, dirty: r.kind !== 'file' };
     saveDocs();
-    if (docs.active === id) { editorPieceId = docs.meta[id].piece; editor.openDoc(docKey(id), sc, {}); lastTitle = sc.title; if (!docBlank()) editorAtBar(editFrom); editFrom = 0; }
+    if (docs.active === id) { editorPieceId = docs.meta[id].piece; edShownOnce = true; const at = editFrom; editFrom = 0; lastTitle = sc.title; await editor.openDoc(docKey(id), sc, { bar: at }); }
     renderDocTabs();
-  } catch (e) { delete m.converting; toast('Konnte nicht zum Bearbeiten geöffnet werden: ' + e.message, 4000); }
+  } catch (e) { delete m.converting; toast('Konnte nicht zum Bearbeiten geöffnet werden: ' + e.message, 4000); } finally { if (show) edBusy(false); }
 }
 function newDoc(sc, meta = {}) {
   editor.flush();
