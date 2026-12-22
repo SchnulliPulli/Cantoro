@@ -1713,8 +1713,16 @@ body:has(.tour) .backup-nag { display: none; }
 /* assistant: tabs instead of one long column */
 .ea-tabs { margin: 0; padding: 0 6px; flex: none; }
 .ea-tabs { gap: 0; }
-.ea-tabs button { padding: 9px 7px; font-size: 13px; }
+.ea-tabs button { padding: 9px 5px; font-size: 13px; }
 .ea-head { padding: 6px 12px; }
 #eaIdeas:not(:empty), #eaHarmInfo { margin-top: 8px; }
 #eaHarmInfo { margin-bottom: 0; }
 .ea-row .btn { white-space: nowrap; }
+/* tools: wide screens use the width, the metronome is the main card */
+.bpm-val span i { font-style: normal; font-weight: 600; letter-spacing: 0; }
+.dash { margin-inline: auto; width: 100%; }
+#recList .tx { cursor: pointer; }
+@media (min-width: 900px) {
+  #tab-tools .cards { grid-template-columns: minmax(460px, 1.15fr) minmax(320px, 1fr); max-width: 1100px; margin-inline: auto; }
+  #tab-tools .metro-card { grid-row: 1 / span 2; }
+}

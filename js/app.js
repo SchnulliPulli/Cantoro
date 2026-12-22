@@ -549,9 +549,11 @@ function showTab(t) {
   if (t !== 'score' && scoreFocus) setScoreFocus(false);
   if (t !== 'edit') { if (editor.play) editor.stopPlay(); if (editor.rec) editor.stopRecording(); }
   if (t === 'edit') editorShown();
-  if (t === 'score' || t === 'edit') fitKb(); // now that the toolbars have their height
+  if (t === 'score' || t === 'edit' || t === 'voice') fitKb(); // now that the toolbars have their height
   if (t === 'score' || t === 'edit') setTimeout(() => { if (docsReady) viewSync(); }, 0);
-  if (t !== 'trainer' && noteTrainer.active) noteTrainer.stop();
+  if (t !== 'trainer') { if (noteTrainer.active) stopReading(); ear.stop(); }
+  if (t !== 'voice' && wu.running) stopWarmup();
+  if (t !== 'tune' && tnRefOn) { $('tnRefHold').checked = false; tnRefOn = false; engine.stopDrone(); }
   if (t === 'play') updateNow();
   if (t === 'voice') drawTrace();
 }
@@ -1626,7 +1628,8 @@ document.querySelectorAll('#trainerSeg .segb').forEach((b) => b.onclick = () => 
   if (trainerMode === 'dash') renderDash();
   applyKbH();
   $('tr-ear').classList.toggle('hidden', trainerMode !== 'ear');
-  if (trainerMode !== 'read') noteTrainer.stop();
+  if (trainerMode !== 'read') stopReading();
+  if (trainerMode !== 'ear') ear.stop();
 });
 const trHooks = {
   mark: markAll,
@@ -1645,6 +1648,12 @@ const noteTrainer = new NoteTrainer({
     },
   },
 });
+const stopReading = () => {
+  if (!noteTrainer.active) return;
+  noteTrainer.stop();
+  $('trStart').textContent = 'Start';
+  $('trMsg').textContent = 'Drücke „Start“ und spiele – oder singe mit Mikrofon – die angezeigte Note.';
+};
 noteTrainer.stats.best = +(localStorage.getItem('webpiano-best') || 0);
 const syncTr = () => {
   noteTrainer.clef = $('trClef').value;
@@ -1700,8 +1709,10 @@ const syncEar = () => {
   $('earDir').classList.toggle('hidden', !iv);
   $('earRange').classList.toggle('hidden', !ear.mode.startsWith('sing'));
 };
-$('earMode').onchange = syncEar;
-$('earDir').onchange = syncEar;
+// another exercise while one is running: go on with a matching question
+const earSwitch = () => { syncEar(); if (ear.q) $('earStart').onclick(); };
+$('earMode').onchange = earSwitch;
+$('earDir').onchange = earSwitch;
 $('earRange').onchange = () => { syncEar(); localStorage.setItem('webpiano-range', $('earRange').value); };
 if (localStorage.getItem('webpiano-range')) $('earRange').value = localStorage.getItem('webpiano-range');
 syncEar();
@@ -1729,7 +1740,7 @@ $('recBtn').onclick = async () => {
     rec.id = 'r' + Date.now();
     rec.name = 'Aufnahme ' + d.toLocaleDateString('de-DE') + ' ' + d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
     try { await store.put('recordings', rec); } catch (e) { /* ignore */ }
-    toast('Aufnahme gespeichert (Werkzeuge → Aufnahmen).');
+    toast('Aufnahme gespeichert (Tools → Metronom & Aufnahmen).');
     renderRecordings();
   }
 };
@@ -1740,14 +1751,21 @@ function playRecording(rec) {
   const t0 = engine.now + 0.1;
   const timers = [];
   const open = new Map();
+  // notes let go while the pedal is down sound on until it is lifted (or the key is struck again)
+  const ped = rec.events.filter((e) => e.pedal != null);
+  const pedalEnd = (t, m) => {
+    let on = false;
+    for (const p of ped) { if (p.t <= t) on = p.pedal; else if (on && !p.pedal) { const again = rec.events.find((e) => e.on && e.midi === m && e.t > t); return Math.min(p.t, again ? again.t : Infinity); } }
+    return on ? rec.duration : t;
+  };
   for (const e of rec.events) {
     if (e.pedal != null || e.on == null) continue;
-    if (e.on) open.set(e.midi, e);
+    if (e.on) { open.set(e.midi, e); }
     else {
       const s = open.get(e.midi);
       if (!s) continue;
       open.delete(e.midi);
-      engine.playNote(s.midi, s.vel, t0 + s.t, Math.max(0.05, e.t - s.t));
+      engine.playNote(s.midi, s.vel, t0 + s.t, Math.max(0.05, pedalEnd(e.t, s.midi) - s.t));
       timers.push(setTimeout(() => markAll(s.midi - settings.transpose, 'mark-auto', true), s.t * 1000 + 100));
       timers.push(setTimeout(() => markAll(s.midi - settings.transpose, 'mark-auto', false), e.t * 1000 + 100));
     }
@@ -1786,7 +1804,7 @@ async function renderRecordings() {
     const playing = recPlayback && recPlayback.id === r.id;
     const audio = r.kind === 'audio';
     const info = audio ? `🎙 Audio · ${Math.round(r.duration)} s` : `${Math.round(r.duration)} s · ${r.events.filter((e) => e.on).length} Töne`;
-    el.innerHTML = `<button class="act play" data-a="play">${ico(playing ? 'stop' : 'play')}</button><div class="tx"><div class="t1">${esc(r.name)}</div><div class="t2">${info}</div></div>
+    el.innerHTML = `<button class="act play" data-a="play">${ico(playing ? 'stop' : 'play')}</button><div class="tx" title="Tippen: umbenennen"><div class="t1">${esc(r.name)}</div><div class="t2">${info}</div></div>
       <button class="act" data-a="notes" title="In Noten umwandeln">${ico('music', 'i sm')}</button><button class="act" data-a="midi" title="Speichern">${ico('download', 'i sm')}</button><button class="act" data-a="del" title="Löschen">${ico('x', 'i sm')}</button>`;
     el.onclick = (e) => {
       const a = e.target.dataset.a;
@@ -1794,7 +1812,8 @@ async function renderRecordings() {
       if (a === 'play') { if (playing) stopRecording(); else if (audio) playAudioRec(r); else playRecording(r); }
       else if (a === 'midi' && audio) download(r.blob, fname + (/mp4/.test(r.mime) ? '.m4a' : /ogg/.test(r.mime) ? '.ogg' : '.webm'));
       else if (a === 'midi') download(recordingToMidi(r), fname + '.mid', 'audio/midi');
-      else if (a === 'del') { if (confirm('Aufnahme löschen?')) store.del('recordings', r.id).then(renderRecordings); }
+      else if (!a && e.target.closest('.tx')) { const n = prompt('Name der Aufnahme', r.name); if (n && n.trim()) store.put('recordings', { ...r, name: n.trim() }).then(renderRecordings); }
+      else if (a === 'del') { if (confirm(`„${r.name}“ löschen?`)) store.del('recordings', r.id).then(renderRecordings); }
       else if (a === 'notes') { a2nOpen(true); setTimeout(() => { const o = [...$('a2nRecs').options].find((x) => x.value === String(r.id)); if (o) { $('a2nRecs').value = o.value; $('a2nRecs').onchange({ target: $('a2nRecs') }); } }, 300); }
     };
     box.appendChild(el);
@@ -1805,7 +1824,7 @@ async function renderRecordings() {
 const metro = new Metronome(engine, (b, bar, bpm, muted) => {
   [...$('mDots').children].forEach((d, i) => d.classList.toggle('on', i === b));
   $('mDots').classList.toggle('muted-bar', !!muted);
-  if ($('mBpm').textContent !== String(bpm)) { $('mBpm').textContent = bpm; $('mBpmRange').value = bpm; }
+  if ($('mBpm').textContent !== String(bpm)) showBpm();
   $('mBar').textContent = `Takt ${bar + 1}${muted ? ' · stumm – weiter im Tempo!' : ''}`;
 });
 const ACC_CLS = ['mute', 'norm', 'acc'];
@@ -1817,23 +1836,40 @@ $('mDots').onclick = (e) => {
   if (i == null) return;
   metro.accents[i] = (metro.accents[i] + 2) % 3; // acc -> norm -> mute -> acc
   renderDots();
+  saveMetro();
 };
-const setBpm = (v) => { metro.bpm = Math.max(20, Math.min(300, v)); $('mBpm').textContent = metro.bpm; $('mBpmRange').value = metro.bpm; };
+const TEMPO_NAMES = [[40, 'Grave'], [60, 'Largo'], [66, 'Larghetto'], [76, 'Adagio'], [108, 'Andante'], [120, 'Moderato'], [156, 'Allegro'], [176, 'Vivace'], [200, 'Presto'], [999, 'Prestissimo']];
+const showBpm = () => { $('mBpm').textContent = metro.bpm; $('mBpmRange').value = metro.bpm; $('mTempoName').textContent = TEMPO_NAMES.find((t) => metro.bpm < t[0])[1]; };
+const saveMetro = () => localStorage.setItem('cantoro-metro', JSON.stringify({ bpm: metro.startBpm || metro.bpm, beats: metro.beats, subdiv: metro.subdiv, accents: metro.accents, trainer: metro.trainer, gap: metro.gap }));
+const setBpm = (v) => { metro.setBpm(v); showBpm(); saveMetro(); };
 document.querySelectorAll('[data-bpm]').forEach((b) => b.onclick = () => setBpm(metro.bpm + +b.dataset.bpm));
 $('mBpmRange').oninput = (e) => setBpm(+e.target.value);
-$('mBeats').onchange = (e) => { metro.setBeats(+e.target.value); renderDots(); };
-$('mSub').onchange = (e) => { metro.subdiv = +e.target.value; };
+$('mBeats').onchange = (e) => { metro.setBeats(+e.target.value); renderDots(); saveMetro(); };
+$('mSub').onchange = (e) => { metro.subdiv = +e.target.value; saveMetro(); };
 $('mTap').onclick = () => setBpm(metro.tap());
 const syncMetroOpts = () => {
   metro.trainer = { on: $('mTrainer').checked, step: +$('mTrStep').value || 2, every: +$('mTrEvery').value || 4, target: +$('mTrTarget').value || 140 };
   metro.gap = { on: $('mGap').checked, play: +$('mGapPlay').value || 2, mute: +$('mGapMute').value || 2 };
+  saveMetro();
 };
 ['mTrainer', 'mTrStep', 'mTrEvery', 'mTrTarget', 'mGap', 'mGapPlay', 'mGapMute'].forEach((id) => $(id).addEventListener('change', syncMetroOpts));
 $('mStart').onclick = () => {
   syncMetroOpts();
-  if (metro.running) { metro.stop(); setBpm(metro.bpm); $('mStart').textContent = 'Start'; $('mBar').textContent = ''; [...$('mDots').children].forEach((d) => d.classList.remove('on')); }
+  if (metro.running) { metro.stop(); showBpm(); $('mStart').textContent = 'Start'; $('mBar').textContent = ''; [...$('mDots').children].forEach((d) => d.classList.remove('on')); }
   else { metro.start(); $('mStart').textContent = 'Stopp'; }
 };
+try { // as it was the last time
+  const m = JSON.parse(localStorage.getItem('cantoro-metro') || 'null');
+  if (m) {
+    metro.setBpm(m.bpm); metro.setBeats(m.beats || 4); metro.subdiv = m.subdiv || 1;
+    if (m.accents && m.accents.length === metro.beats) metro.accents = m.accents;
+    $('mBeats').value = metro.beats; $('mSub').value = metro.subdiv;
+    const t = m.trainer || {}, g = m.gap || {};
+    $('mTrainer').checked = !!t.on; $('mTrStep').value = t.step || 2; $('mTrEvery').value = t.every || 4; $('mTrTarget').value = t.target || 140;
+    $('mGap').checked = !!g.on; $('mGapPlay').value = g.play || 2; $('mGapMute').value = g.mute || 2;
+  }
+} catch (e) { /* ignore */ }
+showBpm();
 renderDots();
 
 // ---------------- MIDI ----------------
@@ -1940,10 +1976,10 @@ function applyKbH() {
 // shrink (phones held sideways: fold away) as far as toolbars and window leave no room. A height set by hand wins.
 let autoFold = false;
 function fitKb() {
-  const app = $('app'), notes = activeTab === 'score' || activeTab === 'edit';
+  const app = $('app'), notes = activeTab === 'score' || activeTab === 'edit' || activeTab === 'voice';
   if (autoFold) { app.classList.remove('folded'); autoFold = false; syncFold(); }
   if (!notes || pianoMode || app.classList.contains('folded') || settings[scoreKbKey()] !== DEFAULTS[scoreKbKey()]) return;
-  const bar = document.querySelector(activeTab === 'score' ? '#tab-score .score-toolbar' : '#tab-edit .ed-bar');
+  const bar = document.querySelector(activeTab === 'score' ? '#tab-score .score-toolbar' : activeTab === 'edit' ? '#tab-edit .ed-bar' : '#tab-voice .tuner-card');
   const total = $('panels').offsetHeight + $('piano').offsetHeight, kb = $('piano').offsetHeight;
   if (!bar || !bar.offsetHeight || !kb) return;
   const room = total - bar.offsetHeight - 12, want = Math.max(150, window.innerHeight * 0.36);
@@ -2211,7 +2247,8 @@ pitch.on((ev) => {
   if (ev.type === 'noteon') {
     markAll(ev.midi, 'sing', true);
     if (settings.follow && activeTab !== 'play') followNotes([ev.midi]);
-    trackRange(ev.midi);
+    // not the app's own notes from the speaker – in the warm-up only the notes to be sung
+    if (!(engine.autoUntil > engine.now) || (wu.running && wu.target && engine.now >= wu.target.from && wuNote(ev.midi) != null)) trackRange(ev.midi);
     routeSung(ev.midi);
     plog.activity();
     if (wu.running) wuSung(ev.midi);
@@ -2324,7 +2361,11 @@ $('tnStrings').onclick = (e) => {
   const b = e.target.closest('[data-s]');
   if (!b) return;
   const i = +b.dataset.s;
-  tnString = tnString === i && !tn.auto ? null : i;
+  // a tapped string stays chosen, however far it is out of tune; tapping it again: find it automatically
+  const again = tnString === i && !tn.auto;
+  tnString = again ? null : i;
+  tn.auto = again; $('tnAuto').checked = again; saveTn();
+  if (again) { renderStrings(); return; }
   renderStrings();
   tnPlayRef();
 };
@@ -2399,6 +2440,7 @@ tuner.on((ev) => {
   tnLast = near.midi;
   const c = Math.max(-99, Math.min(99, near.cents));
   const ok = Math.abs(c) <= tn.tol;
+  const own = tnRefOn || engine.autoUntil > engine.now; // our own reference tone from the speaker proves nothing
   tnCur = { cents: c, ok, has: true, at: performance.now() };
   const nm = tnName(near.midi);
   const mm = /^(.*?)(-?\d+)$/.exec(nm);
@@ -2413,11 +2455,11 @@ tuner.on((ev) => {
   if (ok) {
     if (!tnOkSince) tnOkSince = performance.now();
     st.textContent = '✓ Gestimmt'; st.className = 'tn-state ok';
-    if (p.strings && tnString != null && performance.now() - tnOkSince > 700 && !tnStrDone.has(tnString)) {
+    if (p.strings && tnString != null && performance.now() - tnOkSince > 700 && !own && !tnStrDone.has(tnString)) {
       tnStrDone.add(tnString);
       if (tnStrDone.size === p.strings.length) window.dispatchEvent(new CustomEvent('cantoro-tuned'));
       haptic(0.6);
-      if (tn.next) { const nx = p.strings.findIndex((_, i) => !tnStrDone.has(i)); if (nx >= 0) { tnString = nx; tn.auto = false; $('tnAuto').checked = false; } else toast('Alle Saiten gestimmt 🎸', 2000); }
+      if (tn.next) { const nx = p.strings.findIndex((_, i) => !tnStrDone.has(i)); if (nx >= 0) { tnString = nx; tn.auto = false; $('tnAuto').checked = false; } else { toast('Alle Saiten gestimmt 🎸', 2000); tn.auto = true; $('tnAuto').checked = true; } }
       renderStrings();
     }
   } else {
@@ -3528,7 +3570,7 @@ function drawTrace() {
   const w = c.clientWidth, h = c.clientHeight;
   if (!w || !h) return;
   const dpr = window.devicePixelRatio || 1;
-  if (c.width !== Math.round(w * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
+  if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
   const g = c.getContext('2d');
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   const light = settings.theme === 'light';
@@ -3608,7 +3650,7 @@ async function toggleAudioRec() {
   const d = new Date();
   const name = (activeTab === 'score' && currentPiece ? currentPiece.name + ' – ' : 'Audio ') + d.toLocaleDateString('de-DE') + ' ' + d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
   try { await store.put('recordings', { id: 'a' + Date.now(), kind: 'audio', name, blob: r.blob, mime: r.mime, duration: r.duration, created: Date.now() }); } catch (e) { toast('Speichern fehlgeschlagen: ' + e.message); }
-  toast('Audio-Aufnahme gespeichert (Werkzeuge → Aufnahmen).');
+  toast('Audio-Aufnahme gespeichert (Tools → Metronom & Aufnahmen).');
   renderRecordings();
 }
 $('audioRecBtn').onclick = toggleAudioRec;
@@ -4135,17 +4177,20 @@ async function startWarmup() {
   if (!pitch.running) toast('Tipp: Mikrofon einschalten – dann wird jede Stufe auf Intonation geprüft.', 3000);
   step(0);
 }
+// the note of the pattern that is sung – an octave lower or higher counts, too
+function wuNote(m) { return wu.target ? wu.target.notes.find((n) => (m - n) % 12 === 0) : null; }
 function wuSung(midi) {
   const tg = wu.target;
   if (!tg || engine.now < tg.from - 0.1 || engine.now > tg.to + 0.4) return;
-  if (tg.notes.includes(midi)) tg.hit.add(midi);
+  const n = wuNote(midi);
+  if (n != null) tg.hit.add(n);
 }
 // called from pitch frames for cent deviation tracking
 function wuFrame(ev) {
   const tg = wu.target;
   if (!tg || engine.now < tg.from || engine.now > tg.to) return;
   const m = Math.round(ev.midiFloat);
-  if (tg.notes.includes(m)) tg.dev.push((ev.midiFloat - m) * 100);
+  if (wuNote(m) != null) tg.dev.push((ev.midiFloat - m) * 100);
 }
 $('wuStart').onclick = startWarmup;
 

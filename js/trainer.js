@@ -46,7 +46,8 @@ export class NoteTrainer {
 
   stop() {
     this.active = false;
-    if (this.current) this.hooks.mark(this.current.midi, 'hint', false);
+    if (this.current && this.current.hinted) this.hooks.mark(this.current.midi, 'hint', false);
+    this.current = null;
     this.hooks.onUpdate({ msg: '' });
   }
 
@@ -74,7 +75,7 @@ export class NoteTrainer {
   }
 
   hint() {
-    if (!this.current) return;
+    if (!this.current || this.current.hinted) return;
     this.current.hinted = true;
     this.hooks.mark(this.current.midi, 'hint', true);
     this.hooks.ensureVisible([this.current.midi]);
@@ -124,7 +125,16 @@ export class EarTrainer {
     this.voiceRange = [48, 72]; // range for sung exercises
   }
 
+  // leaving the exercise: no further question, no further sound
+  stop() {
+    clearTimeout(this.timer);
+    if (!this.q) return;
+    this.q = null;
+    this.hooks.onUpdate({ msg: 'Drücke „Start“.', choices: null });
+  }
+
   async newQuestion() {
+    clearTimeout(this.timer);
     await this.engine.init();
     if (this.q && this.q.hinted) this.hooks.mark(this.q.answer, 'hint', false);
     if (this.mode === 'note') {
@@ -171,12 +181,14 @@ export class EarTrainer {
   choose(id) {
     if (!this.q || this.q.type === 'note' || this.q.done) return;
     const ok = id === this.q.answer;
-    this.stats[ok ? 'ok' : 'wrong']++;
+    // each question counts once: right only at the first try
+    if (!this.q.missed) this.stats[ok ? 'ok' : 'wrong']++;
+    if (!ok) this.q.missed = true;
     const label = this.q.type === 'interval' ? INTERVALS[this.q.answer] : CHORD_TYPES[this.q.answer].name;
     if (ok) {
       this.q.done = true;
       this.hooks.onUpdate({ msg: `Richtig: ${label}!`, cls: 'ok', keepChoices: true });
-      setTimeout(() => this.newQuestion(), 1100);
+      this.timer = setTimeout(() => this.newQuestion(), 1100);
     } else {
       this.hooks.onUpdate({ msg: 'Nicht ganz – hör noch einmal hin.', cls: 'bad', keepChoices: true });
       this.play();
@@ -194,13 +206,14 @@ export class EarTrainer {
     const same = midi === this.q.answer || (this.q.sung && this.octaveFree && ((midi - this.q.answer) % 12 + 12) % 12 === 0);
     if (same) {
       this.q.done = true;
-      this.stats.ok++;
+      if (!this.q.missed) this.stats.ok++;
       this.hooks.onUpdate({ msg: `Richtig: ${noteName(this.q.answer, naming)}!`, cls: 'ok' });
       if (this.q.sung) this.engine.playNote(this.q.answer, 0.6, this.engine.now + 0.05, 0.6);
-      setTimeout(() => this.newQuestion(), this.q.sung ? 1500 : 900);
+      this.timer = setTimeout(() => this.newQuestion(), this.q.sung ? 1500 : 900);
     } else {
       if (this.q.sung && this.q.lastWrong === midi) return; // same wrong pitch still held
-      if (!this.q.sung || this.q.lastWrong == null) this.stats.wrong++; // sung: count once per task
+      if (!this.q.missed) this.stats.wrong++;
+      this.q.missed = true;
       this.q.lastWrong = midi;
       const dir = midi < this.q.answer ? 'höher' : 'tiefer';
       this.hooks.flashWrong(midi);
