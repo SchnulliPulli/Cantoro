@@ -137,11 +137,22 @@ export class AudioEngine {
   }
 
   async init() {
+    if (this.offline) return;
     if (!this.ctx) {
       try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { /* ignore */ }
       const AC = window.AudioContext || window.webkitAudioContext;
       const stable = this.perf === 'stable';
       try { this.ctx = new AC({ latencyHint: stable ? 'balanced' : 'interactive' }); } catch (e) { this.ctx = new AC(); }
+      this.buildGraph(stable);
+      if (this.instrument === 'grand') this.loadSamples();
+    }
+    if (this.ctx.state !== 'running') {
+      try { await this.ctx.resume(); } catch (e) { /* ignore */ }
+    }
+  }
+
+  buildGraph(stable) {
+    {
       const ctx = this.ctx;
       this.master = ctx.createGain();
       this.master.gain.value = this.volume;
@@ -184,11 +195,17 @@ export class AudioEngine {
       this.clickBus.connect(ctx.destination);
       this.setReverb(this.reverb);
       this.buildWaves();
-      if (this.instrument === 'grand') this.loadSamples();
     }
-    if (this.ctx.state !== 'running') {
-      try { await this.ctx.resume(); } catch (e) { /* ignore */ }
-    }
+  }
+
+  // a second engine that renders into a file instead of the speaker, with the same sound settings
+  offlineCopy(seconds, sampleRate = 44100) {
+    const e = new AudioEngine();
+    e.offline = true;
+    e.ctx = new OfflineAudioContext(2, Math.ceil(seconds * sampleRate), sampleRate);
+    Object.assign(e, { instrument: this.instrument, volume: 0.8, reverb: this.reverb, samples: this.samples, sampleState: this.sampleState, fonts: this.fonts, a4: this.a4, temperament: this.temperament, temperRoot: this.temperRoot, offsets: this.offsets });
+    e.buildGraph(false);
+    return e;
   }
 
   get now() { return this.ctx ? this.ctx.currentTime : 0; }
@@ -382,6 +399,7 @@ export class AudioEngine {
   }
 
   limitPolyphony() {
+    if (this.offline) return;
     const max = this.perf === 'stable' ? 48 : 96;
     if (this.allVoices.size <= max) return;
     const now = this.ctx.currentTime;
@@ -419,6 +437,11 @@ export class AudioEngine {
     }
     v.releasedAt = t;
     const end = v.release(t, fast);
+    if (this.offline) {
+      try { v.stop(end + 0.05); } catch (e) { /* ignore */ }
+      if (v.outNode) (this.offVoices || (this.offVoices = [])).push({ end: end + 0.1, node: v.outNode });
+      return;
+    }
     const ms = Math.max(0, (end - this.ctx.currentTime) * 1000) + 100;
     clearTimeout(v.cleanup);
     v.cleanup = setTimeout(() => {
@@ -455,6 +478,7 @@ export class AudioEngine {
       }
     }
     const key = Math.round(t * 80); // notes within ~12 ms belong together
+    if (this.offline) return this.offlineVoice(midi, vel, t, key);
     let c = this.chordNodes.get(key);
     if (!c) { c = { t, n: 0, live: 0, node: this.ctx.createGain() }; c.node.connect(this.bus); this.chordNodes.set(key, c); }
     c.n++;
@@ -476,6 +500,19 @@ export class AudioEngine {
       };
     }
     return v;
+  }
+
+  // rendering to a file: the number of notes per chord and channel is known beforehand (chordCount)
+  offlineVoice(midi, vel, t, key) {
+    const g = this.ctx.createGain(), keep = this.bus;
+    g.gain.value = Math.pow((this.chordCount && this.chordCount.get(key)) || 1, -0.35);
+    g.connect(this.out || this.bus);
+    this.bus = g;
+    try { const v = this.createVoiceRaw(midi, vel, t); if (v) v.outNode = g; return v; } finally { this.bus = keep; }
+  }
+  // finished voices leave the graph – otherwise a long piece gets slower and slower
+  offlineSweep(t) {
+    this.offVoices = (this.offVoices || []).filter((x) => { if (x.end > t) return true; x.node.disconnect(); return false; });
   }
 
   createVoiceRaw(midi, vel, t) {
@@ -522,7 +559,7 @@ export class AudioEngine {
         g.gain.setTargetAtTime(0, rt, tc);
         return rt + tc * 6;
       },
-      stop: () => src.stop(),
+      stop: (at) => src.stop(at),
     };
   }
 
@@ -540,7 +577,7 @@ export class AudioEngine {
         g.gain.setTargetAtTime(0, rt, tc);
         return rt + tc * 6;
       },
-      stop: () => nodes.forEach((n) => { try { n.stop(); } catch (e) { /* ignore */ } }),
+      stop: (at) => nodes.forEach((n) => { try { n.stop(at); } catch (e) { /* ignore */ } }),
     };
   }
 
@@ -771,7 +808,33 @@ export class AudioEngine {
         g.gain.setTargetAtTime(0, rt, tc);
         return rt + tc * 6;
       },
-      stop: () => src.stop(),
+      stop: (at) => src.stop(at),
     };
+  }
+
+  // ---------- percussion (General MIDI drum numbers) ----------
+  playDrum(m, vel, when) {
+    if (!this.ctx) return;
+    const ctx = this.ctx, t = Math.max(when, ctx.currentTime), out = this.out || this.bus;
+    if (!this.noise) {
+      this.noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+      const d = this.noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    }
+    const nodes = [];
+    const env = (peak, dec, at = t) => { const g = ctx.createGain(); g.gain.setValueAtTime(0, ctx.currentTime); g.gain.setValueAtTime(Math.max(0.0002, peak * vel), at); g.gain.exponentialRampToValueAtTime(0.0001, at + dec); g.connect(out); return g; };
+    const noise = (type, freq, q, peak, dec, at = t) => {
+      const n = ctx.createBufferSource(); n.buffer = this.noise; n.loop = true;
+      const f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
+      n.connect(f).connect(env(peak, dec, at)); n.start(at, (m * 0.07) % 0.9); n.stop(at + dec + 0.02); nodes.push(n);
+    };
+    const tone = (f0, f1, peak, dec, type = 'sine', glide = 0.06) => {
+      const o = ctx.createOscillator(); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + glide);
+      o.connect(env(peak, dec)); o.start(t); o.stop(t + dec + 0.02); nodes.push(o);
+    };
+    const metal = (peak, dec, hp) => {
+      const f = ctx.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = hp; f.connect(env(peak, dec));
+      [2, 3, 4.16, 5.43, 6.79, 8.21].forEach((r) => { const o = ctx.createOscillator(); o.type = 'square'; o.frequency.value = 40 * r * 1.6; o.connect(f); o.start(t); o.stop(t + dec + 0.02); nodes.push(o); });
+    };
+    if (m === 35 || m === 36) { tone(150, 48, 1.1, 0.34); noise('lowpass', 900, 0.5, 0.25, 0.02); } else if (m === 38 || m === 40) { tone(230, 170, 0.45, 0.13, 'triangle'); noise('highpass', 1400, 0.5, 0.6, 0.19); } else if (m === 37) { tone(1700, 900, 0.4, 0.035, 'square', 0.02); noise('bandpass', 2400, 2, 0.4, 0.04); } else if (m === 39) { [0, 0.011, 0.023].forEach((d) => noise('bandpass', 1300, 1.2, 0.6, d === 0.023 ? 0.16 : 0.012, t + d)); } else if (m === 42 || m === 44) { metal(0.12, 0.05, 7500); noise('highpass', 8000, 0.7, 0.28, 0.05); } else if (m === 46) { metal(0.12, 0.38, 7000); noise('highpass', 7500, 0.7, 0.28, 0.42); } else if ([49, 52, 55, 57].includes(m)) { metal(0.12, 1.3, 4500); noise('highpass', 4000, 0.5, 0.5, 1.5); } else if (m === 51 || m === 59) { metal(0.1, 0.7, 6000); tone(5200, 5100, 0.07, 0.5, 'triangle'); } else if (m === 53) { tone(1250, 1240, 0.22, 0.7, 'triangle'); metal(0.05, 0.5, 6000); } else if (m === 56) { tone(560, 555, 0.25, 0.25, 'square'); tone(845, 840, 0.2, 0.22, 'square'); } else if (m === 54) { metal(0.12, 0.14, 8000); noise('highpass', 9000, 0.7, 0.3, 0.16); } else if (m === 81 || m === 80) { tone(4200, 4190, 0.18, m === 81 ? 1.3 : 0.1); tone(6350, 6340, 0.1, m === 81 ? 1 : 0.08); } else if (m >= 41 && m <= 50) { const f = 70 + (m - 41) * 17; tone(f * 1.7, f, 0.9, 0.38, 'sine', 0.09); noise('lowpass', 1500, 0.5, 0.15, 0.03); } else if (m >= 60 && m <= 68) { const f = 200 + (68 - m) * 35; tone(f * 1.25, f, 0.7, 0.2, 'sine', 0.03); } else noise('bandpass', 3000, 1, 0.4, 0.08);
   }
 }

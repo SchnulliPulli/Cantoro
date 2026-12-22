@@ -2,6 +2,7 @@
 // real-time note recognition (play or sing to a metronome, quantised), MusicXML in/out.
 import { loadOSMD } from './score.js';
 import { playOrder } from './navorder.js';
+import { perform } from './express.js';
 import { quantiseTake, takeLatency } from './rhythm.js';
 import { segmentSung } from './singcap.js';
 export const VOICES = 2;
@@ -738,7 +739,7 @@ export function toMusicXML(sc, opt = {}) {
         if (m === 0 || a.tempo) {
           const bpm = m === 0 ? sc.tempo : a.tempo;
           const words = m === 0 ? sc.tempoText : a.tempoText;
-          o.push(`<direction placement="above"><direction-type>${words ? `<words font-weight="bold">${esc(words)}</words></direction-type><direction-type>` : ''}<metronome><beat-unit>quarter</beat-unit><per-minute>${bpm}</per-minute></metronome></direction-type>${st1}<sound tempo="${bpm}"/></direction>`);
+          o.push(`<direction placement="above"><direction-type>${words ? `<words font-weight="bold">${esc(words)}</words></direction-type><direction-type>` : ''}<metronome><beat-unit>quarter</beat-unit><per-minute>${bpm}</per-minute></metronome></direction-type>${st1}${m === 0 && sc.swing ? `<sound tempo="${bpm}"><swing><first>${Math.round(sc.swing * 100)}</first><second>${Math.round((1 - sc.swing) * 100)}</second><swing-type>eighth</swing-type></swing></sound>` : `<sound tempo="${bpm}"/>`}</direction>`);
         }
         if (a.reh) o.push(`<direction placement="above"><direction-type><rehearsal enclosure="square" font-weight="bold">${esc(a.reh)}</rehearsal></direction-type>${st1}</direction>`);
         if (a.nav === 'segno') o.push(`<direction placement="above"><direction-type><segno/></direction-type>${st1}<sound segno="1"/></direction>`);
@@ -1033,6 +1034,8 @@ export function fromMusicXML(xml) {
           if (pd) { const ty = pd.getAttribute('type'); if (ty === 'start') P.ped = true; else if (ty === 'stop' && lastAny[st]) lastAny[st].pedE = true; }
           const tempo = el.querySelector('sound[tempo]') ? Math.round(+el.querySelector('sound[tempo]').getAttribute('tempo')) : (txt(el, 'per-minute') ? Math.round(+txt(el, 'per-minute')) : 0);
           if (first && tempo) { if (mi === 0 && pos === 0) sc.tempo = tempo; else MA(mi).tempo = tempo; }
+          const swg = first && mi === 0 && el.querySelector('swing > first');
+          if (swg) { const f1 = +swg.textContent, f2 = +txt(el, 'swing > second'); if (f1 > f2 && f2 > 0) sc.swing = Math.round((f1 / (f1 + f2)) * 1000) / 1000; }
           if (first && el.querySelector('rehearsal')) MA(mi).reh = txt(el, 'rehearsal');
           if (first && el.querySelector('segno')) MA(mi).nav = 'segno';
           if (first && el.querySelector('coda')) MA(mi).nav = 'coda';
@@ -3482,91 +3485,24 @@ export class Editor {
     let order;
     if (range) order = [...Array(L.nMeas).keys()].filter((m) => L.mStart[m] + L.mLen[m] > startT && L.mStart[m] < stopT);
     else { order = playOrder(this.sc, L.nMeas); const k = order.indexOf(L.measAt(startT)); order = order.slice(Math.max(0, k)); }
-    const tempoAt = (m) => { let t = this.sc.tempo; for (let k = 0; k <= m; k++) if (M[k] && M[k].tempo) t = M[k].tempo; return t; };
-    // all onsets with velocity (dynamics, hairpins, accents) in source order
-    const items = [];
-    const VEL = { ppp: 0.22, pp: 0.3, p: 0.42, mp: 0.55, mf: 0.65, f: 0.8, ff: 0.92, fff: 1, sf: 0.95, sfz: 0.95, fp: 0.8 };
-    this.lists().filter(({ gi, v }) => (this.solo == null || gi === this.solo) && !this.isMuted(gi, v)).forEach(({ gi, v, ev }) => {
-      let t = 0, vel = 0.65, ramp = null;
-      ev.forEach((e, i) => {
-        if (e.dyn) vel = VEL[e.dyn] || vel;
-        if (e.hp) {
-          let j = i; while (j < ev.length && !ev[j].hpE) j++;
-          ramp = { from: vel, to: Math.max(0.2, Math.min(1, vel + (e.hp === 'dim' ? -0.2 : 0.2))), i0: i, n: Math.max(1, j - i) };
-        }
-        let v0 = vel;
-        if (ramp) { v0 = ramp.from + (ramp.to - ramp.from) * Math.min(1, (i - ramp.i0) / ramp.n); if (e.hpE) { vel = ramp.to; ramp = null; } }
-        const art = e.art || [];
-        if (art.includes('accent')) v0 += 0.15;
-        if (art.includes('strong-accent')) v0 += 0.22;
-        items.push({ gi, v, ev, e, i, t, vel: Math.min(1, v0) });
-        t += evLen(e);
-      });
+    const perf = perform(this.sc, {
+      L, order, from: startT, to: stopT, metro: this.metro, expr: this.hooks.expr ? this.hooks.expr() : undefined,
+      use: (gi, v) => (this.solo == null || gi === this.solo) && !this.isMuted(gi, v),
+      playChords: this.playChords, chordTones: this.hooks.chordTones,
     });
-    // chord symbols in force (for rhythm slashes): from all staves, by time
-    const chordsT = items.filter((it) => it.e.ch).map((it) => [it.t, it.e.ch]).sort((a, b) => a[0] - b[0]);
-    const chordAt = (t) => { let c = null; for (const [ct, ch] of chordsT) { if (ct > t) break; c = ch; } return c; };
     const t0 = this.engine.now + 0.12;
     const timers = [];
     const at = (when, fn) => timers.push(setTimeout(fn, Math.max(0, (when - this.engine.now) * 1000)));
-    let clock = 0;
-    const cursorTimes = [];
-    order.forEach((m, si) => {
-      const from = si === 0 ? Math.max(L.mStart[m], startT) : L.mStart[m];
-      const to = Math.min(L.mStart[m] + L.mLen[m], stopT);
-      if (to <= from) return;
-      const spd = 60 / tempoAt(m) / DIV;
-      const base = t0 + clock;
-      if (this.metro) {
-        const beat = (4 * DIV) / L.mTime[m][1];
-        for (let bt = Math.ceil((from - L.mStart[m]) / beat) * beat + L.mStart[m]; bt < to; bt += beat) this.engine.click(base + (bt - from) * spd, bt === L.mStart[m], 0.7);
-      }
-      const seen = new Set();
-      for (const it of items) {
-        if (it.t < from || it.t >= to) continue;
-        const { e, ev, i } = it;
-        const when = base + (it.t - from) * spd;
-        if (!seen.has(it.t)) { seen.add(it.t); cursorTimes.push([when, it.t]); }
-        if (!e.rest && e.sl) {
-          const ch = this.hooks.chordTones && chordAt(it.t);
-          if (ch) { const sh = soundShift(this.sc, L.staves[it.gi].pi); this.hooks.chordTones(ch).forEach((mm) => this.pnRaw(mm + sh, it.vel * 0.8, when, evLen(e) * spd * 0.85)); }
-        } else if (!e.rest) {
-          const sh = soundShift(this.sc, L.staves[it.gi].pi);
-          if (e.gr) { e.n.forEach((n) => this.pnRaw(n.m + sh, it.vel * 0.85, Math.max(this.engine.now, when - 0.07), 0.09)); continue; }
-          const prev = ev[i - 1];
-          const ms = e.n.map((n) => n.m + sh).filter((mm) => !(prev && prev.tie && !prev.rest && prev.n.some((p) => p.m + sh === mm) && it.t > from));
-          let len = evLen(e), j = i;
-          while (ev[j] && ev[j].tie && ev[j + 1] && !ev[j + 1].rest) { len += evLen(ev[j + 1]); j++; }
-          const art = e.art || [];
-          const f = art.includes('staccatissimo') ? 0.3 : art.includes('staccato') ? 0.45 : art.includes('tenuto') ? 1 : art.includes('fermata') ? 1.7 : 0.95;
-          const arp = art.includes('arpeggiate') ? 0.035 : 0;
-          ms.forEach((mm, k) => {
-            const w = when + k * arp;
-            this.pnRaw(mm, it.vel, w, len * spd * f);
-            // glissando: a quick run up/down to the next note in the second half of this one
-            const nx = ev[j + 1];
-            if (k === 0 && ev[j].gl && nx && !nx.rest && nx.n.length) {
-              const a = mm, b = nx.n[0].m + sh, steps = Math.abs(b - a) - 1;
-              const span = evLen(ev[j]) * spd * 0.55, g0 = w + len * spd - span;
-              for (let s = 1; s <= steps; s++) this.pnRaw(a + Math.sign(b - a) * s, it.vel * 0.55, g0 + (span * (s - 1)) / Math.max(1, steps), Math.max(0.05, span / Math.max(1, steps)));
-            }
-            at(w, () => this.hooks.mark && this.hooks.mark(mm, true));
-            at(w + len * spd * 0.9, () => this.hooks.mark && this.hooks.mark(mm, false));
-          });
-        }
-        if (e.ch && this.playChords && this.hooks.chordTones) {
-          let len = evLen(e), j = i + 1;
-          const ml = L.mLen[m];
-          while (ev[j] && !ev[j].ch && len < ml) { len += evLen(ev[j]); j++; }
-          const shc = soundShift(this.sc, L.staves[it.gi].pi);
-          this.hooks.chordTones(e.ch).forEach((mm) => this.pnRaw(mm + shc, 0.32, when, Math.min(len, ml) * spd * 0.95));
-        }
-        if (it.gi === this.staff && it.v === this.voice) at(when, () => { this.playSel = i; this.hooks.onPlayPos && this.hooks.onPlayPos(it.gi, i); });
-      }
-      clock += (to - from) * spd;
+    perf.clicks.forEach((c) => this.engine.click(t0 + c.t, c.accent, 0.7));
+    perf.notes.forEach((n) => {
+      if (n.perc) this.engine.playDrum(n.m, n.vel, t0 + n.t); else this.pnRaw(n.m, n.vel, t0 + n.t, n.dur);
+      if (n.chord || n.grace) return;
+      at(t0 + n.t, () => this.hooks.mark && this.hooks.mark(n.m, true));
+      at(t0 + n.t + n.dur * 0.95, () => this.hooks.mark && this.hooks.mark(n.m, false));
     });
-    cursorTimes.forEach(([when, t]) => at(when, () => { if (this.play) { this.play.cursorT = t; this.cursorTo(t); } }));
-    at(t0 + clock + 0.3, () => this.stopPlay());
+    perf.events.forEach((x) => { if (x.gi === this.staff && x.v === this.voice) at(t0 + x.t, () => { this.playSel = x.i; this.hooks.onPlayPos && this.hooks.onPlayPos(x.gi, x.i); }); });
+    perf.pos.forEach(([t, tick]) => at(t0 + t, () => { if (this.play) { this.play.cursorT = tick; this.cursorTo(tick); } }));
+    at(t0 + perf.total + 0.3, () => this.stopPlay());
     this.play = { timers, cursorT: startT };
     this.cursorTo(startT);
     this.hooks.onPlay && this.hooks.onPlay(true);
