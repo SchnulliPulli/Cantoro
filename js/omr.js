@@ -92,8 +92,15 @@ export function skewAngle(bin) {
 // staff lines -> groups of five equidistant lines
 export function findStaves(bin) {
   const { b, w, h } = bin;
+  // only thin strokes count as staff lines: beams, note heads and text that touch or lie near a line
+  // would shift it or look like one. The line width is the most frequent height of a dark run.
+  const hist = new Float64Array(64);
+  const runs = (f) => { for (let x = 0; x < w; x++) for (let y = 0; y < h; y++) { if (!b[y * w + x]) continue; const y0 = y; while (y + 1 < h && b[(y + 1) * w + x]) y++; f(x, y0, y); } };
+  runs((x, y0, y1) => { hist[Math.min(63, y1 - y0 + 1)]++; });
+  let lw = 1; for (let k = 2; k < 40; k++) if (hist[k] > hist[lw]) lw = k;
+  const maxTh = Math.max(3, Math.round(lw * 1.7 + 1));
   const proj = new Float64Array(h);
-  for (let y = 0; y < h; y++) { let s = 0; for (let x = 0; x < w; x++) s += b[y * w + x]; proj[y] = s; }
+  runs((x, y0, y1) => { if (y1 - y0 < maxTh) for (let y = y0; y <= y1; y++) proj[y]++; });
   const max = Math.max(...proj);
   const thr = Math.max(w * 0.15, max * 0.35);
   const lines = [];
@@ -321,6 +328,18 @@ function detectHeads(bin, D, st, x0) {
       // a (slanted) beam goes on to both sides
       if (D(x - 2.6 * hw, y - hh * 1.2, x - 1.45 * hw, y + hh * 1.2) > 0.4 && D(x + 1.45 * hw, y - hh * 1.2, x + 2.6 * hw, y + hh * 1.2) > 0.4) continue;
       if (d > 0.6 && c > 0.72) { cands.push({ x, y, d, filled: true }); continue; }
+      // whole note: an ellipse as wide as almost two staff spaces with thick sides and a small, slanted hole
+      if (c < 0.6 && l < 0.45 && r < 0.45) {
+        const W = s * 0.84, wd = D(x - W, y - hh, x + W, y + hh);
+        if (wd > 0.42 && wd < 0.85) {
+          const eL = D(x - W * 0.86, y - hh * 0.4, x - W * 0.5, y + hh * 0.4), eR = D(x + W * 0.5, y - hh * 0.4, x + W * 0.86, y + hh * 0.4);
+          const oL = D(x - W * 1.45, y - hh * 0.6, x - W * 1.12, y + hh * 0.6), oR = D(x + W * 1.12, y - hh * 0.6, x + W * 1.45, y + hh * 0.6);
+          const oT = D(x - W * 0.7, y - hh * 2.1, x + W * 0.7, y - hh * 1.35), oB = D(x - W * 0.7, y + hh * 1.35, x + W * 0.7, y + hh * 2.1);
+          const k = 0.3, co = (D(x - W, y - hh, x - W * (1 - k), y - hh * (1 - k)) + D(x + W * (1 - k), y - hh, x + W, y - hh * (1 - k)) + D(x - W, y + hh * (1 - k), x - W * (1 - k), y + hh) + D(x + W * (1 - k), y + hh * (1 - k), x + W, y + hh)) / 4;
+          const tT = D(x - W * 0.35, y - hh, x + W * 0.35, y - hh * 0.62), tB = D(x - W * 0.35, y + hh * 0.62, x + W * 0.35, y + hh);
+          if (Math.min(eL, eR) > 0.72 && Math.max(oL, oR) < 0.15 && oT < 0.3 && oB < 0.3 && co < 0.35 && Math.min(tT, tB) > 0.2 && tT + tB > 0.5) { cands.push({ x, y, d: 0.5 + Math.min(eL, eR) * 0.4 - co * 0.2, filled: false, whole: true }); continue; }
+        }
+      }
       if (c < 0.42 && d < 0.8) {
         // hollow head: dark ring, light centre
         const ringL = D(x - hw, y - hh * 0.45, x - hw * 0.5, y + hh * 0.45), ringR = D(x + hw * 0.5, y - hh * 0.45, x + hw, y + hh * 0.45);
@@ -337,6 +356,9 @@ function detectHeads(bin, D, st, x0) {
   cands.sort((a, b) => b.d - a.d);
   const heads = [];
   for (const c of cands) if (!heads.some((h) => Math.abs(h.x - c.x) < hw * 1.5 && Math.abs(h.y - c.y) < hh * 1.6)) heads.push(c);
+  // equally good neighbours: the middle of them is the middle of the head
+  heads.forEach((h) => { const near = cands.filter((c) => c.filled === h.filled && c.whole === h.whole && c.d >= h.d - 0.03 && Math.abs(c.x - h.x) < hw * 0.8 && Math.abs(c.y - h.y) < hh * 0.8); h.cx = near.reduce((a, c) => a + c.x, 0) / near.length; });
+  heads.forEach((h) => { h.x = h.cx; delete h.cx; });
   // snap to the nearest line / space
   heads.forEach((h) => { h.pos = Math.round((h.y - st.top) / (s / 2)); h.y = st.top + (h.pos * s) / 2; });
   return heads.filter((h) => h.pos >= -8 && h.pos <= 16);
@@ -344,7 +366,10 @@ function detectHeads(bin, D, st, x0) {
 function analyseHead(bin, D, st, hd) {
   const s = st.s, hw = s * 0.62;
   let best = { len: 0 };
-  for (const [dx, dir] of [[hw - 1, -1], [hw, -1], [hw + 1, -1], [hw - 2, -1], [-hw + 1, 1], [-hw, 1], [-hw - 1, 1], [-hw + 2, 1], [-hw + 1, -1], [-hw, -1], [hw - 1, 1], [hw, 1]]) {
+  const tries = [];
+  for (const o of [-1, 0, 1, -2, -3, -4, 2]) { const q = o * Math.max(1, s / 20); tries.push([hw + q, -1], [-hw - q, 1]); }
+  for (const o of [-1, 0, -2]) { const q = o * Math.max(1, s / 20); tries.push([-hw - q, -1], [hw + q, 1]); }
+  for (const [dx, dir] of tries) {
     const x = Math.round(hd.x + dx);
     if (x < 0 || x >= bin.w) continue;
     const len = vrun(bin, x, Math.round(hd.y), dir, Math.round(s * 5));
@@ -383,7 +408,7 @@ function analyseHead(bin, D, st, hd) {
 }
 // a hollow head has a closed hole of head size in its middle
 function enclosed(orig, st, hd) {
-  const s = st.s, hw = s * 0.62, hh = s * 0.44, { b, w } = orig;
+  const s = st.s, hw = s * (hd.whole ? 0.84 : 0.62), hh = s * 0.44, { b, w } = orig;
   const bx0 = Math.round(hd.x - hw * 0.95), bx1 = Math.round(hd.x + hw * 0.95), by0 = Math.round(hd.y - hh * 1.05), by1 = Math.round(hd.y + hh * 1.05);
   // start at the lightest pixel near the centre
   let sx = -1, sy = -1;
@@ -429,6 +454,7 @@ function headOk(orig, D, st, hd) {
     }
     return false;
   };
+  if (hd.whole && hd.stem) return false;
   if (!hd.filled && !enclosed(orig, st, hd)) return false;
   if (hd.pos <= -2 && !ledger(-2)) return false;
   if (hd.pos >= 10 && !ledger(10)) return false;
@@ -597,6 +623,8 @@ export function recognise(img) {
     st.fifths = kt.fifths; st.keyCount = kt.sharps + kt.flats; st.timeSig = kt.timeSig;
     st.startX = kt.xEnd + s * 0.3;
     heads = heads.filter((h) => h.x > st.startX).map((h) => analyseHead(clean, D, st, h)).filter((h) => headOk(bin, D, st, h));
+    // a blob where another note's stem meets its beam is the beam, not a head
+    heads = heads.filter((h) => !h.filled || !heads.some((g) => g !== h && g.stem && g.flags && g.stem.len < s * 4.9 && (g.stem.x - g.x) * g.stem.dir < 0 && Math.abs(g.stem.x - h.x) < s * 0.7 && Math.abs(h.y - g.y) > s * 2 && Math.abs(g.y + g.stem.dir * g.stem.len - h.y) < s * 1.3));
     // drop "heads" that are really parts of text or accidentals: no stem and not hollow-whole-like
     const used = new Set([cl.comp && cl.comp.id, ...kt.used.map((c) => c.id)].filter(Boolean));
     heads.forEach((h) => { const id = hitComp(C, h.x, h.y); if (id) { used.add(id); h.comp = id; } });
@@ -738,6 +766,22 @@ function fitMeasure(evs, len) {
   if (t < len) evs.push(...decompose(len - t).map((p) => ({ d: p.d, dots: p.dots, rest: true, n: [] })));
   return evs;
 }
+// a system with fewer staves than parts: keep the order, match the clefs (surplus staves are left out)
+function assignStaves(staves, clefs) {
+  const n = staves.length, m = clefs.length;
+  if (n === m) return staves.map((_, i) => i);
+  const cost = (st, c) => (!st.clef ? 0.5 : st.clef === c ? 0 : st.clef[0] === c[0] ? 0.6 : 2);
+  const memo = {};
+  const go = (i, k) => { // staves from i on, parts from k on
+    if (i >= n || k >= m) return { c: Math.max(0, n - i) * 3, a: Array(Math.max(0, n - i)).fill(-1) };
+    const key = i + ',' + k;
+    if (memo[key]) return memo[key];
+    const use = go(i + 1, k + 1), skipP = go(i, k + 1), skipS = go(i + 1, k);
+    const o = [{ c: use.c + cost(staves[i], clefs[k]), a: [k, ...use.a] }, { c: skipP.c + 0.01, a: skipP.a }, { c: skipS.c + 3, a: [-1, ...skipS.a] }];
+    return (memo[key] = o.reduce((x, y) => (y.c < x.c ? y : x)));
+  };
+  return go(0, 0).a;
+}
 const NAMES4 = ['Sopran', 'Alt', 'Tenor', 'Bass'];
 // a full score from the recognised page (or pages)
 export function toScore(results, { title = 'Erkannte Noten' } = {}) {
@@ -746,20 +790,29 @@ export function toScore(results, { title = 'Erkannte Noten' } = {}) {
   if (!all.length) return null;
   const counts = {};
   all.forEach((sy) => { counts[sy.staves.length] = (counts[sy.staves.length] || 0) + 1; });
-  const nSt = +Object.entries(counts).sort((a, b) => b[1] - a[1] || b[0] - a[0])[0][0];
-  const systems = all.filter((sy) => sy.staves.length === nSt);
+  let nSt = +Object.entries(counts).sort((a, b) => b[1] - a[1] || b[0] - a[0])[0][0];
+  // the first system names every part; later ones often leave out staves that only have rests
+  const n0 = all[0].staves.length;
+  if (n0 > nSt && all[0].staves.every((st) => st.clef)) nSt = n0;
   const fifthsVotes = {};
   res.forEach((r) => { fifthsVotes[r.fifths] = (fifthsVotes[r.fifths] || 0) + r.staves.length; });
   const fifths = +Object.entries(fifthsVotes).sort((a, b) => b[1] - a[1])[0][0];
   // clefs from the first system (later systems repeat them)
   const clefs = [...Array(nSt).keys()].map((k) => {
     const v = {};
-    systems.forEach((sy) => { const c = sy.staves[k].clef; if (c) v[c] = (v[c] || 0) + 1; });
+    all.forEach((sy) => { const c = sy.staves.length === nSt && sy.staves[k].clef; if (c) v[c] = (v[c] || 0) + 1; });
     return Object.entries(v).sort((a, b) => b[1] - a[1])[0]?.[0] || (nSt === 2 && k === 1 ? 'F' : 'G');
   });
-  const staffM = [...Array(nSt).keys()].map((k) => systems.flatMap((sy) => staffMeasures(sy.staves[k], clefs[k], fifths)));
+  // which part every staff of a system belongs to; every part gets the same number of measures per
+  // system, so a staff that was left out or misread never shifts the music after it
+  const staffM = clefs.map(() => []);
+  for (const sy of all) {
+    const at = assignStaves(sy.staves, clefs);
+    const got = clefs.map((c, k) => (at.includes(k) ? staffMeasures(sy.staves[at.indexOf(k)], c, fifths) : []));
+    const n = Math.max(...got.map((g) => g.length));
+    got.forEach((g, k) => { while (g.length < n) g.push({ v: [[], []], twoV: false }); staffM[k].push(...g); });
+  }
   // bar length: the most frequent sum of the measures
-  const nM = Math.max(...staffM.map((m) => m.length));
   const sumsV = {};
   staffM.forEach((ms) => ms.forEach((m, i) => {
     if (i === 0) return;
@@ -769,20 +822,57 @@ export function toScore(results, { title = 'Erkannte Noten' } = {}) {
   const STD = [192, 144, 96, 72, 240, 288, 48, 120, 168];
   let mlen = 192, bestN = -1;
   for (const L of STD) { const n = (sumsV[L] || 0) * 3 + Object.entries(sumsV).filter(([t]) => Math.abs(+t - L) <= 12).reduce((a, [, c]) => a + c, 0); if (n > bestN) { bestN = n; mlen = L; } }
-  const metre = { 192: [4, 4], 144: [3, 4], 96: [2, 4], 72: [6, 8], 240: [5, 4], 288: [6, 4], 48: [1, 4], 120: [5, 8], 168: [7, 8] }[mlen] || [4, 4];
+  // a barline that was not seen: the bar holds twice (three times …) the time in most staves – cut it
+  // there instead of squeezing the notes into one bar
+  const sumV = (v) => v.reduce((a, e) => a + (e.whole ? 0 : lenOf(e.d, e.dots)), 0);
+  for (let i = 0; i < Math.max(...staffM.map((m) => m.length)); i++) {
+    const ts = staffM.map((ms) => (ms[i] ? Math.max(sumV(ms[i].v[0]), sumV(ms[i].v[1])) : 0)).filter((t) => t > 0);
+    if (!ts.length) continue;
+    const med = [...ts].sort((a, b) => a - b)[ts.length >> 1], k = Math.round(med / mlen);
+    if (k < 2 || k > 4 || med < mlen * 1.85) continue;
+    for (const ms of staffM) {
+      if (!ms[i]) continue;
+      const out = [...Array(k)].map(() => ({ v: [[], []], twoV: ms[i].twoV }));
+      ms[i].v.forEach((v, vi) => {
+        // whole-bar rests stand for a bar each
+        let t = 0;
+        for (const e of v) { out[Math.min(k - 1, Math.floor(t / mlen + 1e-6))].v[vi].push(e); t += e.whole ? mlen : lenOf(e.d, e.dots); }
+      });
+      ms.splice(i, 1, ...out);
+    }
+    i += k - 1;
+  }
+  const nM = Math.max(...staffM.map((m) => m.length));
+  // changes of the metre: from here on most bars agree on another length
+  const val = [...Array(nM).keys()].map((i) => {
+    const ts = staffM.map((ms) => (ms[i] ? Math.max(sumV(ms[i].v[0]), sumV(ms[i].v[1])) : 0)).filter((t) => t > 0);
+    const c = {}; ts.forEach((t) => { c[t] = (c[t] || 0) + 1; });
+    const e = Object.entries(c).sort((a, b) => b[1] - a[1])[0];
+    return e && e[1] >= Math.max(1, ts.length * 0.5) ? +e[0] : 0;
+  });
+  const lens = []; const changes = {};
+  for (let i = 0, cur = mlen; i < nM; i++) {
+    if (i > 0 && val[i] && val[i] !== cur && STD.includes(val[i])) {
+      const next = val.slice(i, i + 6).filter(Boolean), n = next.filter((t) => t === val[i]).length;
+      if (n >= 3 && n >= next.length * 0.66) { cur = val[i]; changes[i] = cur; }
+    }
+    lens.push(cur);
+  }
+  const METRES = { 192: [4, 4], 144: [3, 4], 96: [2, 4], 72: [6, 8], 240: [5, 4], 288: [6, 4], 48: [1, 4], 120: [5, 8], 168: [7, 8] };
+  const metre = METRES[mlen] || [4, 4];
   // pickup: a short first measure in every staff
   const firsts = staffM.map((ms) => ms[0] ? ms[0].v[0].reduce((a, e) => a + (e.whole ? mlen : lenOf(e.d, e.dots)), 0) : mlen);
   const pk = firsts.every((t) => t > 0 && t < mlen) ? Math.max(...firsts) : 0;
   const pickup = pk && pk % 6 === 0 ? pk : 0;
   const parts = [];
-  const piano = nSt === 2 && (systems.some((sy) => sy.brace) || (clefs[0][0] === 'G' && clefs[1] === 'F'));
+  const piano = nSt === 2 && (all.some((sy) => sy.brace) || (clefs[0][0] === 'G' && clefs[1] === 'F'));
   const staves = staffM.map((ms, k) => {
     const st = { clef: clefs[k], ev: [] };
     const twoV = ms.some((m) => m.twoV && m.v[1].length);
     if (twoV) st.v2 = [];
     for (let i = 0; i < nM; i++) {
       const m = ms[i] || { v: [[], []] };
-      const L = i === 0 && pickup ? pickup : mlen;
+      const L = i === 0 && pickup ? pickup : lens[i];
       st.ev.push(...fitMeasure(m.v[0].map((e) => ({ ...e })), L));
       if (twoV) st.v2.push(...fitMeasure(m.v[1].map((e) => ({ ...e })), L));
     }
@@ -794,7 +884,7 @@ export function toScore(results, { title = 'Erkannte Noten' } = {}) {
     const choir = nSt === 4 && clefs[3] === 'F';
     staves.forEach((st, k) => parts.push({ name: choir ? NAMES4[k] : nSt === 1 ? 'Melodie' : `Stimme ${k + 1}`, staves: [st] }));
   }
-  return { title, composer: '', tempo: 90, beats: metre[0], beatType: metre[1], fifths, mode: 'major', ...(pickup ? { pickup } : {}), parts };
+  return { title, composer: '', tempo: 90, beats: metre[0], beatType: metre[1], fifths, mode: 'major', ...(pickup ? { pickup } : {}), ...(Object.keys(changes).length ? { meas: Object.fromEntries(Object.entries(changes).map(([i, l]) => [i, { time: METRES[l] || [4, 4] }])) } : {}), parts };
 }
 // manual choices of the dialog: one clef for every staff ('pairs' = piano G/F) and / or a fixed key
 export function withOptions(res, { clef = 'auto', fifths = 'auto' } = {}) {
