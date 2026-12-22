@@ -70,51 +70,66 @@ export class Metronome {
   }
   async start() {
     this.running = true;
+    const run = (this.run = (this.run || 0) + 1);
     await this.engine.init();
-    if (!this.running) return;
-    this.tickIdx = 0;
-    this.bar = 0;
+    if (!this.running || run !== this.run) return;
+    this.beat = 0; this.sub = 0; this.bar = 0;
     this.startBpm = this.bpm;
     this.next = this.engine.now + 0.1;
+    clearInterval(this.timer);
     this.timer = setInterval(() => this.tick(), 25);
   }
-  stop() { this.running = false; clearInterval(this.timer); if (this.trainer.on) this.bpm = this.startBpm; }
+  stop() { this.running = false; clearInterval(this.timer); if (this.trainer.on && this.startBpm) this.bpm = this.startBpm; }
+  // tempo set by hand: also the tempo the trainer goes back to
+  setBpm(v) { this.bpm = Math.max(20, Math.min(300, Math.round(v) || 90)); this.startBpm = this.bpm; return this.bpm; }
   tick() {
     const now = this.engine.now;
-    while (this.next < now + 0.12) {
-      const per = this.beats * this.subdiv;
-      const pos = this.tickIdx % per;
-      const beat = Math.floor(pos / this.subdiv);
-      const sub = pos % this.subdiv;
-      if (pos === 0 && this.tickIdx > 0) {
+    // in the background timers fire only about once a second: plan further ahead
+    const ahead = document.hidden ? 1.6 : 0.12;
+    // after a long pause of the device (standby): go on from here instead of catching up in a burst
+    if (this.next < now - 0.3) { this.beatEnd = now + 0.05; this.sub = this.subdiv; this.next = this.beatEnd; }
+    while (this.next < now + ahead) {
+      // beats and subdivision are counted separately, so both can change while running without losing the "1"
+      if (this.sub && (this.sub >= this.subdiv || this.next >= this.beatEnd - 0.001)) {
+        this.sub = 0; this.beat++;
+        // changed in the middle of a beat: the next one still comes on time
+        if (this.beatEnd - this.next > 0.001) { this.next = this.beatEnd; continue; }
+      }
+      if (this.beat >= this.beats) {
+        this.beat = 0;
         this.bar++;
-        if (this.trainer.on && this.bar % this.trainer.every === 0) {
+        if (this.trainer.on && this.bar % this.trainer.every === 0 && this.bpm !== this.trainer.target) {
           const dir = Math.sign(this.trainer.target - this.bpm);
           this.bpm = dir > 0 ? Math.min(this.trainer.target, this.bpm + this.trainer.step) : Math.max(this.trainer.target, this.bpm - this.trainer.step);
         }
       }
-      const muted = this.gap.on && (this.bar % (this.gap.play + this.gap.mute)) >= this.gap.play;
+      const { beat, sub, bar, bpm } = this;
+      const muted = this.gap.on && (bar % (this.gap.play + this.gap.mute)) >= this.gap.play;
       const acc = this.accents[beat] ?? 1;
       if (!muted && acc > 0) {
         if (sub === 0) this.engine.click(this.next, acc === 2 && this.beats > 1);
         else this.engine.click(this.next, false, 0.35);
       }
       if (sub === 0) {
-        const b = beat, bar = this.bar, bpm = this.bpm;
-        setTimeout(() => this.onBeat && this.onBeat(b, bar, bpm, muted), Math.max(0, (this.next - now) * 1000));
+        const run = this.run;
+        setTimeout(() => { if (this.running && run === this.run && this.onBeat) this.onBeat(beat, bar, bpm, muted); }, Math.max(0, (this.next - now) * 1000));
       }
-      this.next += 60 / this.bpm / this.subdiv;
-      this.tickIdx++;
+      if (sub === 0) this.beatEnd = this.next + 60 / bpm;
+      this.next += 60 / bpm / this.subdiv;
+      this.sub++;
     }
   }
   tap() {
-    const t = performance.now();
-    this.taps = this.taps.filter((x) => t - x < 2500);
-    this.taps.push(t);
-    if (this.taps.length >= 2) {
-      const d = (this.taps[this.taps.length - 1] - this.taps[0]) / (this.taps.length - 1);
-      this.bpm = Math.max(20, Math.min(300, Math.round(60000 / d)));
+    const t = performance.now(), n = this.taps.length;
+    if (n && t - this.taps[n - 1] > 3200) this.taps = [];
+    // clearly another tempo than before: start counting anew from the last tap
+    if (this.taps.length >= 3) {
+      const mean = (this.taps[this.taps.length - 1] - this.taps[0]) / (this.taps.length - 1), r = (t - this.taps[this.taps.length - 1]) / mean;
+      if (r < 0.7 || r > 1.4) this.taps = this.taps.slice(-1);
     }
+    this.taps.push(t);
+    this.taps = this.taps.slice(-9);
+    if (this.taps.length >= 2) this.setBpm(60000 / ((t - this.taps[0]) / (this.taps.length - 1)));
     return this.bpm;
   }
 }
