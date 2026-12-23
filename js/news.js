@@ -1,6 +1,14 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 90, items: [
+    'Noten scannen geht schneller: Der Liedtext wird von mehreren Lesern gleichzeitig gelesen, und unklare Seiten werden nicht mehr doppelt durchgerechnet',
+    'Der Balken beim Einlesen läuft nur noch vorwärts, auch bei mehreren Seiten',
+    'Viel weniger Rückfragen nach dem Scannen. Eindeutiges (fehlende Fermate, falsch gelesene Buchstaben, Bögen ohne Ziel) berichtigt Cantoro selbst; was geändert wurde, steht in der Prüfkarte',
+    'Übersehene Pausen landen öfter an der richtigen Stelle im Takt statt immer am Ende',
+    'Prüfkarte: Unter dem Ausschnitt vom Blatt steht jetzt derselbe Takt, wie Cantoro ihn gelesen hat. Tippe darin eine Note an und ändere sie gleich dort',
+    'Im Fenster „Note ändern“: Noten und Pausen im Takt nach vorn und nach hinten schieben, Pause davor einfügen',
+  ] },
   { v: 89, items: [
     'Scannen am Handy: quer liegen jetzt alle Knöpfe neben dem Bild statt außerhalb; Drehen, Zuschneiden und Löschen sind größer',
     'Die Zurück-Taste schließt beim Scannen erst die Kamera, dann das Fenster – nicht mehr die App',

@@ -6387,13 +6387,14 @@ function showIssues(el, is, warn) {
 // ----- plausibility: one finding after the other, with the place on the original sheet and a correction -----
 const omrPages = {}; // scan id -> pictures of the pages (as long as the app is open)
 var plaus = null, nq = null; // showTab may run before this line
-function plausPic(box, x) { // the bar on the scanned sheet
+function plausPic(box, x, sx = null) { // the bar on the scanned sheet
   const S = editor.sc.scan, im = S && omrPages[S.id], b = S && S.bars && S.bars[x.m]; if (!im || !b || !im[b[0]]) return false;
   const g0 = im[b[0]], st = b.slice(3).find((q) => q[0] === x.gi); if (!st) return false;
   const h = st[2] - st[1], y0 = Math.max(0, Math.round(st[1] - h * 1.1)), y1 = Math.min(g0.h, Math.round(st[2] + h * 1.1)), x0 = Math.max(0, b[1]), x1 = Math.min(g0.w, b[2]);
   if (x1 - x0 < 10 || y1 - y0 < 10) return false;
+  const a = sx == null ? -1e9 : sx - x0, w = h * 0.36; // the note that is being changed: a blue strip
   box.width = x1 - x0; box.height = y1 - y0; const g = box.getContext('2d'), d = g.createImageData(box.width, box.height);
-  for (let y = 0; y < box.height; y++) for (let q = 0; q < box.width; q++) { const v = g0.gray[(y0 + y) * g0.w + x0 + q], i = (y * box.width + q) * 4; d.data[i] = d.data[i + 1] = d.data[i + 2] = v; d.data[i + 3] = 255; }
+  for (let y = 0; y < box.height; y++) for (let q = 0; q < box.width; q++) { const v = g0.gray[(y0 + y) * g0.w + x0 + q], i = (y * box.width + q) * 4, on = Math.abs(q - a) < w; d.data[i] = on ? v * 0.8 : v; d.data[i + 1] = on ? v * 0.84 : v; d.data[i + 2] = v; d.data[i + 3] = 255; }
   g.putImageData(d, 0, 0); return true;
 }
 function plausClose() { nqClose(false); const c = document.getElementById('plausCard'); if (!c) return; c.remove(); plaus = null; editor.marks = []; }
@@ -6405,7 +6406,11 @@ function plausBox() {
     c.onclick = (e) => {
       const b = e.target.closest('button'); if (!b || !plaus) return; const x = plaus.list[plaus.i];
       if (b.dataset.p === 'x') { plausClose(); editor.render(); return; }
-      if (b.dataset.p === 'note') { plausShow(); nqOpen(); if (nq) nq.issue = x; return; }
+      if (b.dataset.p === 'auto') { const q = editor.sc.scan.auto[+b.dataset.i]; editor.staff = q.gi; editor.voice = q.v; editor.sel = q.ei; editor.anchor = null; editor.msel = []; editor.selByUser = true; editor.render(); editor.scrollToSel(); syncEditorUI(); const pic = c.querySelector('canvas'); if (pic) pic.classList.toggle('hidden', !plausPic(pic, q)); barDraw(c.querySelector('.nq-bar'), q, [{ gi: q.gi, v: q.v, ei: q.ei, color: '#7468ff' }], q.t[0] === '„');
+        // the card shows this place now; the arrows lead back to the questions
+        c.querySelector('details').open = false; const t = c.querySelector('.pl-t'); if (t) { t.querySelector('b').textContent = `Takt ${q.bar} · ${editor.staffLabel(q.gi)}`; t.querySelector('span').textContent = `Selbst berichtigt: ${q.t}. Stimmt das nicht, tippe die Note an und ändere sie.`; }
+        c.querySelectorAll('.pl-b button:not([data-p=x]), .pl-tip').forEach((e) => e.classList.add('hidden')); return; }
+      if (b.dataset.p === 'note') { plausShow(); nqOpen(null, x, true); return; }
       if (b.dataset.p === 'go') { plaus.i = (plaus.i + +b.dataset.d + plaus.list.length) % plaus.list.length; plausShow(); return; }
       if (b.dataset.p === 'fix') { editor.snapshot(); x.fixes[+b.dataset.i].go(editor.sc); }
       if (b.dataset.p === 'all') { const l = plausSure(plaus.list), S = editor.sc.scan || (editor.sc.scan = {}); editor.snapshot(); l.forEach((q) => { q.fixes[0].go(editor.sc); (S.ok || (S.ok = [])).push(q.id); }); editor.changed(); toast(`${l.length} Wörter berichtigt. Rückgängig geht mit dem Pfeil.`, 3000); plausOpen(); return; }
@@ -6426,7 +6431,7 @@ async function plausOpen({ quiet = false, from = 0, keep = false } = {}) {
   let c = document.getElementById('plausCard');
   if (!list.length && sc0.scan && sc0.scan.id) { // a scan: single notes can still be corrected
     plausBox(); plaus = { list, i: 0, sc: sc0 }; c = document.getElementById('plausCard'); if (activeTab === 'edit') { editor.marks = []; editor.render(); }
-    c.innerHTML = `<div class="pl-h"><b>Prüfung</b><span class="muted small">nichts mehr offen ✓</span><button class="btn ghost" data-p="x" title="Schließen">${ico('x')}</button></div><div class="pl-t"><span>Takte, Töne und Harmonien passen zusammen. Ist doch eine Note falsch? Tippe sie an.</span></div><div class="pl-b"><button class="btn primary" data-p="x">Fertig</button></div>`;
+    c.innerHTML = `<div class="pl-h"><b>Prüfung</b><span class="muted small">nichts mehr offen ✓</span><button class="btn ghost" data-p="x" title="Schließen">${ico('x')}</button></div><div class="pl-t"><span>Takte, Töne und Harmonien passen zusammen. Ist doch eine Note falsch? Tippe sie an.</span></div><canvas class="pl-pic hidden"></canvas><div class="nq-bar hidden"></div>${plausAuto()}<div class="pl-b"><button class="btn primary" data-p="x">Fertig</button></div>`;
     return 0;
   }
   if (!list.length) { if (c) c.remove(); plaus = null; if (!quiet) toast('Alles stimmig: Takte, Töne, Harmonien und Text passen ✓', 2600); return 0; }
@@ -6435,6 +6440,8 @@ async function plausOpen({ quiet = false, from = 0, keep = false } = {}) {
   plausShow(keep);
   return list.length;
 }
+// what was put right without asking; a tap shows the place
+const plausAuto = () => { const l = (editor.sc.scan && editor.sc.scan.auto) || []; return l.length ? `<details class="pl-au"><summary>${l.length === 1 ? 'Eine Stelle' : l.length + ' Stellen'} selbst berichtigt</summary><div>${l.map((q, i) => `<button data-p="auto" data-i="${i}">Takt ${q.bar} · ${esc(editor.staffLabel(q.gi))}: ${esc(q.t)}</button>`).join('')}</div></details>` : ''; };
 const plausSure = (list) => list.filter((x) => x.type === 'text' && x.fixes[0] && x.fixes[0].sure);
 // a word written by hand: syllables with hyphens go to the notes in order
 function plausOwn(x, txt) {
@@ -6446,13 +6453,14 @@ function plausOwn(x, txt) {
 function plausShow(keep = false) { // keep: the selection stays where it is
   const c = document.getElementById('plausCard'), { list, i } = plaus, x = list[i];
   c.innerHTML = `<div class="pl-h"><b>Prüfung</b><span class="muted small">${i + 1} von ${list.length}</span><button class="btn ghost" data-p="go" data-d="-1" title="Zurück">${ico('left')}</button><button class="btn ghost" data-p="go" data-d="1" title="Weiter">${ico('right')}</button><button class="btn ghost" data-p="x" title="Schließen">${ico('x')}</button></div>`
-    + `<div class="pl-t"><b>Takt ${x.bar} · ${esc(editor.staffLabel(x.gi))}</b><span>${esc(x.msg)}</span></div><canvas class="pl-pic hidden" title="So steht es auf dem Blatt"></canvas>${i || x.type === 'text' ? '' : '<div class="muted small pl-tip">Auch jede andere Note lässt sich antippen und ändern.</div>'}`
+    + `<div class="pl-t"><b>Takt ${x.bar} · ${esc(editor.staffLabel(x.gi))}</b><span>${esc(x.msg)}</span></div><canvas class="pl-pic hidden" title="So steht es auf dem Blatt"></canvas><div class="nq-bar" title="So hat Cantoro den Takt gelesen. Tippe eine Note an, um sie zu ändern."></div>${i || x.type === 'text' ? '' : '<div class="muted small pl-tip">Oben das Blatt, darunter der gelesene Takt. Tippe darin eine Note an, um sie zu ändern.</div>'}${i ? '' : plausAuto()}`
     + `<div class="pl-b">${x.fixes.map((f, k) => `<button class="btn${k ? '' : ' primary'}" data-p="fix" data-i="${k}">${esc(f.label)}</button>`).join('')}${x.type !== 'text' ? `<button class="btn${x.fixes.length ? '' : ' primary'}" data-p="note">Note ändern</button>` : ''}<button class="btn" data-p="ok">Passt so</button>${plausSure(list).length > 1 && x.type === 'text' ? `<button class="btn" data-p="all" title="Wörter, die in anderen Stimmen oder an anderer Stelle schon richtig stehen">Alle ${plausSure(list).length} sicheren Wörter übernehmen</button>` : ''}${x.edit ? '<button class="btn" data-p="own">Selbst schreiben</button>' : ''}</div>`;
   const pic = c.querySelector('canvas'); if (plausPic(pic, x)) pic.classList.remove('hidden');
   if (activeTab !== 'edit') return;
   if (!keep) { editor.staff = x.gi; editor.voice = x.v || 0; editor.sel = x.ei; editor.anchor = null; editor.msel = []; editor.selByUser = true; }
   // every doubtful note is orange, the one the card talks about red
   editor.marks = [...list.filter((q) => q !== x && q.type !== 'text'), x].map((q) => ({ gi: q.gi, v: q.v || 0, ei: q.ei, ...(q.ni != null ? { ni: q.ni } : {}), color: q === x ? '#e5484d' : '#e58a00' }));
+  barDraw(c.querySelector('.nq-bar'), x, editor.marks, x.type === 'text');
   editor.render(); syncEditorUI();
 }
 $('eaPlaus').onclick = () => plausOpen();
@@ -6461,19 +6469,18 @@ $('eaPlaus').onclick = () => plausOpen();
 const NQ_DUR = ['w', 'h', 'q', 'e', 's', 't'];
 const nqName = (n) => { const F = editor.fifthsHere(), s = spell(n.m, F, n.p || 0), de = settings.naming !== 'en'; const b = de && s.step === 'B' ? (s.alter === -1 ? 'B' : 'H') : s.step, al = de ? (s.alter === 1 ? 'is' : s.alter === -1 ? (s.step === 'B' ? '' : /[EA]/.test(s.step) ? 's' : 'es') : '') : s.alter === 1 ? '♯' : s.alter === -1 ? '♭' : ''; return b + al + s.oct; };
 function nqBar() { const L = edLayout(editor.sc); return { L, m: L.measAt(Math.max(0, editor.timeOf(editor.staff, editor.sel - 1, editor.voice))) }; }
-// the piece of the scanned sheet around the note, the note marked
-function nqPic(box, e, m) {
-  const S = editor.sc.scan, im = S && omrPages[S.id], b = S && S.bars && S.bars[m]; if (!im || !b || !im[b[0]]) return false;
-  if (e.sx == null || e.sx < b[1] || e.sx > b[2]) return plausPic(box, { m, gi: editor.staff });
-  const g0 = im[b[0]], st = b.slice(3).find((q) => q[0] === editor.staff); if (!st) return false;
-  const h = st[2] - st[1], y0 = Math.max(0, Math.round(st[1] - h * 0.9)), y1 = Math.min(g0.h, Math.round(st[2] + h * 0.9)), x0 = Math.max(0, Math.round(e.sx - h * 3.4)), x1 = Math.min(g0.w, Math.round(e.sx + h * 3.4));
-  if (x1 - x0 < 10 || y1 - y0 < 10) return false;
-  box.width = x1 - x0; box.height = y1 - y0; const g = box.getContext('2d'), d = g.createImageData(box.width, box.height), a = e.sx - x0, w = h * 0.36;
-  for (let y = 0; y < box.height; y++) for (let q = 0; q < box.width; q++) { const v = g0.gray[(y0 + y) * g0.w + x0 + q], i = (y * box.width + q) * 4, on = Math.abs(q - a) < w; d.data[i] = on ? v * 0.8 : v; d.data[i + 1] = on ? v * 0.84 : v; d.data[i + 2] = v; d.data[i + 3] = 255; }
-  g.putImageData(d, 0, 0); return true;
+// the bar as it was read, under the piece of the scanned sheet; a tap on a note in it opens the tools in the same window
+function barDraw(box, x, marks, words) {
+  if (!box) return; const c = box.closest('.plaus');
+  import('./barview.js').then((B) => B.drawBar(box, editor.sc, { gi: x.gi, m: x.m, marks, words, tap: (q) => {
+    editor.staff = x.gi; editor.voice = q.v; editor.anchor = null; editor.msel = []; editor.sel = q.ei; editor.selByUser = true; engine.init();
+    const e = editor.selEv(); if (!e) return; if (!e.rest) editor.audition((q.ni != null && e.n[q.ni] ? [e.n[q.ni]] : e.n).map((n) => n.m), 0.4);
+    if (q.ni != null && !c) editor.setMulti([{ gi: x.gi, v: q.v, ei: q.ei, ni: q.ni }]); else { editor.render(); editor.notify(); }
+    if (c) nqOpen(null, plaus && plaus.list[plaus.i], true); else nqSync();
+  } })).catch((e) => { console.warn('Takt:', e); box.classList.add('hidden'); });
 }
 function nqClose(back = true) {
-  if (!nq) return; const was = nq; nq.el.remove(); nq = null; document.body.classList.remove('nq-on');
+  if (!nq) return; const was = nq; nq.el.remove(); nq = null; document.body.classList.remove('nq-on', 'nq-dock');
   if (back && was.pre == null && plaus && plaus.dirty) {
     if (was.issue) { const S = editor.sc.scan || (editor.sc.scan = {}); (S.ok || (S.ok = [])).push(was.issue.id); editor.save(); } // looked at and changed by hand: done
     plausOpen({ from: plaus.i, keep: !was.issue });
@@ -6481,7 +6488,8 @@ function nqClose(back = true) {
 }
 const nqEv = () => (nq && nq.pre != null ? editor.pre && editor.pre.ev[nq.pre] : editor.selEv()), nqAt = () => (nq.pre != null ? editor.sel + 1 + nq.pre : editor.sel);
 // pre: number of a note in the pre-entry (sung, played or scanned, not taken over yet)
-function nqOpen(pre = null) {
+// docked: stands where the check card was, with the question on top
+function nqOpen(pre = null, issue = null, dock = false) {
   if (activeTab !== 'edit' || editor.play || editor.rec || editor.isPerc() || (pre == null ? editor.sel < 0 || !editor.selEv() : !editor.pre || !editor.pre.ev[pre])) return;
   if (!nq) {
     const el = document.createElement('div'); el.id = 'nq'; el.className = 'nq'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Note ändern'); document.body.append(el); document.body.classList.add('nq-on');
@@ -6494,7 +6502,7 @@ function nqOpen(pre = null) {
     });
   }
   if (pre != null && nq.pre == null) nq.undo = [];
-  nq.pre = pre; nq.issue = null; nq.ni = null;
+  nq.pre = pre; nq.issue = issue; nq.ni = null; if (dock || pre != null || !plaus) nq.dock = dock; document.body.classList.toggle('nq-dock', !!nq.dock);
   if (pre == null) editor.selByUser = true; else { const e = nqEv(); if (!e.rest) editor.audition(e.n.map((n) => n.m), 0.4); }
   nqSync(true);
 }
@@ -6506,20 +6514,23 @@ function nqSync(place = false) {
   const n = e.rest ? null : e.n[one ?? 0], F = editor.fifthsHere(), alt = n ? spell(n.m, F, n.p || 0).alter : null, same = one != null || e.rest || e.n.length === 1;
   const b = (a, t, tip, on = false, cls = '') => `<button data-q="${a}" title="${tip}" aria-label="${tip}" class="${on ? 'on ' : ''}${cls}">${t}</button>`;
   const html = `<div class="nq-h"><button data-q="prev" title="Vorige Note" aria-label="Vorige Note">${ico('left')}</button><b>${e.rest ? 'Pause' : esc((one != null ? [n] : e.n).map(nqName).join(' '))}</b><span class="muted small">${P ? `${nq.pre + 1} von ${editor.pre.ev.length} · Vor-Eingabe` : `Takt ${measNo(L, m)} · ${esc(editor.staffLabel(editor.staff))}`}</span><button data-q="next" title="Nächste Note" aria-label="Nächste Note">${ico('right')}</button><button data-q="x" title="Schließen" aria-label="Schließen">${ico('x')}</button></div>`
-    + '<canvas class="pl-pic hidden" title="So steht es auf dem Blatt"></canvas>'
+    + (nq.issue ? `<div class="nq-q">${esc(nq.issue.msg)}</div>` : '') + `<canvas class="pl-pic hidden" title="So steht es auf dem Blatt"></canvas>${P ? '' : '<div class="nq-bar" title="Tippe eine Note an"></div>'}`
     + (!e.rest && e.n.length > 1 ? `<div class="nq-r nq-ch">${b('all', 'Akkord', 'Alle Töne des Akkords', one == null)}${e.n.map((q, i) => b('n:' + i, esc(nqName(q)), 'Nur diesen Ton', one === i)).join('')}</div>` : '')
     + (e.rest ? '' : `<div class="nq-r">${b('down', ico('down'), 'Tiefer')}${b('up', ico('up'), 'Höher')}${b('acc:-1', '♭', 'Mit b', same && alt === -1, 'ac')}${b('acc:0', '♮', 'Ohne Vorzeichen', same && alt === 0, 'ac')}${b('acc:1', '♯', 'Mit Kreuz', same && alt === 1, 'ac')}</div>`)
     + `<div class="nq-r">${NQ_DUR.map((d) => b('d:' + d, noteIcon(d), (DURS.find((x) => x.id === d) || {}).name || d, e.d === d)).join('')}${b('dot', '<i class="nq-dot"></i>', 'Punktiert', !!e.dots)}${P ? '' : b('tup', '3', 'Triole', e.tup === true)}</div>`
-    + `<div class="nq-r nq-t">${b('rest', e.rest ? 'Als Note' : 'Als Pause', e.rest ? 'Pause in eine Note umwandeln' : 'Note in eine Pause umwandeln')}${e.rest || P ? '' : b('tie', 'Haltebogen', 'Haltebogen zur nächsten Note', !!e.tie)}${e.rest ? '' : b('tone', '+ Ton', 'Einen Ton dazu (Akkord), danach mit den Pfeilen verschieben')}${b('ins', '+ Note', 'Noch eine Note danach')}${b('del', one != null && e.n.length > 1 ? 'Ton weg' : 'Entfernen', one != null && e.n.length > 1 ? 'Nur diesen Ton löschen' : 'Entfernen, der Rest des Taktes rückt nach', false, 'warn')}${b('undo', ico('undo'), 'Rückgängig')}</div>`;
+    + `<div class="nq-r nq-mv">${b('mv:-1', `${ico('left')} Nach vorn`, 'Im Takt nach vorn, tauscht mit der Note oder Pause davor')}${b('mv:1', `Nach hinten ${ico('right')}`, 'Im Takt nach hinten, tauscht mit der Note oder Pause danach')}</div>`
+    + `<div class="nq-r nq-t">${b('rest', e.rest ? 'Als Note' : 'Als Pause', e.rest ? 'Pause in eine Note umwandeln' : 'Note in eine Pause umwandeln')}${e.rest || P ? '' : b('tie', 'Haltebogen', 'Haltebogen zur nächsten Note', !!e.tie)}${e.rest ? '' : b('tone', '+ Ton', 'Einen Ton dazu (Akkord), danach mit den Pfeilen verschieben')}${b('ins', '+ Note', 'Noch eine Note danach')}${b('insr', '+ Pause', 'Eine Pause davor')}${b('del', one != null && e.n.length > 1 ? 'Ton weg' : 'Entfernen', one != null && e.n.length > 1 ? 'Nur diesen Ton löschen' : 'Entfernen, der Rest des Taktes rückt nach', false, 'warn')}${b('undo', ico('undo'), 'Rückgängig')}${P ? '' : b('x', 'Fertig', 'Fertig, weiter mit der Prüfung', true)}</div>`;
   if (html !== nq.html || nq.pic !== at + ':' + e.sx) {
-    nq.html = html; nq.pic = at + ':' + e.sx; nq.el.innerHTML = html; const pic = nq.el.querySelector('canvas'); if (!P && nqPic(pic, e, m)) pic.classList.remove('hidden');
+    nq.html = html; nq.pic = at + ':' + e.sx; nq.el.innerHTML = html; const pic = nq.el.querySelector('canvas'); if (!P && plausPic(pic, { m, gi: editor.staff }, e.sx)) pic.classList.remove('hidden');
   }
+  if (!P) { const box = nq.el.querySelector('.nq-bar'), c = '#7468ff'; barDraw(box, { gi: editor.staff, m }, [...editor.marks.filter((q) => q.ei !== editor.sel || q.gi !== editor.staff), { gi: editor.staff, v: editor.voice, ei: editor.sel, ...(one != null && e.n.length > 1 ? { ni: one } : {}), color: c }]); }
   if (place || nq.at !== at) { nq.at = at; if (!nq.moved) nqPlace(); }
 }
 // beside the note on large screens, at the lower edge on phones; the note itself stays visible
 function nqPlace() {
   requestAnimationFrame(() => {
     const r = nq && editor.selRect(nqAt()); if (!nq) return; const el = nq.el, w = el.offsetWidth, h = el.offsetHeight, s = $('edSheet');
+    if (nq.dock && innerWidth > 700) { el.style.cssText = ''; return; }
     if (innerWidth <= 700) { el.style.cssText = ''; if (r) { const c = s.getBoundingClientRect(), low = Math.min(c.bottom, innerHeight - h - 12) - 46; if (r.bottom > low || r.top < c.top + 40) s.scrollTop += r.top - Math.max(c.top + 50, Math.min(low - 60, (c.top + low) / 2)); } return; }
     if (!r) { el.style.cssText = 'right:16px;bottom:16px;left:auto;top:auto'; return; }
     const gap = 60, x = Math.max(8, Math.min(innerWidth - w - 8, r.x - w / 2)); let y = r.bottom + gap, X = x;
@@ -6545,6 +6556,8 @@ function nqClick(ev) {
   else if (a === 'rest') editor.toRest();
   else if (a === 'tone') { const top = e.n[e.n.length - 1], F = editor.fifthsHere(); const t = editor.shiftM(top.m, 2, F); if (editor.addToChord(t)) editor.setMulti([{ gi: editor.staff, v: editor.voice, ei: editor.sel, ni: editor.selEv().n.findIndex((n) => n.m === t) }]); }
   else if (a === 'ins') { if (!editor.insertNext()) toast('Der Takt ist voll. Kürze zuerst eine Note oder entferne eine.', 3000); }
+  else if (a === 'insr') { if (!editor.insertRestBefore()) toast('Der Takt ist voll. Kürze zuerst eine Note oder entferne eine.', 3000); }
+  else if (a === 'mv') { const w = editor.moveInBar(+v); if (w) toast(w, 2500); }
   else if (a === 'del') { if (editor.msel.length === 1 && editor.msel[0].ni != null && e.n.length > 1) { editor.del(); editor.msel = []; editor.render(); editor.notify(); } else editor.removeShift(); }
   else if (a === 'undo') editor.undo();
   nqSync();
@@ -6565,6 +6578,8 @@ function nqPre(a, v, e) {
     else if (a === 'rest') { e.rest = !e.rest; e.n = e.rest ? [] : [{ m: editor.refPitch(), p: 0 }]; delete e.tie; nq.ni = null; }
     else if (a === 'tone') { const n = { m: editor.shiftM(e.n[e.n.length - 1].m, 2, F), p: 0 }; e.n.push(n); nq.ni = e.n.length - 1; }
     else if (a === 'ins') { P.ev.splice(nq.pre + 1, 0, JSON.parse(JSON.stringify(e))); nq.pre++; nq.ni = null; }
+    else if (a === 'insr') { P.ev.splice(nq.pre, 0, { d: e.d, dots: e.dots || 0, rest: true, n: [] }); nq.ni = null; }
+    else if (a === 'mv') { const j = nq.pre + +v; if (!P.ev[j]) { nq.undo.pop(); return; } P.ev.splice(nq.pre, 1); P.ev.splice(j, 0, e); nq.pre = j; }
     else if (a === 'del') {
       if (nq.ni != null && e.n.length > 1) { e.n.splice(nq.ni, 1); nq.ni = null; }
       else { P.ev.splice(nq.pre, 1); nq.pre = Math.min(nq.pre, P.ev.length - 1); nq.ni = null; if (!P.ev.length) { nqClose(false); editor.preClear(); return; } }
@@ -6795,7 +6810,7 @@ const omrOpen = (on, keep = false, back = false) => {
     $('omrCanvas').classList.add('hidden'); $('omrEmpty').classList.remove('hidden');
   }
   if (omr.crop) omrCropEnd();
-  if (on) { omrTray(); setTimeout(omrReady, 400); } // the network gets ready while the page is chosen
+  if (on) { omrTray(); setTimeout(async () => { await omrReady(); import('./omrtext.js').then((m) => m.textReady()).catch(() => {}); }, 400); } // the network gets ready while the page is chosen
   else { omrStopCam(); if (omr.busy) { omr.run++; omr.busy = false; $('omrBusy').classList.add('hidden'); } }
 };
 function omrStopCam() {
@@ -7218,33 +7233,44 @@ async function omrRead() {
   const todo = omr.pages.filter((p) => !p.res); if (!todo.length) { omrChanged(); return; }
   omr.busy = true;
   const run = (omr.run = (omr.run || 0) + 1), bar = $('omrBusy'), t0 = performance.now(), n = todo.length;
-  const show = (i, p) => { if (omr.run !== run) return; bar.classList.remove('hidden'); bar.querySelector('b').textContent = n > 1 ? `Seite ${i + 1} von ${n} …` : 'Noten werden gelesen …'; bar.querySelector('i').style.width = Math.round(((i + p) / n) * 100) + '%'; };
+  // notes and words of all pages together; the bar only ever goes forward
+  const part = todo.map(() => [0, 0]); let far = 0, word = 'Noten werden gelesen …';
+  const show = (i, k, p) => {
+    if (omr.run !== run) return; if (i != null) part[i][k] = Math.max(part[i][k], Math.min(1, p));
+    far = Math.max(far, part.reduce((x, q) => x + q[0] * 0.6 + q[1] * 0.4, 0) / n);
+    bar.classList.remove('hidden'); bar.querySelector('b').textContent = word; bar.querySelector('i').style.width = Math.round(far * 100) + '%';
+  };
+  bar.querySelector('i').style.transition = 'none'; bar.querySelector('i').style.width = '0%'; void bar.offsetWidth; bar.querySelector('i').style.transition = '';
   $('omrInfo').textContent = ''; ['omrNew', 'omrUse', 'omrSave'].forEach((k) => { $(k).disabled = true; });
   omrTray();
-  let err = null;
+  let err = null, tNotes = 0; const texts = [];
   for (let i = 0; i < n; i++) {
     const pg = todo[i];
     try {
-      show(i, 0);
+      word = n > 1 ? `Seite ${i + 1} von ${n} …` : 'Noten werden gelesen …'; show(i, 0, 0);
       await new Promise((r) => setTimeout(r, 30));
       const src = await pg.get();
       if (omr.run !== run) return;
       if (!pg.thumb) { pg.thumb = thumbOf(src); omrTray(); }
       omr.cur = omr.pages.indexOf(pg); if (omr.results.length || i === 0) omrPeek();
-      const r = await recogniseSmart(src, (p) => show(i, p * 0.7), pg.turn);
+      const r = await recogniseSmart(src, (p) => show(i, 0, p), pg.turn);
       if (omr.run !== run) return; // closed meanwhile
-      if (r.net && r.staves.length) {
-        show(i, 0.7); bar.querySelector('b').textContent += ' Text';
-        // the title is looked for on every page of a short piece, so that the order can still be changed
-        try { r.text = await (await import('./omrtext.js')).readTexts(r, { first: omr.cur === 0 || omr.pages.length <= 6, onProgress: (p) => show(i, 0.7 + p * 0.3) }); } catch (e) { console.warn('Text auf dem Blatt:', e); }
+      if (src.close) src.close(); show(i, 0, 1); tNotes = performance.now() - t0;
+      const first = omr.cur === 0 || omr.pages.length <= 6;
+      // the words are read while the network already looks at the next page
+      // (the title is looked for on every page of a short piece, so that the order can still be changed)
+      texts.push((async () => {
+        if (r.net && r.staves.length) try { r.text = await (await import('./omrtext.js')).readTexts(r, { first, onProgress: (p) => show(i, 1, p) }); } catch (e) { console.warn('Text auf dem Blatt:', e); }
         if (r.full) r.full = { w: r.full.w, h: r.full.h };
-        if (omr.run !== run) return;
-      }
-      pg.res = r; if (src.close) src.close();
+        show(i, 1, 1); if (omr.run === run) pg.res = r;
+      })());
+      if (texts.length > 1) await texts[texts.length - 2]; // not more than two big pictures at a time
     } catch (e) { console.error(e); err = e; break; }
   }
+  if (omr.run === run && texts.length) { word = 'Text und Angaben …'; show(); }
+  await Promise.all(texts);
   if (omr.run !== run) return;
-  omr.busy = false; bar.classList.add('hidden'); omr.ms = Math.round(performance.now() - t0);
+  omr.busy = false; bar.classList.add('hidden'); omr.ms = Math.round(performance.now() - t0); omr.msN = Math.round(tNotes); try { omr.how = (await import('./omrnet.js')).how(); } catch (e) { /* old way of reading */ }
   omrChanged();
   if (err) $('omrInfo').textContent = 'Erkennung fehlgeschlagen: ' + err.message;
 }
@@ -7295,7 +7321,7 @@ function omrShow() {
   const meas = sts.length ? Math.round(sts[0].ev.reduce((a, e) => a + (DUR_LEN[e.d] || 0) * (e.dots ? 1.5 : 1), 0) / ((sc.beats * 192) / sc.beatType)) : 0;
   const nSt = omr.results.reduce((a, r) => a + r.staves.length, 0);
   $('omrInfo').textContent = nSt
-    ? `${omr.results.length > 1 ? omr.results.length + ' Seiten · ' : ''}${nSt} Notenzeilen · ${sc ? sc.parts.map((p) => p.name).join(', ') + ' · ' + sc.beats + '/' + sc.beatType + ' · ' + keyName(sc.fifths, settings.naming === 'en' ? 'en' : 'de') + '-Dur · ' : ''}≈${meas} Takte · ${n} Noten/Akkorde${angle && !last.net ? ` · Schräglage ${angle}° korrigiert` : ''} · ${(omr.ms / 1000).toFixed(1).replace('.', ',')} s. Grün/Orange = erkannte Noten, Rot = Pausen, Blau = Notenlinien und Taktstriche.${last.classic ? ' (Einfache Erkennung – das genauere Modell konnte nicht geladen werden: ' + last.classic + ')' : ''}`
+    ? `${omr.results.length > 1 ? omr.results.length + ' Seiten · ' : ''}${nSt} Notenzeilen · ${sc ? sc.parts.map((p) => p.name).join(', ') + ' · ' + sc.beats + '/' + sc.beatType + ' · ' + keyName(sc.fifths, settings.naming === 'en' ? 'en' : 'de') + '-Dur · ' : ''}≈${meas} Takte · ${n} Noten/Akkorde${angle && !last.net ? ` · Schräglage ${angle}° korrigiert` : ''} · ${(omr.ms / 1000).toFixed(1).replace('.', ',')} s${omr.ms - omr.msN > 1500 ? ` (Noten ${Math.round(omr.msN / 1000)} s, Text ${Math.round((omr.ms - omr.msN) / 1000)} s${omr.how ? ', ' + omr.how : ''})` : ''}. Grün/Orange = erkannte Noten, Rot = Pausen, Blau = Notenlinien und Taktstriche.${last.classic ? ' (Einfache Erkennung – das genauere Modell konnte nicht geladen werden: ' + last.classic + ')' : ''}`
     : 'Keine Notenlinien gefunden – näher heran, gerader und heller fotografieren.';
   $('omrUse').disabled = !n; $('omrNew').disabled = !n; $('omrSave').disabled = false;
   omrTray();
@@ -7303,8 +7329,11 @@ function omrShow() {
 const DUR_LEN = { w: 192, h: 96, q: 48, e: 24, s: 12, t: 6 };
 // whole piece: a new tab with all parts, clefs, key and metre
 $('omrNew').onclick = () => omrTake();
-function omrTake(at = null) {
-  if (!omr.sc) return;
+async function omrTake(at = null) {
+  if (!omr.sc || omr.taking) return;
+  omr.taking = true; const sc = omr.sc; let auto = [];
+  try { auto = await (await import('./plausauto.js')).autoFix(sc, (await import('./spell.js')).checkText); } catch (e) { console.warn('Berichtigen:', e); } finally { omr.taking = false; }
+  if (omr.sc !== sc || $('omr').classList.contains('hidden')) return;
   openInTab(omr.sc); omr.done = true;
   omrOpen(false);
   $('library').classList.add('hidden');
@@ -7314,7 +7343,7 @@ function omrTake(at = null) {
   setTimeout(async () => {
     editorAtBar(0); const n = await plausOpen({ quiet: true });
     if (at) { editor.staff = at.gi; editor.voice = at.v; editor.sel = at.ei; editor.anchor = null; editor.msel = []; editor.marks = []; editor.selByUser = true; await editor.render(); editor.scrollToSel(); editor.notify(); nqOpen(); return; }
-    toast(n ? `„${editor.sc.title}“ geöffnet. ${n === 1 ? 'Eine Stelle' : n + ' Stellen'} bitte ansehen.` : `„${editor.sc.title}“ geöffnet, die Prüfung hat nichts Auffälliges gefunden.`, 3500);
+    toast(`„${editor.sc.title}“ geöffnet.${auto.length ? ` ${auto.length} Kleinigkeit${auto.length > 1 ? 'en' : ''} selbst berichtigt.` : ''} ${n ? (n === 1 ? 'Eine Stelle' : n + ' Stellen') + ' bitte ansehen.' : 'Die Prüfung hat nichts Auffälliges gefunden.'}`, 4000);
   }, 80);
 }
 // a tap on a note in the scanned picture: the piece opens with exactly this note ready to change

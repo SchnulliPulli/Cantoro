@@ -1,16 +1,27 @@
 // Text on a sheet of music: title, composer, lyricist, names of the voices, tempo words and "cresc." & co.
 // Tesseract (vendor/tesseract, runs on the device) reads the words; where they stand says what they are.
 const BASE = new URL('../vendor/tesseract/', import.meta.url).href;
-let worker = null;
-async function ocr() {
-  if (!worker) worker = (async () => {
+// several readers side by side: the rows of a page do not depend on each other
+const most = () => Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 2) - 1, (navigator.deviceMemory || 8) < 4 ? 1 : 3));
+let team = []; const queue = [];
+function hire() {
+  const m = { busy: false, w: (async () => {
     const T = (await import('../vendor/tesseract/tesseract.esm.min.js')).default;
     return T.createWorker('deu', 1, { workerPath: BASE + 'worker.min.js', corePath: BASE + 'core.wasm.js', langPath: BASE.slice(0, -1), gzip: true, workerBlobURL: false, cacheMethod: 'none' });
-  })().catch((e) => { worker = null; throw e; });
-  return worker;
+  })() };
+  m.w.catch(() => { team = team.filter((q) => q !== m); }); team.push(m); return m;
 }
+// a free reader, or the next one that gets free
+function take() {
+  const f = team.find((m) => !m.busy) || (team.length < most() ? hire() : null);
+  if (f) { f.busy = true; return Promise.resolve(f); }
+  return new Promise((ok) => queue.push(ok));
+}
+function give(m) { const q = queue.shift(); if (q && team.includes(m)) q(m); else { m.busy = false; if (q) take().then(q); } }
 let idle = null;
-const rest = () => { clearTimeout(idle); idle = setTimeout(async () => { const w = worker; worker = null; if (w) (await w).terminate(); }, 60000); };
+const rest = () => { clearTimeout(idle); idle = setTimeout(() => { if (team.some((m) => m.busy)) return rest(); const t = team; team = []; t.forEach((m) => m.w.then((w) => w.terminate()).catch(() => {})); }, 60000); };
+// load the first reader while the page is still being chosen
+export const textReady = () => { if (!team.length) hire(); rest(); return team[0].w.then(() => {}, () => {}); };
 
 // a piece of the page as a canvas: enlarged to a good letter size, paper white, staves wiped out if wanted
 function cut(full, x0, y0, x1, y1, k, wipe = null) {
@@ -38,9 +49,12 @@ function cut(full, x0, y0, x1, y1, k, wipe = null) {
 }
 export async function words(canvas, psm, list = '') {
   if (!canvas) return [];
-  const w = await ocr();
-  await w.setParameters({ tessedit_pageseg_mode: String(psm), user_defined_dpi: '300', tessedit_char_whitelist: list });
-  const r = await w.recognize(canvas, {}, { blocks: true, text: false });
+  const m = await take(); let r;
+  try {
+    const w = await m.w;
+    await w.setParameters({ tessedit_pageseg_mode: String(psm), user_defined_dpi: '300', tessedit_char_whitelist: list });
+    r = await w.recognize(canvas, {}, { blocks: true, text: false });
+  } finally { give(m); }
   const out = [];
   (r.data.blocks || []).forEach((b, bi) => b.paragraphs.forEach((p) => p.lines.forEach((l, li) => l.words.forEach((q) => out.push({ t: q.text.trim(), c: q.confidence, ...canvas.back(q.bbox), line: bi * 100 + li, lh: (l.bbox.y1 - l.bbox.y0), sy: (q.symbols || []).map((s) => { const b = canvas.back(s.bbox); return { t: s.text, x0: b.x0, x1: b.x1, h: b.y1 - b.y0 }; }) })))));
   rest();
@@ -106,16 +120,16 @@ async function shortText(c, x0, y0, x1, y1, h, list, frame = 0) {
 }
 async function signsAbove(full, res, k, S, z0) {
   const out = { nums: [], reh: [] }, st = res.staves, z = Math.max(0.8, Math.min(2.6, 20 / S));
-  for (let si = 0; si < res.systems.length; si++) {
-    const sy = res.systems[si], s = st[sy.staves[0]], x0 = Math.max(0, Math.round(s.left / k - S * 4.5)), x1 = Math.min(full.w, Math.round(s.right / k + S * 3)), w = x1 - x0, H = Math.ceil(S * 9.5);
-    if (w < 40) continue;
+  await Promise.all(res.systems.map(async (sy, si) => {
+    const s = st[sy.staves[0]], x0 = Math.max(0, Math.round(s.left / k - S * 4.5)), x1 = Math.min(full.w, Math.round(s.right / k + S * 3)), w = x1 - x0, H = Math.ceil(S * 9.5);
+    if (w < 40) return;
     const strip = new Uint8ClampedArray(w * H).fill(255), others = st.filter((t) => t !== s);
     for (let x = 0; x < w; x++) {
       const X = (x + x0) * k, c = s.topAt(X) / k, up = Math.max(0, ...others.filter((t) => t.botAt(X) / k < c).map((t) => t.botAt(X) / k + S * 0.4)); let mx = 0;
       for (let y = 0; y < H; y++) { const Y = c - S * 0.3 - H + y, j = Math.floor(Y), f = Y - j; if (j < up || j < 0 || j >= full.h - 1) continue; const v = full.gray[j * full.w + x + x0] * (1 - f) + full.gray[(j + 1) * full.w + x + x0] * f; strip[y * w + x] = v; if (v > mx) mx = v; }
       if (mx) for (let y = 0; y < H; y++) { const Y = c - S * 0.3 - H + y; if (Math.floor(Y) < up || Y < 0) strip[y * w + x] = mx; }
     }
-    const c = cut({ gray: strip, w, h: H }, 0, 0, w, H, z); if (!c) continue;
+    const c = cut({ gray: strip, w, h: H }, 0, 0, w, H, z); if (!c) return;
     const W = c.width, h = c.height, px = c.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, W, h).data, U = S * z, m = 20, lab = new Uint8Array(W * h), stack = new Int32Array(W * h), C = [];
     for (let i0 = 0; i0 < W * h; i0++) {
       if (lab[i0] || px[i0 * 4] > 130) continue;
@@ -141,7 +155,8 @@ async function signsAbove(full, res, k, S, z0) {
       } else if (o.h > U * 1.5 && o.h < U * 3.6 && o.w > U * 0.7 && o.w < U * 3.4 && o.y1 < h - m - U * 0.6 && !C.some((p) => p !== o && p.h > U * 0.4 && p.x0 < o.x1 + U * 1.3 && p.x1 > o.x0 - U * 1.3 && p.y0 < o.y1 && p.y1 > o.y0)) r = await shortText(c, o.x0 - 2, o.y0 - 2, o.x1 + 2, o.y1 + 2, o.h, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ');
       if (r && (r.box ? /^([A-Z]{1,2}\d?|\d{1,3})$/.test(r.t) && r.c > 40 : /^[A-Z]$/.test(r.t) && r.c > 80)) out.reh.push({ sys: si, x: X((o.x0 + o.x1) / 2), x0: X(o.x0), t: r.t, box: !!r.box });
     }
-  }
+  }));
+  out.reh.sort((a, b) => a.sys - b.sys || a.x - b.x);
   // letters without a box only when they go on in order
   const pl = out.reh.filter((q) => !q.box); if (pl.length) { const all = out.reh.map((q) => q.t).filter((t) => /^[A-Z]$/.test(t)); if (!(all.length > 1 && all.every((t, i) => !i || t > all[i - 1])) && !(all.length === 1 && all[0] === 'A')) out.reh = out.reh.filter((q) => q.box); }
   void z0; return out;
@@ -268,19 +283,25 @@ export async function readTexts(res, { first = true, onProgress = null } = {}) {
   P(0.05);
   // the whole page without the staves: words for the players, lyrics, the copyright line
   const wipe = (g, x0, y0) => st.forEach((s) => { const p = s.pts.map((q) => ({ x: q.x / k - x0, t: q.t / k - y0 - S * 0.2, b: q.b / k - y0 + S * 0.2 })); g.beginPath(); p.forEach((q, i) => (i ? g.lineTo(q.x, q.t) : g.moveTo(q.x, q.t))); [...p].reverse().forEach((q) => g.lineTo(q.x, q.b)); g.fill(); });
-  const A = scale(await words(cut(full, Math.min(...st.map((s) => s.left)) / k - S, yT - S * 7, full.w, full.h, z, wipe), 11)); P(0.3);
+  const lf = Math.min(...sy0.map((s) => s.left)) / k, a0 = sy0[0], e0 = sy0[sy0.length - 1];
+  let part = 0; const step = (p) => { P(0.05 + 0.09 * ++part); return p; };
+  const above = signsAbove(full, res, k, S, z).then(step, (e) => { console.warn('Taktzahlen:', e); return {}; });
+  const [A, T, B0, N0] = await Promise.all([
+    words(cut(full, Math.min(...st.map((s) => s.left)) / k - S, yT - S * 7, full.w, full.h, z, wipe), 11),
+    ...(first ? [words(cut(full, 0, 0, full.w, yT - S * 0.6, z), 3),
+      // the line right above the first staff (tempo) once more, the big title next to it disturbs
+      words(cut(full, 0, yT - S * 6, full.w * 0.75, yT - S * 0.4, z * 1.2), 11),
+      words(cut(full, 0, a0.pts[0].t / k - S * 2, lf - S * 0.5, e0.pts[0].b / k + S * 2, z), 11)] : []),
+  ].map((p) => p.then(scale).then(step)));
   if (first) {
-    const T = scale(await words(cut(full, 0, 0, full.w, yT - S * 0.6, z), 3)); P(0.4);
-    // the line right above the first staff (tempo) once more, the big title next to it disturbs
-    const B = scale(await words(cut(full, 0, yT - S * 6, full.w * 0.75, yT - S * 0.4, z * 1.2), 11)).filter((q) => q.y0 > (yT - S * 5.6) * k);
+    const B = B0.filter((q) => q.y0 > (yT - S * 5.6) * k);
     for (const q of [...A, ...B]) if (q.c > 70 && q.y1 < yT * k && !T.some((o) => o.c > 40 && o.x0 < q.x1 && o.x1 > q.x0 && o.y0 < q.y1 && o.y1 > q.y0)) T.push(q);
     // numbers after "=": the metronome mark
     const near = T.filter((q) => q.y1 > (yT - S * 7) * k), eq = near.map((q) => q.t).join(' ').match(/=\s*(?:ca\.?\s*)?(\d{2,3})\b/);
     heading(rows(T.filter((q) => q.c > 40 && !/^[^\p{L}\p{N}©/&–-]+$/u.test(q.t)), S0), res, S0, out);
     if (eq && +eq[1] >= 30 && +eq[1] <= 240) out.bpm = +eq[1];
     // names in front of the first system
-    const lf = Math.min(...sy0.map((s) => s.left)) / k, a = sy0[0], e = sy0[sy0.length - 1];
-    const N = scale(await words(cut(full, 0, a.pts[0].t / k - S * 2, lf - S * 0.5, e.pts[0].b / k + S * 2, z), 11)).filter((q) => q.c > 45 && /[\p{L}|]/u.test(q.t));
+    const N = N0.filter((q) => q.c > 45 && /[\p{L}|]/u.test(q.t));
     const L = []; for (const q of N) { const y = (q.y0 + q.y1) / 2; const idx = res.systems[0].staves; let b = null, bd = S0 * 3.2; idx.forEach((i) => { const m = (st[i].pts[0].t + st[i].pts[0].b) / 2, d = Math.abs(m - y); if (d < bd) { bd = d; b = i; } }); if (b == null) b = 'brace'; (L[b] || (L[b] = [])).push(q); }
     for (const i of Object.keys(L)) {
       const g = L[i].sort((p, q) => (Math.abs(p.y0 - q.y0) < S0 ? p.x0 - q.x0 : p.y0 - q.y0)).map((q) => q.t);
@@ -289,7 +310,6 @@ export async function readTexts(res, { first = true, onProgress = null } = {}) {
     }
     // "Basso I I": one stroke too many, or a II torn apart – the other names tell
     for (const i of Object.keys(out.names)) { const m = /^(.*\p{L}) I I$/u.exec(out.names[i]); if (m) out.names[i] = m[1] + (Object.values(out.names).includes(m[1] + ' II') ? ' I' : ' II'); }
-    P(0.5);
   }
   const used = new Set();
   for (const q of A) { const w = q.c > 20 && known(q.t); if (w) { used.add(q); out.marks.push({ x: q.x0, y: (q.y0 + q.y1) / 2, t: w }); } }
@@ -300,7 +320,7 @@ export async function readTexts(res, { first = true, onProgress = null } = {}) {
   // chord names above the singing line (lead sheets): only when most of what stands there are chords
   const CHD = /^[A-H](#|b|♯|♭|is|es|s)?(maj|min|dim|aug|sus|add|m|M|°|ø|\+|-)?(7|9|6|11|13|5|4|2|maj7|sus4|sus2|7sus4)?(\/[A-H](#|b|♯|♭)?)?$/;
   { const T = A.filter((q) => !used.has(q) && q.c > 35 && res.systems.some((sy) => { const s = st[sy.staves[0]], x = (q.x0 + q.x1) / 2, y = (q.y0 + q.y1) / 2, d = s.topAt(x) - y; return x > s.left && x < s.right && d > S0 * 0.8 && d < S0 * 7; })), ch = T.filter((q) => CHD.test(q.t)); if (ch.length >= 4 && ch.length > T.length * 0.55) out.chords = ch.map((q) => ({ x: q.x0, y: (q.y0 + q.y1) / 2, t: q.t.replace('♯', '#').replace('♭', 'b') })); }
-  try { Object.assign(out, await signsAbove(full, res, k, S, z)); } catch (e) { console.warn('Taktzahlen:', e); }
+  Object.assign(out, await above); P(0.5);
   // lyrics: rows of words below a staff, at about the same distance everywhere on the page
   const at = []; // {i, d}
   res.systems.forEach((sy) => sy.staves.forEach((i, j) => {
@@ -321,19 +341,22 @@ export async function readTexts(res, { first = true, onProgress = null } = {}) {
   if (new Set(ok.map((c) => c.i)).size >= 4) for (const c of [...ok]) if (!ok.some((o) => o.i !== c.i && Math.abs(o.d - c.d) < 0.9)) ok.splice(ok.indexOf(c), 1);
   if (ok.length) {
     let done = 0; const verse = {};
-    for (const c of ok) { // every row on its own, bigger: far fewer slips
+    const read = await Promise.all(ok.map(async (c) => { // every row on its own, bigger: far fewer slips
       const s = st[c.i], gap = Math.min(...ok.filter((o) => o.i === c.i && o !== c).map((o) => Math.abs(o.d - c.d)), 9);
       const R = lyricRow(full, s, st, k, c.d, Math.min(1.45, gap * 0.62), S, Math.max(z, Math.min(3.4, 36 / S)));
       const w = R ? (await lyricWords(R)).filter((q) => q.x > s.left + S0 * 2.4) : [];
-      P(0.5 + (0.5 * ++done) / ok.length);
+      P(0.5 + (0.4 * ++done) / ok.length);
+      return { c, w };
+    }));
+    for (const { c, w } of read) {
       if (w.length && /^\d/.test(w[0].t)) w.shift();
       if (w.length >= 3 || (w.length && c.n >= 2)) out.lyr.push({ staff: c.i, d: c.d, verse: (verse[c.i] = (verse[c.i] || 0) + 1), w });
     }
   }
-  P(1);
+  P(0.9);
   // small italic words (cresc., dim., Solo) once more, line by line and bigger
-  if (st.length <= 40) for (let i = 0; i < st.length; i++) {
-    const s = st[i], x0 = Math.max(0, Math.round(s.left / k)), x1 = Math.min(full.w, Math.round(s.right / k + S)), w = x1 - x0, H = Math.ceil(S * 5.2); if (w < 60) continue;
+  if (st.length <= 40) await Promise.all(st.map(async (s, i) => {
+    const x0 = Math.max(0, Math.round(s.left / k)), x1 = Math.min(full.w, Math.round(s.right / k + S)), w = x1 - x0, H = Math.ceil(S * 5.2); if (w < 60) return;
     const strip = new Uint8ClampedArray(w * H).fill(255), low = S * 0.45;
     for (let x = 0; x < w; x++) { const c = s.topAt((x + x0) * k) / k - low - H; for (let y = 0; y < H; y++) { const Y = c + y, j = Math.floor(Y), f = Y - j; if (j >= 0 && j < full.h - 1) strip[y * w + x] = full.gray[j * full.w + x + x0] * (1 - f) + full.gray[(j + 1) * full.w + x + x0] * f; } }
     const rows = i ? out.lyr.filter((l) => l.staff === i - 1 && l.d != null) : [], up = st[i - 1];
@@ -347,6 +370,7 @@ export async function readTexts(res, { first = true, onProgress = null } = {}) {
       for (const z of wd > 2.4 && wd < 6 ? [32, 46, 24] : [32]) { const q = (await words(cut({ gray: one, w: W, h: B }, 0, 0, W, B, Math.max(1, Math.min(4.5, z / S))), z === 32 ? 7 : 8)).sort((a, c) => c.c - a.c)[0]; t = q && (q.c > 20 || /^cresc/i.test(q.t)) && known(q.t); if (t || (q && q.c > 70)) break; }
       if (t && !out.marks.some((o) => o.t === t && Math.abs(o.x - x) < S0 * 4 && Math.abs(o.y - y) < S0 * 3)) out.marks.push({ x, y, t });
     }
-  }
+  }));
+  P(1);
   return out;
 }

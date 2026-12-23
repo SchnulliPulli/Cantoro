@@ -1960,9 +1960,14 @@ html[data-boot] #pageTitle { visibility: hidden; }
 .nq button.on { background: var(--accent); border-color: var(--accent); color: #fff; } .nq button.warn { color: #ef6b6f; } .nq button.ac { font-size: 21px; }
 .nq-h button { height: 36px; flex: none; }
 .nq-r { display: flex; gap: 5px; margin-top: 6px; } .nq-r button { flex: 1 1 0; } .nq-t { flex-wrap: wrap; } .nq-t button { flex: 1 1 auto; font-size: 13px; padding: 0 9px; }
+.nq-mv button { display: flex; align-items: center; justify-content: center; gap: 4px; font-size: 13px; }
 .nq-ch { overflow-x: auto; } .nq-ch button { flex: 1 0 auto; height: 34px; }
 .nq-dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
 .nq .pl-pic { max-height: 112px; margin-bottom: 2px; }
 .pl-tip { margin: -4px 0 8px; }
+.pl-au { margin: 0 0 8px; font-size: 13px; color: var(--ink2); } .pl-au summary { cursor: pointer; padding: 6px 0; } .pl-au > div { max-height: 30vh; overflow-y: auto; display: grid; gap: 4px; } .pl-au button { text-align: left; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel2); color: var(--ink); font: inherit; cursor: pointer; }
 .omr.omr-has:not(.omr-cam):not(.omr-crop) #omrCanvas { cursor: pointer; } .omr:not(.omr-cam) .omr-hint { top: auto; bottom: 6px; max-width: 96%; white-space: nowrap; font-size: 12px; padding: 4px 10px; }
-@media (max-width: 700px) { .nq { left: 8px; right: 8px; width: auto; bottom: calc(8px + var(--safe-b)); } .nq button { height: 44px; } .nq .pl-pic { max-height: 96px; } body.nq-on .plaus { display: none; } }
+.nq-bar { height: 116px; margin: 0 0 8px; border-radius: 8px; background: #fff; overflow: hidden; cursor: pointer; touch-action: manipulation; } .nq-bar.hidden { display: none; } .nq-bar svg { display: block; }
+.nq { max-height: calc(100dvh - 16px); overflow-y: auto; } .nq .nq-bar { margin: 4px 0 2px; } .nq-q { font-size: 13px; color: var(--ink2); margin-bottom: 6px; }
+.plaus { max-height: calc(100dvh - 90px); overflow-y: auto; } body.nq-dock .plaus { display: none; } body.nq-dock .nq { right: 16px; bottom: calc(16px + var(--safe-b)); width: 400px; }
+@media (max-width: 700px) { body.nq-dock .nq { right: 8px; width: auto; } .nq { left: 8px; right: 8px; width: auto; bottom: calc(8px + var(--safe-b)); } .nq button { height: 44px; } .nq .pl-pic { max-height: 96px; } body.nq-on .plaus { display: none; } }

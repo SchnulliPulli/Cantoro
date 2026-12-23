@@ -3036,6 +3036,40 @@ export class Editor {
     r.ev.splice(k, r.z - k, ...(k < r.z ? decompose(got - len).map((p) => ({ d: p.d, dots: p.dots, rest: true, n: [] })) : [])); r.ev.splice(r.i + 1, 0, n);
     fixTie(r.ev, r.i); this.msel = []; this.anchor = null; this.sel = r.i + 1; this.selByUser = true; this.changed(); this.audition(n.n.map((q) => q.m)); return true;
   }
+  // the selected note, chord or rest changes places with its neighbour in the bar (dir -1 = earlier, 1 = later).
+  // Words and slurs stay at their place in the bar when two notes are exchanged. Returns '' or why it does not work
+  moveInBar(dir) {
+    const e = this.selEv(), ev = this.ev; if (!e || e.gr) return 'Vorschlagsnoten lassen sich nicht einzeln verschieben.';
+    const L = layout(this.sc), T = (i) => this.timeOf(this.staff, i - 1, this.voice), head = (i) => { while (i > 0 && ev[i - 1].gr) i--; return i; };
+    // grace notes go with their note; a tuplet is moved as a whole
+    const tupLen = (a, b) => { let s = 0; for (let i = a; i <= b; i++) s += evLen(ev[i]); return s; }, whole = (x) => Math.abs(x / 6 - Math.round(x / 6)) < 0.01;
+    const block = (i) => { // [from, to] of what moves together
+      if (!ev[i].tup) return [head(i), i];
+      const same = (j) => ev[j] && (ev[j].gr || ev[j].tup === ev[i].tup); let g0 = i; while (same(g0 - 1)) g0--;
+      for (let a = g0; a < ev.length && same(a);) { let b = a; while (same(b + 1) && (ev[b].gr || !whole(tupLen(a, b)) || tupLen(a, b) < 24)) b++; if (i >= a && i <= b) return [a, b]; a = b + 1; }
+      return [i, i];
+    };
+    const inTup = (j) => ev[j] && ev[j].tup && ev[j].tup === e.tup; let A = [head(this.sel), this.sel], j = dir < 0 ? A[0] - 1 : A[1] + 1; while (dir > 0 && ev[j] && ev[j].gr) j++;
+    if (!ev[j]) return dir < 0 ? 'Davor steht nichts mehr.' : 'Danach kommt nichts mehr.';
+    let B; if (e.tup) { const G = block(this.sel); if (inTup(j) && j >= G[0] && j <= G[1]) B = [head(j), j]; else { A = G; const k = dir < 0 ? G[0] - 1 : G[1] + 1; if (!ev[k]) return 'Weiter geht es hier nicht.'; let q = k; while (dir > 0 && ev[q] && ev[q].gr) q++; B = block(q); } } else B = block(j);
+    const a = dir < 0 ? B : A, b = dir < 0 ? A : B, m = L.measAt(T(a[0])), end = T(b[1]) + evLen(ev[b[1]]);
+    if (L.measAt(T(b[1])) !== m || end > L.mStart[m] + L.mLen[m] + 0.5) return dir < 0 ? 'Die Note steht schon ganz vorn im Takt.' : 'Die Note steht schon ganz hinten im Takt.';
+    this.snapshot(); const x = ev[a[1]], y = ev[b[1]];
+    if (a[0] === a[1] && b[0] === b[1] && !x.rest && !y.rest) for (const k of new Set([...Object.keys(x), ...Object.keys(y)])) if (/^ly(r|\d)$/.test(k) || k === 'slS' || k === 'slE') { const q = x[k]; if (y[k] == null) delete x[k]; else x[k] = y[k]; if (q == null) delete y[k]; else y[k] = q; }
+    const cl = ev[a[0]].clef; if (cl != null) { delete ev[a[0]].clef; if (ev[b[0]].clef == null) ev[b[0]].clef = cl; } // a clef stays in front
+    ev.splice(a[0], b[1] - a[0] + 1, ...ev.slice(b[0], b[1] + 1), ...ev.slice(a[1] + 1, b[0]), ...ev.slice(a[0], a[1] + 1));
+    [a[0] - 1, ...Array(b[1] - a[0] + 1).fill(0).map((_, i) => a[0] + i)].forEach((i) => { if (i >= 0) fixTie(ev, i); }); fixSlurs(ev);
+    this.msel = []; this.anchor = null; this.sel = ev.indexOf(e); this.selByUser = true; this.changed(); return '';
+  }
+  // a rest in front of the selected event, as long as it; takes the room from the rests at the end of the bar
+  insertRestBefore() {
+    const r = this.barRoom(), e = this.selEv(); if (!r) return false;
+    const len = evLen(e); let k = r.z, got = r.free; while (got < len && k - 1 > r.i && plainRest(r.ev[k - 1]) && !r.ev[k - 1].tup) got += evLen(r.ev[--k]);
+    if (got < len) return false;
+    this.snapshot(); r.ev.splice(k, r.z - k, ...(k < r.z ? decompose(got - len).map((p) => ({ d: p.d, dots: p.dots, rest: true, n: [] })) : []));
+    let i = r.i; while (i > 0 && r.ev[i - 1].gr) i--; const n = { d: e.d, dots: e.dots || 0, rest: true, n: [] }; if (r.ev[i].clef != null) { n.clef = r.ev[i].clef; delete r.ev[i].clef; }
+    r.ev.splice(i, 0, n); fixTie(r.ev, i - 1); this.msel = []; this.anchor = null; this.sel = i; this.selByUser = true; this.changed(); return true;
+  }
   // where the selected event is on the screen
   selRect(ei = this.sel) {
     const svg = this.el.querySelector('svg'); if (!svg || !this.lay || ei < 0) return null;
