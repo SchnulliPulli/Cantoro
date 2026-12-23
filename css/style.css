@@ -1939,3 +1939,18 @@ html[data-boot] #pageTitle { visibility: hidden; }
   .omr.omr-cam .omr-shutter { order: -1; width: 60px; height: 60px; background: radial-gradient(circle, #fff 0 22px, transparent 23px), conic-gradient(#22c55e calc(var(--p) * 1turn), #ffffff59 0); }
   .omr.omr-cam .omr-sb { min-height: 42px; } .omr.omr-cam .omr-pics { position: absolute; left: 6px; bottom: 6px; max-width: 60%; }
 }
+
+/* quick change of one note while checking */
+.nq { position: fixed; z-index: 60; width: 348px; max-width: calc(100vw - 16px); box-sizing: border-box; background: var(--panel); border: 1px solid var(--accent); border-radius: 16px; padding: 8px 10px 10px; box-shadow: 0 14px 44px #0009; }
+.nq-h { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; cursor: move; touch-action: none; user-select: none; -webkit-user-select: none; }
+.nq-h b { font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .nq-h span { margin-right: auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nq button { min-width: 36px; height: 40px; padding: 0 6px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel2); color: var(--ink); font: inherit; font-size: 14px; font-weight: 600; display: grid; place-items: center; cursor: pointer; touch-action: manipulation; }
+.nq button.on { background: var(--accent); border-color: var(--accent); color: #fff; } .nq button.warn { color: #ef6b6f; } .nq button.ac { font-size: 21px; }
+.nq-h button { height: 36px; flex: none; }
+.nq-r { display: flex; gap: 5px; margin-top: 6px; } .nq-r button { flex: 1 1 0; } .nq-t { flex-wrap: wrap; } .nq-t button { flex: 1 1 auto; font-size: 13px; padding: 0 9px; }
+.nq-ch { overflow-x: auto; } .nq-ch button { flex: 1 0 auto; height: 34px; }
+.nq-dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.nq .pl-pic { max-height: 112px; margin-bottom: 2px; }
+.pl-tip { margin: -4px 0 8px; }
+.omr.omr-has:not(.omr-cam):not(.omr-crop) #omrCanvas { cursor: pointer; } .omr:not(.omr-cam) .omr-hint { top: auto; bottom: 6px; max-width: 96%; white-space: nowrap; font-size: 12px; padding: 4px 10px; }
+@media (max-width: 700px) { .nq { left: 8px; right: 8px; width: auto; bottom: calc(8px + var(--safe-b)); } .nq button { height: 44px; } .nq .pl-pic { max-height: 96px; } body.nq-on .plaus { display: none; } }

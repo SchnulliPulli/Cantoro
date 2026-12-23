@@ -449,7 +449,7 @@ function openAt(sc, ev, t) {
   ev.splice(i, 1, ...all);
   return i + head.length;
 }
-const plainRest = (e) => e.rest && !e.gr && Object.keys(e).every((k) => ['d', 'dots', 'rest', 'n', 'tup', 'tl', 'tie'].includes(k));
+const plainRest = (e) => e.rest && !e.gr && Object.keys(e).every((k) => ['d', 'dots', 'rest', 'n', 'tup', 'tl', 'tie', 'sx'].includes(k)); // sx: place on the scanned sheet
 // neighbouring plain rests a..b are written as few rests as the meter allows (whole measures as one)
 function mergeRests(sc, ev, a, b) {
   for (let i = b; i >= a;) {
@@ -1981,8 +1981,9 @@ export class Editor {
     const h = this.pick(e.clientX, e.clientY);
     const multi = add || e.ctrlKey || e.metaKey || this.multiMode;
     if (!h) { if (!multi || (add && this.pen.tool === 'select')) this.clearMulti(true); return; }
-    if (h.pre) { this.prePlay(); return; }
+    if (h.pre) { if (this.hooks.onPreTap) this.hooks.onPreTap(h.ei - this.sel - 1); else this.prePlay(); return; }
     if (multi) { this.toggleMulti(h); return; }
+    if (!e.shiftKey && !this.rangeMode && this.hooks.onTap) setTimeout(() => this.hooks.onTap(), 0);
     // tap on the selected chord again: just the note under the pointer (once more: the whole chord)
     const e0 = this.list(h.gi, h.v)[h.ei];
     const same = h.gi === this.staff && h.v === this.voice && h.ei === this.sel && this.anchor == null && !e.shiftKey && !this.rangeMode;
@@ -3004,6 +3005,45 @@ export class Editor {
   setFig(t) { const e = this.selEv(); if (!e || e.rest) return false; this.snapshot(); if (t) e.fb = t; else delete e.fb; this.changed(); return true; }
   figTones(e) { const L = this.lay || layout(this.sc), low = Math.min(...e.n.map((n) => n.m)); return this.hooks.figured ? this.hooks.figured(e.fb, low, L.mKey[L.measAt(Math.max(0, this.timeOf(this.staff, this.sel - 1, this.voice)))] || 0) : []; }
   nextNote() { for (let i = this.sel + 1; i < this.ev.length; i++) if (!this.ev[i].rest) { this.sel = i; this.anchor = null; this.render(); this.notify(); return true; } return false; }
+  accOn(n, a) { const F = this.fifthsHere(), s = spell(n.m, F, n.p || 0); n.m = (s.oct + 1) * 12 + STEP_PC[s.step] + a; n.p = keyAlter(F)[s.step] === a ? 0 : a; }
+  // written accidental of the selected notes: -1 flat, 0 natural, 1 sharp; the place on the staff stays
+  setAcc(a) {
+    const tn = this.targetNotes(); if (!tn.length || this.isPerc()) return;
+    this.snapshot(); tn.forEach(({ n }) => this.accOn(n, a));
+    this.refreshNotes(tn); this.changed(); this.auditionSel(tn);
+  }
+  // the bar around the selected event: list, index, first index behind the bar (null when something reaches over the bar line)
+  barRoom() {
+    const e = this.selEv(); if (!e || e.gr || e.tup) return null;
+    const L = layout(this.sc), ev = this.ev, i = this.sel, m = L.measAt(this.timeOf(this.staff, i - 1, this.voice)), end = L.mStart[m] + L.mLen[m];
+    let t = this.timeOf(this.staff, i - 1, this.voice), z = i; while (z < ev.length && t < end) t += evLen(ev[z++]);
+    return t > end ? null : { ev, i, z, free: end - t };
+  }
+  // take a note out: the rest of the bar moves up, a rest fills its end
+  removeShift() {
+    const r = this.barRoom(); if (!r) { this.del(); return; }
+    this.snapshot(); const len = evLen(r.ev[r.i]);
+    r.ev.splice(r.i, 1); const add = decompose(len).map((p) => ({ d: p.d, dots: p.dots, rest: true, n: [] })); r.ev.splice(r.z - 1, 0, ...add);
+    mergeRests(this.sc, r.ev, r.i, r.z - 2 + add.length); fixTie(r.ev, r.i - 1); fixSlurs(r.ev);
+    this.msel = []; this.anchor = null; this.sel = Math.min(r.i, r.ev.length - 1); this.changed();
+  }
+  // a note after the selected one, as long as it; the bar needs rests at its end. false: no room
+  insertNext() {
+    const r = this.barRoom(), e = this.selEv(); if (!r) return false;
+    const len = evLen(e); let k = r.z, got = r.free; while (got < len && k - 1 > r.i && plainRest(r.ev[k - 1]) && !r.ev[k - 1].tup) got += evLen(r.ev[--k]);
+    if (got < len) return false;
+    this.snapshot(); const n = { d: e.d, dots: e.dots || 0, rest: false, n: e.rest ? [{ m: this.refPitch(), p: 0 }] : e.n.map((q) => ({ ...q })) };
+    r.ev.splice(k, r.z - k, ...(k < r.z ? decompose(got - len).map((p) => ({ d: p.d, dots: p.dots, rest: true, n: [] })) : [])); r.ev.splice(r.i + 1, 0, n);
+    fixTie(r.ev, r.i); this.msel = []; this.anchor = null; this.sel = r.i + 1; this.selByUser = true; this.changed(); this.audition(n.n.map((q) => q.m)); return true;
+  }
+  // where the selected event is on the screen
+  selRect(ei = this.sel) {
+    const svg = this.el.querySelector('svg'); if (!svg || !this.lay || ei < 0) return null;
+    const q = (this.lay.pv[this.voice || 0][this.staff] || []).find((x) => x.ei === ei); if (!q) return null;
+    const it = this.noteItems().filter((x) => x.gi === this.staff && x.v === (this.voice || 0) && x.t === q.t); if (!it.length) return null;
+    const r = svg.getBoundingClientRect(), u = 10 * this.osmd.zoom, ys = it.map((x) => x.y);
+    return { x: r.left + it[0].x * u, top: r.top + Math.min(...ys) * u, bottom: r.top + Math.max(...ys) * u };
+  }
   toRest() { const ts = this.targets(); if (!ts.length) return; this.snapshot(); const toR = !ts[0].rest; ts.forEach((e) => { e.rest = toR; if (toR) { e.n = []; delete e.tie; } else e.n = [{ m: this.refPitch(), p: 0 }]; }); this.changed(); }
   // notes become rests, so everything behind them stays in its measure; at the very end of the
   // staff they are really removed (typing back). Strg+Entf removes whole measures.
