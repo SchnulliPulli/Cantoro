@@ -55,7 +55,19 @@ function chordsOf(st, x0, x1, S) {
 }
 // ----- the note values of one voice -----
 // returns {cost, ev:[{e, d, dots, tup, t}|gap]} for a bar of the length L (0 = free length)
+// second try for bars that do not work out: evenly spaced short notes, a multiple of three of them, are
+// triplets whose 3 was not readable (or is printed at the first groups only)
 function solve(ev, L, anchors, S) {
+  const a = solve1(ev, L, anchors, S);
+  if (!L || a.cost < 5 || ev.length < 6 || ev.length % 3 || ev.some((e) => e.rest || e.p.e + e.p.s + e.p.t < 0.5)) return a;
+  const dx = ev.slice(1).map((e, i) => e.x - ev[i].x), m = [...dx].sort((x, y) => x - y)[dx.length >> 1];
+  if (dx.some((d) => d < m * 0.6 || d > m * 1.6)) return a;
+  const b = solve1(ev.map((e) => ({ ...e, trip: 0.9, src: e })), L, anchors, S);
+  if (b.cost + 2 >= a.cost || b.ev.filter((q) => q.tup).length < ev.length * 0.9) return a;
+  b.ev.forEach((q) => { q.e = q.e.src; });
+  return b;
+}
+function solve1(ev, L, anchors, S) {
   const opts = ev.map((e) => {
     const o = [];
     for (const v of VAL) {
@@ -140,6 +152,7 @@ export function toScoreNet(results, { title = 'Erkannte Noten' } = {}) {
     return go(0, 0).a;
   };
   // ----- bars: per system, for every part the symbols between two lines -----
+  const hint = { 2: 0, 3: 0, 4: 0, 6: 0, 8: 0 }; // single digits of the first metre
   const M = []; // {parts:[events], key?, time?, rep…}
   const keyScore = (accs, clef, n) => { // does the key with n accidentals fit the signs at these places?
     const list = n > 0 ? SHARPS : FLATS, kind = n > 0 ? 'ksharp' : 'kflat';
@@ -176,6 +189,7 @@ export function toScoreNet(results, { title = 'Erkannte Noten' } = {}) {
     });
     const key = keyOf(parts.map((q) => q.zone)), agree = parts.filter((q) => keyOf([q.zone]) === key).length / Math.max(1, parts.length);
     const time0 = timeOf(parts.map((q) => q.dig));
+    if (!M.length) parts.forEach((q) => q.dig.forEach((d) => { const c = d.k[1]; if (/\d/.test(c)) hint[c] = (hint[c] || 0) + 1; }));
     const nb = sy.bars.length;
     let carry = null; // the line starts with a repeat sign: key and metre stand in front of it
     for (let b = 0; b <= nb; b++) {
@@ -228,11 +242,20 @@ export function toScoreNet(results, { title = 'Erkannte Noten' } = {}) {
   const barLen = (t) => (t[0] * 192) / t[1];
   M.forEach((m) => { m.free = m.ev.map((ev, k) => { if (!ev || !ev.length) return null; const v = voices(ev, m.S), a = solve(v ? v[0] : ev, 0, null, m.S); if (v && v[1].length) { const b = solve(v[1], 0, null, m.S); if (b.len > a.len) return b; } return a; }); m.nat = m.free.filter((f) => f && !f.ev.every((q) => q.e.rest && q.d === 'w')).map((f) => f.len); });
   const modeLen = (ms) => { const v = {}; ms.forEach((m) => m.nat.forEach((l) => { if (l > 0) v[l] = (v[l] || 0) + 1; })); const L = [192, 144, 96, 72, 240, 288, 36, 120, 168, 216, 48, 384]; return L.reduce((a, l) => ((v[l] || 0) > a.n ? { l, n: v[l] } : a), { l: 192, n: 0 }); };
-  const METRE = { 192: [4, 4], 144: [3, 4], 96: [2, 4], 72: [6, 8], 240: [5, 4], 288: [6, 4], 36: [3, 8], 48: [1, 4], 120: [5, 8], 168: [7, 8], 216: [9, 8], 384: [4, 2] };
+  const METRE = { 192: [4, 4], 144: [3, 4], 96: [2, 4], 72: [3, 8], 240: [5, 4], 288: [6, 4], 36: [3, 16], 48: [1, 4], 120: [5, 8], 168: [7, 8], 216: [9, 8], 384: [4, 2] };
   let time = M[0].time;
   const ml = modeLen(M);
   if (time && barLen(time) !== ml.l && ml.n >= 6 && !M.some((m, i) => i && m.time)) { const t = M.reduce((a, m) => a + m.nat.filter((l) => l === barLen(time)).length, 0); if (t < ml.n * 0.25) time = null; }
-  if (!time) time = METRE[ml.l] || [4, 4];
+  if (!time) {
+    time = METRE[ml.l] || [4, 4];
+    // same length, two readings: a digit that was seen alone, else where the longer notes begin
+    if (ml.l === 144 && hint['8'] + hint['6'] > hint['4'] + hint['3']) time = [6, 8];
+    else if (ml.l === 144 && hint['4'] + hint['3'] <= hint['8'] + hint['6']) {
+      let six = 0, three = 0;
+      M.forEach((m) => m.free.forEach((f) => { if (!f || f.len !== 144) return; f.ev.forEach((q) => { const l = q.l, t = q.t; if (l >= 48 && (t === 48 || t === 96)) three++; if (l >= 48 && t === 72) six++; if (l === 72) six += 0.5; }); }));
+      if (six > three * 1.5 && six >= 2) time = [6, 8];
+    } else if (ml.l === 96 && hint['8'] > hint['2'] + hint['4']) time = [4, 8];
+  }
   const t0 = time;
   M.forEach((m, i) => { if (i && m.time && barLen(m.time)) { const seg = M.slice(i, i + 4), good = seg.reduce((a, q) => a + q.nat.filter((l) => l === barLen(m.time)).length, 0), old = seg.reduce((a, q) => a + q.nat.filter((l) => l === barLen(time)).length, 0); if (good >= old) time = m.time; } m.T = time; m.L = barLen(time); });
   // ----- barlines that were not seen or that are none -----
