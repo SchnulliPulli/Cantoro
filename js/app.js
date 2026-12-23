@@ -1,5 +1,6 @@
 import { AudioEngine, INSTRUMENTS, TEMPERAMENTS } from './audio.js';
 import { NEWS } from './news.js';
+import { isPhone, isTablet, isTouchDev } from './device.js';
 import { listFonts, addFont, saveFont, removeFont, offlineState, keepAll, soundFor } from './sounds.js';
 import { PitchInput } from './pitch.js';
 import { transposeXML, keyName } from './transpose.js';
@@ -45,9 +46,6 @@ const ico = (n, cls = 'i') => `<svg class="${cls}"><use href="#i-${n}"/></svg>`;
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 // ---------------- settings ----------------
-const isPhone = Math.min(screen.width, screen.height) < 600;
-const isTablet = !isPhone && Math.min(screen.width, screen.height) < 1100 && matchMedia('(pointer: coarse)').matches;
-const isTouchDev = isPhone || isTablet; // phones and tablets (a computer with a touch screen counts as a computer)
 const DEFAULTS = {
   instrument: 'grand', volume: 0.8, reverb: 0.18, velY: false, transpose: 0,
   keysL: isPhone ? 10 : isTablet ? 15 : 24, keysP: isPhone ? 7 : isTablet ? 11 : 16,
@@ -7055,6 +7053,7 @@ function omrMove(a, b) { if (omr.busy) { toast('Einen Moment, die Seiten werden 
 function omrDelete(i) { if (omr.busy) { toast('Einen Moment, die Seiten werden noch gelesen …', 2000); return; } omr.pages.splice(i, 1); if (omr.cur > i || omr.cur >= omr.pages.length) omr.cur--; omrChanged(); }
 // one page large, as photographed
 async function omrPeek() {
+  if (omr.zoom0) omr.zoom0();
   const p = omr.pages[omr.cur]; if (!p || omr.stream) return;
   if (p.res) { omrDraw(p.res); return; }
   const src = await p.get(); if (omr.pages[omr.cur] !== p || omr.stream) return;
@@ -7354,6 +7353,30 @@ async function omrTake(at = null) {
     toast(`„${editor.sc.title}“ geöffnet.${auto.length ? ` ${auto.length} Kleinigkeit${auto.length > 1 ? 'en' : ''} selbst berichtigt.` : ''} ${n ? (n === 1 ? 'Eine Stelle' : n + ' Stellen') + ' bitte ansehen.' : 'Die Prüfung hat nichts Auffälliges gefunden.'}`, 4000);
   }, 80);
 }
+// the page picture larger: two fingers, double tap or the mouse wheel; one finger moves it then
+{
+  const c = $('omrCanvas'), stage = c.closest('.omr-stage'), P = new Map(); let k = 1, x = 0, y = 0, g = null, moved = false;
+  const can = () => !omr.stream && !omr.crop && !c.classList.contains('hidden');
+  const put = () => {
+    const w = c.offsetWidth, h = c.offsetHeight; x = Math.min(0, Math.max(w * (1 - k), x)); y = Math.min(0, Math.max(h * (1 - k), y));
+    c.style.transformOrigin = '0 0'; c.style.transform = k > 1 ? `translate(${x}px, ${y}px) scale(${k})` : ''; stage.classList.toggle('zoomed', k > 1);
+  };
+  const to = (n, px, py) => { n = Math.max(1, Math.min(6, n)); x = px - ((px - x) * n) / k; y = py - ((py - y) * n) / k; k = n; put(); };
+  const at = (e) => { const r = c.getBoundingClientRect(); return [e.clientX - r.left + x, e.clientY - r.top + y]; }; // in the box without zoom
+  const mid = () => { const [a, b] = [...P.values()]; return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, Math.hypot(a[0] - b[0], a[1] - b[1])]; };
+  omr.zoom0 = () => { k = 1; x = y = 0; put(); };
+  c.addEventListener('pointerdown', (e) => { if (!can()) return; if (!P.size) moved = false; P.set(e.pointerId, at(e)); g = P.size === 2 ? mid() : null; if (g) moved = true; });
+  c.addEventListener('pointermove', (e) => {
+    const o = P.get(e.pointerId); if (!o || !can()) return; const n = at(e);
+    if (P.size === 2 && g) { P.set(e.pointerId, n); const m = mid(); x += m[0] - g[0]; y += m[1] - g[1]; to((k * m[2]) / Math.max(1, g[2]), m[0], m[1]); g = m; return; }
+    if (k > 1 && (moved || Math.hypot(n[0] - o[0], n[1] - o[1]) > 8)) { if (!moved) { moved = true; try { c.setPointerCapture(e.pointerId); } catch (er) { /* gone */ } } x += n[0] - o[0]; y += n[1] - o[1]; P.set(e.pointerId, n); put(); }
+  });
+  const up = (e) => { P.delete(e.pointerId); g = null; }; ['pointerup', 'pointercancel'].forEach((t) => window.addEventListener(t, up));
+  // the click after a move is none
+  c.addEventListener('click', (e) => { if (moved) { e.stopImmediatePropagation(); moved = false; } });
+  c.addEventListener('wheel', (e) => { if (can() && (e.ctrlKey || k > 1)) { e.preventDefault(); const [a, b] = at(e); to(k * Math.exp(-e.deltaY / 300), a, b); } }, { passive: false });
+  $('omrBig').onclick = () => { if (k > 1) omr.zoom0(); else to(2.5, c.offsetWidth / 2, 0); };
+}
 // a tap on a note in the scanned picture: the piece opens with exactly this note ready to change
 $('omrCanvas').addEventListener('click', (e) => {
   if (omr.stream || omr.crop || omr.busy || !omr.sc || !omr.sc.scan || !$('omr').classList.contains('omr-has')) return;
@@ -7597,6 +7620,8 @@ function newsCard(list, ready = false) {
   const v = NEWS[0].v, seen = +localStorage.getItem('cantoro-ver') || 0;
   $('verTxt').textContent = 'Version ' + v;
   $('newsBtn').onclick = () => newsCard(NEWS.slice(0, 3));
+  // the version at the bottom of the settings and of the menu; a tap shows what is new
+  document.querySelectorAll('.ver-line').forEach((b) => { b.textContent = `Cantoro · Version ${v}`; b.title = 'Neuerungen anzeigen'; b.onclick = () => { openMenu(false); newsCard(NEWS.slice(0, 3)); }; });
   // new users get the tour instead
   if (seen < v && localStorage.getItem('cantoro-tour')) setTimeout(() => newsCard(NEWS.filter((n) => n.v > seen).slice(0, 3)), 900);
   localStorage.setItem('cantoro-ver', v);
