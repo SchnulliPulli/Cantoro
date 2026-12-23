@@ -1,0 +1,380 @@
+// Note recognition with a small neural network of our own (vendor/omr/model.bin, TensorFlow.js).
+// The network looks at the page in tiles and marks every symbol (note heads with their value, stems,
+// dots, accidentals, rests, clefs, digits) and the lines (staves, barlines, system lines). The code
+// below follows the – possibly bent – staves and puts the symbols on them. Everything stays on the device.
+import { imageToGray } from './omr.js';
+
+const P = ['w', 'h', 'q', 'e', 's', 't', 'grace', 'dot', 'up', 'down', 'trip', 'tie', 'sharp', 'flat', 'nat', 'dsharp', 'ksharp', 'kflat', 'G', 'F', 'C', 'G8', 'Rw', 'Rh', 'Rq', 'Re', 'Rs', 'Rt', 'd1', 'd2', 'd3', 'd4', 'd5', 'd6', 'd7', 'd8', 'd9', 'tC', 'tcut', 'repS', 'repE', 'top', 'bot', 'bar', 'sys'];
+const CH = Object.fromEntries(P.map((n, i) => [n, i]));
+const NC = P.length;
+const T = 512, M = 48; // tile size and overlap in pixels
+const SPACE = 10.5; // staff space the network likes best
+
+const WASM = new URL('../vendor/tfwasm/', import.meta.url).href;
+function softwareGl() {
+  try { const g = document.createElement('canvas').getContext('webgl2') || document.createElement('canvas').getContext('webgl'); if (!g) return true; const x = g.getExtension('WEBGL_debug_renderer_info'); const n = String(g.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : g.RENDERER)); const l = g.getExtension('WEBGL_lose_context'); if (l) l.loseContext(); return /swiftshader|llvmpipe|software|basic render/i.test(n); } catch (e) { return true; }
+}
+let model = null, loading = null;
+async function load() {
+  if (model) return model;
+  if (!loading) loading = (async () => {
+    const tf = await import('../vendor/basicpitch/tf.fesm.min.js');
+    await tf.ready();
+    // graphics chip if there is a real one, otherwise WebAssembly (much faster than plain JavaScript)
+    let backend = tf.getBackend();
+    if (backend !== 'webgl' || softwareGl()) {
+      try {
+        const wm = await import('../vendor/tfwasm/tf-backend-wasm.min.js');
+        wm.setWasmPaths({ 'tfjs-backend-wasm.wasm': WASM + 'tfjs-backend-wasm.wasm', 'tfjs-backend-wasm-simd.wasm': WASM + 'tfjs-backend-wasm-simd.wasm', 'tfjs-backend-wasm-threaded-simd.wasm': WASM + 'tfjs-backend-wasm-simd.wasm' });
+        const old = backend;
+        if (await tf.setBackend('wasm')) backend = 'wasm';
+        await tf.setBackend(old);
+      } catch (e) { console.warn('WebAssembly:', e); }
+    }
+    const base = new URL('../vendor/omr/', import.meta.url).href;
+    const [meta, buf] = await Promise.all([fetch(base + 'model.json').then((r) => r.json()), fetch(base + 'model.bin').then((r) => { if (!r.ok) throw new Error('Modell nicht geladen'); return r.arrayBuffer(); })]);
+    let o = 0;
+    const W = meta.layers.map((sh) => {
+      const n = sh.reduce((a, b) => a * b, 1), c = sh[3];
+      const q = new Int8Array(buf, o, n); o += n + ((4 - (n % 4)) % 4);
+      const s = new Float32Array(buf, o, c); o += c * 4;
+      const b = new Float32Array(buf, o, c); o += c * 4;
+      const f = new Float32Array(n);
+      for (let i = 0; i < n; i++) f[i] = q[i] * s[i % c];
+      return { w: tf.tensor4d(f, sh), b: tf.tensor1d(b.slice()) };
+    });
+    model = { tf, W, depth: meta.depth, backend };
+    return model;
+  })().catch((e) => { loading = null; throw e; });
+  return loading;
+}
+function forward({ tf, W, depth }, x) {
+  let k = 0;
+  const cv = (t, st = 1, act = true) => { const { w, b } = W[k++]; return tf.fused.conv2d({ x: t, filter: w, strides: st, pad: 'same', bias: b, activation: act ? 'relu' : 'linear' }); };
+  x = cv(x, 2); x = cv(x);
+  const sk = [x];
+  for (const n of depth) {
+    x = cv(x, 2);
+    for (let i = 0; i < n; i++) { const a = cv(x); x = tf.relu(tf.add(x, cv(a, 1, false))); }
+    sk.push(x);
+  }
+  for (let i = 3; i >= 0; i--) {
+    const l = cv(sk[i]);
+    x = cv(tf.concat([tf.image.resizeNearestNeighbor(x, [l.shape[1], l.shape[2]]), l], 3));
+  }
+  x = cv(x);
+  return tf.sigmoid(cv(x, 1, false));
+}
+
+// ----- picture preparation -----
+function resizeGray(img, k) {
+  // box filter for reductions, bilinear for enlargements
+  const w = Math.max(16, Math.round(img.w * k)), h = Math.max(16, Math.round(img.h * k));
+  if (Math.abs(k - 1) < 0.02) return img;
+  const src = document.createElement('canvas'); src.width = img.w; src.height = img.h;
+  const id = new ImageData(img.w, img.h);
+  for (let i = 0, j = 0; i < img.gray.length; i++, j += 4) { id.data[j] = id.data[j + 1] = id.data[j + 2] = img.gray[i]; id.data[j + 3] = 255; }
+  src.getContext('2d').putImageData(id, 0, 0);
+  let cur = src;
+  while (cur.width * 0.5 > w) { const d = document.createElement('canvas'); d.width = cur.width >> 1; d.height = cur.height >> 1; const g = d.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(cur, 0, 0, d.width, d.height); cur = d; }
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d', { willReadFrequently: true }); g.imageSmoothingQuality = 'high'; g.drawImage(cur, 0, 0, w, h);
+  const d = g.getImageData(0, 0, w, h).data, gray = new Uint8ClampedArray(w * h);
+  for (let i = 0; i < gray.length; i++) gray[i] = d[i * 4];
+  return { gray, w, h };
+}
+// local paper / ink level (2nd and 85th percentile of 320 px windows), interpolated between the windows
+function normalise({ gray, w, h }) {
+  const St = 160, nx = Math.max(1, Math.ceil(w / St)), ny = Math.max(1, Math.ceil(h / St));
+  const lo = new Float32Array(nx * ny), hi = new Float32Array(nx * ny), H = new Uint32Array(256);
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    H.fill(0);
+    const cx = Math.min(w - 1, (i + 0.5) * St), cy = Math.min(h - 1, (j + 0.5) * St);
+    const x0 = Math.max(0, Math.round(cx - 160)), x1 = Math.min(w, x0 + 320), y0 = Math.max(0, Math.round(cy - 160)), y1 = Math.min(h, y0 + 320);
+    let n = 0;
+    for (let y = y0; y < y1; y += 2) for (let x = x0; x < x1; x += 2) { H[gray[y * w + x]]++; n++; }
+    let a = 0, l = 0, u = 255, gotL = false;
+    for (let v = 0; v < 256; v++) { a += H[v]; if (!gotL && a >= n * 0.02) { l = v; gotL = true; } if (a >= n * 0.85) { u = v; break; } }
+    lo[j * nx + i] = l / 255; hi[j * nx + i] = u / 255;
+  }
+  const out = new Float32Array(w * h);
+  for (let y = 0; y < h; y++) {
+    const fy = Math.max(0, Math.min(ny - 1, y / St - 0.5)), j0 = Math.floor(fy), j1 = Math.min(ny - 1, j0 + 1), ay = fy - j0;
+    for (let x = 0; x < w; x++) {
+      const fx = Math.max(0, Math.min(nx - 1, x / St - 0.5)), i0 = Math.floor(fx), i1 = Math.min(nx - 1, i0 + 1), ax = fx - i0;
+      const q = (A) => (A[j0 * nx + i0] * (1 - ax) + A[j0 * nx + i1] * ax) * (1 - ay) + (A[j1 * nx + i0] * (1 - ax) + A[j1 * nx + i1] * ax) * ay;
+      const b = q(hi), a = q(lo);
+      out[y * w + x] = Math.max(-0.5, Math.min(1.5, (b - gray[y * w + x] / 255) / Math.max(0.12, b - a)));
+    }
+  }
+  return out;
+}
+// staff space: the most frequent sum of a dark and the following light run in the columns
+function guessSpace(img) {
+  const { w, h } = img, n = normalise(img), votes = new Float32Array(120);
+  for (let x = 3; x < w; x += 3) {
+    let prev = 0, start = -1, hist = [];
+    for (let y = 0; y < h; y++) {
+      const d = n[y * w + x] > 0.5 ? 1 : 0;
+      if (d && !prev) { if (start >= 0) hist.push(y - start); start = y; }
+      prev = d;
+    }
+    // only even series count: three equal distances in a row
+    for (let i = 0; i + 2 < hist.length; i++) { const a = hist[i], m = Math.max(1, a * 0.12); if (a >= 4 && a < 118 && Math.abs(hist[i + 1] - a) <= m && Math.abs(hist[i + 2] - a) <= m) { votes[a] += 2; votes[a - 1]++; votes[a + 1]++; } }
+  }
+  let b = 0; for (let i = 4; i < 119; i++) if (votes[i] > votes[b]) b = i;
+  return votes[b] >= w / 25 ? b : 0;
+}
+
+// ----- the network over the whole page -----
+async function infer(img, progress) {
+  const m = await load(), { tf } = m;
+  const before = tf.getBackend(); if (before !== m.backend) await tf.setBackend(m.backend); // the audio recognition keeps its own
+  const { w, h } = img, n = normalise(img);
+  const W2 = Math.ceil(w / 2), H2 = Math.ceil(h / 2);
+  const hm = P.map(() => new Uint8Array(W2 * H2));
+  const step = T - 2 * M, tiles = [];
+  for (let y = -M; y < h - M; y += step) for (let x = -M; x < w - M; x += step) tiles.push([x, y]);
+  let done = 0;
+  for (const [tx, ty] of tiles) {
+    const f = new Float32Array(T * T); let ink = 0;
+    for (let y = Math.max(0, -ty); y < T && ty + y < h; y++) for (let x = Math.max(0, -tx); x < T && tx + x < w; x++) { const v = n[(ty + y) * w + tx + x]; f[y * T + x] = v; if (v > 0.5) ink++; }
+    done++;
+    if (ink < 60) continue;
+    const t = tf.tidy(() => tf.cast(tf.mul(forward(m, tf.tensor4d(f, [1, T, T, 1])), 255), 'int32'));
+    const o = await t.data(); t.dispose();
+    const S = T / 2, a = M / 2;
+    // the inner part of the tile (at the page edge there is nothing to overlap)
+    for (let y = a; y < S - a; y++) {
+      const Y = ty / 2 + y; if (Y < 0 || Y >= H2) continue;
+      for (let x = a; x < S - a; x++) { const X = tx / 2 + x; if (X < 0 || X >= W2) continue; const p = (y * S + x) * NC, q = Y * W2 + X; for (let c = 0; c < NC; c++) hm[c][q] = o[p + c]; }
+    }
+    if (progress) progress(done / tiles.length);
+  }
+  if (tf.getBackend() !== before) await tf.setBackend(before);
+  return { hm, w: W2, h: H2 };
+}
+
+// ----- staves: pairs of top and bottom line followed from left to right -----
+function traceStaves(R, S) {
+  const { hm, w, h } = R, top = hm[CH.top], bot = hm[CH.bot], st = 4, sp = S / 2; // cells
+  const col = (A, x) => {
+    const o = [];
+    let a = 0, b = 0, c = 0;
+    const v = (y) => (y < 0 || y >= h ? 0 : Math.max(A[y * w + x], A[y * w + Math.min(w - 1, x + 1)]));
+    a = 0; b = v(0);
+    for (let y = 0; y < h; y++) { c = v(y + 1); if (b > 70 && b >= a && b > c) { const s = a + b + c; o.push({ y: y + (c - a) / s, v: b }); } a = b; b = c; }
+    return o;
+  };
+  const tracks = []; let act = [];
+  for (let x = 0; x < w - 1; x += st) {
+    const ts = col(top, x), bs = col(bot, x), pairs = [];
+    for (const t of ts) for (const b of bs) { const d = b.y - t.y; if (d > sp * 2.9 && d < sp * 5.3) pairs.push({ x, t: t.y, b: b.y, v: t.v + b.v - Math.abs(d / sp - 4) * 40 }); }
+    pairs.sort((a, b) => b.v - a.v);
+    const used = new Set();
+    for (const p of pairs) {
+      let best = null, bd = 2.2;
+      for (const k of act) {
+        if (used.has(k)) continue;
+        const L = k.p[k.p.length - 1], F = k.p[Math.max(0, k.p.length - 10)], m = L.x > F.x ? (L.t - F.t) / (L.x - F.x) : 0, dx = p.x - L.x;
+        const e = Math.max(Math.abs(L.t + m * dx - p.t), Math.abs(L.b + m * dx - p.b)) - Math.min(1, dx * 0.02) + (k.p.length > 5 ? Math.max(0, Math.abs(p.b - p.t - k.d) - 0.6) * 1.2 : 0);
+        if (e < bd) { bd = e; best = k; }
+      }
+      if (best) { best.p.push(p); best.d += (p.b - p.t - best.d) * (best.p.length < 10 ? 0.3 : 0.06); used.add(best); continue; }
+      if ([...used].some((k) => { const L = k.p[k.p.length - 1]; return p.t < L.b && p.b > L.t; })) continue;
+      const k = { p: [p], d: p.b - p.t }; tracks.push(k); act.push(k); used.add(k);
+    }
+    // only one of the two lines seen here (beams, ledger lines): the staff height is known by now
+    for (const k of act) {
+      if (used.has(k) || k.p.length < 6) continue;
+      const L = k.p[k.p.length - 1], F = k.p[Math.max(0, k.p.length - 10)], m = (L.t - F.t) / Math.max(1, L.x - F.x), dx = x - L.x, a = ts.find((q) => Math.abs(q.y - L.t - m * dx) < 1.2), b = bs.find((q) => Math.abs(q.y - L.b - m * dx) < 1.2);
+      if (a) k.p.push({ x, t: a.y, b: a.y + k.d }); else if (b) k.p.push({ x, t: b.y - k.d, b: b.y });
+    }
+    act = act.filter((k) => x - k.p[k.p.length - 1].x < sp * 9);
+  }
+  let good = tracks.filter((k) => k.p.length >= 6 && k.p[k.p.length - 1].x - k.p[0].x > sp * 7);
+  // pieces of the same staff
+  good.sort((a, b) => a.p[0].x - b.p[0].x);
+  const line = (pts, x, key) => { let n = 0, sx = 0, sy = 0, xx = 0, xy = 0; for (const p of pts) { n++; sx += p.x; sy += p[key]; xx += p.x * p.x; xy += p.x * p[key]; } const m = n * xx - sx * sx ? (n * xy - sx * sy) / (n * xx - sx * sx) : 0; return sy / n + m * (x - sx / n); };
+  for (let i = 0; i < good.length; i++) for (let j = i + 1; j < good.length; j++) {
+    const a = good[i], b = good[j]; if (!a || !b) continue;
+    const L = a.p[a.p.length - 1], F = b.p[0]; if (F.x <= L.x || F.x - L.x > sp * 60) continue;
+    const xm = (L.x + F.x) / 2;
+    if (Math.abs(line(a.p.slice(-25), xm, 't') - line(b.p.slice(0, 25), xm, 't')) < sp * 0.9) { a.p.push(...b.p); good.splice(j, 1); j = i; }
+  }
+  good.sort((a, b) => b.p.length - a.p.length);
+  const keep = [];
+  for (const k of good) {
+    const xm = (k.p[0].x + k.p[k.p.length - 1].x) / 2, y = line(k.p, xm, 't');
+    if (keep.some((q) => { const x0 = q.p[0].x, x1 = q.p[q.p.length - 1].x; return xm > x0 - sp * 4 && xm < x1 + sp * 4 && Math.abs(line(q.p, xm, 't') - y) < sp * 4.4; })) continue;
+    keep.push(k);
+  }
+  return keep.map((k) => {
+    // smoothed, outliers removed
+    const p = k.p, out = [];
+    for (let i = 0; i < p.length; i++) { const a = p.slice(Math.max(0, i - 4), i + 5); const md = (key) => { const s = a.map((q) => q[key]).sort((x, y) => x - y); return s[s.length >> 1]; }; out.push({ x: p[i].x, t: md('t'), b: md('b') }); }
+    return out;
+  });
+}
+const interp = (pts, x, key) => {
+  const n = pts.length; let i = 0, j = n - 1;
+  if (x <= pts[0].x) { i = 0; j = Math.min(n - 1, 12); } else if (x >= pts[n - 1].x) { j = n - 1; i = Math.max(0, n - 13); } else { while (j - i > 1) { const m = (i + j) >> 1; if (pts[m].x <= x) i = m; else j = m; } }
+  const a = pts[i], b = pts[j]; return b.x === a.x ? a[key] : a[key] + ((b[key] - a[key]) * (x - a.x)) / (b.x - a.x);
+};
+
+// local maxima of a group of classes; overlapping finds keep the strongest
+function peaks(R, names, thr, dx, dy) {
+  const { hm, w, h } = R, cs = names.map((n) => CH[n]), out = [], X = new Uint8Array(w * h);
+  for (const c of cs) { const A = hm[c]; for (let i = 0; i < X.length; i++) if (A[i] > X[i]) X[i] = A[i]; }
+  const t = thr * 255;
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+    const i = y * w + x, v = X[i];
+    if (v < t || v < X[i - 1] || v < X[i + 1] || v < X[i - w] || v < X[i + w] || v < X[i - w - 1] || v < X[i - w + 1] || v < X[i + w - 1] || v < X[i + w + 1]) continue;
+    let sx = 0, sy = 0, s = 0;
+    for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { const q = X[i + b * w + a]; s += q; sx += q * a; sy += q * b; }
+    out.push({ cx: x + sx / s, cy: y + sy / s, ix: x, iy: y, v: v / 255 });
+  }
+  out.sort((a, b) => b.v - a.v);
+  const keep = [];
+  for (const p of out) if (!keep.some((q) => Math.abs(q.cx - p.cx) < dx && Math.abs(q.cy - p.cy) < dy)) keep.push(p);
+  const near = (c, p) => { let m = 0; for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) m = Math.max(m, hm[c][(p.iy + b) * w + p.ix + a] || 0); return m / 255; };
+  for (const p of keep) { p.p = Object.fromEntries(names.map((n) => [n, near(CH[n], p)])); p.k = names.reduce((a, b) => (p.p[b] > p.p[a] ? b : a)); p.near = (n) => near(CH[n], p); p.x = p.cx * 2 + 0.5; p.y = p.cy * 2 + 0.5; }
+  return keep;
+}
+
+// one page: scale the picture so that the staff space suits the network, find staves and symbols
+export async function readPage(src, progress) {
+  const full = src.gray ? src : imageToGray(src, 3200);
+  const g = guessSpace(full);
+  let S = 0, img, R, st = [];
+  const tries = g ? [SPACE / g] : [900 / full.w, 1300 / full.w, 1900 / full.w];
+  let bestLen = 0, best = null;
+  const run = async (k) => {
+    if (full.w * k * full.h * k > 9e6) k = Math.sqrt(9e6 / (full.w * full.h));
+    const im = resizeGray(full, k), r = await infer(im, progress);
+    // the space is not known exactly yet: look for staves of several sizes
+    let res = null;
+    for (const s of [10.5, 8, 13.5]) { const t = traceStaves(r, s), len = t.reduce((a, p) => a + p[p.length - 1].x - p[0].x, 0); if (!res || len > res.len * 1.15) res = { t, len }; }
+    const d = res.t.flatMap((p) => p.filter((_, i) => i % 4 === 0).map((q) => (q.b - q.t) / 2)).sort((a, b) => a - b);
+    return { k, im, r, t: res.t, len: res.len / im.w, s: d.length ? d[d.length >> 1] : 0 };
+  };
+  for (const k of tries) { const o = await run(k); if (o.len > bestLen) { bestLen = o.len; best = o; } }
+  if (!best && g) for (const k of [900 / full.w, 1300 / full.w, 1900 / full.w]) { const o = await run(k); if (o.len > bestLen) { bestLen = o.len; best = o; } }
+  if (!best) return { staves: [], systems: [], fifths: 0, angle: 0, img: resizeGray(full, Math.min(1, 1600 / full.w)), net: true };
+  if (best.s < 8.6 || best.s > 13.2) { const o = await run((best.k * SPACE) / best.s); if (o.len > bestLen * 0.8) best = o; }
+  ({ im: img, r: R, t: st, s: S } = best);
+  return assemble(R, img, st, S);
+}
+
+function assemble(R, img, traces, S) {
+  const { hm, w } = R, c2 = S / 2;
+  const heat = (c, x, y) => { x = Math.round(x); y = Math.round(y); return x < 0 || y < 0 || x >= w || y >= R.h ? 0 : hm[c][y * w + x] / 255; };
+  let staves = traces.map((pts) => {
+    const px = pts.map((p) => ({ x: p.x * 2 + 0.5, t: p.t * 2 + 0.5, b: p.b * 2 + 0.5 })), x0 = px[0].x, x1 = px[px.length - 1].x;
+    const st = { pts: px, left: x0, right: x1, topAt: (x) => interp(px, x, 't'), botAt: (x) => interp(px, x, 'b') };
+    const xm = (x0 + x1) / 2; st.top = st.topAt(xm); st.bottom = st.botAt(xm); st.s = (st.bottom - st.top) / 4;
+    st.slope = (st.topAt(x1) - st.topAt(x0)) / Math.max(1, x1 - x0);
+    st.posAt = (x, y) => { const t = st.topAt(x), b = st.botAt(x); return ((y - t) / (b - t)) * 8; };
+    return st;
+  });
+  staves.sort((a, b) => a.top + (a.slope * (img.w / 2 - (a.left + a.right) / 2)) - (b.top + b.slope * (img.w / 2 - (b.left + b.right) / 2)));
+  // symbols
+  const heads = peaks(R, ['w', 'h', 'q', 'e', 's', 't', 'grace'], 0.3, c2 * 0.62, c2 * 0.36);
+  const accs = peaks(R, ['sharp', 'flat', 'nat', 'dsharp', 'ksharp', 'kflat'], 0.3, c2 * 0.6, c2 * 0.6);
+  const rests = peaks(R, ['Rw', 'Rh', 'Rq', 'Re', 'Rs', 'Rt'], 0.35, c2 * 0.8, c2 * 1.2);
+  const clefs = peaks(R, ['G', 'F', 'C', 'G8'], 0.35, c2 * 1.5, c2 * 2);
+  const digits = peaks(R, ['d1', 'd2', 'd3', 'd4', 'd5', 'd6', 'd7', 'd8', 'd9', 'tC', 'tcut'], 0.4, c2 * 0.7, c2 * 1);
+  const reps = peaks(R, ['repS', 'repE'], 0.4, c2 * 0.7, c2 * 1.5);
+  const own = (p, lim) => { // nearest staff
+    let b = null, bd = lim * S;
+    for (const st of staves) { if (p.x < st.left - S * 2 || p.x > st.right + S * 2) continue; const t = st.topAt(p.x), u = st.botAt(p.x), d = p.y < t ? t - p.y : p.y > u ? p.y - u : 0; if (d < bd) { bd = d; b = st; } }
+    return b;
+  };
+  staves.forEach((st) => { st.H = []; st.A = []; st.R = []; st.C = []; st.D = []; st.P = []; });
+  for (const h of heads) { const st = own(h, 6.5); if (st) { h.attr = { dot: h.near('dot'), up: h.near('up'), down: h.near('down'), trip: h.near('trip'), tie: h.near('tie') }; h.posF = st.posAt(h.x, h.y); h.pos = Math.round(h.posF); st.H.push(h); } }
+  for (const h of accs) { const st = own(h, 6.5); if (st) { h.posF = st.posAt(h.x, h.y); st.A.push(h); } }
+  for (const h of rests) { const st = own(h, 3.5); if (st) { h.attr = { dot: h.near('dot') }; h.pos = st.posAt(h.x, h.y); st.R.push(h); } }
+  for (const h of clefs) { const st = own(h, 1.5); if (st) { h.pos = st.posAt(h.x, h.y); st.C.push(h); } }
+  for (const h of digits) { const st = own(h, 0.6); if (st) { h.pos = st.posAt(h.x, h.y); st.D.push(h); } }
+  for (const h of reps) { const st = own(h, 0.3); if (st) st.P.push(h); }
+  // lines that are no staves (tables, headings) carry no clef at the left; short and crooked ones neither
+  const mlen = staves.map((st) => st.right - st.left).sort((a, b) => b - a)[staves.length >> 1] || 0;
+  staves = staves.filter((st) => {
+    const clef = st.C.some((c) => c.v > 0.5 && c.x < st.left + S * 8), len = st.right - st.left;
+    if (clef) return true;
+    let dev = 0; st.pts.forEach((p) => { dev = Math.max(dev, Math.abs(p.t - (st.topAt(st.left) + st.slope * (p.x - st.left)))); });
+    return len > mlen * 0.5 && dev < S * 1.5 && st.H.length + st.R.length >= 3;
+  });
+
+  // systems
+  const ridge = (c, xa, ya, xb, yb) => { let s = 0, n = 0; const N = Math.max(4, Math.round(Math.abs(yb - ya) / 3)); for (let i = 0; i <= N; i++) { const x = (xa + ((xb - xa) * i) / N) / 2, y = (ya + ((yb - ya) * i) / N) / 2; s += Math.max(heat(c, x, y), heat(c, x - 1, y), heat(c, x + 1, y)); n++; } return s / n; };
+  // barline candidates of every staff
+  staves.forEach((st) => {
+    const prof = [];
+    for (let x = st.left - S; x <= st.right + S * 1.2; x += 2) { const t = st.topAt(x), b = st.botAt(x), m = (st.slope * (b - t)) / 2; prof.push({ x, v: ridge(CH.bar, x + m, t + 2, x - m, b - 2) }); }
+    st.cand = [];
+    for (let i = 1; i + 1 < prof.length; i++) if (prof[i].v > 0.28 && prof[i].v >= prof[i - 1].v && prof[i].v > prof[i + 1].v) st.cand.push({ ...prof[i] });
+  });
+  const link = [0];
+  for (let i = 1; i < staves.length; i++) {
+    const a = staves[i - 1], b = staves[i];
+    let v = 0;
+    if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0 && b.top - a.bottom < S * 22) {
+      const l = Math.min(a.left, b.left);
+      for (const c of [CH.sys, CH.bar]) for (let x = l - S * 1.6; x <= Math.max(a.left, b.left) + S * 1.6; x += 1.5) for (const d of [-2, 0, 2]) v = Math.max(v, ridge(c, x + d, a.botAt(x) + 3, x - d, b.topAt(x) - 3) - (Math.abs(a.left - b.left) > S * 4 ? 0.2 : 0));
+      const thr = a.cand.filter((q) => q.v > 0.5).map((q) => b.cand.filter((r) => Math.abs(r.x - q.x) < S * 1.2).reduce((m, r) => Math.max(m, ridge(CH.bar, q.x, a.botAt(q.x) + 3, r.x, b.topAt(r.x) - 3)), 0));
+      if (thr.filter((q) => q > 0.5).length >= 2) v = Math.max(v, 0.9);
+    }
+    link.push(v);
+  }
+  let sys = [];
+  staves.forEach((st, i) => { if (i && link[i] > 0.32) sys[sys.length - 1].push(i); else sys.push([i]); });
+  // a system line that was not seen: two neighbours together have as many staves as the others
+  const cnt = {}; sys.forEach((s) => { cnt[s.length] = (cnt[s.length] || 0) + 1; });
+  const N = Math.max(...Object.keys(cnt).map(Number).filter((n) => cnt[n] >= 2 || sys.length <= 2), 0);
+  for (let i = 0; i + 1 < sys.length; i++) if (N > 1 && sys[i].length < N && sys[i].length + sys[i + 1].length === N && link[sys[i + 1][0]] > 0.15) { sys[i].push(...sys[i + 1]); sys.splice(i + 1, 1); i = -1; }
+  const gap = (i) => { const a = staves[i - 1], b = staves[i], x = Math.max(a.left, b.left) + S * 4; return b.topAt(x) - a.botAt(x); };
+  const kind = (idx) => idx.map((i) => { const c = staves[i].C.filter((q) => q.x < staves[i].left + S * 8)[0]; return c ? c.k : '?'; });
+  for (const big of [...sys].sort((a, b) => b.length - a.length)) {
+    if (big.length < 2) continue;
+    const kb = kind(big), gm = Math.max(...big.slice(1).map(gap));
+    for (let i = 0; i + 1 < sys.length; i++) {
+      if (sys[i].length >= big.length) continue;
+      let j = i, idx = [...sys[i]]; while (idx.length < big.length && sys[j + 1]) idx = idx.concat(sys[++j]);
+      if (idx.length !== big.length || kind(idx).some((k, q) => k !== '?' && kb[q] !== '?' && k !== kb[q])) continue;
+      const joints = sys.slice(i + 1, j + 1).map((s) => s[0]);
+      if (joints.every((q) => link[q] > 0.12 && gap(q) < gm * 1.5)) { sys.splice(i, j - i + 1, idx); }
+    }
+  }
+  const systems = sys.map((idx) => ({ staves: idx }));
+  systems.forEach((sy, k) => {
+    const sts = sy.staves.map((i) => staves[i]); sts.forEach((st) => { st.sys = k; });
+    if (sts.length === 2) { const xs = sts[0].cand.filter((q) => q.v > 0.45); const con = xs.filter((q) => ridge(CH.bar, q.x, sts[0].botAt(q.x) + 3, q.x, sts[1].topAt(q.x) - 3) > 0.45); sy.brace = xs.length > 1 && con.length >= xs.length * 0.5; }
+    // barlines: seen in enough staves of the system, double lines become one
+    const cl = [];
+    for (const q of sts.flatMap((st) => st.cand.map((c) => ({ ...c, st }))).sort((a, b) => b.v - a.v)) { const c = cl.find((k2) => Math.abs(k2.x - q.x) < S * 0.8 && !k2.m.some((m) => m.st === q.st)); if (c) { c.m.push(q); c.x = c.m.reduce((a, m) => a + m.x, 0) / c.m.length; } else cl.push({ x: q.x, m: [q] }); }
+    let bars = cl.map((c) => ({ x: c.x, v: c.m.reduce((a, m) => a + m.v, 0) / sts.length, at: sts.map((st) => { const m = c.m.find((q) => q.st === st); return m ? m.x : c.x; }) })).filter((c) => c.v > (sts.length > 1 ? 0.4 : 0.45)).sort((a, b) => a.x - b.x);
+    const left = Math.max(...sts.map((st) => st.left)), merged = [];
+    for (const b of bars) { const L = merged[merged.length - 1]; if (L && b.x - L.x2 < S * 1.35) { L.x2 = b.x; L.n++; L.w = b.x - L.x; L.at2 = b.at; } else merged.push({ ...b, x2: b.x, at2: b.at, n: 1 }); }
+    bars = merged.filter((b) => b.x > left + S * 2);
+    sy.bars = bars;
+    sts.forEach((st, i) => { st.bars = bars.map((b) => b.at[i]); st.bars2 = bars.map((b) => b.at2[i]); });
+    // repeat dots
+    const rp = sts.flatMap((st) => st.P);
+    bars.forEach((b) => { const f = (k2) => rp.filter((p) => p.k === k2 && Math.abs(p.x - (b.x + b.x2) / 2) < S * 2.2).length >= Math.max(1, sts.length * 0.4); b.repE = f('repE'); b.repS = f('repS'); });
+    sy.repS0 = rp.filter((p) => p.k === 'repS' && p.x < left + S * 16 && (!bars[0] || p.x < bars[0].x - S * 3)).length >= Math.max(1, sts.length * 0.4);
+  });
+  // what the dialog shows
+  staves.forEach((st) => {
+    const c0 = st.C.filter((c) => c.x < st.left + S * 7).sort((a, b) => a.x - b.x)[0];
+    st.clef = c0 ? clefOf(c0) : null; st.c0 = c0;
+    st.heads = st.H.map((h) => ({ x: h.x, y: h.y, filled: !(h.k === 'w' || h.k === 'h'), k: h.k }));
+    st.rests = st.R.map((r) => ({ x: r.x, y: r.y, d: r.k }));
+    st.lines = [];
+  });
+  const sl = staves.map((st) => st.slope).sort((a, b) => a - b)[staves.length >> 1] || 0;
+  const res = { staves, systems, S, angle: +((Math.atan(sl) * 180) / Math.PI).toFixed(1), img, net: true, fifths: 0 };
+  return res;
+}
+export const clefOf = (c) => (c.k === 'C' ? (Math.abs(c.pos - 2) < 1 ? 'C4' : 'C3') : c.k);
+export const omrReady = () => load();

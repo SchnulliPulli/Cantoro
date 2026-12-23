@@ -767,7 +767,10 @@ svg.nt { width: 22px; height: 22px; pointer-events: none; }
 .omr-stage { position: relative; background: #0b0c12; border-radius: 14px; overflow: hidden; min-height: 200px; display: grid; place-items: center; margin: 8px 0; }
 .omr-stage video, .omr-stage canvas { width: 100%; max-height: 56vh; object-fit: contain; display: block; }
 .omr-stage .hidden { display: none; }
-.omr-empty { color: #9aa0b8; padding: 40px; }
+.omr-empty { color: #9aa0b8; padding: 40px; text-align: center; line-height: 1.6; }
+.omr-stage.drop { outline: 3px dashed var(--accent); outline-offset: -8px; }
+.omr-busy { position: absolute; inset: auto 12px 12px; background: #0b0c12dd; color: #fff; border-radius: 12px; padding: 10px 14px; display: flex; align-items: center; gap: 12px; }
+.omr-busy b { font-size: 13px; white-space: nowrap; }
 .omr-act { margin-bottom: 8px; flex-wrap: wrap; align-items: center; }
 .omr-add { display: inline-flex; gap: 6px; align-items: center; font-size: .9em; }
 .a2n-recs { max-width: 240px; }

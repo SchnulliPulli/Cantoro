@@ -1290,16 +1290,18 @@
     <div class="ed-props-box omr-box">
       <button class="help-x" id="omrX"><svg class="i"><use href="#i-x"/></svg></button>
       <h2><svg class="i"><use href="#i-camera"/></svg> Noten scannen</h2>
-      <p class="muted small">Notenblatt flach, gerade und hell ausgeleuchtet fotografieren – ganze Seiten gehen, mehrere Fotos werden zu einem Stück. PDFs aus den Dateien: im Betrachter oben „Noten erkennen“. Die Erkennung läuft auf dem Gerät: Notenzeilen und Systeme (Klavier, Chor), Schlüssel, Tonart, Taktart, Taktstriche, Notenköpfe, Hälse, Fähnchen/Balken, Punkte, Vorzeichen und Pausen. Gedruckte Noten klappen gut, Handschrift kaum – danach anhören und korrigieren.</p>
+      <p class="muted small">Foto, Scan oder PDF gedruckter Noten – auch schräg, leicht gewellt oder mit Schatten. Am besten die ganze Seite scharf und bildfüllend. Mehrere Seiten werden ein Stück. Alles bleibt auf deinem Gerät.</p>
       <div class="omr-stage">
         <video id="omrVideo" playsinline muted class="hidden"></video>
         <canvas id="omrCanvas" class="hidden"></canvas>
-        <div id="omrEmpty" class="omr-empty">Kamera starten oder ein Foto wählen</div>
+        <div id="omrEmpty" class="omr-empty">Kamera starten, Foto oder PDF wählen, hierher ziehen<br>oder mit Strg+V einfügen</div>
+        <div id="omrBusy" class="omr-busy hidden"><b></b><span class="a2n-bar"><i></i></span></div>
       </div>
       <div class="row-inline omr-act">
         <button class="btn" id="omrCamBtn"><svg class="i"><use href="#i-camera"/></svg> Kamera</button>
         <button class="btn primary hidden" id="omrShot"><svg class="i"><use href="#i-camera"/></svg> Aufnehmen</button>
-        <label class="btn"><svg class="i"><use href="#i-folder"/></svg> Fotos wählen<input type="file" id="omrFile" accept="image/*" multiple hidden></label>
+        <label class="btn"><svg class="i"><use href="#i-folder"/></svg> Foto / PDF<input type="file" id="omrFile" accept="image/*,application/pdf,.pdf" multiple hidden></label>
+        <button class="btn" id="omrPaste" title="Bild oder PDF aus der Zwischenablage (Strg+V)"><svg class="i"><use href="#i-paste"/></svg> Einfügen</button>
         <label class="omr-add"><input type="checkbox" id="omrAdd"> als weitere Seite anhängen</label>
       </div>
       <div class="form-grid">

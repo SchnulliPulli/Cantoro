@@ -240,6 +240,11 @@ export function perform(sc, opt = {}) {
         ms.forEach((n, k) => {
           const mm = n.m + sh, w = t0 + lead + k * arp, d = (sec - lead - k * arp) * f;
           const orn = ex.on && !perc && k === ms.length - 1 ? ornament(art, n.m, sec - lead, F) : null;
+          if (e.trem && !orn) { // measured tremolo in practice: eighths, 16ths, 32nds – fast ones simply as fast as it sounds good
+            const step = Math.max(0.055, (T(t + 24 / 2 ** (e.trem - 1)) - T(t)) || 0.06), cnt = Math.max(2, Math.round((sec - lead) / step)), each = (sec - lead) / cnt;
+            for (let q = 0; q < cnt; q++) push(mm, w + q * each, each * 0.95, vel * (q ? 0.86 : 1), mm);
+            return;
+          }
           if (orn) { orn.forEach(([p, dt, dd], q) => push(p + sh, w + dt, dd * 0.98, vel * (q ? 0.88 : 1), mm)); return; }
           push(mm, w, d, vel, mm);
           const nx = ev[j + 1];

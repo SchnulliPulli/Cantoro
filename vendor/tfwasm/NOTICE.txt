@@ -1,0 +1,2 @@
+TensorFlow.js WebAssembly backend 3.21.0 (@tensorflow/tfjs-backend-wasm) – Copyright Google LLC, Apache License 2.0
+(license text: ../basicpitch/LICENSE.txt). The core import points to ../basicpitch/tf.fesm.min.js; Node-only imports removed.
