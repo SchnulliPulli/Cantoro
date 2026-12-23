@@ -1,6 +1,12 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 96, items: [
+    'Dynamik auch ohne Zeichen: Fehlen p, f und Gabeln in den Noten (wie in vielen capella-Chorsätzen), gestaltet der Player die Lautstärke selbst, mit leisen und lauten Abschnitten und Steigerungen zum Höhepunkt',
+    'Betonte Schläge je nach Taktart, dazu Höhepunkte von Figuren, Sprünge, Synkopen und Bogenanfänge',
+    'Wie stark, stellst du in den Übe-Optionen unter „Lebendigkeit“ ein. „Exakt“ spielt nur, was dasteht',
+    'Die Erinnerung ans Sichern erscheint nicht mehr mitten im Abspielen',
+  ] },
   { v: 95, items: [
     'Der Player spielt Dynamik jetzt deutlich hörbar: p, f, Gabeln und „cresc.“ klingen klar verschieden, auch auf langen Tönen bei Chor, Streichern und Bläsern',
     'Lebendiger statt mechanisch: Phrasen mit Bogen, betonte Schläge, Melodie über der Begleitung, atmendes Tempo. Mit Metronom und beim Mitspielen bleibt das Tempo gerade',

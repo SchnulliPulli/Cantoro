@@ -1622,8 +1622,8 @@ addEventListener('cantoro-data', () => markChanged());
 let nagT = 0;
 function checkBackupNag() {
   clearTimeout(nagT);
-  // never over a window or a check that is being worked on
-  if ([...document.querySelectorAll('.ed-props, #plausCard, .nq, dialog[open]')].some((e) => e.getClientRects().length)) { $('backupNag').classList.add('hidden'); nagT = setTimeout(checkBackupNag, 20000); return; }
+  // never over a window or a check that is being worked on, nor over the keys while music plays
+  if (score.active || editor.play || [...document.querySelectorAll('.ed-props, #plausCard, .nq, dialog[open]')].some((e) => e.getClientRects().length)) { $('backupNag').classList.add('hidden'); nagT = setTimeout(checkBackupNag, 20000); return; }
   if (!backupDue(settings.autoBackup || 'weekly')) { $('backupNag').classList.add('hidden'); return; }
   const last = +(localStorage.getItem('cantoro-lastbackup') || 0);
   $('backupNagTxt').textContent = last ? `Letzte Sicherung ${ago(last)} – jetzt deine Noten sichern?` : 'Deine Noten sind bisher nur in diesem Browser – jetzt sichern?';

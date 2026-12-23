@@ -377,6 +377,10 @@ export class ScorePlayer {
   refreshFeel() {
     if (!this.expression || !this.steps.length) return;
     const ex = this.hooks.expr ? this.hooks.expr() : {}; if (!ex.human || this.feltSteady === this.steady) { this.feltSteady = this.steady; return; }
+    this.rebuildLive();
+  }
+  // new expression without stopping: the music goes on at the same place
+  rebuildLive() {
     const run = this.playing && !this.barrier, now = this.engine.now, old = this.steps.map((s) => s.t).concat(this.totalT), cur = run ? (now - this.t0) * this.rate : 0;
     this.buildExpression(); this.retime();
     if (!run) return;
@@ -385,9 +389,8 @@ export class ScorePlayer {
     if (cur >= 0) this.t0 = now - (neu[i] + f * (neu[i + 1] - neu[i])) / this.rate;
   }
   setExpression() {
-    if (this.playing) this.pause();
-    this.buildExpression();
-    if (this.steps.length) this.retime();
+    if (this.playing && this.barrier) this.pause();
+    if (this.steps.length) this.rebuildLive(); else this.buildExpression();
     this.hooks.onState();
   }
   // seconds (at 100 %) from a step to a place `d` whole notes later in the same measure

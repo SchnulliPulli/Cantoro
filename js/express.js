@@ -6,6 +6,8 @@ import { DIV, VKEY, evLen, layout, playOrder, soundShift, partKeyShift, normKey,
 // how loud a level sounds against mf, in dB: from p to f about as much as on a real instrument, but still audible on a phone
 const DB = [[0, -22], [0.22, -15], [0.32, -11.5], [0.43, -7.5], [0.55, -3.5], [0.65, 0], [0.8, 3.5], [0.92, 6], [1, 7.5]];
 const dbOf = (v) => { let i = 1; while (i < DB.length - 1 && DB[i][0] < v) i++; const [a, x] = DB[i - 1], [b, y] = DB[i]; return x + ((y - x) * (Math.min(1, Math.max(0, v)) - a)) / (b - a); };
+const lvOf = (d) => { let i = 1; while (i < DB.length - 1 && DB[i][1] < d) i++; const [a, x] = DB[i - 1], [b, y] = DB[i]; return Math.max(0.05, Math.min(1, a + ((b - a) * (d - x)) / (y - x))); };
+const lift = (v, d) => (d ? lvOf(dbOf(v) + d) : v); // louder or softer by d dB, the same step for the ear at every level
 const amp = (v) => 0.15 + 0.95 * Math.pow(v, 1.6); // the curve of the sound engine (touch of the keys)
 // what the sound engine needs for a note of the performance: touch, loudness, swelling. base = volume of the voice
 export function voiced(q, base = 0.65, rate = 1) {
@@ -198,21 +200,69 @@ function phrases(L, { gi, ev }) {
   });
   close(t, true); return out;
 }
-// how much louder or softer each note is than written: towards the highest note of the phrase and away from it again,
-// first note of a slur a little stressed, its last one light
+// how much louder or softer (dB) each note is than written: towards the highest note of the phrase and away from it again,
+// the top of every figure stands out, leaps and syncopations are leaned on, slurs start with weight and end lightly
 function shaping(L) {
-  const S = new Map();
+  const S = new Map(), lim = (x, a) => Math.max(-a, Math.min(a, x));
   allLists(L).forEach((x) => {
     if (L.staves[x.gi].s.clef === 'perc') return;
     for (const p of phrases(L, x)) {
-      const len = Math.max(1, p.t1 - p.t0), hi = Math.max(...p.k.map((q) => q.m)), mid = p.k.reduce((a, q) => a + q.m, 0) / p.k.length;
-      const c = p.k.filter((q) => q.m === hi).map((q) => (q.t - p.t0) / len), pk = Math.min(0.78, Math.max(0.3, c.sort((a, b) => Math.abs(a - 0.6) - Math.abs(b - 0.6))[0]));
-      p.k.forEach((q, i) => {
-        const x0 = (q.t - p.t0) / len, arc = x0 < pk ? x0 / pk : 1 - (x0 - pk) / (1 - pk), last = i === p.k.length - 1;
-        S.set(q.e, { v: (p.k.length > 2 ? 0.1 * (Math.sin((arc * Math.PI) / 2) - 0.55) : 0) + 0.05 * Math.max(-1, Math.min(1, (q.m - mid) / 7)) - (last && p.k.length > 2 ? 0.04 : 0) + (q.e.slS ? 0.025 : 0) - (q.e.slE && !q.e.slS ? 0.035 : 0), end: last && p.close });
+      const K = p.k, len = Math.max(1, p.t1 - p.t0), hi = Math.max(...K.map((q) => q.m)), mid = K.reduce((a, q) => a + q.m, 0) / K.length;
+      const c = K.filter((q) => q.m === hi).map((q) => (q.t - p.t0) / len), pk = Math.min(0.8, Math.max(0.3, c.sort((a, b) => Math.abs(a - 0.6) - Math.abs(b - 0.6))[0]));
+      K.forEach((q, i) => {
+        const m = L.measAt(q.t), beat = (4 * DIV) / L.mTime[m][1], o = q.t - L.mStart[m], a = K[i - 1], b = K[i + 1], last = i === K.length - 1;
+        const x0 = (q.t - p.t0) / len, arc = x0 < pk ? x0 / pk : 1 - (x0 - pk) / (1 - pk);
+        let d = 0;
+        if (K.length > 2) d += 4.6 * (Math.sin((arc * Math.PI) / 2) - 0.6) + 1.2 * lim((q.m - mid) / 7, 1);
+        // the figure: the notes within two beats around
+        let n = 0, sum = 0; for (let j = i; j >= 0 && q.t - K[j].t <= 2 * beat; j--) { n++; sum += K[j].m; } for (let j = i + 1; j < K.length && K[j].t - q.t <= 2 * beat; j++) { n++; sum += K[j].m; }
+        if (n > 2) d += 1.4 * lim((q.m - sum / n) / 4, 1);
+        if (a && b && q.m > a.m && q.m >= b.m && q.m - Math.min(a.m, b.m) >= 3) d += 1.1; // its top
+        else if (a && q.m - a.m >= 5) d += 0.8; // a leap up
+        if (o % beat && q.len > beat / 2 && o % beat + q.len > beat && (!a || a.len < q.len)) d += 2.6; // syncopation
+        else if (a && b && q.len >= 2 * Math.max(a.len, b.len)) d += 0.7; // a long note among short ones
+        if (last && K.length > 2) d -= 1.4;
+        if (q.e.slS) d += 0.8; if (q.e.slE && !q.e.slS) d -= 1.2;
+        S.set(q.e, { d: lim(d, 6), end: last && p.close });
       });
     }
   });
+  return S;
+}
+// weight of the beats (dB): 4/4 strong - light - half strong - light, 3/4 strong - light - light, 6/8 in two
+function stress([num, den], o, len) {
+  const beat = (4 * DIV) / den, big = den >= 8 && num % 3 === 0 && num > 3 ? 3 * beat : beat;
+  if (o === 0) return 2.6;
+  if (o % big) return o % beat ? -2.5 : big > beat ? -1.7 : o % (beat / 2) ? -2.5 : -2;
+  const n = Math.round(len / big), k = o / big;
+  return n % 2 === 0 && n > 2 && k * 2 === n ? 1.1 : n === 2 ? 0 : k === n - 1 ? -0.8 : -1.1;
+}
+// the plan of the whole piece (dB per tick): high, full and lively phrases are louder, a repeated one is an echo,
+// it builds up towards a louder phrase. Written dynamics come first: near them the plan steps back.
+function planOf(L, items) {
+  const n = L.nMeas, total = n ? L.mStart[n - 1] + L.mLen[n - 1] : 0, out = new Float32Array(total + 1), lead = leadOf(L), P = lead ? phrases(L, lead) : [];
+  if (P.length < 2) return out;
+  const snd = items.filter((x) => !x.e.rest && !x.e.gr).sort((a, b) => a.t - b.t);
+  const f = P.map((p) => {
+    let w = 0, hi = 0, k = 0, vo = 0; p.k.forEach((q) => { w += q.len; hi += q.len * q.m; });
+    for (const x of snd) { if (x.t >= p.t1) break; if (x.t + x.len <= p.t0) continue; if (x.t >= p.t0) k++; vo += Math.min(p.t1, x.t + x.len) - Math.max(p.t0, x.t); }
+    const len = p.t1 - p.t0; return [hi / w, Math.max(...p.k.map((q) => q.m)), k / len, vo / len];
+  });
+  const Z = f[0].map((_, c) => { const a = f.map((x) => x[c]), m = a.reduce((x, y) => x + y, 0) / a.length, sd = Math.sqrt(a.reduce((x, y) => x + (y - m) ** 2, 0) / a.length), lo = [1.2, 1.2, 0.004, 0.3][c]; return a.map((x) => Math.max(-1.6, Math.min(1.6, (x - m) / Math.max(sd, lo)))); });
+  const E = P.map((_, i) => 0.4 * Z[0][i] + 0.35 * Z[1][i] + 0.25 * Z[2][i] + 0.35 * Z[3][i]);
+  const sig = P.map((p) => p.k.map((q) => `${q.m}:${q.len}`).join());
+  P.forEach((p, i) => { if (i && sig[i] === sig[i - 1]) E[i] = E[i - 1] - 1.1; });
+  const z = P.length - 1, end = P[z].k[P[z].k.length - 1]; if (z > 2 && end.m <= f[z][0]) E[z] -= 0.4; // comes to rest
+  const mean = E.reduce((a, b) => a + b, 0) / E.length, top = Math.max(0.9, ...E.map((x) => Math.abs(x - mean))), G = Math.min(1, P.length / 4) * 4.6;
+  const V = E.map((x) => (G * (x - mean)) / top);
+  P.forEach((p, i) => {
+    const nx = V[i + 1], to = P[i + 1] ? P[i + 1].t0 : total;
+    for (let t = i ? p.t0 : 0; t < to; t++) { const x = (t - p.t0) / Math.max(1, to - p.t0); out[t] = V[i] + (nx > V[i] && x > 0.5 ? (nx - V[i]) * (x - 0.5) : 0); }
+  });
+  const S = new Float32Array(total + 1), h = DIV; let sum = 0; // no steps between phrases
+  for (let t = -h; t <= total; t++) { if (t + h <= total) sum += out[Math.min(total - 1, t + h)]; if (t - h - 1 >= 0) sum -= out[Math.min(total - 1, t - h - 1)]; if (t >= 0) S[t] = sum / (Math.min(total, t + h) - Math.max(0, t - h) + 1); }
+  const marks = items.filter((x) => x.e.dyn || x.e.hp || x.e.hpE || (x.e.txt && (WORD_DYN.test(x.e.txt) || RX.cresc.test(x.e.txt) || RX.dim.test(x.e.txt)))).map((x) => x.t).sort((a, b) => a - b);
+  if (marks.length) { let q = -1; for (let t = 0; t <= total; t++) { while (marks[q + 1] <= t) q++; if (q >= 0) S[t] *= 0.3 + 0.4 * Math.min(1, Math.max(0, (t - marks[q]) / (4 * DIV) - 6) / 10); } }
   return S;
 }
 
@@ -268,7 +318,7 @@ export function perform(sc, opt = {}) {
   // with a click, or when somebody plays along, the beat stays even
   const clock = timeline(sc, L, { on: ex.on, swing: ex.swing, rub: opt.metro || ex.steady ? 0 : ex.human || 0 });
   const feel = ex.human ? shaping(L) : new Map(), H = Math.min(1.3, (ex.human || 0) * 1.5), manner = ex.on ? mannerOf(L) : () => '', pedal = ex.on ? pedalOf(L) : () => 0;
-  const loud = ex.on ? loudness(sc, L) : () => 0.65;
+  const loud0 = ex.on ? loudness(sc, L) : () => 0.65, plan = H ? planOf(L, scan(L)) : null, loud = plan ? (gi, t) => lift(loud0(gi, t), H * plan[Math.max(0, Math.min(plan.length - 1, Math.round(t)))]) : loud0;
   const items = scan(L).filter((x) => !opt.use || opt.use(x.gi, x.v));
   const byMeas = new Map();
   items.forEach((x) => { const m = L.measAt(x.t); (byMeas.get(m) || byMeas.set(m, []).get(m)).push(x); });
@@ -278,12 +328,12 @@ export function perform(sc, opt = {}) {
   allLists(L).forEach(({ ev }) => { let on = false; ev.forEach((e) => { if (e.slE) on = false; if (e.slS) on = true; if (on) slur.set(e, true); }); });
   const notes = [], pos = [], events = [], clicks = [];
   // a held note follows a hairpin: [[seconds, level], ...] – used by sounds that can swell
-  const swell = (gi, t, ln, v0, sec, e, T) => {
+  const swell = (gi, t, ln, v0, sec, e, T, nx) => {
     if (e.dyn === 'fp') return { env: [[0, v0], [0.12, v0], [0.4, VEL.p]] };
     if ((e.dyn === 'sf' || e.dyn === 'sfz') && sec > 0.5) return { env: [[0, v0], [0.1, v0], [0.45, Math.max(0.2, loud(gi, t + 1))]] };
     if (sec < 0.45) return {};
-    const a = loud(gi, t), k = Math.max(2, Math.min(12, Math.round(ln / (DIV / 2)))), P = []; let lo = 0, hi = 0;
-    for (let q = 0; q <= k; q++) { const x = q / k, d = loud(gi, Math.min(t + ln - 1, t + ln * x)) - a + (H && sec > 0.9 ? H * 0.05 * (Math.sin(Math.PI * Math.min(1, x * 1.15)) - 0.5 * x) : 0); lo = Math.min(lo, d); hi = Math.max(hi, d); P.push([T(t + ln * x) - T(t), Math.max(0.12, Math.min(1, v0 + d))]); }
+    const a = loud(gi, t), k = Math.max(2, Math.min(12, Math.round(ln / (DIV / 2)))), P = []; let lo = 0, hi = 0; const go = H && feel.get(e) && feel.get(nx) ? H * 0.03 * Math.max(-1.5, Math.min(1.5, (feel.get(nx).d - feel.get(e).d) / 2)) : 0; // a held note leads on to the next one
+    for (let q = 0; q <= k; q++) { const x = q / k, d = loud(gi, Math.min(t + ln - 1, t + ln * x)) - a + (H && sec > 0.9 ? H * 0.05 * (Math.sin(Math.PI * Math.min(1, x * 1.15)) - 0.5 * x) : 0) + go * x; lo = Math.min(lo, d); hi = Math.max(hi, d); P.push([T(t + ln * x) - T(t), Math.max(0.12, Math.min(1, v0 + d))]); }
     return hi - lo > 0.02 ? { env: P } : {};
   };
   let figPrev = null; // thorough bass: the hand moves on from its last chord
@@ -313,9 +363,8 @@ export function perform(sc, opt = {}) {
       }
       let jit = 0;
       if (ex.human) {
-        const beat = (4 * DIV) / L.mTime[m][1], o = t - L.mStart[m];
-        const sh0 = feel.get(e);
-        vel += H * ((o === 0 ? 0.035 : o * 2 === L.mLen[m] && L.mTime[m][0] % 2 === 0 ? 0.015 : o % beat ? -0.025 : 0) + (sh0 ? sh0.v : 0) + 0.02 * rnd(gi * 4 + v, i, si));
+        const o = t - L.mStart[m] + (m === 0 && L.pickup ? (4 * DIV * L.mTime[0][0]) / L.mTime[0][1] - L.mLen[0] : 0), sh0 = feel.get(e);
+        vel = lift(vel, H * (stress(L.mTime[m], o, (4 * DIV * L.mTime[m][0]) / L.mTime[m][1]) + (sh0 ? sh0.d : 0) + 0.6 * rnd(gi * 4 + v, i, si)));
         jit = ex.human * 0.008 * rnd(gi * 4 + v, i, si + 99);
       }
       vel = Math.max(0.12, Math.min(1, vel));
@@ -346,14 +395,14 @@ export function perform(sc, opt = {}) {
         const under = slur.has(last) || (way === 'legato' && nx0 && !nx0.rest), again = nx0 && !nx0.rest && nx0.n.some((p) => ms.some((n) => n.m === p.m));
         const f = art.includes('staccatissimo') ? 0.3 : art.includes('staccato') ? (slur.has(e) ? 0.7 : 0.45) : art.includes('tenuto') ? 1 : la.includes('caesura') ? 0.72 : la.includes('breath-mark') ? 0.8 : way === 'stacc' && L2 <= DIV ? 0.5 : under ? (again ? 0.92 : 1.01) : la.includes('fermata') ? 0.98 : H && end && nx0 && !nx0.rest ? 0.86 : 0.94;
         const over = H && under && !again && nx0 ? Math.min(0.05, sec * 0.12) : 0, leg = !!(prev && !prev.rest && !prev.gr && slur.has(prev)) || (way === 'legato' && prev && !prev.rest);
-        const tops = ms.length ? Math.max(...e.n.map((n) => n.m)) : 0, under2 = H && !perc ? -0.05 * H * (gi > 0 && L.staves[gi - 1].pi === st.pi ? 1 : 0) : 0; // the melody stands out from chord and accompaniment
+        const tops = ms.length ? Math.max(...e.n.map((n) => n.m)) : 0, under2 = H && !perc ? -1.4 * H * (gi > 0 && L.staves[gi - 1].pi === st.pi ? 1 : 0) : 0; // the melody stands out from chord and accompaniment
         const arp = art.includes('arpeggiate') ? Math.min(0.045, sec / (ms.length + 1)) : 0;
         const F = normKey(L.mKey[m] + partKeyShift(sc, st.pi));
         ms.forEach((n, k) => {
           const mm = n.m + sh, w = t0 + lead + k * arp + (H && !perc && !arp ? 0.006 * H * (1 + rnd(gi * 4 + v, i * 7 + k, si)) * (n.m === tops ? 0 : 1) : 0), [jn, ln] = until(n), sn = jn === j ? sec : T(t + ln) - T(t);
           let d = (sn - lead - k * arp) * (jn === j ? f : 0.96) + over;
           const pe = pedal(st.pi, t, t + ln); if (pe) d = Math.max(d, Math.min(T(t) + 6, T(Math.min(pe, runEnd))) - w);
-          const vel1 = vel + under2 + (H && n.m !== tops && !perc ? -0.06 * H : 0), x = { ...(leg ? { leg } : {}), ...(ex.on && !perc ? swell(gi, t, ln, vel1, sn, e, T) : {}) };
+          const vel1 = under2 || n.m !== tops ? lift(vel, under2 + (H && n.m !== tops && !perc ? -1.6 * H : 0)) : vel, x = { ...(leg ? { leg } : {}), ...(ex.on && !perc ? swell(gi, t, ln, vel1, sn, e, T, nx0) : {}) };
           const orn = ex.on && !perc && k === ms.length - 1 ? ornament(art, n.m, sec - lead, F) : null;
           if (e.trem && !orn) { // measured tremolo in practice: eighths, 16ths, 32nds – fast ones simply as fast as it sounds good
             const step = Math.max(0.055, (T(t + 24 / 2 ** (e.trem - 1)) - T(t)) || 0.06), cnt = Math.max(2, Math.round((sec - lead) / step)), each = (sec - lead) / cnt;
