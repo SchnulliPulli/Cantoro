@@ -6,6 +6,14 @@
 // (parts, clefs, key, metre, pickup, up to two voices per staff).
 // Designed for printed music; handwriting and very dense piano music are beyond it.
 import { DIV, STEPS, STEP_PC, keyAlter, decompose } from './editor.js';
+import { readPage } from './omrnet.js';
+import { toScoreNet } from './omrscore.js';
+
+// The neural network reads the page; the classic method below is only used when it cannot run
+// (no memory, model not loaded offline).
+export async function recogniseSmart(src, progress) {
+  try { return await readPage(src, progress); } catch (e) { console.warn('OMR-Netz:', e); const r = recognise(src.gray ? src : imageToGray(src)); r.classic = String(e.message || e); return r; }
+}
 
 // diatonic index (oct*7+step) of the top staff line
 const TOP_LINE = { G: 38, G8: 31, G8a: 45, F: 26, C3: 32, C4: 30 };
@@ -797,6 +805,7 @@ const NAMES4 = ['Sopran', 'Alt', 'Tenor', 'Bass'];
 // a full score from the recognised page (or pages)
 export function toScore(results, { title = 'Erkannte Noten' } = {}) {
   const res = Array.isArray(results) ? results : [results];
+  if (res.some((r) => r.net)) return toScoreNet(res.filter((r) => r.net), { title });
   const all = res.flatMap((r) => r.systems.map((sy) => ({ ...sy, staves: sy.staves.map((i) => r.staves[i]) })));
   if (!all.length) return null;
   const counts = {};
@@ -899,7 +908,11 @@ export function toScore(results, { title = 'Erkannte Noten' } = {}) {
 }
 // manual choices of the dialog: one clef for every staff ('pairs' = piano G/F) and / or a fixed key
 export function withOptions(res, { clef = 'auto', fifths = 'auto' } = {}) {
-  return (Array.isArray(res) ? res : [res]).map((r) => ({
+  return (Array.isArray(res) ? res : [res]).map((r) => r.net ? {
+    ...r, fixFifths: fifths === 'auto' ? null : +fifths,
+    staves: r.staves.map((st, i) => (clef === 'auto' ? st : { ...st, fixClef: clef === 'pairs' ? (i % 2 ? 'F' : 'G') : clef, clef: clef === 'pairs' ? (i % 2 ? 'F' : 'G') : clef })),
+    systems: clef === 'pairs' && r.systems.some((sy) => sy.staves.length !== 2) ? pairSystems(r) : r.systems,
+  } : ({
     ...r,
     fifths: fifths === 'auto' ? r.fifths : +fifths,
     staves: r.staves.map((st, i) => ({ ...st, clef: clef === 'auto' ? st.clef : clef === 'pairs' ? (i % 2 ? 'F' : 'G') : clef })),
@@ -914,5 +927,7 @@ export function toEvents(res, { clef = null, fifths = null, pairs = false } = {}
   const sts = sc.parts.flatMap((p) => p.staves);
   return pairs ? [sts[0] ? sts[0].ev : [], sts[1] ? sts[1].ev : []] : [sts.flatMap((s) => s.ev)];
 }
+// two staves each: the barlines of the upper one count
+const pairSystems = (r) => pairPlan(r.staves.length).map((p) => ({ ...p, bars: (r.systems[r.staves[p.staves[0]].sys] || {}).bars || [] }));
 const pairPlan = (n) => { const out = []; for (let i = 0; i < n; i += 2) out.push({ staves: i + 1 < n ? [i, i + 1] : [i], brace: true }); return out; };
 export { DIV, decompose };

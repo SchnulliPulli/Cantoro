@@ -7,6 +7,20 @@
 const PDFJS = new URL('../vendor/pdfjs/pdf.min.mjs', import.meta.url).href;
 const PDFJS_WORKER = new URL('../vendor/pdfjs/pdf.worker.min.mjs', import.meta.url).href;
 let pdfjsP = null;
+// the pages of a PDF as pictures, large enough for the note recognition
+export async function pdfPages(buf, { max = 40, width = 2000, onCount } = {}) {
+  const pdfjs = await loadPdfjs();
+  const pdf = await pdfjs.getDocument({ data: new Uint8Array(buf.slice(0)), isEvalSupported: false }).promise;
+  const n = Math.min(max, pdf.numPages);
+  if (onCount) onCount(n, pdf.numPages);
+  return [...Array(n).keys()].map((i) => async () => {
+    const pg = await pdf.getPage(i + 1), v1 = pg.getViewport({ scale: 1 }), v = pg.getViewport({ scale: width / Math.min(v1.width, v1.height) });
+    const c = document.createElement('canvas'); c.width = Math.round(v.width); c.height = Math.round(v.height);
+    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+    await pg.render({ canvasContext: g, viewport: v }).promise; pg.cleanup();
+    return c;
+  });
+}
 function loadPdfjs() {
   if (!pdfjsP) {
     pdfjsP = import(PDFJS).then((m) => { m.GlobalWorkerOptions.workerSrc = PDFJS_WORKER; return m; });

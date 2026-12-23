@@ -8,14 +8,14 @@ import { simpleToMusicXML, scaleExercise, SCALE_KEYS } from './musicxml.js';
 import { DEMOS } from './demos.js';
 import { NoteTrainer, EarTrainer } from './trainer.js';
 import { SteadyTone } from './singcap.js';
-import { Editor, DURS, PRESETS, CLEFS, fromMusicXML, newScore, layout as edLayout, measNo, ARTS, BARS, NAVS, INSTRUMENTS as ED_INSTR, DIV as ED_DIV, TUP_NAME, tupCount, TRANSP, transOf, transId, setPartTrans, setWritten, isWritten, hasTrans, TAB_TUNINGS, tupGroups } from './editor.js';
+import { Editor, DURS, PRESETS, CLEFS, fromMusicXML, newScore, layout as edLayout, measNo, ARTS, BARS, NAVS, INSTRUMENTS as ED_INSTR, DIV as ED_DIV, TUP_NAME, tupCount, TRANSP, transOf, transId, setPartTrans, setWritten, isWritten, hasTrans, TAB_TUNINGS, tupGroups, REL_VAL, relTempo, relText } from './editor.js';
 import { computeHints } from './hints.js';
 import { parseChord, chordLabel, harmonize, applyChords, chordsOf, suggestChords, accompany, PATTERNS, secondVoice, fourPart, modeOf, continuations, check as satzCheck, transposeScore, chordTones, KINDS } from './compose.js';
 import { SWINGS } from './express.js';
 import * as versions from './versions.js';
 import { audioExport, voicesOf } from './audiofile.js';
 import { _render, FORMATS, exportAs, readProject, PAGE_FORMATS, layoutOf, partUnits } from './export.js';
-import { imageToGray, recognise, toScore, withOptions } from './omr.js';
+import { recogniseSmart, toScore, withOptions } from './omr.js';
 import { BeatDetector } from './beat.js';
 import { FretPad } from './fretpad.js';
 import { SONGS, COURSE, parseSong, chordInBar } from './songs.js';
@@ -28,7 +28,7 @@ import { analyze, accompaniment, injectHarmony, ACC_STYLES } from './harmony.js'
 import { Recorder, recordingToMidi, Metronome, AudioRecorder, connectMidi, midi, midiSupported, store, download, b64, unb64 } from './tools.js';
 import { cloud, cloudInit, cloudState, cloudSync, scheduleCloud, configureCloud, finishRedirect, googleConnect, cloudApp, webdavConnect, dsmLogin, cloudDisconnect, setAuto, renameDevice, redirectUri, modeName } from './cloudsync.js';
 import { startTour, tourRunning } from './tour.js';
-import { DocView, docKind } from './docview.js';
+import { pdfPages, DocView, docKind } from './docview.js';
 import { initData, configureData, docGet, docPut, docDel, docsIndexGet, docsIndexSet, flushData, storageInfo, requestPersist, backupBlob, backupName, restoreBackup, isCantoroBackup, folderSupported, folderInit, folderChoose, folderReconnect, folderForget, folderState, syncNow, markChanged, backupDue, backupDone, backupSnooze } from './data.js';
 import { SCHEMA, migrateRecord } from './schema.js';
 // data first: editor tabs live in IndexedDB (older data is moved there once, see data.js)
@@ -394,6 +394,7 @@ function shortcut(e) {
 }
 window.addEventListener('keydown', (e) => {
   if (inField(e) || rollTest) return;
+  if (!$('omr').classList.contains('hidden')) { if (e.code === 'Escape') { omrOpen(false); e.preventDefault(); } return; } // Ctrl+V belongs to the dialog
   if (activeTab === 'edit' && edGlobalKey(e)) { e.preventDefault(); return; }
   if (activeTab === 'edit' && !$('edKeyDlg').classList.contains('hidden')) { if (e.code === 'Escape') { closeKeyDlg(); e.preventDefault(); } return; }
   if (activeTab === 'edit' && $('edProps').classList.contains('hidden') && $('edNewDlg').classList.contains('hidden') && $('help').classList.contains('hidden') && (!editor.rec || e.code === 'Escape' || e.code === 'Space')) {
@@ -5555,11 +5556,38 @@ const ART_GLYPH = { staccato: '•', staccatissimo: '▾', tenuto: '–', accent
 const ART_KEY = { staccato: 'S', accent: 'V' };
 const measHere = () => editor.measHere();
 const measAttr = () => editor.measAttr();
+// a bar without a fixed length: one or more selected bars become one, or the bar gets more room
+function cadenzaDlg() {
+  const L = edLayout(editor.sc), r = editor.range(), at = (i) => L.measAt(editor.timeOf(editor.staff, i - 1, editor.voice));
+  const m0 = r ? at(r[0]) : editor.measHere().m, m1 = r ? at(r[1]) : m0;
+  if ((editor.sc.meas || {})[m0] && editor.sc.meas[m0].cad && m0 === m1) {
+    if (confirm('Dieser Takt ist eine Kadenz ohne feste Länge. Wieder in normale Takte teilen?')) editor.cadenza(m0, m0, null);
+    return;
+  }
+  const q = (L.mStart[m1] + L.mLen[m1] - L.mStart[m0]) / 48;
+  libDialog('Kadenz – Takt ohne feste Länge', `<p class="muted small">${m1 > m0 ? `Die Takte ${measNo(L, m0)}–${measNo(L, m1)} werden ein einziger Takt` : `Takt ${measNo(L, m0)}`} ohne Taktangabe. Danach geht die alte Taktart weiter.</p><label>Länge in Vierteln <input id="cadQ" type="number" min="${q}" max="400" step="0.5" value="${m1 > m0 ? q : q * 2}"></label>`, (d) => {
+    const v = +d.querySelector('#cadQ').value; if (!(v >= q)) { toast(`Mindestens ${String(q).replace('.', ',')} Viertel – so viel steht schon darin.`, 2500); return false; }
+    editor.cadenza(m0, m1, Math.round(v * 8) * 6); toast('Kadenztakt angelegt', 1500); return true;
+  });
+}
+// "the eighth before is the quarter now": the new tempo is worked out from the old one
+function relDlg() {
+  const { m } = measHere(), M = editor.sc.meas || {};
+  if (m === 0) { toast('Eine Tempobeziehung braucht ein Tempo davor – wähle einen späteren Takt.', 2600); return; }
+  let bpm = editor.sc.tempo; Object.keys(M).map(Number).sort((a, b) => a - b).forEach((k) => { if (k < m && M[k].tempo) bpm = M[k].tempo; });
+  const cur = (M[m] || {}).rel || ['e', 'q'], opt = (v) => Object.entries(REL_VAL).map(([k, [g]]) => `<option value="${k}" ${k === v ? 'selected' : ''}>${g}</option>`).join('');
+  const d = libDialog('Tempobeziehung ab diesem Takt', `<p class="row-inline"><label>bisher <select id="relA">${opt(cur[0])}</select></label> <b>=</b> <label>jetzt <select id="relB">${opt(cur[1])}</select></label></p><p class="muted small" id="relT"></p>${(M[m] || {}).rel ? '<label class="omr-add"><input type="checkbox" id="relOff"> Tempobeziehung entfernen</label>' : ''}`, (x) => {
+    const r = [x.querySelector('#relA').value, x.querySelector('#relB').value], off = x.querySelector('#relOff');
+    if (off && off.checked) editor.setMeas({ rel: null, tempo: null }, m); else editor.setMeas({ rel: r, tempo: relTempo(bpm, r), tempoText: null }, m);
+  });
+  const show = () => { const r = [d.querySelector('#relA').value, d.querySelector('#relB').value]; d.querySelector('#relT').textContent = `${relText(r)}: von ♩ = ${bpm} auf ♩ = ${relTempo(bpm, r)}`; };
+  d.querySelectorAll('select').forEach((s) => { s.onchange = show; }); show();
+}
 function nextReh() { const used = Object.values(editor.sc.meas || {}).map((a) => a.reh).filter(Boolean); let i = 0; while (used.includes(String.fromCharCode(65 + i))) i++; return String.fromCharCode(65 + Math.min(25, i)); }
 function setTempoHere(bpm, text) {
   const { m } = measHere();
   if (m === 0) editor.setProps({ tempo: bpm, tempoText: text || undefined });
-  else editor.setMeas({ tempo: bpm, tempoText: text || null });
+  else editor.setMeas({ tempo: bpm, tempoText: text || null, rel: null });
   toast(`Tempo ${text ? text + ' ' : ''}♩ = ${bpm} ab Takt ${measNo(edLayout(editor.sc), m)}`, 1800);
 }
 function setKeyHere(f) { const { m } = measHere(); if (m === 0) editor.setProps({ fifths: f }); else editor.setMeas({ key: f }); }
@@ -5581,6 +5609,11 @@ cmd('slashes', 'Noten', 'Rhythmus-Schrägstriche (Slash-Notation): Pausen → ei
 cmd('beamBreak', 'Noten', 'Balken hier trennen (neuer Balken ab dieser Note)', () => { if (!editor.setBeam('break')) toast('Erst Achtel oder kürzere Noten auswählen', 1500); }, { pro: 1, pal: 'notes', glyph: '<b style="font-size:12px">♪|♪</b>', on: (e) => e && e.bm === 'break' });
 cmd('beamJoin', 'Noten', 'Balken verbinden (ausgewählte Noten / mit der vorigen Note)', () => { if (!editor.setBeam('join')) toast('Erst Achtel oder kürzere Noten auswählen', 1500); }, { pro: 1, pal: 'notes', glyph: '<b style="font-size:12px">♫</b>', on: (e) => e && e.bm === 'join' });
 cmd('beamAuto', 'Noten', 'Balken wieder automatisch', () => editor.setBeam('auto'), { pro: 1, pal: 'notes', glyph: '<b style="font-size:11px">♫ A</b>' });
+const trg = (n) => `<svg viewBox="0 0 20 26" width="15" height="19"><ellipse cx="6" cy="21" rx="4.6" ry="3.2" fill="currentColor" transform="rotate(-20 6 21)"/><path d="M10 20V3" stroke="currentColor" stroke-width="1.4"/>${[...Array(n)].map((_, i) => `<path d="M5.5 ${10 + i * 3.6}l9-2.6" stroke="currentColor" stroke-width="2"/>`).join('')}</svg>`;
+for (const [n, nm] of [[1, 'Achtel'], [2, 'Sechzehntel'], [3, 'schnell']]) cmd('trem' + n, 'Artikulation', `Tremolo ${n} Strich${n > 1 ? 'e' : ''} (${nm})`, () => { if (editor.setTremolo(n) === null) toast('Erst eine Note auswählen', 1400); }, { pal: 'art', pro: 1, glyph: trg(n), on: (e) => e && e.trem === n });
+cmd('cue', 'Noten', 'Stichnoten (klein, stumm) an/aus', () => { const r = editor.toggleCue(); toast(r === null ? 'Erst Noten auswählen' : r ? 'Stichnoten: klein und beim Abspielen stumm' : 'Wieder normale Noten', 1600); }, { pal: 'notes', pro: 1, glyph: '<b style="font-size:10px">♪<small>klein</small></b>', on: (e) => e && !!e.cue });
+cmd('xstaff', 'Noten', 'Ins andere Klaviersystem schreiben (Hände überkreuz)', () => { const r = editor.crossStaff(); toast(r === 'one' ? 'Das geht nur bei Instrumenten mit zwei Systemen (z. B. Klavier)' : r === null ? 'Erst Noten auswählen' : r ? `Noten stehen jetzt im ${r === 'down' ? 'unteren' : 'oberen'} System, gehören aber weiter zu ihrer Stimme` : 'Noten wieder im eigenen System', 2200); }, { pal: 'notes', pro: 1, k: 'Strg+Shift+X', glyph: '<b style="font-family:inherit;font-size:13px">⇅</b>', on: (e) => e && !!e.xs });
+cmd('ossia', 'Noten', 'Ossia: markierte Takte als Variante darüber', () => { const r = editor.addOssia(); toast(r === null ? 'Erst Takte auswählen' : r === 'is' ? 'Das ist schon die Ossia-Zeile' : 'Ossia angelegt – dort kannst du die Variante schreiben. Leere Takte bleiben unsichtbar.', 3000); renderParts(); }, { pal: 'notes', pro: 1, glyph: '<b style="font-family:inherit;font-size:11px">ossia</b>' });
 cmd('caution', 'Noten', 'Warnvorzeichen an/aus (Vorzeichen auch dort zeigen, wo es nicht nötig wäre)', () => { const r = editor.toggleCaution(); if (r !== undefined) toast(r ? 'Warnvorzeichen an' : 'Warnvorzeichen aus', 1200); }, { pro: 1, pal: 'notes', glyph: '<b>(♮)</b>', on: (e) => e && !e.rest && e.n.some((n) => n.ca) });
 cmd('grace', 'Noten', 'Vorschlag (kurz, Acciaccatura)', () => editor.addGrace(true), { k: 'Q', pal: 'notes', glyph: '<b style="font-size:12px">♪̸</b>' });
 cmd('grace2', 'Noten', 'Vorschlag (lang, Appoggiatura)', () => editor.addGrace(false), { k: 'Shift+Q', pro: 1, pal: 'notes', glyph: '<b style="font-size:12px">♪</b>' });
@@ -5617,6 +5650,8 @@ Object.entries(BARS).forEach(([id, name]) => cmd('bar:' + id, 'Takt & Struktur',
 ['1', '2', '3', '1,2'].forEach((v) => cmd('volta:' + v, 'Takt & Struktur', `Volta / ${v}. Klammer`, () => editor.setMeas({ volta: measAttr().volta === v ? null : v }), { pal: 'bars', glyph: `<b style="font-family:inherit;font-size:12px">⌐${v}.</b>`, on: () => measAttr().volta === v }));
 Object.entries(NAVS).forEach(([id, name]) => cmd('nav:' + id, 'Takt & Struktur', 'Sprungzeichen: ' + name, () => editor.setMeas({ nav: measAttr().nav === id ? null : id }), { pal: 'jumps', glyph: `<i>${name.replace(/ [𝄋𝄌]$/, '') === name ? name : name.split(' ')[1]}</i>`, txt: true, on: () => measAttr().nav === id }));
 cmd('reh', 'Takt & Struktur', 'Studierzeichen (A, B, C …)', () => editor.setMeas({ reh: measAttr().reh ? null : nextReh() }), { pal: 'jumps', glyph: '<b style="font-family:inherit;font-size:12px;border:1.5px solid;padding:1px 4px">A</b>', on: () => !!measAttr().reh });
+cmd('cadenza', 'Takt & Struktur', 'Kadenz: Takt ohne feste Länge …', () => cadenzaDlg(), { pal: 'layout', pro: 1, glyph: '<b style="font-family:inherit;font-size:12px">Kad.</b>', on: () => !!measAttr().cad });
+cmd('relTempo', 'Takt & Struktur', 'Tempobeziehung (♪ = ♩) …', () => relDlg(), { pal: 'jumps', pro: 1, glyph: '<b style="font-size:11px">♪=♩</b>', on: () => !!measAttr().rel });
 cmd('brk', 'Takt & Struktur', 'Zeilenumbruch vor diesem Takt', () => editor.setMeas({ brk: measAttr().brk === 'line' ? null : 'line' }), { pal: 'layout', glyph: '<b style="font-family:inherit;font-size:13px">↵</b>', on: () => measAttr().brk === 'line' });
 cmd('pbrk', 'Takt & Struktur', 'Seitenumbruch vor diesem Takt', () => editor.setMeas({ brk: measAttr().brk === 'page' ? null : 'page' }), { pal: 'layout', glyph: '<b style="font-family:inherit;font-size:13px">⤓</b>', on: () => measAttr().brk === 'page' });
 cmd('mIns', 'Takt & Struktur', 'Leeren Takt davor einfügen', () => editor.insertMeasure(), { k: 'Einfg', pal: 'layout', glyph: '<b style="font-family:inherit;font-size:12px">+|</b>' });
@@ -5842,6 +5877,7 @@ function edGlobalKey(e) {
   if (mod && !e.altKey && (c === 'KeyK' || (e.shiftKey && c === 'KeyP'))) { openCmd(); return true; }
   if (!$('edProps').classList.contains('hidden') || !$('edNewDlg').classList.contains('hidden')) return false;
   if (mod && !e.altKey && c === 'KeyG') { edAction('goto'); return true; }
+  if (mod && e.shiftKey && !e.altKey && c === 'KeyX') { edAction('xstaff'); return true; }
   if (mod && !e.altKey && c === 'KeyS') { $('edSave').click(); return true; }
   if (mod && !e.altKey && c === 'KeyO') { $('edOpen').click(); return true; }
   if (e.altKey && !mod) {
@@ -6102,7 +6138,7 @@ $('omrKey').innerHTML = '<option value="auto">Automatisch</option>' + $('edKey')
 const omrOpen = (on) => {
   $('omr').classList.toggle('hidden', !on);
   if (on) { $('omrKey').value = 'auto'; $('omrClef').value = 'auto'; }
-  else omrStopCam();
+  else { omrStopCam(); if (omr.busy) { omr.run++; omr.busy = false; $('omrBusy').classList.add('hidden'); } }
 };
 function omrStopCam() { if (omr.stream) { omr.stream.getTracks().forEach((t) => t.stop()); omr.stream = null; } $('omrVideo').classList.add('hidden'); $('omrShot').classList.add('hidden'); }
 $('edCam').onclick = () => { omr.title = ''; omrOpen(true); };
@@ -6125,31 +6161,77 @@ $('omrShot').onclick = () => {
   // another photo is added as the next page of the same piece
   omrRun([c], omr.results.length > 0 && $('omrAdd').checked);
 };
-$('omrFile').onchange = async (e) => {
-  const files = [...e.target.files]; e.target.value = '';
-  if (!files.length) return;
-  const imgs = [];
-  for (const f of files.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))) {
-    const img = new Image();
-    img.src = URL.createObjectURL(f);
-    await img.decode().catch(() => {});
-    imgs.push(img);
-  }
-  if (!omr.title) omr.title = files[0].name.replace(/\.[^.]+$/, '');
-  omrRun(imgs, omr.results.length > 0 && $('omrAdd').checked);
+// pictures and PDFs from the file dialog, by drag & drop or from the clipboard
+async function omrFiles(files, name) {
+  files = [...files].filter((f) => /^image\//.test(f.type) || /pdf/.test(f.type) || /\.(pdf|png|jpe?g|webp|gif|bmp|heic|heif|avif)$/i.test(f.name || ''));
+  if (!files.length) { toast('Das ist weder ein Bild noch ein PDF.', 2500); return; }
+  if (omr.busy) { toast('Es läuft noch eine Erkennung …', 2000); return; }
+  const srcs = [];
+  try {
+    for (const f of files.sort((a, b) => (a.name || '').localeCompare(b.name || '', undefined, { numeric: true }))) {
+      if (/pdf/.test(f.type) || /\.pdf$/i.test(f.name || '')) {
+        srcs.push(...await pdfPages(await f.arrayBuffer(), { onCount: (n, all) => { if (all > n) toast(`Das PDF hat ${all} Seiten – gelesen werden die ersten ${n}.`, 4000); } }));
+      } else {
+        srcs.push(async () => { const img = new Image(), u = URL.createObjectURL(f); img.src = u; try { await img.decode(); } catch (e) { throw new Error(`„${f.name || 'Bild'}“ lässt sich nicht öffnen (Format)`); } finally { setTimeout(() => URL.revokeObjectURL(u), 20000); } return img; });
+      }
+    }
+  } catch (err) { toast('Das PDF lässt sich nicht öffnen: ' + err.message, 3500); return; }
+  if (!(omr.results.length && $('omrAdd').checked)) omr.title = '';
+  if (!omr.title) omr.title = name || (files[0].name || 'Eingefügte Noten').replace(/\.[^.]+$/, '');
+  omrRun(srcs, omr.results.length > 0 && $('omrAdd').checked);
+}
+$('omrFile').onchange = (e) => { const files = [...e.target.files]; e.target.value = ''; if (files.length) omrFiles(files); };
+$('omrPaste').onclick = async () => {
+  const hint = matchMedia('(pointer: coarse)').matches ? 'Kopiere zuerst ein Bild. PDFs bitte über „Foto / PDF“ wählen.' : 'Kopiere zuerst ein Bild oder PDF und drücke dann Strg+V.';
+  if (!navigator.clipboard || !navigator.clipboard.read) { toast('Dieser Browser erlaubt den Knopf nicht – bitte Strg+V drücken.', 3500); return; }
+  try {
+    const out = [];
+    for (const it of await navigator.clipboard.read()) {
+      const t = it.types.find((q) => /^image\/|pdf/.test(q));
+      if (t) out.push(new File([await it.getType(t)], /pdf/.test(t) ? 'Eingefügt.pdf' : 'Eingefügt.png', { type: /pdf/.test(t) ? 'application/pdf' : t }));
+    }
+    if (out.length) omrFiles(out, 'Eingefügte Noten'); else toast('In der Zwischenablage ist kein Bild. ' + hint, 4000);
+  } catch (err) { toast(err.name === 'NotAllowedError' ? 'Zugriff auf die Zwischenablage nicht erlaubt – Strg+V geht trotzdem.' : 'Einfügen ging nicht. ' + hint, 4000); }
 };
+// Ctrl+V: in the dialog always; elsewhere a copied picture or PDF opens the dialog
+window.addEventListener('paste', (e) => {
+  const open = !$('omr').classList.contains('hidden');
+  if (!open && e.target && e.target.closest && e.target.closest('input, textarea, [contenteditable=true]')) return;
+  const dt = e.clipboardData; if (!dt) return;
+  let fs = [...dt.files];
+  if (!fs.length) fs = [...dt.items].filter((i) => i.kind === 'file').map((i) => i.getAsFile()).filter(Boolean);
+  fs = fs.filter((f) => /^image\/|pdf/.test(f.type));
+  if (!fs.length) { if (open) toast('In der Zwischenablage ist kein Bild oder PDF.', 2500); return; }
+  e.preventDefault();
+  if (!open) { omr.title = ''; $('library').classList.add('hidden'); showTab('edit'); omrOpen(true); }
+  omrFiles(fs, /^image\.\w+$/.test(fs[0].name || '') ? 'Eingefügte Noten' : null);
+});
+{
+  const box = $('omr'), stage = box.querySelector('.omr-stage');
+  box.addEventListener('dragover', (e) => { e.preventDefault(); e.stopPropagation(); stage.classList.add('drop'); });
+  box.addEventListener('dragleave', () => stage.classList.remove('drop'));
+  box.addEventListener('drop', (e) => { e.preventDefault(); e.stopPropagation(); stage.classList.remove('drop'); if (e.dataTransfer.files.length) omrFiles(e.dataTransfer.files); });
+}
 $('omrClef').onchange = $('omrKey').onchange = () => omr.results.length && omrShow();
-function omrRun(srcs, append = false) {
-  $('omrInfo').textContent = 'Erkenne …';
-  setTimeout(() => {
-    try {
-      const t0 = performance.now();
-      const out = srcs.map((src) => recognise(imageToGray(src)));
-      omr.results = append ? omr.results.concat(out) : out;
-      omr.ms = Math.round(performance.now() - t0);
-      omrShow();
-    } catch (err) { console.error(err); $('omrInfo').textContent = 'Erkennung fehlgeschlagen: ' + err.message; }
-  }, 30);
+// srcs: pictures / canvases or functions that deliver one (pages are read one after the other)
+async function omrRun(srcs, append = false) {
+  if (omr.busy) return;
+  omr.busy = true;
+  const run = (omr.run = (omr.run || 0) + 1), bar = $('omrBusy'), t0 = performance.now(), out = [];
+  const show = (i, p) => { bar.classList.remove('hidden'); bar.querySelector('b').textContent = srcs.length > 1 ? `Seite ${i + 1} von ${srcs.length} …` : 'Noten werden gelesen …'; bar.querySelector('i').style.width = Math.round(((i + p) / srcs.length) * 100) + '%'; };
+  $('omrInfo').textContent = ''; ['omrNew', 'omrUse', 'omrSave'].forEach((k) => { $(k).disabled = true; });
+  try {
+    for (let i = 0; i < srcs.length; i++) {
+      show(i, 0);
+      await new Promise((r) => setTimeout(r, 30));
+      const src = typeof srcs[i] === 'function' ? await srcs[i]() : srcs[i];
+      out.push(await recogniseSmart(src, (p) => show(i, p)));
+      if (omr.run !== run) return; // closed meanwhile
+    }
+    omr.results = append ? omr.results.concat(out) : out;
+    omr.ms = Math.round(performance.now() - t0);
+    omrShow();
+  } catch (err) { console.error(err); $('omrInfo').textContent = 'Erkennung fehlgeschlagen: ' + err.message; } finally { if (omr.run === run) { omr.busy = false; bar.classList.add('hidden'); } }
 }
 const CLEF_NAME = { G: 'Violin', G8: 'Tenor', G8a: 'Violin 8va', F: 'Bass', C3: 'Alt', C4: 'Tenor (C)' };
 // the score from all recognised pages with the choices of the dialog
@@ -6170,6 +6252,7 @@ function omrShow() {
   g.lineWidth = Math.max(1, img.w / 800);
   staves.forEach((st, si) => {
     g.strokeStyle = '#4f8cffaa';
+    if (st.pts) for (let k = 0; k < 5; k++) { g.beginPath(); st.pts.forEach((p, i) => { const y = p.t + ((p.b - p.t) * k) / 4; if (i) g.lineTo(p.x, y); else g.moveTo(p.x, y); }); g.stroke(); }
     st.lines.forEach((l) => { g.beginPath(); g.moveTo(st.left, l.y); g.lineTo(st.right, l.y); g.stroke(); });
     g.fillStyle = '#4f8cff'; g.font = `${Math.round(st.s * 1.1)}px sans-serif`;
     g.fillText(`${si + 1}${st.clef ? ' ' + (CLEF_NAME[st.clef] || st.clef) : ''}`, Math.max(2, st.left), st.top - st.s * 0.6);
@@ -6192,7 +6275,7 @@ function omrShow() {
   const meas = sts.length ? Math.round(sts[0].ev.reduce((a, e) => a + (DUR_LEN[e.d] || 0) * (e.dots ? 1.5 : 1), 0) / ((sc.beats * 192) / sc.beatType)) : 0;
   const nSt = omr.results.reduce((a, r) => a + r.staves.length, 0);
   $('omrInfo').textContent = nSt
-    ? `${omr.results.length > 1 ? omr.results.length + ' Seiten · ' : ''}${nSt} Notenzeilen · ${sc ? sc.parts.map((p) => p.name).join(', ') + ' · ' + sc.beats + '/' + sc.beatType + ' · ' + keyName(sc.fifths, settings.naming === 'en' ? 'en' : 'de') + '-Dur · ' : ''}≈${meas} Takte · ${n} Noten/Akkorde${angle ? ` · Schräglage ${angle}° korrigiert` : ''} · ${omr.ms} ms. Grün/Orange = Notenköpfe, Lila = Hälse, Rot = Vorzeichen/Pausen, Blau = Taktstriche.`
+    ? `${omr.results.length > 1 ? omr.results.length + ' Seiten · ' : ''}${nSt} Notenzeilen · ${sc ? sc.parts.map((p) => p.name).join(', ') + ' · ' + sc.beats + '/' + sc.beatType + ' · ' + keyName(sc.fifths, settings.naming === 'en' ? 'en' : 'de') + '-Dur · ' : ''}≈${meas} Takte · ${n} Noten/Akkorde${angle && !last.net ? ` · Schräglage ${angle}° korrigiert` : ''} · ${(omr.ms / 1000).toFixed(1).replace('.', ',')} s. Grün/Orange = erkannte Noten, Rot = Pausen, Blau = Notenlinien und Taktstriche.${last.classic ? ' (Einfache Erkennung – das genauere Modell konnte nicht geladen werden: ' + last.classic + ')' : ''}`
     : 'Keine Notenlinien gefunden – näher heran, gerader und heller fotografieren.';
   $('omrUse').disabled = !n; $('omrNew').disabled = !n; $('omrSave').disabled = false;
 }
@@ -6427,7 +6510,7 @@ function edCtxItems(kind) {
   const sub = (label, arr) => ({ sub: label, items: arr.filter(Boolean) });
   const tups = sub('Andere X-tolen', [it('tup2', 'Duole'), it('tup4', 'Quartole'), it('tup5', 'Quintole'), it('tup6', 'Sextole'), it('tup7', 'Septole'), it('tup9', 'Nonole')]);
   const clip = [it('copy', 'Kopieren'), it('cut', 'Ausschneiden'), it('paste', 'Einfügen'), it('dupl', 'Duplizieren')];
-  const meas = sub('Takt', [it('mSel', 'Takt auswählen'), it('mIns', 'Takt davor einfügen'), it('mAdd', 'Takt anhängen'), it('mDel', 'Takt löschen'), '-', it('keyDlg', 'Tonart ändern …'), it('timeDlg', 'Taktart ändern …'), it('brk', 'Zeilenumbruch'), it('pbrk', 'Seitenumbruch')]);
+  const meas = sub('Takt', [it('mSel', 'Takt auswählen'), it('mIns', 'Takt davor einfügen'), it('mAdd', 'Takt anhängen'), it('mDel', 'Takt löschen'), '-', it('keyDlg', 'Tonart ändern …'), it('timeDlg', 'Taktart ändern …'), it('cadenza', 'Kadenz (freie Länge) …'), it('relTempo', 'Tempobeziehung ♪ = ♩ …'), '-', it('brk', 'Zeilenumbruch'), it('pbrk', 'Seitenumbruch')]);
   const bars = sub('Wiederholung & Taktstrich', Object.keys(BARS).map((id) => it('bar:' + id, BARS[id])));
   const jumps = sub('Sprungzeichen (D.C., D.S., Coda …)', Object.keys(NAVS).map((id) => it('nav:' + id, NAVS[id])));
   if (kind === 'none') return [it('paste', 'Einfügen'), it('selAll', 'Alles auswählen'), '-', meas, bars, jumps, '-', it('undo', 'Rückgängig'), it('redo', 'Wiederholen'), it('play', 'Abspielen')];
@@ -6440,7 +6523,8 @@ function edCtxItems(kind) {
     sub('Leadsheet', [it('slashes', 'Slash-Notation an/aus'), it('gliss', 'Glissando zur nächsten Note'), it('chordsym', 'Akkordsymbol …')]),
     sub('Balken', [it('beamBreak', 'Hier trennen'), it('beamJoin', 'Verbinden'), it('beamAuto', 'Automatisch')]),
     sub('Akkord', [it('iv3', 'Terz darüber'), it('iv5', 'Quinte darüber'), it('iv6', 'Sexte darüber'), it('iv8', 'Oktave darüber'), '-', it('selTop', 'Nur oberste Note'), it('selBottom', 'Nur unterste Note'), it('chordsym', 'Akkordsymbol …')]),
-    sub('Artikulation', Object.keys(ARTS).map((id) => it('art:' + id, ARTS[id][1]))),
+    sub('Artikulation', [...Object.keys(ARTS).map((id) => it('art:' + id, ARTS[id][1])), '-', it('trem1', 'Tremolo 1 Strich'), it('trem2', 'Tremolo 2 Striche'), it('trem3', 'Tremolo 3 Striche')]),
+    sub('Besondere Noten', [it('cue', 'Stichnoten (klein, stumm)'), it('xstaff', 'Ins andere Klaviersystem'), it('ossia', 'Ossia darüber anlegen')]),
     sub('Dynamik', [...DYNS.map((d) => it('dyn:' + d, d)), '-', it('cresc', 'Crescendo'), it('dim', 'Diminuendo'), it('pedal', 'Pedal')]),
     sub('Auswahl', [it('selSame', 'Gleiche Tonhöhe'), it('selSamePc', 'Gleicher Tonname'), it('selMeas', 'Ganzer Takt'), it('selAll', 'Alles'), '-', it('durDouble', 'Notenwerte verdoppeln'), it('durHalf', 'Notenwerte halbieren'), it('invert', 'Umkehren'), it('retro', 'Krebs')]),
     sub('Text & Verzierung', [it('lyric', 'Liedtext …'), it('chordsym', 'Akkordsymbol …'), it('grace', 'Vorschlagsnote'), it('grace2', 'Langer Vorschlag')]),

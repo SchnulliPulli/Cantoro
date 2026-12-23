@@ -3,6 +3,7 @@ import { unzip, isZip, decodeText } from './zip.js';
 import { readCapx, roleOf } from './capella.js';
 import { playOrder, navFromXML } from './navorder.js';
 import { expressionOf } from './express.js';
+import { patchOssia } from './editor.js';
 
 const OSMD_URL = new URL('../vendor/opensheetmusicdisplay.min.js', import.meta.url).href;
 let osmdPromise = null;
@@ -12,7 +13,7 @@ export function loadOSMD() {
     osmdPromise = new Promise((res, rej) => {
       const s = document.createElement('script');
       s.src = OSMD_URL;
-      s.onload = () => res(window.opensheetmusicdisplay);
+      s.onload = () => { patchOssia(window.opensheetmusicdisplay); res(window.opensheetmusicdisplay); };
       s.onerror = () => { osmdPromise = null; rej(new Error('Notenanzeige konnte nicht geladen werden (offline?)')); };
       document.head.appendChild(s);
     });

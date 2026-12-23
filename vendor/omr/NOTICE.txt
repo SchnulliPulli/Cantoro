@@ -1,0 +1,2 @@
+model.bin / model.json: Cantoro's own note recognition network (2.9 M parameters, 8 bit), trained from scratch on
+pages engraved with Verovio (public domain works and random music) with simulated photo and scan defects.
