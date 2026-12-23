@@ -110,7 +110,7 @@ function normalise({ gray, w, h }) {
   return out;
 }
 // staff space: the most frequent sum of a dark and the following light run in the columns
-function guessSpace(img) {
+export function guessSpace(img) {
   const { w, h } = img, n = normalise(img), votes = new Float32Array(120);
   for (let x = 3; x < w; x += 3) {
     let prev = 0, start = -1, hist = [];
@@ -124,6 +124,27 @@ function guessSpace(img) {
   }
   let b = 0; for (let i = 4; i < 119; i++) if (votes[i] > votes[b]) b = i;
   return votes[b] >= w / 25 ? b : 0;
+}
+
+// the same for dark, grainy photos: strips averaged in width, then the regular distance of the five lines
+// (autocorrelation with peaks at 1–4 spaces and valleys between them)
+export function guessSpaceSoft(img) {
+  const { w, h } = img, n = normalise(img), B = 14, D = Math.min(120, h >> 2), ac = new Float64Array(D * 4 + 4), p = new Float32Array(h), q = new Float32Array(h);
+  for (let x0 = Math.round(w * 0.06); x0 + B < w * 0.94; x0 += B) {
+    let e = 0;
+    for (let y = 0; y < h; y++) { let a = 0; for (let x = x0; x < x0 + B; x++) a += n[y * w + x]; p[y] = Math.max(0, Math.min(1, a / B)); }
+    let run = 0; const R = 20; // take the slow part away
+    for (let y = -R; y < h; y++) { if (y + R < h) run += p[y + R]; if (y - R - 1 >= 0) run -= p[y - R - 1]; if (y >= 0) { q[y] = Math.min(0.35, p[y] - run / (Math.min(h - 1, y + R) - Math.max(0, y - R) + 1)); e += q[y] * q[y]; } }
+    if (e < 1e-3) continue;
+    for (let d = 2; d < ac.length && d < h; d++) { let c = 0; for (let y = d; y < h; y++) c += q[y] * q[y - d]; ac[d] += c / h; }
+  }
+  const at = (d) => { const i = Math.floor(d), f = d - i; return (ac[i] || 0) * (1 - f) + (ac[i + 1] || 0) * f; };
+  const score = (d) => at(d) + at(2 * d) * 0.8 + at(3 * d) * 0.6 - at(d * 0.5) - at(d * 1.5) * 0.8 - at(d * 2.5) * 0.6;
+  let b = 0, bs = 0;
+  for (let d = 5; d < D; d += 0.25) { const s = score(d); if (s > bs) { bs = s; b = d; } }
+  // multiples of the space fit as well: take the smallest one that does
+  for (const k of [9, 7, 5, 3]) { let c = 0, cs = 0; for (let d = b / k - 0.75; d <= b / k + 0.75; d += 0.25) if (d >= 5 && score(d) > cs) { cs = score(d); c = d; } if (cs > bs * 0.12) return c; }
+  return b;
 }
 
 // ----- the network over the whole page -----
@@ -198,9 +219,9 @@ function traceStaves(R, S) {
   const line = (pts, x, key) => { let n = 0, sx = 0, sy = 0, xx = 0, xy = 0; for (const p of pts) { n++; sx += p.x; sy += p[key]; xx += p.x * p.x; xy += p.x * p[key]; } const m = n * xx - sx * sx ? (n * xy - sx * sy) / (n * xx - sx * sx) : 0; return sy / n + m * (x - sx / n); };
   for (let i = 0; i < good.length; i++) for (let j = i + 1; j < good.length; j++) {
     const a = good[i], b = good[j]; if (!a || !b) continue;
-    const L = a.p[a.p.length - 1], F = b.p[0]; if (F.x <= L.x || F.x - L.x > sp * 60) continue;
+    const L = a.p[a.p.length - 1], F = b.p[0]; if (F.x - L.x < -sp * 12 || F.x - L.x > sp * 60 || b.p[b.p.length - 1].x <= L.x) continue;
     const xm = (L.x + F.x) / 2;
-    if (Math.abs(line(a.p.slice(-25), xm, 't') - line(b.p.slice(0, 25), xm, 't')) < sp * 0.9) { a.p.push(...b.p); good.splice(j, 1); j = i; }
+    if (Math.abs(line(a.p.slice(-25), xm, 't') - line(b.p.slice(0, 25), xm, 't')) < sp * 0.9) { const cutAt = Math.min(L.x, Math.max(xm, F.x)); a.p = a.p.filter((q) => q.x <= cutAt).concat(b.p.filter((q) => q.x > cutAt)); good.splice(j, 1); j = i; }
   }
   good.sort((a, b) => b.p.length - a.p.length);
   const keep = [];
@@ -245,9 +266,9 @@ function peaks(R, names, thr, dx, dy) {
 // one page: scale the picture so that the staff space suits the network, find staves and symbols
 export async function readPage(src, progress) {
   const full = src.gray ? src : imageToGray(src, 3200);
-  const g = guessSpace(full);
+  const g0 = guessSpace(full), g1 = guessSpaceSoft(full), same = g0 && g1 && Math.abs(g0 / g1 - 1) < 0.2, g = same || (g0 >= 6 && g1 / g0 > 2.3) ? g0 : g1 || g0, g2 = g === g0 ? g1 : g0;
   let S = 0, img, R, st = [];
-  const tries = g ? [SPACE / g] : [900 / full.w, 1300 / full.w, 1900 / full.w];
+  const tries = g ? [SPACE / g, ...(same || !g2 ? [] : [SPACE / g2])] : [900 / full.w, 1300 / full.w, 1900 / full.w];
   let bestLen = 0, best = null;
   const run = async (k) => {
     if (full.w * k * full.h * k > 9e6) k = Math.sqrt(9e6 / (full.w * full.h));
@@ -258,12 +279,24 @@ export async function readPage(src, progress) {
     const d = res.t.flatMap((p) => p.filter((_, i) => i % 4 === 0).map((q) => (q.b - q.t) / 2)).sort((a, b) => a - b);
     return { k, im, r, t: res.t, len: res.len / im.w, s: d.length ? d[d.length >> 1] : 0 };
   };
-  for (const k of tries) { const o = await run(k); if (o.len > bestLen) { bestLen = o.len; best = o; } }
+  for (const k of tries) { if (best && bestLen > 2.5) break; const o = await run(k); if (o.len > bestLen) { bestLen = o.len; best = o; } }
   if (!best && g) for (const k of [900 / full.w, 1300 / full.w, 1900 / full.w]) { const o = await run(k); if (o.len > bestLen) { bestLen = o.len; best = o; } }
   if (!best) return { staves: [], systems: [], fifths: 0, angle: 0, img: resizeGray(full, Math.min(1, 1600 / full.w)), net: true };
   if (best.s < 8.6 || best.s > 13.2) { const o = await run((best.k * SPACE) / best.s); if (o.len > bestLen * 0.8) best = o; }
   ({ im: img, r: R, t: st, s: S } = best);
   return assemble(R, img, st, S);
+}
+
+// how far the ink of a treble clef reaches below the staff (in spaces, small gaps bridged): with the
+// small 8 of a tenor clef it reaches further than the other treble clefs of the page
+function clefTail(img, st, x, S) {
+  const { gray, w, h } = img, b = st.botAt(x), rows = [];
+  const X0 = Math.max(0, Math.round(x - S * 1.3)), X1 = Math.min(w - 1, Math.round(x + S * 1.1));
+  for (let y = Math.round(b + S * 0.3); y < b + S * 5 && y < h; y++) { let m = 255; for (let i = X0; i <= X1; i++) m = Math.min(m, gray[y * w + i]); rows.push(m); }
+  const paper = Math.max(...rows), ink = Math.min(...rows), th = paper - (paper - ink) * 0.4;
+  if (paper - ink < 60) return 0;
+  let z = -1; for (let i = 0; i < rows.length; i++) { if (rows[i] < th) z = i; else if (i - z > S * 0.35) break; }
+  return z < 0 ? 0 : z / S + 0.3;
 }
 
 function assemble(R, img, traces, S) {
@@ -280,11 +313,30 @@ function assemble(R, img, traces, S) {
   staves.sort((a, b) => a.top + (a.slope * (img.w / 2 - (a.left + a.right) / 2)) - (b.top + b.slope * (img.w / 2 - (b.left + b.right) / 2)));
   // symbols
   const heads = peaks(R, ['w', 'h', 'q', 'e', 's', 't', 'grace'], 0.3, c2 * 0.62, c2 * 0.36);
+  // a staff whose lines were lost on one side: continue it beside its neighbour, if notes stand there
+  for (const st of staves) for (const side of [-1, 1]) {
+    const end = side < 0 ? st.left : st.right, mid = (x) => (st.topAt(x) + st.botAt(x)) / 2;
+    const nb = staves.filter((q) => q !== st && (side < 0 ? q.left < end - S * 4 : q.right > end + S * 4) && Math.min(q.right, st.right) - Math.max(q.left, st.left) > S * 12)
+      .map((q) => ({ q, d: Math.abs((q.topAt(end) + q.botAt(end)) / 2 - mid(end)) })).sort((x, y) => x.d - y.d)[0];
+    if (!nb || nb.d > S * 24) continue;
+    const q = nb.q, to = side < 0 ? q.left : q.right, xb = side < 0 ? Math.min(st.right, q.right, end + S * 60) : Math.max(st.left, q.left, end - S * 60);
+    const o1 = st.topAt(end) - q.topAt(end), o2 = st.topAt(xb) - q.topAt(xb), m = Math.max(-0.03, Math.min(0.03, (o1 - o2) / (end - xb || 1)));
+    const at = (x) => { const t = q.topAt(x) + o1 + m * (x - end); return { x, t, b: t + st.s * 4 }; };
+    if (staves.some((o) => o !== st && o !== q && (side < 0 ? o.left < end - S * 4 && o.right > to : o.right > end + S * 4 && o.left < to) && Math.abs(o.topAt((to + end) / 2) - at((to + end) / 2).t) < S * 5)) continue;
+    const n = heads.filter((h) => (side < 0 ? h.x < end - S && h.x > to : h.x > end + S && h.x < to) && (() => { const p = at(h.x); return h.y > p.t - S && h.y < p.b + S; })()).length;
+    if (!n) continue;
+    const add = []; for (let x = end + side * 8; side < 0 ? x > to : x < to; x += side * 8) add.push(at(x));
+    add.push(at(to));
+    if (side < 0) st.pts.unshift(...add.reverse()); else st.pts.push(...add);
+    if (side < 0) st.left = to; else st.right = to;
+  }
   const accs = peaks(R, ['sharp', 'flat', 'nat', 'dsharp', 'ksharp', 'kflat'], 0.3, c2 * 0.6, c2 * 0.6);
   const rests = peaks(R, ['Rw', 'Rh', 'Rq', 'Re', 'Rs', 'Rt'], 0.35, c2 * 0.8, c2 * 1.2);
-  const clefs = peaks(R, ['G', 'F', 'C', 'G8'], 0.35, c2 * 1.5, c2 * 2);
+  const clefs = peaks(R, ['G', 'F', 'C', 'G8'], 0.2, c2 * 1.5, c2 * 2).filter((c) => c.v > 0.35 || c.p.G + c.p.G8 > 0.38); // undecided between G and G8 is still a clef
   const digits = peaks(R, ['d1', 'd2', 'd3', 'd4', 'd5', 'd6', 'd7', 'd8', 'd9', 'tC', 'tcut'], 0.4, c2 * 0.7, c2 * 1);
   const reps = peaks(R, ['repS', 'repE'], 0.4, c2 * 0.7, c2 * 1.5);
+  // the C of common time is no whole note
+  for (let i = heads.length - 1; i >= 0; i--) { const q = heads[i]; if ((q.k === 'w' || q.k === 'h') && digits.some((d) => d.k[0] === 't' && Math.abs(d.x - q.x) < S * 0.9 && Math.abs(d.y - q.y) < S * 1.2 && d.p[d.k] > 0.5)) heads.splice(i, 1); }
   const own = (p, lim) => { // nearest staff
     let b = null, bd = lim * S;
     for (const st of staves) { if (p.x < st.left - S * 2 || p.x > st.right + S * 2) continue; const t = st.topAt(p.x), u = st.botAt(p.x), d = p.y < t ? t - p.y : p.y > u ? p.y - u : 0; if (d < bd) { bd = d; b = st; } }
@@ -299,11 +351,12 @@ function assemble(R, img, traces, S) {
   for (const h of reps) { const st = own(h, 0.3); if (st) st.P.push(h); }
   // lines that are no staves (tables, headings) carry no clef at the left; short and crooked ones neither
   const mlen = staves.map((st) => st.right - st.left).sort((a, b) => b - a)[staves.length >> 1] || 0;
+  const hasClef = (st) => st.C.some((c) => c.v > 0.5 && c.x < st.left + S * 8), most = staves.filter(hasClef).length >= staves.length * 0.65;
   staves = staves.filter((st) => {
-    const clef = st.C.some((c) => c.v > 0.5 && c.x < st.left + S * 8), len = st.right - st.left;
+    const clef = hasClef(st), len = st.right - st.left;
     if (clef) return true;
     let dev = 0; st.pts.forEach((p) => { dev = Math.max(dev, Math.abs(p.t - (st.topAt(st.left) + st.slope * (p.x - st.left)))); });
-    return len > mlen * 0.5 && dev < S * 1.5 && st.H.length + st.R.length >= 3;
+    return len > mlen * (most ? 0.85 : 0.5) && dev < S * 1.5 && st.H.length + st.R.length >= 3;
   });
 
   // systems
@@ -364,6 +417,11 @@ function assemble(R, img, traces, S) {
     bars.forEach((b) => { const f = (k2) => rp.filter((p) => p.k === k2 && Math.abs(p.x - (b.x + b.x2) / 2) < S * 2.2).length >= Math.max(1, sts.length * 0.4); b.repE = f('repE'); b.repS = f('repS'); });
     sy.repS0 = rp.filter((p) => p.k === 'repS' && p.x < left + S * 16 && (!bars[0] || p.x < bars[0].x - S * 3)).length >= Math.max(1, sts.length * 0.4);
   });
+  // tenor clefs: the small 8 is easy to miss for the network
+  const gs = staves.map((st) => ({ st, c: st.C.filter((c) => c.x < st.left + S * 7).sort((p, q) => p.x - q.x)[0] })).filter((q) => q.c && q.c.k[0] === 'G').map((q) => ({ ...q, z: clefTail(img, q.st, q.c.x, S) }));
+  const zs = gs.map((q) => q.z).filter((z) => z > 0.7).sort((x, y) => x - y), zn = zs[zs.length >> 2];
+  if (zn < 1.9) gs.forEach((q) => { if (q.c.k === 'G' && q.c.p.G8 > 0.12 && q.z > zn + 0.45 && q.z < zn + 1.8) q.c.k = 'G8'; });
+  else if (gs.reduce((a, q) => a + q.c.p.G8, 0) > gs.length * 0.35) gs.forEach((q) => { if (q.z > 1.9 && q.z < 3.4) q.c.k = 'G8'; }); // tenor clefs only
   // what the dialog shows
   staves.forEach((st) => {
     const c0 = st.C.filter((c) => c.x < st.left + S * 7).sort((a, b) => a.x - b.x)[0];
