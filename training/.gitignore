@@ -1,0 +1,8 @@
+umgebung/
+arbeit*/
+ergebnis*/
+scans/*
+!scans/HIER_PDFS_ABLEGEN.txt
+testseiten/
+app/
+__pycache__/

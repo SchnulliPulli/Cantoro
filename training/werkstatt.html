@@ -1,0 +1,41 @@
+<!DOCTYPE html><html lang="de"><meta charset="utf-8"><title>Cantoro Werkstatt</title>
+<style>body{font:16px system-ui;background:#14161f;color:#eee;max-width:760px;margin:40px auto;padding:0 16px}progress{width:100%;height:18px}canvas{max-width:100%;max-height:60vh;background:#fff;border-radius:8px;margin-top:16px}.leise{color:#9aa0b8}</style>
+<h1>Cantoro Werkstatt</h1><p id="t">Lädt …</p><progress id="p" max="1" value="0"></progress><p class="leise" id="d">Dieses Fenster sichtbar offen lassen. Alles bleibt auf diesem Rechner.</p><canvas id="c" width="10" height="10"></canvas>
+<script type="module">
+const $ = (i) => document.getElementById(i), mods = {};
+// jedes Netz bekommt seine eigene Kopie der App-Module
+const app = (m) => mods[m] || (mods[m] = Promise.all([import(`/${m}/js/omr.js`), import(`/${m}/js/omrscore.js`), import(`/${m}/js/editor.js`)]).then(([o, s, e]) => ({ o, s, e })));
+const seq = (E, st, dur) => { const L = []; for (const k of ['ev', 'v2', 'v3', 'v4']) { let t = 0; (st[k] || []).forEach((e) => { if (!e.rest && !e.gr) e.n.forEach((n) => L.push([t, n.m, e.d + (e.dots || '')])); t += E.evLen(e); }); } return L.sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((x) => (dur ? x[1] + ':' + x[2] : '' + x[1])); };
+const lcs = (a, b) => { let p = new Int32Array(b.length + 1); for (const x of a) { const c = new Int32Array(b.length + 1); for (let j = 1; j <= b.length; j++) c[j] = x === b[j - 1] ? p[j - 1] + 1 : Math.max(p[j], c[j - 1]); p = c; } return p[b.length]; };
+function png(im) { const c = document.createElement('canvas'); c.width = im.w; c.height = im.h; const g = c.getContext('2d'), d = g.createImageData(im.w, im.h); for (let i = 0, j = 0; i < im.gray.length; i++, j += 4) { d.data[j] = d.data[j + 1] = d.data[j + 2] = im.gray[i]; d.data[j + 3] = 255; } g.putImageData(d, 0, 0); return c.toDataURL('image/png').split(',')[1]; }
+async function lies(a, m) {
+  const { o, s, e: E } = await app(m), res = [];
+  for (let i = 0; i < a.n; i++) {
+    const im = new Image(); im.src = `/bild/${a.id}/${i}`; await im.decode();
+    const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight; c.getContext('2d').drawImage(im, 0, 0);
+    const v = $('c'), k = Math.min(1, 700 / c.width); v.width = c.width * k; v.height = c.height * k; v.getContext('2d').drawImage(c, 0, 0, v.width, v.height);
+    const r = await o.recogniseSmart(c); if (r.classic) throw new Error('Das Netz lief nicht: ' + r.classic); res.push(r);
+  }
+  const zeilen = res.reduce((q, r) => q + r.staves.length, 0), out = { id: a.id, modell: m, zeilen, takte: 0, ok: 0, noten: 0, gut: [], schlecht: [] };
+  let sc = null; if (zeilen) try { sc = s.toScoreNet(res); } catch (e) { console.warn(e); }
+  if (sc && sc.scan) {
+    const bad = new Set(sc.scan.doubt.map((q) => q[0] + ':' + q[1]));
+    sc.scan.bars.forEach((b, i) => { if (b) for (const [k, t, u] of b.slice(3)) { const ok = !bad.has(k + ':' + i); out.takte++; if (ok) out.ok++; if (b[0] === 0) out[ok ? 'gut' : 'schlecht'].push([b[1], b[2], t, u]); } });
+    out.noten = sc.parts.flatMap((p) => p.staves).reduce((q, st) => q + seq(E, st).length, 0);
+  }
+  if (a.xml) {
+    const gt = E.fromMusicXML(await (await fetch(`/xml/${a.id}/0`)).text()), G = gt.parts.flatMap((p) => p.staves), T = sc ? sc.parts.flatMap((p) => p.staves) : []; let g = 0, n = 0, h = 0, hd = 0;
+    G.forEach((st, k) => { const x = seq(E, st), y = T[k] ? seq(E, T[k]) : []; g += x.length; h += lcs(x, y); hd += lcs(seq(E, st, 1), T[k] ? seq(E, T[k], 1) : []); }); T.forEach((st) => { n += seq(E, st).length; });
+    out.ton = (2 * h) / Math.max(1, g + n); out.wert = (2 * hd) / Math.max(1, g + n);
+  }
+  if (a.bild && res[0].staves.length) { const d = res[0].staves.map((q) => q.s || q.S || 0).filter(Boolean).sort((x, y) => x - y); out.S = d[d.length >> 1] || 10.5; out.png = png(res[0].img); }
+  return out;
+}
+const J = (await (await fetch('/auftrag.json')).json()).flatMap((a) => a.modelle.map((m) => [a, m])); let n = 0, fehler = 0; const t0 = performance.now(); $('p').max = J.length || 1;
+for (const [a, m] of J) {
+  let r; try { r = await lies(a, m); } catch (e) { console.warn(a.id, e); fehler++; r = { id: a.id, modell: m, fehler: String(e.message || e) }; }
+  await fetch('/ergebnis', { method: 'POST', body: JSON.stringify(r) }); n++; $('p').value = n;
+  const s = (performance.now() - t0) / n * (J.length - n) / 1000; $('t').textContent = `${n} von ${J.length} gelesen${fehler ? ` · ${fehler} nicht lesbar` : ''}${n < J.length ? ` · noch etwa ${Math.ceil(s / 60)} min` : ''}`; document.title = `${n}/${J.length} Cantoro Werkstatt`;
+}
+$('t').textContent += ' – fertig. Dieses Fenster kann zu.';
+</script></html>
