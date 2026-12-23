@@ -157,7 +157,7 @@ def stuecke():
         r=os.path.relpath(f,c).replace('\\','/')
         if f.endswith(('.mxl','.xml','.musicxml','.krn','.mei')) and not BAD.search(r): o.setdefault(r.split('/')[0],[]).append(f)
     return o
-def seite(R,t,files):
+def seite(R,t,files,gross=False):
     f=R.choice(files[R.choices(list(files),[W.get(k,1.2) for k in files])[0]]) if files and R.random()<.5 else None
     o=opts(R); o['pageHeight']=R.choice([2000,2970,2970]); o['adjustPageHeight']=False; o['condense']='none'
     if f and R.random()<.55: o['transpose']=R.choice(['m2','-m2','M2','-M2','m3','-m3','M3','P4','-P4','a4'])
@@ -168,20 +168,20 @@ def seite(R,t,files):
     for pg in R.sample(range(1,n+1),min(n,2 if f else 1)):
         svg=t.renderToSVG(pg); pts,lines,sp=label(svg,t)
         if len(pts)<30 or sp<=0: continue
-        S=R.uniform(9,13); im=png(svg,S/sp); q=S/sp
-        if im.shape[0]*im.shape[1]>9e6: continue
+        S=R.uniform(16,22) if gross else R.uniform(9,13); im=png(svg,S/sp); q=S/sp   # gross: für das zweite Netz (nachlesen.py)
+        if im.shape[0]*im.shape[1]>(2e7 if gross else 9e6): continue
         yield dict(img=im,pts=np.float32([[a,x*q,y*q] for a,x,y in pts]),lines=np.float32([[l[0]]+[v*q for v in l[1:]] for l in lines]).reshape(-1,5),s=S)
-def arbeiter(out,seed,puls,stop):
+def arbeiter(out,seed,puls,stop,gross=False):
     try: import signal; signal.signal(signal.SIGINT,signal.SIG_IGN)
     except Exception: pass
     R=random.Random(seed); t=tk(); files=stuecke(); k=0
     while not stop.value:
         puls.value=time.time()
         try:
-            for d in seite(R,t,files):
+            for d in seite(R,t,files,gross):
                 f=os.path.join(out,f'{seed}_{k:05d}'); np.savez_compressed(f+'.tmp.npz',**d); os.replace(f+'.tmp.npz',f+'.npz'); k+=1
         except Exception: pass   # einzelne Stücke, die Verovio nicht setzen kann
-def erzeugen(out,n,prozesse,seed=None):
+def erzeugen(out,n,prozesse,seed=None,gross=False):
     os.makedirs(out,exist_ok=True); zahl=lambda: sum(1 for f in os.listdir(out) if f.endswith('.npz') and '.tmp' not in f)
     a=zahl()
     if a>=n: return a
@@ -189,7 +189,7 @@ def erzeugen(out,n,prozesse,seed=None):
     seed=seed or int(time.time())%10**7*100; stop=mp.Value('i',0); W_=[]; t0=time.time(); last=0; tot=0
     def neu():
         nonlocal seed,tot
-        seed+=1; puls=mp.Value('d',time.time()); q=mp.Process(target=arbeiter,args=(out,seed,puls,stop),daemon=True); q.start(); return [q,puls]
+        seed+=1; puls=mp.Value('d',time.time()); q=mp.Process(target=arbeiter,args=(out,seed,puls,stop,gross),daemon=True); q.start(); return [q,puls]
     try:
         W_=[neu() for _ in range(prozesse)]
         while (z:=zahl())<n:

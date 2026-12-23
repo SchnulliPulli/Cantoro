@@ -3,69 +3,14 @@
 // dots, accidentals, rests, clefs, digits) and the lines (staves, barlines, system lines). The code
 // below follows the – possibly bent – staves and puts the symbols on them. Everything stays on the device.
 import { imageToGray } from './omr.js';
+import { load, runTile, M } from './omrcore.js';
 
 const P = ['w', 'h', 'q', 'e', 's', 't', 'grace', 'dot', 'up', 'down', 'trip', 'tie', 'sharp', 'flat', 'nat', 'dsharp', 'ksharp', 'kflat', 'G', 'F', 'C', 'G8', 'Rw', 'Rh', 'Rq', 'Re', 'Rs', 'Rt', 'd1', 'd2', 'd3', 'd4', 'd5', 'd6', 'd7', 'd8', 'd9', 'tC', 'tcut', 'repS', 'repE', 'top', 'bot', 'bar', 'sys',
   'dp', 'df', 'dm', 'ds', 'dz', 'dr', 'stac', 'acc', 'ten', 'ferm', 'slL', 'slR', 'hA', 'hO', 'slur', 'hair'];
 const CH = Object.fromEntries(P.map((n, i) => [n, i]));
 const NC = P.length;
-const T = 512, M = 48; // tile size and overlap in pixels
+const T = 512; // tile size in pixels on the graphics chip
 const SPACE = 10.5; // staff space the network likes best
-
-const WASM = new URL('../vendor/tfwasm/', import.meta.url).href;
-function softwareGl() {
-  try { const g = document.createElement('canvas').getContext('webgl2') || document.createElement('canvas').getContext('webgl'); if (!g) return true; const x = g.getExtension('WEBGL_debug_renderer_info'); const n = String(g.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : g.RENDERER)); const l = g.getExtension('WEBGL_lose_context'); if (l) l.loseContext(); return /swiftshader|llvmpipe|software|basic render/i.test(n); } catch (e) { return true; }
-}
-let model = null, loading = null;
-async function load() {
-  if (model) return model;
-  if (!loading) loading = (async () => {
-    const tf = await import('../vendor/basicpitch/tf.fesm.min.js');
-    await tf.ready();
-    // graphics chip if there is a real one, otherwise WebAssembly (much faster than plain JavaScript)
-    let backend = tf.getBackend();
-    if (backend !== 'webgl' || softwareGl()) {
-      try {
-        const wm = await import('../vendor/tfwasm/tf-backend-wasm.min.js');
-        wm.setWasmPaths({ 'tfjs-backend-wasm.wasm': WASM + 'tfjs-backend-wasm.wasm', 'tfjs-backend-wasm-simd.wasm': WASM + 'tfjs-backend-wasm-simd.wasm', 'tfjs-backend-wasm-threaded-simd.wasm': WASM + 'tfjs-backend-wasm-simd.wasm' });
-        const old = backend;
-        if (await tf.setBackend('wasm')) backend = 'wasm';
-        await tf.setBackend(old);
-      } catch (e) { console.warn('WebAssembly:', e); }
-    }
-    const base = new URL('../vendor/omr/', import.meta.url).href;
-    const [meta, buf] = await Promise.all([fetch(base + 'model.json').then((r) => r.json()), fetch(base + 'model.bin').then((r) => { if (!r.ok) throw new Error('Modell nicht geladen'); return r.arrayBuffer(); })]);
-    let o = 0;
-    const W = meta.layers.map((sh) => {
-      const n = sh.reduce((a, b) => a * b, 1), c = sh[3];
-      const q = new Int8Array(buf, o, n); o += n + ((4 - (n % 4)) % 4);
-      const s = new Float32Array(buf, o, c); o += c * 4;
-      const b = new Float32Array(buf, o, c); o += c * 4;
-      const f = new Float32Array(n);
-      for (let i = 0; i < n; i++) f[i] = q[i] * s[i % c];
-      return { w: tf.tensor4d(f, sh), b: tf.tensor1d(b.slice()) };
-    });
-    model = { tf, W, depth: meta.depth, backend };
-    return model;
-  })().catch((e) => { loading = null; throw e; });
-  return loading;
-}
-function forward({ tf, W, depth }, x) {
-  let k = 0;
-  const cv = (t, st = 1, act = true) => { const { w, b } = W[k++]; return tf.fused.conv2d({ x: t, filter: w, strides: st, pad: 'same', bias: b, activation: act ? 'relu' : 'linear' }); };
-  x = cv(x, 2); x = cv(x);
-  const sk = [x];
-  for (const n of depth) {
-    x = cv(x, 2);
-    for (let i = 0; i < n; i++) { const a = cv(x); x = tf.relu(tf.add(x, cv(a, 1, false))); }
-    sk.push(x);
-  }
-  for (let i = 3; i >= 0; i--) {
-    const l = cv(sk[i]);
-    x = cv(tf.concat([tf.image.resizeNearestNeighbor(x, [l.shape[1], l.shape[2]]), l], 3));
-  }
-  x = cv(x);
-  return tf.sigmoid(cv(x, 1, false));
-}
 
 // ----- picture preparation -----
 function resizeGray(img, k) {
@@ -85,7 +30,9 @@ function resizeGray(img, k) {
   return { gray, w, h };
 }
 // local paper / ink level (2nd and 85th percentile of 320 px windows), interpolated between the windows
-function normalise({ gray, w, h }) {
+const levels = new WeakMap(); // several steps need the same picture
+function normalise(img) { let n = levels.get(img); if (!n) levels.set(img, (n = normalise1(img))); return n; }
+function normalise1({ gray, w, h }) {
   const St = 160, nx = Math.max(1, Math.ceil(w / St)), ny = Math.max(1, Math.ceil(h / St));
   const lo = new Float32Array(nx * ny), hi = new Float32Array(nx * ny), H = new Uint32Array(256);
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
@@ -98,14 +45,14 @@ function normalise({ gray, w, h }) {
     for (let v = 0; v < 256; v++) { a += H[v]; if (!gotL && a >= n * 0.02) { l = v; gotL = true; } if (a >= n * 0.85) { u = v; break; } }
     lo[j * nx + i] = l / 255; hi[j * nx + i] = u / 255;
   }
-  const out = new Float32Array(w * h);
+  const out = new Float32Array(w * h), I0 = new Int32Array(w), I1 = new Int32Array(w), AX = new Float64Array(w), L = new Float64Array(nx), U = new Float64Array(nx);
+  for (let x = 0; x < w; x++) { const fx = Math.max(0, Math.min(nx - 1, x / St - 0.5)); I0[x] = Math.floor(fx); I1[x] = Math.min(nx - 1, I0[x] + 1); AX[x] = fx - I0[x]; }
   for (let y = 0; y < h; y++) {
     const fy = Math.max(0, Math.min(ny - 1, y / St - 0.5)), j0 = Math.floor(fy), j1 = Math.min(ny - 1, j0 + 1), ay = fy - j0;
-    for (let x = 0; x < w; x++) {
-      const fx = Math.max(0, Math.min(nx - 1, x / St - 0.5)), i0 = Math.floor(fx), i1 = Math.min(nx - 1, i0 + 1), ax = fx - i0;
-      const q = (A) => (A[j0 * nx + i0] * (1 - ax) + A[j0 * nx + i1] * ax) * (1 - ay) + (A[j1 * nx + i0] * (1 - ax) + A[j1 * nx + i1] * ax) * ay;
-      const b = q(hi), a = q(lo);
-      out[y * w + x] = Math.max(-0.5, Math.min(1.5, (b - gray[y * w + x] / 255) / Math.max(0.12, b - a)));
+    for (let i = 0; i < nx; i++) { L[i] = lo[j0 * nx + i] * (1 - ay) + lo[j1 * nx + i] * ay; U[i] = hi[j0 * nx + i] * (1 - ay) + hi[j1 * nx + i] * ay; }
+    for (let x = 0, p = y * w; x < w; x++, p++) {
+      const i0 = I0[x], i1 = I1[x], ax = AX[x], b = U[i0] * (1 - ax) + U[i1] * ax, a = L[i0] * (1 - ax) + L[i1] * ax, d = b - a, v = (b - gray[p] / 255) / (d > 0.12 ? d : 0.12);
+      out[p] = v < -0.5 ? -0.5 : v > 1.5 ? 1.5 : v;
     }
   }
   return out;
@@ -149,30 +96,70 @@ export function guessSpaceSoft(img) {
 }
 
 // ----- the network over the whole page -----
+// without a graphics chip: several processor cores, each with a network of its own
+let pool = null;
+async function cores() {
+  if (pool) return pool;
+  const n = Math.min(4, (navigator.hardwareConcurrency || 2) - 1); if (n < 2 || typeof Worker === 'undefined' || (navigator.deviceMemory || 8) < 3) return (pool = []);
+  const W = []; let no = 0;
+  for (let i = 0; i < n; i++) {
+    const w = new Worker(new URL('./omrworker.js', import.meta.url), { type: 'module' }), wait = new Map();
+    const end = (e) => { for (const [, q] of wait) q[1](new Error(e)); wait.clear(); };
+    w.onmessage = ({ data }) => { const q = wait.get(data.id); wait.delete(data.id); if (q) if (data.e) q[1](new Error(data.e)); else q[0](data); };
+    w.onerror = (e) => end(e.message || 'Worker');
+    W.push({ w, ask: (d, tr) => new Promise((a, b) => { d.id = ++no; wait.set(d.id, [a, b]); w.postMessage(d, tr || []); }), stop: () => { w.terminate(); end('Worker beendet'); } });
+  }
+  try { const ok = await Promise.all(W.map((w) => w.ask({}))); if (!ok.every((q) => q.ok)) throw new Error('kein WebAssembly'); pool = W; } catch (e) { console.warn('Prozessorkerne:', e); W.forEach((w) => w.stop()); pool = []; }
+  return pool;
+}
+let rest = 0; // the cores give their memory back after a while
+function free(ms = 60000) { clearTimeout(rest); rest = setTimeout(() => { if (pool && pool.length) { pool.forEach((w) => w.stop()); pool = null; warming = null; } }, ms); }
+
+// start and size of the tiles along one side so that they cover a..b with their inner parts
+export function cover(a, b, fixed, most = 704) {
+  const n = Math.max(1, Math.ceil((b - a) / ((fixed || most) - 2 * M))), size = fixed || Math.min(most, Math.max(128 + 2 * M, Math.ceil((b - a) / n + 2 * M + 1)) + 31 & ~31), step = size - 2 * M, at = [];
+  const over = n * step - (b - a), x0 = a - M - (over >> 2) * 2; // what is too much goes to both sides, on even pixels
+  for (let i = 0; i < n; i++) at.push(x0 + i * step);
+  return { at, size };
+}
 async function infer(img, progress) {
-  const m = await load(), { tf } = m;
+  if (warming) await warming;
+  const m = await load(), { tf } = m, gpu = m.backend === 'webgl', W = gpu ? [] : await cores(); clearTimeout(rest);
   const before = tf.getBackend(); if (before !== m.backend) await tf.setBackend(m.backend); // the audio recognition keeps its own
   const { w, h } = img, n = normalise(img);
   const W2 = Math.ceil(w / 2), H2 = Math.ceil(h / 2);
   const hm = P.map(() => new Uint8Array(W2 * H2));
-  const step = T - 2 * M, tiles = [];
-  for (let y = -M; y < h - M; y += step) for (let x = -M; x < w - M; x += step) tiles.push([x, y]);
-  let done = 0;
-  for (const [tx, ty] of tiles) {
-    const f = new Float32Array(T * T); let ink = 0;
-    for (let y = Math.max(0, -ty); y < T && ty + y < h; y++) for (let x = Math.max(0, -tx); x < T && tx + x < w; x++) { const v = n[(ty + y) * w + tx + x]; f[y * T + x] = v; if (v > 0.5) ink++; }
-    done++;
-    if (ink < 60) continue;
-    const t = tf.tidy(() => tf.cast(tf.mul(forward(m, tf.tensor4d(f, [1, T, T, 1])), 255), 'int32'));
-    const nc = t.shape[3], o = await t.data(); t.dispose();
-    const S = T / 2, a = M / 2;
-    // the inner part of the tile (at the page edge there is nothing to overlap)
-    for (let y = a; y < S - a; y++) {
-      const Y = ty / 2 + y; if (Y < 0 || Y >= H2) continue;
-      for (let x = a; x < S - a; x++) { const X = tx / 2 + x; if (X < 0 || X >= W2) continue; const p = (y * S + x) * nc, q = Y * W2 + X; for (let c = 0; c < nc; c++) hm[c][q] = o[p + c]; }
+  // only the printed part of the page
+  let l = w, r = 0, t = h, b = 0;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (n[y * w + x] > 0.5) { if (x < l) l = x; if (x > r) r = x; if (y < t) t = y; if (y > b) b = y; }
+  if (r <= l || b <= t) return { hm, w: W2, h: H2 };
+  const even = (v) => Math.max(0, v) & ~1, X = cover(even(l - 12), Math.min(w, r + 13), gpu && T), Y = cover(even(t - 12), Math.min(h, b + 13), gpu && T), tw = X.size, th = Y.size;
+  const tiles = Y.at.flatMap((y) => X.at.map((x) => [x, y]));
+  let done = 0, next = 0;
+  const work = async (core) => {
+    while (next < tiles.length) {
+      const [tx, ty] = tiles[next++], f = new Float32Array(tw * th); let ink = 0;
+      for (let y = Math.max(0, -ty); y < th && ty + y < h; y++) for (let x = Math.max(0, -tx); x < tw && tx + x < w; x++) { const v = n[(ty + y) * w + tx + x]; f[y * tw + x] = v; if (v > 0.5) ink++; }
+      if (ink >= 60) {
+        const o = core ? (await core.ask({ f, tw, th }, [f.buffer])).o : await runTile(m, f, tw, th);
+        const a = M / 2, iw = tw / 2 - M, ih = th / 2 - M, nc = NC;
+        for (let y = 0; y < ih; y++) {
+          const yy = ty / 2 + a + y; if (yy < 0 || yy >= H2) continue;
+          for (let x = 0; x < iw; x++) { const xx = tx / 2 + a + x; if (xx < 0 || xx >= W2) continue; const p = (y * iw + x) * nc, q = yy * W2 + xx; for (let c = 0; c < nc; c++) hm[c][q] = o[p + c]; }
+        }
+      }
+      done++; if (progress) progress(done / tiles.length);
     }
-    if (progress) progress(done / tiles.length);
+  };
+  try {
+    // the graphics chip gets its next tile while the last one is read back
+    await Promise.all(W.length ? W.map((c) => work(c)) : gpu ? [work(), work()] : [work()]);
+  } catch (e) {
+    if (!W.length) throw e;
+    console.warn('Prozessorkerne:', e); W.forEach((c) => c.stop()); pool = []; if (tf.getBackend() !== before) await tf.setBackend(before);
+    return infer(img, progress);
   }
+  if (pool && pool.length) free();
   if (tf.getBackend() !== before) await tf.setBackend(before);
   return { hm, w: W2, h: H2 };
 }
@@ -514,7 +501,11 @@ function assemble(R, img, traces, S) {
   const rests = peaks(R, ['Rw', 'Rh', 'Rq', 'Re', 'Rs', 'Rt'], 0.3, c2 * 0.8, c2 * 1.2);
   // a quarter rest looks a little like a sharp
   for (let i = accs.length - 1; i >= 0; i--) if (rests.some((r) => r.v > accs[i].v && Math.abs(r.x - accs[i].x) < S * 0.7 && Math.abs(r.y - accs[i].y) < S * 1.3)) accs.splice(i, 1);
+  // nearly seen: the second network (js/omrnach.js) looks at these places again when a bar does not work out
+  const far = (q, l, dx, dy) => !l.some((o) => Math.abs(o.x - q.x) < S * dx && Math.abs(o.y - q.y) < S * dy);
+  const weak = [...peaks(R, ['w', 'h', 'q', 'e', 's', 't'], 0.07, c2 * 0.62, c2 * 0.36), ...peaks(R, ['Rw', 'Rh', 'Rq', 'Re', 'Rs', 'Rt'], 0.08, c2 * 0.8, c2 * 1.2)].filter((q) => far(q, heads, 0.62, 0.4) && far(q, rests, 0.7, 1));
   const clefs = peaks(R, ['G', 'F', 'C', 'G8'], 0.2, c2 * 1.5, c2 * 2).filter((c) => c.v > 0.35 || c.p.G + c.p.G8 > 0.38); // undecided between G and G8 is still a clef
+  const pale = peaks(R, ['G', 'F', 'C', 'G8'], 0.05, c2 * 1.5, c2 * 2); // only for staves without any clef, see below
   const digits = peaks(R, ['d1', 'd2', 'd3', 'd4', 'd5', 'd6', 'd7', 'd8', 'd9', 'tC', 'tcut'], 0.4, c2 * 0.7, c2 * 1);
   const reps = peaks(R, ['repS', 'repE'], 0.4, c2 * 0.7, c2 * 1.5);
   // the C of common time is no whole note
@@ -525,7 +516,7 @@ function assemble(R, img, traces, S) {
     for (const st of staves) { if (p.x < st.left - S * 2 || p.x > st.right + S * 2) continue; const t = st.topAt(p.x), u = st.botAt(p.x), d = p.y < t ? t - p.y : p.y > u ? p.y - u : 0; if (d < bd) { bd = d; b = st; } }
     return b;
   };
-  staves.forEach((st) => { st.H = []; st.A = []; st.R = []; st.C = []; st.D = []; st.P = []; });
+  staves.forEach((st) => { st.H = []; st.A = []; st.R = []; st.C = []; st.D = []; st.P = []; st.W = []; });
   for (const h of heads) { const st = own(h, 6.5); if (st) { h.attr = { dot: h.near('dot'), up: h.near('up'), down: h.near('down'), trip: h.near('trip'), tie: h.near('tie') }; h.posF = st.posAt(h.x, h.y); h.pos = Math.round(h.posF); st.H.push(h); } }
   // text above and below the staff: a head out there needs its ledger lines (or a stem that says it is one)
   const ledger = (h, st) => {
@@ -541,6 +532,7 @@ function assemble(R, img, traces, S) {
   staves.forEach((st) => { st.H = st.H.filter((h) => h.x < st.right - S * 1.2 || h.v > 0.6); });
   for (const h of accs) { const st = own(h, 6.5); if (st) { h.posF = st.posAt(h.x, h.y); st.A.push(h); } }
   for (const h of rests) { const st = own(h, 1.2); if (st && !heads.some((q) => q.v > h.v * 0.8 && Math.abs(q.x - h.x) < S * 0.9 && Math.abs(q.y - h.y) < S * 1.3)) { h.attr = { dot: h.near('dot') }; h.pos = st.posAt(h.x, h.y); st.R.push(h); } }
+  for (const h of weak) { const st = own(h, h.k[0] === 'R' ? 1.2 : 4); if (st) st.W.push(h); }
   for (const h of clefs) { const st = own(h, 1.5); if (st) { h.pos = st.posAt(h.x, h.y); st.C.push(h); } }
   for (const h of digits) { const st = own(h, 0.6); if (st) { h.pos = st.posAt(h.x, h.y); st.D.push(h); } }
   for (const h of reps) { const st = own(h, 0.3); if (st) st.P.push(h); }
@@ -552,6 +544,12 @@ function assemble(R, img, traces, S) {
     if (clef || (st.lineE > em * 0.5 && len > mlen * 0.6)) return true;
     let dev = 0; st.pts.forEach((p) => { dev = Math.max(dev, Math.abs(p.t - (st.topAt(st.left) + st.slope * (p.x - st.left)))); });
     return len > mlen * (most ? 0.85 : 0.5) && dev < S * 1.5 && st.H.length + st.R.length >= 3;
+  });
+  // every staff begins with a clef: where none was seen, the best trace of one counts
+  staves.forEach((st) => {
+    if (st.C.some((c) => c.x < st.left + S * 7)) return;
+    const h0 = Math.min(...st.H.map((h) => h.x), ...st.A.map((h) => h.x + S), 1e9), c = pale.filter((q) => q.x > st.left - S && q.x < Math.min(st.left + S * 5, h0) && own(q, 1) === st).sort((p, q) => q.v - p.v)[0];
+    if (c) { c.pos = st.posAt(c.x, c.y); c.pale = true; st.C.push(c); }
   });
 
   // systems
@@ -634,4 +632,14 @@ function assemble(R, img, traces, S) {
   return res;
 }
 export const clefOf = (c) => (c.k === 'C' ? (Math.abs(c.pos - 2) < 1 ? 'C4' : 'C3') : c.k);
-export const omrReady = () => load();
+// get everything ready while the scan window is open: load the network, build the programs of the graphics chip
+let warming = null;
+export const omrReady = () => warming || (warming = (async () => {
+  const m = await load(), { tf } = m;
+  if (m.backend !== 'webgl') { if ((await cores()).length) free(180000); return; }
+  const before = tf.getBackend(); if (before !== 'webgl') await tf.setBackend('webgl');
+  await runTile(m, new Float32Array(T * T), T, T);
+  if (tf.getBackend() !== before) await tf.setBackend(before);
+})().catch((e) => { console.warn('Vorbereitung:', e); }));
+// the calculator (graphics chip or WebAssembly) for the second network, js/omrnach.js
+export async function tfReady() { const { tf, backend } = await load(); return { tf, backend }; }

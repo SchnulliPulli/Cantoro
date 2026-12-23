@@ -241,7 +241,8 @@ function attach(all, placed, staves, piano) {
   });
 }
 
-export function toScoreNet(results, { title = 'Erkannte Noten' } = {}) {
+// spans: gets every bar of every staff with its doubts and its place, for js/omrnach.js
+export function toScoreNet(results, { title = 'Erkannte Noten', spans = null } = {}) {
   const res = (Array.isArray(results) ? results : [results]).filter((r) => r.staves.length);
   if (!res.length) return null;
   const all = res.flatMap((r) => r.systems.map((sy) => ({ idx: sy.staves, bars: sy.bars || [], brace: sy.brace, repS0: sy.repS0, S: r.S, r, fix: r.fixFifths, staves: sy.staves.map((i) => r.staves[i]) }))).filter((sy) => sy.staves.some((st) => st.H.length || st.R.length));
@@ -300,7 +301,7 @@ export function toScoreNet(results, { title = 'Erkannte Noten' } = {}) {
     let carry = null; // the line starts with a repeat sign: key and metre stand in front of it
     for (let b = 0; b <= nb; b++) {
       const bar = sy.bars[b], prev = sy.bars[b - 1];
-      const m = { sys: si, first: b === 0, S, ev: Array(nSt).fill(null), clef: Array(nSt).fill(null), clefCh: Array(nSt).fill(null), x1: bar ? bar.x : 1e9 };
+      const m = { sys: si, first: b === 0, S, ev: Array(nSt).fill(null), clef: Array(nSt).fill(null), clefCh: Array(nSt).fill(null), at: Array(nSt).fill(null), x1: bar ? bar.x : 1e9 };
       let any = false;
       const kz = [], tz = [];
       for (const q of parts) {
@@ -312,6 +313,7 @@ export function toScoreNet(results, { title = 'Erkannte Noten' } = {}) {
         }
         const ev = chordsOf(st, xa + S * 0.25, xb - S * 0.1, S);
         m.clef[q.k] = q.clef;
+        m.at[q.k] = { st, at: [[xa + S * 0.25, xb - S * 0.1]] };
         const cc = st.C.filter((c) => c !== st.c0 && c.x > Math.max(xa, st.left + S * 5) && c.x < xb).sort((a, c) => a.x - c.x);
         if (cc.length && !q.st.fixClef) { m.clefCh[q.k] = cc.map((c) => ({ x: c.x, clef: clefOf(c) })); q.clef = clefOf(cc[cc.length - 1]); }
         m.ev[q.k] = ev; m.accs = m.accs || Array(nSt).fill(null);
@@ -372,7 +374,7 @@ export function toScoreNet(results, { title = 'Erkannte Noten' } = {}) {
     if (n && n.sys === m.sys && n.nat.length && !m.dbl && !m.repE && !n.repS && i > 0) {
       const mn = med(n.nat);
       if (md < L - 5 && mn < L - 5 && Math.abs(md + mn - L) < 1 && m.nat.filter((q) => q === md).length >= m.nat.length * 0.6) {
-        for (let k = 0; k < nSt; k++) { if (n.ev[k]) m.ev[k] = (m.ev[k] || []).concat(n.ev[k]); if (n.accs[k]) m.accs[k] = (m.accs[k] || []).concat(n.accs[k]); if (n.clefCh[k]) m.clefCh[k] = (m.clefCh[k] || []).concat(n.clefCh[k]); }
+        for (let k = 0; k < nSt; k++) { if (n.ev[k]) m.ev[k] = (m.ev[k] || []).concat(n.ev[k]); if (n.accs[k]) m.accs[k] = (m.accs[k] || []).concat(n.accs[k]); if (n.clefCh[k]) m.clefCh[k] = (m.clefCh[k] || []).concat(n.clefCh[k]); if (n.at[k]) m.at[k] = m.at[k] ? { st: m.at[k].st, at: m.at[k].at.concat(n.at[k].at) } : n.at[k]; }
         m.nat = m.nat.map(() => L); m.repE = n.repE; m.dbl = n.dbl; M.splice(i + 1, 1); continue;
       }
     }
@@ -530,6 +532,7 @@ export function toScoreNet(results, { title = 'Erkannte Noten' } = {}) {
       const q = p[i], n = m.ev[k] ? m.ev[k].length : 0; if (!q || !n) return;
       const v0 = q.v[0], whole = v0.some((e) => e.whole), end = v0.reduce((a, e) => a + e.l, 0), fill = whole || !v0.length ? 0 : Math.max(0, Math.round(L - end)), drop = n - q.v.flat().length;
       let off = 0; for (const a of T[k]) { const o = T.flatMap((l, j) => (j === k ? [] : l.filter((b) => Math.abs(b.x - a.x) < m.S * 0.45))); if (o.length && o.every((b) => Math.abs(b.t - a.t) > 1)) off++; }
+      if (spans && m.at[k]) spans.push({ ...m.at[k], c: q.c, fill, drop: Math.max(0, drop), off });
       if (fill > 1 || drop > 0 || off > 0 || q.c > 2.2) doubt.push([k, i, +q.c.toFixed(1), fill, Math.max(0, drop), off]);
     });
     const sy = all[m.sys], xs = m.ev.flat().filter(Boolean).map((e) => e.x); if (!xs.length) return void bars.push(null);

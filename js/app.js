@@ -21,7 +21,7 @@ import { DRUMS, GROOVES, drumOf } from './drums.js';
 import { barHits, writeBar, grooveHits } from './drumgrid.js';
 import { analyse, labels as anaLabels, degrees, chordText, keyName as anaKey } from './analysis.js';
 import { LEVELS, choirCheck, addBreaths, reduction, sungLines, isKeys } from './choir.js';
-import { recogniseSmart, toScore, withOptions } from './omr.js';
+import { recogniseSmart, toScore, withOptions, omrReady } from './omr.js';
 import { BeatDetector } from './beat.js';
 import { FretPad } from './fretpad.js';
 import { SONGS, COURSE, parseSong, chordInBar } from './songs.js';
@@ -6774,7 +6774,7 @@ const omrOpen = (on, keep = false) => {
     $('omrCanvas').classList.add('hidden'); $('omrEmpty').classList.remove('hidden');
   }
   if (omr.crop) omrCropEnd();
-  if (on) omrTray();
+  if (on) { omrTray(); setTimeout(omrReady, 400); } // the network gets ready while the page is chosen
   else { omrStopCam(); if (omr.busy) { omr.run++; omr.busy = false; $('omrBusy').classList.add('hidden'); } }
 };
 function omrStopCam() {
