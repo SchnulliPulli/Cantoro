@@ -108,6 +108,7 @@ function cost(a, b, lim) {
 const mask = (w) => { let m = 0; for (let i = 0; i < w.length; i++) m |= 1 << (w.charCodeAt(i) & 31); return m; };
 const bits = (x) => { x -= (x >> 1) & 0x55555555; x = (x & 0x33333333) + ((x >> 2) & 0x33333333); return (((x + (x >> 4)) & 0x0f0f0f0f) * 0x01010101) >>> 24; };
 const byLen = (lex, n) => { if (!lex.len) { lex.len = []; for (const [x, r] of lex) (lex.len[x.length] || (lex.len[x.length] = [])).push([x, r, mask(x)]); } return lex.len[n] || []; };
+const looks = (a, b) => a.length === b.length && a !== b && [...a].every((c, i) => c === b[i] || LIKE[c + b[i]]) && [...a].filter((c, i) => c !== b[i]).length === 1;
 function suggest(w, lexs, own) {
   const lim = Math.min(1.9, 0.35 + w.length * 0.17), out = new Map(), mw = mask(w), sp = lim > 1.7 ? 2 : 1;
   for (const lex of [...lexs, own]) for (let n = Math.max(2, w.length - sp); n <= w.length + sp; n++) for (const [x, r, mx] of byLen(lex, n)) {
@@ -160,7 +161,11 @@ export async function checkText(sc, { max = 40 } = {}) {
     // torn apart or stuck together
     if (sure && n && /^\p{Ll}/u.test(n.raw) && !/[.,;:!?]$/.test(o.raw) && o.w.length + n.w.length > 3 && known(o.w + n.w)) fixes.unshift({ join: n });
     if (sure && !fixes.length && o.parts.length > 1) for (let i = 1; i < o.parts.length; i++) { const a = norm(o.parts.slice(0, i).map((p) => p.s).join('')), b = norm(o.parts.slice(i).map((p) => p.s).join('')); const common = (x) => lx.some(([l, q]) => q.get(x) < 9000 && (x.length > 2 || SHARE[x] && SHARE[x].includes(l))); if (common(a) && common(b)) { fixes.push({ split: i }); break; } }
-    if (sure || mates.length) for (const [w, s] of o.w.length > 2 ? suggest(o.w, lexs, own) : []) if (fixes.length < 3 && !fixes.some((f) => f.w === w) && s < 2.1) fixes.push({ w, sure: own.get(w) > 1 && s < 1.2 });
+    if (sure || mates.length) for (const [w, s] of o.w.length > 2 ? suggest(o.w, lexs, own) : []) if (fixes.length < 3 && !fixes.some((f) => f.w === w) && s < 2.1) fixes.push({ w, sure: own.get(w) > 1 && s < 1.2, s });
+    // one single good candidate for a word that does not exist as it was read
+    if (fixes.length === 1 && fixes[0].s <= 1 && o.w.length > 4) fixes[0].sure = true;
+    // letters that look alike on paper (Gelst – Geist), and only one word fits that way
+    const like = fixes.filter((f) => f.w && o.w.length > 3 && looks(o.w, f.w)); if (like.length === 1 && like[0].s < 1.6) { fixes.splice(fixes.indexOf(like[0]), 1); fixes.unshift(like[0]); like[0].sure = true; }
     // unknown, nothing like it: only worth a question if it looks like a slip (no vowel, odd signs)
     const odd = !/[aeiouyäöüàèéìòùœæ]/.test(o.w) || /(.)\1\1/.test(o.w) || /\p{Ll}\p{Lu}/u.test(o.raw);
     if (!fixes.length && !(odd && o.w.length > 1) ) continue;

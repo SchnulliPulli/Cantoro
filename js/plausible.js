@@ -29,8 +29,11 @@ export function plausible(sc, { name = NAME_DE, max = 60 } = {}) {
 
   // ----- 1 rhythm: what did not work out while reading -----
   const done = new Set([...ok].map((k) => k.split(':')).filter((k) => /^(short|left|align|unsure)$/.test(k[0])).map((k) => k[1] + ':' + k[3]));
+  // a scan: the network reads the place of a note very well (checked on 84 pages with known notes: of 260 questions about
+  // single notes 19 were justified). So it is only asked where the picture and the music both speak for something else
+  const scan = !!(sc.scan && sc.scan.bars), weak = new Set(((sc.scan && sc.scan.heads) || []).map((h) => h.slice(0, 4).join(':'))), isWeak = (q, n) => !scan || weak.has([q.gi, q.v, q.ei, n.m].join(':'));
   const upbeat = sc.pickup ? L.mLen[0] : 0;
-  for (const [gi, m, c, fill, drop, off] of (sc.scan && sc.scan.doubt) || []) {
+  for (const [gi, m, c, fill, drop, off, gap] of (sc.scan && sc.scan.doubt) || []) {
     if (!L.staves[gi] || m >= L.nMeas || done.has(gi + ':' + m)) continue;
     if (upbeat && m === L.nMeas - 1 && fill === upbeat && !drop) continue; // upbeat and last bar make one bar together
     if (S.metre && fill === S.metre.short && !drop) continue; // one message for the whole piece
@@ -59,6 +62,7 @@ export function plausible(sc, { name = NAME_DE, max = 60 } = {}) {
       add({ type: 'short', level: 2, ...lab(notes[notes.length - 1]), key: fill, msg: `Der Takt war beim Lesen zu kurz (es fehlten ${lenText(fill)}); aufgefüllt mit einer Pause.`,
         fixes: cand.map((k) => ({ label: `${notes.length > 1 ? ord(notes.indexOf(k.q)) + ' ' : ''}Note als ${valText(k.d)}`, go: (s) => { const ev = at(s, gi)[VKEY[0]]; const e = ev[k.q.ei]; e.d = k.d.d; if (k.d.dots) e.dots = k.d.dots; else e.dots = 0; drops.map((r) => r.ei).sort((a, b) => b - a).forEach((i) => ev.splice(i, 1)); } })) });
     } else if (drop > 0) add({ type: 'left', level: 2, ...lab(evs[0]), key: drop, msg: `${drop === 1 ? 'Ein Zeichen passte' : drop + ' Zeichen passten'} nicht in den Takt und ${drop === 1 ? 'wurde' : 'wurden'} weggelassen.`, fixes: [] });
+    else if (gap > 0) add({ type: 'align', level: 1, ...lab(evs[0]), key: 'g', msg: 'Hier wurde wohl eine Pause übersehen. Sie ist an der wahrscheinlichsten Stelle ergänzt.', fixes: [] });
     else if (off > 0) add({ type: 'align', level: 1, ...lab(evs[0]), key: off, msg: 'Die Töne stehen auf dem Blatt unter denen der anderen Stimmen, klingen hier aber zu einer anderen Zeit. Notenwerte prüfen.', fixes: [] });
     else if (c > 2.2) add({ type: 'unsure', level: 1, ...lab(evs[0]), key: 'c', msg: 'Notenwerte waren hier schwer zu lesen.', fixes: [] });
     void len;
@@ -82,7 +86,7 @@ export function plausible(sc, { name = NAME_DE, max = 60 } = {}) {
     N.forEach((q, i) => {
       const topN = (z) => z.e.n[z.e.n.length - 1].m, x = topN(q), a = N[i - 1], b = N[i + 1];
       if (q.e.n.length === 1) {
-        if (!leapy && a && b && a.e.n.length === 1 && b.e.n.length === 1) {
+        if (!leapy && a && b && isWeak(q, q.e.n[0]) && a.e.n.length === 1 && b.e.n.length === 1) {
           const A = topN(a), B = topN(b), da = x - A, db = x - B;
           if (Math.abs(A - B) <= 5 && Math.sign(da) === Math.sign(db) && Math.min(Math.abs(da), Math.abs(db)) > (role === 'Bass' || !role ? 12 : 9)) {
             const sh = da > 0 ? -12 : 12, better = Math.abs(x + sh - A) + Math.abs(x + sh - B) < Math.abs(da) + Math.abs(db) - 8;
@@ -90,11 +94,11 @@ export function plausible(sc, { name = NAME_DE, max = 60 } = {}) {
             return;
           }
         }
-        if (rg && (x < rg[0] - 4 || x > rg[1] + 4)) add({ type: 'range', level: 1, ...lab(q), key: q.ei, ni: 0, msg: `${name(q.e.n[0])} liegt weit außerhalb der Lage ${role}.`, fixes: [{ label: `Eine Oktave ${x > rg[1] ? 'tiefer' : 'höher'}`, go: setNote(q, 0, { m: x + (x > rg[1] ? -12 : 12), p: q.e.n[0].p || 0 }) }] });
+        if (rg && isWeak(q, q.e.n[0]) && (x < rg[0] - 4 || x > rg[1] + 4)) add({ type: 'range', level: 1, ...lab(q), key: q.ei, ni: 0, msg: `${name(q.e.n[0])} liegt weit außerhalb der Lage ${role}.`, fixes: [{ label: `Eine Oktave ${x > rg[1] ? 'tiefer' : 'höher'}`, go: setNote(q, 0, { m: x + (x > rg[1] ? -12 : 12), p: q.e.n[0].p || 0 }) }] });
       }
     });
     // ties need the same pitch on both sides
-    N.forEach((q, i) => { const b = N[i + 1]; if (q.e.tie && b && b.t === q.t + q.len && !q.e.n.some((n) => b.e.n.some((o) => o.m === n.m))) add({ type: 'tie', level: 1, ...lab(q), key: q.ei, msg: 'Haltebogen zwischen verschiedenen Tönen.', fixes: [{ label: 'Bindebogen daraus machen', go: (s) => { const ev = at(s, gi)[VKEY[v]]; delete ev[q.ei].tie; ev[q.ei].slS = true; ev[b.ei].slE = true; } }, { label: 'Bogen entfernen', go: (s) => { delete at(s, gi)[VKEY[v]][q.ei].tie; } }] }); });
+    N.forEach((q, i) => { const b = N[i + 1]; if (q.e.tie && b && b.t === q.t + q.len && !q.e.n.some((n) => b.e.n.some((o) => o.m === n.m))) add({ type: 'tie', level: 1, ...lab(q), key: q.ei, msg: 'Haltebogen zwischen verschiedenen Tönen.', fixes: [{ label: 'Bindebogen daraus machen', auto: true, done: 'Haltebogen → Bindebogen', go: (s) => { const ev = at(s, gi)[VKEY[v]]; delete ev[q.ei].tie; ev[q.ei].slS = true; ev[b.ei].slE = true; } }, { label: 'Bogen entfernen', go: (s) => { delete at(s, gi)[VKEY[v]][q.ei].tie; } }] }); });
   }));
 
   // ----- 3 harmony: long notes on the beat that fit nothing, one place higher or lower they would -----
@@ -128,6 +132,7 @@ export function plausible(sc, { name = NAME_DE, max = 60 } = {}) {
       if (B != null && B < x.n.m && x.n.m - B <= 2) continue; // resolves downwards
       const pl = placeOf(x.n); if (pl == null) continue;
       if (sy && sy.has(snd(q, x.n))) continue;
+      if (!isWeak(q, x.n)) continue;
       const ka = kaOf(q, m), alts = [pl - 1, pl + 1].map((z) => fromPlace(z, ka)).filter((n) => outside(new Set(nt.map((y) => snd(y.q, y === x ? n : y.n)))) === 0 && !q.e.n.some((o) => o.m === n.m));
       if (!alts.length) continue;
       const smooth = (n) => (A == null ? 0 : Math.abs(n.m - A)) + (B == null ? 0 : Math.abs(n.m - B));
@@ -144,7 +149,7 @@ export function plausible(sc, { name = NAME_DE, max = 60 } = {}) {
     const pl = placeOf(q.e.n[ni]); if (pl == null) continue;
     const n = fromPlace(pl + dir, kaOf(q, q.m)); if (q.e.n.some((o) => o.m === n.m)) continue;
     const on = harm.filter((z) => z.t <= q.t && z.t + z.len > q.t), set = (r) => outside(new Set(on.flatMap((z) => z.e.n.map((o, i) => snd(z, z === q && i === ni ? r : o)))));
-    if (set(n) > set(q.e.n[ni])) continue;
+    if (set(n) >= set(q.e.n[ni])) continue;
     add({ type: 'place', level: 1, ...lab(q), key: ei + '.' + ni, ni, msg: `${name(q.e.n[ni])} war schlecht zu lesen, der Kopf sitzt zwischen zwei Plätzen.`, fixes: [{ label: `${name(n)} statt ${name(q.e.n[ni])}`, go: setNote(q, ni, n) }] });
   }
 
@@ -153,15 +158,15 @@ export function plausible(sc, { name = NAME_DE, max = 60 } = {}) {
   notation({ sc, L, E, S, add, lab, name, roles, RG, perc });
 
   // ----- 4 key: the same accidental nearly every time -----
-  if (!S.colour && !(sc.meas && Object.values(sc.meas).some((a) => a && a.key != null))) {
+  if (!scan && !S.colour && !(sc.meas && Object.values(sc.meas).some((a) => a && a.key != null))) {
     const F = sc.fifths || 0, ord5 = 'FCGDAEB', cnt = (s, p) => sound.filter((q) => !perc(q.gi) && !shift[q.gi]).reduce((a, q) => { q.e.n.forEach((n) => { const pl = placeOf(n); if (pl != null && STEPS[mod(pl, 7)] === s) { a.n++; if ((n.p || 0) === p) a.k++; } }); return a; }, { n: 0, k: 0 });
     const tryKey = (nf) => { const up = nf > F, s = up ? (nf > 0 ? ord5[nf - 1] : ord5[7 + F]) : nf < 0 ? ord5[7 + nf] : ord5[F - 1], p = up ? (nf > 0 ? 1 : 0) : nf < 0 ? -1 : 0, c = cnt(s, p); if (c.n >= 6 && c.k >= c.n * 0.8) add({ type: 'key', level: 1, gi: 0, v: 0, ei: 0, m: 0, key: nf, msg: `${c.k} von ${c.n} ${s === 'B' ? 'H' : s} haben ein eigenes Vorzeichen. Vielleicht gehört es in die Tonart${p < 0 && F <= 1 ? ' (in alten Ausgaben fehlt in Moll oft ein ♭ am Anfang; dann passt es so)' : ''}.`, fixes: [{ label: `Tonart mit ${nf === 0 ? 'keinem Vorzeichen' : Math.abs(nf) + (nf > 0 ? ' ♯' : ' ♭')}`, go: (z) => { z.fifths = nf; } }] }); };
     if (F < 7) tryKey(F + 1); if (F > -7) tryKey(F - 1);
   }
   out.sort((a, b) => b.level - a.level || a.m - b.m || a.gi - b.gi);
   // one finding per place
-  const seen = new Set();
-  return out.filter((o) => { const k = o.gi + ':' + o.v + ':' + (o.level > 1 || o.type === 'align' || o.type === 'unsure' ? 'm' + o.m + o.type : o.ei + '.' + (o.ni ?? '')); if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, max);
+  const seen = new Map();
+  return out.filter((o) => { const k = (scan && /^(short|unsure)$/.test(o.type) ? '' : o.gi + ':' + o.v + ':') + (scan && /^(short|left|align|unsure)$/.test(o.type) ? 'm' + o.m + (/^(short|unsure)$/.test(o.type) ? o.type : '') : o.level > 1 || o.type === 'align' || o.type === 'unsure' ? 'm' + o.m + o.type : o.ei + '.' + (o.ni ?? '')); const f = seen.get(k); if (f) { if (scan && f.gi !== o.gi && f.m === o.m && /^m/.test(k)) f.more.add(o.gi); return false; } o.more = new Set(); seen.set(k, o); return true; }).map((o) => { const n = o.more.size; delete o.more; if (n) o.msg += n === 1 ? ' Auch eine andere Stimme in diesem Takt ist betroffen.' : ` Auch ${n} andere Stimmen in diesem Takt sind betroffen.`; return o; }).slice(0, max);
 }
 const at = (sc, gi) => sc.parts.flatMap((p) => p.staves)[gi];
 const ord = (i) => ['Erste', 'Zweite', 'Dritte', 'Vierte', 'Fünfte', 'Sechste', 'Siebte', 'Achte'][i] || `${i + 1}.`;

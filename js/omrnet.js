@@ -97,7 +97,8 @@ export function guessSpaceSoft(img) {
 
 // ----- the network over the whole page -----
 // without a graphics chip: several processor cores, each with a network of its own
-let pool = null;
+let pool = null, slowGpu = false;
+export const how = () => (pool && pool.length ? 'Prozessor' : 'Grafikchip');
 async function cores() {
   if (pool) return pool;
   const n = Math.min(4, (navigator.hardwareConcurrency || 2) - 1); if (n < 2 || typeof Worker === 'undefined' || (navigator.deviceMemory || 8) < 3) return (pool = []);
@@ -124,7 +125,7 @@ export function cover(a, b, fixed, most = 704) {
 }
 async function infer(img, progress) {
   if (warming) await warming;
-  const m = await load(), { tf } = m, gpu = m.backend === 'webgl', W = gpu ? [] : await cores(); clearTimeout(rest);
+  const m = await load(), { tf } = m, gpu = m.backend === 'webgl' && !slowGpu, W = gpu ? [] : await cores(); clearTimeout(rest);
   const before = tf.getBackend(); if (before !== m.backend) await tf.setBackend(m.backend); // the audio recognition keeps its own
   const { w, h } = img, n = normalise(img);
   const W2 = Math.ceil(w / 2), H2 = Math.ceil(h / 2);
@@ -306,7 +307,16 @@ function rotateGray(img, a, lean = 0) {
 
 // one page: scale the picture so that the staff space suits the network, find staves and symbols
 // turn: quarter turns chosen by hand, otherwise the page is turned the right way up by itself
+// a piece of the picture
+function cropGray({ gray, w, h }, x0, y0, x1, y1) {
+  x0 = Math.max(0, Math.round(x0)); y0 = Math.max(0, Math.round(y0)); x1 = Math.min(w, Math.round(x1)); y1 = Math.min(h, Math.round(y1));
+  const W = Math.max(1, x1 - x0), H = Math.max(1, y1 - y0), g = new Uint8ClampedArray(W * H);
+  for (let y = 0; y < H; y++) g.set(gray.subarray((y0 + y) * w + x0, (y0 + y) * w + x0 + W), y * W);
+  return { gray: g, w: W, h: H };
+}
 export async function readPage(src, progress, hand) {
+  // the bar only goes forward, however often the page has to be looked at: every step gets a share of what is left
+  let far = 0; const leg = (f) => { const a = far, d = (1 - a) * f; return (x) => { const v = a + d * x; if (v > far) { far = v; if (progress) progress(v); } }; };
   let full = src.gray ? src : imageToGray(src, 3200);
   // the sheet lies on its side: the staff lines run from top to bottom
   let turn = hand || 0; if (hand) full = turnGray(full, hand); if (hand == null) { const side = turnGray(full, 1); skewOf(full); const a = skewOf.sharp; skewOf(side); if (skewOf.sharp > a * 1.3) { full = side; turn = 1; } }
@@ -317,24 +327,33 @@ export async function readPage(src, progress, hand) {
   let S = 0, img, R, st = [];
   const tries = g ? [SPACE / g, ...(same || !g2 ? [] : [SPACE / g2])] : [900 / full.w, 1300 / full.w, 1900 / full.w];
   let bestLen = 0, best = null;
-  const run = async (k) => {
+  const run = async (k, piece) => {
     if (full.w * k * full.h * k > 9e6) k = Math.sqrt(9e6 / (full.w * full.h));
-    const im = resizeGray(full, k), r = await infer(im, progress);
+    let im = resizeGray(full, k); if (piece) im = piece(im);
+    const r = await infer(im, leg(piece ? 0.08 : 0.85));
     // the space is not known exactly yet: look for staves of several sizes
     let res = null;
     for (const s of [10.5, 8, 13.5]) { const t = traceStaves(r, s), len = t.reduce((a, p) => a + p[p.length - 1].x - p[0].x, 0); if (!res || len > res.len * 1.15) res = { t, len }; }
     const d = res.t.flatMap((p) => p.filter((_, i) => i % 4 === 0).map((q) => (q.b - q.t) / 2)).sort((a, b) => a - b);
     return { k, im, r, t: res.t, len: res.len / im.w, s: d.length ? d[d.length >> 1] : 0 };
   };
-  for (const k of tries) { if (best && bestLen > 2.5) break; const o = await run(k); if (o.len > bestLen) { bestLen = o.len; best = o; } }
+  // the size is not certain: try it on a piece from the middle of the page, that takes a fraction of the time
+  if (tries.length > 1) {
+    const mid = (im) => cropGray(im, im.w * 0.5 - 300, im.h * 0.45 - 450, im.w * 0.5 + 300, im.h * 0.45 + 450); let b = null;
+    for (const k of tries) { const o = await run(k, mid); if (o.t.length && (!b || o.len > b.len * 1.1)) b = o; }
+    if (b && b.len > 0.8) tries.unshift(b.s < 8.6 || b.s > 13.2 ? (b.k * SPACE) / b.s : b.k);
+  }
+  for (const k of tries) { if (best && (bestLen > 2.5 || k === best.k)) break; const o = await run(k); if (o.len > bestLen) { bestLen = o.len; best = o; } }
   if (!best && g) for (const k of [900 / full.w, 1300 / full.w, 1900 / full.w]) { const o = await run(k); if (o.len > bestLen) { bestLen = o.len; best = o; } }
   if (!best) return { staves: [], systems: [], fifths: 0, angle: 0, img: resizeGray(full, Math.min(1, 1600 / full.w)), net: true };
   if (best.s < 8.6 || best.s > 13.2) { const o = await run((best.k * SPACE) / best.s); if (o.len > bestLen * 0.8) best = o; }
   // hardly any clef on the left: perhaps the sheet stands on its head
   const c0 = clefsAt(best.r, best.t);
   if (c0 < 0.5 && hand == null) {
-    const keep = full; full = turnGray(full, 2); const o = await run(best.k);
-    if (clefsAt(o.r, o.t) > c0 + 0.2) { best = o; bestLen = o.len; turn += 2; } else full = keep;
+    // the strip where the clefs would be then
+    const keep = full, l = best.im.w - 2 * Math.max(...best.t.map((p) => p[p.length - 1].x)); full = turnGray(full, 2);
+    const s = await run(best.k, (im) => cropGray(im, l - 40, 0, l + 376, im.h)), o = clefsAt(s.r, s.t) > c0 + 0.2 ? await run(best.k) : null;
+    if (o && clefsAt(o.r, o.t) > c0 + 0.2) { best = o; bestLen = o.len; turn += 2; } else full = keep;
   }
   ({ im: img, r: R, t: st, s: S } = best);
   const res = assemble(R, img, st, S);
@@ -638,8 +657,14 @@ export const omrReady = () => warming || (warming = (async () => {
   const m = await load(), { tf } = m;
   if (m.backend !== 'webgl') { if ((await cores()).length) free(180000); return; }
   const before = tf.getBackend(); if (before !== 'webgl') await tf.setBackend('webgl');
-  await runTile(m, new Float32Array(T * T), T, T);
+  const f = new Float32Array(T * T); await runTile(m, f, T, T);
+  // some phones have several quick processor cores and a slow graphics chip: whoever is faster does the work
+  const t0 = performance.now(); await runTile(m, f, T, T); const tG = performance.now() - t0;
   if (tf.getBackend() !== before) await tf.setBackend(before);
+  if (tG > 350) {
+    const W = await cores(), one = () => Promise.all(W.map((c) => { const g = new Float32Array(T * T); return c.ask({ f: g, tw: T, th: T }, [g.buffer]); }));
+    if (W.length) { await one(); const t1 = performance.now(); await one(); const tC = (performance.now() - t1) / W.length; slowGpu = tC < tG * 0.8; if (slowGpu) free(180000); else { W.forEach((c) => c.stop()); pool = null; } }
+  }
 })().catch((e) => { console.warn('Vorbereitung:', e); }));
 // the calculator (graphics chip or WebAssembly) for the second network, js/omrnach.js
 export async function tfReady() { const { tf, backend } = await load(); return { tf, backend }; }

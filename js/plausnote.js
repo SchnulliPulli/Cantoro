@@ -110,29 +110,29 @@ export function notation({ sc, L, E, S, add, lab, name, roles, RG, perc }) {
     // ----- one chord, the same note twice; one tone written as two -----
     for (const q of N) {
       const ns = q.e.n, d = ns.findIndex((n, i) => ns.some((o, j) => j < i && o.m === n.m));
-      if (d >= 0 && !l.perc) { const a = ns.find((o, j) => j < d && o.m === ns[d].m), sp = (a.p || 0) !== (ns[d].p || 0); add({ type: 'double', level: 1, ...lab(q), key: q.ei + '.' + d, ni: d, msg: sp ? `${name(a)} und ${name(ns[d])} sind derselbe Ton, zweimal geschrieben.` : `${name(ns[d])} steht im Akkord doppelt.`, fixes: [{ label: 'Einen davon entfernen', go: go((e) => { e[q.ei].n.splice(d, 1); }) }] }); }
+      if (d >= 0 && !l.perc) { const a = ns.find((o, j) => j < d && o.m === ns[d].m), sp = (a.p || 0) !== (ns[d].p || 0); add({ type: 'double', level: 1, ...lab(q), key: q.ei + '.' + d, ni: d, msg: sp ? `${name(a)} und ${name(ns[d])} sind derselbe Ton, zweimal geschrieben.` : `${name(ns[d])} steht im Akkord doppelt.`, fixes: [{ label: 'Einen davon entfernen', auto: true, done: 'Doppelten Ton entfernt', go: go((e) => { e[q.ei].n.splice(d, 1); }) }] }); }
     }
     // ----- ties -----
     N.forEach((q, i) => {
       if (!q.e.tie || l.perc) return; const b = N[i + 1], end = q.t + q.len;
-      if (!b || b.t > end + 0.5) { if (l.role && (b || !goesOn) && !/^(repE|repSE|repB)$/.test((M[q.m] || {}).bar || '') && !(M[q.m] || {}).volta) add({ type: 'tieend', level: 1, ...lab(q), key: q.ei, msg: 'Der Haltebogen führt zu keiner Note.', fixes: [{ label: 'Bogen entfernen', go: go((e) => { delete e[q.ei].tie; }) }] }); return; } // instruments: let it ring
+      if (!b || b.t > end + 0.5) { if (l.role && (b || !goesOn) && !/^(repE|repSE|repB)$/.test((M[q.m] || {}).bar || '') && !(M[q.m] || {}).volta) add({ type: 'tieend', level: 1, ...lab(q), key: q.ei, msg: 'Der Haltebogen führt zu keiner Note.', fixes: [{ label: 'Bogen entfernen', auto: true, done: 'Bogen ohne Ziel entfernt', go: go((e) => { delete e[q.ei].tie; }) }] }); return; } // instruments: let it ring
       for (const n of q.e.n) { const j = b.e.n.findIndex((o) => o.m === n.m && (o.p || 0) !== (n.p || 0)); if (j >= 0 && L.mKey[q.m] === L.mKey[b.m]) { add({ type: 'enh', level: 1, ...lab(b), key: b.ei + '.' + j, ni: j, msg: `Der gebundene Ton heißt erst ${name(n)}, dann ${name(b.e.n[j])}.`, fixes: [{ label: `Beide als ${name(n)}`, go: go((e) => { e[b.ei].n[j].p = n.p || 0; }) }, { label: `Beide als ${name(b.e.n[j])}`, go: go((e) => { const o = e[q.ei].n.find((x) => x.m === n.m); if (o) o.p = b.e.n[j].p || 0; }) }] }); break; } }
     });
     // ----- slurs, hairpins, pedal: a beginning needs an end -----
     const pair = (a, z, what, label) => {
       let open = null;
       for (const q of evs) {
-        if (q.e[z] && !open && !(q.e[a] && z !== a)) { if (!evs.some((o) => o.t < q.t && o.e[a])) add({ type: 'span', level: 1, ...lab(q), key: z + q.ei, msg: `${what} endet hier, hat aber keinen Anfang.`, fixes: [{ label: `${label} entfernen`, go: go((e) => { delete e[q.ei][z]; }) }] }); }
+        if (q.e[z] && !open && !(q.e[a] && z !== a)) { if (!evs.some((o) => o.t < q.t && o.e[a])) add({ type: 'span', level: 1, ...lab(q), key: z + q.ei, msg: `${what} endet hier, hat aber keinen Anfang.`, fixes: [{ label: `${label} entfernen`, auto: true, done: `${label} ohne Anfang entfernt`, go: go((e) => { delete e[q.ei][z]; }) }] }); }
         if (q.e[a] && q.e[z] && !open) continue; // begins and ends on one note
         if (q.e[z]) open = null;
         if (q.e[a]) { if (open && a !== 'slS') bad(open); open = q; }
       }
       if (open && !(goesOn && open.t >= endT - (L.mLen[nM - 1] || 0) * 2)) bad(open);
-      function bad(q) { if (L.staves[gi].s[VKEY[1 - v]] && (L.staves[gi].s[VKEY[1 - v]] || []).some((e) => e[z])) return; add({ type: 'span', level: 1, ...lab(q), key: a + q.ei, msg: `${what} beginnt hier, hat aber kein Ende.`, fixes: [{ label: `${label} entfernen`, go: go((e) => { delete e[q.ei][a]; }) }] }); }
+      function bad(q) { if (L.staves[gi].s[VKEY[1 - v]] && (L.staves[gi].s[VKEY[1 - v]] || []).some((e) => e[z])) return; add({ type: 'span', level: 1, ...lab(q), key: a + q.ei, msg: `${what} beginnt hier, hat aber kein Ende.`, fixes: [{ label: `${label} entfernen`, auto: true, done: `${label} ohne Ende entfernt`, go: go((e) => { delete e[q.ei][a]; }) }] }); }
     };
     pair('slS', 'slE', 'Ein Bindebogen', 'Bogen'); pair('hp', 'hpE', 'Eine Gabel (cresc./decresc.)', 'Gabel'); if (evs.some((q) => q.e.pedE)) pair('ped', 'pedE', 'Das Pedal', 'Pedalzeichen');
     // ----- signs that need a note -----
-    for (const q of evs) if (q.e.rest && q.e.art && q.e.art.some((a) => !/fermata|breath-mark|caesura/.test(a))) add({ type: 'restart', level: 1, ...lab(q), key: q.ei, msg: 'Ein Spielzeichen (Akzent, Staccato …) steht bei einer Pause.', fixes: [{ label: 'Zeichen entfernen', go: go((e) => { e[q.ei].art = e[q.ei].art.filter((a) => /fermata|breath-mark|caesura/.test(a)); }) }] });
+    for (const q of evs) if (q.e.rest && q.e.art && q.e.art.some((a) => !/fermata|breath-mark|caesura/.test(a))) add({ type: 'restart', level: 1, ...lab(q), key: q.ei, msg: 'Ein Spielzeichen (Akzent, Staccato …) steht bei einer Pause.', fixes: [{ label: 'Zeichen entfernen', auto: true, done: 'Spielzeichen an einer Pause entfernt', go: go((e) => { e[q.ei].art = e[q.ei].art.filter((a) => /fermata|breath-mark|caesura/.test(a)); }) }] });
     // ----- words -----
     for (let vs = 1; vs <= 6; vs++) {
       const W = N.filter((q) => lyrOf(q.e, vs)); if (W.length < 3) continue; const f = vs === 1 ? 'lyr' : 'ly' + vs;
@@ -149,7 +149,7 @@ export function notation({ sc, L, E, S, add, lab, name, roles, RG, perc }) {
       if (!inside(m0) && !evs.some((q) => q.e.clef)) {
         const o = [-12, 12].find((x) => inside(m0 + x));
         const other = c === 'G' && o === -12 && /Tenor|Bari|Bass/.test(l.role) ? 'G8' : c === 'G8' && o === 12 ? 'G' : null;
-        if (o) add({ type: 'octave', level: 2, ...lab(N[0]), key: 'o', msg: `${l.role} liegt durchgehend eine Oktave zu ${o < 0 ? 'hoch' : 'tief'}.${other === 'G8' ? ' Unter dem Schlüssel steht wohl eine kleine 8.' : ''}`, fixes: [{ label: `Alles eine Oktave ${o < 0 ? 'tiefer' : 'höher'}`, go: (s) => { const st = s.parts.flatMap((p) => p.staves)[gi]; VKEY.forEach((k) => (st[k] || []).forEach((e) => (e.n || []).forEach((n) => { n.m += o; }))); if (other) st.clef = other; } }] });
+        if (o && (!sc.scan || other === 'G8')) add({ type: 'octave', level: 2, ...lab(N[0]), key: 'o', msg: `${l.role} liegt durchgehend eine Oktave zu ${o < 0 ? 'hoch' : 'tief'}.${other === 'G8' ? ' Unter dem Schlüssel steht wohl eine kleine 8.' : ''}`, fixes: [{ label: `Alles eine Oktave ${o < 0 ? 'tiefer' : 'höher'}`, go: (s) => { const st = s.parts.flatMap((p) => p.staves)[gi]; VKEY.forEach((k) => (st[k] || []).forEach((e) => (e.n || []).forEach((n) => { n.m += o; }))); if (other) st.clef = other; } }] });
       }
     }
   }
@@ -167,9 +167,9 @@ export function notation({ sc, L, E, S, add, lab, name, roles, RG, perc }) {
     const T = new Map(); sung.forEach((l) => l.evs.forEach((q) => { if (!T.has(q.t)) T.set(q.t, []); T.get(q.t).push(q); }));
     for (const [, qs] of T) {
       if (qs.length < 3) continue;
-      const D = qs.filter((q) => q.e.dyn); if (D.length >= 3 && sung.some((l) => l.role)) { const c = {}; D.forEach((q) => { c[q.e.dyn] = (c[q.e.dyn] || 0) + 1; }); const b = Object.entries(c).sort((x, y) => y[1] - x[1])[0], w = D.filter((q) => q.e.dyn !== b[0]); if (w.length === 1 && b[1] >= 2 && b[1] >= D.length - 1 && /f/.test(w[0].e.dyn) !== /f/.test(b[0])) add({ type: 'dyn', level: 1, ...lab(w[0]), key: 'd' + w[0].ei, msg: `Hier steht ${w[0].e.dyn}, in den anderen Stimmen ${b[0]}.`, fixes: [{ label: `${b[0]} statt ${w[0].e.dyn}`, go: (s) => { evAt(s, w[0].gi, w[0].v)[w[0].ei].dyn = b[0]; } }] }); }
+      const D = qs.filter((q) => q.e.dyn); if (D.length >= 3 && sung.some((l) => l.role)) { const c = {}; D.forEach((q) => { c[q.e.dyn] = (c[q.e.dyn] || 0) + 1; }); const b = Object.entries(c).sort((x, y) => y[1] - x[1])[0], w = D.filter((q) => q.e.dyn !== b[0]); if (w.length === 1 && b[1] >= 2 && b[1] >= D.length - 1 && /f/.test(w[0].e.dyn) !== /f/.test(b[0])) add({ type: 'dyn', level: 1, ...lab(w[0]), key: 'd' + w[0].ei, msg: `Hier steht ${w[0].e.dyn}, in den anderen Stimmen ${b[0]}.`, fixes: [{ label: `${b[0]} statt ${w[0].e.dyn}`, auto: b[1] >= 3, go: (s) => { evAt(s, w[0].gi, w[0].v)[w[0].ei].dyn = b[0]; } }] }); }
       const F = (q) => (q.e.art || []).includes('fermata'), f = qs.filter(F), z = qs.filter((q) => !F(q));
-      if (f.length >= 3 && z.length === 1 && qs.length === sung.length && z[0].len === f[0].len) add({ type: 'ferm', level: 1, ...lab(z[0]), key: 'f' + z[0].ei, msg: 'Alle anderen Stimmen haben hier eine Fermate.', fixes: [{ label: 'Fermate setzen', go: (s) => { const e = evAt(s, z[0].gi, z[0].v)[z[0].ei]; (e.art || (e.art = [])).push('fermata'); } }] });
+      if (f.length >= 3 && z.length === 1 && qs.length === sung.length && z[0].len === f[0].len) add({ type: 'ferm', level: 1, ...lab(z[0]), key: 'f' + z[0].ei, msg: 'Alle anderen Stimmen haben hier eine Fermate.', fixes: [{ label: 'Fermate setzen', auto: true, done: 'Fermate ergänzt', go: (s) => { const e = evAt(s, z[0].gi, z[0].v)[z[0].ei]; (e.art || (e.art = [])).push('fermata'); } }] });
     }
   }
 

@@ -15,8 +15,9 @@ import { readAgain } from './omrnach.js';
 // (no memory, model not loaded offline).
 export async function recogniseSmart(src, progress, turn) {
   try {
-    const r = await readPage(src, progress, turn);
-    try { await readAgain(r); } catch (e) { console.warn('Nachlesen:', e); } // the first reading stays
+    const r = await readPage(src, progress && ((x) => progress(x * 0.93)), turn);
+    if (progress) progress(0.93);
+    try { await readAgain(r, progress && ((x) => progress(0.93 + 0.07 * x))); } catch (e) { console.warn('Nachlesen:', e); } // the first reading stays
     return r;
   } catch (e) { console.warn('OMR-Netz:', e); const r = recognise(src.gray ? src : imageToGray(src)); r.classic = String(e.message || e); return r; }
 }
