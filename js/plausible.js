@@ -1,0 +1,141 @@
+// Plausibility check of a score (after a scan, or for any piece): does the rhythm work out, do the voices
+// stand under each other, are there odd leaps, notes out of range, sounds that fit no harmony, wrong keys?
+// Every finding says where and why, most of them come with a correction to accept. Pure module (no DOM).
+import { layout, measNo, evLen, decompose, keyAlter, STEPS, STEP_PC, VKEY } from './editor.js';
+import { sungLines, LEVELS } from './choir.js';
+
+const mod = (a, n) => ((a % n) + n) % n;
+const CH = [[0, 4, 7], [0, 3, 7], [0, 3, 6], [0, 4, 8], [0, 4, 7, 10], [0, 4, 7, 11], [0, 3, 7, 10], [0, 3, 6, 10], [0, 3, 6, 9], [0, 5, 7], [0, 2, 7]];
+// how many sounding pitch classes do not belong to the best fitting chord
+function outside(pcs) { let b = 99; for (let r = 0; r < 12; r++) for (const c of CH) { const s = new Set(c.map((x) => (x + r) % 12)); let n = 0; for (const p of pcs) if (!s.has(p)) n++; if (n < b) b = n; } return b; }
+// written place of a note (step + octave) and the key's note on a neighbouring place
+const placeOf = (n) => { const base = n.m - (n.p || 0), pc = mod(base, 12), i = STEPS.findIndex((s) => STEP_PC[s] === pc); return i < 0 ? null : (Math.floor(base / 12) - 1) * 7 + i; };
+const fromPlace = (pl, ka) => { const s = STEPS[mod(pl, 7)], a = ka[s]; return { m: (Math.floor(pl / 7) + 1) * 12 + STEP_PC[s] + a, p: Math.sign(a) }; };
+const NAME_DE = (n) => { const pc = mod(n.m - (n.p || 0), 12), s = STEPS.find((q) => STEP_PC[q] === pc) || 'C'; const p = n.p || 0; const base = s === 'B' ? 'H' : s; return p > 0 ? base + 'is' : p < 0 ? (s === 'B' ? 'B' : s === 'E' ? 'Es' : s === 'A' ? 'As' : base + 'es') : base; };
+
+export function plausible(sc, { name = NAME_DE, max = 60 } = {}) {
+  const L = layout(sc), out = [], ok = new Set((sc.scan && sc.scan.ok) || []);
+  const add = (o) => { o.bar = measNo(L, o.m); o.id = `${o.type}:${o.gi}:${o.v || 0}:${o.m}:${o.key ?? ''}`; if (!ok.has(o.id)) out.push(o); };
+  // events with their times
+  const E = L.pv.map((pv) => pv.map((ps) => ps.filter((q) => q.first && !q.e.gr).map((q) => ({ gi: q.gi, v: q.v, ei: q.ei, e: q.e, t: q.t, len: evLen(q.e), m: L.measAt(q.t) }))));
+  const all = E.flat(2), sound = all.filter((q) => !q.e.rest && q.e.n.length);
+  const perc = (gi) => L.staves[gi].s.clef === 'perc', written = (gi, v) => L.staves[gi].s[VKEY[v]];
+  const lab = (q) => ({ gi: q.gi, v: q.v, ei: q.ei, m: q.m });
+
+  // ----- 1 rhythm: what did not work out while reading -----
+  const done = new Set([...ok].map((k) => k.split(':')).filter((k) => /^(short|left|align|unsure)$/.test(k[0])).map((k) => k[1] + ':' + k[3]));
+  const upbeat = sc.pickup ? L.mLen[0] : 0;
+  for (const [gi, m, c, fill, drop, off] of (sc.scan && sc.scan.doubt) || []) {
+    if (!L.staves[gi] || m >= L.nMeas || done.has(gi + ':' + m)) continue;
+    if (upbeat && m === L.nMeas - 1 && fill === upbeat && !drop) continue; // upbeat and last bar make one bar together
+    const evs = (E[0][gi] || []).filter((q) => q.m === m); if (!evs.length) continue;
+    const T = L.mStart[m], len = L.mLen[m];
+    const rests = []; for (let i = evs.length - 1; i >= 0 && evs[i].e.rest; i--) rests.unshift(evs[i]);
+    const gap = rests.reduce((a, q) => a + q.len, 0), notes = evs.slice(0, evs.length - rests.length);
+    if (fill > 1 && gap >= fill - 1 && notes.length) {
+      // the bar was too short: one note is probably longer than it was read
+      const onset = new Map(); sound.filter((q) => q.m === m && q.gi !== gi).forEach((q) => onset.set(q.t, (onset.get(q.t) || 0) + 1));
+      const cand = notes.map((q, i) => {
+        if (q.e.tup) return null;
+        const l = q.len + fill, d = decompose(l); if (d.length !== 1) return null;
+        // times of the following notes with this correction: they should meet the other voices and the beats
+        let s = 0, n = 0; for (const z of notes.slice(i + 1)) { const t = z.t + fill; s += (onset.get(t) || 0) * 2 + ((t - T) % 48 === 0 ? 0.6 : (t - T) % 24 === 0 ? 0.2 : 0) - (onset.get(z.t) || 0) * 2; n++; }
+        return { q, d: d[0], s: n ? s / n : 0.3 + (onset.size ? 0 : 0.2) };
+      }).filter(Boolean).sort((a, b) => b.s - a.s).slice(0, 2);
+      const drops = rests.slice(-Math.max(1, decompose(fill).length));
+      add({ type: 'short', level: 2, ...lab(notes[notes.length - 1]), key: fill, msg: `Der Takt war beim Lesen zu kurz (es fehlten ${lenText(fill)}); aufgefüllt mit einer Pause.`,
+        fixes: cand.map((k) => ({ label: `${notes.length > 1 ? ord(notes.indexOf(k.q)) + ' ' : ''}Note als ${valText(k.d)}`, go: (s) => { const ev = at(s, gi)[VKEY[0]]; const e = ev[k.q.ei]; e.d = k.d.d; if (k.d.dots) e.dots = k.d.dots; else e.dots = 0; drops.map((r) => r.ei).sort((a, b) => b - a).forEach((i) => ev.splice(i, 1)); } })) });
+    } else if (drop > 0) add({ type: 'left', level: 2, ...lab(evs[0]), key: drop, msg: `${drop === 1 ? 'Ein Zeichen passte' : drop + ' Zeichen passten'} nicht in den Takt und ${drop === 1 ? 'wurde' : 'wurden'} weggelassen.`, fixes: [] });
+    else if (off > 0) add({ type: 'align', level: 1, ...lab(evs[0]), key: off, msg: 'Die Töne stehen auf dem Blatt unter denen der anderen Stimmen, klingen hier aber zu einer anderen Zeit. Notenwerte prüfen.', fixes: [] });
+    else if (c > 2.2) add({ type: 'unsure', level: 1, ...lab(evs[0]), key: 'c', msg: 'Notenwerte waren hier schwer zu lesen.', fixes: [] });
+    void len;
+  }
+
+  // ----- 2 single notes: leaps and range -----
+  const setNote = (q, ni, n) => (s) => { const e = at(s, q.gi)[VKEY[q.v]][q.ei]; e.n[ni] = { ...e.n[ni], m: n.m, p: n.p }; e.n.sort((a, b) => a.m - b.m); };
+  const roles = {}; try { sungLines(sc).forEach((l) => { if (l.role) roles[l.gi + ':' + l.v] = l.role; }); } catch (e) { /* no voices */ }
+  const RG = LEVELS.laien.r;
+  E.forEach((pv, v) => pv.forEach((evs, gi) => {
+    if (perc(gi)) return;
+    const N = evs.filter((q) => !q.e.rest), role = roles[gi + ':' + v], rg = role && RG[role];
+    N.forEach((q, i) => {
+      const topN = (z) => z.e.n[z.e.n.length - 1].m, x = topN(q), a = N[i - 1], b = N[i + 1];
+      if (q.e.n.length === 1) {
+        if (a && b && a.e.n.length === 1 && b.e.n.length === 1) {
+          const A = topN(a), B = topN(b), da = x - A, db = x - B;
+          if (Math.abs(A - B) <= 5 && Math.sign(da) === Math.sign(db) && Math.min(Math.abs(da), Math.abs(db)) > (role === 'Bass' || !role ? 12 : 9)) {
+            const sh = da > 0 ? -12 : 12, better = Math.abs(x + sh - A) + Math.abs(x + sh - B) < Math.abs(da) + Math.abs(db) - 8;
+            add({ type: 'leap', level: 1, ...lab(q), key: q.ei, ni: 0, msg: `${name(q.e.n[0])} springt weit ${da > 0 ? 'nach oben' : 'nach unten'} und gleich zurück.`, fixes: better ? [{ label: `Eine Oktave ${sh < 0 ? 'tiefer' : 'höher'}`, go: setNote(q, 0, { m: x + sh, p: q.e.n[0].p || 0 }) }] : [] });
+            return;
+          }
+        }
+        if (rg && (x < rg[0] - 4 || x > rg[1] + 4)) add({ type: 'range', level: 1, ...lab(q), key: q.ei, ni: 0, msg: `${name(q.e.n[0])} liegt weit außerhalb der Lage ${role}.`, fixes: [{ label: `Eine Oktave ${x > rg[1] ? 'tiefer' : 'höher'}`, go: setNote(q, 0, { m: x + (x > rg[1] ? -12 : 12), p: q.e.n[0].p || 0 }) }] });
+      }
+    });
+    // ties need the same pitch on both sides
+    N.forEach((q, i) => { const b = N[i + 1]; if (q.e.tie && b && b.t === q.t + q.len && !q.e.n.some((n) => b.e.n.some((o) => o.m === n.m))) add({ type: 'tie', level: 1, ...lab(q), key: q.ei, msg: 'Haltebogen zwischen verschiedenen Tönen.', fixes: [{ label: 'Bindebogen daraus machen', go: (s) => { const ev = at(s, gi)[VKEY[v]]; delete ev[q.ei].tie; ev[q.ei].slS = true; ev[b.ei].slE = true; } }, { label: 'Bogen entfernen', go: (s) => { delete at(s, gi)[VKEY[v]][q.ei].tie; } }] }); });
+  }));
+
+  // ----- 3 harmony: long notes on the beat that fit nothing, one place higher or lower they would -----
+  const harm = sound.filter((q) => !perc(q.gi)).sort((a, b) => a.t - b.t), times = [...new Set(harm.map((q) => q.t))];
+  const voiceN = new Map(); harm.forEach((q) => { const k = q.gi + ':' + q.v; (voiceN.get(k) || voiceN.set(k, []).get(k)).push(q); });
+  let lo = 0;
+  for (const t of times) {
+    const m = L.measAt(t), rel = t - L.mStart[m]; if (rel % 24) continue;
+    while (lo < harm.length && harm[lo].t < t - 768) lo++;
+    const on = []; for (let i = lo; i < harm.length && harm[i].t <= t; i++) if (harm[i].t + harm[i].len > t) on.push(harm[i]);
+    const nt = on.flatMap((q) => q.e.n.map((n, ni) => ({ q, n, ni }))); if (nt.length < 3) continue;
+    const pcs = new Set(nt.map((x) => mod(x.n.m, 12))), o0 = outside(pcs); if (!o0) continue;
+    // cross relation: the same step with and without accidental at the same time
+    for (const x of nt) for (const y of nt) {
+      if (x === y || x.q.t !== t || placeOf(x.n) == null || placeOf(y.n) == null) continue;
+      if (mod(placeOf(x.n), 7) !== mod(placeOf(y.n), 7) || mod(x.n.m - y.n.m, 12) === 0) continue;
+      const alt = { m: x.n.m - (x.n.p || 0) + (y.n.p || 0), p: y.n.p || 0 }, p2 = new Set(nt.map((z) => mod((z === x ? alt : z.n).m, 12)));
+      const inKey = (n) => mod(fromPlace(placeOf(n), keyAlter(L.mKey[m])).m - n.m, 12) === 0;
+      if (outside(p2) < o0 && x.q.len >= 24 && inKey(x.n) && !inKey(y.n)) add({ type: 'cross', level: 1, ...lab(x.q), key: x.q.ei + '.' + x.ni, ni: x.ni, msg: `${name(x.n)} klingt gleichzeitig mit ${name(y.n)}. Fehlt ein Vorzeichen?`, fixes: [{ label: `${name(alt)} statt ${name(x.n)}`, go: setNote(x.q, x.ni, alt) }] });
+    }
+    if (nt.length < 4 && new Set(nt.map((x) => x.q.gi + ':' + x.q.v)).size < 3) continue;
+    for (const x of nt) {
+      const q = x.q; if (q.t !== t || q.len < 48 || rel % 48) continue;
+      if (outside(new Set(nt.filter((y) => y !== x).map((y) => mod(y.n.m, 12)))) >= o0) continue; // not this one
+      const vs = voiceN.get(q.gi + ':' + q.v), i = vs.indexOf(q), a = vs[i - 1], b = vs[i + 1];
+      const nb = (z) => (z ? z.e.n.reduce((r, n) => (Math.abs(n.m - x.n.m) < Math.abs(r - x.n.m) ? n.m : r), 999) : null), A = nb(a), B = nb(b);
+      if (B != null && Math.abs(B - x.n.m) <= 2 && A != null && Math.abs(A - x.n.m) <= 2) continue; // passing note, suspension, neighbour
+      if (B != null && B < x.n.m && x.n.m - B <= 2) continue; // resolves downwards
+      const pl = placeOf(x.n); if (pl == null) continue;
+      const ka = keyAlter(L.mKey[m]), alts = [pl - 1, pl + 1].map((z) => fromPlace(z, ka)).filter((n) => outside(new Set(nt.map((y) => mod((y === x ? n : y.n).m, 12)))) === 0 && !q.e.n.some((o) => o.m === n.m));
+      if (!alts.length) continue;
+      const smooth = (n) => (A == null ? 0 : Math.abs(n.m - A)) + (B == null ? 0 : Math.abs(n.m - B));
+      if (alts.every((n) => smooth(n) > smooth(x.n) + 1)) continue; // would sing worse than now
+      alts.sort((p, r) => smooth(p) - smooth(r));
+      add({ type: 'harm', level: 1, ...lab(q), key: q.ei + '.' + x.ni, ni: x.ni, msg: `${name(x.n)} passt zu keinem Akkord auf dieser Zählzeit und wird nicht aufgelöst.`, fixes: alts.map((n) => ({ label: `${name(n)} statt ${name(x.n)}`, go: setNote(q, x.ni, n) })) });
+    }
+  }
+
+  // ----- heads that were read between two places: say so if the other one would fit better or as well -----
+  for (const [gi, v, ei, mm, dir] of (sc.scan && sc.scan.heads) || []) {
+    const q = E[v] && E[v][gi] && E[v][gi].find((z) => z.ei === ei); if (!q || q.e.rest) continue;
+    const ni = q.e.n.findIndex((n) => n.m === mm); if (ni < 0) continue;
+    const pl = placeOf(q.e.n[ni]); if (pl == null) continue;
+    const n = fromPlace(pl + dir, keyAlter(L.mKey[q.m])); if (q.e.n.some((o) => o.m === n.m)) continue;
+    const on = harm.filter((z) => z.t <= q.t && z.t + z.len > q.t), set = (r) => outside(new Set(on.flatMap((z) => z.e.n.map((o, i) => mod((z === q && i === ni ? r : o).m, 12)))));
+    if (set(n) > set(q.e.n[ni])) continue;
+    add({ type: 'place', level: 1, ...lab(q), key: ei + '.' + ni, ni, msg: `${name(q.e.n[ni])} war schlecht zu lesen, der Kopf sitzt zwischen zwei Plätzen.`, fixes: [{ label: `${name(n)} statt ${name(q.e.n[ni])}`, go: setNote(q, ni, n) }] });
+  }
+
+  // ----- 4 key: the same accidental nearly every time -----
+  if (!(sc.meas && Object.values(sc.meas).some((a) => a && a.key != null))) {
+    const F = sc.fifths || 0, ord5 = 'FCGDAEB', cnt = (s, p) => sound.filter((q) => !perc(q.gi)).reduce((a, q) => { q.e.n.forEach((n) => { const pl = placeOf(n); if (pl != null && STEPS[mod(pl, 7)] === s) { a.n++; if ((n.p || 0) === p) a.k++; } }); return a; }, { n: 0, k: 0 });
+    const tryKey = (nf) => { const up = nf > F, s = up ? (nf > 0 ? ord5[nf - 1] : ord5[7 + F]) : nf < 0 ? ord5[7 + nf] : ord5[F - 1], p = up ? (nf > 0 ? 1 : 0) : nf < 0 ? -1 : 0, c = cnt(s, p); if (c.n >= 6 && c.k >= c.n * 0.8) add({ type: 'key', level: 1, gi: 0, v: 0, ei: 0, m: 0, key: nf, msg: `${c.k} von ${c.n} ${s === 'B' ? 'H' : s} haben ein eigenes Vorzeichen. Vielleicht gehört es in die Tonart.`, fixes: [{ label: `Tonart mit ${nf === 0 ? 'keinem Vorzeichen' : Math.abs(nf) + (nf > 0 ? ' ♯' : ' ♭')}`, go: (z) => { z.fifths = nf; } }] }); };
+    if (F < 7) tryKey(F + 1); if (F > -7) tryKey(F - 1);
+  }
+  out.sort((a, b) => b.level - a.level || a.m - b.m || a.gi - b.gi);
+  // one finding per place
+  const seen = new Set();
+  return out.filter((o) => { const k = o.gi + ':' + o.v + ':' + (o.level > 1 || o.type === 'align' || o.type === 'unsure' ? 'm' + o.m + o.type : o.ei + '.' + (o.ni ?? '')); if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, max);
+}
+const at = (sc, gi) => sc.parts.flatMap((p) => p.staves)[gi];
+const ord = (i) => ['Erste', 'Zweite', 'Dritte', 'Vierte', 'Fünfte', 'Sechste', 'Siebte', 'Achte'][i] || `${i + 1}.`;
+const VN = { w: 'Ganze', h: 'Halbe', q: 'Viertel', e: 'Achtel', s: 'Sechzehntel', t: '32stel' };
+const valText = (d) => (d.dots ? (d.dots > 1 ? 'doppelt punktierte ' : 'punktierte ') : '') + VN[d.d];
+const lenText = (l) => { const d = decompose(l); return d.length === 1 ? (d[0].dots ? 'eine ' : 'eine ') + valText(d[0]) : `${+(l / 48).toFixed(2)} Viertel`.replace('.', ','); };

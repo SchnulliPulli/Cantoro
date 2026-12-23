@@ -1,4 +1,5 @@
 import { AudioEngine, INSTRUMENTS, TEMPERAMENTS } from './audio.js';
+import { NEWS } from './news.js';
 import { listFonts, addFont, saveFont, removeFont, offlineState, keepAll, soundFor } from './sounds.js';
 import { PitchInput } from './pitch.js';
 import { transposeXML, keyName } from './transpose.js';
@@ -600,6 +601,7 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('tool
 $('toolsBar').onclick = (e) => { const b = e.target.closest('[data-tab]'); if (b) navTo(b.dataset.tab); };
 window.__showTab = (t) => showTab(t); // used by the layout checks in tests
 function showTab(t) {
+  if (t !== 'edit') plausClose();
   // a hint that belongs to the area just left must not cover the next one
   if (t !== activeTab && Date.now() - (toast.at || 0) > 400) $('toast').classList.add('hidden');
   activeTab = t;
@@ -1163,7 +1165,7 @@ function toggleAcc() {
 score.baseZoom = isPhone ? 0.75 : 1;
 score.view = { format: settings.scoreFmt || 'Endless', fit: settings.scoreFit ?? 'width' };
 score.autoScroll = settings.autoScroll !== false;
-const FMT_NAMES = { Endless: 'Endlos', A4_P: 'A4 hoch', A4_L: 'A4 quer', Letter_P: 'Letter hoch', Letter_L: 'Letter quer' };
+const FMT_NAMES = { Endless: 'Endlos', Original: 'wie Original', A4_P: 'A4 hoch', A4_L: 'A4 quer', Letter_P: 'Letter hoch', Letter_L: 'Letter quer' };
 function syncView() {
   const f = score.view.fit;
   const pct = Math.round(score.zoom * 100) + ' %';
@@ -1182,6 +1184,7 @@ function setScoreView(patch) {
   if (patch.format === 'Endless' && score.view.fit === 'page') patch.fit = 'width';
   score.setView(patch);
   syncView();
+  if (patch.format === 'Original' && score.steps.length && !(score.breaks && score.breaks.any)) toast('Dieses Stück enthält keine festen Zeilen einer Vorlage – gezeigt wird eine A4-Seite.', 3500);
 }
 function zoomScore(k) { score.zoomBy(k); syncView(); }
 // the menu is placed on the screen next to the pill (the score area can be very short, e.g. on phones)
@@ -1474,8 +1477,30 @@ function libSection(sec) {
   $('libSecMine').classList.toggle('hidden', sec !== 'mine');
   $('libSecDemos').classList.toggle('hidden', sec !== 'demos');
   $('libSecGen').classList.toggle('hidden', sec !== 'gen');
+  $('libSecImslp').classList.toggle('hidden', sec !== 'imslp');
   localStorage.setItem('cantoro-libsec', sec);
 }
+// ----- IMSLP: search here, the scores open on imslp.org -----
+let imRun = null;
+async function imSearch(q) {
+  q = q.trim(); if (!q) return; $('imQ').value = q;
+  if (imRun) imRun.abort(); const run = imRun = new AbortController(), box = $('imList');
+  const { searchImslp, searchUrl } = await import('./imslp.js');
+  const more = `<p class="small"><a href="${esc(searchUrl(q))}" target="_blank" rel="noopener noreferrer">„${esc(q)}“ direkt auf imslp.org suchen</a></p>`;
+  box.innerHTML = '<p class="muted small">Sucht …</p>';
+  const stop = setTimeout(() => run.abort(), 15000);
+  try {
+    const { list, from } = await searchImslp(q, run.signal);
+    if (imRun !== run) return;
+    box.innerHTML = (list.length ? list.map((r) => `<a class="im-row" href="${esc(r.url)}" target="_blank" rel="noopener noreferrer"><b>${esc(r.title)}</b><small>${esc([r.by, r.also, r.all ? 'Alle Werke' : ''].filter(Boolean).join(' · '))}</small></a>`).join('') : '<p class="muted small">Hier nichts gefunden.</p>') + (from === 'wikidata' ? '<p class="muted small">Gefunden über Wikidata, dort sind nicht alle Werke verzeichnet.</p>' : '') + more;
+  } catch (e) {
+    if (imRun !== run) return;
+    box.innerHTML = `<p class="muted small">${navigator.onLine === false ? 'Dafür ist eine Internetverbindung nötig.' : 'Die Suche ist gerade nicht erreichbar.'}</p>` + more;
+  } finally { clearTimeout(stop); }
+}
+$('imForm').onsubmit = (e) => { e.preventDefault(); imSearch($('imQ').value); };
+$('imOpen').onclick = () => $('fileInput').click();
+$('imScan').onclick = () => $('libScan').click();
 $('libTabs').onclick = (e) => { const b = e.target.closest('[data-sec]'); if (b) libSection(b.dataset.sec); };
 libSection(localStorage.getItem('cantoro-libsec') || 'mine');
 const syncTypes = () => document.querySelectorAll('#libTypes [data-ty]').forEach((b) => b.classList.toggle('on', b.dataset.ty === libType));
@@ -2347,12 +2372,41 @@ function setScoreFocus(on) {
     $('app').classList.remove('fb-idle');
   }
   syncFocusBar();
+  placeFocusBar();
   fbWake();
 }
 function syncFocusBar() {
   $('fbPlay').innerHTML = ico(score.playing ? 'pause' : 'play');
   $('fbPlay').classList.toggle('on', score.playing);
   $('fbBar').textContent = score.steps.length ? `Takt ${score.currentMeasure()} / ${score.measureCount}` : '';
+}
+// the bar can be dragged anywhere over the score; the place is kept as a share of the free room, so it
+// also fits after turning the phone
+function placeFocusBar() {
+  const b = $('focusBar'), a = b.parentElement, p = settings.fbPos;
+  if (!scoreFocus) return;
+  const w = a.clientWidth - b.offsetWidth, h = a.clientHeight - b.offsetHeight;
+  // without a place of its own: bottom centre, where the sheet is empty most of the time
+  const x = Math.round(Math.max(0, w) * (p ? p.x : 0.5)), y = Math.round(p ? Math.max(0, h) * p.y : Math.max(0, h - 10));
+  Object.assign(b.style, { left: x + 'px', top: y + 'px', bottom: 'auto' });
+}
+{
+  const b = $('focusBar'); let d = null;
+  b.addEventListener('pointerdown', (e) => { if (e.button) return; d = { id: e.pointerId, x: e.clientX, y: e.clientY, l: b.offsetLeft, t: b.offsetTop, on: false }; });
+  window.addEventListener('pointermove', (e) => {
+    if (!d || e.pointerId !== d.id) return;
+    const dx = e.clientX - d.x, dy = e.clientY - d.y;
+    if (!d.on) { if (Math.hypot(dx, dy) < 7) return; d.on = true; b.classList.add('drag'); try { b.setPointerCapture(d.id); } catch (err) { /* gone */ } }
+    const a = b.parentElement, w = Math.max(1, a.clientWidth - b.offsetWidth), h = Math.max(1, a.clientHeight - b.offsetHeight);
+    settings.fbPos = { x: Math.max(0, Math.min(1, (d.l + dx) / w)), y: Math.max(0, Math.min(1, (d.t + dy) / h)) };
+    placeFocusBar(); fbWake();
+  });
+  const end = (e) => { if (!d || e.pointerId !== d.id) return; if (d.on) { b.classList.remove('drag'); saveSettings(); d.moved = true; b.addEventListener('click', stop, { capture: true, once: true }); setTimeout(() => b.removeEventListener('click', stop, true), 60); } d = null; };
+  const stop = (e) => { e.stopPropagation(); e.preventDefault(); }; // letting go over a button presses nothing
+  window.addEventListener('pointerup', end); window.addEventListener('pointercancel', end);
+  $('fbGrip').ondblclick = () => { delete settings.fbPos; saveSettings(); placeFocusBar(); };
+  new ResizeObserver(placeFocusBar).observe(b.parentElement);
+  new ResizeObserver(placeFocusBar).observe(b);
 }
 $('focusBtn').onclick = () => setScoreFocus(true);
 $('fbExit').onclick = () => setScoreFocus(false);
@@ -5212,6 +5266,7 @@ function docEdited() {
   if (!m.dirty || lastTitle !== editor.sc.title) { lastTitle = editor.sc.title; setDocMeta({ dirty: true }); }
 }
 function activateDoc(id, { sync = true } = {}) {
+  plausClose();
   if (!docs.order.includes(id)) return;
   const was = docs.active;
   if (id !== was && was && !isRef(was) && docs.order.includes(was)) { verFlush(); docMem[was] = editor.docState(); }
@@ -5762,8 +5817,8 @@ Object.entries(NAVS).forEach(([id, name]) => cmd('nav:' + id, 'Takt & Struktur',
 cmd('reh', 'Takt & Struktur', 'Studierzeichen (A, B, C …)', () => editor.setMeas({ reh: measAttr().reh ? null : nextReh() }), { pal: 'jumps', glyph: '<b style="font-family:inherit;font-size:12px;border:1.5px solid;padding:1px 4px">A</b>', on: () => !!measAttr().reh });
 cmd('cadenza', 'Takt & Struktur', 'Kadenz: Takt ohne feste Länge …', () => cadenzaDlg(), { pal: 'layout', pro: 1, glyph: '<b style="font-family:inherit;font-size:12px">Kad.</b>', on: () => !!measAttr().cad });
 cmd('relTempo', 'Takt & Struktur', 'Tempobeziehung (♪ = ♩) …', () => relDlg(), { pal: 'jumps', pro: 1, glyph: '<b style="font-size:11px">♪=♩</b>', on: () => !!measAttr().rel });
-cmd('brk', 'Takt & Struktur', 'Zeilenumbruch vor diesem Takt', () => editor.setMeas({ brk: measAttr().brk === 'line' ? null : 'line' }), { pal: 'layout', glyph: '<b style="font-family:inherit;font-size:13px">↵</b>', on: () => measAttr().brk === 'line' });
-cmd('pbrk', 'Takt & Struktur', 'Seitenumbruch vor diesem Takt', () => editor.setMeas({ brk: measAttr().brk === 'page' ? null : 'page' }), { pal: 'layout', glyph: '<b style="font-family:inherit;font-size:13px">⤓</b>', on: () => measAttr().brk === 'page' });
+cmd('brk', 'Takt & Struktur', 'Zeilenumbruch vor diesem Takt', () => { delete editor.sc.flow; editor.setMeas({ brk: measAttr().brk === 'line' ? null : 'line' }); }, { pal: 'layout', glyph: '<b style="font-family:inherit;font-size:13px">↵</b>', on: () => measAttr().brk === 'line' });
+cmd('pbrk', 'Takt & Struktur', 'Seitenumbruch vor diesem Takt', () => { delete editor.sc.flow; editor.setMeas({ brk: measAttr().brk === 'page' ? null : 'page' }); }, { pal: 'layout', glyph: '<b style="font-family:inherit;font-size:13px">⤓</b>', on: () => measAttr().brk === 'page' });
 cmd('mIns', 'Takt & Struktur', 'Leeren Takt davor einfügen', () => editor.insertMeasure(), { k: 'Einfg', pal: 'layout', glyph: '<b style="font-family:inherit;font-size:12px">+|</b>' });
 cmd('mAdd', 'Takt & Struktur', 'Takt am Ende anhängen', () => editor.addMeasureRests(1), { k: 'M', pal: 'layout', glyph: '<b style="font-family:inherit;font-size:12px">|+</b>' });
 cmd('mDel', 'Takt & Struktur', 'Takt(e) löschen (alle Systeme)', () => editor.deleteMeasures(), { k: 'Strg+Entf', pal: 'layout', glyph: '<b style="font-family:inherit;font-size:12px">−|</b>' });
@@ -5827,6 +5882,7 @@ cmd('drums', 'Eingabe', 'Schlagzeug-Raster', () => { const gi = editor.staves.fi
 cmd('analysis', 'Stück', 'Harmonische Analyse: Stufen, Funktionen, Kadenzen', () => { openAssist(true); assistTab('ana'); anaGo(); });
 cmd('reduction', 'Stück', 'Klavierauszug aus den Stimmen erstellen', () => { openAssist(true); assistTab('voices'); $('eaRedGo').closest('.ea-sec').scrollIntoView({ block: 'start' }); });
 cmd('choircheck', 'Stück', 'Stimmumfang und Atemstellen prüfen', () => { openAssist(true); assistTab('check'); choirGo(); $('eaChGo').closest('.ea-sec').scrollIntoView({ block: 'start' }); });
+cmd('plaus', 'Stück', 'Plausibilität prüfen (Takte, Töne, Harmonien)', () => plausOpen());
 cmd('assist', 'Stück', 'Assistent (Akkorde, Begleitung, 2. Stimme, Satz-Check)', () => $('edAssistBtn').click());
 for (let s = -6; s <= 6; s++) if (s) cmd('tr' + s, 'Stück', `Ganzes Stück transponieren ${s > 0 ? '+' : ''}${s} Halbtöne`, () => { editor.snapshot(); transposeScore(editor.sc, s); editor.changed(); toast(`Transponiert um ${s > 0 ? '+' : ''}${s}`, 1500); });
 cmd('save', 'Datei', 'In Bibliothek speichern', () => $('edSave').click(), { k: 'Strg+S' });
@@ -6003,6 +6059,7 @@ function renderCmd() {
   if (words.length) { const rank = (c) => { const l = ' ' + norm(c.label); return words.every((w) => l.includes(' ' + w)) ? 0 : words.every((w) => l.includes(w)) ? 1 : 2; }; cmdHits = cmdHits.map((c, i) => [rank(c), i, c]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((q) => q[2]); }
   if (!words.length) cmdHits.sort((a, b) => (recent.includes(b.id) ? 1 : 0) - (recent.includes(a.id) ? 1 : 0) || recent.indexOf(a.id) - recent.indexOf(b.id));
   cmdHits = cmdHits.slice(0, 60);
+  const raw = $('cmdIn').value.trim(); if (raw.length > 2) cmdHits.push({ id: 'x-imslp', g: 'IMSLP', label: `„${raw}“ bei IMSLP suchen`, run: () => { navTo('score'); $('library').classList.remove('hidden'); renderLibrary(); libSection('imslp'); imSearch(raw); } });
   cmdSel = Math.min(cmdSel, Math.max(0, cmdHits.length - 1));
   $('cmdList').innerHTML = cmdHits.length ? cmdHits.map((c, i) => `<div class="cmd${i === cmdSel ? ' on' : ''}" data-i="${i}"><span class="cg">${esc(c.g)}</span><span class="cl">${esc(c.label)}</span>${c.k ? `<kbd>${esc(c.k)}</kbd>` : ''}</div>`).join('') : '<div class="muted" style="padding:14px">Nichts gefunden.</div>';
   const on = $('cmdList').querySelector('.cmd.on'); if (on) on.scrollIntoView({ block: 'nearest' });
@@ -6080,6 +6137,7 @@ $('edUiBtn').onclick = (e) => {
     'Notenblatt',
     ['file', 'Seiten', '', () => setView({ mode: 'page' }), editor.view.mode === 'page'],
     ['music', 'Endlos in einer Zeile', '', () => setView({ mode: 'line' }), editor.view.mode === 'line'],
+    ...(Object.values(editor.sc.meas || {}).some((a) => a && a.brk) ? [['file', 'Feste Zeilen (wie Original)', '', () => editor.setFlow(!editor.sc.flow), !editor.sc.flow]] : []),
     ['zoomin', 'Größer', '=', () => editor.setZoom(1.15)], ['zoomout', 'Kleiner', '', () => editor.setZoom(1 / 1.15)],
     '-', ['spark', 'Vorschläge beim Eingeben', '', () => { settings.edHints = settings.edHints === false; saveSettings(); $('sEdHints').checked = settings.edHints; renderHints(); }, settings.edHints !== false],
     ['search', 'Funktion suchen …', 'Strg+K', () => openCmd()],
@@ -6283,6 +6341,54 @@ function showIssues(el, is, warn) {
     editor.render(); editor.marks = keep; syncEditorUI();
   };
 }
+// ----- plausibility: one finding after the other, with the place on the original sheet and a correction -----
+const omrPages = {}; // scan id -> pictures of the pages (as long as the app is open)
+var plaus = null; // showTab may run before this line
+function plausPic(box, x) { // the bar on the scanned sheet
+  const S = editor.sc.scan, im = S && omrPages[S.id], b = S && S.bars && S.bars[x.m]; if (!im || !b || !im[b[0]]) return false;
+  const g0 = im[b[0]], st = b.slice(3).find((q) => q[0] === x.gi); if (!st) return false;
+  const h = st[2] - st[1], y0 = Math.max(0, Math.round(st[1] - h * 1.1)), y1 = Math.min(g0.h, Math.round(st[2] + h * 1.1)), x0 = Math.max(0, b[1]), x1 = Math.min(g0.w, b[2]);
+  if (x1 - x0 < 10 || y1 - y0 < 10) return false;
+  box.width = x1 - x0; box.height = y1 - y0; const g = box.getContext('2d'), d = g.createImageData(box.width, box.height);
+  for (let y = 0; y < box.height; y++) for (let q = 0; q < box.width; q++) { const v = g0.gray[(y0 + y) * g0.w + x0 + q], i = (y * box.width + q) * 4; d.data[i] = d.data[i + 1] = d.data[i + 2] = v; d.data[i + 3] = 255; }
+  g.putImageData(d, 0, 0); return true;
+}
+function plausClose() { const c = document.getElementById('plausCard'); if (!c) return; c.remove(); plaus = null; editor.marks = []; }
+async function plausOpen({ quiet = false, from = 0 } = {}) {
+  const { plausible } = await import('./plausible.js');
+  const list = plausible(editor.sc);
+  let c = document.getElementById('plausCard');
+  if (!list.length) { if (c) c.remove(); plaus = null; if (!quiet) toast('Alles stimmig: Takte, Töne und Harmonien passen ✓', 2600); return 0; }
+  if (!c) {
+    c = document.createElement('div'); c.id = 'plausCard'; c.className = 'plaus'; c.setAttribute('role', 'dialog'); c.setAttribute('aria-label', 'Plausibilität');
+    document.body.append(c);
+    c.onclick = (e) => {
+      const b = e.target.closest('button'); if (!b || !plaus) return; const x = plaus.list[plaus.i];
+      if (b.dataset.p === 'x') { c.remove(); plaus = null; editor.marks = []; editor.render(); return; }
+      if (b.dataset.p === 'go') { plaus.i = (plaus.i + +b.dataset.d + plaus.list.length) % plaus.list.length; plausShow(); return; }
+      if (b.dataset.p === 'fix') { editor.snapshot(); x.fixes[+b.dataset.i].go(editor.sc); }
+      if (b.dataset.p === 'fix' || b.dataset.p === 'ok') {
+        const S = editor.sc.scan || (editor.sc.scan = {}); (S.ok || (S.ok = [])).push(x.id);
+        editor.changed(); const at = plaus.i; setTimeout(() => plausOpen({ from: at }), 0);
+      }
+    };
+  }
+  plaus = { list, i: Math.min(from, list.length - 1), sc: editor.sc };
+  plausShow();
+  return list.length;
+}
+function plausShow() {
+  const c = document.getElementById('plausCard'), { list, i } = plaus, x = list[i];
+  c.innerHTML = `<div class="pl-h"><b>Prüfung</b><span class="muted small">${i + 1} von ${list.length}</span><button class="btn ghost" data-p="go" data-d="-1" title="Zurück">${ico('left')}</button><button class="btn ghost" data-p="go" data-d="1" title="Weiter">${ico('right')}</button><button class="btn ghost" data-p="x" title="Schließen">${ico('x')}</button></div>`
+    + `<div class="pl-t"><b>Takt ${x.bar} · ${esc(editor.staffLabel(x.gi))}</b><span>${esc(x.msg)}</span></div><canvas class="pl-pic hidden" title="So steht es auf dem Blatt"></canvas>`
+    + `<div class="pl-b">${x.fixes.map((f, k) => `<button class="btn${k ? '' : ' primary'}" data-p="fix" data-i="${k}">${esc(f.label)}</button>`).join('')}<button class="btn" data-p="ok">Passt so</button></div>`;
+  const pic = c.querySelector('canvas'); if (plausPic(pic, x)) pic.classList.remove('hidden');
+  if (activeTab !== 'edit') return;
+  editor.staff = x.gi; editor.voice = x.v || 0; editor.sel = x.ei; editor.anchor = null; editor.selByUser = true;
+  editor.marks = [{ gi: x.gi, v: x.v || 0, ei: x.ei, ...(x.ni != null ? { ni: x.ni } : {}), color: '#e5484d' }];
+  editor.render(); syncEditorUI();
+}
+$('eaPlaus').onclick = () => plausOpen();
 $('eaCheck').onclick = () => {
   const is = satzCheck(editor.sc);
   $('eaCheckSum').textContent = is.length ? `${is.length} Hinweise` : 'Keine Probleme gefunden ✓';
@@ -6568,7 +6674,7 @@ window.addEventListener('paste', (e) => {
   box.addEventListener('dragleave', () => stage.classList.remove('drop'));
   box.addEventListener('drop', (e) => { e.preventDefault(); e.stopPropagation(); stage.classList.remove('drop'); if (e.dataTransfer.files.length) omrFiles(e.dataTransfer.files); });
 }
-$('omrClef').onchange = $('omrKey').onchange = () => omr.results.length && omrShow();
+$('omrClef').onchange = $('omrKey').onchange = $('omrLyr').onchange = () => omr.results.length && omrShow();
 // srcs: pictures / canvases or functions that deliver one (pages are read one after the other)
 async function omrRun(srcs, append = false) {
   if (omr.busy) return;
@@ -6581,8 +6687,15 @@ async function omrRun(srcs, append = false) {
       show(i, 0);
       await new Promise((r) => setTimeout(r, 30));
       const src = typeof srcs[i] === 'function' ? await srcs[i]() : srcs[i];
-      out.push(await recogniseSmart(src, (p) => show(i, p)));
+      const r = await recogniseSmart(src, (p) => show(i, p * 0.7));
       if (omr.run !== run) return; // closed meanwhile
+      if (r.net && r.staves.length) {
+        show(i, 0.7); bar.querySelector('b').textContent += ' Text';
+        try { r.text = await (await import('./omrtext.js')).readTexts(r, { first: i === 0 && !(append && omr.results.length), onProgress: (p) => show(i, 0.7 + p * 0.3) }); } catch (e) { console.warn('Text auf dem Blatt:', e); }
+        if (r.full) r.full = { w: r.full.w, h: r.full.h };
+        if (omr.run !== run) return;
+      }
+      out.push(r);
     }
     omr.results = append ? omr.results.concat(out) : out;
     omr.ms = Math.round(performance.now() - t0);
@@ -6593,6 +6706,7 @@ const CLEF_NAME = { G: 'Violin', G8: 'Tenor', G8a: 'Violin 8va', F: 'Bass', C3: 
 // the score from all recognised pages with the choices of the dialog
 function omrScore() {
   const rs = withOptions(omr.results, { clef: $('omrClef').value, fifths: $('omrKey').value });
+  if (!$('omrLyr').checked) rs.forEach((r) => { if (r.text) r.text = { ...r.text, lyr: [] }; });
   return toScore(rs, { title: omr.title || editor.sc.title || 'Erkannte Noten' });
 }
 function omrShow() {
@@ -6644,8 +6758,9 @@ $('omrNew').onclick = () => {
   omrOpen(false);
   $('library').classList.add('hidden');
   if (activeTab !== 'edit') showTab('edit');
-  setTimeout(() => editorAtBar(0), 60); // start reading at the first bar
-  toast(`„${omr.sc.title}“ geöffnet – anhören (Leertaste) und Fehler korrigieren.`, 3500);
+  if (omr.sc.scan) omrPages[omr.sc.scan.id] = omr.results.map((r) => r.img);
+  // start reading at the first bar, then what may not be right
+  setTimeout(() => { editorAtBar(0); plausOpen({ quiet: true }).then((n) => toast(n ? `„${editor.sc.title}“ geöffnet. ${n === 1 ? 'Eine Stelle' : n + ' Stellen'} bitte ansehen.` : `„${editor.sc.title}“ geöffnet, die Prüfung hat nichts Auffälliges gefunden.`, 3500)); }, 80);
 };
 // pre-entry: the first staff (and the lower piano staff) into the current piece
 $('omrUse').onclick = () => {
@@ -6852,12 +6967,34 @@ if (!localStorage.getItem('cantoro-tour') && !params.has('tab') && !params.has('
 
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   const hadController = !!navigator.serviceWorker.controller;
+  let touched = false;
+  ['pointerdown', 'keydown'].forEach((ev) => window.addEventListener(ev, () => { touched = true; }, { once: true, capture: true }));
   navigator.serviceWorker.register('sw.js').catch(() => {});
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     if (!hadController) return;
-    if (score.playing || metro.running || audioRec.recording) toast('Update verfügbar – App neu starten, um es zu laden.', 5000);
-    else location.reload();
+    // right after the start nothing is lost: take the new version at once (the note about it follows)
+    if (!touched && performance.now() < 15000) { saveSession(); location.reload(); return; }
+    import('./news.js?u=' + Date.now()).then((m) => m.NEWS[0], () => null).then((n) => newsCard(n && [n], true));
   });
+}
+// ----- card: a new version was loaded -----
+function newsCard(list, ready = false) {
+  document.querySelector('.news-card')?.remove();
+  const c = document.createElement('div'); c.className = 'news-card'; c.setAttribute('role', 'dialog'); c.setAttribute('aria-label', 'Neue Version');
+  const items = (list || []).flatMap((n) => n.items);
+  c.innerHTML = `<div class="nc-h">${ico('spark')}<b>${ready ? 'Neue Version geladen' : 'Cantoro wurde aktualisiert'}</b><button class="btn ghost nc-x" title="Schließen">${ico('x')}</button></div>`
+    + `${ready ? '<p>Ein Neustart der App schaltet sie ein. Deine Stücke bleiben erhalten.</p>' : ''}${items.length ? `<ul>${items.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}`
+    + `<div class="row-inline">${ready ? '<button class="btn primary" data-n="go">Jetzt neu starten</button><button class="btn" data-n="x">Später</button>' : '<button class="btn primary" data-n="x">Alles klar</button>'}</div>`;
+  c.onclick = (e) => { if (e.target.closest('[data-n="go"]')) { saveSession(); location.reload(); } else if (e.target.closest('[data-n="x"], .nc-x')) c.remove(); };
+  document.body.append(c);
+}
+{
+  const v = NEWS[0].v, seen = +localStorage.getItem('cantoro-ver') || 0;
+  $('verTxt').textContent = 'Version ' + v;
+  $('newsBtn').onclick = () => newsCard(NEWS.slice(0, 3));
+  // new users get the tour instead
+  if (seen < v && localStorage.getItem('cantoro-tour')) setTimeout(() => newsCard(NEWS.filter((n) => n.v > seen).slice(0, 3)), 900);
+  localStorage.setItem('cantoro-ver', v);
 }
 
 window.webpiano = { editor, cmds: CMDS, plog: typeof plog !== 'undefined' ? plog : null,  engine, score, kbs: () => kbs, settings, pitch, fp };

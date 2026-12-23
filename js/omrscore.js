@@ -135,10 +135,86 @@ function voices(ev, S) {
   return v;
 }
 
+// ----- dynamics, hairpins, slurs, articulations, words, lyrics: to the notes they belong to -----
+function attach(all, placed, staves, piano) {
+  const by = {}; placed.forEach((p) => { const q = p.sys + ':' + p.k; (by[q] || (by[q] = [])).push(p); });
+  Object.values(by).forEach((l) => l.sort((a, b) => a.x - b.x));
+  const open = {}; // slurs that run on into the next line
+  const spans = {}; // written slurs per staff and voice, as pairs of event numbers
+  all.forEach((sy, si) => {
+    const S = sy.S, r = sy.r, mk = r.marks || {}, tx = r.text || {};
+    const sts = sy.staves.map((st, i) => ({ st, k: sy.at ? sy.at[i] : i, i })).filter((q) => q.k >= 0);
+    if (!sts.length) return;
+    const top = (q, x) => q.st.topAt(x), bot = (q, x) => q.st.botAt(x), ev = (q) => by[si + ':' + q.k] || [];
+    const reach = (p, lim) => p.x > Math.min(...sts.map((q) => q.st.left)) - S * 8 && p.x < Math.max(...sts.map((q) => q.st.right)) + S * 3 && p.y > top(sts[0], p.x) - S * lim && p.y < bot(sts[sts.length - 1], p.x) + S * lim
+      && !all.some((o) => o !== sy && o.r === r && o.staves.some((st) => Math.min(Math.abs(st.topAt(p.x) - p.y), Math.abs(st.botAt(p.x) - p.y)) < Math.min(...sts.map((q) => Math.min(Math.abs(top(q, p.x) - p.y), Math.abs(bot(q, p.x) - p.y))))));
+    const vocal = !piano && ((tx.lyr || []).some((l) => sy.idx.includes(l.staff)) || sts.length >= 3);
+    // a sign between two staves: singers have it above their line (the words are below), players below
+    const own = (p, lim = 9) => {
+      if (!reach(p, lim)) return null;
+      const d = sts.map((q) => ({ q, up: top(q, p.x) - p.y, dn: p.y - bot(q, p.x) }));
+      const inn = d.find((o) => o.up <= 0 && o.dn <= 0); if (inn) return { ...inn.q, below: p.y > (top(inn.q, p.x) + bot(inn.q, p.x)) / 2 };
+      const a = d.filter((o) => o.dn > 0).pop(), b = d.find((o) => o.up > 0);
+      if (!a || !b) return { ...(a || b).q, below: !!a };
+      return (vocal ? b.up < a.dn * 1.6 : b.up * 2 < a.dn) ? { ...b.q, below: false } : { ...a.q, below: true };
+    };
+    const near = (l, x, lim, f = (p) => !p.rest) => l.filter(f).reduce((b, p) => (Math.abs(p.x - x) < (b ? Math.abs(b.x - x) : lim * S) ? p : b), null);
+    for (const d of mk.dyn || []) { const o = own({ x: (d.x + d.x1) / 2, y: d.y }); if (!o) continue; const l = ev(o), p = near(l, d.x + S * 0.3, 7, (q) => !q.rest && q.v === 0) || near(l, d.x, 7); if (p && !p.e.dyn) p.e.dyn = d.t; }
+    for (const h of mk.hair || []) {
+      const o = own({ x: (h.x0 + h.x1) / 2, y: h.y }); if (!o) continue;
+      const l = ev(o).filter((q) => !q.rest && q.v === 0), a = l.find((q) => q.x > h.x0 - S * 1.6), z = l.filter((q) => q.x < h.x1 + S * 1.2).pop();
+      if (a && z && a.x <= z.x && !a.e.hp && !z.e.hpE) { a.e.hp = h.type; z.e.hpE = true; }
+    }
+    for (const c of mk.arts || []) {
+      let b = null, bd = 5.5; // the nearest head, in any staff of the system
+      if (!reach(c, 9)) continue;
+      for (const q of sts) for (const p of ev(q)) { if (p.rest || Math.abs(p.x - c.x) > S * 1.1) continue; const dy = Math.min(...p.ys.map((y) => Math.abs(y - c.y))) / S, out = c.y < top(q, c.x) - S * 5.5 || c.y > bot(q, c.x) + S * 5.5; const cst = dy + Math.abs(p.x - c.x) / S; if (!out && cst < bd) { bd = cst; b = p; } }
+      if (b) { const A = b.e.art || (b.e.art = []); if (!A.includes(c.k)) A.push(c.k); }
+    }
+    const sl = [...(mk.slurs || [])].sort((a, b) => b.x1 - b.x0 - (a.x1 - a.x0));
+    for (const c of sl) {
+      const mid = { x: (c.x0 + c.x1) / 2, y: (c.y0 + c.y1) / 2 }; if (!reach(mid, 9)) continue;
+      // the staff whose heads are nearest to both ends
+      let best = null;
+      for (const q of sts) {
+        const l = ev(q).filter((p) => !p.rest); if (!l.length) continue;
+        const f = (x, y) => { let b = null, bd = 1e9; for (const p of l) { const dx = Math.abs(p.x - x) / S; if (dx > 2.4) continue; const dy = Math.min(...p.ys.map((z) => Math.abs(z - y))) / S; const d = dx * 1.4 + Math.min(dy, 7); if (d < bd) { bd = d; b = p; } } return b ? { p: b, d: bd } : null; };
+        const a = f(c.x0, c.y0), z = f(c.x1, c.y1), runR = !z && c.x1 > q.st.right - S * 3.5, runL = !a && c.x0 < (l[0].x);
+        if (!(a && z) && !(a && runR) && !(z && runL)) continue;
+        const dy = Math.min(Math.abs(top(q, mid.x) - mid.y), Math.abs(bot(q, mid.x) - mid.y)) / S, d = (a ? a.d : 3) + (z ? z.d : 3) + dy * 0.3;
+        if (!best || d < best.d) best = { q, a: a && a.p, z: z && z.p, d, runR, runL };
+      }
+      if (!best || best.d > 15) continue;
+      const kk = best.q.k; let { a, z } = best;
+      if (a && z && a.v !== z.v) { const l = ev(best.q).filter((p) => p.v === a.v && !p.rest), y = near(l, c.x1, 2.4); if (y) z = y; else continue; }
+      if (a && z && a === z) continue;
+      if (a && !z) { open[kk + ':' + a.v] = { a, si, y: c.y1 }; continue; }
+      if (z && !a) { const o = open[kk + ':' + z.v]; if (o && o.si === si - 1) { delete open[kk + ':' + z.v]; a = o.a; } else continue; }
+      const list = staves[kk][a.v ? 'v2' : 'ev'] || [], i = list.indexOf(a.e), j = list.indexOf(z.e); if (i < 0 || j <= i) continue;
+      const nx = list.slice(i + 1).find((e) => !e.gr);
+      if (nx === z.e && a.e.n.some((n) => z.e.n.some((m) => m.m === n.m)) && (a.e.n.length > 1 ? z.e.n.length > 1 : true)) { a.e.tie = true; continue; }
+      const sp = spans[kk + ':' + a.v] || (spans[kk + ':' + a.v] = []);
+      if (sp.some(([p, q]) => i < q && j > p)) continue;
+      sp.push([i, j]); a.e.slS = true; z.e.slE = true;
+    }
+    for (const t of tx.marks || []) { const o = own({ x: t.x, y: t.y }); if (!o) continue; const p = near(ev(o), t.x + S * 0.5, 9, (q) => q.v === 0); if (p) { const f = o.below ? 'txtBelow' : 'txt'; if (!p.e[f]) p.e[f] = t.t; } }
+    // lyrics: every syllable to a note, in order (dynamic programming over notes and syllables)
+    for (const row of tx.lyr || []) {
+      const q = sts.find((o) => sy.idx[o.i] === row.staff); if (!q) continue;
+      const N = ev(q).filter((p) => !p.rest && p.v === 0), W = row.w, n = N.length, m = W.length; if (!n || !m) continue;
+      const C = [...Array(m + 1)].map(() => new Float32Array(n + 1)), B = [...Array(m + 1)].map(() => new Uint8Array(n + 1));
+      for (let i = 1; i <= m; i++) { C[i][0] = i * 3; B[i][0] = 1; }
+      for (let i = 1; i <= m; i++) for (let j = 1; j <= n; j++) { const d = Math.abs(W[i - 1].x - N[j - 1].x) / S; const o = [C[i - 1][j - 1] + (d > 5 ? 9 : d), C[i - 1][j] + 3, C[i][j - 1]]; const k = o.indexOf(Math.min(...o)); C[i][j] = o[k]; B[i][j] = k; }
+      const key = row.verse === 1 ? 'lyr' : 'ly' + row.verse;
+      for (let i = m, j = n; i > 0 && j >= 0;) { if (j === 0) { i--; continue; } const k = B[i][j]; if (k === 0) { N[j - 1].e[key] = W[i - 1].t + (W[i - 1].hy ? '-' : ''); i--; j--; } else if (k === 1) i--; else j--; }
+    }
+  });
+}
+
 export function toScoreNet(results, { title = 'Erkannte Noten' } = {}) {
   const res = (Array.isArray(results) ? results : [results]).filter((r) => r.staves.length);
   if (!res.length) return null;
-  const all = res.flatMap((r) => r.systems.map((sy) => ({ bars: sy.bars || [], brace: sy.brace, repS0: sy.repS0, S: r.S, r, fix: r.fixFifths, staves: sy.staves.map((i) => r.staves[i]) }))).filter((sy) => sy.staves.some((st) => st.H.length || st.R.length));
+  const all = res.flatMap((r) => r.systems.map((sy) => ({ idx: sy.staves, bars: sy.bars || [], brace: sy.brace, repS0: sy.repS0, S: r.S, r, fix: r.fixFifths, staves: sy.staves.map((i) => r.staves[i]) }))).filter((sy) => sy.staves.some((st) => st.H.length || st.R.length));
   if (!all.length) return null;
   // ----- parts -----
   const counts = {}; all.forEach((sy) => { counts[sy.staves.length] = (counts[sy.staves.length] || 0) + 1; });
@@ -173,7 +249,7 @@ export function toScoreNet(results, { title = 'Erkannte Noten' } = {}) {
     const e = Object.entries(v).sort((a, b) => b[1] - a[1])[0]; return e ? e[0].split('/').map(Number) : null;
   };
   all.forEach((sy, si) => {
-    const S = sy.S, at = assign(sy.staves);
+    const S = sy.S, at = assign(sy.staves); sy.at = at;
     const parts = sy.staves.map((st, i) => ({ st, k: at[i], i })).filter((q) => q.k >= 0);
     parts.forEach((q) => { q.clef = q.st.fixClef || q.st.clef || clefs[q.k]; });
     // the start of the line: clef, key, metre
@@ -317,9 +393,10 @@ export function toScoreNet(results, { title = 'Erkannte Noten' } = {}) {
       const an = []; good.forEach((s) => s.v.flat().forEach((q) => { if (!an.some((a) => Math.abs(a.x - q.e.x) < S * 0.3 && a.t === q.t)) an.push({ x: q.e.x, t: q.t, w: 0.8 }); }));
       sol = pick(an).map((s, k) => (good.includes(sol[k]) ? sol[k] : s));
     }
-    sol.forEach((s, k) => { if (s.v[1].length) twoV[k] = true; parts[k].push({ v: s.v, L, m }); });
+    sol.forEach((s, k) => { if (s.v[1].length) twoV[k] = true; parts[k].push({ v: s.v, L, m, c: nEv[k] ? s.cost / Math.sqrt(nEv[k]) : 0 }); });
   });
   // ----- events with pitches -----
+  const placed = []; // written events with the place where they stand on the page
   const staves = clefs.map((clef0, k) => {
     const st = { clef: null, ev: [] }; if (twoV[k]) st.v2 = [];
     let shown = null;
@@ -348,41 +425,74 @@ export function toScoreNet(results, { title = 'Erkannte Noten' } = {}) {
       order.forEach((h) => { if (h.attr.tie > 0.5 && h.al !== ka[h.key[0]]) tieAlt[h.key] = h.al; else delete tieAlt[h.key]; });
       const note = (hs) => { const n = []; [...hs].sort((p, q) => p.m - q.m).forEach((h) => { if (!n.some((q) => q.m === h.m)) n.push({ m: h.m, p: Math.sign(h.al) }); }); return n; };
       const rest = (len) => decompose(len).map((p) => ({ d: p.d, dots: p.dots, rest: true, n: [] }));
-      const build = (list) => {
+      const build = (list, vi) => {
         const out = []; let t = 0;
         for (const q of list) {
           if (q.whole) { out.push(...rest(L)); t = L; continue; }
           if (q.t > t + 0.5) { out.push(...rest(q.t - t)); t = q.t; }
           if (q.e.gr) for (const g of q.e.gr) out.push({ d: 'e', dots: 0, rest: false, n: [{ m: g.m, p: Math.sign(g.al) }], gr: true });
           out.push({ d: q.d, dots: q.dots, rest: !!q.e.rest, n: q.e.rest ? [] : note(q.e.h), ...(q.tup ? { tup: true } : {}), ...(!q.e.rest && q.e.tie > 0.5 ? { tie: true } : {}), _x: q.e.x });
+          placed.push({ e: out[out.length - 1], x: q.e.x, ys: (q.e.h || []).map((h) => h.y), hs: q.e.h || [], k, v: vi, sys: m.sys, rest: !!q.e.rest });
           t += q.l;
         }
         if (t < L - 0.5) out.push(...rest(Math.round(L - t)));
         return out;
       };
-      const a = build(v[0]);
+      const a = build(v[0], 0);
       const cl = c0; if (st.clef == null) st.clef = cl; else if (cl !== shown && a[0]) a[0].clef = cl;
       let sh = cl;
       for (const c of chg) { const e = a.find((q) => q._x > c.x); if (e && c.clef !== sh) { e.clef = c.clef; sh = c.clef; } }
       shown = sh;
-      st.ev.push(...a); if (st.v2) st.v2.push(...build(v[1]));
+      st.ev.push(...a); if (st.v2) st.v2.push(...build(v[1], 1));
     });
-    for (const l of [st.ev, st.v2 || []]) l.forEach((e, i) => { delete e._x; if (e.tie) { const n = l.slice(i + 1).find((q) => !q.gr); if (!n || n.rest || !n.n.some((q) => e.n.some((r) => r.m === q.m))) delete e.tie; } });
     if (st.clef == null) st.clef = clef0;
     return st;
+  });
+  const piano = nSt === 2 && (all.some((sy) => sy.brace) || (clefs[0][0] === 'G' && clefs[1] === 'F'));
+  attach(all, placed, staves, piano);
+  staves.forEach((st) => {
+    for (const l of [st.ev, st.v2 || []]) l.forEach((e, i) => { delete e._x; if (e.tie) { const n = l.slice(i + 1).find((q) => !q.gr); if (!n || n.rest || !n.n.some((q) => e.n.some((r) => r.m === q.m))) delete e.tie; } });
   });
   // ----- bars: key and metre changes, repeats -----
   const meas = {}; const MA = (i) => meas[i] || (meas[i] = {});
   let K = M[0].K, Tm = M[0].T;
   M.forEach((m, i) => {
+    // the lines and pages of the sheet (js/score.js "Wie Original")
+    if (i && m.first && m.sys !== M[i - 1].sys) MA(i).brk = all[m.sys].r !== all[M[i - 1].sys].r ? 'page' : 'line';
     if (i && m.K !== K) { MA(i).key = m.K; K = m.K; }
     if (i && (m.T[0] !== Tm[0] || m.T[1] !== Tm[1])) { MA(i).time = m.T; Tm = m.T; }
     if (m.repS) MA(i).bar = 'repS';
     if (m.repE) MA(i).bar = m.repS ? 'repB' : 'repE';
     else if (m.dbl && i < M.length - 1 && !(M[i + 1] || {}).repS) MA(i).bar = m.repS ? 'repS' : 'double';
   });
-  const piano = nSt === 2 && (all.some((sy) => sy.brace) || (clefs[0][0] === 'G' && clefs[1] === 'F'));
   const men = nSt === 4 && clefs[0] === 'G8' && clefs[1] === 'G8', NAMES = men ? ['Tenor 1', 'Tenor 2', 'Bass 1', 'Bass 2'] : ['Sopran', 'Alt', 'Tenor', 'Bass'], choir = nSt === 4 && clefs[3] === 'F' && clefs[2] !== 'C3';
   const P = piano ? [{ name: 'Klavier', staves }] : staves.map((st, k) => ({ name: choir ? NAMES[k] : nSt === 1 ? 'Melodie' : `Stimme ${k + 1}`, staves: [st] }));
-  return { title, composer: '', tempo: 90, beats: t0[0], beatType: t0[1], fifths: M[0].K, mode: 'major', ...(pickup ? { pickup } : {}), ...(Object.keys(meas).length ? { meas } : {}), parts: P };
+  // ----- words of the sheet -----
+  const tx = res[0].text || {}, nm = tx.names || {};
+  if (all[0].r === res[0]) {
+    const at0 = all[0].at, byK = {}; all[0].idx.forEach((i, j) => { if (nm[i] && at0[j] >= 0) byK[at0[j]] = nm[i]; });
+    if (piano) { const n = byK[0] || byK[1] || nm.brace; if (n) P[0].name = n; } else P.forEach((p, k) => { if (byK[k]) p.name = byK[k]; });
+  }
+  const f = res[0].full || res[0].img;
+  // what did not work out while reading (js/plausible.js): [staff, bar, cost, time filled with rests, signs left out, notes that do not stand under each other]
+  const doubt = [], bars = [];
+  M.forEach((m, i) => {
+    const T = parts.map((p) => (p[i] ? p[i].v.flat().filter((q) => !q.whole).map((q) => ({ x: q.e.x, t: q.t })) : [])), L = parts[0][i] ? parts[0][i].L : 0;
+    parts.forEach((p, k) => {
+      const q = p[i], n = m.ev[k] ? m.ev[k].length : 0; if (!q || !n) return;
+      const v0 = q.v[0], whole = v0.some((e) => e.whole), end = v0.reduce((a, e) => a + e.l, 0), fill = whole || !v0.length ? 0 : Math.max(0, Math.round(L - end)), drop = n - q.v.flat().length;
+      let off = 0; for (const a of T[k]) { const o = T.flatMap((l, j) => (j === k ? [] : l.filter((b) => Math.abs(b.x - a.x) < m.S * 0.45))); if (o.length && o.every((b) => Math.abs(b.t - a.t) > 1)) off++; }
+      if (fill > 1 || drop > 0 || off > 0 || q.c > 2.2) doubt.push([k, i, +q.c.toFixed(1), fill, Math.max(0, drop), off]);
+    });
+    const sy = all[m.sys], xs = m.ev.flat().filter(Boolean).map((e) => e.x); if (!xs.length) return void bars.push(null);
+    const x0 = Math.min(...xs) - m.S * (m.first ? 9 : 3), x1 = Math.min(m.x1 < 1e8 ? m.x1 + m.S : 1e9, Math.max(...xs) + m.S * 9);
+    bars.push([res.indexOf(sy.r), Math.round(x0), Math.round(x1), ...sy.staves.flatMap((st, j) => (sy.at[j] >= 0 ? [[sy.at[j], Math.round(st.topAt(xs[0])), Math.round(st.botAt(xs[0]))]] : []))]);
+  });
+  // heads that stand between two places: [staff, voice, event, pitch, +1 = perhaps one place higher]
+  const heads = [];
+  for (const p of placed) for (const h of p.hs) { const d = h.posF - h.pos; if (Math.abs(d) < 0.33) continue; const i = (staves[p.k][p.v ? 'v2' : 'ev'] || []).indexOf(p.e); if (i >= 0) heads.push([p.k, p.v, i, h.m, d < 0 ? 1 : -1]); }
+  if (tx.tempoText && staves[0].ev.length) { const e = staves[0].ev.find((q) => !q.gr) || staves[0].ev[0]; e.txt = tx.tempoText; }
+  const head = {}; for (const q of ['subtitle', 'lyricist', 'copyright']) if (tx[q]) head[q] = tx[q];
+  const brk = Object.values(meas).some((a) => a.brk);
+  return { title: tx.title || title, composer: tx.composer || '', ...head, ...(brk || f ? { page: [f.w, f.h] } : {}), ...(brk ? { flow: true } : {}), scan: { doubt, bars, heads, id: Math.random().toString(36).slice(2, 9) }, tempo: tx.bpm || 90, beats: t0[0], beatType: t0[1], fifths: M[0].K, mode: 'major', ...(pickup ? { pickup } : {}), ...(Object.keys(meas).length ? { meas } : {}), parts: P };
 }

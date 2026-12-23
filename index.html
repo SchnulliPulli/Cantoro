@@ -264,6 +264,7 @@
         <button id="skipRestBtn" class="skip-rest hidden" title="Zur Stelle einen Takt vor dem nächsten Einsatz springen (S)"><svg class="i"><use href="#i-next"/></svg><span>Pause überspringen</span><small id="skipRestTxt"></small></button>
         <div id="scoreLoading" class="score-loading hidden" role="status" aria-live="polite"><div class="sl-box"><span class="spinner"></span><b>Noten werden geladen …</b><small id="scoreLoadingTxt"></small></div></div>
         <div id="focusBar" class="focus-bar" role="toolbar" aria-label="Übe-Vollbild">
+          <span id="fbGrip" class="fb-grip" title="Ziehen zum Verschieben, Doppeltipp: zurück an den Anfang" aria-hidden="true"></span>
           <button id="fbExit" class="fb-b" title="Vollbild beenden (Esc)"><svg class="i"><use href="#i-x"/></svg></button>
           <button id="fbPrev" class="fb-b" title="Takt zurück"><svg class="i"><use href="#i-prev"/></svg></button>
           <button id="fbPlay" class="fb-b play" title="Start/Pause (Leertaste)"><svg class="i"><use href="#i-play"/></svg></button>
@@ -285,7 +286,8 @@
           </div>
           <div class="vm-h">Seitenformat</div>
           <div class="vm-grid" id="vmFmt">
-            <button data-fmt="Endless" class="wide"><b>Endlos</b> <small>fließend, ohne Seiten</small></button>
+            <button data-fmt="Endless" class="wide"><b>Endlos</b> <small>keine festen Zeilen, passt sich an</small></button>
+            <button data-fmt="Original" class="wide"><b>Wie Original</b> <small>gleiche Zeilen und Seiten wie die Vorlage</small></button>
             <button data-fmt="A4_P">A4 hoch</button><button data-fmt="A4_L">A4 quer</button><button data-fmt="Letter_P">Letter hoch</button><button data-fmt="Letter_L">Letter quer</button>
           </div>
           <label class="sw vm-sw"><input type="checkbox" id="vmScroll" checked><span>Beim Abspielen mitscrollen</span></label>
@@ -549,6 +551,11 @@
             </section>
           </div>
           <div data-eap="check" class="hidden">
+            <section class="ea-sec">
+              <h4>Plausibilität</h4>
+              <p class="muted small">Sucht nach Lesefehlern und Unstimmigkeiten: Taktlängen, Notenwerte, Sprünge, Lagen, Töne ohne passenden Akkord, Vorzeichen, Tonart. Mit Vorschlägen zum Übernehmen.</p>
+              <div class="ea-row"><button class="btn" id="eaPlaus"><svg class="i"><use href="#i-eye"/></svg> Prüfen</button></div>
+            </section>
             <section class="ea-sec">
               <h4>Satz-Check</h4>
               <p class="muted small">Prüft Quint- und Oktavparallelen, Stimmkreuzung, Abstände und Stimmumfang – auch bei zwei Stimmen je System (Sopran/Alt, Tenor/Bass).</p>
@@ -1196,10 +1203,11 @@
             <label class="srow sw"><span>Bildschirm beim Üben anlassen</span><input type="checkbox" id="sWake"></label>
             <label class="srow">Design <select id="sTheme"><option value="dark">Dunkel</option><option value="light">Hell</option></select></label>
             <div class="srow"><span>Einführung <small class="muted">kurze Tour durch alle Bereiche</small></span><button class="btn" id="tourBtn"><svg class="i"><use href="#i-spark"/></svg> Tour starten</button></div>
+            <div class="srow"><span>Neuerungen <small class="muted" id="verTxt"></small></span><button class="btn" id="newsBtn">Anzeigen</button></div>
             <div class="srow hidden" id="installRow"><span>Cantoro als App</span><button class="btn primary hidden" id="installBtn2"><svg class="i"><use href="#i-download"/></svg> Installieren</button></div>
           </div>
           <p class="muted small" id="installHint">In Chrome: Menü ⋮ → „App installieren“ / „Zum Startbildschirm hinzufügen“. Danach startet Cantoro wie eine App im Vollbild und funktioniert offline.</p>
-          <p class="muted small">Konzertflügel-Klang: Salamander Grand Piano (Alexander Holm, CC-BY 3.0). Weitere Instrumente: MuseScore General SoundFont (MIT). Notensatz: OpenSheetMusicDisplay (BSD-3).</p>
+          <p class="muted small">Texterkennung beim Scannen: Tesseract (Apache 2.0). Konzertflügel-Klang: Salamander Grand Piano (Alexander Holm, CC-BY 3.0). Weitere Instrumente: MuseScore General SoundFont (MIT). Notensatz: OpenSheetMusicDisplay (BSD-3).</p>
         </div>
       </div>
     </section>
@@ -1225,6 +1233,7 @@
               <button data-sec="mine" class="on" role="tab"><svg class="i"><use href="#i-folder"/></svg> Meine Stücke</button>
               <button data-sec="demos" role="tab"><svg class="i"><use href="#i-piano"/></svg> Übungsstücke</button>
               <button data-sec="gen" role="tab"><svg class="i"><use href="#i-music"/></svg> Tonleitern</button>
+              <button data-sec="imslp" role="tab"><svg class="i"><use href="#i-search"/></svg> IMSLP</button>
             </nav>
             <section class="lib-sec" id="libSecMine">
               <div id="resumeCard" class="resume hidden"></div>
@@ -1237,6 +1246,12 @@
             <section class="lib-sec hidden" id="libSecDemos">
               <p class="muted small">Zum Ausprobieren und Üben – Antippen öffnet das Stück.</p>
               <div id="demoList" class="lib-list"></div>
+            </section>
+            <section class="lib-sec hidden" id="libSecImslp">
+              <p class="muted small">Freie Noten aus der Petrucci Music Library. Das Werk öffnet sich auf imslp.org. Lade dort das PDF herunter und öffne oder scanne es dann hier.</p>
+              <form class="row-inline im-form" id="imForm"><input type="search" id="imQ" class="search" placeholder="Komponist, Werk …" aria-label="IMSLP durchsuchen" enterkeyhint="search"><button class="btn primary">Suchen</button></form>
+              <div id="imList" class="lib-list im-list"></div>
+              <div class="row-inline im-next"><button class="btn" id="imOpen" type="button"><svg class="i"><use href="#i-folder"/></svg> Geladenes PDF öffnen</button><button class="btn" id="imScan" type="button"><svg class="i"><use href="#i-camera"/></svg> PDF scannen</button></div>
             </section>
             <section class="lib-sec hidden" id="libSecGen">
             <h3>Tonleiter-Generator</h3>
@@ -1357,6 +1372,7 @@
       <div class="form-grid omr-res">
         <label>Schlüssel <select id="omrClef"><option value="auto">Automatisch</option><option value="G">Violinschlüssel</option><option value="F">Bassschlüssel</option><option value="G8">Tenor (G8)</option><option value="C3">Altschlüssel</option><option value="pairs">Klavier (Zeilenpaare G/F)</option></select></label>
         <label>Tonart <select id="omrKey"></select></label>
+        <label class="sw omr-lyr"><input type="checkbox" id="omrLyr" checked><span>Liedtext übernehmen</span></label>
       </div>
       <div class="row-inline omr-res omr-go">
         <button class="btn primary" id="omrNew" disabled><svg class="i"><use href="#i-check"/></svg> Als neues Stück öffnen</button>
