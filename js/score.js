@@ -750,6 +750,7 @@ export class ScorePlayer {
     if (start !== this.pos) this.seek(start);
     this.schedIdx = start; this.accFrom = null;
     let lead = 0.12;
+    const now = ctx.currentTime; // read once: the clock runs on while the clicks are made
     const st = this.steps[start];
     if (this.countIn) {
       const beatSec = (st.spw / st.den) / this.rate;
@@ -757,12 +758,12 @@ export class ScorePlayer {
       // bar the beats of that bar before it are counted (4/4 with one beat upbeat: 1 2 3 – play)
       const pos = Math.max(0, this.beatPos(st)), whole = Math.floor(pos + 1e-6), part = pos - whole;
       const n = whole >= 2 ? whole : whole + st.num;
-      for (let i = 0; i < n; i++) this.engine.click(ctx.currentTime + lead + i * beatSec, (n - i - whole) % st.num === 0, 1, 'auto');
-      if (part > 1e-3) this.engine.click(ctx.currentTime + lead + n * beatSec, whole === 0, 1, 'auto');
+      for (let i = 0; i < n; i++) this.engine.click(now + lead + i * beatSec, (n - i - whole) % st.num === 0, 1, 'auto');
+      if (part > 1e-3) this.engine.click(now + lead + n * beatSec, whole === 0, 1, 'auto');
       lead += (n + part) * beatSec;
     }
-    this.startAt = ctx.currentTime + lead;
-    this.t0 = ctx.currentTime + lead - st.t / this.rate;
+    this.startAt = now + lead;
+    this.t0 = now + lead - st.t / this.rate;
     this.interval = setInterval(() => this.tick(), 40);
     this.tick();
     this.hooks.onState();

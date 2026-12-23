@@ -1,6 +1,9 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 87, items: [
+    'Player: Das Einzählen kommt jetzt genau gleichmäßig, auch nach dem Springen mitten in einen Takt',
+  ] },
   { v: 86, items: [
     'Noten erkennen: Ein zweites kleines Netz liest zweifelhafte Takte noch einmal genauer; mehr richtige Notenwerte, deutlich weniger fragliche Stellen',
     'Noten erkennen ist schneller, vor allem auf Geräten ohne nutzbare Grafikeinheit; es bereitet sich schon beim Öffnen des Scan-Fensters vor',
