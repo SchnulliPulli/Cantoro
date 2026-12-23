@@ -3,7 +3,7 @@
 export const M = 48; // overlap of the tiles in pixels: this much is left out at every edge
 // phones and tablets: little memory and a graphics chip that also has to draw the page. There a few processor cores do
 // the work with smaller tiles; the graphics chip would need more than 700 MB for one tile
-export const handheld = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 1100;
+export { isTouchDev as handheld } from './device.js';
 // lets the browser draw and take taps between two pieces of work
 export const breath = () => new Promise((r) => setTimeout(r));
 const WASM = new URL('../vendor/tfwasm/', import.meta.url).href;

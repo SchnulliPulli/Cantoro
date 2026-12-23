@@ -147,7 +147,7 @@ export async function checkText(sc, { max = 40 } = {}) {
   const at = new Map(); words.forEach((o) => { const k = o.parts[0].t; (at.get(k) || at.set(k, []).get(k)).push(o); });
   const seen = new Map(), add = (o, x) => { const p = x.p || o.parts[0]; const f = { type: 'text', level: 1, gi: o.gi, v: o.v, m: p.m, ei: p.ei, bar: measNo(L, p.m), ...x }; delete f.p; if (!ok.has(f.id)) out.push(f); return f; };
   const cap = (t) => t.replace(/[.,;:!?"“”„]+$/g, '');
-  const nextOf = new Map(); { const last = {}; words.forEach((o) => { const k = o.gi + ':' + o.v + ':' + o.key; if (last[k]) nextOf.set(last[k], o); last[k] = o; }); }
+  const nextOf = new Map(), last = new Map(); { const last1 = {}; words.forEach((o) => { const k = o.gi + ':' + o.v + ':' + o.key; if (last1[k]) { nextOf.set(last1[k], o); last.set(o, last1[k]); } last1[k] = o; }); }
   const used = new Set();
   let nW = 0;
   for (const o of words) {
@@ -155,11 +155,17 @@ export async function checkText(sc, { max = 40 } = {}) {
     if (used.has(o) || known(o.w) || (o.w.length < 2 && !/[^aeoiy]/.test(o.w))) continue;
     const id = 'word:' + o.w; if (ok.has(id)) continue;
     const fixes = [], n = nextOf.get(o);
+    // two torn pieces with a slip in one of them: together they are a word sung elsewhere or in the title (se + Uig = selig)
+    for (const [a, b] of [[last.get(o), o], [o, n]]) {
+      if (!sure || !a || !b || used.has(a) || used.has(b) || /[.,;:!?]$/.test(a.raw) || (known(a.w) && known(b.w)) || (a.w.length < 2 && b.w.length < 2)) continue;
+      const w = a.w + b.w; if (w.length < 5) continue; let h = null; for (const [x] of own) if (Math.abs(x.length - w.length) < 2 && x[0] === w[0]) { const c = cost(w, x, 1.3); if (c <= 1.3 && (!h || c < h.c)) h = { x, c }; }
+      if (h) { fixes.push({ pair: [a, b], w: h.x, sure: true }); break; }
+    }
     // the same place in another voice or verse line of the same words
     const mates = (at.get(o.parts[0].t) || []).filter((q) => q !== o && q.key === o.key && known(q.w) && cost(o.w, q.w, 3.2) <= Math.max(1, o.w.length * 0.4));
-    if (mates.length) { const q = mates[0]; if (q.w.length > 1) fixes.push({ w: q.w, mate: q, sure: true }); }
+    if (mates.length && !fixes.length) { const q = mates[0]; if (q.w.length > 1) fixes.push({ w: q.w, mate: q, sure: true }); }
     // torn apart or stuck together
-    if (sure && n && /^\p{Ll}/u.test(n.raw) && !/[.,;:!?]$/.test(o.raw) && o.w.length + n.w.length > 3 && known(o.w + n.w)) fixes.unshift({ join: n });
+    if (sure && !(fixes[0] && fixes[0].pair) && n && /^\p{Ll}/u.test(n.raw) && !/[.,;:!?]$/.test(o.raw) && o.w.length + n.w.length > 3 && known(o.w + n.w)) fixes.unshift({ join: n });
     if (sure && !fixes.length && o.parts.length > 1) for (let i = 1; i < o.parts.length; i++) { const a = norm(o.parts.slice(0, i).map((p) => p.s).join('')), b = norm(o.parts.slice(i).map((p) => p.s).join('')); const common = (x) => lx.some(([l, q]) => q.get(x) < 9000 && (x.length > 2 || SHARE[x] && SHARE[x].includes(l))); if (common(a) && common(b)) { fixes.push({ split: i }); break; } }
     if (sure || mates.length) for (const [w, s] of o.w.length > 2 ? suggest(o.w, lexs, own) : []) if (fixes.length < 3 && !fixes.some((f) => f.w === w) && s < 2.1) fixes.push({ w, sure: own.get(w) > 1 && s < 1.2, s });
     // one single good candidate for a word that does not exist as it was read
@@ -171,6 +177,7 @@ export async function checkText(sc, { max = 40 } = {}) {
     if (!fixes.length && !(odd && o.w.length > 1) ) continue;
     const show = o.parts.map((p) => p.s).join('-'), F = [];
     for (const f of fixes) {
+      if (f.pair) { const [a, b] = f.pair, P = [...a.parts, ...b.parts], t = spread(P.map((p) => p.s.toLowerCase()), /^\p{Lu}/u.test(a.raw) ? f.w[0].toUpperCase() + f.w.slice(1) : f.w); F.push({ label: `Ein Wort: ${cap(t.join(''))}`, go: put({ ...a, parts: P }, t), sure: true }); used.add(b); continue; }
       if (f.join) { F.push({ label: `Ein Wort: ${cap(o.raw)}${cap(f.join.raw)}`, go: (s) => { const e = list(s, o.gi, o.v)[o.parts[o.parts.length - 1].ei]; e[o.key] = e[o.key].replace(/-*$/, '-'); } }); used.add(f.join); continue; }
       if (f.split) { const p = o.parts[f.split - 1]; F.push({ label: `Zwei Wörter: ${cap(o.parts.slice(0, f.split).map((q) => q.s).join(''))} ${cap(o.parts.slice(f.split).map((q) => q.s).join(''))}`, go: (s) => { const e = list(s, o.gi, o.v)[p.ei]; e[o.key] = e[o.key].replace(/-+$/, ''); } }); continue; }
       // the other voice also shows how the word is divided, if it has as many syllables

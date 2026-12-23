@@ -1,6 +1,13 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 92, items: [
+    'Tablet: Kamera füllt auch quer den ganzen Bildschirm, nach dem Lesen steht das Blatt groß neben den Knöpfen',
+    'Blatt im Scan-Fenster vergrößern: mit zwei Fingern oder der Lupe. So triffst du beim Antippen die richtige Note',
+    'Tablets mit Tastatur oder in der Desktop-Ansicht werden als Tablet erkannt und lesen sparsam mit Speicher',
+    'Zerrissene Wörter im Liedtext (se Uig) werden von selbst zusammengesetzt (selig)',
+    'Die Version steht jetzt unten in den Einstellungen und im Menü',
+  ] },
   { v: 91, items: [
     'Handy und Tablet: Das Einlesen von Noten braucht nur noch einen Bruchteil des Speichers und lässt die App dabei bedienbar. Vorher konnte der Browser abstürzen',
     'Danach wird der Speicher sofort wieder freigegeben',
