@@ -415,7 +415,7 @@ function shortcut(e) {
 }
 window.addEventListener('keydown', (e) => {
   if (inField(e) || rollTest) return;
-  if (!$('omr').classList.contains('hidden')) { if (e.code === 'Escape') { omrOpen(false); e.preventDefault(); } return; } // Ctrl+V belongs to the dialog
+  if (!$('omr').classList.contains('hidden')) { if (e.code === 'Escape') { if (omr.crop) omrCropEnd(); else omrOpen(false); e.preventDefault(); } else if (e.code === 'Space' && omr.stream) { e.preventDefault(); if (document.activeElement) document.activeElement.blur(); if (!e.repeat) omrShoot(); } return; } // Ctrl+V belongs to the dialog
   if (activeTab === 'edit' && edGlobalKey(e)) { e.preventDefault(); return; }
   if (activeTab === 'edit' && !$('edKeyDlg').classList.contains('hidden')) { if (e.code === 'Escape') { closeKeyDlg(); e.preventDefault(); } return; }
   if (activeTab === 'edit' && $('edProps').classList.contains('hidden') && $('edNewDlg').classList.contains('hidden') && $('help').classList.contains('hidden') && (!editor.rec || e.code === 'Escape' || e.code === 'Space')) {
@@ -6638,38 +6638,153 @@ const omrOpen = (on, keep = false) => {
     $('omrKey').value = 'auto'; $('omrClef').value = 'auto'; $('omrInfo').textContent = '';
     $('omrCanvas').classList.add('hidden'); $('omrEmpty').classList.remove('hidden');
   }
+  if (omr.crop) omrCropEnd();
   if (on) omrTray();
   else { omrStopCam(); if (omr.busy) { omr.run++; omr.busy = false; $('omrBusy').classList.add('hidden'); } }
 };
 function omrStopCam() {
   if (omr.stream) { omr.stream.getTracks().forEach((t) => t.stop()); omr.stream = null; }
-  $('omr').classList.remove('omr-cam'); $('omrVideo').classList.add('hidden');
+  clearTimeout(omr.watch); clearTimeout(omr.ringT); omr.cons = null;
+  $('omr').classList.remove('omr-cam'); ['omrVideo', 'omrGuide', 'omrRing', 'omrHint', 'omrSwitch', 'omrZoom'].forEach((k) => $(k).classList.add('hidden'));
 }
+const scanLib = () => import('./pagescan.js');
+settings.scan = { auto: false, cam: '', ...(settings.scan || {}) };
 // photos that were not turned into a piece yet are still there when the dialog opens again
 $('edCam').onclick = () => { if (!omr.pages.length || omr.done) omr.title = ''; omrOpen(true, true); };
 $('omrX').onclick = () => omrOpen(false);
 $('omr').addEventListener('click', (e) => { if (e.target === $('omr') && !omr.pages.length && !omr.stream) omrOpen(false); });
-$('omrCamBtn').onclick = async () => {
+$('omrCamBtn').onclick = () => omrStartCam();
+async function omrStartCam(id = settings.scan.cam) {
   try {
     omrStopCam();
-    omr.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 3840 }, height: { ideal: 2160 } }, audio: false });
+    const size = { width: { ideal: 3840 }, height: { ideal: 2160 } }, ask = (v) => navigator.mediaDevices.getUserMedia({ video: { ...v, ...size }, audio: false });
+    const back = { facingMode: { ideal: 'environment' } };
+    omr.stream = id ? await ask({ deviceId: { exact: id } }).catch((e) => { if (e.name === 'NotAllowedError') throw e; return ask(back); }) : await ask(back);
     const v = $('omrVideo');
     v.srcObject = omr.stream; await v.play();
     v.classList.remove('hidden'); $('omrCanvas').classList.add('hidden'); $('omrEmpty').classList.add('hidden'); $('omr').classList.add('omr-cam');
     omr.cur = -1;
     const track = omr.stream.getVideoTracks()[0], caps = track.getCapabilities ? track.getCapabilities() : {};
+    omr.caps = caps; omr.cons = {}; omr.zoom = caps.zoom && caps.zoom.max / caps.zoom.min >= 1.2 ? (track.getSettings().zoom || caps.zoom.min) : 0;
+    if ((caps.focusMode || []).includes('continuous')) omrCons({ focusMode: 'continuous' });
     omr.torch = !!caps.torch; omr.still = null; omr.flash = false;
     if ('ImageCapture' in window) { try { omr.still = new ImageCapture(track); const pc = await omr.still.getPhotoCapabilities(); omr.flash = !!(pc.fillLightMode || []).includes('flash'); } catch (e) { /* the video picture is used */ } }
     omrLight(omr.light && (omr.torch || omr.flash));
-    omrTray();
+    $('omrFocus').style.visibility = omrCanFocus() ? '' : 'hidden'; omrZoomTo(omr.zoom);
+    navigator.mediaDevices.enumerateDevices().then((l) => { const cams = l.filter((d) => d.kind === 'videoinput' && d.deviceId), rear = cams.filter((d) => !/front|vorder|user|facetime/i.test(d.label)); omr.cams = rear.length > 1 ? rear : cams; $('omrSwitch').classList.toggle('hidden', !omr.stream || omr.cams.length < 2); }).catch(() => {});
+    omrAuto(settings.scan.auto);
+    omrTray(); omrWatch();
   } catch (err) { omrStopCam(); toast(err.name === 'NotAllowedError' ? 'Die Kamera ist für diese Seite gesperrt. Erlaube sie im Browser oder wähle „Foto / PDF“.' : 'Kamera nicht verfügbar: ' + err.message, 4500); }
+}
+$('omrSwitch').onclick = () => {
+  if (omr.shooting || !omr.stream) return;
+  const cur = omr.stream.getVideoTracks()[0].getSettings().deviceId, i = omr.cams.findIndex((d) => d.deviceId === cur), n = (i + 1) % omr.cams.length;
+  settings.scan.cam = omr.cams[n].deviceId; saveSettings(); omrStartCam().then(() => toast(`Kamera ${n + 1} von ${omr.cams.length}`, 1500));
 };
+$('omrCamEnd').onclick = () => { omrStopCam(); if (omr.pages.length) { omr.cur = omr.pages.length - 1; omrChanged(); if (omr.pages[omr.cur].res) omrPeek(); } else { $('omrEmpty').classList.remove('hidden'); omrTray(); } };
+// a new setting replaces all earlier ones in the browser, so light, focus and zoom always go together
+async function omrCons(c) {
+  if (!omr.stream || !omr.cons) return false;
+  const all = { ...omr.cons, ...c }; for (const k in all) if (all[k] == null) delete all[k];
+  try { await omr.stream.getVideoTracks()[0].applyConstraints({ advanced: [all] }); omr.cons = all; return true; } catch (e) { return false; }
+}
+
+// ----- focus: tap on a place in the picture, or the button for the middle -----
+const omrCanFocus = () => { const m = (omr.caps || {}).focusMode || []; return m.includes('single-shot') || m.includes('continuous') || m.includes('manual'); };
+// the picture inside the box (there may be black bars beside it)
+function omrBox(el = omr.crop ? $('omrCanvas') : $('omrVideo')) {
+  const r = el.getBoundingClientRect(), s = el.closest('.omr-stage').getBoundingClientRect(), W = el.videoWidth || el.width, H = el.videoHeight || el.height, k = Math.min(r.width / W, r.height / H);
+  return { x: r.left - s.left + (r.width - W * k) / 2, y: r.top - s.top + (r.height - H * k) / 2, w: W * k, h: H * k, sx: s.left, sy: s.top };
+}
+async function omrFocusAt(x, y) {
+  if (!omr.stream) return;
+  const b = omrBox(), ring = $('omrRing'); clearTimeout(omr.ringT);
+  ring.style.left = b.x + x * b.w + 'px'; ring.style.top = b.y + y * b.h + 'px';
+  ring.classList.add('hidden'); ring.classList.remove('ok'); void ring.offsetWidth; ring.classList.remove('hidden');
+  const m = omr.caps.focusMode || [], e = omr.caps.exposureMode || [], base = { focusMode: m.includes('single-shot') ? 'single-shot' : m.includes('continuous') ? 'continuous' : null, exposureMode: e.includes('continuous') ? 'continuous' : null };
+  let ok = false;
+  if (omrCanFocus()) {
+    const poi = (navigator.mediaDevices.getSupportedConstraints() || {}).pointsOfInterest;
+    ok = (poi && await omrCons({ ...base, pointsOfInterest: [{ x, y }] })) || await omrCons({ ...base, pointsOfInterest: null });
+  }
+  if (!ok && !omr.noFocus) { omr.noFocus = true; toast('Diese Kamera stellt im Browser nur von selbst scharf. Halte sie kurz ruhig, etwa 30 cm über dem Blatt.', 4500); }
+  omr.focused = ok;
+  omr.ringT = setTimeout(() => { if (ok) ring.classList.add('ok'); omr.ringT = setTimeout(() => ring.classList.add('hidden'), 700); }, ok ? 900 : 300);
+}
+$('omrFocus').onclick = () => omrFocusAt(0.5, 0.5);
+// back to following focus after the photo
+function omrFocusFree() { if (!omr.focused) return; omr.focused = false; if ((omr.caps.focusMode || []).includes('continuous')) omrCons({ focusMode: 'continuous', pointsOfInterest: null }); }
+function omrZoomTo(z) {
+  const c = (omr.caps || {}).zoom; $('omrZoom').classList.toggle('hidden', !omr.zoom); if (!omr.zoom || !c) return;
+  omr.zoom = Math.max(c.min, Math.min(c.max, z)); $('omrZoom').textContent = (omr.zoom / c.min).toFixed(1).replace('.', ',').replace(',0', '') + '×';
+  if (!omr.zooming) { omr.zooming = true; const at = omr.zoom; omrCons({ zoom: at }).then(() => { omr.zooming = false; if (omr.zoom !== at) omrZoomTo(omr.zoom); }); }
+}
+$('omrZoom').onclick = () => { const c = omr.caps.zoom; omrZoomTo(omr.zoom < c.min * 1.45 ? c.min * 1.5 : omr.zoom < c.min * 1.95 ? c.min * 2 : c.min); };
+{
+  const st = $('omr').querySelector('.omr-stage'), on = new Map(); let tap = null, z0 = 0, d0 = 0;
+  const gap = () => { const [a, b] = [...on.values()]; return Math.hypot(a[0] - b[0], a[1] - b[1]) || 1; };
+  st.addEventListener('pointerdown', (e) => {
+    if (!omr.stream || e.target.closest('button') || e.button) return;
+    on.set(e.pointerId, [e.clientX, e.clientY]); tap = on.size === 1 ? [e.clientX, e.clientY, performance.now()] : null;
+    if (on.size === 2) { z0 = omr.zoom; d0 = gap(); }
+  });
+  st.addEventListener('pointermove', (e) => { if (!on.has(e.pointerId)) return; on.set(e.pointerId, [e.clientX, e.clientY]); if (on.size === 2 && z0) omrZoomTo((z0 * gap()) / d0); });
+  addEventListener('pointerup', (e) => {
+    if (!on.delete(e.pointerId) || !tap || !omr.stream) return;
+    if (Math.hypot(e.clientX - tap[0], e.clientY - tap[1]) < 14 && performance.now() - tap[2] < 600) { const b = omrBox(), x = (e.clientX - b.sx - b.x) / b.w, y = (e.clientY - b.sy - b.y) / b.h; if (x >= 0 && y >= 0 && x <= 1 && y <= 1) omrFocusAt(x, y); }
+    tap = null;
+  });
+  addEventListener('pointercancel', (e) => { on.delete(e.pointerId); tap = null; });
+}
+
+// ----- the outline of the sheet in the live picture, and the automatic shutter -----
+const OMR_HINT = { search: 'Blatt suchen …', near: 'Näher heran', dark: 'Zu dunkel: mehr Licht oder Blitz', focus: 'Stelle scharf …', hold: 'Ruhig halten …', done: 'Aufgenommen – nächste Seite auflegen' };
+function omrAuto(on) {
+  settings.scan.auto = !!on; $('omrAuto').classList.toggle('active', !!on); $('omrAuto').setAttribute('aria-pressed', !!on);
+  if (omr.shot) omr.shot.reset(); $('omrShot').style.setProperty('--p', 0);
+}
+$('omrAuto').onclick = () => { omrAuto(!settings.scan.auto); saveSettings(); toast(settings.scan.auto ? 'Automatik an: Leg das Blatt flach hin, das Foto kommt von selbst.' : 'Automatik aus', 2500); };
+function omrGuide(quad, cls = '') {
+  const g = $('omrGuide'); g.classList.toggle('hidden', !quad); if (!quad) return;
+  const b = omrBox(); g.setAttribute('viewBox', '0 0 1000 1000'); Object.assign(g.style, { left: b.x + 'px', top: b.y + 'px', width: b.w + 'px', height: b.h + 'px' });
+  g.setAttribute('class', 'omr-guide ' + cls); g.firstElementChild.setAttribute('points', quad.map(([x, y]) => `${x * 1000},${y * 1000}`).join(' '));
+}
+async function omrWatch() {
+  const S = await scanLib(), v = $('omrVideo'), stream = omr.stream; omr.shot = new S.AutoShot(); let gone = 0, seen = null, crop = null;
+  const tick = () => {
+    if (!omr.stream || omr.stream !== stream) return;
+    const t0 = performance.now(); let hint = '';
+    if (!omr.shooting && !document.hidden && v.videoWidth) {
+      try {
+        const im = S.smallGray(v, 320), f = S.findPage(im), au = settings.scan.auto; let u = null;
+        if (f && au) {
+          // focus is judged on real camera pixels in the middle of the sheet
+          const cx = f.quad.reduce((a, q) => a + q[0], 0) / 4, cy = f.quad.reduce((a, q) => a + q[1], 0) / 4, n = Math.min(480, v.videoWidth, v.videoHeight);
+          crop = crop || document.createElement('canvas'); if (crop.width !== n) crop.width = crop.height = n;
+          crop.getContext('2d', { willReadFrequently: true }).drawImage(v, Math.max(0, Math.min(v.videoWidth - n, cx * v.videoWidth - n / 2)), Math.max(0, Math.min(v.videoHeight - n, cy * v.videoHeight - n / 2)), n, n, 0, 0, n, n);
+          const q = S.sharpness(S.smallGray(crop, 480)); f.sharp = q.contrast < 25 ? omr.shot.top : q.sharp; f.paper = S.sharpness(im, f.quad).paper; f.sig = S.signature(im, f.quad); omr.sig = f.sig;
+        }
+        if (au) { u = omr.shot.update(f, t0); hint = u.hint; }
+        gone = f ? 0 : gone + 1; if (f) seen = f.quad;
+        if (au && gone > 25) hint = 'none';
+        $('omrShot').style.setProperty('--p', u ? u.p : 0);
+        omrGuide(gone < 3 ? seen : null, u && u.p > 0 ? 'hold' : '');
+        if (u && u.fire) omrShoot(true);
+      } catch (e) { console.warn('Blattrand', e); }
+    }
+    const h = $('omrHint'), tx = hint === 'none' ? 'Kein Blattrand zu sehen. Ein dunklerer Untergrund hilft, oder löse selbst aus.' : OMR_HINT[hint] || '';
+    if (h.textContent !== tx) h.textContent = tx; h.classList.toggle('hidden', !tx);
+    omr.watch = setTimeout(tick, Math.max(110, (performance.now() - t0) * 2));
+  };
+  tick();
+}
+
 // light: on all the time where the browser can switch it, else as a flash for the photo
 async function omrLight(on) {
   omr.light = !!on;
   $('omrLight').classList.toggle('active', omr.light); $('omrLight').setAttribute('aria-pressed', omr.light);
   $('omrLight').querySelector('span').textContent = omr.light ? 'Blitz an' : 'Blitz';
-  if (omr.torch && omr.stream) { try { await omr.stream.getVideoTracks()[0].applyConstraints({ advanced: [{ torch: omr.light }] }); } catch (e) { omr.torch = false; if (on && !omr.flash) { omr.light = false; $('omrLight').classList.remove('active'); toast('Der Blitz lässt sich hier nicht einschalten.', 2500); } } }
+  if (omr.torch && omr.stream && !(await omrCons({ torch: omr.light }))) { omr.torch = false; if (on && !omr.flash) { omr.light = false; $('omrLight').classList.remove('active'); toast('Der Blitz lässt sich hier nicht einschalten.', 2500); } }
 }
 $('omrLight').onclick = () => {
   if (omr.torch || omr.flash) { omrLight(!omr.light); return; }
@@ -6679,7 +6794,19 @@ $('omrNative').onchange = (e) => { const f = [...e.target.files]; e.target.value
 const thumbOf = (src) => { const w = src.naturalWidth || src.videoWidth || src.width, h = src.naturalHeight || src.videoHeight || src.height, k = 260 / Math.max(w, h), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k)); c.getContext('2d').drawImage(src, 0, 0, c.width, c.height); return c; };
 // a stored photo costs far less memory than a canvas
 const blobPage = (blob) => async () => createImageBitmap(blob);
-$('omrShot').onclick = async () => {
+// a page: raw = the picture as taken; quad = corners of the sheet (undefined: look for them, null: whole
+// picture); half = left / right page of a double page. get() delivers it cut out and straightened.
+function omrPage(raw, { photo = false, thumb = null } = {}) {
+  const p = { raw, photo, quad: photo ? undefined : null, half: null, thumb, turn: null, res: null };
+  p.get = async () => {
+    const src = await p.raw(); if (p.quad === null && p.half == null) return src;
+    const S = await scanLib(); if (p.quad === undefined) { let f = null; try { f = S.findPageIn(src); } catch (e) { console.warn('Blattrand', e); } p.quad = f && f.score > 0.85 ? f.quad : null; }
+    if (!p.quad && p.half == null) return src;
+    const c = S.warpPage(src, p.quad, { half: p.half }); if (src.close) src.close(); return c;
+  };
+  return p;
+}
+async function omrShoot(auto = false) {
   if (omr.shooting || !omr.stream) return;
   omr.shooting = true; $('omrShot').disabled = true;
   try {
@@ -6690,14 +6817,22 @@ $('omrShot').onclick = async () => {
     }
     let pic = null; if (blob) { try { pic = await createImageBitmap(blob); } catch (e) { blob = null; } }
     if (!blob) { const c = document.createElement('canvas'); c.width = v.videoWidth; c.height = v.videoHeight; c.getContext('2d').drawImage(v, 0, 0); pic = c; blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.93)); }
-    omr.pages.push({ get: blobPage(blob), thumb: thumbOf(pic), turn: null, res: null });
-    if (pic.close) pic.close();
-    if (!omr.title) omr.title = 'Fotografierte Noten';
     const st = $('omr').querySelector('.omr-stage'); st.classList.remove('shot'); void st.offsetWidth; st.classList.add('shot');
     if (navigator.vibrate) navigator.vibrate(20);
-    omrTray();
-  } catch (err) { toast('Das Foto hat nicht geklappt: ' + err.message, 3500); } finally { omr.shooting = false; $('omrShot').disabled = false; }
-};
+    const S = await scanLib(), p = omrPage(blobPage(blob), { photo: true });
+    const f = S.findPageIn(pic); p.quad = f && f.score > 0.8 ? f.quad : null;
+    p.thumb = p.quad ? thumbOf(S.warpPage(pic, p.quad, { max: 520 })) : thumbOf(pic);
+    const q = S.sharpness(S.smallGray(pic, 1600), p.quad); p.blur = q.contrast > 25 && q.sharp < OMR_BLUR;
+    omr.pages.push(p);
+    if (pic.close) pic.close();
+    if (!omr.title) omr.title = 'Fotografierte Noten';
+    if (omr.shot) omr.shot.taken(auto || settings.scan.auto ? omr.sig : null);
+    omrFocusFree(); omrTray(); $('omrTray').scrollLeft = 1e6;
+    if (p.blur) toast(`Seite ${omr.pages.length} wirkt unscharf. Am besten löschen und noch einmal aufnehmen.`, 4000);
+  } catch (err) { if (omr.shot) omr.shot.reset(); toast('Das Foto hat nicht geklappt: ' + err.message, 3500); } finally { omr.shooting = false; $('omrShot').disabled = false; $('omrShot').style.setProperty('--p', 0); }
+}
+const OMR_BLUR = 0.2;
+$('omrShot').onclick = () => omrShoot();
 $('omrRead').onclick = () => { omrStopCam(); omrRead(); };
 
 // ----- overview of the pages: order, turn, delete -----
@@ -6708,15 +6843,16 @@ function omrTray() {
   box.classList.toggle('hidden', !P.length);
   box.innerHTML = '';
   P.forEach((p, i) => {
-    const d = document.createElement('div'); d.className = 'omr-pg' + (i === omr.cur ? ' cur' : '') + (p.res ? '' : ' new'); d.dataset.i = i;
+    const d = document.createElement('div'); d.className = 'omr-pg' + (p.blur ? ' blur' : '') + (i === omr.cur ? ' cur' : '') + (p.res ? '' : ' new'); d.dataset.i = i;
     d.innerHTML = `<button class="omr-th" title="Seite ${i + 1} ansehen" aria-label="Seite ${i + 1}"></button><b>${i + 1}</b><button class="omr-del" title="Seite ${i + 1} löschen" aria-label="Seite ${i + 1} löschen"><svg class="i"><use href="#i-x"/></svg></button>`;
     if (p.thumb) { const t = omrTurn(p), c = document.createElement('canvas'), q = t % 2, w = p.thumb.width, h = p.thumb.height; c.width = q ? h : w; c.height = q ? w : h; const g = c.getContext('2d'); g.translate(c.width / 2, c.height / 2); g.rotate((t * Math.PI) / 2); g.drawImage(p.thumb, -w / 2, -h / 2); d.firstChild.appendChild(c); }
     box.appendChild(d);
   });
   $('omrPgAct').classList.toggle('hidden', !P.length || omr.cur < 0);
   $('omrPgNo').textContent = omr.cur >= 0 ? `Seite ${omr.cur + 1}` : '';
+  $('omrSplit').classList.toggle('active', !!(P[omr.cur] && P[omr.cur].half != null));
   $('omrPrev').disabled = omr.cur <= 0; $('omrNext').disabled = omr.cur < 0 || omr.cur >= P.length - 1;
-  $('omrRead').classList.toggle('hidden', !todo || omr.busy);
+  $('omrRead').classList.toggle('hidden', !todo || !!omr.busy);
   $('omrRead').querySelector('span').textContent = todo > 1 ? `${todo} Seiten lesen` : 'Noten lesen';
   $('omr').classList.toggle('omr-has', P.length > 0 && !todo && !omr.stream && omr.results.length > 0);
   $('omr').classList.toggle('omr-pages', P.length > 0);
@@ -6774,6 +6910,79 @@ $('omrPrev').onclick = () => omrMove(omr.cur, omr.cur - 1);
 $('omrNext').onclick = () => omrMove(omr.cur, omr.cur + 1);
 $('omrDel').onclick = () => omrDelete(omr.cur);
 $('omrTurn').onclick = () => { const p = omr.pages[omr.cur]; if (!p || omr.busy) return; p.turn = (omrTurn(p) + 1) % 4; p.res = null; omrChanged(); };
+// an open book: one photo becomes two pages (and back)
+$('omrSplit').onclick = async () => {
+  const p = omr.pages[omr.cur]; if (!p || omr.busy) return;
+  if (p.half != null) { const o = omr.pages.findIndex((q) => q !== p && q.raw === p.raw && q.half != null); if (o >= 0) omr.pages.splice(o, 1); p.half = null; omr.cur = omr.pages.indexOf(p); await omrRenew(p); return; }
+  if (omrTurn(p) % 2) { toast('Teilen geht nur, wenn das Foto aufrecht aufgenommen ist.', 3000); return; }
+  const n = omrPage(p.raw, { photo: p.photo }), up = omrTurn(p) === 2; await p.get(); n.quad = p.quad; n.turn = p.turn; p.half = up ? 1 : 0; n.half = up ? 0 : 1; n.blur = p.blur;
+  omr.pages.splice(omr.cur + 1, 0, n); await omrRenew(n); await omrRenew(p); toast('In linke und rechte Seite geteilt', 1800);
+};
+async function omrRenew(p) { p.res = null; const c = await p.get(); p.thumb = thumbOf(c); if (c.close) c.close(); omrChanged(); }
+
+// ----- corners by hand -----
+$('omrCrop').onclick = async () => {
+  const p = omr.pages[omr.cur]; if (!p || omr.busy || omr.crop) return;
+  const S = await scanLib(), src = await p.raw(), w = src.naturalWidth || src.width, h = src.naturalHeight || src.height, k = Math.min(1, 2000 / Math.max(w, h)), c = $('omrCanvas');
+  c.width = Math.round(w * k); c.height = Math.round(h * k); c.getContext('2d').drawImage(src, 0, 0, c.width, c.height); if (src.close) src.close();
+  c.classList.remove('hidden'); $('omrEmpty').classList.add('hidden');
+  omr.crop = { p, S, quad: (p.quad || [[0.04, 0.04], [0.96, 0.04], [0.96, 0.96], [0.04, 0.96]]).map((q) => [...q]) };
+  $('omr').classList.add('omr-crop');
+  const st = c.parentElement; ['links oben', 'rechts oben', 'rechts unten', 'links unten'].forEach((n, i) => {
+    const b = document.createElement('button'); b.className = 'omr-cn'; b.setAttribute('aria-label', 'Ecke ' + n); st.appendChild(b);
+    const put = (x, y) => { omr.crop.quad[i] = [Math.max(0, Math.min(1, x)), Math.max(0, Math.min(1, y))]; omrCropDraw(); };
+    b.onpointerdown = (e) => {
+      e.preventDefault(); b.setPointerCapture(e.pointerId); const bx = omrBox(), q = omr.crop.quad[i], dx = q[0] * bx.w - e.clientX, dy = q[1] * bx.h - e.clientY;
+      omrLoupe(i); b.onpointermove = (m) => { put((m.clientX + dx) / bx.w, (m.clientY + dy) / bx.h); omrLoupe(i); };
+      b.onpointerup = b.onpointercancel = () => { b.onpointermove = b.onpointerup = b.onpointercancel = null; $('omrLoupe').classList.add('hidden'); };
+    };
+    b.onkeydown = (e) => { const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (d) { e.preventDefault(); const q = omr.crop.quad[i], f = e.shiftKey ? 0.02 : 0.003; put(q[0] + d[0] * f, q[1] + d[1] * f); } };
+  });
+  omrCropDraw();
+};
+function omrCropDraw() {
+  const C = omr.crop; if (!C) return; const b = omrBox(), good = C.S.shapeOk(C.quad.map(([x, y]) => [x * $('omrCanvas').width, y * $('omrCanvas').height]));
+  omrGuide(C.quad, good ? '' : 'bad'); $('omrCropOk').disabled = !good;
+  $('omr').querySelectorAll('.omr-cn').forEach((n, i) => { n.style.left = b.x + C.quad[i][0] * b.w + 'px'; n.style.top = b.y + C.quad[i][1] * b.h + 'px'; });
+}
+addEventListener('resize', () => omrCropDraw());
+// the finger hides the corner: a magnifier in the opposite corner shows it
+function omrLoupe(i) {
+  const l = $('omrLoupe'), c = $('omrCanvas'), g = l.getContext('2d'), [x, y] = omr.crop.quad[i], b = omrBox(), r = (30 * c.width) / b.w;
+  l.classList.remove('hidden'); l.classList.toggle('r', x < 0.5);
+  g.fillStyle = '#0b0c12'; g.fillRect(0, 0, 120, 120); g.drawImage(c, x * c.width - r, y * c.height - r, 2 * r, 2 * r, 0, 0, 120, 120);
+  g.strokeStyle = '#6d7cff'; g.lineWidth = 2; g.beginPath(); for (const o of [3, 1]) { const q = omr.crop.quad[(i + o) % 4], dx = (q[0] - x) * b.w, dy = (q[1] - y) * b.h; g.moveTo(60, 60); g.lineTo(60 + dx * 2, 60 + dy * 2); } g.stroke();
+}
+function omrCropEnd() { omr.crop = null; $('omr').classList.remove('omr-crop'); $('omr').querySelectorAll('.omr-cn').forEach((n) => n.remove()); $('omrLoupe').classList.add('hidden'); omrGuide(null); if (omr.cur >= 0) omrPeek(); }
+$('omrCropX').onclick = omrCropEnd;
+$('omrCropAll').onclick = () => { omr.crop.quad = [[0, 0], [1, 0], [1, 1], [0, 1]]; omrCropDraw(); };
+$('omrCropAuto').onclick = () => { const f = omr.crop.S.findPageIn($('omrCanvas')); if (f) { omr.crop.quad = f.quad; omrCropDraw(); } else toast('Kein Blattrand gefunden. Zieh die Ecken an ihren Platz.', 3000); };
+$('omrCropOk').onclick = async () => {
+  const { p, quad } = omr.crop, whole = quad.every(([x, y]) => Math.min(x, 1 - x) < 0.004 && Math.min(y, 1 - y) < 0.004), nq = whole ? null : quad;
+  for (const q of omr.pages) if (q.raw === p.raw) { q.quad = nq; q.res = null; } // both halves of a double page
+  omrCropEnd(); for (const q of omr.pages) if (q.raw === p.raw) await omrRenew(q);
+};
+
+// ----- the pages as one PDF among the files, like from a copier -----
+$('omrPdf').onclick = async () => {
+  if (omr.busy || !omr.pages.length) return;
+  omr.busy = true; const run = (omr.run = (omr.run || 0) + 1), bar = $('omrBusy'), n = omr.pages.length, imgs = []; bar.classList.remove('hidden'); omrTray();
+  try {
+    const S = await scanLib(), X = await import('./export.js');
+    for (let i = 0; i < n; i++) {
+      const p = omr.pages[i]; bar.querySelector('b').textContent = n > 1 ? `PDF: Seite ${i + 1} von ${n} …` : 'PDF wird erstellt …'; bar.querySelector('i').style.width = Math.round((i / n) * 100) + '%';
+      await new Promise((r) => setTimeout(r, 30));
+      const src = await p.get(); if (omr.run !== run) return;
+      let c = p.photo ? S.cleanPage(src) : src; const t = omrTurn(p);
+      if (t || !c.getContext) { const w = c.naturalWidth || c.width, h = c.naturalHeight || c.height, o = document.createElement('canvas'); o.width = t % 2 ? h : w; o.height = t % 2 ? w : h; const g = o.getContext('2d'); g.translate(o.width / 2, o.height / 2); g.rotate((t * Math.PI) / 2); g.drawImage(c, -w / 2, -h / 2); c = o; }
+      imgs.push({ w: c.width, h: c.height, data: new Uint8Array(await (await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.82))).arrayBuffer()) });
+      if (src.close) src.close();
+    }
+    const name = omr.title || 'Fotografierte Noten', blob = X.imagesPdf(imgs, { title: name });
+    await store.put('scores', { id: 's' + Date.now() + Math.random().toString(36).slice(2, 7), name, file: name.replace(/[\\/:*?"<>|]/g, '') + '.pdf', mime: 'application/pdf', data: await blob.arrayBuffer(), added: Date.now(), opened: Date.now(), fav: false, settings: {}, ann: {}, folder: '' });
+    renderLibrary(); toast(`„${name}“ liegt als PDF unter Noten → Dateien`, 3500);
+  } catch (e) { console.error(e); toast('Das PDF ließ sich nicht erstellen: ' + e.message, 4000); } finally { if (omr.run === run) { omr.busy = false; bar.classList.add('hidden'); omrTray(); } }
+};
 // pictures and PDFs from the file dialog, by drag & drop or from the clipboard
 async function omrFiles(files, name) {
   files = [...files].filter((f) => /^image\//.test(f.type) || /pdf/.test(f.type) || /\.(pdf|png|jpe?g|webp|gif|bmp|heic|heif|avif)$/i.test(f.name || ''));
@@ -6785,7 +6994,7 @@ async function omrFiles(files, name) {
       if (/pdf/.test(f.type) || /\.pdf$/i.test(f.name || '')) {
         srcs.push(...await pdfPages(await f.arrayBuffer(), { onCount: (n, all) => { if (all > n) toast(`Das PDF hat ${all} Seiten – gelesen werden die ersten ${n}.`, 4000); } }));
       } else {
-        srcs.push(async () => { const img = new Image(), u = URL.createObjectURL(f); img.src = u; try { await img.decode(); } catch (e) { throw new Error(`„${f.name || 'Bild'}“ lässt sich nicht öffnen (Format)`); } finally { setTimeout(() => URL.revokeObjectURL(u), 20000); } return img; });
+        srcs.push(Object.assign(async () => { const img = new Image(), u = URL.createObjectURL(f); img.src = u; try { await img.decode(); } catch (e) { throw new Error(`„${f.name || 'Bild'}“ lässt sich nicht öffnen (Format)`); } finally { setTimeout(() => URL.revokeObjectURL(u), 20000); } return img; }, { photo: /jpe?g|hei[cf]|webp|avif/i.test(f.type || f.name) }));
       }
     }
   } catch (err) { toast('Das PDF lässt sich nicht öffnen: ' + err.message, 3500); return; }
@@ -6828,7 +7037,7 @@ window.addEventListener('paste', (e) => {
 $('omrClef').onchange = $('omrKey').onchange = $('omrLyr').onchange = () => omr.results.length && omrShow();
 // srcs: pictures / canvases or functions that deliver one; they become the next pages and are read
 function omrRun(srcs) {
-  for (const q of srcs) omr.pages.push({ get: typeof q === 'function' ? q : async () => q, thumb: null, turn: null, res: null });
+  for (const q of srcs) omr.pages.push(omrPage(typeof q === 'function' ? q : async () => q, { photo: !!q.photo }));
   return omrRead();
 }
 // read all pages that are not read yet, one after the other

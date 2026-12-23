@@ -351,6 +351,10 @@ export async function pdf(sc, opt = {}) {
   if (lay.format === 'Original' && sc.page) { if (sc.page[0] > sc.page[1]) W = 841.89; H = (W * sc.page[1]) / sc.page[0]; }
   const imgs = [];
   for (const p of ps) { const c = await svgToCanvas(p, 2.2); imgs.push({ w: c.width, h: c.height, data: await toBytes(c, 'image/jpeg', 0.92) }); }
+  return imagesPdf(imgs, { title: sc.title, composer: sc.composer, W, H });
+}
+// one picture (JPEG: { w, h, data }) per page; without a size every page is as wide as A4 and as tall as its picture
+export function imagesPdf(imgs, { title = '', composer = '', W: W0 = 0, H: H0 = 0 } = {}) {
   const enc = new TextEncoder();
   const chunks = [];
   let len = 0;
@@ -364,9 +368,9 @@ export async function pdf(sc, opt = {}) {
   obj(1, () => put('<< /Type /Catalog /Pages 2 0 R >>'));
   obj(2, () => put(`<< /Type /Pages /Kids [${pageIds.map((i) => `${i} 0 R`).join(' ')}] /Count ${N} >>`));
   const t = (s) => String(s || '').replace(/[\\()]/g, (c) => '\\' + c).replace(/[^\x20-\x7e]/g, (c) => ({ ä: 'ae', ö: 'oe', ü: 'ue', Ä: 'Ae', Ö: 'Oe', Ü: 'Ue', ß: 'ss' }[c] || '?'));
-  obj(3, () => put(`<< /Title (${t(sc.title)}) /Author (${t(sc.composer)}) /Creator (Cantoro) >>`));
+  obj(3, () => put(`<< /Title (${t(title)}) /Author (${t(composer)}) /Creator (Cantoro) >>`));
   imgs.forEach((im, i) => {
-    const pid = pageIds[i], cid = pid + 1, iid = pid + 2;
+    const pid = pageIds[i], cid = pid + 1, iid = pid + 2, W = W0 || (im.w > im.h ? 841.89 : 595.28), H = H0 || +((W * im.h) / im.w).toFixed(2);
     obj(pid, () => put(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /XObject << /Im${i} ${iid} 0 R >> >> /Contents ${cid} 0 R >>`));
     const cs = `q ${W} 0 0 ${H} 0 0 cm /Im${i} Do Q`;
     obj(cid, () => put(`<< /Length ${cs.length} >>\nstream\n${cs}\nendstream`));
