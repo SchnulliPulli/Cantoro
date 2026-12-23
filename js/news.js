@@ -1,6 +1,10 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 91, items: [
+    'Handy und Tablet: Das Einlesen von Noten braucht nur noch einen Bruchteil des Speichers und lässt die App dabei bedienbar. Vorher konnte der Browser abstürzen',
+    'Danach wird der Speicher sofort wieder freigegeben',
+  ] },
   { v: 90, items: [
     'Noten scannen geht schneller: Der Liedtext wird von mehreren Lesern gleichzeitig gelesen, und unklare Seiten werden nicht mehr doppelt durchgerechnet',
     'Der Balken beim Einlesen läuft nur noch vorwärts, auch bei mehreren Seiten',

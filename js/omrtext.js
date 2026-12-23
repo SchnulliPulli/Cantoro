@@ -1,8 +1,9 @@
 // Text on a sheet of music: title, composer, lyricist, names of the voices, tempo words and "cresc." & co.
 // Tesseract (vendor/tesseract, runs on the device) reads the words; where they stand says what they are.
+import { handheld, breath } from './omrcore.js';
 const BASE = new URL('../vendor/tesseract/', import.meta.url).href;
 // several readers side by side: the rows of a page do not depend on each other
-const most = () => Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 2) - 1, (navigator.deviceMemory || 8) < 4 ? 1 : 3));
+const most = () => (handheld ? ((navigator.deviceMemory || 4) >= 8 && navigator.hardwareConcurrency >= 6 ? 2 : 1) : Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 2) - 1, (navigator.deviceMemory || 8) < 4 ? 1 : 3)));
 let team = []; const queue = [];
 function hire() {
   const m = { busy: false, w: (async () => {
@@ -20,6 +21,8 @@ function take() {
 function give(m) { const q = queue.shift(); if (q && team.includes(m)) q(m); else { m.busy = false; if (q) take().then(q); } }
 let idle = null;
 const rest = () => { clearTimeout(idle); idle = setTimeout(() => { if (team.some((m) => m.busy)) return rest(); const t = team; team = []; t.forEach((m) => m.w.then((w) => w.terminate()).catch(() => {})); }, 60000); };
+// done: give the memory back now
+export const textStop = () => { clearTimeout(idle); if (team.some((m) => m.busy)) return rest(); const t = team; team = []; t.forEach((m) => m.w.then((w) => w.terminate()).catch(() => {})); };
 // load the first reader while the page is still being chosen
 export const textReady = () => { if (!team.length) hire(); rest(); return team[0].w.then(() => {}, () => {}); };
 
@@ -69,10 +72,12 @@ function lyricRow(full, s, staves, k, d, half, S, z, again = false) {
   const strip = new Uint8ClampedArray(w * H), yc = new Float32Array(w);
   for (let x = 0; x < w; x++) {
     const X = (x + x0) * k, c = s.botAt(X) / k + d * S; yc[x] = c; let top = 0; const cut = [];
+    const on = []; for (const t of staves) if (X > t.left - 4 && X < t.right + 4) { const a = t.topAt(X) / k - S * 0.25, b = t.botAt(X) / k + S * 0.25; if (b > c - H && a < c + H) on.push(a, b); }
     for (let y = 0; y < H; y++) {
       const Y = c + y - H / 2, j = Math.floor(Y), f = Y - j; let v = 255;
       if (j >= 0 && j < full.h - 1) v = full.gray[j * full.w + x + x0] * (1 - f) + full.gray[(j + 1) * full.w + x + x0] * f;
-      if (staves.some((t) => X > t.left - 4 && X < t.right + 4 && Y > t.topAt(X) / k - S * 0.25 && Y < t.botAt(X) / k + S * 0.25)) cut.push(y); else top = Math.max(top, v);
+      let hid = false; for (let i = 0; i < on.length; i += 2) if (Y > on[i] && Y < on[i + 1]) hid = true;
+      if (hid) cut.push(y); else top = Math.max(top, v);
       strip[y * w + x] = v;
     }
     for (const y of cut) strip[y * w + x] = top || 255;
@@ -121,6 +126,7 @@ async function shortText(c, x0, y0, x1, y1, h, list, frame = 0) {
 async function signsAbove(full, res, k, S, z0) {
   const out = { nums: [], reh: [] }, st = res.staves, z = Math.max(0.8, Math.min(2.6, 20 / S));
   await Promise.all(res.systems.map(async (sy, si) => {
+    for (let i = 0; i <= si; i++) await breath();
     const s = st[sy.staves[0]], x0 = Math.max(0, Math.round(s.left / k - S * 4.5)), x1 = Math.min(full.w, Math.round(s.right / k + S * 3)), w = x1 - x0, H = Math.ceil(S * 9.5);
     if (w < 40) return;
     const strip = new Uint8ClampedArray(w * H).fill(255), others = st.filter((t) => t !== s);
@@ -341,7 +347,7 @@ export async function readTexts(res, { first = true, onProgress = null } = {}) {
   if (new Set(ok.map((c) => c.i)).size >= 4) for (const c of [...ok]) if (!ok.some((o) => o.i !== c.i && Math.abs(o.d - c.d) < 0.9)) ok.splice(ok.indexOf(c), 1);
   if (ok.length) {
     let done = 0; const verse = {};
-    const read = await Promise.all(ok.map(async (c) => { // every row on its own, bigger: far fewer slips
+    const read = await Promise.all(ok.map(async (c, no) => { for (let i = 0; i <= no; i++) await breath(); // every row on its own, bigger: far fewer slips
       const s = st[c.i], gap = Math.min(...ok.filter((o) => o.i === c.i && o !== c).map((o) => Math.abs(o.d - c.d)), 9);
       const R = lyricRow(full, s, st, k, c.d, Math.min(1.45, gap * 0.62), S, Math.max(z, Math.min(3.4, 36 / S)));
       const w = R ? (await lyricWords(R)).filter((q) => q.x > s.left + S0 * 2.4) : [];
