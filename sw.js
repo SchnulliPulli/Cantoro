@@ -10,7 +10,7 @@ const SHELL = [
 // version does not load them again. Count up when a file in vendor/ changes!
 const VCACHE = 'webpiano-vendor-3';
 const VENDOR = [
-  'vendor/lamejs/lame.min.js', 'vendor/omr/model.json', 'vendor/omr/model.bin', 'vendor/basicpitch/tf.fesm.min.js', 'vendor/basicpitch/inference.js', 'vendor/basicpitch/toMidi.js', 'vendor/basicpitch/model.json', 'vendor/basicpitch/group1-shard1of1.bin', 'vendor/tfwasm/tf-backend-wasm.min.js', 'vendor/tfwasm/tfjs-backend-wasm-simd.wasm', 'vendor/opensheetmusicdisplay.min.js', 'vendor/pdfjs/pdf.min.mjs', 'vendor/pdfjs/pdf.worker.min.mjs', 'vendor/tesseract/tesseract.esm.min.js', 'vendor/tesseract/worker.min.js', 'vendor/tesseract/core.wasm.js', 'vendor/tesseract/deu.traineddata.gz',
+  'vendor/lamejs/lame.min.js', 'vendor/omr/model.json', 'vendor/omr/model.bin', 'vendor/omr/nach.json', 'vendor/omr/nach.bin', 'vendor/basicpitch/tf.fesm.min.js', 'vendor/basicpitch/inference.js', 'vendor/basicpitch/toMidi.js', 'vendor/basicpitch/model.json', 'vendor/basicpitch/group1-shard1of1.bin', 'vendor/tfwasm/tf-backend-wasm.min.js', 'vendor/tfwasm/tfjs-backend-wasm-simd.wasm', 'vendor/opensheetmusicdisplay.min.js', 'vendor/pdfjs/pdf.min.mjs', 'vendor/pdfjs/pdf.worker.min.mjs', 'vendor/tesseract/tesseract.esm.min.js', 'vendor/tesseract/worker.min.js', 'vendor/tesseract/core.wasm.js', 'vendor/tesseract/deu.traineddata.gz',
   ...['de', 'la', 'en', 'it', 'fr', 'es', 'nl'].map((l) => `vendor/words/${l}.txt.gz`),
 ];
 // ask the server, not the browser's own short-time cache (else old and new files get mixed)

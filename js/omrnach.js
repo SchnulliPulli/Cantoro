@@ -1,6 +1,6 @@
 // Second look: a small network of its own (vendor/omr/nach.bin, 0.7 MB) reads the notes and rests of doubtful
 // bars once more, one by one and in a higher resolution than the first network sees the page. It also looks at
-// places where the first one was nearly sure of a note. A bar keeps the new reading only if it then works out better.
+// places where the first one was nearly sure of a rest (new notes did more harm than good). A bar keeps the new reading only if it then works out better.
 import { toScoreNet } from './omrscore.js';
 import { tfReady } from './omrnet.js';
 
@@ -51,9 +51,9 @@ async function look(full, list, S, k, progress) {
   const before = tf.getBackend(); if (before !== m.backend) await tf.setBackend(m.backend);
   try {
     for (let i = 0; i < list.length; i += B) {
-      const part = list.slice(i, i + B), f = new Float32Array(B * W * H); // always a full batch: the graphics chip keeps its programs
+      const part = list.slice(i, i + B), N = m.backend === 'webgl' ? B : part.length, f = new Float32Array(N * W * H); // graphics chip: always a full batch, it keeps its programs
       part.forEach((q, j) => cutOut(full, (q.x + 0.5) / k - 0.5, (q.y + 0.5) / k - 0.5, step, W, H, f, j * W * H));
-      const t = tf.tidy(() => { const y = forward(m, tf.tensor4d(f, [B, H, W, 1])); return tf.concat([tf.softmax(tf.slice(y, [0, 0], [-1, NC])), tf.sigmoid(tf.slice(y, [0, NC], [-1, -1]))], 1); });
+      const t = tf.tidy(() => { const y = forward(m, tf.tensor4d(f, [N, H, W, 1])); return tf.concat([tf.softmax(tf.slice(y, [0, 0], [-1, NC])), tf.sigmoid(tf.slice(y, [0, NC], [-1, -1]))], 1); });
       const d = await t.data(), n = t.shape[1]; t.dispose();
       part.forEach((q, j) => { const a = d.subarray(j * n, j * n + n); out.push({ note: NOTE.map((_, c) => a[c]), grace: a[6], rest: REST.map((_, c) => a[7 + c]), none: a[13], dot: a[NC], up: a[NC + 1], down: a[NC + 2], trip: a[NC + 3] }); });
       if (progress) progress(Math.min(1, (i + B) / list.length));
@@ -62,7 +62,7 @@ async function look(full, list, S, k, progress) {
   return out;
 }
 
-export const OPT = { min: 1.1, trust: 0.7, addNote: 0.8, addRest: 0.85, drop: 0.9 }; // tuned with ml/nach (see training/README.md)
+export const OPT = { min: 1.8, trust: 0.9, addRest: 0.97, drop: 0.9 }; // tuned on 81 pages that are neither for training nor for the final test
 const sum = (a) => a.reduce((x, y) => x + y, 0);
 const bad = (z) => z.c + (z.fill > 1 ? 2 : 0) + z.drop * 1.5 + z.off * 0.6;
 const mix = (a, b, t) => a * (1 - t) + b * t;
@@ -95,7 +95,7 @@ export async function readAgain(res, progress) {
         if (a.none > OPT.drop && q.v < 0.75) continue;
         if (pn > 0.9 && q.v < 0.75) { add.push(mkNote(q, a, pn, 1, st)); continue; }
         R.push(pr > 0.2 ? mkRest(q, a, pr, T) : q);
-      } else if (pn > OPT.addNote) add.push(mkNote(q, a, pn, 1, st)); else if (pr > OPT.addRest) add.push(mkRest(q, a, pr, 1, st));
+      } else if (pr > OPT.addRest) add.push(mkRest(q, a, pr, 1, st));
     }
     // nothing twice at the same place
     for (const q of add) { const S = res.S, L = q.rest2 ? R.concat(H) : H.concat(R); if (L.some((o) => Math.abs(o.x - q.x) < S * 0.7 && Math.abs(o.y - q.y) < S * (q.rest2 ? 1.2 : 0.42))) continue; (q.rest2 ? R : H).push(q); }

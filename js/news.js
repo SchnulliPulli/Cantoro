@@ -1,6 +1,12 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 86, items: [
+    'Noten erkennen: Ein zweites kleines Netz liest zweifelhafte Takte noch einmal genauer; mehr richtige Notenwerte, deutlich weniger fragliche Stellen',
+    'Noten erkennen ist schneller, vor allem auf Geräten ohne nutzbare Grafikeinheit; es bereitet sich schon beim Öffnen des Scan-Fensters vor',
+    'Die Prüfung kennt viel mehr Schreibweisen: Triolen, Bögen, Gabeln, Wiederholungen, Klammern, D.C./D.S., Liedtext, Oktavlage, vertauschte Stimmen, Akkordsymbole, falsche Taktart',
+    'Sie achtet auf die Art des Stücks und meldet Übliches nicht mehr, zum Beispiel Orgelpunkte, Jazz-Harmonik, freie Takte oder geteilte Takte an Wiederholungen',
+  ] },
   { v: 85, items: [
     'Behoben: Manche Klaviersätze, vor allem gescannte, ließen sich beim Wechsel von „Bearbeiten“ zu „Ansehen & Üben“ nicht öffnen',
     'Kommt die Anzeige mit einer Datei nicht zurecht, bereinigt die App sie und versucht es noch einmal',
