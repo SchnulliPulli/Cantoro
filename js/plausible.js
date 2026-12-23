@@ -1,8 +1,9 @@
 // Plausibility check of a score (after a scan, or for any piece): does the rhythm work out, do the voices
 // stand under each other, are there odd leaps, notes out of range, sounds that fit no harmony, wrong keys?
 // Every finding says where and why, most of them come with a correction to accept. Pure module (no DOM).
-import { layout, measNo, evLen, decompose, keyAlter, STEPS, STEP_PC, VKEY } from './editor.js';
+import { layout, measNo, evLen, decompose, keyAlter, STEPS, STEP_PC, VKEY, soundShift, partKeyShift } from './editor.js';
 import { sungLines, LEVELS } from './choir.js';
+import { styleOf, notation, symbolAt } from './plausnote.js';
 
 const mod = (a, n) => ((a % n) + n) % n;
 const CH = [[0, 4, 7], [0, 3, 7], [0, 3, 6], [0, 4, 8], [0, 4, 7, 10], [0, 4, 7, 11], [0, 3, 7, 10], [0, 3, 6, 10], [0, 3, 6, 9], [0, 5, 7], [0, 2, 7]];
@@ -20,6 +21,10 @@ export function plausible(sc, { name = NAME_DE, max = 60 } = {}) {
   const E = L.pv.map((pv) => pv.map((ps) => ps.filter((q) => q.first && !q.e.gr).map((q) => ({ gi: q.gi, v: q.v, ei: q.ei, e: q.e, t: q.t, len: evLen(q.e), m: L.measAt(q.t) }))));
   const all = E.flat(2), sound = all.filter((q) => !q.e.rest && q.e.n.length);
   const perc = (gi) => L.staves[gi].s.clef === 'perc', written = (gi, v) => L.staves[gi].s[VKEY[v]];
+  // transposing instruments: what sounds, and the key as it stands in their part
+  const shift = L.staves.map((s) => soundShift(sc, s.pi)), keyShift = L.staves.map((s) => partKeyShift(sc, s.pi)), ossia = (gi) => !!sc.parts[L.staves[gi].pi].ossia;
+  const snd = (q, n) => mod(n.m + shift[q.gi], 12), kaOf = (q, m) => { let f = L.mKey[m] + keyShift[q.gi]; while (f > 7) f -= 12; while (f < -7) f += 12; return keyAlter(f); };
+  const S = styleOf(sc, L, E, outside), syms = all.filter((q) => q.e.ch).sort((a, b) => a.t - b.t);
   const lab = (q) => ({ gi: q.gi, v: q.v, ei: q.ei, m: q.m });
 
   // ----- 1 rhythm: what did not work out while reading -----
@@ -28,6 +33,9 @@ export function plausible(sc, { name = NAME_DE, max = 60 } = {}) {
   for (const [gi, m, c, fill, drop, off] of (sc.scan && sc.scan.doubt) || []) {
     if (!L.staves[gi] || m >= L.nMeas || done.has(gi + ':' + m)) continue;
     if (upbeat && m === L.nMeas - 1 && fill === upbeat && !drop) continue; // upbeat and last bar make one bar together
+    if (S.metre && fill === S.metre.short && !drop) continue; // one message for the whole piece
+    if (S.halves.has(m) && !drop && !off) continue; // one bar in two parts, around a repeat sign or a double line
+    if (S.free && !drop && c < 4) continue;
     const evs = (E[0][gi] || []).filter((q) => q.m === m); if (!evs.length) continue;
     const T = L.mStart[m], len = L.mLen[m];
     const rests = []; for (let i = evs.length - 1; i >= 0 && evs[i].e.rest; i--) rests.unshift(evs[i]);
@@ -56,15 +64,20 @@ export function plausible(sc, { name = NAME_DE, max = 60 } = {}) {
 
   // ----- 2 single notes: leaps and range -----
   const setNote = (q, ni, n) => (s) => { const e = at(s, q.gi)[VKEY[q.v]][q.ei]; e.n[ni] = { ...e.n[ni], m: n.m, p: n.p }; e.n.sort((a, b) => a.m - b.m); };
-  const roles = {}; try { sungLines(sc).forEach((l) => { if (l.role) roles[l.gi + ':' + l.v] = l.role; }); } catch (e) { /* no voices */ }
-  const RG = LEVELS.laien.r;
+  const wide = new Set(), roles = {}, RG = LEVELS.laien.r;
+  try { // four staves are only a choir if they say so (names, words) or lie like one; else a quartet would get voices
+    const V = sungLines(sc).filter((l) => l.role && l.ns.length), says = /sopran|alt|tenor|bass|bariton|chor|choir|voice|gesang|stimme/i, said = V.some((l) => says.test(l.name || '') || l.ev.some((e) => e.lyr));
+    const lies = (l) => { const r = RG[l.role], ms = l.ns.map((n) => n.m).sort((a, b) => a - b), c = ms[ms.length >> 1]; return { mid: c >= r[2] - 2 && c <= r[3] + 2, far: ms.filter((x) => x < r[0] - 4 || x > r[1] + 4).length / ms.length }; };
+    const X = V.map(lies); if (said || (V.length && X.every((x) => x.mid && x.far < 0.03))) V.forEach((l, i) => { roles[l.gi + ':' + l.v] = l.role; if (X[i].far > 0.06) wide.add(l.gi + ':' + l.v); });
+  } catch (e) { /* no voices */ }
   E.forEach((pv, v) => pv.forEach((evs, gi) => {
-    if (perc(gi)) return;
-    const N = evs.filter((q) => !q.e.rest), role = roles[gi + ':' + v], rg = role && RG[role];
+    if (perc(gi) || ossia(gi)) return;
+    const leapy = S.leapy.has(gi + ':' + v);
+    const N = evs.filter((q) => !q.e.rest), role = roles[gi + ':' + v], rg = role && !wide.has(gi + ':' + v) && RG[role];
     N.forEach((q, i) => {
       const topN = (z) => z.e.n[z.e.n.length - 1].m, x = topN(q), a = N[i - 1], b = N[i + 1];
       if (q.e.n.length === 1) {
-        if (a && b && a.e.n.length === 1 && b.e.n.length === 1) {
+        if (!leapy && a && b && a.e.n.length === 1 && b.e.n.length === 1) {
           const A = topN(a), B = topN(b), da = x - A, db = x - B;
           if (Math.abs(A - B) <= 5 && Math.sign(da) === Math.sign(db) && Math.min(Math.abs(da), Math.abs(db)) > (role === 'Bass' || !role ? 12 : 9)) {
             const sh = da > 0 ? -12 : 12, better = Math.abs(x + sh - A) + Math.abs(x + sh - B) < Math.abs(da) + Math.abs(db) - 8;
@@ -80,33 +93,37 @@ export function plausible(sc, { name = NAME_DE, max = 60 } = {}) {
   }));
 
   // ----- 3 harmony: long notes on the beat that fit nothing, one place higher or lower they would -----
-  const harm = sound.filter((q) => !perc(q.gi)).sort((a, b) => a.t - b.t), times = [...new Set(harm.map((q) => q.t))];
+  const harm = sound.filter((q) => !perc(q.gi) && !ossia(q.gi) && !q.e.cue && !q.e.sl).sort((a, b) => a.t - b.t), times = [...new Set(harm.map((q) => q.t))];
   const voiceN = new Map(); harm.forEach((q) => { const k = q.gi + ':' + q.v; (voiceN.get(k) || voiceN.set(k, []).get(k)).push(q); });
   let lo = 0;
-  for (const t of times) {
+  if (!S.colour) for (const t of times) {
     const m = L.measAt(t), rel = t - L.mStart[m]; if (rel % 24) continue;
     while (lo < harm.length && harm[lo].t < t - 768) lo++;
     const on = []; for (let i = lo; i < harm.length && harm[i].t <= t; i++) if (harm[i].t + harm[i].len > t) on.push(harm[i]);
     const nt = on.flatMap((q) => q.e.n.map((n, ni) => ({ q, n, ni }))); if (nt.length < 3) continue;
-    const pcs = new Set(nt.map((x) => mod(x.n.m, 12))), o0 = outside(pcs); if (!o0) continue;
+    const pcs = new Set(nt.map((x) => snd(x.q, x.n))), o0 = outside(pcs); if (!o0) continue;
+    const sy = symbolAt(syms, t); if (sy && [...pcs].every((p) => sy.has(p))) continue; // the chord symbol says so
+    if (S.pedal(t)) continue; // pedal point
     // cross relation: the same step with and without accidental at the same time
     for (const x of nt) for (const y of nt) {
       if (x === y || x.q.t !== t || placeOf(x.n) == null || placeOf(y.n) == null) continue;
-      if (mod(placeOf(x.n), 7) !== mod(placeOf(y.n), 7) || mod(x.n.m - y.n.m, 12) === 0) continue;
-      const alt = { m: x.n.m - (x.n.p || 0) + (y.n.p || 0), p: y.n.p || 0 }, p2 = new Set(nt.map((z) => mod((z === x ? alt : z.n).m, 12)));
-      const inKey = (n) => mod(fromPlace(placeOf(n), keyAlter(L.mKey[m])).m - n.m, 12) === 0;
+      if (mod(placeOf(x.n), 7) !== mod(placeOf(y.n), 7) || snd(x.q, x.n) === snd(y.q, y.n)) continue;
+      if (shift[x.q.gi] !== shift[y.q.gi]) continue;
+      const alt = { m: x.n.m - (x.n.p || 0) + (y.n.p || 0), p: y.n.p || 0 }, p2 = new Set(nt.map((z) => snd(z.q, z === x ? alt : z.n)));
+      const inKey = (n) => mod(fromPlace(placeOf(n), kaOf(x.q, m)).m - n.m, 12) === 0;
       if (outside(p2) < o0 && x.q.len >= 24 && inKey(x.n) && !inKey(y.n)) add({ type: 'cross', level: 1, ...lab(x.q), key: x.q.ei + '.' + x.ni, ni: x.ni, msg: `${name(x.n)} klingt gleichzeitig mit ${name(y.n)}. Fehlt ein Vorzeichen?`, fixes: [{ label: `${name(alt)} statt ${name(x.n)}`, go: setNote(x.q, x.ni, alt) }] });
     }
     if (nt.length < 4 && new Set(nt.map((x) => x.q.gi + ':' + x.q.v)).size < 3) continue;
     for (const x of nt) {
       const q = x.q; if (q.t !== t || q.len < 48 || rel % 48) continue;
-      if (outside(new Set(nt.filter((y) => y !== x).map((y) => mod(y.n.m, 12)))) >= o0) continue; // not this one
+      if (outside(new Set(nt.filter((y) => y !== x).map((y) => snd(y.q, y.n)))) >= o0) continue; // not this one
       const vs = voiceN.get(q.gi + ':' + q.v), i = vs.indexOf(q), a = vs[i - 1], b = vs[i + 1];
       const nb = (z) => (z ? z.e.n.reduce((r, n) => (Math.abs(n.m - x.n.m) < Math.abs(r - x.n.m) ? n.m : r), 999) : null), A = nb(a), B = nb(b);
       if (B != null && Math.abs(B - x.n.m) <= 2 && A != null && Math.abs(A - x.n.m) <= 2) continue; // passing note, suspension, neighbour
       if (B != null && B < x.n.m && x.n.m - B <= 2) continue; // resolves downwards
       const pl = placeOf(x.n); if (pl == null) continue;
-      const ka = keyAlter(L.mKey[m]), alts = [pl - 1, pl + 1].map((z) => fromPlace(z, ka)).filter((n) => outside(new Set(nt.map((y) => mod((y === x ? n : y.n).m, 12)))) === 0 && !q.e.n.some((o) => o.m === n.m));
+      if (sy && sy.has(snd(q, x.n))) continue;
+      const ka = kaOf(q, m), alts = [pl - 1, pl + 1].map((z) => fromPlace(z, ka)).filter((n) => outside(new Set(nt.map((y) => snd(y.q, y === x ? n : y.n)))) === 0 && !q.e.n.some((o) => o.m === n.m));
       if (!alts.length) continue;
       const smooth = (n) => (A == null ? 0 : Math.abs(n.m - A)) + (B == null ? 0 : Math.abs(n.m - B));
       if (alts.every((n) => smooth(n) > smooth(x.n) + 1)) continue; // would sing worse than now
@@ -120,16 +137,20 @@ export function plausible(sc, { name = NAME_DE, max = 60 } = {}) {
     const q = E[v] && E[v][gi] && E[v][gi].find((z) => z.ei === ei); if (!q || q.e.rest) continue;
     const ni = q.e.n.findIndex((n) => n.m === mm); if (ni < 0) continue;
     const pl = placeOf(q.e.n[ni]); if (pl == null) continue;
-    const n = fromPlace(pl + dir, keyAlter(L.mKey[q.m])); if (q.e.n.some((o) => o.m === n.m)) continue;
-    const on = harm.filter((z) => z.t <= q.t && z.t + z.len > q.t), set = (r) => outside(new Set(on.flatMap((z) => z.e.n.map((o, i) => mod((z === q && i === ni ? r : o).m, 12)))));
+    const n = fromPlace(pl + dir, kaOf(q, q.m)); if (q.e.n.some((o) => o.m === n.m)) continue;
+    const on = harm.filter((z) => z.t <= q.t && z.t + z.len > q.t), set = (r) => outside(new Set(on.flatMap((z) => z.e.n.map((o, i) => snd(z, z === q && i === ni ? r : o)))));
     if (set(n) > set(q.e.n[ni])) continue;
     add({ type: 'place', level: 1, ...lab(q), key: ei + '.' + ni, ni, msg: `${name(q.e.n[ni])} war schlecht zu lesen, der Kopf sitzt zwischen zwei Plätzen.`, fixes: [{ label: `${name(n)} statt ${name(q.e.n[ni])}`, go: setNote(q, ni, n) }] });
   }
 
+  // chord symbols that have almost nothing in common with the notes under them
+  if (!S.colour) for (const q of syms) { const sy = symbolAt(syms, q.t), nx = syms.find((z) => z.t > q.t), end = Math.min(q.t + 96, nx ? nx.t : 1e9), on = harm.filter((z) => z.t < end && z.t + z.len > q.t), pc = new Set(on.flatMap((z) => z.e.n.map((n) => snd(z, n)))); if (sy && pc.size >= 3 && [...pc].filter((p) => sy.has(p)).length <= 1) add({ type: 'symbol', level: 1, ...lab(q), key: 'ch' + q.ei, msg: 'Das Akkordsymbol passt nicht zu den Tönen darunter.', fixes: [{ label: 'Symbol entfernen', go: (s) => { delete at(s, q.gi)[VKEY[q.v]][q.ei].ch; } }] }); }
+  notation({ sc, L, E, S, add, lab, name, roles, RG, perc });
+
   // ----- 4 key: the same accidental nearly every time -----
-  if (!(sc.meas && Object.values(sc.meas).some((a) => a && a.key != null))) {
-    const F = sc.fifths || 0, ord5 = 'FCGDAEB', cnt = (s, p) => sound.filter((q) => !perc(q.gi)).reduce((a, q) => { q.e.n.forEach((n) => { const pl = placeOf(n); if (pl != null && STEPS[mod(pl, 7)] === s) { a.n++; if ((n.p || 0) === p) a.k++; } }); return a; }, { n: 0, k: 0 });
-    const tryKey = (nf) => { const up = nf > F, s = up ? (nf > 0 ? ord5[nf - 1] : ord5[7 + F]) : nf < 0 ? ord5[7 + nf] : ord5[F - 1], p = up ? (nf > 0 ? 1 : 0) : nf < 0 ? -1 : 0, c = cnt(s, p); if (c.n >= 6 && c.k >= c.n * 0.8) add({ type: 'key', level: 1, gi: 0, v: 0, ei: 0, m: 0, key: nf, msg: `${c.k} von ${c.n} ${s === 'B' ? 'H' : s} haben ein eigenes Vorzeichen. Vielleicht gehört es in die Tonart.`, fixes: [{ label: `Tonart mit ${nf === 0 ? 'keinem Vorzeichen' : Math.abs(nf) + (nf > 0 ? ' ♯' : ' ♭')}`, go: (z) => { z.fifths = nf; } }] }); };
+  if (!S.colour && !(sc.meas && Object.values(sc.meas).some((a) => a && a.key != null))) {
+    const F = sc.fifths || 0, ord5 = 'FCGDAEB', cnt = (s, p) => sound.filter((q) => !perc(q.gi) && !shift[q.gi]).reduce((a, q) => { q.e.n.forEach((n) => { const pl = placeOf(n); if (pl != null && STEPS[mod(pl, 7)] === s) { a.n++; if ((n.p || 0) === p) a.k++; } }); return a; }, { n: 0, k: 0 });
+    const tryKey = (nf) => { const up = nf > F, s = up ? (nf > 0 ? ord5[nf - 1] : ord5[7 + F]) : nf < 0 ? ord5[7 + nf] : ord5[F - 1], p = up ? (nf > 0 ? 1 : 0) : nf < 0 ? -1 : 0, c = cnt(s, p); if (c.n >= 6 && c.k >= c.n * 0.8) add({ type: 'key', level: 1, gi: 0, v: 0, ei: 0, m: 0, key: nf, msg: `${c.k} von ${c.n} ${s === 'B' ? 'H' : s} haben ein eigenes Vorzeichen. Vielleicht gehört es in die Tonart${p < 0 && F <= 1 ? ' (in alten Ausgaben fehlt in Moll oft ein ♭ am Anfang; dann passt es so)' : ''}.`, fixes: [{ label: `Tonart mit ${nf === 0 ? 'keinem Vorzeichen' : Math.abs(nf) + (nf > 0 ? ' ♯' : ' ♭')}`, go: (z) => { z.fifths = nf; } }] }); };
     if (F < 7) tryKey(F + 1); if (F > -7) tryKey(F - 1);
   }
   out.sort((a, b) => b.level - a.level || a.m - b.m || a.gi - b.gi);

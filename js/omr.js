@@ -6,13 +6,19 @@
 // (parts, clefs, key, metre, pickup, up to two voices per staff).
 // Designed for printed music; handwriting and very dense piano music are beyond it.
 import { DIV, STEPS, STEP_PC, keyAlter, decompose } from './editor.js';
-import { readPage } from './omrnet.js';
+import { readPage, omrReady } from './omrnet.js';
+export { omrReady };
 import { toScoreNet } from './omrscore.js';
+import { readAgain } from './omrnach.js';
 
 // The neural network reads the page; the classic method below is only used when it cannot run
 // (no memory, model not loaded offline).
 export async function recogniseSmart(src, progress, turn) {
-  try { return await readPage(src, progress, turn); } catch (e) { console.warn('OMR-Netz:', e); const r = recognise(src.gray ? src : imageToGray(src)); r.classic = String(e.message || e); return r; }
+  try {
+    const r = await readPage(src, progress, turn);
+    try { await readAgain(r); } catch (e) { console.warn('Nachlesen:', e); } // the first reading stays
+    return r;
+  } catch (e) { console.warn('OMR-Netz:', e); const r = recognise(src.gray ? src : imageToGray(src)); r.classic = String(e.message || e); return r; }
 }
 
 // diatonic index (oct*7+step) of the top staff line
