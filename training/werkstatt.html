@@ -16,11 +16,13 @@ async function lies(a, m) {
     const v = $('c'), k = Math.min(1, 700 / c.width); v.width = c.width * k; v.height = c.height * k; v.getContext('2d').drawImage(c, 0, 0, v.width, v.height);
     const r = await o.recogniseSmart(c); if (r.classic) throw new Error('Das Netz lief nicht: ' + r.classic); res.push(r);
   }
-  const zeilen = res.reduce((q, r) => q + r.staves.length, 0), out = { id: a.id, modell: m, zeilen, takte: 0, ok: 0, noten: 0, gut: [], schlecht: [] };
+  const zeilen = res.reduce((q, r) => q + r.staves.length, 0), out = { id: a.id, modell: m, zeilen, takte: 0, ok: 0, geht: 0, noten: 0, gut: [], schlecht: [] };
   let sc = null; if (zeilen) try { sc = s.toScoreNet(res); } catch (e) { console.warn(e); }
   if (sc && sc.scan) {
-    const bad = new Set(sc.scan.doubt.map((q) => q[0] + ':' + q[1]));
-    sc.scan.bars.forEach((b, i) => { if (b) for (const [k, t, u] of b.slice(3)) { const ok = !bad.has(k + ':' + i); out.takte++; if (ok) out.ok++; if (b[0] === 0) out[ok ? 'gut' : 'schlecht'].push([b[1], b[2], t, u]); } });
+    const bad = new Set(sc.scan.doubt.map((q) => q[0] + ':' + q[1])); // streng, für die Auswahl zum Lernen
+    // für den Vergleich zweier Netze zählt nur, ob es rechnerisch aufgeht, nicht wie sicher das Netz war
+    const falsch = new Set(sc.scan.doubt.filter((q) => q[3] > 1 || q[4] > 0 || q[5] > 0).map((q) => q[0] + ':' + q[1]));
+    sc.scan.bars.forEach((b, i) => { if (b) for (const [k, t, u] of b.slice(3)) { const ok = !bad.has(k + ':' + i); out.takte++; if (ok) out.ok++; if (!falsch.has(k + ':' + i)) out.geht++; if (b[0] === 0) out[ok ? 'gut' : 'schlecht'].push([b[1], b[2], t, u]); } });
     out.noten = sc.parts.flatMap((p) => p.staves).reduce((q, st) => q + seq(E, st).length, 0);
   }
   if (a.xml) {

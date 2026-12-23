@@ -53,7 +53,7 @@ def scans(a):
             if t: np.savez_compressed(P('scans', i + '.npz'), **t); r['benutzt'] = True
         with open(P('gelesen', i + '.json'), 'w') as f: json.dump(r, f)
     w.laufen(auf, neu or w.APP, fertig, not a.kein_browser); G = [json.load(open(f)) for f in glob.glob(P('gelesen', '*.json'))]; t = sum(g.get('takte', 0) for g in G)
-    print(f"Gelesen: {len(G)} Seiten, {t} Takte, davon gehen {100 * sum(g.get('ok', 0) for g in G) / max(1, t):.0f} % auf. Zum Lernen geeignet: {zahl(P('scans'))} Seiten.")
+    print(f"Gelesen: {len(G)} Seiten, {t} Takte, davon gehen {100 * sum(g.get('geht', 0) for g in G) / max(1, t):.0f} % auf. Zum Lernen geeignet: {zahl(P('scans'))} Seiten.")
 def fein(a):
     n = zahl(P('scans'))
     if n < 10: sys.exit('Zu wenige brauchbare Scans (mindestens 10 Seiten). Erst Scans lesen lassen.')
@@ -83,9 +83,15 @@ def vergleich(a):
     # Seiten ohne Noten zählen nicht; Bezug ist die größere Taktzahl, damit übersehene Takte als Fehler gelten
     C = [q for q in C if max(R.get((q['id'], m), {}).get('takte', 0) for m in ('alt', 'neu')) >= 4]
     if C:
-        g = sum(max(R.get((q['id'], m), {}).get('takte', 0) for m in ('alt', 'neu')) for q in C); x, y = (100 * sum(R.get((q['id'], m), {}).get('ok', 0) for q in C) / g for m in ('alt', 'neu')); plus.append(y - x)
+        g = sum(max(R.get((q['id'], m), {}).get('takte', 0) for m in ('alt', 'neu')) for q in C); x, y = (100 * sum(R.get((q['id'], m), {}).get('geht', 0) for q in C) / g for m in ('alt', 'neu')); plus.append(y - x)
         sag(f'Deine zurückgehaltenen Scans ({len(C)} Seiten, {g} Takte) · Takte, die aufgehen: alt {x:.1f} %, neu {y:.1f} %')
-    if not plus: sys.exit('Keine Testseiten gefunden.')
+        # welche Seiten sich am stärksten verändert haben
+        D = sorted(((R.get((q['id'], 'neu'), {}).get('geht', 0) - R.get((q['id'], 'alt'), {}).get('geht', 0), q) for q in C), key=lambda z: z[0])
+        for d, q in D[:3] + D[3:][-3:]:
+            if d: sag(f"  {d:+d} Takte: {os.path.basename(q['seiten'][0][0])}, Seite {q['seiten'][0][1] + 1}")
+        if g < 300: plus.pop(); sag('  Das sind zu wenige Takte für ein Urteil, sie zählen im Ergebnis nicht mit. Lege mehr Scans dazu.')
+    for q in T: sag(f"  {os.path.basename(q['seiten'][0][0]):24s} Töne {100 * R.get((q['id'], 'alt'), {}).get('ton', 0):5.1f} -> {100 * R.get((q['id'], 'neu'), {}).get('ton', 0):5.1f} · mit Wert {100 * R.get((q['id'], 'alt'), {}).get('wert', 0):5.1f} -> {100 * R.get((q['id'], 'neu'), {}).get('wert', 0):5.1f} · Takte gehen auf {R.get((q['id'], 'alt'), {}).get('geht', 0)} -> {R.get((q['id'], 'neu'), {}).get('geht', 0)}")
+    if not plus: sys.exit('Zu wenige Testseiten für einen Vergleich.')
     gut = min(plus) > -.5 and max(plus) > .5; sag('Ergebnis: ' + ('Das neue Netz ist besser.' if gut else 'Noch keine klare Verbesserung. Das alte Netz behalten oder länger trainieren.'))
     os.makedirs(ERG, exist_ok=True); [shutil.copy(P('neu', f), ERG) for f in ('model.bin', 'model.json')]
     with open(os.path.join(ERG, 'bericht.txt'), 'a', encoding='utf-8') as f: f.write('\n'.join(Z) + '\n')
