@@ -1,6 +1,13 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 83, items: [
+    'Kamera: ins Bild tippen stellt an dieser Stelle scharf, dazu ein Knopf für die Bildmitte',
+    'Automatik: das Foto löst von selbst aus, sobald das ganze Blatt ruhig und scharf im Bild liegt, Seite für Seite',
+    'Der Blattrand wird erkannt, das Foto zugeschnitten und entzerrt; Ecken lassen sich von Hand nachziehen',
+    'Zoom mit zwei Fingern, Kamera wechseln, Hinweis bei unscharfen Fotos, Doppelseiten teilen',
+    'Fotografierte Seiten als sauberes PDF bei den Dateien ablegen',
+  ] },
   { v: 82, items: [
     'Noten öffnen und bearbeiten geht deutlich schneller, schnelle Eingaben stauen sich nicht mehr',
     'Zoomen geht jederzeit, auch während der Wiedergabe (Knöpfe, zwei Finger, Strg + Mausrad)',

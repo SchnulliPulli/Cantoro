@@ -57,6 +57,8 @@
   <symbol id="i-flame" viewBox="0 0 24 24"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.07-2.14-.22-4.05 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.15.43-2.29 1-3 0 1.6 1.2 2.5 2.5 2.5z"/></symbol>
   <symbol id="i-repeat" viewBox="0 0 24 24"><path d="M17 2l4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></symbol>
   <symbol id="i-guitar" viewBox="0 0 24 24"><path d="M14.5 9.5l6-6M18.5 3.5l2 2M13.2 10.8a3.6 3.6 0 0 0-5 .2c-.6.6-.8 1.4-1 2.1-.2.6-.6 1-1.2 1.1-1.3.3-2.3 1-2.8 2-1 2 .6 4.7 3 4.8 1.4.1 2.6-.6 3.2-1.8.4-.8.6-1.5 1.2-1.8.6-.3 1.4-.4 2-.9a3.6 3.6 0 0 0 .6-5.7z"/><circle cx="10" cy="15" r="1.3"/></symbol>
+  <symbol id="i-crop" viewBox="0 0 24 24"><path d="M6 2v14a2 2 0 0 0 2 2h14M2 6h14a2 2 0 0 1 2 2v14"/></symbol>
+  <symbol id="i-autoshot" viewBox="0 0 24 24"><path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3"/><path d="M9 16.5 12 8l3 8.5M10 14h4"/></symbol>
   <symbol id="i-flash" viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></symbol>
 <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.6"/></symbol>
   <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></symbol>
@@ -1361,6 +1363,12 @@ try { const p = new URLSearchParams(location.search), s = JSON.parse(localStorag
       <div class="omr-stage">
         <video id="omrVideo" playsinline muted class="hidden"></video>
         <canvas id="omrCanvas" class="hidden"></canvas>
+        <svg id="omrGuide" class="omr-guide hidden" preserveAspectRatio="none"><polygon/></svg>
+        <div id="omrRing" class="omr-ring hidden"></div>
+        <canvas id="omrLoupe" class="omr-loupe hidden" width="120" height="120"></canvas>
+        <div id="omrHint" class="omr-hint hidden" role="status"></div>
+        <button id="omrSwitch" class="omr-chip omr-sw hidden" title="Andere Kamera"><svg class="i"><use href="#i-reload"/></svg></button>
+        <button id="omrZoom" class="omr-chip omr-zoom hidden" title="Zoom: antippen oder mit zwei Fingern">1×</button>
         <div id="omrEmpty" class="omr-empty"><span class="fine">Bild oder PDF hierher ziehen<br>oder mit Strg+V einfügen</span><span class="coarse">Fotografiere das Notenblatt oder<br>wähle ein Foto oder PDF</span></div>
         <div id="omrBusy" class="omr-busy hidden"><b></b><span class="a2n-bar"><i></i></span></div>
       </div>
@@ -1370,18 +1378,30 @@ try { const p = new URLSearchParams(location.search), s = JSON.parse(localStorag
           <button class="tbtn" id="omrPrev" title="Weiter nach vorn"><svg class="i"><use href="#i-left"/></svg></button>
           <button class="tbtn" id="omrNext" title="Weiter nach hinten"><svg class="i"><use href="#i-right"/></svg></button>
           <button class="tbtn" id="omrTurn" title="Um 90° drehen (gedrehte Blätter werden sonst von selbst erkannt)"><svg class="i"><use href="#i-redo"/></svg></button>
+          <button class="tbtn" id="omrCrop" title="Ecken anpassen: Blatt zuschneiden und entzerren"><svg class="i"><use href="#i-crop"/></svg></button>
+          <button class="tbtn" id="omrSplit" title="Doppelseite in linke und rechte Seite teilen"><svg class="i"><use href="#i-book"/></svg></button>
           <button class="tbtn" id="omrDel" title="Seite löschen"><svg class="i"><use href="#i-trash"/></svg></button>
         </div>
       </div>
-      <div class="row-inline omr-act omr-cam-only">
-        <button class="btn primary" id="omrShot"><svg class="i"><use href="#i-camera"/></svg> Aufnehmen</button>
-        <button class="btn" id="omrLight" aria-pressed="false" title="Licht der Kamera ein- oder ausschalten"><svg class="i"><use href="#i-flash"/></svg> <span>Blitz</span></button>
+      <div class="omr-shoot omr-cam-only">
+        <button class="omr-sb" id="omrLight" aria-pressed="false" title="Licht der Kamera ein- oder ausschalten"><svg class="i"><use href="#i-flash"/></svg> <span>Blitz</span></button>
+        <button class="omr-sb" id="omrAuto" aria-pressed="false" title="Löst von selbst aus, sobald das ganze Blatt ruhig und scharf im Bild liegt"><svg class="i"><use href="#i-autoshot"/></svg> <span>Automatik</span></button>
+        <button class="omr-shutter" id="omrShot" title="Aufnehmen (Leertaste)" aria-label="Aufnehmen"><svg class="i"><use href="#i-camera"/></svg></button>
+        <button class="omr-sb" id="omrFocus" title="In der Bildmitte scharfstellen. Oder tippe im Bild auf die Stelle."><svg class="i"><use href="#i-target"/></svg> <span>Scharf</span></button>
+        <button class="omr-sb" id="omrCamEnd" title="Kamera schließen, Seiten ansehen"><svg class="i"><use href="#i-check"/></svg> <span>Fertig</span></button>
       </div>
-      <div class="row-inline omr-act">
+      <div class="row-inline omr-act omr-crop-only">
+        <button class="btn primary" id="omrCropOk"><svg class="i"><use href="#i-check"/></svg> Übernehmen</button>
+        <button class="btn" id="omrCropAuto">Automatisch</button>
+        <button class="btn" id="omrCropAll">Ganzes Bild</button>
+        <button class="btn" id="omrCropX">Abbrechen</button>
+      </div>
+      <div class="row-inline omr-act omr-main">
         <button class="btn primary hidden" id="omrRead"><svg class="i"><use href="#i-check"/></svg> <span>Noten lesen</span></button>
         <button class="btn" id="omrCamBtn"><svg class="i"><use href="#i-camera"/></svg> <span class="one">Kamera</span><span class="more">Weitere Seite</span></button>
         <label class="btn"><svg class="i"><use href="#i-folder"/></svg> Foto / PDF<input type="file" id="omrFile" accept="image/*,application/pdf,.pdf" multiple hidden></label>
         <button class="btn" id="omrPaste" title="Bild oder PDF aus der Zwischenablage (Strg+V)"><svg class="i"><use href="#i-paste"/></svg> Einfügen</button>
+        <button class="btn" id="omrPdf" title="Alle Seiten entzerrt und aufgehellt als ein PDF bei den Dateien ablegen"><svg class="i"><use href="#i-pdf"/></svg> Als PDF ablegen</button>
         <input type="file" id="omrNative" accept="image/*" capture="environment" hidden>
       </div>
       <p id="omrInfo" class="muted small"></p>
