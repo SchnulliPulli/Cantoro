@@ -1,0 +1,41 @@
+# Cantoro
+
+Statische PWA (HTML, CSS, ES-Module, kein Build-Schritt), online unter piano.daeubler.eu. Jeder Push auf `main` veröffentlicht die Seite. `CNAME` nicht ändern.
+
+## Arbeitsweise
+- Antworten auf Deutsch, einfach und kurz.
+- Fertige, getestete Änderungen direkt auf `main` committen und pushen. Keine Pull Requests, außer es wird danach gefragt. Unfertiges nicht auf `main`.
+- **Das Repo ist öffentlich.** Nichts aus `.testdata/` committen (geschützte Noten) und keine persönlichen Daten in Dateien oder Commits.
+- Bei jeder Änderung an der App: `VERSION` in `sw.js` und der oberste Eintrag in `js/news.js` bekommen dieselbe neue Nummer. Neue Dateien in `js/` in `SHELL` in `sw.js` eintragen.
+
+## Lokal starten
+`python -m http.server 8765` im Repo-Ordner, dann http://localhost:8765 öffnen.
+
+## Noten-Erkennung testen und verbessern
+Anleitung: `tests/scan/README.md`. Kurz:
+1. `node tests/scan/scan.mjs --merken` liest alle Blätter in `.testdata/` und merkt sich den Stand vor der Änderung.
+2. Ergebnisse in `.testdata/ergebnis/<Stück>/`: `ergebnis.json` (falsche Takte, Fragen) und `takte-01.png` … (Blatt und Lesung nebeneinander). Gibt es keine richtige Fassung, die Bilder Takt für Takt ansehen und vergleichen.
+3. Ursache in der Erkennung beheben, nicht das einzelne Blatt.
+4. `node tests/scan/scan.mjs` zeigt danach, welche Takte sich geändert haben. Jede Änderung prüfen: Kein anderes Blatt darf schlechter werden.
+
+| Datei | Aufgabe |
+|---|---|
+| `js/omr.js` | Einstieg (`recogniseSmart`, `toScore`), altes Verfahren als Ersatz |
+| `js/omrcore.js`, `js/omrnet.js`, `js/omrworker.js` | neuronales Netz: Notenlinien, Zeichen, Bögen |
+| `js/omrscore.js` | aus Zeichen werden Takte: Rhythmus, Triolen, Stimmen, Bögen |
+| `js/omrnach.js`, `js/omrnachnet.js` | zweites kleines Netz für zweifelhafte Takte |
+| `js/omrtext.js`, `js/spell.js` | Titel, Liedtext und Angaben |
+| `js/plausible.js`, `js/plausauto.js`, `js/gleich.js` | Fragen nach dem Scan, automatische Korrekturen, gleiche Stellen |
+| `training/` | Netz nachtrainieren (Python), eigene Anleitung im Ordner |
+
+Bekannte Schwächen: gemischte Triolen, Quintolen und Sextolen, sehr kurze Bögen, letzte Noten einer Seite.
+
+## Bedienung, die so bleiben soll
+- Das Klavier öffnet nur auf dem Handy von selbst im Vollbild. Die Klaviatur verschiebt sich nie von allein.
+- Handy hochkant: wenige, kleine Knöpfe, möglichst viel Platz für Noten.
+- Menüs und Fenster überdecken sich nicht. Keine Aufteilung in Einfach und Profi.
+- Nach dem Scan so wenige Fragen wie möglich. Der Prüfdialog zeigt immer Blatt und gelesenen Takt zusammen.
+- Tasten, die beim Abspielen gedrückt werden, erzeugen keine Noten.
+
+## Weitere Tests
+`node tests/schema.test.mjs`, `node tests/syncore.test.mjs`, `node tests/rhythm.test.mjs`, `node tests/singcap.test.mjs`
