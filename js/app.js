@@ -14,7 +14,8 @@ import { parseChord, chordLabel, harmonize, applyChords, chordsOf, suggestChords
 import { SWINGS } from './express.js';
 import * as versions from './versions.js';
 import { audioExport, voicesOf } from './audiofile.js';
-import { _render, FORMATS, exportAs, readProject, PAGE_FORMATS, layoutOf, partUnits } from './export.js';
+import { _render, FORMATS, exportAs, readProject, PAGE_FORMATS, layoutOf, partLayoutOf, partUnits } from './export.js';
+import { LEVELS, choirCheck, addBreaths, reduction, sungLines, isKeys } from './choir.js';
 import { recogniseSmart, toScore, withOptions } from './omr.js';
 import { BeatDetector } from './beat.js';
 import { FretPad } from './fretpad.js';
@@ -4796,20 +4797,27 @@ $('scoreAudioBtn').onclick = () => {
   audioDialog(sc, null, { expr: settings.expr });
 };
 // single parts and page layout (export panel)
+const choirStaves = (sc) => { const g = [...new Set(sungLines(sc).map((l) => l.gi))]; return g.length > 1 && g.length < sc.parts.reduce((a, p) => a + p.staves.length, 0) && sc.parts.some((p) => isKeys(p)) ? g : null; };
 function renderPartsUi() {
   const sc = editor.sc;
-  $('edPartSel').innerHTML = `<option value="">Alle Stimmen (ZIP)</option>` + partUnits(sc, staffLabels()).map((u, i) => `<option value="${i}">${esc(u.name)}</option>`).join('');
-  const L = layoutOf(sc);
+  $('edPartSel').innerHTML = `<option value="">Alle Stimmen (ZIP)</option>` + partUnits(sc, staffLabels()).map((u, i) => `<option value="${i}">${esc(u.name)}</option>`).join('') + (choirStaves(sc) ? '<option value="choir">Chorpartitur (nur Singstimmen)</option>' : '');
+  const forParts = $('edPgFor').value === 'parts', L = forParts ? partLayoutOf(sc) : layoutOf(sc);
+  $('edPgBrkL').classList.toggle('hidden', !forParts); $('edPgBrk').checked = !!L.brk;
   $('edPgFmt').innerHTML = Object.entries(PAGE_FORMATS).map(([k, v]) => `<option value="${k}">${v[0]}</option>`).join('');
   $('edPgFmt').value = L.format; $('edPgZoom').value = String(L.zoom); $('edPgMargin').value = String(L.margin); $('edPgSys').value = String(L.sys); $('edPgStaff').value = String(L.staff); $('edPgMulti').checked = !!L.multiRest;
 }
 const staffLabels = () => editor.staves.map((_, gi) => editor.staffLabel(gi));
 const partExport = async (kind, btn) => {
   if (!editor.staves.some((s) => s.ev.length)) { toast('Noch keine Noten gesetzt.'); return; }
-  const v = $('edPartSel').value, part = v === '' ? null : +v;
+  const v = $('edPartSel').value, part = v === '' || v === 'choir' ? null : +v;
   btn.classList.add('busy');
   try {
     const labels = staffLabels(), units = partUnits(editor.sc, labels);
+    if (v === 'choir') {
+      const blob = await exportAs(kind === 'pdf' ? 'choir-pdf' : 'choir-xml', editor.sc, { gis: choirStaves(editor.sc) || labels.map((_, i) => i) });
+      download(blob, `${(editor.sc.title || 'Cantoro').replace(/[\\/:*?"<>|]/g, '')} – Chorpartitur.${kind === 'pdf' ? 'pdf' : 'musicxml'}`);
+      toast('Chorpartitur exportiert', 1800); btn.classList.remove('busy'); return;
+    }
     const blob = await exportAs(kind === 'pdf' ? 'parts-pdf' : 'parts-xml', editor.sc, { part, labels });
     const base = (editor.sc.title || 'Cantoro').replace(/[\\/:*?"<>|]/g, '');
     download(blob, part == null ? `${base} – Stimmen.zip` : `${base} – ${(units[part].name || 'Stimme').replace(/[\\/:*?"<>|]/g, '')}.${kind === 'pdf' ? 'pdf' : 'musicxml'}`);
@@ -4819,13 +4827,14 @@ const partExport = async (kind, btn) => {
 };
 $('edPartPdf').onclick = (e) => partExport('pdf', e.currentTarget);
 $('edPartXml').onclick = (e) => partExport('xml', e.currentTarget);
-['edPgFmt', 'edPgZoom', 'edPgMargin', 'edPgSys', 'edPgStaff', 'edPgMulti'].forEach((id) => {
+['edPgFmt', 'edPgZoom', 'edPgMargin', 'edPgSys', 'edPgStaff', 'edPgMulti', 'edPgBrk'].forEach((id) => {
   $(id).onchange = () => {
     editor.snapshot();
-    editor.sc.layout = { format: $('edPgFmt').value, zoom: +$('edPgZoom').value, margin: +$('edPgMargin').value, sys: +$('edPgSys').value, staff: +$('edPgStaff').value, multiRest: $('edPgMulti').checked };
+    editor.sc[$('edPgFor').value === 'parts' ? 'layoutP' : 'layout'] = { ...($('edPgFor').value === 'parts' ? { brk: $('edPgBrk').checked } : {}), format: $('edPgFmt').value, zoom: +$('edPgZoom').value, margin: +$('edPgMargin').value, sys: +$('edPgSys').value, staff: +$('edPgStaff').value, multiRest: $('edPgMulti').checked };
     editor.changed(true);
   };
 });
+$('edPgFor').onchange = renderPartsUi;
 $('edPractice').onclick = async () => {
   if (!editor.staves.some((s) => s.ev.length)) { toast('Noch keine Noten gesetzt.'); return; }
   if (editor.play) editor.stopPlay();
@@ -5713,6 +5722,8 @@ cmd('metroPlay', 'Wiedergabe', 'Metronom bei Wiedergabe an/aus', () => { editor.
 cmd('solo', 'Wiedergabe', 'Nur aktuelles System abspielen (Solo) an/aus', () => { editor.solo = editor.solo == null ? editor.staff : null; toast(editor.solo == null ? 'Solo aus – alle Systeme' : 'Solo: nur System ' + (editor.solo + 1), 1400); });
 cmd('props', 'Stück', 'Titel, Tonart, Taktart, Instrumente …', () => openProps(true));
 cmd('satb', 'Stück', 'Chorsatz (SATB) aus der Melodie erstellen', () => { openAssist(true); assistTab('voices'); });
+cmd('reduction', 'Stück', 'Klavierauszug aus den Stimmen erstellen', () => { openAssist(true); assistTab('voices'); $('eaRedGo').closest('.ea-sec').scrollIntoView({ block: 'start' }); });
+cmd('choircheck', 'Stück', 'Stimmumfang und Atemstellen prüfen', () => { openAssist(true); assistTab('check'); choirGo(); $('eaChGo').closest('.ea-sec').scrollIntoView({ block: 'start' }); });
 cmd('assist', 'Stück', 'Assistent (Akkorde, Begleitung, 2. Stimme, Satz-Check)', () => $('edAssistBtn').click());
 for (let s = -6; s <= 6; s++) if (s) cmd('tr' + s, 'Stück', `Ganzes Stück transponieren ${s > 0 ? '+' : ''}${s} Halbtöne`, () => { editor.snapshot(); transposeScore(editor.sc, s); editor.changed(); toast(`Transponiert um ${s > 0 ? '+' : ''}${s}`, 1500); });
 cmd('save', 'Datei', 'In Bibliothek speichern', () => $('edSave').click(), { k: 'Strg+S' });
@@ -6109,13 +6120,12 @@ $('ea2Go').onclick = () => {
   editor.changed();
   toast('Zweite Stimme erzeugt', 2000);
 };
-$('eaCheck').onclick = () => {
-  const is = satzCheck(editor.sc);
+// list of findings: marked in the score, a tap goes there
+function showIssues(el, is, warn) {
   editor.marks = is.flatMap((x) => [{ gi: x.gi, v: x.v || 0, ei: x.ei, color: '#e5484d' }].concat(x.gi2 != null ? [{ gi: x.gi2, v: x.v2 || 0, ei: x.ei2, color: '#e5484d' }] : []));
   editor.render();
-  $('eaCheckSum').textContent = is.length ? `${is.length} Hinweise` : 'Keine Probleme gefunden ✓';
-  $('eaIssues').innerHTML = is.slice(0, 80).map((x, i) => `<button class="ea-issue${/range|space/.test(x.type) ? ' warn' : ''}" data-is="${i}">${x.msg} · ${esc(editor.staffLabel(x.gi))}, Takt ${measOf(x.gi, x.ei, x.v)}</button>`).join('');
-  $('eaIssues').onclick = (e) => {
+  el.innerHTML = is.slice(0, 80).map((x, i) => `<button class="ea-issue${warn.test(x.type) ? ' warn' : ''}" data-is="${i}">${esc(x.msg)} · ${esc(editor.staffLabel(x.gi))}, Takt ${measOf(x.gi, x.ei, x.v)}</button>`).join('');
+  el.onclick = (e) => {
     const b = e.target.closest('[data-is]');
     if (!b) return;
     const x = is[+b.dataset.is];
@@ -6123,7 +6133,58 @@ $('eaCheck').onclick = () => {
     editor.staff = x.gi; editor.voice = x.v || 0; editor.sel = x.ei; editor.anchor = null; editor.selByUser = true;
     editor.render(); editor.marks = keep; syncEditorUI();
   };
+}
+$('eaCheck').onclick = () => {
+  const is = satzCheck(editor.sc);
+  $('eaCheckSum').textContent = is.length ? `${is.length} Hinweise` : 'Keine Probleme gefunden ✓';
+  showIssues($('eaIssues'), is, /range|space/);
 };
+// ranges and breathing places
+$('eaChLevel').innerHTML = Object.entries(LEVELS).map(([k, l]) => `<option value="${k}">${l.name}</option>`).join('');
+$('eaChLevel').value = LEVELS[settings.choirLevel] ? settings.choirLevel : 'laien';
+if (settings.choirBreath) $('eaChBreath').value = String(settings.choirBreath);
+function choirGo() {
+  settings.choirLevel = $('eaChLevel').value; settings.choirBreath = +$('eaChBreath').value; saveSettings();
+  const r = choirCheck(editor.sc, { level: settings.choirLevel, breath: settings.choirBreath });
+  if (!r.voices.length) { $('eaChVoices').innerHTML = '<span class="muted small">Keine Singstimmen gefunden.</span>'; $('eaChIssues').innerHTML = ''; $('eaChAdd').classList.add('hidden'); return; }
+  const nn = (m) => noteName(m, settings.naming);
+  // the scale runs over all voices, so they can be compared
+  const lo = Math.min(...r.voices.map((v) => Math.min(v.lo, v.range ? v.range[0] : v.lo))) - 1, hi = Math.max(...r.voices.map((v) => Math.max(v.hi, v.range ? v.range[1] : v.hi))) + 1;
+  const pc = (m) => ((m - lo) / (hi - lo)) * 100, bar = (a, b, c) => `<i class="${c}" style="left:${pc(a).toFixed(1)}%;width:${Math.max(1.5, pc(b) - pc(a)).toFixed(1)}%"></i>`;
+  $('eaChVoices').innerHTML = r.voices.map((v) => `<div class="ea-voice"><b>${esc(v.role && !v.name.includes(v.role) ? `${v.name} (${v.role})` : v.name)}</b><span class="${v.out ? 'bad' : ''}">${nn(v.lo)} – ${nn(v.hi)}</span><div class="rg">${v.range ? bar(v.range[0], v.range[1], 'ok') + bar(v.range[2], v.range[3], 'mid') : ''}${bar(v.lo, v.hi, 'is')}</div><small>${v.out ? `${v.out} ${v.out === 1 ? 'Ton' : 'Töne'} außerhalb · ` : ''}${v.edge > 0.25 ? `${Math.round(v.edge * 100)} % in unbequemer Lage · ` : ''}längste Phrase ${v.longest.toFixed(0)} s</small></div>`).join('');
+  const n = r.issues.filter((x) => x.at != null).length;
+  $('eaChAdd').classList.toggle('hidden', !n);
+  $('eaChBreaths').textContent = n === 1 ? '1 Atemzeichen einsetzen' : `${n} Atemzeichen einsetzen`;
+  $('eaChBreaths').onclick = () => { editor.snapshot(); const k = addBreaths(editor.sc, r.issues); editor.changed(); toast(`${k} Atemzeichen eingesetzt`, 2500); choirGo(); };
+  showIssues($('eaChIssues'), r.issues, /tess|breath/);
+  if (!r.issues.length) $('eaChIssues').innerHTML = '<span class="muted small">Alles gut singbar ✓</span>';
+}
+$('eaChGo').onclick = choirGo;
+$('eaChLevel').onchange = $('eaChBreath').onchange = () => { if ($('eaChVoices').innerHTML) choirGo(); };
+// piano reduction
+function makeReduction(asNew) {
+  const r = reduction(editor.sc, { from: $('eaRedFrom').value });
+  if (!r) { toast('Keine Stimmen zum Zusammenfassen gefunden.', 2500); return; }
+  const info = r.octave ? ` · ${r.octave} ${r.octave === 1 ? 'Basston' : 'Basstöne'} eine Oktave höher, damit die Hand reicht` : '';
+  if (asNew) {
+    const sc = JSON.parse(JSON.stringify(editor.sc));
+    delete r.part.auto; sc.parts = [r.part]; delete sc.muted; sc.title = `${sc.title || 'Neues Stück'} (Klavierauszug)`;
+    newDoc(sc, { dirty: true }); toast('Klavierauszug als neues Stück' + info, 3500); return;
+  }
+  editor.snapshot();
+  const ps = editor.sc.parts, old = ps.findIndex((p) => p.auto === 'reduction');
+  if (old >= 0) ps.splice(old, 1, r.part);
+  else {
+    ps.push(r.part);
+    // silent at first: the voices already sound
+    const gi = editor.staves.length - 2;
+    editor.sc.muted = [...(editor.sc.muted || []), gi + ':*', gi + 1 + ':*'];
+  }
+  editor.changed(); renderPartsUi(); syncEditorUI();
+  toast((old >= 0 ? 'Klavierauszug erneuert' : 'Klavierauszug steht unter den Stimmen (stumm – im Mischpult einschalten)') + info, 4500);
+}
+$('eaRedGo').onclick = () => makeReduction(false);
+$('eaRedNew').onclick = () => makeReduction(true);
 function measOf(gi, ei, v = 0) { const L = editor.lay; const P = L && L.pv[v][gi]; const q = P && P.find((p) => p.ei === ei); return q ? measNo(L, L.measAt(q.t)) : '?'; }
 $('eaTrGo').onclick = () => {
   editor.snapshot();

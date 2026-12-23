@@ -756,6 +756,16 @@ svg.nt { width: 22px; height: 22px; pointer-events: none; }
 .ea-idea .grow small { display: block; color: var(--muted); }
 .ea-issues { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; max-height: 220px; overflow: auto; }
 .ea-issue { text-align: left; background: var(--panel2); border: 1px solid var(--line); border-left: 3px solid var(--bad); border-radius: 8px; padding: 5px 8px; cursor: pointer; color: var(--ink); font-size: 13px; }
+.ea-voices { display: flex; flex-direction: column; gap: 8px; margin: 8px 0; }
+.ea-voice { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; font-size: 13px; }
+.ea-voice b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ea-voice .bad { color: var(--bad); font-weight: 600; }
+.ea-voice small { grid-column: 1 / -1; color: var(--muted); }
+.ea-voice .rg { grid-column: 1 / -1; position: relative; height: 10px; border-radius: 5px; background: var(--panel2); overflow: hidden; }
+.ea-voice .rg i { position: absolute; top: 0; bottom: 0; }
+.ea-voice .rg .ok { background: rgba(48, 164, 108, .28); }
+.ea-voice .rg .mid { background: rgba(48, 164, 108, .35); }
+.ea-voice .rg .is { top: 3px; bottom: 3px; background: var(--accent); border-radius: 2px; }
 .ea-issue.warn { border-left-color: #f5a524; }
 .ed-exports { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin-bottom: 8px; }
 .ed-exports .exp { text-align: left; background: var(--panel2); border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px; cursor: pointer; color: var(--ink); display: flex; flex-direction: column; gap: 2px; }

@@ -279,6 +279,8 @@ export function abc(sc, naming = 'en') {
 // ---------- engraved pages (PDF / print / SVG / PNG) ----------
 // page layout for print / PDF (sc.layout): format, size of the notes, margins, distances
 export const PAGE_FORMATS = { A4_P: ['A4 hoch', 595.28, 841.89], A4_L: ['A4 quer', 841.89, 595.28], A3_P: ['A3 hoch', 841.89, 1190.55], A5_P: ['A5 hoch', 419.53, 595.28], Letter_P: ['Letter', 612, 792] };
+// the parts can have their own page layout (sc.layoutP); without one they follow the score
+export const partLayoutOf = (sc) => ({ ...layoutOf(sc), multiRest: true, brk: false, ...(sc.layoutP || {}) });
 export const layoutOf = (sc) => ({ format: 'A4_P', zoom: 1, margin: 1, sys: 1, staff: 1, multiRest: false, ...(sc.layout || {}) });
 async function pages(sc, { format = null, zoom = null, multiRest = null, marks = null, credits = true } = {}) {
   const lay = layoutOf(sc);
@@ -402,8 +404,22 @@ export function partScore(sc, unit) {
   c.parts = [part];
   c.subtitle = u.name;
   delete c.muted;
-  c.layout = { ...(c.layout || {}), multiRest: true };
+  return partPage(c);
+}
+// page breaks of the full score make no sense in a part (unless wanted)
+function partPage(c) {
+  const lay = partLayoutOf(c);
+  c.layout = lay;
+  if (!lay.brk && c.meas) for (const k of Object.keys(c.meas)) if (c.meas[k]) delete c.meas[k].brk;
   return c;
+}
+// choir score: the voices only, without piano and instruments. gis: staff numbers of the sung lines
+export function choirScore(sc, gis) {
+  const c = JSON.parse(JSON.stringify(sc)), keep = new Set(gis);
+  let gi = 0;
+  c.parts = c.parts.filter((p) => { const a = gi; gi += p.staves.length; return p.staves.some((_, i) => keep.has(a + i)); });
+  c.subtitle = 'Chorpartitur'; delete c.muted;
+  return partPage(c);
 }
 const fileSafe = (s) => String(s || 'Stimme').replace(/[\\/:*?"<>|]/g, '').trim() || 'Stimme';
 export async function partsZip(sc, kind = 'pdf', labels = null) {
@@ -455,6 +471,8 @@ export async function exportAs(id, sc, opts = {}) {
     case 'capx': return capx(sc);
     case 'mid': return midi(sc, opts);
     case 'pdf': return pdf(sc);
+    case 'choir-pdf': return pdf(choirScore(sc, opts.gis));
+    case 'choir-xml': return new Blob([toMusicXML(choirScore(sc, opts.gis))], { type: 'application/vnd.recordare.musicxml+xml' });
     case 'parts-pdf': return opts.part != null ? pdf(partScore(sc, partUnits(sc, opts.labels)[opts.part])) : partsZip(sc, 'pdf', opts.labels);
     case 'parts-xml': return opts.part != null ? new Blob([toMusicXML(partScore(sc, partUnits(sc, opts.labels)[opts.part]))], { type: 'application/vnd.recordare.musicxml+xml' }) : partsZip(sc, 'xml', opts.labels);
     case 'png': return png(sc);
