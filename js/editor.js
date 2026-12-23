@@ -710,6 +710,28 @@ function beamPlan(ps, tgs, t0, ts) {
   });
   return out;
 }
+// where the labels of the analysis go: under the note that begins there (or sounds there) in their staff
+function anaPlaces(sc, L) {
+  const at = new Map(), verse = {};
+  for (const it of sc.ana.items) {
+    let gi = it.gi;
+    if (gi == null) { gi = L.staves.length - 1; while (gi > 0 && (L.staves[gi].s.clef === 'perc' || sc.parts[L.staves[gi].pi].ossia)) gi--; }
+    if (!L.staves[gi]) continue;
+    if (verse[gi] == null) { let v = 0; VKEY.forEach((k) => (L.staves[gi].s[k] || []).forEach((e) => { for (let n = v + 1; n <= 6; n++) if (lyrOf(e, n)) v = n; })); verse[gi] = v + 1; }
+    // the staff itself, else the one above it in the same part
+    let hit = null;
+    for (const g of [gi, gi - 1]) {
+      if (hit || !L.staves[g] || L.staves[g].pi !== L.staves[gi].pi) continue;
+      const all = L.pv.flatMap((pv) => (pv[g] || []).filter((q) => q.len > 0 && !q.e.rest && !q.e.gr && q.t <= it.t && q.t + q.len > it.t));
+      hit = all.find((q) => q.t === it.t) || (g === gi ? all.sort((a, b) => b.t - a.t)[0] : null);
+      if (hit && g !== gi && verse[g] == null) verse[g] = verse[gi];
+    }
+    if (!hit) { const nx = (L.pv[0][gi] || []).find((q) => q.t >= it.t && q.t < it.t + 96 && !q.e.rest && !q.e.gr && q.len); if (!nx) continue; hit = nx; }
+    const old = at.get(hit), add = [it.txt, it.txt2];
+    at.set(hit, old ? old.map((s, k) => (add[k] ? `${s} ${add[k]}` : s)) : add);
+  }
+  return { at, verse };
+}
 export function toMusicXML(sc, opt = {}) {
   const L = layout(sc);
   const { staves, pieces, pieces2, nMeas, mStart, mLen, mTime, mKey } = L;
@@ -742,6 +764,7 @@ export function toMusicXML(sc, opt = {}) {
   sc.parts.forEach((p, i) => o.push(`<score-part id="P${i + 1}"><part-name>${p.ossia ? OSSIA : esc(p.name)}</part-name>${p.abbr ? `<part-abbreviation>${esc(p.abbr)}</part-abbreviation>` : ''}${drumXml[i]}</score-part>`));
   o.push('</part-list>');
   const lyricState = {};
+  const ana = sc.ana && sc.ana.items ? anaPlaces(sc, L) : null;
   // opt.win: only these measures are needed (the editor draws a section of a long piece). The others are
   // written as empty bars – reading the file is most of the work, and measure numbers stay the same.
   const inWin = opt.win ? (m) => m >= opt.win.a - 2 && m <= opt.win.b + 2 : () => true;
@@ -951,6 +974,8 @@ export function toMusicXML(sc, opt = {}) {
                   b.push(`<lyric number="${vv}"><syllabic>${syl}</syllabic><text>${esc(txt)}</text>${ext ? '<extend/>' : ''}</lyric>`);
                 }
               }
+              // analysis: its own line under the words
+              if (ni === 0 && ana && ana.at.has(q)) ana.at.get(q).forEach((s, k) => { if (s) b.push(`<lyric number="${ana.verse[x.gi] + k}" name="analyse"><syllabic>single</syllabic><text>${esc(s)}</text></lyric>`); });
               b.push('</note>');
               o.push(b.join(''));
             });
@@ -1240,6 +1265,7 @@ export function fromMusicXML(xml) {
         if (fg && fg.textContent.trim()) ev.fing = fg.textContent.trim();
         notations(ev);
         el.querySelectorAll('lyric').forEach((lyEl) => {
+          if (lyEl.getAttribute('name') === 'analyse') return;
           const n = Math.max(1, Math.min(6, parseInt(lyEl.getAttribute('number'), 10) || 1));
           const s = txt(lyEl, 'syllabic');
           const t = [...lyEl.querySelectorAll('text')].map((x) => x.textContent).join('') + (s === 'begin' || s === 'middle' ? '-' : '') + (lyEl.querySelector('extend') && !(s === 'begin' || s === 'middle') ? '_' : '');

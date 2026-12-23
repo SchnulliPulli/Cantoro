@@ -17,6 +17,7 @@ import { audioExport, voicesOf } from './audiofile.js';
 import { _render, FORMATS, exportAs, readProject, PAGE_FORMATS, layoutOf, partLayoutOf, partUnits } from './export.js';
 import { DRUMS, GROOVES, drumOf } from './drums.js';
 import { barHits, writeBar, grooveHits } from './drumgrid.js';
+import { analyse, labels as anaLabels, degrees, chordText, keyName as anaKey } from './analysis.js';
 import { LEVELS, choirCheck, addBreaths, reduction, sungLines, isKeys } from './choir.js';
 import { recogniseSmart, toScore, withOptions } from './omr.js';
 import { BeatDetector } from './beat.js';
@@ -4318,7 +4319,7 @@ const editor = new Editor({
     focusChord: () => { $('app').classList.add('show-chord'); $('edChordIn').focus(); $('edChordIn').select(); },
     focusLyric: () => { $('edLyric').focus(); },
     focusText: () => { setPal(true); setTimeout(() => { const t = $('palText'); if (t) { t.focus(); t.select(); } }, 30); },
-    onEdit: () => docEdited(),
+    onEdit: () => { docEdited(); anaFollow(); },
     onPen: () => syncPenBar(),
     persist: (key, sc) => { if (key) docPut(key.slice('cantoro-doc-'.length), sc); },
     onRecNote: (ms) => { $('edRecNotes').textContent = ms.slice(-14).map((m) => noteName(m, settings.naming)).join(' · '); },
@@ -4378,6 +4379,8 @@ const DUR_NAME = Object.fromEntries(DURS.map((d) => [d.id, d.name]));
 function syncEditorUI() {
   const sc = editor.sc;
   syncDrums();
+  if (anaOn && anaOn !== editor.storeKey) { anaOn = null; $('eaAna').innerHTML = ''; }
+  $('eaAnaOff').classList.toggle('hidden', !sc.ana);
   if (editor.pen && editor.pen.active) syncPenBar();
   document.querySelectorAll('#edDurs [data-d]').forEach((b) => b.classList.toggle('on', b.dataset.d === editor.cur.d));
   $('edDot').classList.toggle('on', !!editor.cur.dots);
@@ -5728,6 +5731,7 @@ cmd('solo', 'Wiedergabe', 'Nur aktuelles System abspielen (Solo) an/aus', () => 
 cmd('props', 'Stück', 'Titel, Tonart, Taktart, Instrumente …', () => openProps(true));
 cmd('satb', 'Stück', 'Chorsatz (SATB) aus der Melodie erstellen', () => { openAssist(true); assistTab('voices'); });
 cmd('drums', 'Eingabe', 'Schlagzeug-Raster', () => { const gi = editor.staves.findIndex((s) => s.clef === 'perc'); if (gi < 0) { editor.snapshot(); editor.sc.parts.push({ name: 'Schlagzeug', staves: [{ clef: 'perc', ev: [] }] }); drumOff = false; editor.setStaff(editor.staves.length - 1, 0); editor.changed(); } else { drumOff = editor.isPerc() ? !drumOff : false; if (!editor.isPerc()) editor.setStaff(gi, 0); } syncEditorUI(); }, { on: () => editor.isPerc() && !drumOff });
+cmd('analysis', 'Stück', 'Harmonische Analyse: Stufen, Funktionen, Kadenzen', () => { openAssist(true); assistTab('ana'); anaGo(); });
 cmd('reduction', 'Stück', 'Klavierauszug aus den Stimmen erstellen', () => { openAssist(true); assistTab('voices'); $('eaRedGo').closest('.ea-sec').scrollIntoView({ block: 'start' }); });
 cmd('choircheck', 'Stück', 'Stimmumfang und Atemstellen prüfen', () => { openAssist(true); assistTab('check'); choirGo(); $('eaChGo').closest('.ea-sec').scrollIntoView({ block: 'start' }); });
 cmd('assist', 'Stück', 'Assistent (Akkorde, Begleitung, 2. Stimme, Satz-Check)', () => $('edAssistBtn').click());
@@ -6252,6 +6256,44 @@ $('drCopy').onclick = () => {
 };
 $('drX').onclick = () => { drumOff = true; syncDrums(); toast('Klaviatur statt Raster. Zurück über Suchen → „Schlagzeug-Raster“', 2600); };
 syncDrums();
+// ----- harmonic analysis -----
+var anaT = 0, anaOn = null; // the piece the list belongs to
+if (settings.anaMode) $('eaAnaMode').value = settings.anaMode;
+function anaItems(A, mode) {
+  const nm = settings.naming === 'en' ? 'en' : 'de';
+  return mode === 'none' ? null : mode === 'deg' ? degrees(A, editor.sc, editor.sc.ana && editor.sc.ana.gi != null ? editor.sc.ana.gi : editor.staff) : anaLabels(A, mode, nm);
+}
+function anaGo(fresh = true) {
+  const mode = fresh ? $('eaAnaMode').value : (editor.sc.ana || {}).mode || 'none';
+  if (fresh) { settings.anaMode = mode; saveSettings(); }
+  const A = analyse(editor.sc), box = $('eaAna');
+  if (!A) { box.innerHTML = '<span class="muted small">Noch keine Noten zum Analysieren.</span>'; if (editor.sc.ana) { delete editor.sc.ana; editor.changed(); } return; }
+  anaOn = editor.storeKey;
+  const nm = settings.naming === 'en' ? 'en' : 'de', before = JSON.stringify(editor.sc.ana || null);
+  if (fresh && mode === 'deg') editor.sc.ana = { mode, gi: editor.staff };
+  const items = anaItems(A, mode);
+  if (items) editor.sc.ana = { mode, ...(mode === 'deg' ? { gi: editor.sc.ana.gi } : {}), items }; else delete editor.sc.ana;
+  if (JSON.stringify(editor.sc.ana || null) !== before) { editor.save(); editor.render(); }
+  $('eaAnaOff').classList.toggle('hidden', !editor.sc.ana);
+  const kn = (k, f) => anaKey(k, nm, f), T = (m) => `Takt ${measNo(A.L, m)}`;
+  const go = (t, h, c = '') => `<button class="ea-issue ${c}" data-t="${t}">${h}</button>`;
+  box.innerHTML = `<h5>${A.keys.length > 1 ? 'Tonarten und Modulationen' : 'Tonart'}</h5>` + A.keys.map((k, i) => go(k.t, `<b>${kn(k.k, k.f)}</b> ab ${T(k.m)}${i ? ` · ${relation(A.keys[0].k, k.k)}` : ''}`, 'ton')).join('')
+    + `<h5>Kadenzen</h5>` + (A.cadences.map((c) => go(c.t, `<b>${c.type}</b>${c.add ? ` (${c.add})` : ''} · ${T(c.m)} · ${esc(c.from)} – ${esc(c.to)} in ${kn(c.k, c.f)}`, 'cad')).join('') || '<span class="muted small">Keine gefunden.</span>')
+    + `<h5>Akkorde</h5><div class="ea-chl">${A.chords.slice(0, 400).map((c, i) => `${!i || A.chords[i - 1].m !== c.m ? `<i>${measNo(A.L, c.m)}</i>` : ''}<button data-t="${c.t}" title="${esc(c.roman)} · ${esc(c.func)}">${esc(chordText(c, nm))}<small>${esc(c.roman)}</small></button>`).join('')}</div>`;
+  box.onclick = (e) => {
+    const b = e.target.closest('[data-t]'); if (!b) return;
+    const t = +b.dataset.t, q = editor.lay && editor.lay.pv[0][editor.staff].find((x) => x.t <= t && x.t + x.len > t);
+    if (!q) return;
+    editor.voice = 0; editor.sel = q.ei; editor.anchor = null; editor.msel = []; editor.selByUser = true; editor.render(); editor.scrollToSel(); syncEditorUI();
+    const c = A.chords.find((x) => x.t === t); if (c && !editor.play) editor.audition(chordTones(c.ch), 0.9);
+  };
+}
+const relation = (a, b) => { const d = (((b % 12) - (a % 12)) % 12 + 12) % 12, ma = a > 11, mb = b > 11; if (ma === mb) return { 7: 'Dominanttonart', 5: 'Subdominanttonart', 0: 'Grundtonart' }[d] || 'entfernte Tonart'; return !ma ? { 9: 'Mollparallele', 0: 'gleichnamiges Moll', 2: 'Parallele der Subdominante', 4: 'Parallele der Dominante' }[d] || 'entfernte Tonart' : { 3: 'Durparallele', 0: 'gleichnamiges Dur', 7: 'Dominante in Dur', 10: 'Parallele der Molldominante', 8: 'Parallele der Mollsubdominante' }[d] || 'entfernte Tonart'; };
+$('eaAnaGo').onclick = () => anaGo();
+$('eaAnaMode').onchange = () => { if (anaOn) anaGo(); };
+$('eaAnaOff').onclick = () => { delete editor.sc.ana; editor.save(); editor.render(); $('eaAnaOff').classList.add('hidden'); };
+// labels in the score follow every change
+function anaFollow() { clearTimeout(anaT); if (editor.sc && editor.sc.ana) anaT = setTimeout(() => { if (editor.sc.ana && !editor.play) { try { anaGo(false); } catch (e) { console.warn('analysis', e); } } }, 700); }
 // ranges and breathing places
 $('eaChLevel').innerHTML = Object.entries(LEVELS).map(([k, l]) => `<option value="${k}">${l.name}</option>`).join('');
 $('eaChLevel').value = LEVELS[settings.choirLevel] ? settings.choirLevel : 'laien';
