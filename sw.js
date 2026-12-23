@@ -1,16 +1,17 @@
 // Offline support: app shell (stale-while-revalidate), vendored notation library,
 // and the Android share target (files shared into the app).
-const VERSION = 'webpiano-v80';
+const VERSION = 'webpiano-v81';
 const SHELL = [
   './', 'index.html', 'css/style.css', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
   'js/app.js', 'js/news.js', 'js/audio.js', 'js/sounds.js', 'js/sf2.js', 'js/harmony.js', 'js/hints.js', 'js/data.js', 'js/schema.js', 'js/navorder.js', 'js/rhythm.js', 'js/singcap.js', 'js/syncore.js', 'js/cloudsync.js', 'js/tour.js', 'js/docview.js', 'js/keyboard.js', 'js/theory.js', 'js/score.js', 'js/musicxml.js', 'js/pitch.js', 'js/transpose.js',
-  'js/capella.js', 'js/zip.js', 'js/demos.js', 'js/trainer.js', 'js/tools.js', 'js/smart.js', 'js/editor.js', 'js/compose.js', 'js/choir.js', 'js/analysis.js', 'js/drums.js', 'js/drumgrid.js', 'js/export.js', 'js/express.js', 'js/versions.js', 'js/audiofile.js', 'js/omr.js', 'js/omrnet.js', 'js/omrscore.js', 'js/omrtext.js', 'js/plausible.js', 'js/imslp.js', 'js/transcribe.js', 'js/midifile.js', 'js/beat.js', 'js/fretpad.js', 'js/songs.js', 'js/teacher.js', 'js/tuner.js', 'js/guitar.js',
+  'js/capella.js', 'js/zip.js', 'js/demos.js', 'js/trainer.js', 'js/tools.js', 'js/smart.js', 'js/editor.js', 'js/compose.js', 'js/choir.js', 'js/analysis.js', 'js/drums.js', 'js/drumgrid.js', 'js/export.js', 'js/express.js', 'js/versions.js', 'js/audiofile.js', 'js/omr.js', 'js/omrnet.js', 'js/omrscore.js', 'js/omrtext.js', 'js/plausible.js', 'js/spell.js', 'js/imslp.js', 'js/transcribe.js', 'js/midifile.js', 'js/beat.js', 'js/fretpad.js', 'js/songs.js', 'js/teacher.js', 'js/tuner.js', 'js/guitar.js',
 ];
 // big parts that rarely change (libraries, recognition models) have a cache of their own, so that a new
 // version does not load them again. Count up when a file in vendor/ changes!
 const VCACHE = 'webpiano-vendor-3';
 const VENDOR = [
   'vendor/lamejs/lame.min.js', 'vendor/omr/model.json', 'vendor/omr/model.bin', 'vendor/basicpitch/tf.fesm.min.js', 'vendor/basicpitch/inference.js', 'vendor/basicpitch/toMidi.js', 'vendor/basicpitch/model.json', 'vendor/basicpitch/group1-shard1of1.bin', 'vendor/tfwasm/tf-backend-wasm.min.js', 'vendor/tfwasm/tfjs-backend-wasm-simd.wasm', 'vendor/opensheetmusicdisplay.min.js', 'vendor/pdfjs/pdf.min.mjs', 'vendor/pdfjs/pdf.worker.min.mjs', 'vendor/tesseract/tesseract.esm.min.js', 'vendor/tesseract/worker.min.js', 'vendor/tesseract/core.wasm.js', 'vendor/tesseract/deu.traineddata.gz',
+  ...['de', 'la', 'en', 'it', 'fr', 'es', 'nl'].map((l) => `vendor/words/${l}.txt.gz`),
 ];
 // ask the server, not the browser's own short-time cache (else old and new files get mixed)
 const fresh = (u) => new Request(u, { cache: 'no-cache' });

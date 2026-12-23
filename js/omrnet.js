@@ -279,7 +279,22 @@ export function skewOf(full, lim = 16) {
   const G = Math.PI / 180; let b = 0, bs = 0; const base = score(0);
   for (let d = -lim; d <= lim; d += 0.5) { const q = score(d * G); if (q > bs) { bs = q; b = d; } }
   for (let d = b - 0.4; d <= b + 0.41; d += 0.1) { const q = score(d * G); if (q > bs) { bs = q; b = d; } }
+  skewOf.sharp = bs / (w * h); // how clearly there are long level lines at all
   return bs > base * 1.12 ? b * G : 0;
+}
+// quarter turns to the right: 1 = 90°, 2 = upside down, 3 = 270°
+export function turnGray({ gray, w, h }, q) {
+  q = ((q % 4) + 4) % 4; if (!q) return { gray, w, h };
+  const W = q % 2 ? h : w, H = q % 2 ? w : h, o = new Uint8ClampedArray(W * H);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const X = q === 1 ? h - 1 - y : q === 2 ? w - 1 - x : y, Y = q === 1 ? x : q === 2 ? h - 1 - y : w - 1 - x; o[Y * W + X] = gray[y * w + x]; }
+  return { gray: o, w: W, h: H };
+}
+// clefs at the left end of the traced staves, per staff: near 1 on a page that is the right way up
+function clefsAt(R, traces) {
+  if (!traces.length) return 0;
+  const C = peaks(R, ['G', 'F', 'C', 'G8'], 0.35, 6, 6); let n = 0;
+  for (const t of traces) { const a = t[0], l = t[t.length - 1].x - a.x; if (C.some((c) => c.cx > a.x - 12 && c.cx < a.x + Math.max(40, l * 0.12) && c.cy > a.t - 14 && c.cy < a.b + 14)) n++; }
+  return n / traces.length;
 }
 // how far bar lines and stems still lean when the staves are level (the camera looked from the side)
 function leanOf(full, a) {
@@ -303,8 +318,11 @@ function rotateGray(img, a, lean = 0) {
 }
 
 // one page: scale the picture so that the staff space suits the network, find staves and symbols
-export async function readPage(src, progress) {
+// turn: quarter turns chosen by hand, otherwise the page is turned the right way up by itself
+export async function readPage(src, progress, hand) {
   let full = src.gray ? src : imageToGray(src, 3200);
+  // the sheet lies on its side: the staff lines run from top to bottom
+  let turn = hand || 0; if (hand) full = turnGray(full, hand); if (hand == null) { const side = turnGray(full, 1); skewOf(full); const a = skewOf.sharp; skewOf(side); if (skewOf.sharp > a * 1.3) { full = side; turn = 1; } }
   const skew = skewOf(full);
   const lean = leanOf(full, skew);
   if (Math.abs(skew) > 0.012 || Math.abs(lean) > 0.02) full = rotateGray(full, skew, lean);
@@ -325,8 +343,15 @@ export async function readPage(src, progress) {
   if (!best && g) for (const k of [900 / full.w, 1300 / full.w, 1900 / full.w]) { const o = await run(k); if (o.len > bestLen) { bestLen = o.len; best = o; } }
   if (!best) return { staves: [], systems: [], fifths: 0, angle: 0, img: resizeGray(full, Math.min(1, 1600 / full.w)), net: true };
   if (best.s < 8.6 || best.s > 13.2) { const o = await run((best.k * SPACE) / best.s); if (o.len > bestLen * 0.8) best = o; }
+  // hardly any clef on the left: perhaps the sheet stands on its head
+  const c0 = clefsAt(best.r, best.t);
+  if (c0 < 0.5 && hand == null) {
+    const keep = full; full = turnGray(full, 2); const o = await run(best.k);
+    if (clefsAt(o.r, o.t) > c0 + 0.2) { best = o; bestLen = o.len; turn += 2; } else full = keep;
+  }
   ({ im: img, r: R, t: st, s: S } = best);
   const res = assemble(R, img, st, S);
+  res.turn = turn;
   res.full = full; // for the text recognition (js/omrtext.js), dropped afterwards
   return res;
 }
@@ -351,8 +376,15 @@ function marksOf(R, S) {
   const L = peaks(R, ['dp', 'df', 'dm', 'ds', 'dz', 'dr'], 0.15, c2 * 0.5, c2 * 0.9).sort((a, b) => a.x - b.x), dyn = [];
   for (const q of L) { const g = dyn.find((d) => Math.min(q.v, d.v) > Math.max(q.v, d.v) * 0.4 && q.x - d.x1 < S * 1.9 && Math.abs(q.y - d.y) < S * 0.6); if (g) { g.t += q.k[1]; g.x1 = q.x; g.v = Math.max(g.v, q.v); } else dyn.push({ t: q.k[1], x: q.x, x1: q.x, y: q.y, v: q.v }); }
   const Dw = dyn.map((d) => ({ ...d, t: DYN.includes(d.t) ? d.t : DYN_AS[d.t] })).filter((d) => d.t);
-  // choirs and orchestras: the same sign in several staves at one place, so a weak one is believed as well
-  const D = Dw.filter((d) => d.v > 0.45 || (d.v > 0.18 && Dw.some((e) => e !== d && e.t === d.t && Math.abs(e.x - d.x) < S * 2.5 && Math.abs(e.y - d.y) > S * 5 && Math.abs(e.y - d.y) < S * 60 && e.v > (Dw.filter((z) => z.t === d.t && Math.abs(z.x - d.x) < S * 2.5).length > 2 ? 0.25 : 0.45))));
+  // choirs and orchestras: the same sign in several staves at one place, so weak ones are believed together
+  // and one that was taken for another letter follows the others
+  const mates = (d) => Dw.filter((e) => e !== d && Math.abs(e.x - d.x) < S * 2.5 && Math.abs(e.y - d.y) > S * 5 && Math.abs(e.y - d.y) < S * 60);
+  const D = []; for (const d of Dw) {
+    const M = [d, ...mates(d)], sum = {}, top = {}, cnt = {}; M.forEach((e) => { sum[e.t] = (sum[e.t] || 0) + e.v; top[e.t] = Math.max(top[e.t] || 0, e.v); cnt[e.t] = (cnt[e.t] || 0) + 1; });
+    const b = Object.keys(sum).reduce((x, y) => (sum[y] > sum[x] ? y : x)), sure = cnt[b] > 1 && sum[b] > 0.9 && top[b] > 0.32;
+    if (d.v < 0.6 && b !== d.t && sure && cnt[b] > cnt[d.t] && sum[b] > sum[d.t] * 1.6) D.push({ ...d, t: b });
+    else if (d.v > 0.45 || (d.v > 0.18 && b === d.t && sure)) D.push(d);
+  }
   // hairpins: the point and the open end, with two lines between them
   const A = peaks(R, ['hA'], 0.25, c2 * 1.5, c2 * 0.8), O = peaks(R, ['hO'], 0.25, c2 * 1.5, c2 * 0.8), pairs = [];
   for (const a of A) for (const o of O) {
@@ -382,6 +414,19 @@ function marksOf(R, S) {
   return { dyn: D, hair, slurs, arts: arts.filter((q) => q.v > 0.8 || !/staccato|tenuto/.test(q.k) || some(q.k) > 5) };
 }
 
+// two separate lines through the whole staff near x: their distance, else 0
+function twoLines(img, st, x, S) {
+  const { gray, w, h } = img, R = Math.ceil(S * 1.25), n = 2 * R + 1, x0 = Math.round(x) - R; if (x0 < 2 || x0 + n + 2 >= w) return 0;
+  const col = new Float32Array(n), top = st.topAt(x), bot = st.botAt(x), rows = [];
+  for (let k = 0; k < 8; k++) rows.push(Math.round(top + ((bot - top) * (k + (k % 2 ? 0.2 : 0.8) * 0.5 + 0.25)) / 8)); // between the lines
+  if (rows[0] < 1 || rows[7] >= h - 1) return 0;
+  const bg = rows.map((y) => { const v = []; for (let i = 0; i < n; i++) v.push(gray[y * w + x0 + i]); return v.sort((p, q) => p - q)[Math.floor(n * 0.8)]; });
+  for (let i = 0; i < n; i++) { const v = rows.map((y, k) => bg[k] - Math.min(gray[y * w + x0 + i - 1], gray[y * w + x0 + i], gray[y * w + x0 + i + 1])).sort((p, q) => p - q); col[i] = v[1]; }
+  const max = Math.max(...col); if (max < 25) return 0;
+  const P = []; for (let i = 0; i < n;) { if (col[i] < max * 0.5) { i++; continue; } let j = i; while (j + 1 < n && col[j + 1] >= max * 0.5) j++; P.push([i, j]); i = j + 1; }
+  for (let i = 1; i < P.length; i++) { const d = (P[i][0] + P[i][1] - P[i - 1][0] - P[i - 1][1]) / 2; if (d > S * 0.3 && d < S * 1.05 && P[i - 1][1] - P[i - 1][0] < S * 0.6) return d; }
+  return 0;
+}
 function assemble(R, img, traces, S) {
   const { hm, w } = R, c2 = S / 2;
   const heat = (c, x, y) => { x = Math.round(x); y = Math.round(y); return x < 0 || y < 0 || x >= w || y >= R.h ? 0 : hm[c][y * w + x] / 255; };
@@ -556,10 +601,13 @@ function assemble(R, img, traces, S) {
     // barlines: seen in enough staves of the system, double lines become one
     const cl = [];
     for (const q of sts.flatMap((st) => st.cand.map((c) => ({ ...c, st }))).sort((a, b) => b.v - a.v)) { const c = cl.find((k2) => Math.abs(k2.x - q.x) < S * 0.8 && !k2.m.some((m) => m.st === q.st)); if (c) { c.m.push(q); c.x = c.m.reduce((a, m) => a + m.x, 0) / c.m.length; } else cl.push({ x: q.x, m: [q] }); }
-    let bars = cl.map((c) => ({ x: c.x, v: c.m.reduce((a, m) => a + m.v, 0) / sts.length, at: sts.map((st) => { const m = c.m.find((q) => q.st === st); return m ? m.x : c.x; }) })).filter((c) => c.v > (sts.length > 1 ? 0.4 : 0.45)).sort((a, b) => a.x - b.x);
+    let bars = cl.map((c) => ({ x: c.x, all: c.m.length >= sts.length * 0.7, v: c.m.reduce((a, m) => a + m.v, 0) / sts.length, at: sts.map((st) => { const m = c.m.find((q) => q.st === st); return m ? m.x : c.x; }) })).filter((c) => c.v > (sts.length > 1 ? 0.4 : 0.45)).sort((a, b) => a.x - b.x);
     const left = Math.max(...sts.map((st) => st.left)), merged = [];
-    for (const b of bars) { const L = merged[merged.length - 1]; if (L && b.x - L.x2 < S * 1.35) { L.x2 = b.x; L.n++; L.w = b.x - L.x; L.at2 = b.at; } else merged.push({ ...b, x2: b.x, at2: b.at, n: 1 }); }
+    // a second line has to be there in nearly all staves, else it is the same line seen twice
+    for (const b of bars) { const L = merged[merged.length - 1]; if (L && b.x - L.x2 < S * 1.35) { if (L.all && b.all) { L.x2 = b.x; L.n++; L.w = b.x - L.x; L.at2 = b.at; } else if (b.v > L.v) Object.assign(L, { ...b, x2: b.x, at2: b.at }); } else merged.push({ ...b, x2: b.x, at2: b.at, n: 1 }); }
     bars = merged.filter((b) => b.x > left + S * 2);
+    // the picture decides about double lines: the network often sees only one
+    for (const b of bars) { const D = sts.map((st, i) => twoLines(img, st, b.at[i], S)).filter(Boolean); if (D.length >= Math.max(1, sts.length * 0.7)) { b.n = Math.max(b.n, 2); b.w = Math.max(b.w || 0, D.sort((x, y) => x - y)[D.length >> 1]); } else if (b.n > 1 && !D.length && b.w < S * 0.5) b.n = 1; }
     sy.bars = bars;
     sts.forEach((st, i) => { st.bars = bars.map((b) => b.at[i]); st.bars2 = bars.map((b) => b.at2[i]); });
     // repeat dots

@@ -57,7 +57,8 @@
   <symbol id="i-flame" viewBox="0 0 24 24"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.07-2.14-.22-4.05 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.15.43-2.29 1-3 0 1.6 1.2 2.5 2.5 2.5z"/></symbol>
   <symbol id="i-repeat" viewBox="0 0 24 24"><path d="M17 2l4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></symbol>
   <symbol id="i-guitar" viewBox="0 0 24 24"><path d="M14.5 9.5l6-6M18.5 3.5l2 2M13.2 10.8a3.6 3.6 0 0 0-5 .2c-.6.6-.8 1.4-1 2.1-.2.6-.6 1-1.2 1.1-1.3.3-2.3 1-2.8 2-1 2 .6 4.7 3 4.8 1.4.1 2.6-.6 3.2-1.8.4-.8.6-1.5 1.2-1.8.6-.3 1.4-.4 2-.9a3.6 3.6 0 0 0 .6-5.7z"/><circle cx="10" cy="15" r="1.3"/></symbol>
-  <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.6"/></symbol>
+  <symbol id="i-flash" viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></symbol>
+<symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.6"/></symbol>
   <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></symbol>
   <symbol id="i-paste" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 10h6M9 14h6"/></symbol>
   <symbol id="i-cut" viewBox="0 0 24 24"><circle cx="6" cy="18" r="3"/><circle cx="18" cy="18" r="3"/><path d="M8 16L19 4M16 16L5 4"/></symbol>
@@ -89,6 +90,11 @@
 </svg>
 
 <div id="app" data-tab="play">
+<script>
+// start in the area of the last time at once, not in "Klavier" first (js/app.js takes over)
+try { const p = new URLSearchParams(location.search), s = JSON.parse(localStorage.getItem('webpiano-session') || '{}'), t = p.has('tab') ? p.get('tab') : p.has('shared') || p.has('resume') ? 'score' : s && s.tab;
+  if (/^(score|edit|voice|trainer|tune|guitar|tools|settings)$/.test(t)) { document.documentElement.dataset.boot = t; document.getElementById('app').dataset.tab = t; } } catch (e) { /* first start */ }
+</script>
   <header class="topbar">
     <div class="brand" title="Cantoro"><svg class="logo"><use href="#i-logo"/></svg><span class="brand-text">Cantoro</span></div>
     <div id="pageTitle" class="page-title">Klavier</div>
@@ -103,7 +109,7 @@
       <div class="sel-wrap" id="instWrap"><select id="instrument" aria-label="Klang"></select></div>
       <button id="findBtn" class="icon-btn" title="Suchen: Stück, Funktion, Einstellung (Strg+K)" aria-label="Suchen"><svg class="i"><use href="#i-search"/></svg></button>
       <button id="micBtn" class="icon-btn" title="Mikrofon als Eingabe (Gesang)"><svg class="i"><use href="#i-mic"/></svg></button>
-      <button id="recBtn" class="icon-btn pro" title="MIDI-Aufnahme starten/stoppen"><svg class="i"><use href="#i-rec"/></svg></button>
+      <button id="recBtn" class="icon-btn" title="MIDI-Aufnahme starten/stoppen"><svg class="i"><use href="#i-rec"/></svg></button>
       <button id="pianoModeBtn" class="icon-btn" title="Nur-Tasten-Modus (Vollbild)"><svg class="i"><use href="#i-expand"/></svg></button>
       <button id="reloadBtn" class="icon-btn desk-only" title="Neu laden"><svg class="i"><use href="#i-reload"/></svg></button>
       <button id="menuBtn" class="icon-btn" title="Menü"><svg class="i"><use href="#i-menu"/></svg></button>
@@ -186,8 +192,8 @@
             <option value="wait">Warte-Modus</option>
           </select></div>
           <label class="tempo" title="Tempo"><svg class="i"><use href="#i-clock"/></svg><input type="range" id="tempo" min="25" max="150" value="100" step="5"><span id="tempoVal">100%</span></label>
-          <button id="startToneBtn" class="btn icon ghost pro" title="Anfangston: Tonika-Akkord + erster Ton deiner Stimme (Enter)"><svg class="i"><use href="#i-fork"/></svg></button>
-          <button id="scoreRecBtn" class="btn icon ghost pro" title="Audio-Aufnahme (Mikrofon + Begleitung)"><svg class="i"><use href="#i-rec"/></svg></button>
+          <button id="startToneBtn" class="btn icon ghost" title="Anfangston: Tonika-Akkord + erster Ton deiner Stimme (Enter)"><svg class="i"><use href="#i-fork"/></svg></button>
+          <button id="scoreRecBtn" class="btn icon ghost" title="Audio-Aufnahme (Mikrofon + Begleitung)"><svg class="i"><use href="#i-rec"/></svg></button>
           <button id="editScoreBtn" class="btn icon ghost" title="Bearbeiten (Alt+7)"><svg class="i"><use href="#i-pen"/></svg></button>
           <button id="focusBtn" class="btn icon ghost" title="Vollbild zum Üben: nur Noten und Klavier (F)"><svg class="i"><use href="#i-expand"/></svg></button>
           <button id="moreBtn" class="btn icon ghost" title="Übe-Optionen"><svg class="i"><use href="#i-sliders"/></svg></button>
@@ -306,6 +312,7 @@
           <button class="tbtn play" id="edPlay" title="Abspielen ab Auswahl (Leertaste)"><svg class="i"><use href="#i-play"/></svg></button>
           <span class="ed-sep"></span>
           <button class="btn ghost" id="edInBtn" aria-haspopup="menu" title="Eingabe: einspielen, einsingen, Akkorde, PC-Tastatur, Kamera, Audiodatei"><svg class="i"><use href="#i-rec"/></svg><span class="bl">Eingabe</span><svg class="i car"><use href="#i-down"/></svg></button>
+          <button class="btn ghost" id="edCam" title="Noten mit der Kamera scannen (Notenerkennung)"><svg class="i"><use href="#i-camera"/></svg><span class="bl">Scannen</span></button>
           <button class="btn ghost ed-mode ed-rec" id="edRec" title="Noten-Erkennung: zum Metronom spielen oder singen – wird automatisch gesetzt"><svg class="i"><use href="#i-rec"/></svg><span class="bl">Erkennen</span></button>
           <button class="btn ghost ed-mode desk-only" id="edPianoBtn" title="Klavier-Eingabe: die PC-Tastatur wird zur Klaviatur (Y/Z–M und Q–P), gehaltene Tasten = Akkord (F2)"><svg class="i"><use href="#i-keyboard"/></svg><span class="bl">Klavier</span></button>
           <button class="btn ghost ed-mode" id="edChordBarBtn" title="Akkord-Eingabe: Akkorde per Name oder Stufe als Noten setzen (F3)"><b class="chd">Am7</b><span class="bl">Akkorde</span></button>
@@ -314,21 +321,19 @@
           <button class="tbtn" id="edCmdBtn" title="Befehl suchen – alle Funktionen (Strg+K)"><svg class="i"><use href="#i-search"/></svg></button>
           <button class="btn ghost" id="edAssistBtn" title="Assistent: Akkorde, Begleitung, 2. Stimme, Fortsetzung, Satz-Check"><svg class="i"><use href="#i-spark"/></svg><span class="bl">Assistent</span></button>
           <button class="btn ghost ed-pal-btn" id="edPalBtn" title="Paletten: Bögen, Dynamik, Wiederholungen, Sprünge, Text, Schlüssel, Tonart- und Taktwechsel … (P)"><svg class="i"><use href="#i-grid"/></svg><span class="bl">Paletten</span></button>
-          <button class="btn ghost" id="edUiBtn" aria-haspopup="menu" title="Ansicht: Einfach / Profi, Größe, Seite oder Endlos, Vorschläge"><svg class="i"><use href="#i-eye"/></svg><span class="bl">Ansicht</span><svg class="i car"><use href="#i-down"/></svg></button>
+          <button class="btn ghost" id="edUiBtn" aria-haspopup="menu" title="Ansicht: Größe, Seite oder Endlos, Vorschläge"><svg class="i"><use href="#i-eye"/></svg><span class="bl">Ansicht</span><svg class="i car"><use href="#i-down"/></svg></button>
           <span hidden>
-            <button class="btn ghost pro" id="edCam" title="Noten mit der Kamera scannen (Notenerkennung)"><svg class="i"><use href="#i-camera"/></svg><span class="bl">Scan</span></button>
-            <button class="btn ghost pro" id="edA2N" title="Aufnahme oder Audiodatei in Noten umwandeln"><svg class="i"><use href="#i-mic"/></svg><span class="bl">Audio</span></button>
-            <button class="tbtn pro" id="edZoomOut" title="Kleiner"><svg class="i"><use href="#i-zoomout"/></svg></button>
-            <button class="tbtn pro" id="edZoomIn" title="Größer"><svg class="i"><use href="#i-zoomin"/></svg></button>
-            <button class="btn primary" id="edPractice" title="Im Noten-Bereich üben"><svg class="i"><use href="#i-target"/></svg><span class="bl">Üben</span></button>
+            <button class="btn ghost" id="edA2N" title="Aufnahme oder Audiodatei in Noten umwandeln"><svg class="i"><use href="#i-mic"/></svg><span class="bl">Audio</span></button>
+            <button class="tbtn" id="edZoomOut" title="Kleiner"><svg class="i"><use href="#i-zoomout"/></svg></button>
+            <button class="tbtn" id="edZoomIn" title="Größer"><svg class="i"><use href="#i-zoomin"/></svg></button>
           </span>
         </div>
         <div class="ed-row pal">
           <div class="pal-sec" data-l="Wert">
             <div class="pal-grp" id="edDurs"></div>
             <button class="pbtn" id="edDot" title="Punktierung (.)"><b>.</b></button>
-            <button class="pbtn pro" id="edTup" title="Triole (Strg+3) – Duole, Quintole, Sextole, Septole: Strg+2/5/6/7, Paletten oder Rechtsklick"><b>3</b></button>
-            <button class="pbtn pro" id="edGrace" title="Vorschlagsnote vor der gewählten Note (Q)"><b style="font-size:11px">♪↗</b></button>
+            <button class="pbtn" id="edTup" title="Triole (Strg+3) – Duole, Quintole, Sextole, Septole: Strg+2/5/6/7, Paletten oder Rechtsklick"><b>3</b></button>
+            <button class="pbtn" id="edGrace" title="Vorschlagsnote vor der gewählten Note (Q)"><b style="font-size:11px">♪↗</b></button>
             <button class="pbtn" id="edRest" title="Pause (0 oder R)"><svg viewBox="0 0 24 24" class="nt"><path d="M10 3l4 4.5-3 3.5 3.5 4.5c-2-1-4-.6-3.6 1.6.3 1.6 1.4 2.4 2.1 2.9-3-.7-4.8-2.8-3.6-5.2l2.3-2.6L9 8.6z" fill="currentColor"/></svg></button>
           </div>
           <div class="pal-sec" data-l="Takt">
@@ -338,23 +343,23 @@
           <div class="pal-sec" data-l="Ton">
             <button class="pbtn" id="edFlat" title="Halbton tiefer / ♭ (− oder ↓)"><b>♭</b></button>
             <button class="pbtn" id="edSharp" title="Halbton höher / ♯ (+ oder ↑)"><b>♯</b></button>
-            <button class="pbtn pro" id="edEnh" title="Enharmonisch verwechseln (J)"><b>♯♭</b></button>
+            <button class="pbtn" id="edEnh" title="Enharmonisch verwechseln (J)"><b>♯♭</b></button>
             <button class="pbtn" id="edOctD" title="Oktave tiefer (Strg+↓)"><b>8<sub>−</sub></b></button>
             <button class="pbtn" id="edOctU" title="Oktave höher (Strg+↑)"><b>8<sup>+</sup></b></button>
           </div>
           <div class="pal-sec" data-l="Zeichen">
             <button class="pbtn" id="edTie" title="Haltebogen zur nächsten Note (T)"><svg viewBox="0 0 24 24" class="nt"><path d="M3 13c4 5 14 5 18 0" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
-            <button class="pbtn pro" id="edSlur" title="Bindebogen (O) – über den Bereich oder bis zur nächsten Note"><svg viewBox="0 0 24 24" class="nt"><path d="M3 15c3-8 15-8 18 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
-            <button class="pbtn pro" id="edChord" title="Akkord-Modus: Tasten werden zur ausgewählten Note hinzugefügt (N)"><b>Akk</b></button>
+            <button class="pbtn" id="edSlur" title="Bindebogen (O) – über den Bereich oder bis zur nächsten Note"><svg viewBox="0 0 24 24" class="nt"><path d="M3 15c3-8 15-8 18 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+            <button class="pbtn" id="edChord" title="Akkord-Modus: Tasten werden zur ausgewählten Note hinzugefügt (N)"><b>Akk</b></button>
             <button class="pbtn" data-art="staccato" title="Staccato (S)"><b>•</b></button>
             <button class="pbtn" data-art="accent" title="Akzent (V)"><b>&gt;</b></button>
-            <button class="pbtn pro" data-art="tenuto" title="Tenuto"><b>–</b></button>
-            <button class="pbtn pro" data-art="fermata" title="Fermate"><b>𝄐</b></button>
-            <div class="sel-wrap pro"><select id="edDyn" title="Dynamik"><option value="">Dyn.</option><option>pp</option><option>p</option><option>mp</option><option>mf</option><option>f</option><option>ff</option></select></div>
+            <button class="pbtn" data-art="tenuto" title="Tenuto"><b>–</b></button>
+            <button class="pbtn" data-art="fermata" title="Fermate"><b>𝄐</b></button>
+            <div class="sel-wrap"><select id="edDyn" title="Dynamik"><option value="">Dyn.</option><option>pp</option><option>p</option><option>mp</option><option>mf</option><option>f</option><option>ff</option></select></div>
           </div>
           <div class="pal-sec" data-l="Auswahl">
             <button class="pbtn" id="edMulti" title="Mehrfachauswahl: Tippen wählt Noten dazu oder ab, Ziehen auf freier Fläche = Lasso (Strg+Klick / Maus ziehen)"><svg viewBox="0 0 24 24" class="nt"><rect x="3.5" y="3.5" width="17" height="17" rx="2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-dasharray="3 2.4"/><ellipse cx="10" cy="14.5" rx="3" ry="2.2" fill="currentColor" transform="rotate(-20 10 14.5)"/><path d="M12.8 13.5V7" stroke="currentColor" stroke-width="1.6"/></svg></button>
-            <button class="pbtn pro" id="edMeas" title="Takt mit Pausen auffüllen / neuer Takt (M)"><b>|+</b></button>
+            <button class="pbtn" id="edMeas" title="Takt mit Pausen auffüllen / neuer Takt (M)"><b>|+</b></button>
           <button class="pbtn wide-only" id="edCopy" title="Kopieren (Strg+C)"><svg class="i"><use href="#i-copy"/></svg></button>
           <button class="pbtn wide-only" id="edPaste" title="Einfügen nach der Auswahl (Strg+V)"><svg class="i"><use href="#i-paste"/></svg></button>
             <button class="pbtn danger" id="edDel" title="Löschen (Entf / Rücktaste)"><svg class="i"><use href="#i-trash"/></svg></button>
@@ -362,13 +367,13 @@
         </div>
         <div class="ed-row sub">
           <div id="edStaves" class="staff-chips"></div>
-          <div class="ed-voices pro" title="Stimme im System (Strg+Alt+1 … 4) – 1 und 3 Hälse oben, 2 und 4 unten"><button id="edV1" data-voice="0">St. 1</button><button id="edV2" data-voice="1">St. 2</button><button id="edV3" data-voice="2">3</button><button id="edV4" data-voice="3">4</button><button id="edVMute" class="vmute" title="Aktuelle Stimme beim Abspielen stummschalten (Strg+Alt+M)">🔊</button></div>
+          <div class="ed-voices" title="Stimme im System (Strg+Alt+1 … 4) – 1 und 3 Hälse oben, 2 und 4 unten"><button id="edV1" data-voice="0">St. 1</button><button id="edV2" data-voice="1">St. 2</button><button id="edV3" data-voice="2">3</button><button id="edV4" data-voice="3">4</button><button id="edVMute" class="vmute" title="Aktuelle Stimme beim Abspielen stummschalten (Strg+Alt+M)">🔊</button></div>
           <button id="edConcert" class="tbtn ed-concert hidden" title="Transponierende Instrumente: notiert (wie in der Stimme des Spielers) oder klingend (wie sie tatsächlich klingen) anzeigen">Notiert</button>
-          <input id="edChordIn" class="ed-lyric ed-chord-in pro" type="text" placeholder="Akkord (K)" autocomplete="off" title="Akkordsymbol zur gewählten Note (Enter = übernehmen, leer = löschen)">
-          <div class="sel-wrap mini pro"><select id="edVerse" title="Strophe für den Liedtext"><option value="1">1.</option><option value="2">2.</option><option value="3">3.</option><option value="4">4.</option><option value="5">5.</option></select></div>
+          <input id="edChordIn" class="ed-lyric ed-chord-in" type="text" placeholder="Akkord (K)" autocomplete="off" title="Akkordsymbol zur gewählten Note (Enter = übernehmen, leer = löschen)">
+          <div class="sel-wrap mini"><select id="edVerse" title="Strophe für den Liedtext"><option value="1">1.</option><option value="2">2.</option><option value="3">3.</option><option value="4">4.</option><option value="5">5.</option></select></div>
           <div id="edHints" class="ed-hints hidden" aria-live="polite"></div>
           <input id="edLyric" class="ed-lyric" type="text" placeholder="Liedtext zur Note … (L · Enter = nächste, Silbe-)" autocomplete="off">
-          <span hidden><button class="pbtn pro" id="edRange" title="Bereich auswählen: Tippen erweitert die Auswahl (oder Shift+Klick / Shift+←→)"><b>[ ]</b></button><button class="pbtn pro" id="edCut" title="Ausschneiden (Strg+X)"><svg class="i"><use href="#i-cut"/></svg></button><button class="pbtn pro" id="edDup" title="Duplizieren (Strg+D)"><b>×2</b></button></span>
+          <span hidden><button class="pbtn" id="edRange" title="Bereich auswählen: Tippen erweitert die Auswahl (oder Shift+Klick / Shift+←→)"><b>[ ]</b></button><button class="pbtn" id="edCut" title="Ausschneiden (Strg+X)"><svg class="i"><use href="#i-cut"/></svg></button><button class="pbtn" id="edDup" title="Duplizieren (Strg+D)"><b>×2</b></button></span>
         </div>
         <div id="edSelBar" class="ed-selbar hidden" role="toolbar" aria-label="Auswahl">
           <b id="edSelTxt" class="sb-txt">2 Noten</b>
@@ -1092,7 +1097,7 @@
             <label class="srow">Sichtbare weiße Tasten (quer) <span class="rng"><input type="range" id="sKeysL" min="7" max="36"><b id="sKeysLv"></b></span></label>
             <label class="srow">Sichtbare weiße Tasten (hoch) <span class="rng"><input type="range" id="sKeysP" min="5" max="24"><b id="sKeysPv"></b></span></label>
             <label class="srow">Höhe im Klavier-Tab <span class="rng"><input type="range" id="sKbHPlay" min="35" max="92"><b id="sKbHPlayv"></b></span></label>
-            <label class="srow pro">Höhe in Noten/Trainer <span class="rng"><input type="range" id="sKbH" min="20" max="75" class="pro"><b id="sKbHv"></b></span></label>
+            <label class="srow">Höhe in Noten/Trainer <span class="rng"><input type="range" id="sKbH" min="20" max="75"><b id="sKbHv"></b></span></label>
             <label class="srow">Beschriftung
               <select id="sLabels"><option value="off">Aus</option><option value="c">Nur C</option><option value="white">Weiße Tasten</option><option value="all">Alle Tasten</option><option value="pc">PC-Tasten</option></select>
             </label>
@@ -1104,9 +1109,9 @@
             </label>
             <label class="srow sw"><span>Beim Start im Tasten-Vollbild öffnen</span><input type="checkbox" id="sStartKeys"></label>
             <label class="srow sw"><span>„Klavier“ öffnet das Tasten-Vollbild</span><input type="checkbox" id="sPlayKeys"></label>
-            <label class="srow sw pro"><span>Zwei Tastaturen übereinander</span><input type="checkbox" id="sDual" class="pro"></label>
+            <label class="srow sw"><span>Zwei Tastaturen übereinander</span><input type="checkbox" id="sDual"></label>
             <label class="srow sw" title="Bei zwei Tastenreihen (Handy hochkant): die obere Reihe setzt die untere nach rechts fort"><span>Zwei Reihen: gemeinsam verschieben</span><input type="checkbox" id="sRows"></label>
-            <label class="srow sw desk-only"><span>PC-Tastatur: Belegung „Zwei Hände“ <small class="muted">(links Y X C V B, rechts I O P Ü + – die Tasten blockieren sich dann kaum noch)</small></span><input type="checkbox" id="sPcHands"></label>
+            <label class="srow"><span>Tastatur als Klavier: Belegung <small class="muted">(für zehn Töne gleichzeitig: „Eine Reihe mit Umschalttasten“)</small></span><select id="sPcLay"></select></label>
             <div class="srow"><span>Kommen alle 10 Finger an?</span><button class="btn" id="keyTestBtn"><svg class="i"><use href="#i-hand"/></svg> Testen</button></div>
             <div class="srow"><span>PC-Tastatur &amp; Kürzel</span><button class="btn" id="helpBtn2"><svg class="i"><use href="#i-keyboard"/></svg> Anzeigen</button></div>
           </div>
@@ -1115,15 +1120,14 @@
           <h3><svg class="i"><use href="#i-hand"/></svg> Spielen</h3>
           <div class="slist">
             <label class="srow sw"><span>Tastatur folgt beim Abspielen den Noten <small class="muted">(aus: die Klaviatur bewegt sich nur, wenn du sie verschiebst)</small></span><input type="checkbox" id="sFollow"></label>
-            <label class="srow sw pro"><span>Anschlagdynamik (weiter unten tippen = lauter)</span><input type="checkbox" id="sVelY" class="pro"></label>
-            <label class="srow sw pro"><span>Zwei-Finger-Zoom direkt auf den Tasten</span><input type="checkbox" id="sPinch" class="pro"></label>
+            <label class="srow sw"><span>Anschlagdynamik (weiter unten tippen = lauter)</span><input type="checkbox" id="sVelY"></label>
+            <label class="srow sw"><span>Zwei-Finger-Zoom direkt auf den Tasten</span><input type="checkbox" id="sPinch"></label>
             <label class="srow sw"><span>Haptischer Anschlag (kurze Vibration beim Antippen, Android)</span><input type="checkbox" id="sVibrate"></label>
           </div>
         </div>
         <div class="sgroup">
           <h3><svg class="i"><use href="#i-pen"/></svg> Notensatz &amp; Bedienung</h3>
           <div class="slist">
-            <label class="srow">Bedienansicht <select id="sUiMode"><option value="auto">Automatisch (PC: Profi · Handy: Einfach)</option><option value="simple">Einfach – nur das Wichtigste</option><option value="pro">Profi – alle Funktionen</option></select></label>
             <label class="srow sw desk-only"><span>PC-Tastatur als Klaviatur <small class="muted">(Y/Z–M und Q–P wie im Klavier-Bereich statt Buchstaben C–H; gehaltene Tasten = Akkord · F2 schaltet um)</small></span><input type="checkbox" id="sEdPiano"></label>
             <label class="srow sw"><span>Intelligente Vorschläge <small class="muted">(fehlende Akkordtöne, nächster Ton/Akkord, freier Platz im Takt)</small></span><input type="checkbox" id="sEdHints"></label>
           </div>
@@ -1134,7 +1138,7 @@
             <label class="srow">Kammerton a¹ <span class="rng"><input type="number" id="sA4" min="380" max="480" step="0.5" class="n3"> Hz</span></label>
             <div class="srow presets" id="a4Presets"></div>
             <label class="srow">Temperatur <select id="sTemper"></select></label>
-            <label class="srow pro">Grundton der Stimmung <select id="sTemperRoot" class="pro"></select></label>
+            <label class="srow">Grundton der Stimmung <select id="sTemperRoot"></select></label>
           </div>
           <p class="muted small">Gilt für alle Klänge, Referenztöne und das Stimmgerät. Barock-Ensembles: 415 Hz, Werckmeister III oder Vallotti.</p>
         </div>
@@ -1338,7 +1342,6 @@
     <div class="menu-list">
       <button class="ml" data-act="piano"><svg class="i"><use href="#i-expand"/></svg>Nur Tasten</button>
       <button class="ml" data-act="fs"><svg class="i"><use href="#i-expand"/></svg>Vollbild an/aus</button>
-      <button class="ml" data-act="uimode"><svg class="i"><use href="#i-sliders"/></svg><b id="mlUi">Bedienansicht: Automatisch</b></button>
     </div>
     <div class="menu-sec">Hilfe &amp; App</div>
     <div class="menu-list">
@@ -1354,19 +1357,32 @@
     <div class="ed-props-box omr-box">
       <button class="help-x" id="omrX"><svg class="i"><use href="#i-x"/></svg></button>
       <h2><svg class="i"><use href="#i-camera"/></svg> Noten scannen</h2>
-      <p class="muted small">Aus einem Foto, Scan oder PDF gedruckter Noten wird ein spielbares Stück. Schräg fotografiert ist in Ordnung, wichtig ist ein scharfes Bild der ganzen Seite. Alles bleibt auf deinem Gerät.</p>
+      <p class="muted small">Aus einem Foto, Scan oder PDF gedruckter Noten wird ein spielbares Stück. Schräg, quer oder auf dem Kopf ist in Ordnung, wichtig ist ein scharfes Bild der ganzen Seite. Alles bleibt auf deinem Gerät.</p>
       <div class="omr-stage">
         <video id="omrVideo" playsinline muted class="hidden"></video>
         <canvas id="omrCanvas" class="hidden"></canvas>
         <div id="omrEmpty" class="omr-empty"><span class="fine">Bild oder PDF hierher ziehen<br>oder mit Strg+V einfügen</span><span class="coarse">Fotografiere das Notenblatt oder<br>wähle ein Foto oder PDF</span></div>
         <div id="omrBusy" class="omr-busy hidden"><b></b><span class="a2n-bar"><i></i></span></div>
       </div>
+      <div class="omr-pics">
+        <div id="omrTray" class="omr-tray hidden"></div>
+        <div id="omrPgAct" class="omr-pgact hidden"><b id="omrPgNo"></b>
+          <button class="tbtn" id="omrPrev" title="Weiter nach vorn"><svg class="i"><use href="#i-left"/></svg></button>
+          <button class="tbtn" id="omrNext" title="Weiter nach hinten"><svg class="i"><use href="#i-right"/></svg></button>
+          <button class="tbtn" id="omrTurn" title="Um 90° drehen (gedrehte Blätter werden sonst von selbst erkannt)"><svg class="i"><use href="#i-redo"/></svg></button>
+          <button class="tbtn" id="omrDel" title="Seite löschen"><svg class="i"><use href="#i-trash"/></svg></button>
+        </div>
+      </div>
+      <div class="row-inline omr-act omr-cam-only">
+        <button class="btn primary" id="omrShot"><svg class="i"><use href="#i-camera"/></svg> Aufnehmen</button>
+        <button class="btn" id="omrLight" aria-pressed="false" title="Licht der Kamera ein- oder ausschalten"><svg class="i"><use href="#i-flash"/></svg> <span>Blitz</span></button>
+      </div>
       <div class="row-inline omr-act">
-        <button class="btn" id="omrCamBtn"><svg class="i"><use href="#i-camera"/></svg> Kamera</button>
-        <button class="btn primary hidden" id="omrShot"><svg class="i"><use href="#i-camera"/></svg> Aufnehmen</button>
+        <button class="btn primary hidden" id="omrRead"><svg class="i"><use href="#i-check"/></svg> <span>Noten lesen</span></button>
+        <button class="btn" id="omrCamBtn"><svg class="i"><use href="#i-camera"/></svg> <span class="one">Kamera</span><span class="more">Weitere Seite</span></button>
         <label class="btn"><svg class="i"><use href="#i-folder"/></svg> Foto / PDF<input type="file" id="omrFile" accept="image/*,application/pdf,.pdf" multiple hidden></label>
         <button class="btn" id="omrPaste" title="Bild oder PDF aus der Zwischenablage (Strg+V)"><svg class="i"><use href="#i-paste"/></svg> Einfügen</button>
-        <label class="omr-add omr-res"><input type="checkbox" id="omrAdd"> als weitere Seite anhängen</label>
+        <input type="file" id="omrNative" accept="image/*" capture="environment" hidden>
       </div>
       <p id="omrInfo" class="muted small"></p>
       <div class="form-grid omr-res">

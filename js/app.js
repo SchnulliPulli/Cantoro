@@ -53,7 +53,7 @@ const DEFAULTS = {
   keysL: isPhone ? 10 : isTablet ? 15 : 24, keysP: isPhone ? 7 : isTablet ? 11 : 16,
   kbHPlay: isPhone ? 72 : isTablet ? 64 : 58, kbHPlayP: isPhone ? 50 : 48, kbH: isPhone ? 46 : 40, kbHScoreP: 22, kbHEditP: 28,
   labels: 'c', naming: 'de', dual: false, rowsLinked: true, follow: false, theme: 'dark', pedalMode: 'auto',
-  a4: 440, temper: 'equal', temperRoot: 0, wake: true, vibrate: matchMedia('(pointer: coarse)').matches, pinchKeys: true, scale: '', startKeys: isTouchDev, playKeys: isTouchDev, edHints: true, autoBackup: 'weekly', uiMode: 'auto', scoreFmt: 'Endless', scoreFit: 'width', autoScroll: true, expr: { on: true, human: 0.5 }, skipRests: false, acc: { style: 'off', last: 'block', src: 'auto', inst: 'grand', vol: 0.6, bass: true, show: false },
+  a4: 440, temper: 'equal', temperRoot: 0, wake: true, vibrate: matchMedia('(pointer: coarse)').matches, pinchKeys: true, scale: '', startKeys: isTouchDev, playKeys: isTouchDev, edHints: true, autoBackup: 'weekly', scoreFmt: 'Endless', scoreFit: 'width', autoScroll: true, expr: { on: true, human: 0.5 }, skipRests: false, acc: { style: 'off', last: 'block', src: 'auto', inst: 'grand', vol: 0.6, bass: true, show: false },
 };
 const settings = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('webpiano-settings') || '{}') };
 settings.expr = { ...DEFAULTS.expr, ...(settings.expr || {}) };
@@ -316,13 +316,26 @@ const KEYSTD = {
 // swallowed by the keyboard itself (ghosting) and never reaches the app. In "Zwei Hände" the right hand sits on
 // the right end of the upper letter row (I O P Ü +) and continues where the left hand (Y X C V B) ends: ten
 // fingers then lie on (almost) ten different columns, where this cannot happen.
+var layoutMap = null;
+const isDE = /^de\b/i.test(navigator.language || '');
 const KEYMAP = {};
+const shiftNotes = () => KEYMAP.ShiftLeft != null || KEYMAP.ShiftRight != null;
 function setPcLayout(id) {
   Object.keys(KEYMAP).forEach((k) => delete KEYMAP[k]);
   Object.assign(KEYMAP, KEYSTD);
   if (id === 'hands') {
     for (const c of ['KeyQ', 'Digit2', 'KeyW', 'Digit3', 'KeyE', 'KeyR', 'Digit5', 'KeyT', 'Digit6', 'KeyY', 'Digit7', 'KeyU', 'KeyI', 'Digit9', 'KeyO', 'Digit0', 'KeyP', 'BracketLeft', 'Equal', 'BracketRight']) KEYMAP[c] = KEYSTD[c] - 12;
     KEYMAP.IntlBackslash = -1;
+  }
+  // white notes along the bottom row. The two Shift keys have wires of their own on nearly every keyboard and
+  // come on top of what it can report at once (6 keys and the modifiers over USB boot and Bluetooth)
+  const iso = isDE || (layoutMap && layoutMap.has('IntlBackslash'));
+  if (id === 'row') { if (iso) KEYMAP.IntlBackslash = -1; KEYMAP.ShiftLeft = iso ? -3 : -1; KEYMAP.ShiftRight = 17; }
+  if (id === 'own') {
+    const X = (c) => { for (const [r, o] of [['Digit1 Digit2 Digit3 Digit4 Digit5 Digit6 Digit7 Digit8 Digit9 Digit0 Minus Equal', 0], ['Tab KeyQ KeyW KeyE KeyR KeyT KeyY KeyU KeyI KeyO KeyP BracketLeft BracketRight', -0.5], ['CapsLock KeyA KeyS KeyD KeyF KeyG KeyH KeyJ KeyK KeyL Semicolon Quote Backslash Enter', -0.25], ['ShiftLeft IntlBackslash KeyZ KeyX KeyC KeyV KeyB KeyN KeyM Comma Period Slash ShiftRight', -0.75]]) { const i = r.split(' ').indexOf(c); if (i >= 0) return i + o; } return 20; };
+    const own = [...(settings.pcOwn || [])].sort((a, b) => X(a) - X(b)), W = [0, 2, 4, 5, 7, 9, 11];
+    Object.keys(KEYMAP).forEach((k) => delete KEYMAP[k]);
+    own.forEach((c, i) => { KEYMAP[c] = W[i % 7] + 12 * Math.floor(i / 7); });
   }
 }
 setPcLayout(settings.pcLayout);
@@ -406,7 +419,7 @@ window.addEventListener('keydown', (e) => {
   if (activeTab === 'edit' && edGlobalKey(e)) { e.preventDefault(); return; }
   if (activeTab === 'edit' && !$('edKeyDlg').classList.contains('hidden')) { if (e.code === 'Escape') { closeKeyDlg(); e.preventDefault(); } return; }
   if (activeTab === 'edit' && $('edProps').classList.contains('hidden') && $('edNewDlg').classList.contains('hidden') && $('help').classList.contains('hidden') && (!editor.rec || e.code === 'Escape' || e.code === 'Space')) {
-    const pianoNote = edPianoOn && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && KEYMAP[e.code] != null;
+    const pianoNote = edPianoOn && !e.altKey && !e.ctrlKey && !e.metaKey && (!e.shiftKey || shiftNotes()) && KEYMAP[e.code] != null;
     if (!pianoNote) {
       if (edPianoOn && !e.altKey && !e.ctrlKey && !e.metaKey && edPianoKey(e)) { e.preventDefault(); return; }
       if (editor.key(e)) { e.preventDefault(); return; }
@@ -421,7 +434,7 @@ window.addEventListener('keydown', (e) => {
     else { setPedal(true); spacePedal = true; }
     return;
   }
-  if (shortcut(e)) { e.preventDefault(); return; }
+  if (!(shiftNotes() && e.shiftKey && !e.altKey && KEYMAP[e.code] != null) && shortcut(e)) { e.preventDefault(); return; }
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   const off = KEYMAP[e.code];
   if (off == null || e.repeat) return;
@@ -432,42 +445,47 @@ window.addEventListener('keydown', (e) => {
   if (kbdDown.has(e.code)) return;
   const m = kbdBase + off;
   kbdDown.set(e.code, m);
-  userDown(m, e.shiftKey ? 1 : 0.75);
+  userDown(m, e.shiftKey && !shiftNotes() ? 1 : 0.75);
   if (settings.follow) keysEnsure([m]);
 });
 // ----- test: how many keys / fingers arrive at the same time? -----
 let rollTest = null;
+const PC_LAYOUTS = { std: 'Standard (Y–M und Q–P)', hands: 'Zwei Hände (Y X C V B und I O P Ü +)', row: 'Eine Reihe mit Umschalttasten', own: 'Eigene Tasten' };
+const PC_HINT = { row: '⇧ Y X C V und M , . - ⇧: zehn Töne in einer Reihe. Die beiden Umschalttasten zählen bei fast allen Tastaturen extra.', own: 'Deine Tasten aus dem Test, von links nach rechts als weiße Tasten.' };
+const pcKeyName = (c) => (c === 'ShiftLeft' || c === 'ShiftRight' ? '⇧' : ((layoutMap && layoutMap.get(c)) || (isDE && DE_KEYS[c]) || c.replace(/^Key|^Digit/, '').replace('Comma', ',').replace('Period', '.').replace('Slash', '/').replace('IntlBackslash', '<')).toUpperCase());
 function keyTest() {
   if (rollTest) return;
   stopEverything();
-  const hands = () => settings.pcLayout === 'hands';
   const d = document.createElement('div');
   d.className = 'modal lib-dlg';
   d.innerHTML = `<div class="modal-card kt-card"><h3>Test: 10 Finger</h3>
-    <p class="muted small">Halte so viele ${isTouchDev ? 'Finger wie möglich im Feld' : 'Tasten wie möglich'} gleichzeitig gedrückt. Gezählt wird, was wirklich bei Cantoro ankommt.</p>
+    <p class="muted small">Halte alle zehn Tasten${isTouchDev ? ' (oder Finger im Feld)' : ''} gleichzeitig gedrückt. Gezählt wird, was wirklich bei Cantoro ankommt.</p>
     <div class="kt-pad"><b id="ktNow">0</b><span id="ktKeys"></span><small id="ktMax">Höchstwert: 0</small></div>
     <p class="small" id="ktMsg"></p>
-    ${isTouchDev ? '' : `<label class="sw small"><input type="checkbox" id="ktHands"><span>Belegung „Zwei Hände“: links Y X C V B, rechts I O P Ü +</span></label>`}
-    <div class="row-inline end"><button class="btn" data-reset>Neu zählen</button><button class="btn primary" data-x>Fertig</button></div></div>`;
+    <button class="btn primary hidden" id="ktOwn"></button>
+    <label class="small">Belegung der Tastatur <select id="ktLay"></select></label>
+    <div class="row-inline end"><button class="btn" data-reset>Neu zählen</button><button class="btn" data-x>Fertig</button></div></div>`;
   document.body.appendChild(d);
   const down = new Map(), q = (id) => d.querySelector('#' + id);
-  let max = 0, tMax = 0;
+  let max = 0, best = [], touch = isTouchDev;
   const show = () => {
     const n = down.size;
-    if (n > max) { max = n; tMax = performance.now(); }
+    if (n > max) { max = n; best = [...down.keys()].filter((k) => typeof k === 'string'); }
     q('ktNow').textContent = n; q('ktKeys').textContent = [...down.values()].join(' '); q('ktMax').textContent = 'Höchstwert: ' + max;
-    q('ktMsg').textContent = max >= 10 ? 'Alle zehn kommen an – alles in Ordnung.' : max < 2 ? '' : isTouchDev
+    q('ktMsg').textContent = max >= 10 ? 'Alle zehn kommen an.' : max < 2 ? '' : touch
       ? `${max} Finger kamen an. Waren es mehr, begrenzt sie das Gerät oder eine Systemgeste: Am iPad „Gesten mit 4 & 5 Fingern“ (Einstellungen → Multitasking & Gesten), auf Android den Screenshot mit drei Fingern bzw. der Handfläche ausschalten.`
-      : `${max} Tasten kamen an. Hast du mehr gehalten, sperrt deine Tastatur die übrigen selbst (viele melden höchstens 6, manche Kombinationen nur 3). ${hands() ? 'Hilft auch „Zwei Hände“ nicht: linke Hand anschlagen, Leertaste (Pedal) halten, rechte Hand dazu – oder eine zweite USB-Tastatur bzw. eine mit „N-Key-Rollover“ nehmen.' : 'Probier unten die Belegung „Zwei Hände“ – damit blockieren sich die Tasten viel seltener.'}`;
+      : `${max} Tasten kamen an. Hast du mehr gehalten, hat die Tastatur die übrigen verschluckt; welche, hängt davon ab, was zuerst liegt. ${settings.pcLayout === 'row' ? 'Bleibt es auch mit den Umschalttasten unter zehn, begrenzt die Tastatur selbst (Bluetooth oft auf 6 plus Umschalttasten). Dann hilft nur eine Tastatur mit „N-Key-Rollover“ oder ein MIDI-Keyboard.' : 'Probier „Eine Reihe mit Umschalttasten“. Oder suche zehn Tasten, die zusammen ankommen, und übernimm sie.'}`;
+    q('ktOwn').classList.toggle('hidden', best.length < 8 || n > 0);
+    q('ktOwn').textContent = `Diese ${best.length} Tasten als Töne belegen`;
   };
-  void tMax;
   const onKey = (e) => {
-    if (e.target.closest && e.target.closest('.kt-card input, .kt-card button') && (e.code === 'Space' || e.code === 'Enter' || e.code === 'Tab')) return;
-    e.preventDefault(); e.stopPropagation();
-    if (e.type === 'keydown') { if (e.code === 'Escape') { close(); return; } if (!e.repeat) down.set(e.code, (layoutMap && layoutMap.get(e.code) || (isDE && DE_KEYS[e.code]) || e.key || e.code).toUpperCase()); } else down.delete(e.code);
+    if (e.target.closest && e.target.closest('.kt-card select, .kt-card button') && ['Space', 'Enter', 'Tab', 'ArrowUp', 'ArrowDown'].includes(e.code)) return;
+    e.preventDefault(); e.stopPropagation(); touch = false;
+    if (e.type === 'keydown') { if (e.code === 'Escape') { close(); return; } if (!e.repeat) down.set(e.code, pcKeyName(e.code)); } else down.delete(e.code);
+    if (!e.shiftKey) { down.delete('ShiftLeft'); down.delete('ShiftRight'); }
     show();
   };
-  const onPt = (e) => { e.preventDefault(); if (e.type === 'pointerdown') down.set(e.pointerId, '●'); else down.delete(e.pointerId); show(); };
+  const onPt = (e) => { e.preventDefault(); touch = true; if (e.type === 'pointerdown') down.set(e.pointerId, '●'); else down.delete(e.pointerId); show(); };
   const clear = () => { down.clear(); show(); };
   const close = () => { rollTest = null; removeEventListener('keydown', onKey, true); removeEventListener('keyup', onKey, true); removeEventListener('blur', clear); d.remove(); };
   addEventListener('keydown', onKey, true); addEventListener('keyup', onKey, true); addEventListener('blur', clear);
@@ -475,15 +493,19 @@ function keyTest() {
   ['pointerdown', 'pointerup', 'pointercancel'].forEach((t) => pad.addEventListener(t, onPt));
   ['touchstart', 'touchmove'].forEach((t) => pad.addEventListener(t, (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false }));
   d.querySelector('[data-x]').onclick = close;
-  d.querySelector('[data-reset]').onclick = () => { max = 0; clear(); };
-  if (q('ktHands')) { q('ktHands').checked = hands(); q('ktHands').onchange = (e) => { setPcHands(e.target.checked); e.target.blur(); max = 0; show(); }; }
-  rollTest = { close };
+  const reset = () => { max = 0; best = []; clear(); };
+  d.querySelector('[data-reset]').onclick = (e) => { reset(); e.currentTarget.blur(); };
+  const lay = () => { q('ktLay').innerHTML = pcLayOptions(); };
+  q('ktLay').onchange = (e) => { pickPcLayout(e.target.value); e.target.blur(); reset(); };
+  q('ktOwn').onclick = () => { settings.pcOwn = best.slice(); pickPcLayout('own'); lay(); toast(`${best.map(pcKeyName).join(' ')} sind jetzt Töne, von links nach rechts.`, 3500); q('ktOwn').blur(); };
+  lay(); rollTest = { close };
   show();
 }
-function setPcHands(on) {
-  settings.pcLayout = on ? 'hands' : 'std'; saveSettings(); setPcLayout(settings.pcLayout);
-  $('sPcHands').checked = on; $('app').classList.toggle('pc-hands', on);
+const pcLayOptions = () => Object.entries(PC_LAYOUTS).filter(([k]) => k !== 'own' || (settings.pcOwn || []).length).map(([k, n]) => `<option value="${k}"${(settings.pcLayout || 'std') === k ? ' selected' : ''}>${n}</option>`).join('');
+function pickPcLayout(id) {
+  settings.pcLayout = id; saveSettings(); setPcLayout(id); $('sPcLay').innerHTML = pcLayOptions();
   kbs.forEach((k) => k.updateLabels());
+  if (PC_HINT[id]) toast(PC_HINT[id] + (id === 'row' && /Win/.test(navigator.platform) ? ' Fragt Windows nach der „Einrastfunktion“, schalte sie dort aus.' : ''), 7000);
 }
 const kbdUpTimers = new Map();
 window.addEventListener('keyup', (e) => {
@@ -492,6 +514,8 @@ window.addEventListener('keyup', (e) => {
     if (spacePedal) { spacePedal = false; setPedal(false); }
     return;
   }
+  // Windows reports only one release when both Shift keys were held
+  if (/^Shift/.test(e.code) && !e.shiftKey) for (const c of ['ShiftLeft', 'ShiftRight']) if (c !== e.code && kbdDown.has(c)) { const n = kbdDown.get(c); kbdDown.delete(c); userUp(n); }
   const m = kbdDown.get(e.code);
   if (m == null) return;
   e.preventDefault();
@@ -504,14 +528,12 @@ window.addEventListener('keyup', (e) => {
   }, 14));
 });
 // characters printed on the user's physical keys (layout aware where supported)
-let layoutMap = null;
-if (navigator.keyboard && navigator.keyboard.getLayoutMap) navigator.keyboard.getLayoutMap().then((m) => { layoutMap = m; kbs.forEach((k) => k.updateLabels()); }).catch(() => {});
+if (navigator.keyboard && navigator.keyboard.getLayoutMap) navigator.keyboard.getLayoutMap().then((m) => { layoutMap = m; setPcLayout(settings.pcLayout); kbs.forEach((k) => k.updateLabels()); }).catch(() => {});
 const DE_KEYS = { KeyZ: 'Y', KeyY: 'Z', Semicolon: 'Ö', Slash: '-', BracketLeft: 'Ü', BracketRight: '+', Equal: '´' };
-const isDE = /^de\b/i.test(navigator.language || '');
 function pcLabel(midi) {
   const codes = Object.entries(KEYMAP).filter(([, off]) => kbdBase + off === midi).map(([c]) => c);
   if (!codes.length) return '';
-  const ch = (c) => (layoutMap && layoutMap.get(c)) || (isDE && DE_KEYS[c]) || c.replace(/^Key|^Digit/, '').replace('Comma', ',').replace('Period', '.').replace('Semicolon', ';').replace('Slash', '/').replace('BracketLeft', '[').replace('BracketRight', ']').replace('Equal', '=');
+  const ch = (c) => (/^Shift/.test(c) ? '⇧' : layoutMap && layoutMap.get(c)) || (isDE && DE_KEYS[c]) || c.replace(/^Key|^Digit/, '').replace('Comma', ',').replace('Period', '.').replace('Semicolon', ';').replace('Slash', '/').replace('BracketLeft', '[').replace('BracketRight', ']').replace('Equal', '=');
   return codes.map(ch).map((x) => x.toUpperCase()).join(' ');
 }
 window.addEventListener('blur', () => {
@@ -2446,7 +2468,6 @@ $('menu').onclick = async (e) => {
   switch (a.dataset.act) {
     case 'find': openCmd(); break;
     case 'piano': setPianoMode(true); break;
-    case 'uimode': setUiMode({ auto: 'simple', simple: 'pro', pro: 'auto' }[settings.uiMode] || 'simple'); break;
     case 'mic': setMic(!pitch.running); break;
     case 'rec': $('recBtn').click(); break;
     case 'audio': toggleAudioRec(); break;
@@ -3952,8 +3973,8 @@ function toggleHelp(force) {
 $('helpBtn').onclick = () => toggleHelp(true);
 $('helpBtn2').onclick = () => toggleHelp(true);
 $('keyTestBtn').onclick = $('keyTestBtn2').onclick = () => { toggleHelp(false); keyTest(); };
-$('sPcHands').checked = settings.pcLayout === 'hands';
-$('sPcHands').onchange = (e) => { setPcHands(e.target.checked); if (e.target.checked) toast('Links Y X C V B, rechts I O P Ü + – fortlaufend, zehn Finger ohne Blockieren', 3500); };
+$('sPcLay').innerHTML = pcLayOptions();
+$('sPcLay').onchange = (e) => pickPcLayout(e.target.value);
 $('help').onclick = (e) => { if (e.target.id === 'help' || e.target.dataset.close != null) toggleHelp(false); };
 
 // quick metronome from the keyboard bar (uses the tools metronome settings)
@@ -4459,7 +4480,7 @@ const editor = new Editor({
     onPre: () => renderPre(),
     chordTones: (ch) => chordTones(ch),
     expr: () => ({ on: settings.expr.on, human: settings.expr.human }),
-    focusChord: () => { $('app').classList.add('show-chord'); $('edChordIn').focus(); $('edChordIn').select(); },
+    focusChord: () => { $('edChordIn').focus(); $('edChordIn').select(); },
     focusLyric: () => { $('edLyric').focus(); },
     focusText: () => { setPal(true); setTimeout(() => { const t = $('palText'); if (t) { t.focus(); t.select(); } }, 30); },
     onEdit: () => { docEdited(); anaFollow(); },
@@ -4783,7 +4804,7 @@ $('edFileBtn').onclick = (e) => popMenu(e.currentTarget, [
   '-', ['plus', 'Neues Stück …', 'Alt+N', () => openNewDlg()], ['folder', 'Datei öffnen …', '', () => $('edOpen').click()], ['book', 'In Bibliothek speichern', 'Strg+S', () => $('edSave').click()], ['clock', 'Versionen …', '', () => openVersions()],
   ['volume', 'Wiedergabe (Swing, Ausdruck) …', '', () => openProps(true, 'play')],
   '-', ['download', 'Exportieren (PDF, MusicXML, MIDI …)', '', () => openProps(true, 'file')], ['headphones', 'Als Audio speichern …', '', () => audioDialog(editor.sc, staffLabels())], ['pdf', 'Seite &amp; Druck …', '', () => openProps(true, 'page')],
-  '-', ['target', 'Dieses Stück üben', 'Alt+2', () => $('edPractice').click()],
+  '-', ['target', 'Dieses Stück üben', 'Alt+2', () => edPractise()],
 ]);
 $('edInBtn').onclick = (e) => popMenu(e.currentTarget, [
   'Spielen und singen',
@@ -4990,7 +5011,7 @@ $('edPartXml').onclick = (e) => partExport('xml', e.currentTarget);
   };
 });
 $('edPgFor').onchange = renderPartsUi;
-$('edPractice').onclick = async () => {
+async function edPractise() {
   if (!editor.staves.some((s) => s.ev.length)) { toast('Noch keine Noten gesetzt.'); return; }
   if (editor.play) editor.stopPlay();
   showTab('score');
@@ -5011,7 +5032,6 @@ $('edChordIn').addEventListener('keydown', (e) => {
     $('edChordIn').value = '';
   } else if (e.key === 'Escape') $('edChordIn').blur();
 });
-$('edChordIn').addEventListener('blur', () => $('app').classList.remove('show-chord'));
 // ================= key / time / transpose dialog =================
 const keyTxt = (f, mode = 'major') => {
   const en = settings.naming === 'en';
@@ -5814,6 +5834,7 @@ for (let v = 1; v <= 5; v++) cmd('verse' + v, 'Text', `Liedtext: ${v}. Strophe b
 Object.entries(BARS).forEach(([id, name]) => cmd('bar:' + id, 'Takt & Struktur', 'Taktstrich: ' + name, () => editor.setMeas({ bar: id === 'single' ? null : id }), { pal: 'bars', glyph: `<b style="font-family:inherit;font-size:13px">${BAR_GLYPH[id]}</b>`, on: () => (measAttr().bar || 'single') === id }));
 ['1', '2', '3', '1,2'].forEach((v) => cmd('volta:' + v, 'Takt & Struktur', `Volta / ${v}. Klammer`, () => editor.setMeas({ volta: measAttr().volta === v ? null : v }), { pal: 'bars', glyph: `<b style="font-family:inherit;font-size:12px">⌐${v}.</b>`, on: () => measAttr().volta === v }));
 Object.entries(NAVS).forEach(([id, name]) => cmd('nav:' + id, 'Takt & Struktur', 'Sprungzeichen: ' + name, () => editor.setMeas({ nav: measAttr().nav === id ? null : id }), { pal: 'jumps', glyph: `<i>${name.replace(/ [𝄋𝄌]$/, '') === name ? name : name.split(' ')[1]}</i>`, txt: true, on: () => measAttr().nav === id }));
+cmd('barNo', 'Takt & Struktur', 'Taktzählung beginnt bei …', () => { const L = edLayout(editor.sc), v = prompt('Nummer des ersten vollen Taktes', String((editor.sc.no0 || 0) + 1)), n = parseInt(v, 10); if (!(n > 0)) return; editor.snapshot(); if (n > 1) editor.sc.no0 = n - 1; else delete editor.sc.no0; editor.changed(); void L; });
 cmd('reh', 'Takt & Struktur', 'Studierzeichen (A, B, C …)', () => editor.setMeas({ reh: measAttr().reh ? null : nextReh() }), { pal: 'jumps', glyph: '<b style="font-family:inherit;font-size:12px;border:1.5px solid;padding:1px 4px">A</b>', on: () => !!measAttr().reh });
 cmd('cadenza', 'Takt & Struktur', 'Kadenz: Takt ohne feste Länge …', () => cadenzaDlg(), { pal: 'layout', pro: 1, glyph: '<b style="font-family:inherit;font-size:12px">Kad.</b>', on: () => !!measAttr().cad });
 cmd('relTempo', 'Takt & Struktur', 'Tempobeziehung (♪ = ♩) …', () => relDlg(), { pal: 'jumps', pro: 1, glyph: '<b style="font-size:11px">♪=♩</b>', on: () => !!measAttr().rel });
@@ -5888,7 +5909,7 @@ for (let s = -6; s <= 6; s++) if (s) cmd('tr' + s, 'Stück', `Ganzes Stück tran
 cmd('save', 'Datei', 'In Bibliothek speichern', () => $('edSave').click(), { k: 'Strg+S' });
 cmd('versions', 'Datei', 'Versionen: frühere Stände ansehen, vergleichen, zurückholen', () => openVersions());
 cmd('versionSave', 'Datei', 'Jetzigen Stand als Version sichern', () => nameVersion());
-cmd('practice', 'Datei', 'Im Noten-Bereich üben', () => $('edPractice').click());
+cmd('practice', 'Datei', 'Im Noten-Bereich üben', () => edPractise());
 FORMATS.forEach((f) => cmd('exp:' + f.id, 'Datei', `Exportieren: ${f.name} – ${f.desc}`, () => { openProps(true, 'file'); const b = document.querySelector(`[data-exp="${f.id}"]`); if (b) b.click(); }));
 cmd('open', 'Datei', 'Datei öffnen (MusicXML, MXL, capella, Projekt)', () => $('edOpen').click(), { k: 'Strg+O' });
 // tabs
@@ -5906,9 +5927,6 @@ cmd('viewLine', 'Ansicht', 'Endlos-Ansicht (eine Zeile)', () => setView({ mode: 
 cmd('zoomIn', 'Ansicht', 'Größer', () => editor.setZoom(1.15), { k: '=' });
 cmd('zoomOut', 'Ansicht', 'Kleiner', () => editor.setZoom(1 / 1.15));
 cmd('palettes', 'Ansicht', 'Paletten ein/aus', () => setPal(), { k: 'P' });
-cmd('uiAuto', 'Ansicht', 'Bedienansicht: Automatisch (PC Profi, Handy Einfach)', () => setUiMode('auto'));
-cmd('uiSimple', 'Ansicht', 'Bedienansicht: Einfach – nur das Wichtigste', () => setUiMode('simple'));
-cmd('uiPro', 'Ansicht', 'Bedienansicht: Profi – alle Funktionen', () => setUiMode('pro'));
 function cycleDoc(d) { const i = docs.order.indexOf(docs.active); activateDoc(docs.order[(i + d + docs.order.length) % docs.order.length]); }
 try { Object.assign(editor.view, JSON.parse(localStorage.getItem('cantoro-ed-view') || '{}')); } catch (e) { /* ignore */ }
 function setView(p) { Object.assign(editor.view, p); localStorage.setItem('cantoro-ed-view', JSON.stringify(editor.view)); editor.render(); syncPal(); }
@@ -5923,16 +5941,16 @@ function renderPal() {
     let extra = '';
     if (g === 'text') extra = '<div class="pal-row"><input id="palText" type="text" placeholder="Eigener Text (X) …"><button class="btn" id="palTextOk">Setzen</button></div>';
     if (g === 'layout') extra = `<div class="pal-row"><button class="btn small" data-view="page">Seite</button><button class="btn small" data-view="line">Endlos</button><div class="sel-wrap mini"><select id="palMpl" title="Takte pro Zeile"><option value="0">Takte/Zeile: auto</option>${[2, 3, 4, 5, 6, 8].map((n) => `<option value="${n}">${n} Takte/Zeile</option>`).join('')}</select></div></div>`;
-    return `<div class="pal-card${pro ? ' pro-card' : ''}" data-pg="${g}"><h4>${name}</h4><div class="pal-items">${its.map((c) => `<button class="pbtn${c.txt ? ' txt' : ''}${c.pro ? ' pro' : ''}" data-cmd="${c.id}" title="${esc(c.label)}${c.k ? ' (' + c.k + ')' : ''}">${c.glyph}</button>`).join('')}</div>${extra}</div>`;
+    return `<div class="pal-card" data-pg="${g}"><h4>${name}</h4><div class="pal-items">${its.map((c) => `<button class="pbtn${c.txt ? ' txt' : ''}" data-cmd="${c.id}" title="${esc(c.label)}${c.k ? ' (' + c.k + ')' : ''}">${c.glyph}</button>`).join('')}</div>${extra}</div>`;
   }).join('');
-  h += `<div class="pal-card pro-card" data-pg="here"><h4>Ab dieser Stelle</h4>
+  h += `<div class="pal-card" data-pg="here"><h4>Ab dieser Stelle</h4>
     <div class="pal-row"><label class="small">Schlüssel <div class="sel-wrap mini"><select id="palClef">${Object.entries(CLEFS).map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select></div></label></div>
     <div class="pal-row"><label class="small">Tonart <div class="sel-wrap mini"><select id="palKey">${keyOpts}</select></div></label></div>
     <div class="pal-row"><label class="small">Taktart <div class="sel-wrap mini"><select id="palTime">${times.map((t) => `<option>${t}</option>`).join('')}</select></div></label></div>
     <div class="pal-row"><label class="small">Tempo ♩= <input id="palTempo" type="number" min="20" max="300"></label><div class="sel-wrap mini"><select id="palTempoTxt"><option value="">Bezeichnung</option>${TEMPI.map(([n, b]) => `<option value="${n}|${b}">${n} (${b})</option>`).join('')}<option value="a tempo|0">a tempo</option></select></div></div>
     <div class="pal-note">Gilt ab dem Takt der Auswahl. Schlüssel ab der gewählten Note.</div></div>`;
 const tabs = [...PAL_GROUPS, ['here', 'Tonart, Takt, Tempo', 1]];
-  h = `<div class="pal-tabs" role="tablist">${tabs.map(([g, name, pro]) => `<button data-pg="${g}" role="tab" class="${pro ? 'pro-card' : ''}">${name}</button>`).join('')}<button class="pal-more" id="palAll">Mehr …</button><button class="pal-x" data-palx title="Paletten schließen (P)"><svg class="i"><use href="#i-x"/></svg></button></div>` + h;
+  h = `<div class="pal-tabs" role="tablist">${tabs.map(([g, name, pro]) => `<button data-pg="${g}" role="tab">${name}</button>`).join('')}<button class="pal-x" data-palx title="Paletten schließen (P)"><svg class="i"><use href="#i-x"/></svg></button></div>` + h;
   $('edPal').innerHTML = h;
   palTab();
 }
@@ -5940,7 +5958,7 @@ const tabs = [...PAL_GROUPS, ['here', 'Tonart, Takt, Tempo', 1]];
 function palTab(g = settings.palTab || 'notes') {
   const P = $('edPal');
   let b = P.querySelector(`.pal-tabs [data-pg="${g}"]`);
-  if (!b || (b.classList.contains('pro-card') && !uiPro() && !$('app').classList.contains('pal-all'))) b = P.querySelector('.pal-tabs [data-pg]');
+  if (!b) b = P.querySelector('.pal-tabs [data-pg]');
   P.querySelectorAll('[data-pg]').forEach((x) => { x.classList.toggle('cur', x.dataset.pg === b.dataset.pg); if (x.parentElement.classList.contains('pal-tabs')) x.setAttribute('aria-selected', x === b); });
   b.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
@@ -5975,7 +5993,6 @@ $('edPal').addEventListener('click', (e) => {
   const v = e.target.closest('[data-view]');
   if (v) setView({ mode: v.dataset.view });
   if (e.target.id === 'palTextOk') applyPalText();
-  if (e.target.id === 'palAll') { const on = !$('app').classList.contains('pal-all'); $('app').classList.toggle('pal-all', on); e.target.textContent = on ? 'Weniger' : 'Mehr …'; palTab(); syncPal(); }
 });
 function applyPalText() { const t = $('palText').value.trim(); if (!editor.setText(t)) toast('Zuerst eine Note auswählen.'); $('palText').value = ''; $('palText').blur(); }
 $('edPal').addEventListener('keydown', (e) => { if (e.target.id === 'palText') { if (e.key === 'Enter') { e.preventDefault(); applyPalText(); } if (e.key === 'Escape') e.target.blur(); } if (e.target.id === 'palTempo' && e.key === 'Enter') e.target.blur(); });
@@ -6110,30 +6127,9 @@ function edGlobalKey(e) {
   return false;
 }
 
-// ================= operating view: simple (phone) / pro (PC) =================
-const UI_NAMES = { auto: 'Automatisch', simple: 'Einfach', pro: 'Profi' };
-const proAuto = () => matchMedia('(pointer: fine)').matches && innerWidth >= 900;
-const uiPro = () => settings.uiMode === 'pro' || (settings.uiMode !== 'simple' && proAuto());
-function applyUiMode() {
-  const pro = uiPro();
-  $('app').classList.toggle('ui-simple', !pro);
-  $('app').classList.toggle('ui-pro', pro);
-  const auto = settings.uiMode === 'auto' || !UI_NAMES[settings.uiMode];
-  $('mlUi').textContent = 'Bedienansicht: ' + (auto ? `Automatisch (${pro ? 'Profi' : 'Einfach'})` : UI_NAMES[settings.uiMode]);
-  $('sUiMode').value = UI_NAMES[settings.uiMode] ? settings.uiMode : 'auto';
-}
-function setUiMode(m, quiet) {
-  settings.uiMode = m; saveSettings(); applyUiMode();
-  if (!quiet) toast(m === 'auto' ? `Bedienansicht automatisch – hier: ${uiPro() ? 'Profi (alle Funktionen)' : 'Einfach (nur das Wichtigste)'}` : m === 'pro' ? 'Profi-Ansicht: alle Funktionen sichtbar' : 'Einfache Ansicht: nur das Wichtigste – mehr über „Paletten“ und die Lupe (Strg+K)', 2800);
-}
-// editor button cycles: Auto -> Einfach -> Profi -> Auto
+// ================= operating view: one for all, every function is always there =================
 $('edUiBtn').onclick = (e) => {
-  const m = UI_NAMES[settings.uiMode] ? settings.uiMode : 'auto';
   popMenu(e.currentTarget, [
-    'Bedienung',
-    ['sliders', `Automatisch (hier: ${uiPro() ? 'Profi' : 'Einfach'})`, '', () => setUiMode('auto'), m === 'auto'],
-    ['sliders', 'Einfach – nur das Wichtigste', '', () => setUiMode('simple'), m === 'simple'],
-    ['sliders', 'Profi – alle Funktionen', '', () => setUiMode('pro'), m === 'pro'],
     'Notenblatt',
     ['file', 'Seiten', '', () => setView({ mode: 'page' }), editor.view.mode === 'page'],
     ['music', 'Endlos in einer Zeile', '', () => setView({ mode: 'line' }), editor.view.mode === 'line'],
@@ -6143,10 +6139,6 @@ $('edUiBtn').onclick = (e) => {
     ['search', 'Funktion suchen …', 'Strg+K', () => openCmd()],
   ]);
 };
-$('sUiMode').onchange = (e) => setUiMode(e.target.value);
-addEventListener('resize', () => { if (settings.uiMode === 'auto') applyUiMode(); });
-matchMedia('(pointer: fine)').addEventListener?.('change', () => { if (settings.uiMode === 'auto') applyUiMode(); });
-applyUiMode();
 
 // ----- pre-entry ("Vor-Eingabe") -----
 const PRE_TITLES = { sing: 'Vor-Eingabe · Singen', free: 'Vor-Eingabe · frei gesungen', rec: 'Vor-Eingabe · Aufnahme', idea: 'Vor-Eingabe · Vorschlag', scan: 'Vor-Eingabe · Scan' };
@@ -6355,10 +6347,12 @@ function plausPic(box, x) { // the bar on the scanned sheet
 }
 function plausClose() { const c = document.getElementById('plausCard'); if (!c) return; c.remove(); plaus = null; editor.marks = []; }
 async function plausOpen({ quiet = false, from = 0 } = {}) {
-  const { plausible } = await import('./plausible.js');
-  const list = plausible(editor.sc);
+  const [{ plausible }, { checkText }] = await Promise.all([import('./plausible.js'), import('./spell.js')]), sc0 = editor.sc;
+  let words = []; try { words = await checkText(sc0); } catch (e) { console.warn('Textprüfung:', e); }
+  if (editor.sc !== sc0) return 0; // another piece meanwhile
+  const list = [...plausible(sc0), ...words];
   let c = document.getElementById('plausCard');
-  if (!list.length) { if (c) c.remove(); plaus = null; if (!quiet) toast('Alles stimmig: Takte, Töne und Harmonien passen ✓', 2600); return 0; }
+  if (!list.length) { if (c) c.remove(); plaus = null; if (!quiet) toast('Alles stimmig: Takte, Töne, Harmonien und Text passen ✓', 2600); return 0; }
   if (!c) {
     c = document.createElement('div'); c.id = 'plausCard'; c.className = 'plaus'; c.setAttribute('role', 'dialog'); c.setAttribute('aria-label', 'Plausibilität');
     document.body.append(c);
@@ -6367,6 +6361,8 @@ async function plausOpen({ quiet = false, from = 0 } = {}) {
       if (b.dataset.p === 'x') { c.remove(); plaus = null; editor.marks = []; editor.render(); return; }
       if (b.dataset.p === 'go') { plaus.i = (plaus.i + +b.dataset.d + plaus.list.length) % plaus.list.length; plausShow(); return; }
       if (b.dataset.p === 'fix') { editor.snapshot(); x.fixes[+b.dataset.i].go(editor.sc); }
+      if (b.dataset.p === 'all') { const l = plausSure(plaus.list), S = editor.sc.scan || (editor.sc.scan = {}); editor.snapshot(); l.forEach((q) => { q.fixes[0].go(editor.sc); (S.ok || (S.ok = [])).push(q.id); }); editor.changed(); toast(`${l.length} Wörter berichtigt. Rückgängig geht mit dem Pfeil.`, 3000); plausOpen(); return; }
+      if (b.dataset.p === 'own') { const f = c.querySelector('.pl-e'); if (f) { f.requestSubmit(); return; } b.insertAdjacentHTML('beforebegin', `<form class="pl-e"><input value="${esc(x.edit.parts.map((p) => p.s).join('-'))}" aria-label="Text, Silben mit Bindestrich" autocomplete="off" autocapitalize="off" spellcheck="false"></form>`); b.textContent = 'Übernehmen'; const i = c.querySelector('.pl-e input'); i.focus(); i.select(); c.querySelector('.pl-e').onsubmit = (ev) => { ev.preventDefault(); plausOwn(x, i.value); }; return; }
       if (b.dataset.p === 'fix' || b.dataset.p === 'ok') {
         const S = editor.sc.scan || (editor.sc.scan = {}); (S.ok || (S.ok = [])).push(x.id);
         editor.changed(); const at = plaus.i; setTimeout(() => plausOpen({ from: at }), 0);
@@ -6377,11 +6373,19 @@ async function plausOpen({ quiet = false, from = 0 } = {}) {
   plausShow();
   return list.length;
 }
+const plausSure = (list) => list.filter((x) => x.type === 'text' && x.fixes[0] && x.fixes[0].sure);
+// a word written by hand: syllables with hyphens go to the notes in order
+function plausOwn(x, txt) {
+  const E = x.edit, p = txt.trim().split(/-+|\s+/).filter(Boolean); if (!p.length) return;
+  editor.snapshot(); const ev = editor.sc.parts.flatMap((q) => q.staves)[E.gi][['ev', 'v2', 'v3', 'v4'][E.v]], n = E.parts.length, t = p.length > n ? [...p.slice(0, n - 1), p.slice(n - 1).join('')] : p;
+  E.parts.forEach((q, i) => { if (t[i]) ev[q.ei][E.key] = t[i] + (i < t.length - 1 ? '-' : ''); else delete ev[q.ei][E.key]; });
+  const S = editor.sc.scan || (editor.sc.scan = {}); (S.ok || (S.ok = [])).push(x.id); editor.changed(); plausOpen({ from: plaus.i });
+}
 function plausShow() {
   const c = document.getElementById('plausCard'), { list, i } = plaus, x = list[i];
   c.innerHTML = `<div class="pl-h"><b>Prüfung</b><span class="muted small">${i + 1} von ${list.length}</span><button class="btn ghost" data-p="go" data-d="-1" title="Zurück">${ico('left')}</button><button class="btn ghost" data-p="go" data-d="1" title="Weiter">${ico('right')}</button><button class="btn ghost" data-p="x" title="Schließen">${ico('x')}</button></div>`
     + `<div class="pl-t"><b>Takt ${x.bar} · ${esc(editor.staffLabel(x.gi))}</b><span>${esc(x.msg)}</span></div><canvas class="pl-pic hidden" title="So steht es auf dem Blatt"></canvas>`
-    + `<div class="pl-b">${x.fixes.map((f, k) => `<button class="btn${k ? '' : ' primary'}" data-p="fix" data-i="${k}">${esc(f.label)}</button>`).join('')}<button class="btn" data-p="ok">Passt so</button></div>`;
+    + `<div class="pl-b">${x.fixes.map((f, k) => `<button class="btn${k ? '' : ' primary'}" data-p="fix" data-i="${k}">${esc(f.label)}</button>`).join('')}<button class="btn" data-p="ok">Passt so</button>${plausSure(list).length > 1 && x.type === 'text' ? `<button class="btn" data-p="all" title="Wörter, die in anderen Stimmen oder an anderer Stelle schon richtig stehen">Alle ${plausSure(list).length} sicheren Wörter übernehmen</button>` : ''}${x.edit ? '<button class="btn" data-p="own">Selbst schreiben</button>' : ''}</div>`;
   const pic = c.querySelector('canvas'); if (plausPic(pic, x)) pic.classList.remove('hidden');
   if (activeTab !== 'edit') return;
   editor.staff = x.gi; editor.voice = x.v || 0; editor.sel = x.ei; editor.anchor = null; editor.selByUser = true;
@@ -6594,35 +6598,152 @@ $('eaTrGo').onclick = () => {
 };
 
 // ----- camera scan (OMR) -----
-const omr = { stream: null, results: [], title: '' };
+// pages: { get: () => picture or canvas, thumb, turn: quarter turns by hand (null = automatic), res, lazy }
+const omr = { stream: null, results: [], title: '', pages: [], cur: -1 };
 $('omrKey').innerHTML = '<option value="auto">Automatisch</option>' + $('edKey').innerHTML;
-const omrOpen = (on) => {
+const omrOpen = (on, keep = false) => {
   $('omr').classList.toggle('hidden', !on);
-  if (on) $('omr').classList.toggle('omr-has', false);
-  if (on) { $('omrKey').value = 'auto'; $('omrClef').value = 'auto'; }
+  if (on && !(keep && omr.pages.length && !omr.done)) {
+    omr.pages = []; omr.results = []; omr.cur = -1; omr.done = false; omr.sc = null;
+    $('omrKey').value = 'auto'; $('omrClef').value = 'auto'; $('omrInfo').textContent = '';
+    $('omrCanvas').classList.add('hidden'); $('omrEmpty').classList.remove('hidden');
+  }
+  if (on) omrTray();
   else { omrStopCam(); if (omr.busy) { omr.run++; omr.busy = false; $('omrBusy').classList.add('hidden'); } }
 };
-function omrStopCam() { if (omr.stream) { omr.stream.getTracks().forEach((t) => t.stop()); omr.stream = null; } $('omrVideo').classList.add('hidden'); $('omrShot').classList.add('hidden'); }
-$('edCam').onclick = () => { omr.title = ''; omrOpen(true); };
+function omrStopCam() {
+  if (omr.stream) { omr.stream.getTracks().forEach((t) => t.stop()); omr.stream = null; }
+  $('omr').classList.remove('omr-cam'); $('omrVideo').classList.add('hidden');
+}
+// photos that were not turned into a piece yet are still there when the dialog opens again
+$('edCam').onclick = () => { if (!omr.pages.length || omr.done) omr.title = ''; omrOpen(true, true); };
 $('omrX').onclick = () => omrOpen(false);
-$('omr').addEventListener('click', (e) => { if (e.target === $('omr')) omrOpen(false); });
+$('omr').addEventListener('click', (e) => { if (e.target === $('omr') && !omr.pages.length && !omr.stream) omrOpen(false); });
 $('omrCamBtn').onclick = async () => {
   try {
-    omr.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 2560 }, height: { ideal: 1440 } }, audio: false });
+    omrStopCam();
+    omr.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 3840 }, height: { ideal: 2160 } }, audio: false });
     const v = $('omrVideo');
     v.srcObject = omr.stream; await v.play();
-    v.classList.remove('hidden'); $('omrCanvas').classList.add('hidden'); $('omrEmpty').classList.add('hidden'); $('omrShot').classList.remove('hidden');
-  } catch (err) { toast('Kamera nicht verfügbar: ' + err.message, 3000); }
+    v.classList.remove('hidden'); $('omrCanvas').classList.add('hidden'); $('omrEmpty').classList.add('hidden'); $('omr').classList.add('omr-cam');
+    omr.cur = -1;
+    const track = omr.stream.getVideoTracks()[0], caps = track.getCapabilities ? track.getCapabilities() : {};
+    omr.torch = !!caps.torch; omr.still = null; omr.flash = false;
+    if ('ImageCapture' in window) { try { omr.still = new ImageCapture(track); const pc = await omr.still.getPhotoCapabilities(); omr.flash = !!(pc.fillLightMode || []).includes('flash'); } catch (e) { /* the video picture is used */ } }
+    omrLight(omr.light && (omr.torch || omr.flash));
+    omrTray();
+  } catch (err) { omrStopCam(); toast(err.name === 'NotAllowedError' ? 'Die Kamera ist für diese Seite gesperrt. Erlaube sie im Browser oder wähle „Foto / PDF“.' : 'Kamera nicht verfügbar: ' + err.message, 4500); }
 };
-$('omrShot').onclick = () => {
-  const v = $('omrVideo');
-  const c = document.createElement('canvas');
-  c.width = v.videoWidth; c.height = v.videoHeight;
-  c.getContext('2d').drawImage(v, 0, 0);
-  omrStopCam();
-  // another photo is added as the next page of the same piece
-  omrRun([c], omr.results.length > 0 && $('omrAdd').checked);
+// light: on all the time where the browser can switch it, else as a flash for the photo
+async function omrLight(on) {
+  omr.light = !!on;
+  $('omrLight').classList.toggle('active', omr.light); $('omrLight').setAttribute('aria-pressed', omr.light);
+  $('omrLight').querySelector('span').textContent = omr.light ? 'Blitz an' : 'Blitz';
+  if (omr.torch && omr.stream) { try { await omr.stream.getVideoTracks()[0].applyConstraints({ advanced: [{ torch: omr.light }] }); } catch (e) { omr.torch = false; if (on && !omr.flash) { omr.light = false; $('omrLight').classList.remove('active'); toast('Der Blitz lässt sich hier nicht einschalten.', 2500); } } }
+}
+$('omrLight').onclick = () => {
+  if (omr.torch || omr.flash) { omrLight(!omr.light); return; }
+  if (matchMedia('(pointer: coarse)').matches) { toast('Dieser Browser kann den Blitz nicht schalten. In der Kamera-App geht es.', 3500); $('omrNative').click(); } else toast('Diese Kamera hat keinen Blitz.', 2500);
 };
+$('omrNative').onchange = (e) => { const f = [...e.target.files]; e.target.value = ''; if (f.length) omrFiles(f, omr.title || 'Fotografierte Noten'); };
+const thumbOf = (src) => { const w = src.naturalWidth || src.videoWidth || src.width, h = src.naturalHeight || src.videoHeight || src.height, k = 260 / Math.max(w, h), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k)); c.getContext('2d').drawImage(src, 0, 0, c.width, c.height); return c; };
+// a stored photo costs far less memory than a canvas
+const blobPage = (blob) => async () => createImageBitmap(blob);
+$('omrShot').onclick = async () => {
+  if (omr.shooting || !omr.stream) return;
+  omr.shooting = true; $('omrShot').disabled = true;
+  try {
+    const v = $('omrVideo'); let blob = null;
+    if (omr.still) { // the full resolution of the camera instead of the video picture
+      try { blob = await Promise.race([omr.still.takePhoto(omr.flash && omr.light && !omr.torch ? { fillLightMode: 'flash' } : undefined), new Promise((r) => setTimeout(() => r(null), 4000))]); } catch (e) { blob = null; }
+      if (omr.torch && omr.light) omrLight(true);
+    }
+    let pic = null; if (blob) { try { pic = await createImageBitmap(blob); } catch (e) { blob = null; } }
+    if (!blob) { const c = document.createElement('canvas'); c.width = v.videoWidth; c.height = v.videoHeight; c.getContext('2d').drawImage(v, 0, 0); pic = c; blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.93)); }
+    omr.pages.push({ get: blobPage(blob), thumb: thumbOf(pic), turn: null, res: null });
+    if (pic.close) pic.close();
+    if (!omr.title) omr.title = 'Fotografierte Noten';
+    const st = $('omr').querySelector('.omr-stage'); st.classList.remove('shot'); void st.offsetWidth; st.classList.add('shot');
+    if (navigator.vibrate) navigator.vibrate(20);
+    omrTray();
+  } catch (err) { toast('Das Foto hat nicht geklappt: ' + err.message, 3500); } finally { omr.shooting = false; $('omrShot').disabled = false; }
+};
+$('omrRead').onclick = () => { omrStopCam(); omrRead(); };
+
+// ----- overview of the pages: order, turn, delete -----
+const omrTurn = (p) => (p.turn != null ? p.turn : p.res ? p.res.turn || 0 : 0);
+function omrTray() {
+  const P = omr.pages, box = $('omrTray'), todo = P.filter((p) => !p.res).length;
+  if (omr.cur >= P.length) omr.cur = P.length - 1;
+  box.classList.toggle('hidden', !P.length);
+  box.innerHTML = '';
+  P.forEach((p, i) => {
+    const d = document.createElement('div'); d.className = 'omr-pg' + (i === omr.cur ? ' cur' : '') + (p.res ? '' : ' new'); d.dataset.i = i;
+    d.innerHTML = `<button class="omr-th" title="Seite ${i + 1} ansehen" aria-label="Seite ${i + 1}"></button><b>${i + 1}</b><button class="omr-del" title="Seite ${i + 1} löschen" aria-label="Seite ${i + 1} löschen"><svg class="i"><use href="#i-x"/></svg></button>`;
+    if (p.thumb) { const t = omrTurn(p), c = document.createElement('canvas'), q = t % 2, w = p.thumb.width, h = p.thumb.height; c.width = q ? h : w; c.height = q ? w : h; const g = c.getContext('2d'); g.translate(c.width / 2, c.height / 2); g.rotate((t * Math.PI) / 2); g.drawImage(p.thumb, -w / 2, -h / 2); d.firstChild.appendChild(c); }
+    box.appendChild(d);
+  });
+  $('omrPgAct').classList.toggle('hidden', !P.length || omr.cur < 0);
+  $('omrPgNo').textContent = omr.cur >= 0 ? `Seite ${omr.cur + 1}` : '';
+  $('omrPrev').disabled = omr.cur <= 0; $('omrNext').disabled = omr.cur < 0 || omr.cur >= P.length - 1;
+  $('omrRead').classList.toggle('hidden', !todo || omr.busy);
+  $('omrRead').querySelector('span').textContent = todo > 1 ? `${todo} Seiten lesen` : 'Noten lesen';
+  $('omr').classList.toggle('omr-has', P.length > 0 && !todo && !omr.stream && omr.results.length > 0);
+  $('omr').classList.toggle('omr-pages', P.length > 0);
+}
+// after every change of the pages: the result follows, nothing is read twice
+function omrChanged() {
+  omr.results = omr.pages.map((p) => p.res).filter(Boolean);
+  omrTray();
+  if (!omr.pages.length) { omr.sc = null; $('omrInfo').textContent = ''; $('omrCanvas').classList.add('hidden'); if (!omr.stream) $('omrEmpty').classList.remove('hidden'); return; }
+  if (omr.results.length === omr.pages.length && !omr.stream) omrShow(); else if (omr.cur >= 0) omrPeek();
+}
+function omrMove(a, b) { if (omr.busy) { toast('Einen Moment, die Seiten werden noch gelesen …', 2000); return; } if (b < 0 || b >= omr.pages.length || a === b) return; const [p] = omr.pages.splice(a, 1); omr.pages.splice(b, 0, p); omr.cur = b; omrChanged(); }
+function omrDelete(i) { if (omr.busy) { toast('Einen Moment, die Seiten werden noch gelesen …', 2000); return; } omr.pages.splice(i, 1); if (omr.cur > i || omr.cur >= omr.pages.length) omr.cur--; omrChanged(); }
+// one page large, as photographed
+async function omrPeek() {
+  const p = omr.pages[omr.cur]; if (!p || omr.stream) return;
+  if (p.res) { omrDraw(p.res); return; }
+  const src = await p.get(); if (omr.pages[omr.cur] !== p || omr.stream) return;
+  const w = src.naturalWidth || src.width, h = src.naturalHeight || src.height, k = Math.min(1, 1600 / Math.max(w, h)), t = omrTurn(p), c = $('omrCanvas');
+  c.width = Math.round((t % 2 ? h : w) * k); c.height = Math.round((t % 2 ? w : h) * k);
+  const g = c.getContext('2d'); g.translate(c.width / 2, c.height / 2); g.rotate((t * Math.PI) / 2); g.drawImage(src, (-w * k) / 2, (-h * k) / 2, w * k, h * k);
+  c.classList.remove('hidden'); $('omrEmpty').classList.add('hidden');
+}
+$('omrTray').addEventListener('click', (e) => {
+  const d = e.target.closest('.omr-pg'); if (!d || omr.dragged) return;
+  const i = +d.dataset.i;
+  if (e.target.closest('.omr-del')) { omrDelete(i); return; }
+  if (omr.stream) omrStopCam();
+  omr.cur = i; omrChanged(); if (omr.pages[i].res) omrPeek();
+});
+// drag a page to another place: with the mouse at once, with the finger after holding it for a moment
+$('omrTray').addEventListener('pointerdown', (e) => {
+  const d = e.target.closest('.omr-pg'); if (!d || e.target.closest('.omr-del') || omr.pages.length < 2 || e.button) return;
+  const from = +d.dataset.i, x0 = e.clientX, y0 = e.clientY, touch = e.pointerType !== 'mouse'; let on = false, to = from;
+  const start = () => { on = true; omr.dragged = true; d.classList.add('drag'); if (touch && navigator.vibrate) navigator.vibrate(15); };
+  const hold = touch ? setTimeout(start, 320) : 0;
+  const mv = (ev) => {
+    if (ev.pointerId !== e.pointerId) return;
+    if (!on) { if (Math.hypot(ev.clientX - x0, ev.clientY - y0) < 7) return; if (touch) { end(); return; } start(); }
+    d.style.transform = `translate(${ev.clientX - x0}px, ${ev.clientY - y0}px)`;
+    const o = [...$('omrTray').children]; o.forEach((q) => q.classList.remove('to'));
+    const hit = o.findIndex((q, i) => { const r = q.getBoundingClientRect(); return i !== from && ev.clientX > r.left && ev.clientX < r.right && ev.clientY > r.top && ev.clientY < r.bottom; });
+    to = hit < 0 ? from : hit; if (hit >= 0) o[hit].classList.add('to');
+  };
+  const stop = (ev) => { if (on && ev.cancelable) ev.preventDefault(); };
+  const end = (ev) => {
+    clearTimeout(hold); removeEventListener('pointermove', mv); removeEventListener('pointerup', end); removeEventListener('pointercancel', end); removeEventListener('touchmove', stop);
+    d.style.transform = ''; d.classList.remove('drag');
+    if (on) { if (ev && ev.type === 'pointerup' && to !== from) omrMove(from, to); else omrTray(); setTimeout(() => { omr.dragged = false; }, 0); }
+  };
+  addEventListener('pointermove', mv); addEventListener('pointerup', end); addEventListener('pointercancel', end); addEventListener('touchmove', stop, { passive: false });
+});
+$('omrTray').addEventListener('contextmenu', (e) => e.preventDefault());
+$('omrPrev').onclick = () => omrMove(omr.cur, omr.cur - 1);
+$('omrNext').onclick = () => omrMove(omr.cur, omr.cur + 1);
+$('omrDel').onclick = () => omrDelete(omr.cur);
+$('omrTurn').onclick = () => { const p = omr.pages[omr.cur]; if (!p || omr.busy) return; p.turn = (omrTurn(p) + 1) % 4; p.res = null; omrChanged(); };
 // pictures and PDFs from the file dialog, by drag & drop or from the clipboard
 async function omrFiles(files, name) {
   files = [...files].filter((f) => /^image\//.test(f.type) || /pdf/.test(f.type) || /\.(pdf|png|jpe?g|webp|gif|bmp|heic|heif|avif)$/i.test(f.name || ''));
@@ -6638,9 +6759,9 @@ async function omrFiles(files, name) {
       }
     }
   } catch (err) { toast('Das PDF lässt sich nicht öffnen: ' + err.message, 3500); return; }
-  if (!(omr.results.length && $('omrAdd').checked)) omr.title = '';
   if (!omr.title) omr.title = name || (files[0].name || 'Eingefügte Noten').replace(/\.[^.]+$/, '');
-  omrRun(srcs, omr.results.length > 0 && $('omrAdd').checked);
+  omrStopCam();
+  omrRun(srcs);
 }
 $('omrFile').onchange = (e) => { const files = [...e.target.files]; e.target.value = ''; if (files.length) omrFiles(files); };
 $('omrPaste').onclick = async () => {
@@ -6675,32 +6796,46 @@ window.addEventListener('paste', (e) => {
   box.addEventListener('drop', (e) => { e.preventDefault(); e.stopPropagation(); stage.classList.remove('drop'); if (e.dataTransfer.files.length) omrFiles(e.dataTransfer.files); });
 }
 $('omrClef').onchange = $('omrKey').onchange = $('omrLyr').onchange = () => omr.results.length && omrShow();
-// srcs: pictures / canvases or functions that deliver one (pages are read one after the other)
-async function omrRun(srcs, append = false) {
+// srcs: pictures / canvases or functions that deliver one; they become the next pages and are read
+function omrRun(srcs) {
+  for (const q of srcs) omr.pages.push({ get: typeof q === 'function' ? q : async () => q, thumb: null, turn: null, res: null });
+  return omrRead();
+}
+// read all pages that are not read yet, one after the other
+async function omrRead() {
   if (omr.busy) return;
+  const todo = omr.pages.filter((p) => !p.res); if (!todo.length) { omrChanged(); return; }
   omr.busy = true;
-  const run = (omr.run = (omr.run || 0) + 1), bar = $('omrBusy'), t0 = performance.now(), out = [];
-  const show = (i, p) => { bar.classList.remove('hidden'); bar.querySelector('b').textContent = srcs.length > 1 ? `Seite ${i + 1} von ${srcs.length} …` : 'Noten werden gelesen …'; bar.querySelector('i').style.width = Math.round(((i + p) / srcs.length) * 100) + '%'; };
+  const run = (omr.run = (omr.run || 0) + 1), bar = $('omrBusy'), t0 = performance.now(), n = todo.length;
+  const show = (i, p) => { bar.classList.remove('hidden'); bar.querySelector('b').textContent = n > 1 ? `Seite ${i + 1} von ${n} …` : 'Noten werden gelesen …'; bar.querySelector('i').style.width = Math.round(((i + p) / n) * 100) + '%'; };
   $('omrInfo').textContent = ''; ['omrNew', 'omrUse', 'omrSave'].forEach((k) => { $(k).disabled = true; });
-  try {
-    for (let i = 0; i < srcs.length; i++) {
+  omrTray();
+  let err = null;
+  for (let i = 0; i < n; i++) {
+    const pg = todo[i];
+    try {
       show(i, 0);
       await new Promise((r) => setTimeout(r, 30));
-      const src = typeof srcs[i] === 'function' ? await srcs[i]() : srcs[i];
-      const r = await recogniseSmart(src, (p) => show(i, p * 0.7));
+      const src = await pg.get();
+      if (omr.run !== run) return;
+      if (!pg.thumb) { pg.thumb = thumbOf(src); omrTray(); }
+      omr.cur = omr.pages.indexOf(pg); if (omr.results.length || i === 0) omrPeek();
+      const r = await recogniseSmart(src, (p) => show(i, p * 0.7), pg.turn);
       if (omr.run !== run) return; // closed meanwhile
       if (r.net && r.staves.length) {
         show(i, 0.7); bar.querySelector('b').textContent += ' Text';
-        try { r.text = await (await import('./omrtext.js')).readTexts(r, { first: i === 0 && !(append && omr.results.length), onProgress: (p) => show(i, 0.7 + p * 0.3) }); } catch (e) { console.warn('Text auf dem Blatt:', e); }
+        // the title is looked for on every page of a short piece, so that the order can still be changed
+        try { r.text = await (await import('./omrtext.js')).readTexts(r, { first: omr.cur === 0 || omr.pages.length <= 6, onProgress: (p) => show(i, 0.7 + p * 0.3) }); } catch (e) { console.warn('Text auf dem Blatt:', e); }
         if (r.full) r.full = { w: r.full.w, h: r.full.h };
         if (omr.run !== run) return;
       }
-      out.push(r);
-    }
-    omr.results = append ? omr.results.concat(out) : out;
-    omr.ms = Math.round(performance.now() - t0);
-    omrShow();
-  } catch (err) { console.error(err); $('omrInfo').textContent = 'Erkennung fehlgeschlagen: ' + err.message; } finally { if (omr.run === run) { omr.busy = false; bar.classList.add('hidden'); } }
+      pg.res = r; if (src.close) src.close();
+    } catch (e) { console.error(e); err = e; break; }
+  }
+  if (omr.run !== run) return;
+  omr.busy = false; bar.classList.add('hidden'); omr.ms = Math.round(performance.now() - t0);
+  omrChanged();
+  if (err) $('omrInfo').textContent = 'Erkennung fehlgeschlagen: ' + err.message;
 }
 const CLEF_NAME = { G: 'Violin', G8: 'Tenor', G8a: 'Violin 8va', F: 'Bass', C3: 'Alt', C4: 'Tenor (C)' };
 // the score from all recognised pages with the choices of the dialog
@@ -6709,9 +6844,8 @@ function omrScore() {
   if (!$('omrLyr').checked) rs.forEach((r) => { if (r.text) r.text = { ...r.text, lyr: [] }; });
   return toScore(rs, { title: omr.title || editor.sc.title || 'Erkannte Noten' });
 }
-function omrShow() {
-  const last = omr.results[omr.results.length - 1];
-  const { staves, img, angle } = last;
+function omrDraw(res) {
+  const { staves, img } = res;
   const c = $('omrCanvas');
   c.width = img.w; c.height = img.h;
   const g = c.getContext('2d');
@@ -6738,6 +6872,11 @@ function omrShow() {
     for (const r of st.rests || []) g.fillRect(r.x - st.s * 0.2, st.bottom + st.s * 0.5, st.s * 0.4, st.s * 0.4);
   });
   c.classList.remove('hidden'); $('omrEmpty').classList.add('hidden');
+}
+function omrShow() {
+  if (omr.cur < 0) omr.cur = 0;
+  const last = (omr.pages[omr.cur] || {}).res || omr.results[omr.results.length - 1], { angle } = last;
+  omrDraw(last);
   const sc = omr.results.some((r) => r.staves.length) ? omrScore() : null;
   omr.sc = sc;
   const sts = sc ? sc.parts.flatMap((p) => p.staves) : [];
@@ -6748,13 +6887,13 @@ function omrShow() {
     ? `${omr.results.length > 1 ? omr.results.length + ' Seiten · ' : ''}${nSt} Notenzeilen · ${sc ? sc.parts.map((p) => p.name).join(', ') + ' · ' + sc.beats + '/' + sc.beatType + ' · ' + keyName(sc.fifths, settings.naming === 'en' ? 'en' : 'de') + '-Dur · ' : ''}≈${meas} Takte · ${n} Noten/Akkorde${angle && !last.net ? ` · Schräglage ${angle}° korrigiert` : ''} · ${(omr.ms / 1000).toFixed(1).replace('.', ',')} s. Grün/Orange = erkannte Noten, Rot = Pausen, Blau = Notenlinien und Taktstriche.${last.classic ? ' (Einfache Erkennung – das genauere Modell konnte nicht geladen werden: ' + last.classic + ')' : ''}`
     : 'Keine Notenlinien gefunden – näher heran, gerader und heller fotografieren.';
   $('omrUse').disabled = !n; $('omrNew').disabled = !n; $('omrSave').disabled = false;
-  $('omr').classList.add('omr-has');
+  omrTray();
 }
 const DUR_LEN = { w: 192, h: 96, q: 48, e: 24, s: 12, t: 6 };
 // whole piece: a new tab with all parts, clefs, key and metre
 $('omrNew').onclick = () => {
   if (!omr.sc) return;
-  openInTab(omr.sc);
+  openInTab(omr.sc); omr.done = true;
   omrOpen(false);
   $('library').classList.add('hidden');
   if (activeTab !== 'edit') showTab('edit');
@@ -6774,7 +6913,7 @@ $('omrUse').onclick = () => {
     editor.staff = pt.first; editor.sel = editor.ev.length - 1;
     editor.changed();
   }
-  editor.preSet(sts[0].ev, 'scan');
+  editor.preSet(sts[0].ev, 'scan'); omr.done = true;
   omrOpen(false);
   $('library').classList.add('hidden');
   if (activeTab !== 'edit') showTab('edit');
@@ -6922,7 +7061,8 @@ updateNow();
 $('chordName').textContent = 'Spiel ein paar Töne …';
 
 $('app').dataset.sub = trainerMode;
-showTab(activeTab);
+showTab(document.documentElement.dataset.boot || activeTab); // the area of the last time, see index.html
+delete document.documentElement.dataset.boot;
 const params = new URLSearchParams(location.search);
 if (params.has('tab')) showTab(params.get('tab'));
 if (params.has('shared')) { showTab('score'); importShared(); }

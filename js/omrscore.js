@@ -3,6 +3,7 @@
 // possible to what the network saw AND add up to the bar (dynamic programming over the time in the bar).
 import { STEPS, STEP_PC, keyAlter, decompose } from './editor.js';
 import { clefOf } from './omrnet.js';
+import { parseChord } from './compose.js';
 
 const TOP = { G: 38, G8: 31, G8a: 45, F: 26, C3: 32, C4: 30 };
 const LEN = { w: 192, h: 96, q: 48, e: 24, s: 12, t: 6 };
@@ -135,6 +136,25 @@ function voices(ev, S) {
   return v;
 }
 
+// syllables of a word by the usual rules: a new one begins with the last consonant before a vowel
+export function syllables(t) {
+  const out = [], re = /[aeiouyäöüáéíóúàèìòùâêîôûæœ]+/gi, V = []; let m; while ((m = re.exec(t))) V.push([m.index, m.index + m[0].length]);
+  let p = 0;
+  for (let i = 1; i < V.length; i++) {
+    const a = V[i - 1][1], b = V[i][0], c = t.slice(a, b).toLowerCase(); if (b <= a) continue;
+    const u = c.match(/(sch|ch|ck|ph|th|qu|ß|[bcdfgkpt][lr]|.)$/)[1], cut = c.length <= u.length ? a : b - u.length;
+    out.push(t.slice(p, cut)); p = cut;
+  }
+  out.push(t.slice(p)); return out;
+}
+// tightly set text leaves out the hyphen: one word over several notes
+function splitWord(w, N, S) {
+  if (w.x0 == null) return [w];
+  const k = N.filter((p) => p.x > w.x0 - S * 0.5 && p.x < w.x1 + S * 0.5).length; if (k < 2) return [w];
+  const y = syllables(w.t); if (y.length < 2) return [w];
+  while (y.length > k) { let b = 0; for (let i = 1; i < y.length - 1; i++) if (y[i].length + y[i + 1].length < y[b].length + y[b + 1].length) b = i; y.splice(b, 2, y[b] + y[b + 1]); }
+  let q = 0; return y.map((t, i) => { const a = w.x0 + ((w.x1 - w.x0) * q) / w.t.length; q += t.length; const b = w.x0 + ((w.x1 - w.x0) * q) / w.t.length; return { ...w, t, x: (a + b) / 2, x0: a, x1: b, hy: i < y.length - 1 || w.hy }; });
+}
 // ----- dynamics, hairpins, slurs, articulations, words, lyrics: to the notes they belong to -----
 function attach(all, placed, staves, piano) {
   const by = {}; placed.forEach((p) => { const q = p.sys + ':' + p.k; (by[q] || (by[q] = [])).push(p); });
@@ -148,7 +168,9 @@ function attach(all, placed, staves, piano) {
     const top = (q, x) => q.st.topAt(x), bot = (q, x) => q.st.botAt(x), ev = (q) => by[si + ':' + q.k] || [];
     const reach = (p, lim) => p.x > Math.min(...sts.map((q) => q.st.left)) - S * 8 && p.x < Math.max(...sts.map((q) => q.st.right)) + S * 3 && p.y > top(sts[0], p.x) - S * lim && p.y < bot(sts[sts.length - 1], p.x) + S * lim
       && !all.some((o) => o !== sy && o.r === r && o.staves.some((st) => Math.min(Math.abs(st.topAt(p.x) - p.y), Math.abs(st.botAt(p.x) - p.y)) < Math.min(...sts.map((q) => Math.min(Math.abs(top(q, p.x) - p.y), Math.abs(bot(q, p.x) - p.y))))));
-    const vocal = !piano && ((tx.lyr || []).some((l) => sy.idx.includes(l.staff)) || sts.length >= 3);
+    // without words: signs below the last staff speak for players, above the first one for singers
+    const outer = [...(mk.dyn || []), ...(mk.hair || [])].reduce((n, d) => { const x = d.x ?? d.x0, q = sts[sts.length - 1]; return n + (d.y > bot(q, x) && d.y < bot(q, x) + S * 7 ? 1 : d.y < top(sts[0], x) && d.y > top(sts[0], x) - S * 5 ? -1 : 0); }, 0);
+    const vocal = !piano && ((tx.lyr || []).some((l) => sy.idx.includes(l.staff)) || (sts.length >= 3 && outer < 1));
     // a sign between two staves: singers have it above their line (the words are below), players below
     const own = (p, lim = 9) => {
       if (!reach(p, lim)) return null;
@@ -159,7 +181,10 @@ function attach(all, placed, staves, piano) {
       return (vocal ? b.up < a.dn * 1.6 : b.up * 2 < a.dn) ? { ...b.q, below: false } : { ...a.q, below: true };
     };
     const near = (l, x, lim, f = (p) => !p.rest) => l.filter(f).reduce((b, p) => (Math.abs(p.x - x) < (b ? Math.abs(b.x - x) : lim * S) ? p : b), null);
-    for (const d of mk.dyn || []) { const o = own({ x: (d.x + d.x1) / 2, y: d.y }); if (!o) continue; const l = ev(o), p = near(l, d.x + S * 0.3, 7, (q) => !q.rest && q.v === 0) || near(l, d.x, 7); if (p && !p.e.dyn) p.e.dyn = d.t; }
+    for (const d of mk.dyn || []) { if (d.v < 0.6 && (tx.lyr || []).some((l) => { const s = r.staves[l.staff], y = l.d != null && s && s.botAt(d.x) + l.d * S; return y && Math.abs(y - d.y) < S * 0.9 && l.w.some((w) => w.x0 < d.x1 + S * 0.3 && w.x1 > d.x - S * 0.3); })) continue; const o = own({ x: (d.x + d.x1) / 2, y: d.y }); if (!o) continue;
+      // a faint letter counts when most staves of the system have it there (pencil marks do not)
+      if (d.v < 0.4 && sts.length > 2 && mk.dyn.filter((e) => e.t === d.t && Math.abs(e.x - d.x) < S * 2.5 && e.y > top(sts[0], d.x) - S * 7 && e.y < bot(sts[sts.length - 1], d.x) + S * 7).length < Math.min(3, sts.length * 0.6)) continue;
+      const l = ev(o), p = near(l, d.x + S * 0.3, 7, (q) => !q.rest && q.v === 0) || near(l, d.x, 7); if (p && !p.e.dyn) p.e.dyn = d.t; }
     for (const h of mk.hair || []) {
       const o = own({ x: (h.x0 + h.x1) / 2, y: h.y }); if (!o) continue;
       const l = ev(o).filter((q) => !q.rest && q.v === 0), a = l.find((q) => q.x > h.x0 - S * 1.6), z = l.filter((q) => q.x < h.x1 + S * 1.2).pop();
@@ -197,14 +222,19 @@ function attach(all, placed, staves, piano) {
       if (sp.some(([p, q]) => i < q && j > p)) continue;
       sp.push([i, j]); a.e.slS = true; z.e.slE = true;
     }
+    if (sts.length) for (const c of tx.chords || []) { const q = sts[0]; if (!(c.y < top(q, c.x) && c.y > top(q, c.x) - S * 8) || !reach(c, 9)) continue; const p = near(ev(q), c.x + S * 0.6, 6, (e) => e.v === 0); const ch = p && !p.e.ch && parseChord(c.t, 'de'); if (ch) p.e.ch = ch; }
     for (const t of tx.marks || []) { const o = own({ x: t.x, y: t.y }); if (!o) continue; const p = near(ev(o), t.x + S * 0.5, 9, (q) => q.v === 0); if (p) { const f = o.below ? 'txtBelow' : 'txt'; if (!p.e[f]) p.e[f] = t.t; } }
     // lyrics: every syllable to a note, in order (dynamic programming over notes and syllables)
     for (const row of tx.lyr || []) {
       const q = sts.find((o) => sy.idx[o.i] === row.staff); if (!q) continue;
-      const N = ev(q).filter((p) => !p.rest && p.v === 0), W = row.w, n = N.length, m = W.length; if (!n || !m) continue;
+      const N = ev(q).filter((p) => !p.rest && p.v === 0 && !p.e.gr), W = row.w.flatMap((w) => splitWord(w, N, S)), n = N.length, m = W.length; if (!n || !m) continue;
+      // a note tied to the one before never gets a syllable of its own; one inside a slur seldom does
+      const pen = N.map((p, i) => (i && N[i - 1].e.tie ? 4 : 0)); { let on = false; N.forEach((p, i) => { if (on) pen[i] += 0.7; if (p.e.slE) on = false; if (p.e.slS) on = true; }); }
+      // under the middle of a syllable; long syllables on several notes begin at their first note
+      const far = (w, x) => { const c = Math.abs(w.x - x) / S; return w.x0 == null ? c : Math.min(c, Math.abs(w.x0 + S * 0.6 - x) / S + 0.4); };
       const C = [...Array(m + 1)].map(() => new Float32Array(n + 1)), B = [...Array(m + 1)].map(() => new Uint8Array(n + 1));
       for (let i = 1; i <= m; i++) { C[i][0] = i * 3; B[i][0] = 1; }
-      for (let i = 1; i <= m; i++) for (let j = 1; j <= n; j++) { const d = Math.abs(W[i - 1].x - N[j - 1].x) / S; const o = [C[i - 1][j - 1] + (d > 5 ? 9 : d), C[i - 1][j] + 3, C[i][j - 1]]; const k = o.indexOf(Math.min(...o)); C[i][j] = o[k]; B[i][j] = k; }
+      for (let i = 1; i <= m; i++) for (let j = 1; j <= n; j++) { const d = far(W[i - 1], N[j - 1].x) + pen[j - 1]; const o = [C[i - 1][j - 1] + (d > 5 ? 9 : d), C[i - 1][j] + 3, C[i][j - 1]]; const k = o.indexOf(Math.min(...o)); C[i][j] = o[k]; B[i][j] = k; }
       const key = row.verse === 1 ? 'lyr' : 'ly' + row.verse;
       for (let i = m, j = n; i > 0 && j >= 0;) { if (j === 0) { i--; continue; } const k = B[i][j]; if (k === 0) { N[j - 1].e[key] = W[i - 1].t + (W[i - 1].hy ? '-' : ''); i--; j--; } else if (k === 1) i--; else j--; }
     }
@@ -359,7 +389,10 @@ export function toScoreNet(results, { title = 'Erkannte Noten' } = {}) {
   }
   // ----- upbeat -----
   let pickup = 0;
-  const f0 = M[0].nat; if (M.length > 1 && f0.length) { const l = med(f0); if (l < M[0].L - 5 && f0.filter((q) => Math.abs(q - l) < 1).length >= f0.length * 0.6 && l % 6 === 0) pickup = l; }
+  const f0 = M[0].nat; if (M.length > 1 && f0.length) { const l = med(f0); if (l < M[0].L - 5 && f0.filter((q) => Math.abs(q - l) < 1).length >= f0.length * 0.6 && l % 6 === 0) pickup = l; 
+    // all staves are too short, half of them agree on the length
+    const n = {}; f0.forEach((q) => { n[q] = (n[q] || 0) + 1; }); const b = +Object.keys(n).reduce((x, y) => (n[y] > n[x] ? y : x));
+    if (!pickup && f0.length > 2 && f0.every((q) => q < M[0].L * 0.6) && n[b] >= f0.length * 0.5 && b % 12 === 0) pickup = b; }
 
   // ----- note values of every bar -----
   const last = clefs.map(() => ({})); // ties carry an accidental over the barline
@@ -465,6 +498,21 @@ export function toScoreNet(results, { title = 'Erkannte Noten' } = {}) {
     if (m.repE) MA(i).bar = m.repS ? 'repB' : 'repE';
     else if (m.dbl && i < M.length - 1 && !(M[i + 1] || {}).repS) MA(i).bar = m.repS ? 'repS' : 'double';
   });
+  // section letters, printed bar numbers (they also show whether a bar was missed)
+  const seen = new Set(), odd = []; let no0 = 0;
+  {
+    const pg = new Map(); all.forEach((sy, i) => { const j = sy.r.systems.findIndex((q) => q.staves === sy.idx); pg.set(i, j); });
+    const O = [];
+    M.forEach((m, i) => { const t = all[m.sys].r.text; if (!t) return;
+      const j = pg.get(m.sys), nm = m.first && !seen.has(m.sys) && (t.nums || []).find((q) => q.sys === j); if (m.first) seen.add(m.sys); if (nm) O.push([i, nm.n, nm.n - (i + (pickup ? 0 : 1))]);
+      const S = all[m.sys].S, x0 = m.first ? -1e9 : (M[i - 1].x1 ?? 0) - S * 3.2, x1 = m.x1 != null && m.x1 < 1e8 ? m.x1 - S * 3.2 : 1e9;
+      for (const q of t.reh || []) if (q.sys === j && q.x0 >= x0 && q.x0 < x1 && !(meas[i] && meas[i].reh)) MA(i).reh = q.t; });
+    const cnt = {}; O.forEach(([, , d]) => { cnt[d] = (cnt[d] || 0) + 1; });
+    const b = Object.entries(cnt).sort((a, c) => c[1] - a[1] || Math.abs(a[0]) - Math.abs(c[0]))[0];
+    if (b && +b[0] > 0 && (b[1] > 1 || O.length === 1) && O[0][2] === +b[0]) no0 = +b[0];
+    // from the place on where the count no longer fits
+    let d0 = no0; for (const [i, n, d] of O) if (d !== d0 && Math.abs(d - d0) < 12) { odd.push([i, n, d - d0]); d0 = d; }
+  }
   const men = nSt === 4 && clefs[0] === 'G8' && clefs[1] === 'G8', NAMES = men ? ['Tenor 1', 'Tenor 2', 'Bass 1', 'Bass 2'] : ['Sopran', 'Alt', 'Tenor', 'Bass'], choir = nSt === 4 && clefs[3] === 'F' && clefs[2] !== 'C3';
   const P = piano ? [{ name: 'Klavier', staves }] : staves.map((st, k) => ({ name: choir ? NAMES[k] : nSt === 1 ? 'Melodie' : `Stimme ${k + 1}`, staves: [st] }));
   // ----- words of the sheet -----
@@ -494,5 +542,5 @@ export function toScoreNet(results, { title = 'Erkannte Noten' } = {}) {
   if (tx.tempoText && staves[0].ev.length) { const e = staves[0].ev.find((q) => !q.gr) || staves[0].ev[0]; e.txt = tx.tempoText; }
   const head = {}; for (const q of ['subtitle', 'lyricist', 'copyright']) if (tx[q]) head[q] = tx[q];
   const brk = Object.values(meas).some((a) => a.brk);
-  return { title: tx.title || title, composer: tx.composer || '', ...head, ...(brk || f ? { page: [f.w, f.h] } : {}), ...(brk ? { flow: true } : {}), scan: { doubt, bars, heads, id: Math.random().toString(36).slice(2, 9) }, tempo: tx.bpm || 90, beats: t0[0], beatType: t0[1], fifths: M[0].K, mode: 'major', ...(pickup ? { pickup } : {}), ...(Object.keys(meas).length ? { meas } : {}), parts: P };
+  return { title: tx.title || title, composer: tx.composer || '', ...head, ...(brk || f ? { page: [f.w, f.h] } : {}), ...(brk ? { flow: true } : {}), ...(no0 ? { no0 } : {}), scan: { doubt, bars, heads, ...(odd.length ? { nums: odd } : {}), id: Math.random().toString(36).slice(2, 9) }, tempo: tx.bpm || 90, beats: t0[0], beatType: t0[1], fifths: M[0].K, mode: 'major', ...(pickup ? { pickup } : {}), ...(Object.keys(meas).length ? { meas } : {}), parts: P };
 }
