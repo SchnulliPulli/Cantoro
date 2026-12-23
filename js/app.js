@@ -1379,9 +1379,11 @@ function libDialog(title, html, onOk) {
 const folderOptions = (sel, skip) => '<option value="">Ohne Ordner</option>' + libFolders.filter((f) => !skip || !isUnder(f.id, skip)).map((f) => ({ f, p: folderPath(f.id) })).sort((a, b) => a.p.localeCompare(b.p, 'de')).map(({ f, p }) => `<option value="${f.id}" ${f.id === sel ? 'selected' : ''}>${esc(p)}</option>`).join('');
 function renderFolders(recs) {
   const n = (id) => recs.filter((r) => r.folder && isUnder(r.folder, id)).length;
-  const chips = [['all', 'Alle', recs.length], ['fav', '★ Favoriten', recs.filter((r) => r.fav).length], ...libFolders.map((f) => ({ f, p: folderPath(f.id) })).sort((a, b) => a.p.localeCompare(b.p, 'de')).map(({ f, p }) => [f.id, '📁 ' + p, n(f.id)])];
+  const nFav = recs.filter((r) => r.fav).length;
+  $('library').classList.toggle('lib-none', !recs.length);
+  const chips = [...(nFav || libFolders.length || libSel === 'fav' ? [['all', 'Alle Ordner', recs.length], ['fav', '★ Favoriten', nFav]] : [['all', 'Alle Ordner', recs.length]]), ...libFolders.map((f) => ({ f, p: folderPath(f.id) })).sort((a, b) => a.p.localeCompare(b.p, 'de')).map(({ f, p }) => [f.id, '📁 ' + p, n(f.id)])];
   if (!chips.some((c) => c[0] === libSel)) libSel = 'all';
-  $('libFolders').innerHTML = chips.map(([id, nm, c]) => `<button class="${id === libSel ? 'on' : ''}" data-f="${id}">${esc(nm)} <small>${c}</small></button>`).join('') +
+  $('libFolders').innerHTML = (chips.length > 1 ? chips : []).map(([id, nm, c]) => `<button class="${id === libSel ? 'on' : ''}" data-f="${id}">${esc(nm)} <small>${c}</small></button>`).join('') +
     '<button data-f="+" title="Neuer Ordner">＋ Ordner</button>' + (libFolders.some((f) => f.id === libSel) ? '<button data-f="edit" title="Ordner umbenennen/löschen">✎</button>' : '');
 }
 $('libFolders').onclick = (e) => {
@@ -1436,6 +1438,11 @@ async function renderLibrary() {
   const sort = $('libSort').value;
   recs.sort((a, b) => sort === 'az' ? a.name.localeCompare(b.name, 'de') : sort === 'new' ? b.added - a.added : (b.fav - a.fav) || (b.opened - a.opened));
   const box = $('libList');
+  if (!recs.length && $('library').classList.contains('lib-none')) {
+    const c = (id, ic, t, d) => `<button data-start="${id}">${ico(ic)}<b>${t}</b><small>${d}</small></button>`;
+    box.innerHTML = `<div class="lib-start">${c('open', 'folder', 'Datei öffnen', 'capella, MusicXML, MIDI, PDF, Foto')}${c('scan', 'camera', 'Noten scannen', 'Notenblatt fotografieren und abspielen')}${c('new', 'pen', 'Selbst schreiben', 'Neues Stück im Notensatz')}${c('demos', 'piano', 'Übungsstück spielen', 'Lieder und Chorsätze zum Ausprobieren')}</div>`;
+    return;
+  }
   if (!recs.length) { box.innerHTML = `<p class="muted small">${q ? 'Nichts gefunden.' : libType === 'doc' && libSel === 'all' ? 'Noch keine PDFs oder Fotos – über „Datei öffnen“ hinzufügen.' : libSel === 'all' ? 'Noch keine eigenen Stücke – öffne eine Datei.' : 'In dieser Ansicht sind noch keine Stücke. Über ⋯ an einem Stück kannst du es in einen Ordner legen.'}</p>`; return; }
   box.innerHTML = '';
   for (const r of recs) {
@@ -1457,6 +1464,10 @@ async function renderLibrary() {
   }
 }
 $('libSearch').oninput = renderLibrary;
+$('libList').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-start]'); if (!b) return;
+  ({ open: () => $('fileInput').click(), scan: () => $('libScan').click(), new: () => $('libNew').click(), demos: () => libSection('demos') })[b.dataset.start]();
+});
 // sections of the file browser and the kind of files shown
 function libSection(sec) {
   document.querySelectorAll('#libTabs [data-sec]').forEach((b) => b.classList.toggle('on', b.dataset.sec === sec));
@@ -2359,14 +2370,9 @@ function openMenu(on) {
     $('mlMic').textContent = pitch.running ? 'Mikrofon ausschalten' : 'Mikrofon einschalten';
     $('mlRec').textContent = recorder.recording ? 'MIDI-Aufnahme stoppen' : 'MIDI-Aufnahme starten';
     $('mlAudio').textContent = audioRec.recording ? 'Audio-Aufnahme stoppen' : 'Audio-Aufnahme starten';
-    const inTools = TOOL_TABS.includes(activeTab);
-    document.querySelectorAll('#menu .mi').forEach((b) => b.classList.toggle('active', b.id === 'miTools' ? inTools : b.dataset.tab === (activeTab === 'edit' ? 'score' : activeTab)));
-    showMenuTools(inTools);
-    document.querySelectorAll('#menuTools [data-tab]').forEach((b) => b.classList.toggle('active', b.dataset.tab === activeTab));
+    document.querySelectorAll('#menu .mi').forEach((b) => b.classList.toggle('active', b.dataset.tab === activeTab));
   }
 }
-function showMenuTools(on) { $('menuTools').classList.toggle('hidden', !on); $('miTools').setAttribute('aria-expanded', on); $('miTools').classList.toggle('open', on); }
-$('miTools').onclick = (e) => { e.stopPropagation(); showMenuTools($('menuTools').classList.contains('hidden')); };
 function reloadApp() {
   saveSession();
   $('ptr').className = 'ptr show ready spin';
@@ -2384,6 +2390,7 @@ $('menu').onclick = async (e) => {
   if (!a) return;
   openMenu(false);
   switch (a.dataset.act) {
+    case 'find': openCmd(); break;
     case 'piano': setPianoMode(true); break;
     case 'uimode': setUiMode({ auto: 'simple', simple: 'pro', pro: 'auto' }[settings.uiMode] || 'simple'); break;
     case 'mic': setMic(!pitch.running); break;
@@ -5940,12 +5947,50 @@ $('edSlur').onclick = () => editor.toggleSlur();
 $('edGrace').onclick = () => editor.addGrace(true);
 
 // ================= command search =================
-let cmdSel = 0, cmdHits = [];
+// one search for everything: areas, pieces, settings and – in the editor – all its functions
+document.body.append($('cmdPal'));
+let cmdSel = 0, cmdHits = [], cmdAll = [];
+const SEARCH_AREAS = [['play', 'Klavier', 'Tasten spielen'], ['score', 'Noten', 'Partitur ansehen üben'], ['voice', 'Gesang', 'singen Stimme Tonhöhe einsingen'], ['trainer', 'Üben', 'Gehörbildung Noten lesen Übungsplan'], ['tune', 'Stimmgerät', 'stimmen Kammerton'], ['tools', 'Metronom & Aufnahmen', 'Takt Tempo Aufnahme'], ['guitar', 'Gitarre', 'Griffe Akkorde Griffbrett'], ['settings', 'Einstellungen', '']];
+function searchItems(recs) {
+  const go = (id, g, label, run, more = '') => ({ id, g, label, run, more });
+  const files = () => { navTo('score'); $('library').classList.remove('hidden'); renderLibrary(); };
+  const it = SEARCH_AREAS.map(([t, l, m]) => go('go-' + t, 'Bereich', l, () => navTo(t), m));
+  it.push(go('x-files', 'Noten', 'Dateien und Bibliothek', files, 'Ordner PDF'), go('x-open', 'Noten', 'Datei öffnen …', () => { files(); $('fileInput').click(); }, 'capella MusicXML MIDI PDF Foto'), go('x-scan', 'Noten', 'Noten scannen (Foto, PDF)', () => { omr.title = ''; omrOpen(true); }, 'Kamera Erkennung Bild'), go('x-new', 'Noten', 'Neues Stück schreiben', () => openNewDlg(), 'Notensatz'));
+  for (const b of document.querySelectorAll('#menu [data-act]:not(.hidden)')) if (b.dataset.act !== 'find') it.push(go('m-' + b.dataset.act, 'Aktion', b.textContent.trim(), () => b.click()));
+  it.push(go('x-backup', 'Daten', 'Sicherung speichern (ZIP)', () => $('backupBtn').click(), 'Backup'), go('x-restore', 'Daten', 'Sicherung laden …', () => $('restoreInput').click(), 'Backup wiederherstellen'));
+  recs.sort((a, b) => b.opened - a.opened).forEach((r) => it.push(go('p-' + r.id, 'Stück', r.name, () => { navTo('score'); openStored(r.id); }, folderPath(r.folder))));
+  DEMOS.forEach((d) => it.push(go('d-' + d.id, 'Übungsstück', d.title, () => { navTo('score'); openScore(simpleToMusicXML(d), { id: d.id, kind: 'demo', name: d.title }); }, d.composer)));
+  setRows().forEach((r, i) => it.push(go('s-' + i, 'Einstellung', r.label, () => { navTo('settings'); showSetting(r.el); }, r.group + ' ' + r.text)));
+  return it;
+}
+const setRows = () => [...document.querySelectorAll('#tab-settings .srow')].map((el) => {
+  const c = el.cloneNode(true); c.querySelectorAll('select, input, button, .rng, small').forEach((x) => x.remove());
+  const g = el.closest('.sgroup');
+  return { el, label: c.textContent.replace(/\s+/g, ' ').trim(), text: el.textContent.replace(/\s+/g, ' '), group: g && g.querySelector('h3') ? g.querySelector('h3').textContent.trim() : '' };
+}).filter((r) => r.label && getComputedStyle(r.el).display !== 'none' && !r.el.classList.contains('hidden'));
+function showSetting(el) {
+  $('setFind').value = ''; filterSettings();
+  setTimeout(() => { el.scrollIntoView({ block: 'center' }); el.classList.remove('hit'); void el.offsetWidth; el.classList.add('hit'); }, 60);
+}
+function filterSettings() {
+  const w = norm($('setFind').value.trim()).split(/\s+/).filter(Boolean);
+  document.querySelectorAll('#tab-settings .sgroup').forEach((g) => {
+    const head = norm((g.querySelector('h3') || {}).textContent || ''), rows = [...g.querySelectorAll('.srow')], all = w.length > 0 && w.every((x) => head.includes(x));
+    let n = 0;
+    rows.forEach((r) => { const on = !w.length || all || w.every((x) => norm(r.textContent).includes(x)); r.classList.toggle('set-off', !on); if (on) n++; });
+    g.classList.toggle('set-off', w.length > 0 && !n && !all);
+  });
+  $('tab-settings').classList.toggle('set-filter', w.length > 0);
+}
+$('setFind').addEventListener('input', filterSettings);
 const norm = (s) => s.toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss');
 function openCmd() {
   $('cmdPal').classList.remove('hidden');
-  $('cmdIn').value = '';
+  $('cmdIn').value = ''; cmdSel = 0;
+  const own = activeTab === 'edit' ? CMDS : [];
+  cmdAll = [...own, ...searchItems([])];
   renderCmd();
+  store.all('scores').then((recs) => { cmdAll = [...own, ...searchItems(recs)]; renderCmd(); }).catch(() => {});
   setTimeout(() => $('cmdIn').focus(), 20);
 }
 const closeCmd = () => $('cmdPal').classList.add('hidden');
@@ -5953,7 +5998,9 @@ function renderCmd() {
   const q = norm($('cmdIn').value.trim());
   const words = q.split(/\s+/).filter(Boolean);
   const recent = JSON.parse(localStorage.getItem('cantoro-cmd-recent') || '[]');
-  cmdHits = CMDS.filter((c) => { const h = norm(c.g + ' ' + c.label + ' ' + (c.k || '')); return words.every((w) => h.includes(w)); });
+  cmdHits = cmdAll.filter((c) => { const h = norm(c.g + ' ' + c.label + ' ' + (c.k || '') + ' ' + (c.more || '')); return words.every((w) => h.includes(w)); });
+  // hits in the name first, at the beginning of a word before that
+  if (words.length) { const rank = (c) => { const l = ' ' + norm(c.label); return words.every((w) => l.includes(' ' + w)) ? 0 : words.every((w) => l.includes(w)) ? 1 : 2; }; cmdHits = cmdHits.map((c, i) => [rank(c), i, c]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((q) => q[2]); }
   if (!words.length) cmdHits.sort((a, b) => (recent.includes(b.id) ? 1 : 0) - (recent.includes(a.id) ? 1 : 0) || recent.indexOf(a.id) - recent.indexOf(b.id));
   cmdHits = cmdHits.slice(0, 60);
   cmdSel = Math.min(cmdSel, Math.max(0, cmdHits.length - 1));
@@ -5977,6 +6024,12 @@ $('cmdIn').addEventListener('keydown', (e) => {
 $('cmdList').addEventListener('click', (e) => { const r = e.target.closest('[data-i]'); if (r) runCmd(+r.dataset.i); });
 $('cmdPal').addEventListener('click', (e) => { if (e.target === $('cmdPal')) closeCmd(); });
 $('edCmdBtn').onclick = () => openCmd();
+$('findBtn').onclick = () => openCmd();
+document.addEventListener('keydown', (e) => {
+  if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.code !== 'KeyK' || activeTab === 'edit') return;
+  e.preventDefault(); e.stopPropagation();
+  if ($('cmdPal').classList.contains('hidden')) openCmd(); else closeCmd();
+}, true);
 
 // editor-wide shortcuts (also while dialogs are closed); returns true if handled
 function edGlobalKey(e) {
@@ -6439,6 +6492,7 @@ const omr = { stream: null, results: [], title: '' };
 $('omrKey').innerHTML = '<option value="auto">Automatisch</option>' + $('edKey').innerHTML;
 const omrOpen = (on) => {
   $('omr').classList.toggle('hidden', !on);
+  if (on) $('omr').classList.toggle('omr-has', false);
   if (on) { $('omrKey').value = 'auto'; $('omrClef').value = 'auto'; }
   else { omrStopCam(); if (omr.busy) { omr.run++; omr.busy = false; $('omrBusy').classList.add('hidden'); } }
 };
@@ -6580,6 +6634,7 @@ function omrShow() {
     ? `${omr.results.length > 1 ? omr.results.length + ' Seiten · ' : ''}${nSt} Notenzeilen · ${sc ? sc.parts.map((p) => p.name).join(', ') + ' · ' + sc.beats + '/' + sc.beatType + ' · ' + keyName(sc.fifths, settings.naming === 'en' ? 'en' : 'de') + '-Dur · ' : ''}≈${meas} Takte · ${n} Noten/Akkorde${angle && !last.net ? ` · Schräglage ${angle}° korrigiert` : ''} · ${(omr.ms / 1000).toFixed(1).replace('.', ',')} s. Grün/Orange = erkannte Noten, Rot = Pausen, Blau = Notenlinien und Taktstriche.${last.classic ? ' (Einfache Erkennung – das genauere Modell konnte nicht geladen werden: ' + last.classic + ')' : ''}`
     : 'Keine Notenlinien gefunden – näher heran, gerader und heller fotografieren.';
   $('omrUse').disabled = !n; $('omrNew').disabled = !n; $('omrSave').disabled = false;
+  $('omr').classList.add('omr-has');
 }
 const DUR_LEN = { w: 192, h: 96, q: 48, e: 24, s: 12, t: 6 };
 // whole piece: a new tab with all parts, clefs, key and metre
@@ -6587,6 +6642,9 @@ $('omrNew').onclick = () => {
   if (!omr.sc) return;
   openInTab(omr.sc);
   omrOpen(false);
+  $('library').classList.add('hidden');
+  if (activeTab !== 'edit') showTab('edit');
+  setTimeout(() => editorAtBar(0), 60); // start reading at the first bar
   toast(`„${omr.sc.title}“ geöffnet – anhören (Leertaste) und Fehler korrigieren.`, 3500);
 };
 // pre-entry: the first staff (and the lower piano staff) into the current piece
@@ -6603,6 +6661,8 @@ $('omrUse').onclick = () => {
   }
   editor.preSet(sts[0].ev, 'scan');
   omrOpen(false);
+  $('library').classList.add('hidden');
+  if (activeTab !== 'edit') showTab('edit');
   toast('Scan in der Vor-Eingabe – prüfen, korrigieren und „Übernehmen“.', 3500);
 };
 // ----- recording / audio file -> notes (Basic Pitch on the device) -----
@@ -6942,6 +7002,12 @@ $('dtFiles').onclick = () => {
   lib.classList.toggle('hidden');
   if (!lib.classList.contains('hidden')) { renderLibrary(); renderResume(); }
 };
+$('libScan').onclick = () => { omr.title = ''; omrOpen(true); };
+$('libMore').onclick = (e) => popMenu(e.currentTarget, [
+  'Alle Daten (Stücke, Tabs, Aufnahmen, Einstellungen)',
+  ['download', 'Sicherung speichern (ZIP)', '', () => $('backupBtn').click()],
+  ['upload', 'Sicherung laden …', '', () => $('restoreInput').click()],
+]);
 $('libNew').onclick = () => { $('library').classList.add('hidden'); openNewDlg(); };
 $('libClose').onclick = () => $('library').classList.add('hidden');
 document.addEventListener('keydown', (e) => {
@@ -6955,6 +7021,7 @@ window.__editor = editor; // used by the editor checks in tests
   $('setNav').innerHTML = G.map((g, i) => { const h = g.querySelector('h3'); return `<button data-g="${i}">${h.querySelector('svg').outerHTML}<span>${h.textContent.trim().replace(/ \(.*\)/, '')}</span></button>`; }).join('');
   $('setNav').onclick = (e) => {
     const b = e.target.closest('[data-g]'); if (!b) return;
+    if ($('setFind').value) { $('setFind').value = ''; filterSettings(); }
     const g = G[+b.dataset.g];
     g.scrollIntoView({ block: 'start', behavior: 'smooth' });
     g.classList.remove('flash'); void g.offsetWidth; g.classList.add('flash');

@@ -101,6 +101,7 @@
     <div class="top-actions">
       <span id="streakBadge" class="streak-badge hidden" title="Übe-Serie"></span>
       <div class="sel-wrap" id="instWrap"><select id="instrument" aria-label="Klang"></select></div>
+      <button id="findBtn" class="icon-btn" title="Suchen: Stück, Funktion, Einstellung (Strg+K)" aria-label="Suchen"><svg class="i"><use href="#i-search"/></svg></button>
       <button id="micBtn" class="icon-btn" title="Mikrofon als Eingabe (Gesang)"><svg class="i"><use href="#i-mic"/></svg></button>
       <button id="recBtn" class="icon-btn pro" title="MIDI-Aufnahme starten/stoppen"><svg class="i"><use href="#i-rec"/></svg></button>
       <button id="pianoModeBtn" class="icon-btn" title="Nur-Tasten-Modus (Vollbild)"><svg class="i"><use href="#i-expand"/></svg></button>
@@ -723,7 +724,7 @@
     <!-- command palette -->
     <div id="cmdPal" class="cmdpal hidden">
       <div class="cmdpal-box">
-        <div class="cmdpal-in"><svg class="i"><use href="#i-search"/></svg><input id="cmdIn" type="text" placeholder="Befehl suchen … z. B. Wiederholung, Crescendo, Takt einfügen, Transponieren" autocomplete="off"></div>
+        <div class="cmdpal-in"><svg class="i"><use href="#i-search"/></svg><input id="cmdIn" type="text" placeholder="Suchen: Stück, Funktion, Einstellung …" autocomplete="off"></div>
         <div id="cmdList" class="cmdpal-list"></div>
         <div class="cmdpal-foot muted small">↑↓ wählen · Enter ausführen · Esc schließen</div>
       </div>
@@ -1076,7 +1077,7 @@
 
     <!-- SETTINGS -->
     <section id="tab-settings" class="panel">
-      <nav class="set-nav" id="setNav" aria-label="Einstellungen: Abschnitte"></nav>
+      <div class="set-top"><input type="search" id="setFind" class="search" placeholder="Einstellung suchen …" aria-label="Einstellung suchen"><nav class="set-nav" id="setNav" aria-label="Einstellungen: Abschnitte"></nav></div>
       <div class="settings">
         <div class="sgroup">
           <h3><svg class="i"><use href="#i-piano"/></svg> Tastatur</h3>
@@ -1212,9 +1213,11 @@
               </div>
               <div class="lib-actions">
                 <label class="btn primary"><svg class="i"><use href="#i-folder"/></svg> Datei öffnen<input type="file" id="fileInput" accept=".musicxml,.xml,.mxl,.capx,.cap,.mid,.midi,audio/midi,.json,.cantoro,.sf2,.sf3,.pdf,application/pdf,image/*" multiple hidden></label>
+                <button class="btn" id="libScan" title="Notenblatt fotografieren, Foto oder PDF wählen – Cantoro macht daraus spielbare Noten"><svg class="i"><use href="#i-camera"/></svg> Noten scannen</button>
                 <button class="btn" id="libNew" title="Neues Stück im Notensatz (Alt+N)"><svg class="i"><use href="#i-plus"/></svg> Neues Stück</button>
-                <button class="btn" id="backupBtn" title="Komplett-Sicherung als ZIP: Bibliothek, Notensatz-Tabs, Aufnahmen, Einstellungen"><svg class="i"><use href="#i-download"/></svg> Sichern</button>
-                <label class="btn" title="Sicherung laden (Cantoro-ZIP, ältere Cantoro .json oder Chorfolio-ZIP)"><svg class="i"><use href="#i-upload"/></svg> Laden<input type="file" id="restoreInput" accept=".json,.zip" hidden></label>
+                <button class="btn icon" id="libMore" title="Sicherung speichern oder laden" aria-label="Mehr"><svg class="i"><use href="#i-down"/></svg></button>
+                <button class="hidden" id="backupBtn"></button>
+                <input type="file" id="restoreInput" accept=".json,.zip" hidden>
               </div>
             </div>
             <button class="help-x lib-x" id="libClose" title="Dateien schließen (Esc)"><svg class="i"><use href="#i-x"/></svg></button>
@@ -1227,13 +1230,9 @@
               <div id="resumeCard" class="resume hidden"></div>
               <div id="libRecent" class="lib-recent hidden"></div>
               <div class="lib-bar"><input type="search" id="libSearch" placeholder="Stücke durchsuchen …" class="search"><select id="libSort" aria-label="Sortierung"><option value="recent">Zuletzt geöffnet</option><option value="az">Titel A–Z</option><option value="new">Neu hinzugefügt</option></select></div>
-              <div class="lib-types" id="libTypes"><button data-ty="all" class="on">Alle</button><button data-ty="score">♪ Noten</button><button data-ty="doc">PDF &amp; Bilder</button></div>
-              <div id="libFolders" class="lib-folders"></div>
+              <div class="lib-filter"><div class="lib-types" id="libTypes"><button data-ty="all" class="on">Alle</button><button data-ty="score">♪ Noten</button><button data-ty="doc">PDF &amp; Bilder</button></div>
+              <div id="libFolders" class="lib-folders"></div></div>
               <div id="libList" class="lib-list"><p class="muted small">Noch keine eigenen Stücke – öffne eine Datei.</p></div>
-              <details class="omr">
-              <summary>Gescannte Noten abspielen?</summary>
-              <p class="small">PDFs und Fotos kannst du direkt öffnen, lesen und mit dem Stift beschriften. Zum Abspielen und Üben mit Cantoro müssen gescannte Noten erst per Notenerkennung (OMR) in MusicXML umgewandelt werden. Im Browser allein ist das noch nicht zuverlässig genug. Bewährter Weg: den Scan mit einem OMR-Programm (z. B. das kostenlose <b>Audiveris</b> am PC oder capella-scan, ScanScore, PlayScore 2, Newzik) erkennen lassen, kurz korrigieren und als <b>MusicXML</b> exportieren – dann hier öffnen. Tipp: Auf dem Handy Dateien aus anderen Apps über „Teilen → Cantoro“ öffnen.</p>
-            </details>
             </section>
             <section class="lib-sec hidden" id="libSecDemos">
               <p class="muted small">Zum Ausprobieren und Üben – Antippen öffnet das Stück.</p>
@@ -1300,20 +1299,15 @@
   <div class="menu-sheet" role="menu">
     <div class="menu-grip"></div>
     <div class="menu-head"><svg class="logo"><use href="#i-logo"/></svg><div><b>Cantoro</b><span class="muted small" id="menuSub">Klavier · Noten · Stimme</span></div></div>
+    <button class="menu-find" data-act="find"><svg class="i"><use href="#i-search"/></svg><span>Stück, Funktion oder Einstellung suchen …</span></button>
     <div class="menu-areas">
-    <div class="menu-sec">Bereiche</div>
     <div class="menu-grid">
-      <button class="mi" data-tab="play"><svg class="i"><use href="#i-piano"/></svg>Klavier</button>
-      <button class="mi" data-tab="score"><svg class="i"><use href="#i-music"/></svg>Noten</button>
-      <button class="mi" id="miTools" aria-expanded="false"><svg class="i"><use href="#i-grid"/></svg>Tools</button>
+      <button class="mi" data-tab="voice"><svg class="i"><use href="#i-mic"/></svg>Gesang</button>
+      <button class="mi" data-tab="trainer"><svg class="i"><use href="#i-target"/></svg>Üben</button>
+      <button class="mi" data-tab="tune"><svg class="i"><use href="#i-fork"/></svg>Stimmgerät</button>
+      <button class="mi" data-tab="tools"><svg class="i"><use href="#i-metro"/></svg>Metronom</button>
+      <button class="mi" data-tab="guitar"><svg class="i"><use href="#i-guitar"/></svg>Gitarre</button>
       <button class="mi" data-tab="settings"><svg class="i"><use href="#i-gear"/></svg>Einstellungen</button>
-    </div>
-    <div class="menu-tools hidden" id="menuTools">
-      <button class="ml" data-tab="voice"><svg class="i"><use href="#i-mic"/></svg>Gesang</button>
-      <button class="ml" data-tab="trainer"><svg class="i"><use href="#i-target"/></svg>Üben</button>
-      <button class="ml" data-tab="tune"><svg class="i"><use href="#i-fork"/></svg>Stimmgerät</button>
-      <button class="ml" data-tab="tools"><svg class="i"><use href="#i-metro"/></svg>Metronom &amp; Aufnahmen</button>
-      <button class="ml" data-tab="guitar"><svg class="i"><use href="#i-guitar"/></svg>Gitarre</button>
     </div>
     </div>
     <div class="menu-sec">Klang</div>
@@ -1345,11 +1339,11 @@
     <div class="ed-props-box omr-box">
       <button class="help-x" id="omrX"><svg class="i"><use href="#i-x"/></svg></button>
       <h2><svg class="i"><use href="#i-camera"/></svg> Noten scannen</h2>
-      <p class="muted small">Foto, Scan oder PDF gedruckter Noten – auch schräg, leicht gewellt oder mit Schatten. Am besten die ganze Seite scharf und bildfüllend. Mehrere Seiten werden ein Stück. Alles bleibt auf deinem Gerät.</p>
+      <p class="muted small">Aus einem Foto, Scan oder PDF gedruckter Noten wird ein spielbares Stück. Schräg fotografiert ist in Ordnung, wichtig ist ein scharfes Bild der ganzen Seite. Alles bleibt auf deinem Gerät.</p>
       <div class="omr-stage">
         <video id="omrVideo" playsinline muted class="hidden"></video>
         <canvas id="omrCanvas" class="hidden"></canvas>
-        <div id="omrEmpty" class="omr-empty">Kamera starten, Foto oder PDF wählen, hierher ziehen<br>oder mit Strg+V einfügen</div>
+        <div id="omrEmpty" class="omr-empty"><span class="fine">Bild oder PDF hierher ziehen<br>oder mit Strg+V einfügen</span><span class="coarse">Fotografiere das Notenblatt oder<br>wähle ein Foto oder PDF</span></div>
         <div id="omrBusy" class="omr-busy hidden"><b></b><span class="a2n-bar"><i></i></span></div>
       </div>
       <div class="row-inline omr-act">
@@ -1357,17 +1351,19 @@
         <button class="btn primary hidden" id="omrShot"><svg class="i"><use href="#i-camera"/></svg> Aufnehmen</button>
         <label class="btn"><svg class="i"><use href="#i-folder"/></svg> Foto / PDF<input type="file" id="omrFile" accept="image/*,application/pdf,.pdf" multiple hidden></label>
         <button class="btn" id="omrPaste" title="Bild oder PDF aus der Zwischenablage (Strg+V)"><svg class="i"><use href="#i-paste"/></svg> Einfügen</button>
-        <label class="omr-add"><input type="checkbox" id="omrAdd"> als weitere Seite anhängen</label>
+        <label class="omr-add omr-res"><input type="checkbox" id="omrAdd"> als weitere Seite anhängen</label>
       </div>
-      <div class="form-grid">
+      <p id="omrInfo" class="muted small"></p>
+      <div class="form-grid omr-res">
         <label>Schlüssel <select id="omrClef"><option value="auto">Automatisch</option><option value="G">Violinschlüssel</option><option value="F">Bassschlüssel</option><option value="G8">Tenor (G8)</option><option value="C3">Altschlüssel</option><option value="pairs">Klavier (Zeilenpaare G/F)</option></select></label>
         <label>Tonart <select id="omrKey"></select></label>
       </div>
-      <p id="omrInfo" class="muted small"></p>
-      <div class="row-inline">
+      <div class="row-inline omr-res omr-go">
         <button class="btn primary" id="omrNew" disabled><svg class="i"><use href="#i-check"/></svg> Als neues Stück öffnen</button>
-        <button class="btn" id="omrUse" disabled>In Vor-Eingabe (erste Zeile)</button>
-        <button class="btn" id="omrSave" disabled><svg class="i"><use href="#i-download"/></svg> Bild für Audiveris speichern</button>
+        <details class="omr-more"><summary>Weitere Möglichkeiten</summary><div class="row-inline">
+          <button class="btn" id="omrUse" disabled title="Erste Notenzeile in das offene Stück übernehmen">In das offene Stück einfügen</button>
+          <button class="btn" id="omrSave" disabled title="Bereinigtes Bild, zum Beispiel für das Programm Audiveris"><svg class="i"><use href="#i-download"/></svg> Bereinigtes Bild speichern</button>
+        </div></details>
       </div>
     </div>
   </div>
