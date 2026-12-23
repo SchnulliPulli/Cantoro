@@ -1,4 +1,5 @@
 // Score display (OpenSheetMusicDisplay) + practice playback engine.
+import { soundFor } from './sounds.js';
 import { unzip, isZip, decodeText } from './zip.js';
 import { readCapx, roleOf } from './capella.js';
 import { playOrder, navFromXML } from './navorder.js';
@@ -51,6 +52,18 @@ export async function fileToMusicXML(buf, name) {
   return text;
 }
 
+// parts without a name would be shown with their internal id ("Instr. P1f3…")
+function namedParts(xml) {
+  const n = (xml.match(/<score-part\b/g) || []).length; let i = 0;
+  return xml.replace(/<score-part\b[^>]*\bid="([^"]*)"[^>]*>[\s\S]*?<\/score-part>/g, (sp, id) => {
+    i++;
+    const m = /<part-name\b[^>]*>([\s\S]*?)<\/part-name>|<part-name\b[^>]*\/>/.exec(sp);
+    if (m && m[1] && m[1].trim()) return sp;
+    const at = xml.indexOf(`<part id="${id}"`), two = at > 0 && /<staves>\s*[2-9]/.test(xml.slice(at, at + 6000));
+    const tag = `<part-name>${two ? 'Klavier' : n > 1 ? `Stimme ${i}` : 'Stimme'}</part-name>`;
+    return m ? sp.replace(m[0], tag) : sp.replace(/^(<score-part\b[^>]*>)/, `$1${tag}`);
+  });
+}
 export class ScorePlayer {
   constructor({ container, engine, hooks }) {
     this.container = container;
@@ -282,6 +295,7 @@ export class ScorePlayer {
     await this.init();
     this.loading = true; // no re-layout (resize observer) while the new piece is read
     try {
+      if (typeof xml === 'string') xml = namedParts(xml);
       await this.osmd.load(xml, title);
       try { this.nav = navFromXML(xml); } catch (e) { this.nav = null; }
       this.renderSheet();
@@ -648,9 +662,19 @@ export class ScorePlayer {
     this.timers.add(id);
   }
 
+  // the sound of a staff: null = the sound chosen in the app
+  soundOf(staff) {
+    const vs = this.voiceSound || 'app';
+    if (vs === 'app') return null;
+    const i = this.staves.findIndex((x) => x.id === staff), st = this.staves[i], voice = !!st && st.role !== 'Instrument';
+    if (vs === 'each' && this.staffMix[i] && this.staffMix[i].snd) return this.staffMix[i].snd;
+    if (vs === 'each' || vs === 'auto') return (st && soundFor(st.label)) || (voice ? 'choir' : 'grand');
+    return voice && vs !== 'piano' ? vs : 'grand';
+  }
   async play() {
-    if (!this.steps.length || this.playing) return;
-    await this.engine.init();
+    if (!this.steps.length || this.playing || this.starting) return;
+    this.starting = true;
+    try { await this.engine.init(); await this.engine.ensure(this.staves.map((s) => this.soundOf(s.id) || this.engine.instrument).filter((x) => x !== 'grand')); } finally { this.starting = false; }
     const ctx = this.engine.ctx;
     this.playing = true;
     this.barrier = false;
@@ -794,24 +818,18 @@ export class ScorePlayer {
       const dur = n.len * spw;
       if (audible) {
         // sound per piece: 'app' = the app's instrument; otherwise voices sing (choir/ooh) or play piano, accompaniment stays piano
-        const vs = this.voiceSound || 'app';
+        const inst = this.soundOf(n.staff), soft = inst && inst !== 'grand' ? 0.32 : 0.25;
         const perf = this.expression && this.expression.notes(n.staff, s.meas, s.ts - s.measStart, n.midi);
         if (perf) {
-          const st = this.staves.find((x) => x.id === n.staff), voice = st && st.role !== 'Instrument';
-          const inst = vs === 'app' ? null : voice && vs !== 'piano' ? vs : 'grand';
-          const g0 = (inst && inst !== 'grand' ? 0.32 : 0.25) + 0.6 * gain;
+          const g0 = soft + 0.6 * gain;
           for (const q of perf) {
             const v0 = Math.max(0.05, Math.min(1, (g0 * q.vel) / 0.65)), w = Math.max(e.now, when + q.dt / this.rate);
             if (this.expression.L.staves[q.gi] && this.expression.L.staves[q.gi].s.clef === 'perc') e.playDrum(q.m, v0, w);
             else if (inst) e.playNoteAs(inst, q.m + tr, v0, w, q.dur / this.rate);
             else e.playNote(q.m + tr, v0, w, q.dur / this.rate);
           }
-        } else if (vs === 'app') e.playNote(n.midi + tr, 0.25 + 0.6 * gain, when, dur * 0.97);
-        else {
-          const st = this.staves.find((x) => x.id === n.staff);
-          const voice = st && st.role !== 'Instrument';
-          e.playNoteAs(voice && vs !== 'piano' ? vs : 'grand', n.midi + tr, (voice && vs !== 'piano' ? 0.32 : 0.25) + 0.6 * gain, when, dur * 0.97);
-        }
+        } else if (!inst) e.playNote(n.midi + tr, soft + 0.6 * gain, when, dur * 0.97);
+        else e.playNoteAs(inst, n.midi + tr, soft + 0.6 * gain, when, dur * 0.97);
       }
       const cls = this.markCls(n.staff);
       if (practice && this.mode === 'along') {

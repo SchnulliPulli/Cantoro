@@ -1,5 +1,6 @@
 // Cantoro notation editor: fast step entry (PC keys, touch piano, MIDI, singing),
 // real-time note recognition (play or sing to a metronome, quantised), MusicXML in/out.
+import { soundFor } from './sounds.js';
 import { loadOSMD } from './score.js';
 import { playOrder } from './navorder.js';
 import { perform } from './express.js';
@@ -3705,8 +3706,13 @@ export class Editor {
       c.update();
     } catch (e) { /* cursor is cosmetic */ }
   }
+  // sound of a staff during playback: null = the sound chosen in the app
+  soundOf(gi) { return this.sc.sound === 'auto' ? soundFor(this.staffLabel(gi)) : null; }
   async startPlay(fromSel = true) {
     await this.engine.init();
+    const snd = this.staves.map((s, gi) => this.soundOf(gi));
+    await this.engine.ensure([...snd, this.engine.instrument].filter((x) => x !== 'grand'));
+    if (this.play) return;
     if (this.pre) { this.pre = null; this.render(); this.hooks.onPre && this.hooks.onPre(); }
     const L = layout(this.sc);
     const M = this.sc.meas || {};
@@ -3727,7 +3733,8 @@ export class Editor {
     const at = (when, fn) => timers.push(setTimeout(fn, Math.max(0, (when - this.engine.now) * 1000)));
     perf.clicks.forEach((c) => this.engine.click(t0 + c.t, c.accent, 0.7));
     perf.notes.forEach((n) => {
-      if (n.perc) this.engine.playDrum(n.m, n.vel, t0 + n.t); else this.pnRaw(n.m, n.vel, t0 + n.t, n.dur);
+      if (n.perc) this.engine.playDrum(n.m, n.vel, t0 + n.t); else if (!n.chord && snd[n.gi]) this.engine.playNoteAs(snd[n.gi], n.m + (this.hooks.transpose ? this.hooks.transpose() : 0), n.vel, t0 + n.t, n.dur);
+      else this.pnRaw(n.m, n.vel, t0 + n.t, n.dur);
       if (n.chord || n.grace) return;
       at(t0 + n.t, () => this.hooks.mark && this.hooks.mark(n.m, true));
       at(t0 + n.t + n.dur * 0.95, () => this.hooks.mark && this.hooks.mark(n.m, false));

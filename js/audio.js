@@ -1,7 +1,8 @@
-// Audio engine: sampled grand piano (Salamander) + synthesized instruments, reverb, metronome.
+// Audio engine: sampled instruments (sounds/ and SoundFonts of the user), synthesized ones as a stand-in, reverb, metronome.
 
-const SALAMANDER = 'https://tonejs.github.io/audio/salamander/';
-const SAMPLE_NAMES = ['C', 'Cs', 'D', 'Ds', 'E', 'F', 'Fs', 'G', 'Gs', 'A', 'As', 'B'];
+import { grandUrl, soundBytes, soundSource, BUNDLED } from './sounds.js';
+import { decodeSample, thin } from './sf2.js';
+
 const SAMPLE_MIDIS = [];
 for (let m = 21; m <= 108; m += 3) SAMPLE_MIDIS.push(m);
 
@@ -16,8 +17,19 @@ export const INSTRUMENTS = [
   { id: 'vibes', name: 'Vibraphon' },
   { id: 'choir', name: 'Chor (Aah)' },
   { id: 'ooh', name: 'Chor (Ooh)' },
+  { id: 'violin', name: 'Violine' },
+  { id: 'cello', name: 'Violoncello' },
+  { id: 'bass', name: 'Kontrabass' },
+  { id: 'flute', name: 'Flöte' },
+  { id: 'oboe', name: 'Oboe' },
+  { id: 'clarinet', name: 'Klarinette' },
+  { id: 'trumpet', name: 'Trompete' },
+  { id: 'horn', name: 'Horn' },
   { id: 'synth', name: 'Synthesizer' },
 ];
+// synthesized stand-in while a sampled sound is loading
+const STANDIN = { violin: 'strings', cello: 'strings', bass: 'guitar', flute: 'ooh', oboe: 'strings', clarinet: 'ooh', trumpet: 'strings', horn: 'ooh' };
+export const isSampled = (id) => BUNDLED.includes(id) || String(id).startsWith('sf:');
 
 // Temperaments: cents deviation from equal temperament, relative to C (pitch classes C..B).
 export const TEMPERAMENTS = [
@@ -144,7 +156,7 @@ export class AudioEngine {
       const stable = this.perf === 'stable';
       try { this.ctx = new AC({ latencyHint: stable ? 'balanced' : 'interactive' }); } catch (e) { this.ctx = new AC(); }
       this.buildGraph(stable);
-      if (this.instrument === 'grand') this.loadSamples();
+      this.setInstrument(this.instrument);
     }
     if (this.ctx.state !== 'running') {
       try { await this.ctx.resume(); } catch (e) { /* ignore */ }
@@ -268,7 +280,133 @@ export class AudioEngine {
 
   setInstrument(id) {
     this.instrument = id;
-    if (id === 'grand' && this.ctx) this.loadSamples();
+    if (!this.ctx) return;
+    if (id === 'grand') this.loadSamples(); else if (isSampled(id)) this.loadFont(id);
+  }
+
+  // ---------- sampled instruments ----------
+  // load a sound; resolves to true when it can be played
+  loadFont(id) {
+    if (!isSampled(id) || !this.ctx) return Promise.resolve(false);
+    if (!this.fonts) this.fonts = new Map();
+    let f = this.fonts.get(id);
+    if (f && (f.zones || f.state === 'loading')) return f.ready;
+    if (f && f.state === 'error' && performance.now() - f.at < 15000) return f.ready;
+    f = { state: 'loading', zones: null };
+    this.fonts.set(id, f);
+    const say = (st) => this.onFont && this.onFont(id, st, f);
+    say('loading');
+    f.ready = (async () => {
+      try {
+        const src = await soundSource(id);
+        const t = id.startsWith('sf:') ? thin(src.zones, this.perf === 'stable' ? 150 : 420) : { zones: src.zones };
+        f.thinned = !!t.thinned;
+        const bufs = new Map(), todo = new Map();
+        t.zones.forEach((z) => todo.set(z.smp.id, z.smp));
+        const q = [...todo.values()];
+        if (!q.length) throw new Error('Dieser Klang enthält keine Töne.');
+        await Promise.all([0, 1, 2, 3].map(async () => { while (q.length) { const s = q.shift(); bufs.set(s.id, await decodeSample(this.ctx, s, await src.bytes(s))); } }));
+        f.zones = this.prepare(t.zones, bufs);
+        f.gain = this.levelOf(f.zones);
+        f.state = 'ready'; say('ready');
+        // own fonts can be big: keep the last ones only
+        const own = [...this.fonts].filter(([k, x]) => k.startsWith('sf:') && x.zones && k !== this.instrument && k !== id);
+        while (own.length > 11) this.fonts.delete(own.shift()[0]);
+        return true;
+      } catch (e) { console.warn('sound', id, e); f.state = 'error'; f.error = (e && e.message) || String(e); f.at = performance.now(); say('error'); return false; }
+    })();
+    return f.ready;
+  }
+  // all sounds a playback needs, waiting at most `ms`
+  ensure(ids, ms = 6000) {
+    const todo = [...new Set(ids)].filter((id) => id && (id === 'grand' ? this.sampleState !== 'ready' : isSampled(id)));
+    return Promise.race([Promise.all(todo.map((id) => (id === 'grand' ? this.loadSamples() : this.loadFont(id)))), new Promise((r) => setTimeout(r, ms))]);
+  }
+
+  // sample buffers → zones ready to play: correct the delay of MP3 decoders that do not remove it, join
+  // left and right, and blend the end of each loop into its start (no click at the seam)
+  prepare(zones, bufs) {
+    const out = [], done = new Set(), pair = new Map();
+    for (const z0 of zones) {
+      const buf = bufs.get(z0.smp.id);
+      const lag = z0.smp.file && buf.duration - z0.len > 0.02 ? 1105 / z0.smp.rate : 0;
+      const z = { ...z0, buf, off: z0.off + lag, ls: z0.ls + lag, le: Math.min(buf.duration, z0.le + lag) };
+      if (z.le - z.ls < 0.0005 || z.ls < 0) z.loop = false;
+      if (z.loop && !done.has(z.smp.id)) {
+        done.add(z.smp.id);
+        const r = buf.sampleRate, a = Math.round(z.ls * r), b = Math.round(z.le * r), n = Math.min(Math.round(0.03 * r), a, Math.floor((b - a) / 2));
+        if (b - a > 0.09 * r && n > 8) for (let c = 0; c < buf.numberOfChannels; c++) { const d = buf.getChannelData(c); for (let i = 0; i < n; i++) { const k = (i + 1) / n; d[b - n + i] = d[b - n + i] * (1 - k) + d[a - n + i] * k; } }
+      }
+      // long loops start and end on whole samples; short ones keep their exact length (= their pitch)
+      if (z.loop && z.le - z.ls > 0.09) { z.ls = Math.round(z.ls * buf.sampleRate) / buf.sampleRate; z.le = Math.round(z.le * buf.sampleRate) / buf.sampleRate; }
+      const key = JSON.stringify([z.key, z.vel, z.root, z.cents, z.ls, z.le, z.loop, z.env, z.db, z.fc, buf.length]);
+      const o = Math.abs(z.pan) > 0.95 && pair.get(key);
+      if (o && o.pan === -z.pan && o.buf.numberOfChannels === 1 && buf.numberOfChannels === 1) {
+        const id = `${o.smp.id}+${z.smp.id}`;
+        if (!bufs.has(id)) { const st = this.ctx.createBuffer(2, buf.length, buf.sampleRate), [l, r] = z.pan > 0 ? [o.buf, buf] : [buf, o.buf]; st.copyToChannel(l.getChannelData(0), 0); st.copyToChannel(r.getChannelData(0), 1); bufs.set(id, st); }
+        o.buf = bufs.get(id); o.pan = 0; pair.delete(key);
+        continue;
+      }
+      if (Math.abs(z.pan) > 0.95) pair.set(key, z);
+      out.push(z);
+    }
+    return out;
+  }
+  pickZones(zones, midi, vel) {
+    const v = Math.max(1, Math.min(127, Math.round(vel * 127)));
+    let hit = zones.filter((z) => midi >= z.key[0] && midi <= z.key[1] && v >= z.vel[0] && v <= z.vel[1]);
+    if (!hit.length) { // outside the range of the sound: its nearest key
+      const far = (z) => Math.max(z.key[0] - midi, midi - z.key[1], 0) * 200 + Math.max(z.vel[0] - v, v - z.vel[1], 0);
+      const d = Math.min(...zones.map(far)); hit = zones.filter((z) => far(z) === d);
+    }
+    return hit.slice(0, 6);
+  }
+  // every font has its own level: bring all to the loudness of the grand piano
+  levelOf(zones) {
+    const ls = [48, 55, 60, 67, 72].map((m) => {
+      let e = 0;
+      this.pickZones(zones, m, 0.75).forEach((z) => {
+        const g = Math.pow(10, z.db / 20), r = z.buf.sampleRate, w = Math.round(0.15 * r); let best = 0;
+        for (let c = 0; c < z.buf.numberOfChannels; c++) { const d = z.buf.getChannelData(c); let x = 0; for (let a = Math.round(z.off * r); a + w < d.length && a < r * 1.2; a += w) { let q = 0; for (let i = a; i < a + w; i += 2) q += d[i] * d[i]; x = Math.max(x, q / (w / 2)); } best += x / z.buf.numberOfChannels; }
+        e += best * g * g * (Math.abs(z.pan) > 0.5 ? 0.5 : 1);
+      });
+      return Math.sqrt(e);
+    }).filter((x) => x > 0).sort((a, b) => a - b);
+    const mid = ls[ls.length >> 1] || 0.1;
+    return Math.max(0.05, Math.min(20, 0.11 / mid));
+  }
+  fontVoice(f, midi, vel, t) {
+    const ctx = this.ctx, now = ctx.currentTime, out = ctx.createGain(), amp = f.gain * (0.15 + 0.95 * Math.pow(vel, 1.6));
+    out.gain.value = amp;
+    out.connect(this.bus);
+    const parts = this.pickZones(f.zones, midi, vel).map((z) => {
+      const src = ctx.createBufferSource(), g = ctx.createGain(), [dl, at, ho, de, su, re] = z.env, t0 = t + dl;
+      src.buffer = z.buf;
+      src.playbackRate.value = (z.scale === 100 ? this.freq(midi) / mtof(z.root) : Math.pow(2, ((midi - z.root) * z.scale) / 1200)) * Math.pow(2, z.cents / 1200);
+      if (z.loop) { src.loop = true; src.loopStart = z.ls; src.loopEnd = z.le; }
+      const peak = Math.pow(10, z.db / 20), a = Math.max(0.003, Math.min(at, 0.35));
+      g.gain.setValueAtTime(0, now);
+      g.gain.setValueAtTime(0, t0);
+      g.gain.linearRampToValueAtTime(peak, t0 + a);
+      if (de > 0 && su > 0) g.gain.setTargetAtTime(peak * (su >= 96 ? 0 : Math.pow(10, -su / 20)), t0 + a + ho, Math.max(0.01, de * 0.087));
+      let n = src;
+      const fc = z.fc * (0.4 + 0.75 * vel);
+      if (fc < 15000) { const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 0.3; lp.frequency.value = Math.max(300, fc); n.connect(lp); n = lp; }
+      n.connect(g); n = g;
+      if (Math.abs(z.pan) > 0.02 && ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = z.pan * 0.8; n.connect(p); n = p; }
+      n.connect(out);
+      src.start(t0, z.off);
+      return { src, g, tc: Math.max(0.03, Math.min(0.6, re * 0.087)) };
+    });
+    return {
+      start: t,
+      release: (rt, fast) => {
+        let end = rt;
+        parts.forEach((p) => { const tc = fast ? fast / 4 : p.tc; holdAt(p.g.gain, rt); p.g.gain.setTargetAtTime(0, rt, tc); end = Math.max(end, rt + tc * 6); });
+        return end;
+      },
+      stop: (at) => parts.forEach((p) => { try { p.src.stop(at); } catch (e) { /* ignore */ } }),
+    };
   }
 
   // Download the grand piano samples (works before the AudioContext exists), with retries.
@@ -281,12 +419,9 @@ export class AudioEngine {
     const report = () => this.onSampleProgress && this.onSampleProgress(done, order.length, this.sampleState);
     report();
     const loadOne = async (m) => {
-      const name = SAMPLE_NAMES[m % 12] + (Math.floor(m / 12) - 1);
       for (let attempt = 0; attempt < 4; attempt++) {
         try {
-          const res = await fetch(SALAMANDER + name + '.mp3');
-          if (!res.ok) throw new Error(res.status);
-          this.raw.set(m, await res.arrayBuffer());
+          this.raw.set(m, await soundBytes(grandUrl(m)));
           break;
         } catch (e) { await new Promise((r) => setTimeout(r, 400 * (attempt + 1))); }
       }
@@ -521,7 +656,10 @@ export class AudioEngine {
       if (this.sampleState === 'ready') return this.sampleVoice(midi, vel, t, this.nearestSample(midi));
       return this.synthPiano(midi, vel, t);
     }
-    switch (inst) {
+    const f = this.fonts && this.fonts.get(inst);
+    if (f && f.zones) return this.fontVoice(f, midi, vel, t);
+    if (isSampled(inst) && !this.offline) this.loadFont(inst);
+    switch (STANDIN[inst] || inst) {
       case 'piano': return this.synthPiano(midi, vel, t);
       case 'epiano': return this.epiano(midi, vel, t);
       case 'organ': return this.organ(midi, vel, t);

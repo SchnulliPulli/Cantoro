@@ -1,4 +1,5 @@
 import { AudioEngine, INSTRUMENTS, TEMPERAMENTS } from './audio.js';
+import { listFonts, addFont, saveFont, removeFont, offlineState, keepAll, soundFor } from './sounds.js';
 import { PitchInput } from './pitch.js';
 import { transposeXML, keyName } from './transpose.js';
 import { Keyboard } from './keyboard.js';
@@ -93,7 +94,7 @@ engine.onSampleProgress = (done, total, state) => {
   el.title = 'Bis alle Flügel-Samples geladen sind, spielt das Synth-Klavier (einheitlicher Klang).';
   if (state === 'loading') el.textContent = `Flügel lädt ${Math.round((done / total) * 100)} %`;
   else if (state === 'error') el.textContent = 'Flügel-Samples nicht verfügbar – Synth-Klavier wird genutzt.';
-  else { el.textContent = ''; if (state === 'ready' && engine.instrument === 'grand') toast('🎹 Flügel-Klang bereit', 1500); }
+  else { el.textContent = ''; showOffline(); if (state === 'ready' && engine.instrument === 'grand') toast('🎹 Flügel-Klang bereit', 1500); }
 };
 if (settings.instrument === 'grand') engine.prefetchSamples();
 const unlock = () => { engine.init(); };
@@ -635,7 +636,15 @@ function showTab(t) {
 
 // ---------------- instruments ----------------
 const instSel = $('instrument');
-instSel.innerHTML = INSTRUMENTS.map((i) => `<option value="${i.id}">${i.name}</option>`).join('');
+// sounds that come with the app and those from the user's SoundFonts
+var fonts = [];
+const ownSounds = () => fonts.flatMap((f) => f.use.map((i) => ({ id: `sf:${f.id}:${i}`, name: (f.all.find((p) => p.i === i) || {}).name || '?', font: f })));
+const soundName = (id) => (INSTRUMENTS.find((x) => x.id === id) || ownSounds().find((x) => x.id === id) || {}).name || '';
+function soundOptions(sel, only) {
+  const o = (x) => `<option value="${x.id}"${x.id === sel ? ' selected' : ''}>${esc(x.name)}</option>`, own = ownSounds();
+  return INSTRUMENTS.filter((x) => !only || only.includes(x.id)).map(o).join('') + (own.length ? `<optgroup label="Eigene SoundFonts">${own.map(o).join('')}</optgroup>` : '');
+}
+instSel.innerHTML = soundOptions();
 instSel.value = settings.instrument;
 instSel.onchange = () => {
   settings.instrument = instSel.value;
@@ -647,6 +656,76 @@ instSel.onchange = () => {
 $('mlInstrument').innerHTML = instSel.innerHTML;
 $('mlInstrument').value = settings.instrument;
 $('mlInstrument').onchange = () => { instSel.value = $('mlInstrument').value; instSel.onchange(); };
+function refreshSounds() {
+  if (!INSTRUMENTS.some((x) => x.id === settings.instrument) && !ownSounds().some((x) => x.id === settings.instrument)) { settings.instrument = 'grand'; engine.setInstrument('grand'); saveSettings(); }
+  instSel.innerHTML = $('mlInstrument').innerHTML = soundOptions(settings.instrument);
+  instSel.value = $('mlInstrument').value = settings.instrument;
+  const a = $('accInst'); a.innerHTML = accSounds(); a.value = settings.acc.inst; if (a.selectedIndex < 0) { a.value = settings.acc.inst = 'grand'; saveSettings(); if (score.acc) score.acc.inst = 'grand'; }
+  if (score.staves && score.staves.length) renderMixer();
+}
+const accSounds = () => soundOptions(settings.acc.inst, ['grand', 'piano', 'organ', 'harpsichord', 'strings', 'epiano', 'guitar', 'choir']);
+engine.onFont = (id, st, f) => {
+  if (st === 'error') toast(`${soundName(id) || 'Klang'}: ${f.error}`, 5000);
+  if (st === 'ready') showOffline();
+  if (st === 'ready' && f.thinned) toast(`„${soundName(id)}“ ist sehr groß und wurde für dieses Gerät verkleinert geladen.`, 4000);
+  const busy = [...engine.fonts.values()].some((x) => x.state === 'loading');
+  $('sampleStatus').textContent = busy ? 'Klang wird geladen …' : engine.sampleState === 'loading' ? $('sampleStatus').textContent : '';
+};
+const fmtMB = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(n < 1e7 ? 1 : 0).replace('.', ',')} MB` : `${Math.round(n / 1e3)} kB`);
+function renderFonts() {
+  $('sndFonts').innerHTML = fonts.map((f) => `<div class="srow" data-f="${f.id}"><span>${esc(f.name)} <small class="muted">${f.use.length} von ${f.all.length} Klängen in der Auswahl · ${fmtMB(f.size)}</small></span><span class="data-btns"><button class="btn" data-a="pick">Klänge wählen</button><button class="btn" data-a="del" aria-label="${esc(f.name)} löschen"><svg class="i"><use href="#i-trash"/></svg></button></span></div>`).join('');
+}
+$('sndFonts').onclick = async (e) => {
+  const b = e.target.closest('[data-a]'); if (!b) return;
+  const f = fonts.find((x) => x.id === b.closest('[data-f]').dataset.f);
+  if (b.dataset.a === 'pick') { pickSounds(f); return; }
+  libDialog('SoundFont löschen?', `<p>„${esc(f.name)}“ (${fmtMB(f.size)}) wird von diesem Gerät entfernt.</p>`, async () => { await removeFont(f.id); fonts = fonts.filter((x) => x !== f); renderFonts(); refreshSounds(); }).querySelector('[data-ok]').textContent = 'Löschen';
+};
+// choose which presets of a font appear in the sound menu (a GM font has over a hundred)
+function pickSounds(f) {
+  const use = new Set(f.use);
+  const d = libDialog(`Klänge aus „${esc(f.name)}“`, `<input type="search" class="snd-q" placeholder="Suchen …" aria-label="Klänge suchen"><div class="snd-list"></div><p class="muted small">Ausgewählte Klänge stehen in der Klangauswahl, im Mixer und beim Audio-Export.</p>`, async () => {
+    f.use = f.all.filter((p) => use.has(p.i)).map((p) => p.i);
+    await saveFont(f); renderFonts(); refreshSounds();
+    if (f.use.length) toast('Die Klänge stehen jetzt in der Klangauswahl unter „Eigene SoundFonts“.', 3500);
+  });
+  d.querySelector('[data-ok]').textContent = 'Übernehmen';
+  const list = d.querySelector('.snd-list'), draw = () => {
+    const q = d.querySelector('.snd-q').value.trim().toLowerCase();
+    list.innerHTML = f.all.filter((p) => !q || p.name.toLowerCase().includes(q)).map((p) => `<div><label><input type="checkbox" data-i="${p.i}"${use.has(p.i) ? ' checked' : ''}><span>${esc(p.name)}</span></label><button class="mini" data-play="${p.i}" aria-label="${esc(p.name)} anhören">▶</button></div>`).join('') || '<p class="muted small">Nichts gefunden.</p>';
+  };
+  d.querySelector('.snd-q').oninput = draw;
+  list.onchange = (e) => { const i = +e.target.dataset.i; if (e.target.checked) use.add(i); else use.delete(i); };
+  list.onclick = async (e) => {
+    const b = e.target.closest('[data-play]'); if (!b) return;
+    const id = `sf:${f.id}:${b.dataset.play}`;
+    await engine.init(); b.textContent = '…';
+    const ok = await engine.loadFont(id); b.textContent = '▶';
+    if (ok) { engine.stopAll('auto'); [60, 64, 67, 72].forEach((m, k) => engine.playNoteAs(id, m, 0.7, engine.now + 0.03 + k * 0.18, 1.6 - k * 0.18)); }
+  };
+  draw();
+  return d;
+}
+async function importFonts(files) {
+  for (const file of files) {
+    try {
+      toast(`„${file.name}“ wird gespeichert …`, 60000);
+      const f = await addFont(file);
+      try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) { /* optional */ }
+      fonts.push(f); renderFonts(); refreshSounds();
+      toast(`„${f.name}“ geladen: ${f.all.length} ${f.all.length === 1 ? 'Klang' : 'Klänge'}`, 3000);
+      pickSounds(f);
+    } catch (e) { console.warn(e); toast(`${file.name}: ${e.message}`, 6000); }
+  }
+}
+$('sndFile').onchange = (e) => { importFonts([...e.target.files]); e.target.value = ''; };
+async function showOffline() { const s = await offlineState(); $('sndState').textContent = s.off ? 'In diesem Browserfenster nicht möglich (privater Modus?)' : s.have >= s.all ? 'Alle Klänge sind auf diesem Gerät (11 MB)' : `${s.have} von ${s.all} Klangdateien (zusammen 11 MB)`; $('sndKeep').classList.toggle('hidden', !!s.off || s.have >= s.all); }
+async function keepSounds() { $('sndKeep').disabled = true; try { await keepAll((a, n) => { $('sndState').textContent = `Lädt … ${a} von ${n}`; }); } catch (e) { /* shown below */ } $('sndKeep').disabled = false; showOffline(); }
+$('sndKeep').onclick = keepSounds;
+listFonts().then((l) => { fonts = l; renderFonts(); refreshSounds(); if (settings.instrument.startsWith('sf:')) engine.setInstrument(settings.instrument); }).catch(() => refreshSounds());
+showOffline();
+// fetch the other sounds quietly once the app is idle – not on mobile data or with data saver on
+setTimeout(() => { const c = navigator.connection || {}; if (navigator.onLine !== false && !c.saveData && c.type !== 'cellular' && window.caches) keepSounds(); }, 20000);
 
 // ---------------- play tab quick controls ----------------
 $('qLabels').checked = settings.labels !== 'off';
@@ -841,7 +920,7 @@ function renderPracticeChips() {
 }
 
 function saveMix() {
-  savePieceSettings({ mix: score.staffMix.map((m) => ({ vol: m.vol, mute: m.mute, solo: m.solo })), sound: score.voiceSound || 'app' });
+  savePieceSettings({ mix: score.staffMix.map((m) => ({ vol: m.vol, mute: m.mute, solo: m.solo, snd: m.snd })), sound: score.voiceSound || 'app' });
 }
 function renderMixer() {
   const row = $('mixerRow');
@@ -851,11 +930,11 @@ function renderMixer() {
     const snd = document.createElement('div');
     snd.className = 'mix-presets';
     const hasVoices = staves.some((s) => s.role !== 'Instrument');
-    snd.innerHTML = `Klang <select id="mixSound"><option value="app">Wie eingestellt (${esc((INSTRUMENTS.find((i) => i.id === settings.instrument) || {}).name || '')})</option><option value="piano">Klavier</option><option value="choir">Chor · Aah${hasVoices ? ' (Begleitung Klavier)' : ' (nur Singstimmen)'}</option><option value="ooh">Stimmen · Ooh${hasVoices ? ' (Begleitung Klavier)' : ' (nur Singstimmen)'}</option></select>`;
+    snd.innerHTML = `Klang <select id="mixSound"><option value="app">Wie eingestellt (${esc(soundName(settings.instrument))})</option><option value="piano">Klavier</option><option value="choir">Chor · Aah${hasVoices ? ' (Begleitung Klavier)' : ' (nur Singstimmen)'}</option><option value="ooh">Stimmen · Ooh${hasVoices ? ' (Begleitung Klavier)' : ' (nur Singstimmen)'}</option><option value="auto">Jede Zeile mit ihrem Instrument</option><option value="each">Je Zeile selbst wählen</option></select>`;
     row.appendChild(snd);
     const sel = snd.querySelector('select');
     sel.value = score.voiceSound || 'app';
-    sel.onchange = () => { score.voiceSound = sel.value; saveMix(); };
+    sel.onchange = () => { score.voiceSound = sel.value; saveMix(); renderMixer(); };
   }
   const roles = [...new Set(staves.filter((s) => s.role !== 'Instrument').map((s) => s.role))];
   if (roles.length) {
@@ -878,6 +957,7 @@ function renderMixer() {
       <button class="mini ${m.mute ? 'active' : ''}" data-a="m" title="Stumm">M</button>
       <button class="mini ${m.solo ? 'active' : ''}" data-a="s" title="Solo">S</button>
       <button class="mini" data-a="v" title="Notenzeile ein-/ausblenden">${s.instrument.Visible === false ? '◌' : '👁'}</button>`;
+    if (score.voiceSound === 'each') { const c = document.createElement('select'); c.className = 'mix-snd'; c.setAttribute('aria-label', `Klang ${s.label}`); c.innerHTML = soundOptions(score.soundOf(s.id)); c.onchange = () => { m.snd = c.value; saveMix(); engine.init().then(() => engine.loadFont(c.value)); }; r.classList.add('snd'); r.appendChild(c); }
     r.querySelector('input').oninput = (e) => { m.vol = e.target.value / 100; saveMix(); };
     r.querySelector('[data-a=m]').onclick = () => { m.mute = !m.mute; renderMixer(); };
     r.querySelector('[data-a=s]').onclick = () => { const was = m.solo; score.staffMix.forEach((x) => { x.solo = false; }); m.solo = !was; renderMixer(); };
@@ -1060,7 +1140,7 @@ function syncAccUI() {
   renderPlayChips();
 }
 $('accStyle').innerHTML = '<option value="off">Aus</option>' + Object.entries(ACC_STYLES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
-$('accInst').innerHTML = ['grand', 'piano', 'organ', 'harpsichord', 'strings', 'epiano', 'guitar', 'choir'].map((id) => `<option value="${id}">${esc((INSTRUMENTS.find((x) => x.id === id) || {}).name || id)}</option>`).join('');
+$('accInst').innerHTML = accSounds();
 function setAcc(patch, { reanalyze = false, reload = false } = {}) {
   Object.assign(settings.acc, patch);
   if (settings.acc.style !== 'off') settings.acc.last = settings.acc.style;
@@ -1221,6 +1301,8 @@ async function importFiles(files) {
   try { await importFilesNow(files); } finally { importing--; }
 }
 async function importFilesNow(files) {
+  const sf = files.filter((f) => /\.sf[23]$/i.test(f.name));
+  if (sf.length) { importFonts(sf); files = files.filter((f) => !sf.includes(f)); if (!files.length) return; }
   let last = null;
   if (files.length) { readerGen++; $('library').classList.add('hidden'); await scoreBusy(true, files.length > 1 ? files.length + ' Dateien' : files[0].name); }
   let lastDoc = null, lastProject = false;
@@ -4741,7 +4823,7 @@ function syncExpr() {
 function syncPlayUi() {
   syncExpr();
   nearOpt($('edSwing'), editor.sc.swing || 0);
-  $('edPlMetro').checked = !!editor.metro; $('edPlChords').checked = !!editor.playChords; $('edPlSolo').checked = editor.solo != null;
+  $('edPlMetro').checked = !!editor.metro; $('edPlChords').checked = !!editor.playChords; $('edPlSolo').checked = editor.solo != null; $('edPlInst').checked = editor.sc.sound === 'auto';
 }
 function setExpr(patch) {
   Object.assign(settings.expr, patch);
@@ -4755,6 +4837,7 @@ $('exSwing').onchange = (e) => setExpr({ swing: e.target.value === '' ? null : +
 $('edSwing').onchange = () => editor.setProps({ swing: +$('edSwing').value || undefined });
 $('edPlMetro').onchange = () => { editor.metro = $('edPlMetro').checked; };
 $('edPlChords').onchange = () => { editor.playChords = $('edPlChords').checked; };
+$('edPlInst').onchange = () => { editor.setProps({ sound: $('edPlInst').checked ? 'auto' : undefined }); };
 $('edPlSolo').onchange = () => { editor.solo = $('edPlSolo').checked ? editor.staff : null; };
 syncExpr();
 function audioDialog(sc, labels, opt = {}) {
@@ -4762,10 +4845,11 @@ function audioDialog(sc, labels, opt = {}) {
   const units = voicesOf(sc, labels), many = units.length > 1;
   const singing = units.some((u) => /sopran|alt|tenor|bass|bariton|chor|stimme|gesang|solo|mezzo|frauen|männer/i.test(u.name));
   let stop = false, busy = false;
+  const own = ownSounds();
   const d = libDialog('Als Audio speichern', `
     ${many ? `<label class="srow">Was <select id="auWhat"><option value="all">Ganzes Stück</option><option value="practice">Übe-Dateien: eine je Stimme (ZIP)</option>${units.map((u, i) => `<option value="${i}">Übe-Datei: ${esc(u.name)}</option>`).join('')}</select></label>
     <label class="srow hidden" id="auHowRow">Die eigene Stimme <select id="auHow"><option value="loud">laut, die anderen leise</option><option value="side">links, die anderen rechts</option><option value="solo">allein</option><option value="minus">weglassen (zum Mitsingen)</option></select></label>` : ''}
-    <label class="srow">Klang <select id="auSound"><option value="">Wie eingestellt</option><option value="grand">Klavier</option>${singing ? '<option value="choir">Singstimmen: Chor · Aah</option><option value="ooh">Singstimmen: Ooh</option>' : ''}<option value="strings">Streicher</option><option value="organ">Orgel</option></select></label>
+    <label class="srow">Klang <select id="auSound"><option value="">Wie eingestellt</option><option value="auto"${sc.sound === 'auto' ? ' selected' : ''}>Jede Stimme mit ihrem Instrument</option><option value="grand">Klavier</option>${own.map((x) => `<option value="${x.id}">${esc(x.name)}</option>`).join('')}${singing ? '<option value="choir">Singstimmen: Chor · Aah</option><option value="ooh">Singstimmen: Ooh</option>' : ''}<option value="strings">Streicher</option><option value="organ">Orgel</option></select></label>
     <label class="srow">Tempo <select id="auRate"><option value="1">Original (♩ = ${sc.tempo || 90})</option><option value="0.9">90 %</option><option value="0.8">80 %</option><option value="0.7">70 %</option><option value="0.5">50 %</option></select></label>
     <label class="srow">Format <select id="auFmt"><option value="mp3">MP3 (klein)</option><option value="wav">WAV (beste Qualität)</option></select></label>
     <label class="sw small"><input type="checkbox" id="auCount"><span>Einzählen</span></label>
@@ -4780,10 +4864,12 @@ function audioDialog(sc, labels, opt = {}) {
     try {
       await engine.init();
       if (engine.sampleState === 'loading') { q('auProg').querySelector('span').textContent = 'Klavierklang wird geladen …'; for (let i = 0; i < 60 && engine.sampleState === 'loading' && !stop; i++) await new Promise((r) => setTimeout(r, 250)); }
+      const instOf = snd === 'auto' ? (gi) => soundFor(labels[gi]) || 'grand' : snd === 'choir' || snd === 'ooh' ? (gi) => (sing.has(gi) ? snd : 'grand') : snd ? () => snd : null;
+      await engine.ensure(instOf ? labels.map((_, gi) => instOf(gi)).filter((x) => x !== 'grand') : [engine.instrument].filter((x) => x !== 'grand'), 30000);
       const f = await audioExport(engine, sc, {
         labels, what: many ? q('auWhat').value : 'all', how: many ? q('auHow').value : 'loud', format: q('auFmt').value, rate: +q('auRate').value, countIn: q('auCount').checked, metro: q('auMetro').checked,
         expr: opt.expr || { on: settings.expr.on, human: settings.expr.human }, chordTones, playChords: !!editor.playChords && sc === editor.sc,
-        inst: snd === 'choir' || snd === 'ooh' ? (gi) => (sing.has(gi) ? snd : 'grand') : snd ? () => snd : null,
+        inst: instOf,
       }, show, () => stop);
       if (!f) return true;
       download(f.blob, f.name);

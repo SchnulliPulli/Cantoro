@@ -646,6 +646,7 @@
             <label class="sw small"><input type="checkbox" id="edExprOn"><span>Ausdruck spielen: Dynamik, rit./accel., Fermaten, Triller</span></label>
             <label class="sw small"><input type="checkbox" id="edPlMetro"><span>Metronom mitlaufen lassen</span></label>
             <label class="sw small"><input type="checkbox" id="edPlChords"><span>Akkordsymbole mitspielen</span></label>
+            <label class="sw small"><input type="checkbox" id="edPlInst"><span>Jede Stimme mit ihrem Instrument</span></label>
             <label class="sw small"><input type="checkbox" id="edPlSolo"><span>Nur das aktuelle System</span></label>
           </div>
           <p class="muted small">Der Swing gehört zum Stück und wird mitgespeichert. „rit.“, „accel.“, „a tempo“, „cresc.“ und „dim.“ wirken, sobald sie als Text in den Noten stehen.</p>
@@ -1138,6 +1139,14 @@
             <label class="srow"><span>Audio-Wiedergabe <small class="muted">„Stabil“ verhindert Knacken und Aussetzer bei großen Chorsätzen (etwas mehr Verzögerung beim Spielen)</small></span><select id="sAudioPerf"><option value="auto">Automatisch (Tablet/Handy: stabil)</option><option value="fast">Schnell – geringste Verzögerung</option><option value="stable">Stabil – gegen Knacken</option></select></label>
           </div>
         </div>
+        <div class="sgroup" id="soundCard">
+          <h3><svg class="i"><use href="#i-music"/></svg> Klänge</h3>
+          <div class="slist">
+            <div class="srow"><span>Offline gespeichert <small class="muted" id="sndState">Flügel, Chor, Streicher, Orgel und weitere Instrumente</small></span><button class="btn" id="sndKeep">Alle laden</button></div>
+            <div class="srow"><span>Eigene SoundFonts <small class="muted">SF2- oder SF3-Dateien, z. B. ein anderer Flügel oder Chor. Sie bleiben auf diesem Gerät.</small></span><label class="btn"><svg class="i"><use href="#i-upload"/></svg> Datei laden<input type="file" id="sndFile" multiple hidden></label></div>
+            <div id="sndFonts"></div>
+          </div>
+        </div>
         <div class="sgroup" id="midiCard">
           <h3><svg class="i"><use href="#i-plug"/></svg> MIDI-Keyboard (USB / Bluetooth)</h3>
           <div class="slist">
@@ -1189,7 +1198,7 @@
             <div class="srow hidden" id="installRow"><span>Cantoro als App</span><button class="btn primary hidden" id="installBtn2"><svg class="i"><use href="#i-download"/></svg> Installieren</button></div>
           </div>
           <p class="muted small" id="installHint">In Chrome: Menü ⋮ → „App installieren“ / „Zum Startbildschirm hinzufügen“. Danach startet Cantoro wie eine App im Vollbild und funktioniert offline.</p>
-          <p class="muted small">Konzertflügel-Klang: Salamander Grand Piano (Alexander Holm, CC-BY 3.0). Notensatz: OpenSheetMusicDisplay (BSD-3).</p>
+          <p class="muted small">Konzertflügel-Klang: Salamander Grand Piano (Alexander Holm, CC-BY 3.0). Weitere Instrumente: MuseScore General SoundFont (MIT). Notensatz: OpenSheetMusicDisplay (BSD-3).</p>
         </div>
       </div>
     </section>
@@ -1202,7 +1211,7 @@
                 <p class="muted small lib-sub">Noten (capella, MusicXML), eigene Sätze, PDFs und Fotos – alles auf diesem Gerät.</p>
               </div>
               <div class="lib-actions">
-                <label class="btn primary"><svg class="i"><use href="#i-folder"/></svg> Datei öffnen<input type="file" id="fileInput" accept=".musicxml,.xml,.mxl,.capx,.cap,.mid,.midi,audio/midi,.json,.cantoro,.pdf,application/pdf,image/*" multiple hidden></label>
+                <label class="btn primary"><svg class="i"><use href="#i-folder"/></svg> Datei öffnen<input type="file" id="fileInput" accept=".musicxml,.xml,.mxl,.capx,.cap,.mid,.midi,audio/midi,.json,.cantoro,.sf2,.sf3,.pdf,application/pdf,image/*" multiple hidden></label>
                 <button class="btn" id="libNew" title="Neues Stück im Notensatz (Alt+N)"><svg class="i"><use href="#i-plus"/></svg> Neues Stück</button>
                 <button class="btn" id="backupBtn" title="Komplett-Sicherung als ZIP: Bibliothek, Notensatz-Tabs, Aufnahmen, Einstellungen"><svg class="i"><use href="#i-download"/></svg> Sichern</button>
                 <label class="btn" title="Sicherung laden (Cantoro-ZIP, ältere Cantoro .json oder Chorfolio-ZIP)"><svg class="i"><use href="#i-upload"/></svg> Laden<input type="file" id="restoreInput" accept=".json,.zip" hidden></label>
