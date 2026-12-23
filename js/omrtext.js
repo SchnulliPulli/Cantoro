@@ -279,6 +279,16 @@ function heading(L, res, S, out) {
   if (out.arranger) { out.composer = (out.composer ? out.composer + ', ' : '') + (/arr|satz|bearb/i.test(out.arranger) ? out.arranger : 'Arr.: ' + out.arranger); }
   void first;
 }
+// do these words belong to the notes of this staff? Every syllable stands under a note of its own, ordinary text does not care about them.
+// 1: all of them stand exactly under the notes, 0: no better than anywhere
+export function fits(w, s, S) {
+  const N = []; for (const x of s.H.map((h) => h.x).sort((a, b) => a - b)) if (!N.length || x - N[N.length - 1] > S * 0.9) N.push(x);
+  if (!w.length || !N.length) return 0;
+  const M = 1.6, cost = (q, x) => Math.min(M, Math.abs(q.x - x) / S, Math.abs(q.x0 + S * 0.6 - x) / S + 0.2); // a word without a note costs the most
+  let a = new Float64Array(N.length + 1);
+  for (const q of w) { const b = new Float64Array(N.length + 1); b[0] = a[0] + M; for (let j = 1; j <= N.length; j++) b[j] = Math.min(b[j - 1], a[j] + M, a[j - 1] + cost(q, N[j - 1])); a = b; }
+  return 1 - a[N.length] / (w.length * M);
+}
 // the words of a page; page 1 also has title, names … Everything in pixels of res.img
 export async function readTexts(res, { first = true, onProgress = null } = {}) {
   const full = res.full, out = { names: {}, marks: [], lyr: [] };
@@ -330,33 +340,51 @@ export async function readTexts(res, { first = true, onProgress = null } = {}) {
   // lyrics: rows of words below a staff, at about the same distance everywhere on the page
   const at = []; // {i, d}
   res.systems.forEach((sy) => sy.staves.forEach((i, j) => {
-    const s = st[i], nx = sy.staves[j + 1] != null ? st[sy.staves[j + 1]] : null;
-    const big = A.filter((q) => !used.has(q) && letters(q.t) >= 2 && q.c > 60 && (() => { const x = (q.x0 + q.x1) / 2, y = (q.y0 + q.y1) / 2; return x > s.left && x < s.right + S0 * 2 && y > s.botAt(x) + S0 * 0.6 && y < Math.min(s.botAt(x) + S0 * 14, nx ? nx.topAt(x) - S0 * 0.4 : 1e9); })())
+    const s = st[i];
+    const big = A.filter((q) => !used.has(q) && letters(q.t) >= 2 && q.c > 60 && (() => { const x = (q.x0 + q.x1) / 2, y = (q.y0 + q.y1) / 2; return x > s.left && x < s.right + S0 * 2 && y > s.botAt(x) + S0 * 0.6 && y < Math.min(s.botAt(x) + S0 * 14, ...st.filter((t) => t !== s && t.topAt(x) > s.botAt(x)).map((t) => t.topAt(x) - S0 * 0.4)); })())
       .map((q) => ((q.y0 + q.y1) / 2 - s.botAt((q.x0 + q.x1) / 2)) / S0).sort((a, b) => a - b);
     let c = null; for (const d of big) { if (c && d - c.d < 0.75) { c.n++; c.v.push(d); c.d = c.v[c.v.length >> 1]; } else { c = { i, j, d, n: 1, v: [d] }; at.push(c); } }
   }));
   // often only one voice of several has words: compared with the notes of the same place in every system
   const onsets = (s) => { let n = 0, l = -1e9; for (const x of s.H.map((h) => h.x).sort((a, b) => a - b)) if (x - l > S0) { n++; l = x; } return n; };
-  const ok = at.filter((c) => {
+  // in an unusual place, only here and there: read as well, then the notes decide
+  const good = at.filter((c) => {
     const sib = at.filter((o) => o.j === c.j && Math.abs(o.d - c.d) < 1.6), n = sib.reduce((a, o) => a + o.n, 0), N = [...new Set(sib.map((o) => o.i))].reduce((a, i) => a + onsets(st[i]), 0);
     return n >= 4 && n > N * 0.16 && (c.n >= 3 || sib.some((o) => o !== c && o.n >= 4));
   });
+  const ok = [...good, ...at.filter((c) => !good.includes(c) && c.n >= 2)];
   // a stray word a little higher or lower belongs to the row, it is no row of its own
   for (const c of [...ok].sort((a, b) => a.n - b.n)) { const o = ok.find((q) => q !== c && q.i === c.i && Math.abs(q.d - c.d) < 1.35 && (q.n > c.n * 2.2 || Math.abs(q.d - c.d) < 1.05)); if (o) ok.splice(ok.indexOf(c), 1); }
   // a footer or a remark is no verse: with several sung lines on the page the distance comes up more than once
-  if (new Set(ok.map((c) => c.i)).size >= 4) for (const c of [...ok]) if (!ok.some((o) => o.i !== c.i && Math.abs(o.d - c.d) < 0.9)) ok.splice(ok.indexOf(c), 1);
+  if (new Set(good.map((c) => c.i)).size >= 4) for (const c of [...good]) if (!good.some((o) => o.i !== c.i && Math.abs(o.d - c.d) < 0.9)) good.splice(good.indexOf(c), 1);
   if (ok.length) {
     let done = 0; const verse = {};
+    // two rows closer together than lines of text can be: probably one, whose words were seen at different heights. Read once more in the middle
+    for (const c of [...ok]) { const o = ok.find((q) => q.i === c.i && !q.of && q.d > c.d && q.d - c.d < 1.7); if (o && !c.of) ok.push({ ...c, d: (c.d * c.n + o.d * o.n) / (c.n + o.n), n: c.n + o.n, of: [c, o] }); }
     const read = await Promise.all(ok.map(async (c, no) => { for (let i = 0; i <= no; i++) await breath(); // every row on its own, bigger: far fewer slips
-      const s = st[c.i], gap = Math.min(...ok.filter((o) => o.i === c.i && o !== c).map((o) => Math.abs(o.d - c.d)), 9);
+      const s = st[c.i], gap = Math.min(...ok.filter((o) => o.i === c.i && o !== c && !o.of && !(c.of && c.of.includes(o))).map((o) => Math.abs(o.d - c.d)), 9);
       const R = lyricRow(full, s, st, k, c.d, Math.min(1.45, gap * 0.62), S, Math.max(z, Math.min(3.4, 36 / S)));
       const w = R ? (await lyricWords(R)).filter((q) => q.x > s.left + S0 * 2.4) : [];
       P(0.5 + (0.4 * ++done) / ok.length);
       return { c, w };
     }));
-    for (const { c, w } of read) {
+    const own = new Set(read.filter((q) => good.includes(q.c) && q.w.length >= 3 && fits(q.w, st[q.c.i], S0) >= 0.45).map((q) => q.c.i));
+    const sure = (w, i) => (w.length ? (w.reduce((a, q) => a + q.c, 0) / w.length) * fits(w, st[i], S0) : 0), lost = new Set();
+    for (const m of read) if (m.c.of) { const two = read.filter((q) => m.c.of.includes(q.c)); if (sure(m.w, m.c.i) > Math.max(...two.map((q) => sure(q.w, q.c.i)))) { two.forEach((q) => lost.add(q)); if (two.some((q) => good.includes(q.c))) good.push(m.c); } else lost.add(m); }
+    for (const { c, w } of read.filter((q) => !lost.has(q)).sort((a, b) => a.c.i - b.c.i || a.c.d - b.c.d)) {
+      const sy = res.systems.find((q) => q.staves.includes(c.i)).staves, f = fits(w, st[c.i], S0), lo = sy[sy.indexOf(c.i) + 1], fl = lo != null && !own.has(lo) ? fits(w, st[lo], S0) : 0;
       if (w.length && /^\d/.test(w[0].t)) w.shift();
-      if (w.length >= 3 || (w.length && c.n >= 2)) out.lyr.push({ staff: c.i, d: c.d, verse: (verse[c.i] = (verse[c.i] || 0) + 1), w });
+      if (!(w.length >= 3 || (w.length && c.n >= 2))) continue;
+      if (!good.includes(c) && w.filter((q) => letters(q.t) < 2).length > w.length * 0.4) continue; // stray letters
+      const need = good.includes(c) ? (w.length > 2 ? 0.4 : 0.35) : w.length > 3 ? 0.65 : 2; let i = c.i, d = c.d;
+      if (fl > Math.max(f + 0.3, 0.7)) { const a = st[i], b = st[lo], x = (a.left + a.right) / 2; d = (a.botAt(x) - b.botAt(x)) / S0 + d; i = lo; } // stands above the notes it belongs to
+      else if (f < need) continue;
+      // the same line found twice, a little higher and lower
+      const twin = out.lyr.find((l) => l.staff === i && Math.abs(l.d - d) < 2.2 && w.filter((q) => l.w.some((o) => Math.abs(o.x - q.x) < S0 && o.t === q.t)).length > Math.min(w.length, l.w.length) * 0.45);
+      const near = !twin && out.lyr.find((l) => l.staff === i && Math.abs(l.d - d) < 1.7 && w.filter((q) => l.w.some((o) => Math.abs(o.x - q.x) < S0)).length > w.length * 0.5);
+      if (near) { const a = sure(near.w, i), b = sure(w, i); if (b < a * 0.8) continue; if (a < b * 0.8) { Object.assign(near, { d, w }); continue; } }
+      if (twin) { if (sure(w, i) > sure(twin.w, i)) Object.assign(twin, { d, w }); continue; }
+      out.lyr.push({ staff: i, d, verse: (verse[i] = (verse[i] || 0) + 1), w });
     }
   }
   P(0.9);
@@ -365,10 +393,10 @@ export async function readTexts(res, { first = true, onProgress = null } = {}) {
     const x0 = Math.max(0, Math.round(s.left / k)), x1 = Math.min(full.w, Math.round(s.right / k + S)), w = x1 - x0, H = Math.ceil(S * 5.2); if (w < 60) return;
     const strip = new Uint8ClampedArray(w * H).fill(255), low = S * 0.45;
     for (let x = 0; x < w; x++) { const c = s.topAt((x + x0) * k) / k - low - H; for (let y = 0; y < H; y++) { const Y = c + y, j = Math.floor(Y), f = Y - j; if (j >= 0 && j < full.h - 1) strip[y * w + x] = full.gray[j * full.w + x + x0] * (1 - f) + full.gray[(j + 1) * full.w + x + x0] * f; } }
-    const rows = i ? out.lyr.filter((l) => l.staff === i - 1 && l.d != null) : [], up = st[i - 1];
+    const rows = out.lyr.filter((l) => l.d != null && (l.staff === i - 1 || (l.staff === i && l.d < 0)));
     for (const b of blobs(strip, w, H, S)) {
       const x = (b.x0 + x0) * k, xm = x + ((b.x1 - b.x0) * k) / 2, y = s.topAt(xm) - (low + H - (b.y0 + b.y1) / 2) * k;
-      if (rows.some((l) => Math.abs(up.botAt(xm) + l.d * S0 - y) < S0 * 0.75 && l.w.some((q) => q.x0 < x + (b.x1 - b.x0) * k && q.x1 > x && !/^\p{L}{1,3}[eo]?sc\.?$/iu.test(q.t || '')))) continue;
+      if (rows.some((l) => Math.abs(st[l.staff].botAt(xm) + l.d * S0 - y) < S0 * 0.75 && l.w.some((q) => q.x0 < x + (b.x1 - b.x0) * k && q.x1 > x && !/^\p{L}{1,3}[eo]?sc\.?$/iu.test(q.t || '')))) continue;
       const m = Math.round(S * 0.5), W = b.x1 - b.x0 + 1 + 2 * m, B = b.y1 - b.y0 + 1 + 2 * m, one = new Uint8ClampedArray(W * B).fill(255);
       for (let yy = b.y0; yy <= b.y1; yy++) for (let xx = b.x0; xx <= b.x1; xx++) one[(yy - b.y0 + m) * W + xx - b.x0 + m] = strip[yy * w + xx];
       let t = null; const wd = (b.x1 - b.x0) / S;

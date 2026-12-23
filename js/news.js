@@ -1,6 +1,11 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 97, items: [
+    'Scannen: Partituren mit vielen Stimmen (Doppelchor, Chor mit Klavier) werden als Ganzes erkannt. Vorher fielen auf manchen Seiten Stimmen weg',
+    'Scannen: Stehen Solozeilen und Chor auf einer Seite, bleibt der Chor erhalten',
+    'Scannen: Liedtext wird nur übernommen, wenn die Silben zu den Noten passen. Strophen und Hinweise am Seitenrand landen nicht mehr unter den Noten, Text an ungewohnter Stelle wird eher gefunden',
+  ] },
   { v: 96, items: [
     'Dynamik auch ohne Zeichen: Fehlen p, f und Gabeln in den Noten (wie in vielen capella-Chorsätzen), gestaltet der Player die Lautstärke selbst, mit leisen und lauten Abschnitten und Steigerungen zum Höhepunkt',
     'Betonte Schläge je nach Taktart, dazu Höhepunkte von Figuren, Sprünge, Synkopen und Bogenanfänge',
