@@ -1892,3 +1892,5 @@ html[data-boot] #pageTitle { visibility: hidden; }
 @media (min-width: 701px) and (max-width: 1120px) { .topbar .brand-text { display: none; } .topbar #instWrap { max-width: 130px; } }
 @media (min-width: 701px) and (max-width: 960px) { .topbar #instWrap { max-width: 96px; } .topbar .tabs .tab { padding-left: 9px; padding-right: 9px; } }
 @media (min-width: 701px) and (max-width: 960px) { .topbar .tab[data-tab="settings"] span { display: none; } }
+/* two fingers zoom the notes (never the page) */
+#osmd { touch-action: pan-x pan-y; }

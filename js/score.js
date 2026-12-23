@@ -5,6 +5,7 @@ import { readCapx, roleOf } from './capella.js';
 import { playOrder, navFromXML } from './navorder.js';
 import { expressionOf } from './express.js';
 import { patchOssia } from './editor.js';
+import { patchSkyline } from './osmdfast.js';
 
 const OSMD_URL = new URL('../vendor/opensheetmusicdisplay.min.js', import.meta.url).href;
 let osmdPromise = null;
@@ -14,7 +15,7 @@ export function loadOSMD() {
     osmdPromise = new Promise((res, rej) => {
       const s = document.createElement('script');
       s.src = OSMD_URL;
-      s.onload = () => { patchOssia(window.opensheetmusicdisplay); res(window.opensheetmusicdisplay); };
+      s.onload = () => { patchSkyline(window.opensheetmusicdisplay); patchOssia(window.opensheetmusicdisplay); res(window.opensheetmusicdisplay); };
       s.onerror = () => { osmdPromise = null; rej(new Error('Notenanzeige konnte nicht geladen werden (offline?)')); };
       document.head.appendChild(s);
     });
@@ -222,7 +223,7 @@ export class ScorePlayer {
   }
 
   gotoStep(i) {
-    const was = this.playing;
+    const was = this.active;
     if (was) this.pause();
     this.seek(Math.max(0, Math.min(this.steps.length - 1, i)));
     if (was) this.play();
@@ -278,8 +279,11 @@ export class ScorePlayer {
     this.origF = f;
   }
   renderSheet() {
+    clearTimeout(this.zoomT);
     this.layoutView();
+    this.previewZoom(1);
     if (this.view.format === 'Original' && this.breaks && this.breaks.any) this.fitOriginal(); else this.osmd.render();
+    this.drawnZoom = this.zoom;
     this.renderedW = this.scroller.clientWidth; this.renderedH = this.scroller.clientHeight;
     // afterwards the pages may flow side by side when there is room (like a PDF reader)
     this.page.style.width = '';
@@ -289,10 +293,20 @@ export class ScorePlayer {
     Object.assign(this.view, patch);
     this.rerender(true);
   }
+  // the sheet is enlarged at once as a picture; it is laid out anew when the fingers rest, so
+  // zooming also works while playing
   zoomBy(k) {
     const z = Math.max(0.25, Math.min(3, this.zoom * k));
     this.view.fit = Math.round(z * 100) / 100;
-    this.rerender(true);
+    if (!this.osmd || this.loading || !this.steps.length) { this.zoom = this.view.fit; return; }
+    this.zoom = this.view.fit;
+    this.previewZoom(this.zoom / (this.drawnZoom || this.zoom));
+    clearTimeout(this.zoomT);
+    this.zoomT = setTimeout(() => this.rerender(true), 180);
+  }
+  previewZoom(f) {
+    this.page.style.transformOrigin = '0 0';
+    this.page.style.transform = Math.abs(f - 1) > 1e-3 ? `scale(${f})` : '';
   }
   // keep the cursor in view (top third), like turning pages; pauses briefly after manual scrolling
   scrollToCursor(ignoreUser = false) {
@@ -427,7 +441,7 @@ export class ScorePlayer {
   setSkipRests(on) {
     this.skipRests = on;
     if (!this.steps.length) return;
-    const was = this.playing;
+    const was = this.active;
     if (was) this.pause();
     this.retime();
     this.seek(this.pos);
@@ -465,6 +479,8 @@ export class ScorePlayer {
     if (!this.osmd || this.loading) return;
     if (!this.steps.length) { this.layoutView(); return; }
     // keep the reading position (relative) when the size changes
+    // drawing takes a moment on slow devices: hand the next seconds of music to the audio thread before
+    if (this.playing) { this.boost = 4; this.tick(); this.boost = 0; }
     const sc = this.scroller, rel = sc.scrollHeight ? sc.scrollTop / sc.scrollHeight : 0;
     const keepAuto = this.autoScroll;
     this.autoScroll = false; // no jumping while re-drawing
@@ -495,6 +511,7 @@ export class ScorePlayer {
     const cursor = osmd.cursor;
     const sheet = osmd.Sheet;
     const defBpm = sheet.DefaultStartTempoInBpm || sheet.userStartTempoInBPM || 100;
+    const wasHidden = cursor.hidden; cursor.hidden = true; // only reading: nothing is drawn on the way
     cursor.reset();
     const raw = [];
     let guard = 0;
@@ -538,7 +555,7 @@ export class ScorePlayer {
     this.measNotes = [];
     for (const st of raw) { const a = this.measNotes[st.meas] || (this.measNotes[st.meas] = []); for (const n of st.notes) if (!n.tied) a.push(n); }
     this.measureCount = sheet.SourceMeasures.length;
-    cursor.reset();
+    cursor.reset(); cursor.hidden = wasHidden; cursor.update();
     this.pos = 0; this.cpos = 0;
   }
 
@@ -576,8 +593,11 @@ export class ScorePlayer {
     if (this.pos < 0 || this.cpos == null) this.cpos = -1;
     if (ci === this.cpos + 1 && this.pos >= 0) c.next();
     else if (ci !== this.cpos || this.pos < 0) {
-      c.reset();
-      for (let i = 0; i < ci; i++) c.next();
+      // walk there without drawing every place on the way
+      const hid = c.hidden; c.hidden = true;
+      if (ci < this.cpos || this.pos < 0 || this.cpos < 0) { c.reset(); this.cpos = 0; }
+      for (let i = this.cpos; i < ci; i++) c.next();
+      c.hidden = hid; c.update();
     }
     this.cpos = ci;
     this.pos = idx;
@@ -604,14 +624,14 @@ export class ScorePlayer {
       const late = this.pos > cur && (!this.playing || st[this.pos].ts - st[cur].ts > (st[cur].measEnd - st[cur].measStart) * 0.3);
       to = late || !cur ? cur : startOf(cur - 1);
     }
-    const was = this.playing;
+    const was = this.active;
     if (was) this.pause();
     this.seek(to);
     if (was) this.play();
   }
 
   gotoMeasure(m) {
-    const was = this.playing;
+    const was = this.active;
     if (was) this.pause();
     this.seek(this.stepOfMeasure(Math.max(1, Math.min(this.measureCount, m))));
     if (was) this.play();
@@ -696,10 +716,14 @@ export class ScorePlayer {
     if (vs === 'each' || vs === 'auto') return (st && soundFor(st.label)) || (voice ? 'choir' : 'grand');
     return voice && vs !== 'piano' ? vs : 'grand';
   }
+  // playing, or about to (the sounds are being loaded)
+  get active() { return this.playing || (!!this.starting && !this.stopReq); }
   async play() {
-    if (!this.steps.length || this.playing || this.starting) return;
-    this.starting = true;
-    try { await this.engine.init(); await this.engine.ensure(this.staves.map((s) => this.soundOf(s.id) || this.engine.instrument).filter((x) => x !== 'grand')); } finally { this.starting = false; }
+    if (!this.steps.length || this.playing) return;
+    if (this.starting) { this.stopReq = false; return; } // starts at the place chosen last
+    this.starting = true; this.stopReq = false;
+    try { await this.engine.init(); await this.engine.ensure([...this.staves.map((s) => this.soundOf(s.id) || this.engine.instrument), this.acc.on ? this.acc.inst : 'grand'].filter((x) => x !== 'grand')); } finally { this.starting = false; }
+    if (this.stopReq || this.playing) return;
     const ctx = this.engine.ctx;
     this.playing = true;
     this.barrier = false;
@@ -713,7 +737,7 @@ export class ScorePlayer {
       if (start < ls || start >= le) start = ls;
     }
     if (start !== this.pos) this.seek(start);
-    this.schedIdx = start;
+    this.schedIdx = start; this.accFrom = null;
     let lead = 0.12;
     const st = this.steps[start];
     if (this.countIn) {
@@ -722,8 +746,8 @@ export class ScorePlayer {
       // bar the beats of that bar before it are counted (4/4 with one beat upbeat: 1 2 3 – play)
       const pos = Math.max(0, this.beatPos(st)), whole = Math.floor(pos + 1e-6), part = pos - whole;
       const n = whole >= 2 ? whole : whole + st.num;
-      for (let i = 0; i < n; i++) this.engine.click(ctx.currentTime + lead + i * beatSec, (n - i - whole) % st.num === 0);
-      if (part > 1e-3) this.engine.click(ctx.currentTime + lead + n * beatSec, whole === 0);
+      for (let i = 0; i < n; i++) this.engine.click(ctx.currentTime + lead + i * beatSec, (n - i - whole) % st.num === 0, 1, 'auto');
+      if (part > 1e-3) this.engine.click(ctx.currentTime + lead + n * beatSec, whole === 0, 1, 'auto');
       lead += (n + part) * beatSec;
     }
     this.startAt = ctx.currentTime + lead;
@@ -734,6 +758,7 @@ export class ScorePlayer {
   }
 
   pause() {
+    if (this.starting) this.stopReq = true;
     if (!this.playing) return;
     this.playing = false;
     clearInterval(this.interval);
@@ -771,7 +796,7 @@ export class ScorePlayer {
     const now = this.engine.now;
     // generous look-ahead: drawing the score or the keyboard must not starve the audio
     // (background tabs only tick about once a second)
-    const ahead = now + (document.hidden ? 2.5 : 0.6);
+    const ahead = now + (document.hidden ? 2.5 : this.boost || 0.6);
     // play-along: count missed notes
     if (this.mode === 'along' && this.windows.length) {
       this.windows = this.windows.filter((w) => {
@@ -871,7 +896,11 @@ export class ScorePlayer {
       }
     }
     if (this.metronome && !s.fast) this.scheduleClicks(s, when);
-    if (this.acc.on && this.accByMeas && !s.fast) this.scheduleAcc(idx, when, tr);
+    if (this.acc.on && this.accByMeas && !s.fast) {
+      if (this.accFrom !== idx - 1 && idx > 0 && this.accFrom !== idx) this.accInto(idx, when, tr);
+      this.scheduleAcc(idx, when, tr);
+      this.accFrom = idx;
+    }
     const tok = this.waitTok;
     this.later(when, () => {
       if (tok !== this.waitTok) return; // the player is already further on
@@ -883,6 +912,11 @@ export class ScorePlayer {
   }
 
   // accompaniment events that fall between this step and the next one
+  // entering in the middle of a chord (jump, loop, start inside a bar): it sounds for the rest of its time
+  accInto(idx, when, tr) {
+    const s = this.steps[idx], evs = this.accByMeas[s.meas], o0 = s.ts - s.measStart, spw = s.spw / this.rate;
+    for (const ev of evs || []) if (ev.off < o0 - 1e-6 && ev.off + ev.dur > o0 + 0.06) for (const m of ev.midis) this.engine.playNoteAs(this.acc.inst, m + tr, Math.min(1, ev.vel * this.acc.vol * 1.6), when, (ev.off + ev.dur - o0) * spw * 0.98);
+  }
   scheduleAcc(idx, when, tr = 0) {
     const s = this.steps[idx];
     const evs = this.accByMeas[s.meas];
@@ -895,7 +929,9 @@ export class ScorePlayer {
       if (ev.off < o0 - 1e-6 || ev.off >= o1 - 1e-6) continue;
       const at = when + this.secFrom(s, ev.off - o0) / this.rate;
       const dur = Math.max(0.08, ev.dur * spw * 0.98);
-      for (const m of ev.midis) this.engine.playNoteAs(this.acc.inst, m + tr, Math.min(1, ev.vel * this.acc.vol * 1.6), at, dur);
+      // plucked sounds roll a full chord a little from below, like a player does
+      const roll = ev.midis.length > 2 && /harpsi|guitar|lute|harp/.test(this.acc.inst) ? 0.022 : 0;
+      ev.midis.forEach((m, i) => this.engine.playNoteAs(this.acc.inst, m + tr, Math.min(1, ev.vel * this.acc.vol * 1.6), at + i * roll, dur - i * roll));
     }
   }
 
@@ -914,7 +950,7 @@ export class ScorePlayer {
       const b = k * beat;
       if (b >= rel + s.dur - 1e-6) break;
       const tt = when + this.secFrom(s, b - rel) / this.rate;
-      this.engine.click(tt, Math.abs(b) < 1e-6);
+      this.engine.click(tt, Math.abs(b) < 1e-6, 1, 'auto');
       k++;
     }
   }

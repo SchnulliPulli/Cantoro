@@ -526,6 +526,11 @@ export class AudioEngine {
   stopAll(channel) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
+    for (const c of [...(this.clicks || [])]) {
+      if (channel && c.channel !== channel) continue;
+      this.clicks.delete(c);
+      try { c.g.disconnect(); c.o.stop(); } catch (e) { /* already over */ }
+    }
     for (const v of [...this.allVoices]) {
       if (!channel || v.channel === channel) this.releaseVoice(v, t, 0.05);
     }
@@ -585,7 +590,8 @@ export class AudioEngine {
     }, ms);
   }
 
-  click(when, accent, vol = 1) {
+  // channel 'auto': clicks of a running playback (count-in, metronome) – stopAll('auto') silences them
+  click(when, accent, vol = 1, channel = null) {
     if (!this.ctx) return;
     const ctx = this.ctx;
     const o = ctx.createOscillator();
@@ -598,6 +604,11 @@ export class AudioEngine {
     o.connect(g).connect(this.clickBus);
     o.start(when);
     o.stop(when + 0.06);
+    if (channel) {
+      const c = { o, g, channel };
+      (this.clicks || (this.clicks = new Set())).add(c);
+      o.onended = () => this.clicks.delete(c);
+    }
   }
 
   // ---------- voice factories ----------

@@ -5,6 +5,8 @@ export { KINDS, rootSpell, stepName, chordLabel, diatonicShift };
 
 // ---------- chord symbols ----------
 const SUFFIX = [
+  [/^(maj9|M9|Δ9|j9)$/, 'maj9'], [/^(m9|-9|min9)$/, 'min9'], [/^(7sus4?|9sus4?|11)$/, 'd7s4'], [/^7\(?[b♭-]9\)?$/, 'd7b9'], [/^13$/, 'dom13'],
+  [/^(m\(?maj7\)?|mM7|-Δ7?|m\(?j7\)?)$/, 'mmaj7'], [/^5$/, 'power'], [/^6[\/]?9$/, 'six'], [/^\(?add2\)?|^2$/, 'add9'], [/^7\(?([#♯+]5|[b♭]13)\)?$|^\+7$/, 'aug'],
   [/^(maj7|j7|Δ7?|M7|ma7)$/, 'maj7'], [/^(m7b5|ø7?|-7b5|min7b5)$/, 'hdim'], [/^(dim7|°7|o7)$/, 'dim7'], [/^(dim|°|o)$/, 'dim'],
   [/^(m7|-7|min7|mi7)$/, 'min7'], [/^(m6|-6|min6)$/, 'min6'], [/^(m|-|min|mi|moll)$/, 'min'], [/^(aug|\+|\+5)$/, 'aug'],
   [/^(sus4?|4)$/, 'sus4'], [/^sus2$/, 'sus2'], [/^6$/, 'six'], [/^9$/, 'dom9'], [/^add9$/, 'add9'], [/^7$/, 'dom7'], [/^(|dur|maj)$/, 'maj'],
@@ -27,7 +29,7 @@ function parseRoot(s, naming) {
 export function parseChord(str, naming = 'de') {
   const s = String(str || '').trim().replace(/\s+/g, '');
   if (!s) return null;
-  const [main, bassTxt] = s.split('/');
+  const [main, bassTxt] = s.replace(/6\/9/, '69').split('/');
   const r = parseRoot(main, naming);
   if (!r) return null;
   let rest = main.slice(r.len);

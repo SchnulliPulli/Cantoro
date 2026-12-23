@@ -1,6 +1,13 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 82, items: [
+    'Noten öffnen und bearbeiten geht deutlich schneller, schnelle Eingaben stauen sich nicht mehr',
+    'Zoomen geht jederzeit, auch während der Wiedergabe (Knöpfe, zwei Finger, Strg + Mausrad)',
+    'Mehrfaches Springen bringt das Einzählen nicht mehr durcheinander',
+    'Begleitung neu: spielt nach den Akkordangaben der Noten, wählt das Muster passend zum Stück, neu auch Pop und Swing',
+    'Generalbass: Ziffern werden gelesen, angezeigt, ausgesetzt und gespielt – und lassen sich im Notensatz eintippen (6, 6/5, 4-3, #)',
+  ] },
   { v: 81, items: [
     'Scannen: Blitz, mehrere Fotos hintereinander, Übersicht zum Löschen, Drehen und Umsortieren',
     'Quer oder auf dem Kopf fotografierte Blätter werden von selbst richtig herum gelesen',

@@ -1,0 +1,217 @@
+// Speeds up OpenSheetMusicDisplay for repeated drawing (editing, zooming).
+// To keep dynamics, words and slurs clear of the notes, OSMD draws every bar once more on a hidden canvas
+// and reads the pixels back. That is a large part of the drawing time – but only bars whose content or
+// width changed can give a new outline. The outlines are kept here and measured again only when needed.
+// They are also computed from the drawing commands themselves instead of from pixels (Outline below).
+const cache = new Map();
+const MAX = 4000;
+export const skyStats = { hit: 0, miss: 0, off: false, reset: () => cache.clear() }; // for tests
+
+const KEYS = ['clef', 'key', 'time', 'transpose', 'staff-details'];
+// text of every bar plus the clef, key and time that are valid in it (all parts of one bar together)
+function columns(xml) {
+  const cols = [], parts = xml.split(/<part [^>]*>/).slice(1);
+  parts.forEach((p, pi) => {
+    const ctx = {};
+    p.split(/<measure /).slice(1).forEach((m, i) => {
+      const body = m.slice(m.indexOf('>') + 1); // without the number
+      if (i > 0 && /<(clef|key|time|transpose|staff-details)[ >]/.test(body)) for (const k of KEYS) for (const x of body.match(new RegExp(`<${k}[ >][\\s\\S]*?</${k}>`, 'g')) || []) ctx[k + (/number="\d+"/.exec(x) || [''])[0]] = x;
+      cols[i] = (cols[i] || '') + `¶${pi}` + Object.values(ctx).join('') + '¦' + body;
+      if (i === 0) for (const k of KEYS) for (const x of body.match(new RegExp(`<${k}[ >][\\s\\S]*?</${k}>`, 'g')) || []) ctx[k + (/number="\d+"/.exec(x) || [''])[0]] = x;
+    });
+  });
+  return cols;
+}
+const ids = new Map(); let nextId = 1; // long texts -> short numbers
+const idOf = (s) => { let i = ids.get(s); if (!i) { if (ids.size > 6000) { ids.clear(); cache.clear(); } i = nextId++; ids.set(s, i); } return i; };
+
+function keyOf(gm, cols, vis, before) {
+  const sm = gm.parentSourceMeasure, st = gm.getVFStave && gm.getVFStave();
+  if (!sm || !st || gm.IsExtraGraphicalMeasure || cols[sm.measureListIndex] == null) return null;
+  const staff = gm.ParentStaff || gm.parentStaff;
+  const mods = (st.modifiers || []).map((m) => `${m.getCategory ? m.getCategory() : ''}${Math.round((m.width || 0) * 10)}${m.type ?? ''}`).join(',');
+  // a tie that ends here is drawn from the bar before
+  const pm = before && before.parentSourceMeasure, tied = /<tie type="stop"/.test(cols[sm.measureListIndex]);
+  const pre = !tied ? '' : pm && cols[pm.measureListIndex] ? `${idOf(cols[pm.measureListIndex])}:${before.getVFStave().getWidth().toFixed(3)}` : '-';
+  return `${pre}|${idOf(cols[sm.measureListIndex])}|${staff ? staff.idInMusicSheet : '?'}|${st.getWidth().toFixed(3)}|${gm.PositionAndShape.Size.width.toFixed(4)}|${(st.getNoteStartX() - st.getX()).toFixed(2)}|${mods}|${vis}|${sm.multipleRestMeasures || 0}`;
+}
+
+// takes the drawing commands of one bar and keeps the highest and lowest point of every pixel column
+const H = 300; // the height OSMD measures in; the staff begins at 100
+let ruler = null;
+const clear = (c) => typeof c === 'string' && (c === 'transparent' || /^#[0-9a-f]{6}00$/i.test(c) || /^rgba\(.*,\s*0(\.0+)?\)$/.test(c));
+class Outline {
+  constructor(w) {
+    this.w = w; this.top = new Float64Array(w).fill(Infinity); this.bot = new Float64Array(w).fill(-Infinity);
+    this.path = []; this.stack = []; this.lineWidth = 1; this.font = '10pt Arial'; this.fillStyle = this.strokeStyle = '#000'; this.cx = this.cy = this.sx = this.sy = 0;
+    this.canvas = { width: w, height: H }; this.vexFlowCanvasContext = this;
+  }
+  col(c, a, b) { if (a < this.top[c]) this.top[c] = a; if (b > this.bot[c]) this.bot[c] = b; }
+  seg(x0, y0, x1, y1) {
+    if (x1 < x0) { let t = x0; x0 = x1; x1 = t; t = y0; y0 = y1; y1 = t; }
+    if (x1 < 0 || x0 >= this.w || !(x1 - x0 < 1e6)) return;
+    const c0 = Math.max(0, Math.floor(x0)), c1 = Math.min(this.w - 1, Math.max(c0, Math.ceil(x1) - 1));
+    if (x1 - x0 < 1e-6) { this.col(c0, Math.min(y0, y1), Math.max(y0, y1)); return; }
+    const k = (y1 - y0) / (x1 - x0);
+    for (let c = c0; c <= c1; c++) { const a = y0 + k * (Math.max(x0, c) - x0), b = y0 + k * (Math.min(x1, c + 1) - x0); this.col(c, a < b ? a : b, a < b ? b : a); }
+  }
+  beginPath() { this.path = []; return this; }
+  moveTo(x, y) { this.cx = this.sx = x; this.cy = this.sy = y; return this; }
+  lineTo(x, y) { this.path.push(this.cx, this.cy, x, y); this.cx = x; this.cy = y; return this; }
+  closePath() { return this.lineTo(this.sx, this.sy); }
+  curve(f, size) { const n = size < 12 ? 5 : size < 60 ? 10 : 24; for (let i = 1; i <= n; i++) { const [x, y] = f(i / n); this.lineTo(x, y); } return this; }
+  bezierCurveTo(a, b, c, d, x, y) { const X = this.cx, Y = this.cy; return this.curve((t) => { const u = 1 - t, p = u * u * u, q = 3 * u * u * t, r = 3 * u * t * t, s = t * t * t; return [p * X + q * a + r * c + s * x, p * Y + q * b + r * d + s * y]; }, Math.abs(x - X) + Math.abs(y - Y) + Math.abs(a - X)); }
+  quadraticCurveTo(a, b, x, y) { const X = this.cx, Y = this.cy; return this.curve((t) => { const u = 1 - t; return [u * u * X + 2 * u * t * a + t * t * x, u * u * Y + 2 * u * t * b + t * t * y]; }, Math.abs(x - X) + Math.abs(y - Y)); }
+  arc(x, y, r, a, b, ccw) { let d = b - a; if (!ccw && d < 0) d += 2 * Math.PI; if (ccw && d > 0) d -= 2 * Math.PI; if (this.path.length) this.lineTo(x + r * Math.cos(a), y + r * Math.sin(a)); else this.moveTo(x + r * Math.cos(a), y + r * Math.sin(a)); return this.curve((t) => [x + r * Math.cos(a + d * t), y + r * Math.sin(a + d * t)], 30); }
+  rect(x, y, w, h) { this.moveTo(x, y); this.lineTo(x + w, y); this.lineTo(x + w, y + h); this.lineTo(x, y + h); return this.closePath(); }
+  fill() { if (!clear(this.fillStyle)) { const p = this.path; for (let i = 0; i < p.length; i += 4) this.seg(p[i], p[i + 1], p[i + 2], p[i + 3]); } return this; }
+  stroke() {
+    if (clear(this.strokeStyle)) return this;
+    const p = this.path, h = this.lineWidth / 2;
+    for (let i = 0; i < p.length; i += 4) {
+      const dx = p[i + 2] - p[i], dy = p[i + 3] - p[i + 1], l = Math.hypot(dx, dy); if (!l) continue;
+      const nx = (-dy / l) * h, ny = (dx / l) * h;
+      this.seg(p[i] + nx, p[i + 1] + ny, p[i + 2] + nx, p[i + 3] + ny); this.seg(p[i] - nx, p[i + 1] - ny, p[i + 2] - nx, p[i + 3] - ny);
+      if (nx) { this.seg(p[i] - nx, p[i + 1] - ny, p[i] + nx, p[i + 1] + ny); this.seg(p[i + 2] - nx, p[i + 3] - ny, p[i + 2] + nx, p[i + 3] + ny); }
+    }
+    return this;
+  }
+  fillRect(x, y, w, h) { if (!clear(this.fillStyle)) { this.seg(x, y, x + w, y); this.seg(x, y + h, x + w, y + h); } return this; }
+  clearRect() { return this; } clear() { return this; }
+  measureText(t) { if (!ruler) ruler = document.createElement('canvas').getContext('2d'); ruler.font = this.font; return ruler.measureText(t); }
+  fillText(t, x, y) { if (t && !clear(this.fillStyle)) { const m = this.measureText(t); this.seg(x, y - m.actualBoundingBoxAscent, x + m.width, y - m.actualBoundingBoxAscent); this.seg(x, y + m.actualBoundingBoxDescent, x + m.width, y + m.actualBoundingBoxDescent); } return this; }
+  save() { this.stack.push([this.lineWidth, this.font, this.fillStyle, this.strokeStyle]); return this; }
+  restore() { const s = this.stack.pop(); if (s) [this.lineWidth, this.font, this.fillStyle, this.strokeStyle] = s; return this; }
+  setFont(f, size, w) { this.font = `${w || ''} ${size}pt ${f}`; return this; }
+  setRawFont(f) { this.font = f; return this; }
+  setFillStyle(c) { this.fillStyle = c; return this; } setStrokeStyle(c) { this.strokeStyle = c; return this; } setLineWidth(w) { this.lineWidth = w; return this; }
+  setBackgroundFillStyle() { return this; } setShadowColor() { return this; } setShadowBlur() { return this; } setLineCap() { return this; } setLineDash() { return this; }
+  openGroup() {} closeGroup() {} getGroup() {} add() {} glow() { return this; }
+  scale() { throw new Error('scale'); } rotate() { throw new Error('rotate'); } translate() { throw new Error('translate'); }
+}
+// same result as OSMD's own routine: per pixel column the first and last row that is drawn on
+function outlineOf(gm, unit) {
+  const st = gm.getVFStave(), width = st.getWidth(), w = Math.floor(width);
+  if (!(w > 0)) return null;
+  gm.PositionAndShape.calculateAbsolutePositionsRecursive(0, 0);
+  st.setX(0); st.setY(100); st.setWidth(w); gm.format(); st.setWidth(width);
+  const c = new Outline(w);
+  gm.draw(c);
+  const n = Math.max(Math.ceil(gm.PositionAndShape.Size.width * unit), 1, w), sky = new Array(n).fill(0), bot = new Array(n).fill(0);
+  let a = 0, b = H;
+  for (let i = 0; i < w; i++) {
+    const t = Math.floor(c.top[i] + 1e-3), l = Math.ceil(c.bot[i] - 1e-3) - 1;
+    sky[i] = c.top[i] === Infinity || l < 0 || t >= H ? -1 : Math.max(0, t); bot[i] = sky[i] < 0 ? -1 : Math.min(H - 1, Math.max(l, t));
+    if (sky[i] > a) a = sky[i]; if (sky[i] >= 0 && bot[i] < b) b = bot[i];
+  }
+  for (let i = 0; i < w; i++) if (sky[i] < 0) { sky[i] = a; bot[i] = b; }
+  return { skyLine: sky, bottomLine: bot };
+}
+
+export function patchSkyline(lib) {
+  const O = lib && lib.OpenSheetMusicDisplay;
+  if (!O || O.__sky) return;
+  O.__sky = true;
+  const load = O.prototype.load, render = O.prototype.render;
+  O.prototype.load = function (xml, ...a) { this.__cols = typeof xml === 'string' && /<score-partwise/.test(xml.slice(0, 2000)) ? xml : null; return load.call(this, xml, ...a); };
+  let current = null; // the display that is drawing
+  O.prototype.render = function (...a) {
+    // from 80 bars on OSMD would use WebGL: reading back from the graphics card takes far longer than the canvas
+    if (this.rules) this.rules.SkyBottomLineWebGLMinMeasures = Infinity;
+    const calc = this.graphic && this.graphic.calculator;
+    if (calc) patchCalc(calc);
+    patchText(this);
+    current = this;
+    try { return render.apply(this, a); } finally { current = null; }
+  };
+  // the outline of a note sign never changes: measure each one once per size
+  function patchGlyph(lines) {
+    if (O.__glyph) return;
+    for (const l of lines) for (const gm of l.Measures) for (const m of (gm.getVFStave() || {}).modifiers || []) for (const v of Object.values(m)) {
+      const G = v && typeof v === 'object' && v.constructor;
+      if (!G || typeof G.getOutlineBoundingBox !== 'function') continue;
+      O.__glyph = true;
+      const f = G.getOutlineBoundingBox, memo = new WeakMap();
+      G.getOutlineBoundingBox = function (outline, scale, x, y) {
+        if (x || y || !outline || typeof outline !== 'object') return f.call(this, outline, scale, x, y);
+        let per = memo.get(outline); if (!per) memo.set(outline, per = new Map());
+        let b = per.get(scale); if (!b) per.set(scale, b = f.call(this, outline, scale, x, y));
+        return new b.constructor(b.x, b.y, b.w, b.h);
+      };
+      return;
+    }
+  }
+  // measuring a text in the page makes the browser lay everything out: once per text and font is enough
+  function patchText(osmd) {
+    if (O.__text) return;
+    const be = osmd.drawer && osmd.drawer.Backends && osmd.drawer.Backends[0], c = be && be.getContext && be.getContext();
+    if (!c || !c.svg) return;
+    let P = Object.getPrototypeOf(c);
+    while (P && !Object.prototype.hasOwnProperty.call(P, 'measureText')) P = Object.getPrototypeOf(P);
+    if (!P) return;
+    O.__text = true;
+    const f = P.measureText, memo = new Map();
+    P.measureText = function (t) {
+      const a = this.attributes, k = [t, a['font-family'], a['font-size'], a['font-weight'], a['font-style']].join('|');
+      const m = memo.get(k);
+      if (m) return m;
+      const r = f.call(this, t);
+      if (r.width) { if (memo.size > 3000) memo.clear(); memo.set(k, { x: r.x, y: r.y, width: r.width, height: r.height }); }
+      return r;
+    };
+  }
+  function patchCalc(calc) {
+    let P = Object.getPrototypeOf(calc);
+    while (P && !Object.prototype.hasOwnProperty.call(P, 'calculateSkyBottomLines')) P = Object.getPrototypeOf(P);
+    if (!P || P.__sky) return;
+    P.__sky = true;
+    const orig = P.calculateSkyBottomLines;
+    P.calculateSkyBottomLines = function () {
+      const osmd = current;
+      if (skyStats.off || !osmd || !osmd.__cols) return orig.call(this);
+      let done = false;
+      try { done = fast(this, osmd, orig); } catch (e) { console.warn('skyline', e); }
+      return done ? undefined : orig.call(this);
+    };
+  }
+  function fast(calc, osmd, orig) {
+    if (typeof osmd.__cols === 'string') osmd.__cols = columns(osmd.__cols);
+    const lines = calc.musicSystems.flatMap((s) => s.StaffLines), R = calc.rules;
+    if (!lines.length) return false;
+    patchGlyph(lines);
+    const vis = osmd.Sheet.Instruments.map((i) => (i.Visible ? 1 : 0)).join('');
+    const want = lines.map((l) => l.Measures.map((gm, i) => ({ gm, key: keyOf(gm, osmd.__cols, vis, l.Measures[i - 1]) })));
+    const miss = want.flat().filter((w) => !w.key || !cache.has(w.key));
+    skyStats.hit += want.flat().length - miss.length; skyStats.miss += miss.length;
+    // the original routine also puts every bar at the same place and spreads the notes over its width:
+    // same for the kept ones – first, because a tie is drawn from the note in the bar before
+    const fresh = new Set(miss);
+    for (const w of want.flat()) {
+      if (fresh.has(w)) continue;
+      const st = w.gm.getVFStave(), width = st.getWidth();
+      w.gm.PositionAndShape.calculateAbsolutePositionsRecursive(0, 0);
+      st.setX(0); st.setY(100); st.setWidth(Math.floor(width)); w.gm.format(); st.setWidth(width);
+      for (const v of Object.values(w.gm.vfVoices || {})) for (const t of v.getTickables()) if (t.setStave) t.setStave(st); // their heights
+    }
+    if (miss.length) {
+      // the original routine, but only for these bars
+      const systems = calc.musicSystems, min = R.SkyBottomLineBatchMinMeasures;
+      const measure = (ws) => {
+        let got = null;
+        for (const w of ws) { const st = w.gm.getVFStave(); if (st && st.y) st.setY(0); } // outlines are kept as if every bar stood at the top
+        calc.musicSystems = [{ StaffLines: [{ ParentMusicSystem: { rules: R }, Measures: ws.map((w) => w.gm), SkyBottomLineCalculator: { updateLines: (r) => { got = r; } } }] }];
+        R.SkyBottomLineBatchMinMeasures = 1; R.SkyBottomLineWebGLMinMeasures = Infinity;
+        try { orig.call(calc); } finally { calc.musicSystems = systems; R.SkyBottomLineBatchMinMeasures = min; }
+        return got && got.length === ws.length ? got : null;
+      };
+      let got = null;
+      if (!skyStats.pixels) try { got = miss.map((w) => outlineOf(w.gm, R.SamplingUnit)); if (got.some((g) => !g)) got = null; } catch (e) { got = null; } // something unusual: the original routine
+      if (!got) got = measure(miss);
+      if (!got) return false;
+      if (cache.size > MAX) for (const k of cache.keys()) { if (cache.size <= MAX * 0.7) break; if (!want.some((l) => l.some((w) => w.key === k))) cache.delete(k); }
+      miss.forEach((w, i) => { w.r = got[i]; if (w.key) cache.set(w.key, got[i]); });
+    }
+    lines.forEach((l, i) => l.SkyBottomLineCalculator.updateLines(want[i].map((w) => w.r || cache.get(w.key))));
+    return true;
+  }
+}
