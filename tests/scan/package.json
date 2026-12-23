@@ -1,0 +1,7 @@
+{
+  "name": "cantoro-scan-test",
+  "private": true,
+  "type": "module",
+  "scripts": { "start": "node scan.mjs" },
+  "dependencies": { "playwright-core": "^1.56.0" }
+}
