@@ -1,6 +1,11 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 94, items: [
+    'Scannen: Triolen werden als ganze Gruppe gelesen, auch Vierteltriolen, Triolen mit Pausen und mit lang + kurz',
+    'Scannen: Bindebögen und Haltebögen werden auch gefunden, wenn ihre Enden schlecht zu sehen sind',
+    'Note ändern: Halbe-, Viertel-, Achtel- und Sechzehnteltriole zur Wahl (Knopf 3), dazu Bindebogen setzen, kürzen und verlängern',
+  ] },
   { v: 93, items: [
     'Prüfung nach dem Scannen: nur noch eine Frage pro Takt. Einzelne Wörter und Kleinigkeiten kommen erst, wenn du sie ansehen willst',
     'Gleiche oder sehr ähnliche Stellen: Eine Korrektur gilt gleich auch für die anderen unsicheren Takte',

@@ -11,7 +11,7 @@ import { simpleToMusicXML, scaleExercise, SCALE_KEYS } from './musicxml.js';
 import { DEMOS } from './demos.js';
 import { NoteTrainer, EarTrainer } from './trainer.js';
 import { SteadyTone } from './singcap.js';
-import { Editor, spell, DURS, PRESETS, CLEFS, fromMusicXML, newScore, layout as edLayout, measNo, ARTS, BARS, NAVS, INSTRUMENTS as ED_INSTR, DIV as ED_DIV, TUP_NAME, tupCount, TRANSP, transOf, transId, setPartTrans, setWritten, isWritten, hasTrans, TAB_TUNINGS, tupGroups, REL_VAL, relTempo, relText } from './editor.js';
+import { Editor, spell, DURS, PRESETS, CLEFS, fromMusicXML, newScore, layout as edLayout, measNo, ARTS, BARS, NAVS, INSTRUMENTS as ED_INSTR, DIV as ED_DIV, TUP_NAME, tupCount, TRANSP, transOf, transId, setPartTrans, setWritten, isWritten, hasTrans, TAB_TUNINGS, tupGroups, evLen, REL_VAL, relTempo, relText } from './editor.js';
 import { computeHints } from './hints.js';
 import { parseChord, chordLabel, harmonize, applyChords, chordsOf, suggestChords, accompany, PATTERNS, secondVoice, fourPart, modeOf, continuations, check as satzCheck, transposeScore, chordTones, KINDS } from './compose.js';
 import { SWINGS } from './express.js';
@@ -6537,7 +6537,7 @@ function nqOpen(pre = null, issue = null, dock = false) {
     });
   }
   if (pre != null && nq.pre == null) nq.undo = [];
-  nq.pre = pre; nq.issue = issue; nq.ni = null; if (dock || pre != null || !plaus) nq.dock = dock; document.body.classList.toggle('nq-dock', !!nq.dock);
+  nq.pre = pre; nq.issue = issue; nq.ni = null; nq.tri = false; if (dock || pre != null || !plaus) nq.dock = dock; document.body.classList.toggle('nq-dock', !!nq.dock);
   if (pre == null) editor.selByUser = true; else { const e = nqEv(); if (!e.rest) editor.audition(e.n.map((n) => n.m), 0.4); }
   nqSync(true);
 }
@@ -6548,13 +6548,18 @@ function nqSync(place = false) {
   const { L, m } = P ? { L: null, m: -1 } : nqBar(), one = P ? (e.n[nq.ni] ? nq.ni : null) : editor.msel.length === 1 && editor.msel[0].ei === editor.sel ? editor.msel[0].ni : null, at = `${editor.staff}:${editor.voice}:${nqAt()}`;
   const n = e.rest ? null : e.n[one ?? 0], F = editor.fifthsHere(), alt = n ? spell(n.m, F, n.p || 0).alter : null, same = one != null || e.rest || e.n.length === 1;
   const b = (a, t, tip, on = false, cls = '') => `<button data-q="${a}" title="${tip}" aria-label="${tip}" class="${on ? 'on ' : ''}${cls}">${t}</button>`;
+  // the value the triplet of this note is made of (a third of the group)
+  let triBase = null; if (!P && e.tup === true) { const g = tupGroups(editor.ev), l = editor.ev; let i = editor.sel, j = i; while (i > 0 && !(g[i] && g[i].start)) i--; while (l[j + 1] && !(g[j] && g[j].stop)) j++; const s = l.slice(i, j + 1).reduce((n, q) => n + (q.gr ? 0 : evLen(q)), 0) / 2; triBase = { 96: 'h', 48: 'q', 24: 'e', 12: 's' }[Math.round(s)] || null; }
+  const bow = P || e.rest ? null : editor.bowAt();
   const html = `<div class="nq-h"><button data-q="prev" title="Vorige Note" aria-label="Vorige Note">${ico('left')}</button><b>${e.rest ? 'Pause' : esc((one != null ? [n] : e.n).map(nqName).join(' '))}</b><span class="muted small">${P ? `${nq.pre + 1} von ${editor.pre.ev.length} · Vor-Eingabe` : `Takt ${measNo(L, m)} · ${esc(editor.staffLabel(editor.staff))}`}</span><button data-q="next" title="Nächste Note" aria-label="Nächste Note">${ico('right')}</button><button data-q="x" title="Schließen" aria-label="Schließen">${ico('x')}</button></div>`
     + (nq.issue ? `<div class="nq-q">${esc(nq.issue.msg)}</div>` : '') + `<canvas class="pl-pic hidden" title="So steht es auf dem Blatt"></canvas>${P ? '' : '<div class="nq-bar" title="Tippe eine Note an"></div>'}`
     + (!e.rest && e.n.length > 1 ? `<div class="nq-r nq-ch">${b('all', 'Akkord', 'Alle Töne des Akkords', one == null)}${e.n.map((q, i) => b('n:' + i, esc(nqName(q)), 'Nur diesen Ton', one === i)).join('')}</div>` : '')
     + (e.rest ? '' : `<div class="nq-r">${b('down', ico('down'), 'Tiefer')}${b('up', ico('up'), 'Höher')}${b('acc:-1', '♭', 'Mit b', same && alt === -1, 'ac')}${b('acc:0', '♮', 'Ohne Vorzeichen', same && alt === 0, 'ac')}${b('acc:1', '♯', 'Mit Kreuz', same && alt === 1, 'ac')}</div>`)
-    + `<div class="nq-r">${NQ_DUR.map((d) => b('d:' + d, noteIcon(d), (DURS.find((x) => x.id === d) || {}).name || d, e.d === d)).join('')}${b('dot', '<i class="nq-dot"></i>', 'Punktiert', !!e.dots)}${P ? '' : b('tup', '3', 'Triole', e.tup === true)}</div>`
+    + `<div class="nq-r">${NQ_DUR.map((d) => b('d:' + d, noteIcon(d), (DURS.find((x) => x.id === d) || {}).name || d, e.d === d)).join('')}${b('dot', '<i class="nq-dot"></i>', 'Punktiert', !!e.dots)}${P ? '' : b('tri', '3', 'Triole: Notenwert wählen', e.tup === true || !!nq.tri)}</div>`
+    + (!P && (e.tup === true || nq.tri) ? `<div class="nq-r nq-tri"><span>Triole</span>${['h', 'q', 'e', 's'].map((d) => b('t3:' + d, `${noteIcon(d)}<sup>3</sup>`, `${{ h: 'Halbe', q: 'Viertel', e: 'Achtel', s: 'Sechzehntel' }[d]}triole`, triBase === d)).join('')}${b('t3:', 'keine', 'Keine Triole')}</div>` : '')
+    + (bow ? `<div class="nq-r nq-tri"><span>Bogen</span>${b('bow:-1', '‹ kürzer', 'Bindebogen eine Note kürzer')}${b('bow:1', 'länger ›', 'Bindebogen eine Note länger')}</div>` : '')
     + `<div class="nq-r nq-mv">${b('mv:-1', `${ico('left')} Nach vorn`, 'Im Takt nach vorn, tauscht mit der Note oder Pause davor')}${b('mv:1', `Nach hinten ${ico('right')}`, 'Im Takt nach hinten, tauscht mit der Note oder Pause danach')}</div>`
-    + `<div class="nq-r nq-t">${b('rest', e.rest ? 'Als Note' : 'Als Pause', e.rest ? 'Pause in eine Note umwandeln' : 'Note in eine Pause umwandeln')}${e.rest || P ? '' : b('tie', 'Haltebogen', 'Haltebogen zur nächsten Note', !!e.tie)}${e.rest ? '' : b('tone', '+ Ton', 'Einen Ton dazu (Akkord), danach mit den Pfeilen verschieben')}${b('ins', '+ Note', 'Noch eine Note danach')}${b('insr', '+ Pause', 'Eine Pause davor')}${b('del', one != null && e.n.length > 1 ? 'Ton weg' : 'Entfernen', one != null && e.n.length > 1 ? 'Nur diesen Ton löschen' : 'Entfernen, der Rest des Taktes rückt nach', false, 'warn')}${b('undo', ico('undo'), 'Rückgängig')}${P ? '' : b('x', 'Fertig', 'Fertig, weiter mit der Prüfung', true)}</div>`;
+    + `<div class="nq-r nq-t">${b('rest', e.rest ? 'Als Note' : 'Als Pause', e.rest ? 'Pause in eine Note umwandeln' : 'Note in eine Pause umwandeln')}${e.rest || P ? '' : b('tie', 'Haltebogen', 'Haltebogen zur nächsten Note', !!e.tie) + b('bow', 'Bindebogen', bow ? 'Bindebogen entfernen' : 'Bindebogen zur nächsten Note', !!bow)}${e.rest ? '' : b('tone', '+ Ton', 'Einen Ton dazu (Akkord), danach mit den Pfeilen verschieben')}${b('ins', '+ Note', 'Noch eine Note danach')}${b('insr', '+ Pause', 'Eine Pause davor')}${b('del', one != null && e.n.length > 1 ? 'Ton weg' : 'Entfernen', one != null && e.n.length > 1 ? 'Nur diesen Ton löschen' : 'Entfernen, der Rest des Taktes rückt nach', false, 'warn')}${b('undo', ico('undo'), 'Rückgängig')}${P ? '' : b('x', 'Fertig', 'Fertig, weiter mit der Prüfung', true)}</div>`;
   if (html !== nq.html || nq.pic !== at + ':' + e.sx) {
     nq.html = html; nq.pic = at + ':' + e.sx; nq.el.innerHTML = html; const pic = nq.el.querySelector('canvas'); if (!P && plausPic(pic, { m, gi: editor.staff }, e.sx)) pic.classList.remove('hidden');
   }
@@ -6586,7 +6591,9 @@ function nqClick(ev) {
   else if (a === 'acc') editor.setAcc(+v);
   else if (a === 'd') { if (e.d !== v) editor.setDur(v); }
   else if (a === 'dot') { editor.cur.dots = e.dots || 0; editor.toggleDot(); }
-  else if (a === 'tup') editor.toggleTup();
+  else if (a === 'tri') { nq.tri = !(nq.tri || e.tup === true); if (e.tup === true) editor.tripletOf(''); }
+  else if (a === 't3') { if (v || e.tup) { const w = editor.tripletOf(v); if (w) toast(w, 2800); } nq.tri = false; }
+  else if (a === 'bow') { const w = editor.bow(+v || 0); if (w) toast(w, 2500); }
   else if (a === 'tie') { const nx = editor.ev[editor.sel + 1]; if (!e.tie && !(nx && !nx.rest && e.n.every((n) => nx.n.some((q) => q.m === n.m)))) toast('Ein Haltebogen braucht danach dieselbe Note.', 2500); else editor.toggleTie(); }
   else if (a === 'rest') editor.toRest();
   else if (a === 'tone') { const top = e.n[e.n.length - 1], F = editor.fifthsHere(); const t = editor.shiftM(top.m, 2, F); if (editor.addToChord(t)) editor.setMulti([{ gi: editor.staff, v: editor.voice, ei: editor.sel, ni: editor.selEv().n.findIndex((n) => n.m === t) }]); }
