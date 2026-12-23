@@ -6810,7 +6810,7 @@ const omrOpen = (on, keep = false, back = false) => {
     $('omrCanvas').classList.add('hidden'); $('omrEmpty').classList.remove('hidden');
   }
   if (omr.crop) omrCropEnd();
-  if (on) { omrTray(); setTimeout(async () => { await omrReady(); import('./omrtext.js').then((m) => m.textReady()).catch(() => {}); }, 400); } // the network gets ready while the page is chosen
+  if (on) { omrTray(); if (!isTouchDev) setTimeout(async () => { await omrReady(); import('./omrtext.js').then((m) => m.textReady()).catch(() => {}); }, 400); } // the network gets ready while the page is chosen
   else { omrStopCam(); if (omr.busy) { omr.run++; omr.busy = false; $('omrBusy').classList.add('hidden'); } }
 };
 function omrStopCam() {
@@ -7243,7 +7243,12 @@ async function omrRead() {
   bar.querySelector('i').style.transition = 'none'; bar.querySelector('i').style.width = '0%'; void bar.offsetWidth; bar.querySelector('i').style.transition = '';
   $('omrInfo').textContent = ''; ['omrNew', 'omrUse', 'omrSave'].forEach((k) => { $(k).disabled = true; });
   omrTray();
-  let err = null, tNotes = 0; const texts = [];
+  let err = null, tNotes = 0; const texts = [], late = [];
+  // phones and tablets: one thing after the other. First the notes of a few pages, then that memory is given back, then the words
+  const calm = isTouchDev, rest = async () => {
+    (await import('./omrnet.js')).omrStop(); if (omr.run !== run) return; const w0 = word; if (late.length) word = 'Text und Angaben …';
+    for (const f of late.splice(0)) await f(); (await import('./omrtext.js')).textStop(); word = w0;
+  };
   for (let i = 0; i < n; i++) {
     const pg = todo[i];
     try {
@@ -7259,16 +7264,19 @@ async function omrRead() {
       const first = omr.cur === 0 || omr.pages.length <= 6;
       // the words are read while the network already looks at the next page
       // (the title is looked for on every page of a short piece, so that the order can still be changed)
-      texts.push((async () => {
+      const words = async () => {
+        if (omr.run !== run) return;
         if (r.net && r.staves.length) try { r.text = await (await import('./omrtext.js')).readTexts(r, { first, onProgress: (p) => show(i, 1, p) }); } catch (e) { console.warn('Text auf dem Blatt:', e); }
         if (r.full) r.full = { w: r.full.w, h: r.full.h };
         show(i, 1, 1); if (omr.run === run) pg.res = r;
-      })());
+      };
+      if (calm) { late.push(words); if (late.length > 2 || i === n - 1) await rest(); continue; }
+      texts.push(words());
       if (texts.length > 1) await texts[texts.length - 2]; // not more than two big pictures at a time
     } catch (e) { console.error(e); err = e; break; }
   }
   if (omr.run === run && texts.length) { word = 'Text und Angaben …'; show(); }
-  await Promise.all(texts);
+  await Promise.all(texts); if (calm) await rest();
   if (omr.run !== run) return;
   omr.busy = false; bar.classList.add('hidden'); omr.ms = Math.round(performance.now() - t0); omr.msN = Math.round(tNotes); try { omr.how = (await import('./omrnet.js')).how(); } catch (e) { /* old way of reading */ }
   omrChanged();

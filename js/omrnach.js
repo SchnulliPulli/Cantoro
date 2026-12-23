@@ -2,33 +2,10 @@
 // bars once more, one by one and in a higher resolution than the first network sees the page. It also looks at
 // places where the first one was nearly sure of a rest (new notes did more harm than good). A bar keeps the new reading only if it then works out better.
 import { toScoreNet } from './omrscore.js';
-import { tfReady } from './omrnet.js';
+import { calculator } from './omrnet.js';
+import { nachInfo, nachRun } from './omrnachnet.js';
 
 const NOTE = ['w', 'h', 'q', 'e', 's', 't'], REST = ['Rw', 'Rh', 'Rq', 'Re', 'Rs', 'Rt'];
-let net = null, loading = null;
-async function load() {
-  if (net) return net;
-  if (!loading) loading = (async () => {
-    const { tf, backend } = await tfReady(), base = new URL('../vendor/omr/', import.meta.url).href;
-    const [meta, buf] = await Promise.all([fetch(base + 'nach.json').then((r) => r.json()), fetch(base + 'nach.bin').then((r) => { if (!r.ok) throw new Error('nach.bin'); return r.arrayBuffer(); })]);
-    let o = 0;
-    const L = meta.layers.map((sh) => {
-      const n = sh.reduce((a, b) => a * b, 1), c = sh[3], q = new Int8Array(buf, o, n); o += n + ((4 - (n % 4)) % 4);
-      const s = new Float32Array(buf, o, c); o += c * 4; const b = new Float32Array(buf, o, c); o += c * 4;
-      const f = new Float32Array(n); for (let i = 0; i < n; i++) f[i] = q[i] * s[i % c];
-      return { w: tf.tensor4d(f, sh), b: tf.tensor1d(b.slice()) };
-    });
-    return (net = { tf, backend, L, ...meta });
-  })().catch((e) => { loading = null; throw e; });
-  return loading;
-}
-function forward({ tf, L, bau }, x) {
-  let k = 0;
-  const cv = (t, st = 1, act = true, pad = 'same') => { const { w, b } = L[k++]; return tf.fused.conv2d({ x: t, filter: w, strides: st, pad, bias: b, activation: act ? 'relu' : 'linear' }); };
-  for (const c of bau) if (c === 'd') x = cv(x, 2); else { const a = cv(x); x = tf.relu(tf.add(x, cv(a, 1, false))); }
-  x = cv(cv(x), 1, true, 'valid');
-  const { w, b } = L[k]; return tf.add(tf.matMul(tf.reshape(x, [-1, w.shape[2]]), tf.reshape(w, [w.shape[2], w.shape[3]])), b);
-}
 // the picture around a sign: paper 0, ink 1 (the same as norm() in training/nachlesen.py)
 export function cutOut({ gray, w, h }, cx, cy, step, W, H, out, o) {
   const n = Math.max(1, Math.ceil(step - 0.15)), v = new Float32Array(W * H), hist = new Uint32Array(256);
@@ -47,18 +24,18 @@ export function cutOut({ gray, w, h }, cx, cy, step, W, H, out, o) {
   for (let i = 0; i < v.length; i++) out[o + i] = Math.max(-0.5, Math.min(1.5, (hi - v[i]) / d));
 }
 async function look(full, list, S, k, progress) {
-  const m = await load(), { tf, w: W, h: H } = m, step = S / k / m.px, B = 16, out = [], NC = m.klassen || 14;
-  const before = tf.getBackend(); if (before !== m.backend) await tf.setBackend(m.backend);
-  try {
-    for (let i = 0; i < list.length; i += B) {
-      const part = list.slice(i, i + B), N = m.backend === 'webgl' ? B : part.length, f = new Float32Array(N * W * H); // graphics chip: always a full batch, it keeps its programs
+  const m = await nachInfo(), { w: W, h: H } = m, step = S / k / m.px, B = 16, out = [], NC = m.klassen || 14, G = await calculator();
+  let next = 0, done = 0;
+  const work = async (core) => {
+    while (next < list.length) {
+      const at = next; next += B; const part = list.slice(at, at + B), N = G.gpu ? B : part.length, f = new Float32Array(N * W * H); // graphics chip: always a full batch, it keeps its programs
       part.forEach((q, j) => cutOut(full, (q.x + 0.5) / k - 0.5, (q.y + 0.5) / k - 0.5, step, W, H, f, j * W * H));
-      const t = tf.tidy(() => { const y = forward(m, tf.tensor4d(f, [N, H, W, 1])); return tf.concat([tf.softmax(tf.slice(y, [0, 0], [-1, NC])), tf.sigmoid(tf.slice(y, [0, NC], [-1, -1]))], 1); });
-      const d = await t.data(), n = t.shape[1]; t.dispose();
-      part.forEach((q, j) => { const a = d.subarray(j * n, j * n + n); out.push({ note: NOTE.map((_, c) => a[c]), grace: a[6], rest: REST.map((_, c) => a[7 + c]), none: a[13], dot: a[NC], up: a[NC + 1], down: a[NC + 2], trip: a[NC + 3] }); });
-      if (progress) progress(Math.min(1, (i + B) / list.length));
+      const d = core ? (await core.ask({ f, nach: N }, [f.buffer])).o : await nachRun(G.tf, f, N), n = d.length / N;
+      part.forEach((q, j) => { const a = d.subarray(j * n, j * n + n); out[at + j] = { note: NOTE.map((_, c) => a[c]), grace: a[6], rest: REST.map((_, c) => a[7 + c]), none: a[13], dot: a[NC], up: a[NC + 1], down: a[NC + 2], trip: a[NC + 3] }; });
+      done += part.length; if (progress) progress(Math.min(1, done / list.length));
     }
-  } finally { if (tf.getBackend() !== before) await tf.setBackend(before); }
+  };
+  try { await Promise.all(G.cores.length ? G.cores.map((c) => work(c)) : [work()]); } finally { await G.end(); }
   return out;
 }
 

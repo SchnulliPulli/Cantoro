@@ -3,7 +3,7 @@
 // dots, accidentals, rests, clefs, digits) and the lines (staves, barlines, system lines). The code
 // below follows the – possibly bent – staves and puts the symbols on them. Everything stays on the device.
 import { imageToGray } from './omr.js';
-import { load, runTile, M } from './omrcore.js';
+import { load, runTile, M, handheld, breath } from './omrcore.js';
 
 const P = ['w', 'h', 'q', 'e', 's', 't', 'grace', 'dot', 'up', 'down', 'trip', 'tie', 'sharp', 'flat', 'nat', 'dsharp', 'ksharp', 'kflat', 'G', 'F', 'C', 'G8', 'Rw', 'Rh', 'Rq', 'Re', 'Rs', 'Rt', 'd1', 'd2', 'd3', 'd4', 'd5', 'd6', 'd7', 'd8', 'd9', 'tC', 'tcut', 'repS', 'repE', 'top', 'bot', 'bar', 'sys',
   'dp', 'df', 'dm', 'ds', 'dz', 'dr', 'stac', 'acc', 'ten', 'ferm', 'slL', 'slR', 'hA', 'hO', 'slur', 'hair'];
@@ -97,11 +97,12 @@ export function guessSpaceSoft(img) {
 
 // ----- the network over the whole page -----
 // without a graphics chip: several processor cores, each with a network of its own
-let pool = null, slowGpu = false;
-export const how = () => (pool && pool.length ? 'Prozessor' : 'Grafikchip');
+let pool = null, slowGpu = false, used = false;
+export const how = () => (used || (pool && pool.length) ? 'Prozessor' : 'Grafikchip');
 async function cores() {
   if (pool) return pool;
-  const n = Math.min(4, (navigator.hardwareConcurrency || 2) - 1); if (n < 2 || typeof Worker === 'undefined' || (navigator.deviceMemory || 8) < 3) return (pool = []);
+  const hc = navigator.hardwareConcurrency || 2, mem = navigator.deviceMemory || (handheld ? 4 : 8);
+  const n = handheld ? (hc < 2 ? 0 : mem >= 8 && hc >= 8 ? 3 : mem >= 4 && hc >= 4 ? 2 : 1) : mem < 3 || hc < 3 ? 0 : Math.min(4, hc - 1); if (!n || typeof Worker === 'undefined') return (pool = []);
   const W = []; let no = 0;
   for (let i = 0; i < n; i++) {
     const w = new Worker(new URL('./omrworker.js', import.meta.url), { type: 'module' }), wait = new Map();
@@ -125,8 +126,7 @@ export function cover(a, b, fixed, most = 704) {
 }
 async function infer(img, progress) {
   if (warming) await warming;
-  const m = await load(), { tf } = m, gpu = m.backend === 'webgl' && !slowGpu, W = gpu ? [] : await cores(); clearTimeout(rest);
-  const before = tf.getBackend(); if (before !== m.backend) await tf.setBackend(m.backend); // the audio recognition keeps its own
+  const G = await calculator(), { cores: W, gpu, m } = G;
   const { w, h } = img, n = normalise(img);
   const W2 = Math.ceil(w / 2), H2 = Math.ceil(h / 2);
   const hm = P.map(() => new Uint8Array(W2 * H2));
@@ -134,7 +134,7 @@ async function infer(img, progress) {
   let l = w, r = 0, t = h, b = 0;
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (n[y * w + x] > 0.5) { if (x < l) l = x; if (x > r) r = x; if (y < t) t = y; if (y > b) b = y; }
   if (r <= l || b <= t) return { hm, w: W2, h: H2 };
-  const even = (v) => Math.max(0, v) & ~1, X = cover(even(l - 12), Math.min(w, r + 13), gpu && T), Y = cover(even(t - 12), Math.min(h, b + 13), gpu && T), tw = X.size, th = Y.size;
+  const most = handheld ? 512 : 704, even = (v) => Math.max(0, v) & ~1, X = cover(even(l - 12), Math.min(w, r + 13), gpu && T, most), Y = cover(even(t - 12), Math.min(h, b + 13), gpu && T, most), tw = X.size, th = Y.size;
   const tiles = Y.at.flatMap((y) => X.at.map((x) => [x, y]));
   let done = 0, next = 0;
   const work = async (core) => {
@@ -154,14 +154,13 @@ async function infer(img, progress) {
   };
   try {
     // the graphics chip gets its next tile while the last one is read back
-    await Promise.all(W.length ? W.map((c) => work(c)) : gpu ? [work(), work()] : [work()]);
+    await Promise.all(W.length ? W.map((c) => work(c)) : gpu && !handheld ? [work(), work()] : [work()]);
   } catch (e) {
     if (!W.length) throw e;
-    console.warn('Prozessorkerne:', e); W.forEach((c) => c.stop()); pool = []; if (tf.getBackend() !== before) await tf.setBackend(before);
+    console.warn('Prozessorkerne:', e); W.forEach((c) => c.stop()); pool = []; await G.end();
     return infer(img, progress);
   }
-  if (pool && pool.length) free();
-  if (tf.getBackend() !== before) await tf.setBackend(before);
+  await G.end();
   return { hm, w: W2, h: H2 };
 }
 
@@ -254,8 +253,10 @@ function peaks(R, names, thr, dx, dy) {
 
 // how far the page is turned (radians, positive = the lines rise to the right): the angle at which the
 // rows of a small picture differ most – staff lines are the longest straight things on the page
+const smalls = new WeakMap(); // the page about 1000 pixels high, needed several times
+const smallOf = (full) => { let s = smalls.get(full); if (!s) { s = resizeGray(full, Math.min(1, 1000 / Math.max(full.w, full.h))); smalls.set(full, s); } return s; };
 export function skewOf(full, lim = 16) {
-  const im = resizeGray(full, Math.min(1, 1000 / Math.max(full.w, full.h))), { w, h } = im, n = normalise(im), D = new Float32Array(w * h);
+  const im = smallOf(full), { w, h } = im, n = normalise(im), D = new Float32Array(w * h);
   // thin dark lines only: darker than the paper 3 pixels above and below
   for (let y = 3; y < h - 3; y++) for (let x = 0; x < w; x++) { const v = n[y * w + x]; D[y * w + x] = Math.max(0, Math.min(0.6, v - Math.max(n[(y - 3) * w + x], n[(y + 3) * w + x]))); }
   const score = (a) => {
@@ -286,7 +287,7 @@ function clefsAt(R, traces) {
 }
 // how far bar lines and stems still lean when the staves are level (the camera looked from the side)
 function leanOf(full, a) {
-  const im = resizeGray(full, Math.min(1, 1000 / Math.max(full.w, full.h))), r = a ? rotateGray(im, a) : im, t = new Uint8ClampedArray(r.w * r.h);
+  const im = smallOf(full), r = a ? rotateGray(im, a) : im, t = new Uint8ClampedArray(r.w * r.h);
   for (let y = 0; y < r.h; y++) for (let x = 0; x < r.w; x++) t[x * r.h + y] = r.gray[y * r.w + x];
   return skewOf({ gray: t, w: r.h, h: r.w }, 8);
 }
@@ -319,17 +320,19 @@ export async function readPage(src, progress, hand) {
   let far = 0; const leg = (f) => { const a = far, d = (1 - a) * f; return (x) => { const v = a + d * x; if (v > far) { far = v; if (progress) progress(v); } }; };
   let full = src.gray ? src : imageToGray(src, 3200);
   // the sheet lies on its side: the staff lines run from top to bottom
-  let turn = hand || 0; if (hand) full = turnGray(full, hand); if (hand == null) { const side = turnGray(full, 1); skewOf(full); const a = skewOf.sharp; skewOf(side); if (skewOf.sharp > a * 1.3) { full = side; turn = 1; } }
-  const skew = skewOf(full);
-  const lean = leanOf(full, skew);
+  await breath();
+  let turn = hand || 0, skew = null; if (hand) full = turnGray(full, hand);
+  if (hand == null) { smallOf(full); await breath(); skew = skewOf(full); const a = skewOf.sharp; await breath(); skewOf(turnGray(smallOf(full), 1)); if (skewOf.sharp > a * 1.3) { full = turnGray(full, 1); turn = 1; skew = null; } await breath(); }
+  if (skew == null) skew = skewOf(full); await breath();
+  const lean = leanOf(full, skew); await breath();
   if (Math.abs(skew) > 0.012 || Math.abs(lean) > 0.02) full = rotateGray(full, skew, lean);
-  const g0 = guessSpace(full), g1 = guessSpaceSoft(full), same = g0 && g1 && Math.abs(g0 / g1 - 1) < 0.2, g = same || (g0 >= 6 && g1 / g0 > 2.3) ? g0 : g1 || g0, g2 = g === g0 ? g1 : g0;
+  await breath(); const g0 = guessSpace(full); await breath(); const g1 = guessSpaceSoft(full), same = g0 && g1 && Math.abs(g0 / g1 - 1) < 0.2, g = same || (g0 >= 6 && g1 / g0 > 2.3) ? g0 : g1 || g0, g2 = g === g0 ? g1 : g0;
   let S = 0, img, R, st = [];
   const tries = g ? [SPACE / g, ...(same || !g2 ? [] : [SPACE / g2])] : [900 / full.w, 1300 / full.w, 1900 / full.w];
   let bestLen = 0, best = null;
   const run = async (k, piece) => {
     if (full.w * k * full.h * k > 9e6) k = Math.sqrt(9e6 / (full.w * full.h));
-    let im = resizeGray(full, k); if (piece) im = piece(im);
+    await breath(); let im = resizeGray(full, k); if (piece) im = piece(im); await breath();
     const r = await infer(im, leg(piece ? 0.08 : 0.85));
     // the space is not known exactly yet: look for staves of several sizes
     let res = null;
@@ -356,7 +359,7 @@ export async function readPage(src, progress, hand) {
     if (o && clefsAt(o.r, o.t) > c0 + 0.2) { best = o; bestLen = o.len; turn += 2; } else full = keep;
   }
   ({ im: img, r: R, t: st, s: S } = best);
-  const res = assemble(R, img, st, S);
+  await breath(); const res = await assemble(R, img, st, S);
   res.turn = turn;
   res.full = full; // for the text recognition (js/omrtext.js), dropped afterwards
   return res;
@@ -433,7 +436,7 @@ function twoLines(img, st, x, S) {
   for (let i = 1; i < P.length; i++) { const d = (P[i][0] + P[i][1] - P[i - 1][0] - P[i - 1][1]) / 2; if (d > S * 0.3 && d < S * 1.05 && P[i - 1][1] - P[i - 1][0] < S * 0.6) return d; }
   return 0;
 }
-function assemble(R, img, traces, S) {
+async function assemble(R, img, traces, S) {
   const { hm, w } = R, c2 = S / 2;
   const heat = (c, x, y) => { x = Math.round(x); y = Math.round(y); return x < 0 || y < 0 || x >= w || y >= R.h ? 0 : hm[c][y * w + x] / 255; };
   let staves = traces.map((pts) => {
@@ -446,8 +449,10 @@ function assemble(R, img, traces, S) {
   });
   // are there really five lines? In small steps: dark at the three inner lines, light between them.
   // Headings drop out, and ends that run on over the edge of the page are cut off
+  let tc = { st: null }; // the upper line over this stretch, the same for all rows and all trials
   const five = (st, xa, xb, o = 0, dk = 0, wob = 1) => {
-    const row = (pos, j) => { let a = 0, c = 0; for (let x = Math.round(xa); x < xb; x++) { const y = Math.round(st.topAt(x) + o + pos * (st.s + dk) + j); if (y > 0 && y < img.h && x > 0 && x < img.w) { a += img.gray[y * img.w + x]; c++; } } return c ? a / c : 255; };
+    const r0 = Math.round(xa); if (tc.st !== st || tc.xa !== xa || tc.xb !== xb) { const v = []; for (let x = r0; x < xb; x++) v.push(st.topAt(x)); tc = { st, xa, xb, v }; } const tv = tc.v;
+    const row = (pos, j) => { let a = 0, c = 0; for (let x = r0; x < xb; x++) { const y = Math.round(tv[x - r0] + o + pos * (st.s + dk) + j); if (y > 0 && y < img.h && x > 0 && x < img.w) { a += img.gray[y * img.w + x]; c++; } } return c ? a / c : 255; };
     let e = 0;
     for (let k = 0; k < 5; k++) e -= (wob ? Math.min(row(k, -1.5), row(k, -0.75), row(k, 0), row(k, 0.75), row(k, 1.5)) : row(k, 0)) / 5;
     for (let k = 0; k < 4; k++) e += row(k + 0.5, 0) / 4;
@@ -460,11 +465,12 @@ function assemble(R, img, traces, S) {
     let b = { e: whole(st, 0, 0) * 1.5, o: 0, k: 0 };
     for (const f of [0.9, 0.95, 1, 1.05, 1.1]) for (let o = -1.5; o <= 1.5; o += 0.1) { const e = whole(st, o * S, S * f - st.s); if (e > b.e) b = { e, o: o * S, k: S * f - st.s }; }
     if (!b.k) return;
-    st.pts.forEach((p) => { p.t += b.o; p.b = p.t + (st.s + b.k) * 4; }); st.s += b.k;
+    st.pts.forEach((p) => { p.t += b.o; p.b = p.t + (st.s + b.k) * 4; }); st.s += b.k; tc = { st: null };
   });
   // the traced lines may run a quarter of a space beside the printed ones: move them where the five lines
   // are really dark
-  staves.forEach((st) => {
+  for (const st of staves) {
+    await breath();
     const W = S * 4, at = [];
     for (let x = st.left; x < st.right - W * 0.5; x += W) {
       const xa = x, xb = Math.min(st.right, x + W), E = [];
@@ -474,7 +480,7 @@ function assemble(R, img, traces, S) {
       const b = top > 4 ? { o: (avg('o') - k * 2) * S, k: k * S } : { o: 0, k: 0 };
       at.push({ x: (xa + xb) / 2, ...b });
     }
-    if (at.length < 4) return;
+    if (at.length < 4) continue;
     const med = (i, f) => { const q = at.slice(Math.max(0, i - 1), i + 2).map((p) => p[f]).sort((a, b) => a - b); return q[q.length >> 1]; };
     const m = at.map((p, i) => ({ x: p.x, o: med(i, 'o'), k: med(i, 'k') }));
     st.pts.forEach((p) => {
@@ -482,7 +488,9 @@ function assemble(R, img, traces, S) {
       const a = m[Math.max(0, i - 1)], b = m[Math.min(m.length - 1, i)], f = b.x > a.x ? Math.max(0, Math.min(1, (p.x - a.x) / (b.x - a.x))) : 0;
       const o = a.o + (b.o - a.o) * f, k = a.k + (b.k - a.k) * f; p.t += o; p.b += o + k * 4;
     });
-  });
+    tc = { st: null };
+  }
+
   staves = staves.filter((st) => {
     const W = S * 2.5, segs = [];
     for (let x = st.left; x < st.right - W * 0.5; x += W) segs.push({ x, e: five(st, x, Math.min(st.right, x + W)) });
@@ -646,14 +654,14 @@ function assemble(R, img, traces, S) {
     st.lines = [];
   });
   const sl = staves.map((st) => st.slope).sort((a, b) => a - b)[staves.length >> 1] || 0;
-  const marks = marksOf(R, S);
+  await breath(); const marks = marksOf(R, S);
   const res = { marks, staves, systems, S, angle: +((Math.atan(sl) * 180) / Math.PI).toFixed(1), img, net: true, fifths: 0 };
   return res;
 }
 export const clefOf = (c) => (c.k === 'C' ? (Math.abs(c.pos - 2) < 1 ? 'C4' : 'C3') : c.k);
 // get everything ready while the scan window is open: load the network, build the programs of the graphics chip
 let warming = null;
-export const omrReady = () => warming || (warming = (async () => {
+export const omrReady = () => (handheld ? Promise.resolve() : warming || (warming = (async () => {
   const m = await load(), { tf } = m;
   if (m.backend !== 'webgl') { if ((await cores()).length) free(180000); return; }
   const before = tf.getBackend(); if (before !== 'webgl') await tf.setBackend('webgl');
@@ -665,6 +673,15 @@ export const omrReady = () => warming || (warming = (async () => {
     const W = await cores(), one = () => Promise.all(W.map((c) => { const g = new Float32Array(T * T); return c.ask({ f: g, tw: T, th: T }, [g.buffer]); }));
     if (W.length) { await one(); const t1 = performance.now(); await one(); const tC = (performance.now() - t1) / W.length; slowGpu = tC < tG * 0.8; if (slowGpu) free(180000); else { W.forEach((c) => c.stop()); pool = null; } }
   }
-})().catch((e) => { console.warn('Vorbereitung:', e); }));
-// the calculator (graphics chip or WebAssembly) for the second network, js/omrnach.js
-export async function tfReady() { const { tf, backend } = await load(); return { tf, backend }; }
+})().catch((e) => { console.warn('Vorbereitung:', e); })));
+// who calculates, for both networks: workers on the processor cores, or the graphics chip (else WebAssembly) in this thread
+export async function calculator() {
+  clearTimeout(rest);
+  // on phones and tablets the page itself never loads the network
+  const W = handheld ? await cores() : []; if (W.length) return { cores: W, gpu: false, end: async () => { if (pool) free(); } };
+  const m = await load(), { tf } = m, gpu = m.backend === 'webgl' && !slowGpu, w = gpu ? [] : await cores(); clearTimeout(rest);
+  const before = tf.getBackend(); if (before !== m.backend) await tf.setBackend(m.backend); // the audio recognition keeps its own
+  return { cores: w, gpu, tf, m, end: async () => { if (pool && pool.length) free(); if (tf.getBackend() !== before) await tf.setBackend(before); } };
+}
+// all pages are read: give the memory back now
+export function omrStop() { clearTimeout(rest); if (pool && pool.length) { used = true; pool.forEach((w) => w.stop()); pool = null; warming = null; } }

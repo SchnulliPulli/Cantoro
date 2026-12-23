@@ -1,6 +1,11 @@
 // The first network itself: loading, calculating one tile. Used by js/omrnet.js and, on devices without a usable
 // graphics chip, by several workers at once (js/omrworker.js).
 export const M = 48; // overlap of the tiles in pixels: this much is left out at every edge
+// phones and tablets: little memory and a graphics chip that also has to draw the page. There a few processor cores do
+// the work with smaller tiles; the graphics chip would need more than 700 MB for one tile
+export const handheld = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 1100;
+// lets the browser draw and take taps between two pieces of work
+export const breath = () => new Promise((r) => setTimeout(r));
 const WASM = new URL('../vendor/tfwasm/', import.meta.url).href;
 function softwareGl() {
   try { const g = document.createElement('canvas').getContext('webgl2') || document.createElement('canvas').getContext('webgl'); if (!g) return true; const x = g.getExtension('WEBGL_debug_renderer_info'); const n = String(g.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : g.RENDERER)); const l = g.getExtension('WEBGL_lose_context'); if (l) l.loseContext(); return /swiftshader|llvmpipe|software|basic render/i.test(n); } catch (e) { return true; }
@@ -39,22 +44,24 @@ export async function load(cpu) { // cpu: without the graphics chip (in a worker
   })().catch((e) => { loading = null; throw e; });
   return loading;
 }
+// What is not needed any more is given back at once: otherwise all steps of a tile stay in memory until its end,
+// which is several times as much and too much for a phone.
 export function forward({ tf, W, depth }, x) {
-  let k = 0;
+  let k = 0; const drop = (t) => t.dispose();
   const cv = (t, st = 1, act = true) => { const { w, b } = W[k++]; return tf.fused.conv2d({ x: t, filter: w, strides: st, pad: 'same', bias: b, activation: act ? 'relu' : 'linear' }); };
-  x = cv(x, 2); x = cv(x);
+  const next = (t, ...o) => { const y = cv(t, ...o); drop(t); return y; };
+  x = next(x, 2); x = next(x);
   const sk = [x];
   for (const n of depth) {
     x = cv(x, 2);
-    for (let i = 0; i < n; i++) { const a = cv(x); x = tf.relu(tf.add(x, cv(a, 1, false))); }
+    for (let i = 0; i < n; i++) { const a = next(cv(x), 1, false), s = tf.add(x, a); drop(a); drop(x); x = tf.relu(s); drop(s); }
     sk.push(x);
   }
   for (let i = 3; i >= 0; i--) {
-    const l = cv(sk[i]);
-    x = cv(tf.concat([tf.image.resizeNearestNeighbor(x, [l.shape[1], l.shape[2]]), l], 3));
+    const l = next(sk[i]), u = tf.image.resizeNearestNeighbor(x, [l.shape[1], l.shape[2]]); drop(x);
+    const c = tf.concat([u, l], 3); drop(u); drop(l); x = next(c);
   }
-  x = cv(x);
-  return tf.sigmoid(cv(x, 1, false));
+  x = next(next(x), 1, false); const y = tf.sigmoid(x); drop(x); return y;
 }
 
 
