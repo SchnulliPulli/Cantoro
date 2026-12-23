@@ -377,6 +377,40 @@ function clefTail(img, st, x, S) {
   return z < 0 ? 0 : z / S + 0.3;
 }
 
+// Slurs and ties whose ends the net saw badly: between neighbouring notes, along every likely arc, the picture of the curves
+// is looked at again. Staff lines answer too, so only the part of an arc that runs clear of them counts.
+export const BOW = { on: 0.45, low: 0.2, line: 0.28 };
+export function moreBows({ w, h, slur }, staves, slurs, S) {
+  // the curve's brightness at a place, looked up one cell up and down, but never on a staff line
+  const V = (x, y, t, g) => {
+    const i = Math.round(x / 2), j = Math.round(y / 2); if (i < 0 || i >= w || j < 1 || j >= h - 1) return 0; let v = -1;
+    for (let d = -1; d <= 1; d++) { const k = ((j + d) * 2 - t) / g, r = Math.round(k); if (r >= 0 && r <= 4 && Math.abs(k - r) < BOW.line) continue; const q = slur[(j + d) * w + i]; if (q > v) v = q; }
+    return v / 255; // below 0: only staff line here
+  };
+  const out = [], K = 14;
+  for (const st of staves) {
+    const H = [...st.H].filter((q) => q.k !== 'grace').sort((a, b) => a.x - b.x), col = [];
+    for (const q of H) { const c = col[col.length - 1]; if (c && q.x - c.x < S * 0.75) c.h.push(q); else col.push({ x: q.x, h: [q] }); }
+    const T = new Map(), at = (x) => { const k = Math.round(x / 4); let q = T.get(k); if (!q) { const t = st.topAt(k * 4); T.set(k, q = [t, (st.botAt(k * 4) - t) / 4]); } return q; };
+    for (let i = 0; i < col.length; i++) for (let j = i + 1; j <= i + 3 && j < col.length; j++) for (const side of [-1, 1]) {
+      const far = (c) => c.h.reduce((a, b) => ((b.y - a.y) * side > 0 ? b : a)), a = far(col[i]), b = far(col[j]), dx = b.x - a.x; if (dx > S * 26 || dx < S * 1.2 || Math.abs(a.y - b.y) > S * 5) continue;
+      let best = null;
+      for (const oa of [0.55, 0.9, 1.3, 1.8]) for (const ob of [0.55, 0.9, 1.3, 1.8]) for (const bow of [0.35, 0.6, 0.95, 1.4]) for (const inn of [0.05, 0.6]) {
+        const x0 = a.x + inn * S, x1 = b.x - inn * S, y0 = a.y + side * oa * S, y1 = b.y + side * ob * S; if (x1 - x0 < S * 0.8) continue;
+        const P = (t) => { const x = x0 + (x1 - x0) * t, y = y0 + (y1 - y0) * t + side * bow * S * 4 * t * (1 - t), q = at(x); return V(x, y, q[0], q[1]); };
+        const p1 = P(0.35), p2 = P(0.5), p3 = P(0.65); if (Math.max(p1, 0) + Math.max(p2, 0) + Math.max(p3, 0) < 0.3) continue;
+        let s = 0, n = 0; const l = []; for (let k = 0; k <= K; k++) { const v = P(k / K); if (v >= 0) { s += v; n++; l.push(v); } }
+        if (n < K * 0.5) continue; l.sort((p, q) => p - q); const m = s / n, low = l[Math.floor(n * 0.2)];
+        if (m > BOW.on && low > BOW.low && (!best || m + low > best.m + best.low)) best = { x0, y0, x1, y1, m, low, v: m, side, n: j - i, guided: true };
+      }
+      if (best) out.push(best);
+    }
+  }
+  out.sort((p, q) => q.m + q.low + q.n * 0.05 - p.m - p.low - p.n * 0.05);
+  const keep = [], over = (p, q) => (Math.min(p.x1, q.x1) - Math.max(p.x0, q.x0)) / Math.min(p.x1 - p.x0, q.x1 - q.x0) > 0.3 && Math.abs((p.y0 + p.y1 - q.y0 - q.y1) / 2) < S * 2.6;
+  for (const p of out) if (!keep.some((q) => over(p, q)) && !slurs.some((q) => !(q.loose && p.x1 - p.x0 > (q.x1 - q.x0) * 0.9) && over(p, q))) keep.push(p);
+  return [...slurs.filter((q) => !(q.loose && keep.some((p) => over(p, q)))), ...keep];
+}
 // ----- dynamics, hairpins, slurs, articulations -----
 const DYN = ['ppp', 'pp', 'p', 'mp', 'mf', 'f', 'ff', 'fff', 'sf', 'sfz', 'fp'], DYN_AS = { fz: 'sf', sff: 'sf', rf: 'sf', rfz: 'sfz', sffz: 'sfz', sfp: 'fp', pppp: 'ppp', ffff: 'fff', m: 'mf', sz: 'sfz', mpp: 'mp', mff: 'mf', pf: 'p' };
 function marksOf(R, S) {
@@ -415,8 +449,8 @@ function marksOf(R, S) {
     return { hits, last };
   };
   const usedR = new Set();
-  for (const p of L0) { const { hits, last } = trace(p, 1, R0); const e = hits.filter((q) => !usedR.has(q)).sort((a, b) => b.cx - a.cx)[0]; if (e) { usedR.add(e); slurs.push({ x0: p.x, y0: p.y, x1: e.x, y1: e.y, v: Math.min(p.v, e.v) }); } else if (p.v > 0.4 && last.x - p.ix > c2 * 1.6) slurs.push({ x0: p.x, y0: p.y, x1: last.x * 2, y1: last.y * 2, v: p.v * 0.6, loose: true }); }
-  for (const p of R0) if (!usedR.has(p) && p.v > 0.4) { const { last } = trace(p, -1, []); if (p.ix - last.x > c2 * 1.6 && !slurs.some((q) => Math.abs(q.x1 - p.x) < S && Math.abs(q.y1 - p.y) < S)) slurs.push({ x0: last.x * 2, y0: last.y * 2, x1: p.x, y1: p.y, v: p.v * 0.6, loose: true }); }
+  for (const p of L0) { const { hits, last } = trace(p, 1, R0); const e = hits.filter((q) => !usedR.has(q)).sort((a, b) => b.cx - a.cx)[0]; if (e) { usedR.add(e); slurs.push({ x0: p.x, y0: p.y, x1: e.x, y1: e.y, v: Math.min(p.v, e.v) }); } else if (p.v > 0.4 && last.x - p.ix > c2 * 1.6) slurs.push({ x0: p.x, y0: p.y, x1: last.x * 2, y1: last.y * 2, v: p.v * 0.6, loose: true, from: 'L' }); }
+  for (const p of R0) if (!usedR.has(p) && p.v > 0.4) { const { last } = trace(p, -1, []); if (p.ix - last.x > c2 * 1.6 && !slurs.some((q) => Math.abs(q.x1 - p.x) < S && Math.abs(q.y1 - p.y) < S)) slurs.push({ x0: last.x * 2, y0: last.y * 2, x1: p.x, y1: p.y, v: p.v * 0.6, loose: true, from: 'R' }); }
   const arts = peaks(R, ['stac', 'acc', 'ten', 'ferm'], 0.4, c2 * 0.6, c2 * 0.5).map((q) => ({ x: q.x, y: q.y, k: { stac: 'staccato', acc: 'accent', ten: 'tenuto', ferm: 'fermata' }[q.k], v: q.v }));
   // a single weak dot or dash on a whole page is a speck of dirt
   const some = (k) => arts.filter((q) => q.k === k).length;
@@ -654,7 +688,7 @@ async function assemble(R, img, traces, S) {
     st.lines = [];
   });
   const sl = staves.map((st) => st.slope).sort((a, b) => a - b)[staves.length >> 1] || 0;
-  await breath(); const marks = marksOf(R, S);
+  await breath(); const marks = marksOf(R, S); marks.slurs = moreBows({ w: R.w, h: R.h, slur: R.hm[CH.slur] }, staves, marks.slurs, S);
   const res = { marks, staves, systems, S, angle: +((Math.atan(sl) * 180) / Math.PI).toFixed(1), img, net: true, fifths: 0 };
   return res;
 }

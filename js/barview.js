@@ -12,11 +12,16 @@ export function barScore(sc, gi, m, words = false) {
     const ps = L.pv[v][gi].filter((q) => L.measAt(q.t + 0.01) === m); if (v && !ps.some((q) => !q.e.rest)) return;
     st[k] = []; at[v] = []; let t = L.mStart[m];
     for (const q of ps) {
-      const e = JSON.parse(JSON.stringify(q.e)); for (const x of ['chord', 'dyn', 'hp', 'hpE', 'ped', 'pedE', 'txt', 'slS', 'slE', 'clef', 'reh', 'gliss']) delete e[x];
+      const e = JSON.parse(JSON.stringify(q.e)); for (const x of ['chord', 'dyn', 'hp', 'hpE', 'ped', 'pedE', 'txt', 'clef', 'reh', 'gliss']) delete e[x];
       if (!words) for (const x of Object.keys(e)) if (/^ly(r|\d)$/.test(x)) delete e[x];
       if (!e.tup && !e.gr) { e.d = q.d; e.dots = q.dots; } if (e.tie && q === ps[ps.length - 1]) delete e.tie;
       if (q.e.clef && q.t > L.mStart[m] + 0.5) e.clef = q.e.clef;
       st[k].push(e); at[v].push(q.ei); t += e.gr ? 0 : q.len;
+    }
+    { // slurs that come from the bar before or run on into the next one are drawn up to the edge note
+      let on = false; for (const e of own.s[k] || []) { if (e === (ps[0] || {}).e) break; if (e.slE) on = false; if (e.slS) on = true; }
+      const N = st[k].filter((e) => !e.rest && !e.gr); let a = on ? N[0] : null; st[k].forEach((e) => { const s = e.slS, z = e.slE; delete e.slS; delete e.slE; if (z && a && a !== e) { a.slS = true; e.slE = true; } if (z) a = null; if (s) a = e; });
+      const z = N[N.length - 1]; if (a && z && a !== z) { a.slS = true; z.slE = true; }
     }
     const left = Math.round(L.mStart[m] + L.mLen[m] - t); if (left > 0.5) for (const p of decompose(left)) { st[k].push({ d: p.d, dots: p.dots || 0, rest: true, n: [] }); at[v].push(-1); }
     first = false;

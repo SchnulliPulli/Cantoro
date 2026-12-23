@@ -1504,7 +1504,7 @@ svg.nt { width: 22px; height: 22px; pointer-events: none; }
 .backup-nag > span { flex: 1 1 200px; min-width: 0; line-height: 1.35; }
 .backup-nag .btn { flex: none; }
 @media (max-width: 560px) { .backup-nag { width: calc(100vw - 20px); } .backup-nag > span { flex-basis: calc(100% - 40px); } .backup-nag .btn { flex: 1 1 0; } }
-body:has(.tour) .backup-nag { display: none; }
+body:has(.tour) .backup-nag, body.nq-on .backup-nag, body:has(#plausCard) .backup-nag, body:has(dialog[open]) .backup-nag { display: none; }
 /* Notensatz: Ausschnitt-Leiste bei großen Stücken */
 /* bars shown + zoom: a small pill on the sheet, like in "Ansehen & Üben" */
 .ed-winbar { position: absolute; right: calc(12px + var(--safe-r)); bottom: 12px; z-index: 6; display: flex; align-items: center; gap: 2px; padding: 3px; border-radius: 14px; font-size: 13px; background: color-mix(in srgb, var(--panel) 90%, transparent); border: 1px solid var(--line); box-shadow: 0 6px 20px #0006; backdrop-filter: blur(6px); }
@@ -1981,3 +1981,4 @@ body.nq-on .plaus { display: none; }
 .ver-line { display: block; width: 100%; padding: 12px; border: 0; background: none; color: var(--muted); font: inherit; font-size: 12.5px; text-align: center; cursor: pointer; }
 .pl-st { display: flex; gap: 6px; flex-wrap: wrap; margin: 2px 0 8px; } .pl-st button { height: 34px; padding: 0 12px; border: 1px solid var(--line); border-radius: 99px; background: var(--panel2); color: var(--ink); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; } .pl-st button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
 .pl-eq { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0 0 8px; padding: 8px 10px; border-radius: 10px; background: color-mix(in srgb, #22c55e 14%, var(--panel2)); font-size: 13px; } .pl-eq svg.i { width: 15px; height: 15px; vertical-align: -2px; color: #22c55e; }
+.nq-tri { align-items: center; } .nq-tri span { flex: 0 0 auto; font-size: 13px; font-weight: 600; color: var(--muted); padding: 0 4px; } .nq .nq-tri button { grid-auto-flow: column; justify-content: center; gap: 1px; font-size: 13px; } .nq-tri sup { font-size: 11px; line-height: 1; font-weight: 700; align-self: flex-start; margin-top: 7px; }

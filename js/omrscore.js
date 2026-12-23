@@ -80,22 +80,41 @@ function solve1(ev, L, anchors, S) {
     for (const v of VAL) {
       const c = cost(e.p[v]); if (c > 5.5) continue;
       const cd = cost(e.dot, 4.5), c0 = cost(1 - e.dot, 4.5);
-      const tr = e.rest ? 2.2 : cost(e.trip, 4.5), t0 = e.rest ? 0 : cost(1 - e.trip, 4);
+      const t0 = e.rest ? 0 : cost(1 - e.trip, 4);
       o.push({ d: v, dots: 0, l: LEN[v], c: c + c0 + t0 });
       if (v !== 't') o.push({ d: v, dots: 1, l: LEN[v] * 1.5, c: c + cd + t0 });
       if (v !== 't' && v !== 'h' && v !== 'w' && v !== 'q') o.push({ d: v, dots: 1, l: LEN[v] * 1.75, c: c + cd + t0 + 3.2, dd: 2 });
       else if (v !== 't') o.push({ d: v, dots: 2, l: LEN[v] * 1.75, c: c + cd + t0 + 3.2 });
-      if (v === 'q' || v === 'e' || v === 's') o.push({ d: v, dots: 0, tup: true, l: (LEN[v] * 2) / 3, c: c + c0 + tr });
     }
     if (e.rest && e.p.w > 0.4 && L) o.push({ d: 'w', dots: 0, l: L, whole: true, c: cost(e.p.w) });
     o.forEach((q) => { if (q.dd) q.dots = q.dd; });
     return o;
   });
+  // Triplets are read as whole groups (three of a value, also as long + short, with dots and rests): the 3 stands once
+  // over the group, so the net often sees it at one of the notes only.
+  const top3 = Math.max(0, ...ev.map((e) => (e.rest ? 0 : e.trip))), PART = ev.map((e) => {
+    const o = []; for (const v of ['h', 'q', 'e', 's', 't']) { const c = cost(e.p[v]); if (c > 4) continue; o.push({ d: v, dots: 0, l: LEN[v], c: c + cost(1 - e.dot, 4.5) }); if (v !== 't') o.push({ d: v, dots: 1, l: LEN[v] * 1.5, c: c + cost(e.dot, 4.5) + 0.4 }); } return o;
+  });
+  const groups = ev.map((_, i) => {
+    const out = []; for (const base of ['q', 'e', 's']) {
+      const N = LEN[base] * 3, go = (j, sum, c, l) => {
+        if (Math.abs(sum - N) < 0.01) {
+          if (l.length < 2) return; const n = ev.slice(i, j).filter((e) => !e.rest); if (!n.length) return;
+          const hi = Math.max(...n.map((e) => e.trip)), mean = n.reduce((a, e) => a + e.trip, 0) / n.length;
+          out.push({ to: j, l, base, c: c + 0.3 + (j - i - n.length) * 0.35 + (l.length === 3 && l.every((o) => o.d === base && !o.dots) ? 0 : 0.8 + (l.some((o) => LEN[o.d] < LEN[base] / 1.5) ? 1 : 0) + l.filter((o) => o.dots).length * 0.6) + Math.min(cost(Math.max(mean, hi * 0.85), 6) * 1.5, top3 > 0.6 ? 3 : 5) }); return;
+        }
+        if (j >= ev.length || l.length > 5) return;
+        for (const o of PART[j]) if (sum + o.l <= N + 0.01 && c + o.c < 9) go(j + 1, sum + o.l, c + o.c, [...l, o]);
+      };
+      go(i, 0, 0, []);
+    } return out;
+  });
+  const layers = ev.map(() => new Map()); layers.push(new Map());
   let cur = new Map([[0, { c: 0, b: null }]]);
   const put = (m, t, c, b) => { const q = m.get(t); if (!q || c < q.c) m.set(t, { c, b }); };
   const at = (e, t) => { if (!anchors) return 0; let c = 0; for (const a of anchors) if (Math.abs(a.x - e.x) < S * 0.55) { c = Math.max(c, Math.abs(a.t - t) < 1 ? 0 : 2.5 * a.w); } return c; };
   ev.forEach((e, i) => {
-    const nx = new Map();
+    const nx = layers[i + 1];
     for (const [t, s] of cur) {
       if (e.gapBefore) { // a voice that starts later: free time in front of the event
         for (const a of anchors || []) if (Math.abs(a.x - e.x) < S * 0.55 && a.t > t + 1 && (e.gapBefore === true || ((a.t - t) % 12 === 0 && a.t % 12 === 0) || (a.t % 24 === 0 && a.t - t === 6))) for (const o of opts[i]) if (!o.whole && (!L || a.t + o.l <= L + 0.5)) put(nx, a.t + o.l, s.c + o.c + (e.gapBefore === true ? 0.6 : e.gapBefore), { p: s, i, o, t: a.t });
@@ -104,9 +123,13 @@ function solve1(ev, L, anchors, S) {
       const al = at(e, t);
       for (const o of opts[i]) {
         if (o.whole && t > 0) continue;
-        if (!o.tup && Math.abs(t / 6 - Math.round(t / 6)) > 0.01) continue; // an unfinished triplet
         const u = +(t + o.l).toFixed(2); if (L && u > L + 0.5) continue;
         put(nx, u, s.c + o.c + al, { p: s, i, o, t });
+      }
+      for (const g of groups[i]) {
+        const len = LEN[g.base]; if (t % len || (L && t + len * 2 > L + 0.5)) continue; let u = t, q = s, c = s.c + g.c + (t % (len * 2) ? 1 : 0);
+        g.l.forEach((o, k) => { const l = (o.l * 2) / 3; c += at(ev[i + k], u); q = { c, b: { p: q, i: i + k, o: { d: o.d, dots: o.dots, tup: true, l }, t: +u.toFixed(2) } }; u += l; });
+        put(layers[g.to], Math.round(u), q.c, q.b);
       }
       put(nx, t, s.c + 1.5 + 5 * e.conf + (e.h ? e.h.length - 1 : 0), { p: s, i, o: null, t }); // left out
     }
@@ -212,18 +235,24 @@ function attach(all, placed, staves, piano) {
         const l = ev(q).filter((p) => !p.rest); if (!l.length) continue;
         const f = (x, y) => { let b = null, bd = 1e9; for (const p of l) { const dx = Math.abs(p.x - x) / S; if (dx > 2.4) continue; const dy = Math.min(...p.ys.map((z) => Math.abs(z - y))) / S; const d = dx * 1.4 + Math.min(dy, 7); if (d < bd) { bd = d; b = p; } } return b ? { p: b, d: bd } : null; };
         const a = f(c.x0, c.y0), z = f(c.x1, c.y1), runR = !z && c.x1 > q.st.right - S * 3.5, runL = !a && c.x0 < (l[0].x);
-        if (!(a && z) && !(a && runR) && !(z && runL)) continue;
+        if (!(a && z) && !(a && runR) && !(z && runL) && !(c.loose && (a || z) && (a || z).d < 4)) continue;
         const dy = Math.min(Math.abs(top(q, mid.x) - mid.y), Math.abs(bot(q, mid.x) - mid.y)) / S, d = (a ? a.d : 3) + (z ? z.d : 3) + dy * 0.3;
         if (!best || d < best.d) best = { q, a: a && a.p, z: z && z.p, d, runR, runL };
       }
       if (!best || best.d > 15) continue;
       const kk = best.q.k; let { a, z } = best;
       if (a && z && a.v !== z.v) { const l = ev(best.q).filter((p) => p.v === a.v && !p.rest), y = near(l, c.x1, 2.4); if (y) z = y; else continue; }
+      if (c.loose && (a === z || !a !== !z) && !(a && !z && best.runR) && !(z && !a && best.runL)) { // only one end was seen clearly: to the note next to it
+        const one = a || z, l = ev(best.q).filter((p) => p.v === one.v && !p.rest), i = l.indexOf(one), right = c.from ? c.from === 'L' : Math.abs(one.x - c.x0) < Math.abs(one.x - c.x1), o = l[right ? i + 1 : i - 1];
+        if (!o || Math.abs(o.x - one.x) > S * 12) continue; if (right) { a = one; z = o; } else { a = o; z = one; }
+      }
       if (a && z && a === z) continue;
       if (a && !z) { open[kk + ':' + a.v] = { a, si, y: c.y1 }; continue; }
       if (z && !a) { const o = open[kk + ':' + z.v]; if (o && o.si === si - 1) { delete open[kk + ':' + z.v]; a = o.a; } else continue; }
       const list = staves[kk][a.v ? 'v2' : 'ev'] || [], i = list.indexOf(a.e), j = list.indexOf(z.e); if (i < 0 || j <= i) continue;
       const nx = list.slice(i + 1).find((e) => !e.gr);
+      // tied over the barline: the accidental of the first note still counts for the second one, which stands on the same line without a sign
+      if (nx === z.e && a.hs.length === 1 && z.hs.length === 1 && a.hs[0].key === z.hs[0].key && !z.hs[0].acc && a.e.n.length === 1 && z.e.n.length === 1 && a.e.n[0].m !== z.e.n[0].m) z.e.n[0] = { ...a.e.n[0] };
       if (nx === z.e && a.e.n.some((n) => z.e.n.some((m) => m.m === n.m)) && (a.e.n.length > 1 ? z.e.n.length > 1 : true)) { a.e.tie = true; continue; }
       const sp = spans[kk + ':' + a.v] || (spans[kk + ':' + a.v] = []);
       if (sp.some(([p, q]) => i < q && j > p)) continue;

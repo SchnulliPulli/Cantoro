@@ -3015,11 +3015,11 @@ export class Editor {
     this.refreshNotes(tn); this.changed(); this.auditionSel(tn);
   }
   // the bar around the selected event: list, index, first index behind the bar (null when something reaches over the bar line)
-  barRoom() {
-    const e = this.selEv(); if (!e || e.gr || e.tup) return null;
+  barRoom(tup = false) {
+    const e = this.selEv(); if (!e || e.gr || (e.tup && !tup)) return null;
     const L = layout(this.sc), ev = this.ev, i = this.sel, m = L.measAt(this.timeOf(this.staff, i - 1, this.voice)), end = L.mStart[m] + L.mLen[m];
     let t = this.timeOf(this.staff, i - 1, this.voice), z = i; while (z < ev.length && t < end) t += evLen(ev[z++]);
-    return t > end ? null : { ev, i, z, free: end - t };
+    return t > end + 0.5 ? null : { ev, i, z, free: Math.max(0, end - t) };
   }
   // take a note out: the rest of the bar moves up, a rest fills its end
   removeShift() {
@@ -3037,6 +3037,38 @@ export class Editor {
     this.snapshot(); const n = { d: e.d, dots: e.dots || 0, rest: false, n: e.rest ? [{ m: this.refPitch(), p: 0 }] : e.n.map((q) => ({ ...q })) };
     r.ev.splice(k, r.z - k, ...(k < r.z ? decompose(got - len).map((p) => ({ d: p.d, dots: p.dots, rest: true, n: [] })) : [])); r.ev.splice(r.i + 1, 0, n);
     fixTie(r.ev, r.i); this.msel = []; this.anchor = null; this.sel = r.i + 1; this.selByUser = true; this.changed(); this.audition(n.n.map((q) => q.m)); return true;
+  }
+  // the selected note and the two after it become a triplet of this value (d), a triplet gets another value, '' = none.
+  // The rest of the bar moves up; rests at the end of the bar give or take the room. Returns '' or why it does not work
+  tripletOf(d) {
+    const r = this.barRoom(true), e = this.selEv(); if (!r || !e || e.gr) return 'Hier geht das nicht.'; const { ev } = r, sum = (l) => l.reduce((s, q) => s + (q.gr ? 0 : evLen(q)), 0);
+    let a = r.i, b = r.i, part; const copy = (l) => l.map((q) => ({ ...q }));
+    if (e.tup === true) { // the whole group
+      const g = tupGroups(ev); a = groupStart(ev, r.i, g); b = groupEnd(ev, r.i, g); if (b >= r.z) return 'Hier geht das nicht.';
+      part = copy(ev.slice(a, b + 1)); const n = part.filter((q) => !q.gr), base = Math.round(n.reduce((s, q) => s + nomLen(q), 0) / 3);
+      if (!d) part.forEach((q) => { delete q.tup; delete q.tl; });
+      else for (const q of n) { const v = VALUES.find(([l]) => l >= 6 && l === (nomLen(q) * DUR[d].div) / base); if (!v) return 'So kurz geht es hier nicht.'; q.d = v[1]; q.dots = v[2]; delete q.tl; }
+    } else {
+      if (!d) return ''; if (e.tup) return 'Die Note gehört schon zu einer anderen X-tole.';
+      let n = 1; while (n < 3 && b + 1 < r.z && !ev[b + 1].tup) if (!ev[++b].gr) n++; while (ev[b].gr) b--;
+      part = copy(ev.slice(a, b + 1)); part.forEach((q) => { if (q.gr) return; q.d = d; q.dots = 0; q.tup = true; delete q.tl; });
+      for (; n < 3; n++) part.push({ d, dots: 0, tup: true, rest: true, n: [] });
+    }
+    let need = sum(part) - sum(ev.slice(a, b + 1)), z = r.z, got = 0, back = [];
+    if (need > r.free + 0.5) { need -= r.free; while (got < need - 0.5 && z - 1 > b && plainRest(ev[z - 1]) && !ev[z - 1].tup) got += evLen(ev[--z]); if (got < need - 0.5) return 'Der Takt ist voll. Kürze zuerst eine Note oder entferne eine.'; back = decompose(Math.round(got - need)); }
+    else if (need < -0.5) back = decompose(Math.round(-need));
+    this.snapshot(); const on = part[r.i - a]; ev.splice(z, r.z - z, ...back.map((p) => ({ d: p.d, dots: p.dots, rest: true, n: [] }))); ev.splice(a, b - a + 1, ...part); tupGroups(ev);
+    for (let i = Math.max(0, a - 1); i < a + part.length; i++) fixTie(ev, i); fixSlurs(ev);
+    this.msel = []; this.anchor = null; this.sel = ev.indexOf(on); this.selByUser = true; this.changed(); return '';
+  }
+  // the slur that starts at the selected note: { i, j } event numbers
+  bowAt() { const ev = this.ev, i = this.sel; if (!ev[i] || !ev[i].slS) return null; let j = i + 1; while (j < ev.length && !ev[j].slE) j++; return j < ev.length ? { i, j } : null; }
+  // by: 0 = on (to the next note) or off, 1 = one note longer, -1 = shorter
+  bow(by = 0) {
+    const ev = this.ev, e = this.selEv(), next = (i, dir) => { let k = i + dir; while (ev[k] && (ev[k].rest || ev[k].gr)) k += dir; return ev[k] ? k : -1; }, B = this.bowAt(); if (!e || e.rest || e.gr) return 'Ein Bogen beginnt an einer Note.';
+    if (!by) { if (B) { this.snapshot(); delete ev[B.i].slS; delete ev[B.j].slE; } else { const k = next(this.sel, 1); if (k < 0) return 'Danach kommt keine Note mehr.'; if (ev[k].slE) return 'Bei der nächsten Note endet schon ein Bogen.'; this.snapshot(); if (ev[this.sel].slS) delete ev[this.sel].slS; for (let q = this.sel - 1; q >= 0 && !ev[q].slE; q--) if (ev[q].slS) { e.slE = true; break; } e.slS = true; ev[k].slE = true; } }
+    else { if (!B) return ''; const k = next(B.j, by); if (k < 0 || k <= B.i) return 'Weiter geht es nicht.'; if (by > 0 && (ev[B.j].slS || ev[k].slE)) return 'Dort steht schon ein Bogen.'; this.snapshot(); delete ev[B.j].slE; ev[k].slE = true; }
+    fixSlurs(ev); this.changed(); return '';
   }
   // the selected note, chord or rest changes places with its neighbour in the bar (dir -1 = earlier, 1 = later).
   // Words and slurs stay at their place in the bar when two notes are exchanged. Returns '' or why it does not work

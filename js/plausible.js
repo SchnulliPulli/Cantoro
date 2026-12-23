@@ -15,12 +15,12 @@ const fromPlace = (pl, ka) => { const s = STEPS[mod(pl, 7)], a = ka[s]; return {
 const NAME_DE = (n) => { const pc = mod(n.m - (n.p || 0), 12), s = STEPS.find((q) => STEP_PC[q] === pc) || 'C'; const p = n.p || 0; const base = s === 'B' ? 'H' : s; return p > 0 ? base + 'is' : p < 0 ? (s === 'B' ? 'B' : s === 'E' ? 'Es' : s === 'A' ? 'As' : base + 'es') : base; };
 
 // After a scan: one question per bar, whatever is doubtful in it and in however many staves. What is most likely right anyway
-// (single words, a head between two places) is set aside as a trifle. Of the bars asked about on 84 test pages 8 of 10 were wrong
+// (single words, a head between two places, a speck in an empty bar) is set aside as a trifle. Of the bars asked about on 84 test pages 8 of 10 were wrong
 const BIG = /^(short|left|align|unsure|harm|number|metre|octave|tuplet)$/;
 export function cards(list) {
   const big = [], small = [], at = new Map();
   for (const x of list) {
-    if (!BIG.test(x.type) || (x.type === 'align' && x.c < 1)) { small.push(x); continue; }
+    if (!BIG.test(x.type) || x.speck || (x.type === 'align' && x.c < 1)) { small.push(x); continue; }
     const own = /^(number|metre|octave|tuplet)$/.test(x.type), f = own ? null : at.get(x.m); // about more than this bar: a question of its own
     if (!f) { x.peers = []; if (!own) at.set(x.m, x); big.push(x); } else f.peers.push(x);
   }
@@ -75,7 +75,7 @@ export function plausible(sc, { name = NAME_DE, max = 60 } = {}) {
       const drops = rests.slice(-Math.max(1, decompose(fill).length));
       add({ type: 'short', level: 2, ...lab(notes[notes.length - 1]), key: fill, msg: `Der Takt war beim Lesen zu kurz (es fehlten ${lenText(fill)}); aufgefüllt mit einer Pause.`,
         fixes: cand.map((k) => ({ label: `${notes.length > 1 ? ord(notes.indexOf(k.q)) + ' ' : ''}Note als ${valText(k.d)}`, go: (s) => { const ev = at(s, gi)[VKEY[0]]; const e = ev[k.q.ei]; e.d = k.d.d; if (k.d.dots) e.dots = k.d.dots; else e.dots = 0; drops.map((r) => r.ei).sort((a, b) => b - a).forEach((i) => ev.splice(i, 1)); } })) });
-    } else if (drop > 0) add({ type: 'left', level: 2, ...lab(evs[0]), key: drop, msg: `${drop === 1 ? 'Ein Zeichen passte' : drop + ' Zeichen passten'} nicht in den Takt und ${drop === 1 ? 'wurde' : 'wurden'} weggelassen.`, fixes: [] });
+    } else if (drop > 0) add({ type: 'left', level: 2, ...lab(evs[0]), key: drop, speck: drop === 1 && evs.every((q) => q.e.rest), msg: `${drop === 1 ? 'Ein Zeichen passte' : drop + ' Zeichen passten'} nicht in den Takt und ${drop === 1 ? 'wurde' : 'wurden'} weggelassen.`, fixes: [] });
     else if (gap2) add({ type: 'align', level: 1, ...lab(evs[0]), key: 'g', msg: 'Hier wurde wohl eine Pause übersehen. Sie ist an der wahrscheinlichsten Stelle ergänzt.', fixes: [] });
     else if (off > 0) add({ type: 'align', level: 1, ...lab(evs[0]), key: off, msg: 'Die Töne stehen auf dem Blatt unter denen der anderen Stimmen, klingen hier aber zu einer anderen Zeit. Notenwerte prüfen.', fixes: [] });
     else if (c > 2.2) add({ type: 'unsure', level: 1, ...lab(evs[0]), key: 'c', msg: 'Notenwerte waren hier schwer zu lesen.', fixes: [] });
