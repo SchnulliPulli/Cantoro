@@ -736,7 +736,7 @@ svg.nt { width: 22px; height: 22px; pointer-events: none; }
 .grow { flex: 1; }
 .ed-rec-col { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .ed-rec-notes { font-size: 13px; color: #cfd2ff; max-width: 52vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
-.ed-assist { flex: none; width: 330px; border-left: 1px solid var(--line); background: var(--panel); display: flex; flex-direction: column; min-height: 0; }
+.ed-assist { flex: none; width: 356px; border-left: 1px solid var(--line); background: var(--panel); display: flex; flex-direction: column; min-height: 0; }
 .ea-head { display: flex; align-items: center; justify-content: space-between; padding: 10px 12px; border-bottom: 1px solid var(--line); }
 .ea-head b { display: inline-flex; align-items: center; gap: 8px; }
 .ea-head .help-x { position: static; }
@@ -1726,7 +1726,7 @@ body:has(.tour) .backup-nag { display: none; }
 /* assistant: tabs instead of one long column */
 .ea-tabs { margin: 0; padding: 0 6px; flex: none; }
 .ea-tabs { gap: 0; }
-.ea-tabs button { padding: 9px 5px; font-size: 13px; }
+.ea-tabs button { padding: 9px 4px; font-size: 12.5px; letter-spacing: -.01em; }
 .ea-head { padding: 6px 12px; }
 #eaIdeas:not(:empty), #eaHarmInfo { margin-top: 8px; }
 #eaHarmInfo { margin-bottom: 0; }
@@ -1789,3 +1789,12 @@ body:has(.tour) .backup-nag { display: none; }
 .dr-grid i.on { background: var(--accent); }
 .dr-grid i.on.off { opacity: .6; }
 @media (max-width: 700px) { .ed-drums { max-height: 60%; } .dr-pad, .dr-grid i { height: 32px; } }
+
+/* harmonic analysis */
+.ea-ana h5 { margin: 12px 0 5px; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.ea-ana .ea-issue { display: block; width: 100%; margin-bottom: 4px; border-left-color: var(--accent); }
+.ea-ana .ea-issue.cad { border-left-color: #30a46c; }
+.ea-chl { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.ea-chl i { font-style: normal; font-size: 11px; color: var(--muted); min-width: 16px; text-align: right; }
+.ea-chl button { background: var(--panel2); border: 1px solid var(--line); border-radius: 7px; padding: 3px 7px; color: var(--ink); font-size: 12px; cursor: pointer; text-align: center; }
+.ea-chl small { display: block; color: var(--muted); font-size: 11px; }
