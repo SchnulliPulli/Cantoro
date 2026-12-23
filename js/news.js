@@ -1,6 +1,11 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 84, items: [
+    'Falsch erkannte Noten einzeln ändern: Note antippen, und ein kleines Fenster zeigt Tonhöhe, Vorzeichen, Notenwert, Pause, Ton oder Note dazu und Entfernen',
+    'Das geht schon im gescannten Bild, in der Prüfung und bei gesungenen oder eingespielten Noten vor dem Übernehmen',
+    'Daneben steht der Ausschnitt vom Blatt mit der markierten Note; fragliche Noten sind im Notenblatt orange',
+  ] },
   { v: 83, items: [
     'Kamera: ins Bild tippen stellt an dieser Stelle scharf, dazu ein Knopf für die Bildmitte',
     'Automatik: das Foto löst von selbst aus, sobald das ganze Blatt ruhig und scharf im Bild liegt, Seite für Seite',

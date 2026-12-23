@@ -484,7 +484,7 @@ export function toScoreNet(results, { title = 'Erkannte Noten' } = {}) {
   const piano = nSt === 2 && (all.some((sy) => sy.brace) || (clefs[0][0] === 'G' && clefs[1] === 'F'));
   attach(all, placed, staves, piano);
   staves.forEach((st) => {
-    for (const l of [st.ev, st.v2 || []]) l.forEach((e, i) => { delete e._x; if (e.tie) { const n = l.slice(i + 1).find((q) => !q.gr); if (!n || n.rest || !n.n.some((q) => e.n.some((r) => r.m === q.m))) delete e.tie; } });
+    for (const l of [st.ev, st.v2 || []]) l.forEach((e, i) => { if (e._x != null) e.sx = Math.round(e._x); delete e._x; if (e.tie) { const n = l.slice(i + 1).find((q) => !q.gr); if (!n || n.rest || !n.n.some((q) => e.n.some((r) => r.m === q.m))) delete e.tie; } });
   });
   // ----- bars: key and metre changes, repeats -----
   const meas = {}; const MA = (i) => meas[i] || (meas[i] = {});

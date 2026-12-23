@@ -10,7 +10,7 @@ import { simpleToMusicXML, scaleExercise, SCALE_KEYS } from './musicxml.js';
 import { DEMOS } from './demos.js';
 import { NoteTrainer, EarTrainer } from './trainer.js';
 import { SteadyTone } from './singcap.js';
-import { Editor, DURS, PRESETS, CLEFS, fromMusicXML, newScore, layout as edLayout, measNo, ARTS, BARS, NAVS, INSTRUMENTS as ED_INSTR, DIV as ED_DIV, TUP_NAME, tupCount, TRANSP, transOf, transId, setPartTrans, setWritten, isWritten, hasTrans, TAB_TUNINGS, tupGroups, REL_VAL, relTempo, relText } from './editor.js';
+import { Editor, spell, DURS, PRESETS, CLEFS, fromMusicXML, newScore, layout as edLayout, measNo, ARTS, BARS, NAVS, INSTRUMENTS as ED_INSTR, DIV as ED_DIV, TUP_NAME, tupCount, TRANSP, transOf, transId, setPartTrans, setWritten, isWritten, hasTrans, TAB_TUNINGS, tupGroups, REL_VAL, relTempo, relText } from './editor.js';
 import { computeHints } from './hints.js';
 import { parseChord, chordLabel, harmonize, applyChords, chordsOf, suggestChords, accompany, PATTERNS, secondVoice, fourPart, modeOf, continuations, check as satzCheck, transposeScore, chordTones, KINDS } from './compose.js';
 import { SWINGS } from './express.js';
@@ -4497,7 +4497,9 @@ const editor = new Editor({
     toast: (m) => toast(m, 3500),
     transpose: () => settings.transpose,
     naming: () => settings.naming,
-    onChange: () => syncEditorUI(),
+    onChange: () => { syncEditorUI(); if (nq) nqSync(); },
+    onPreTap: (i) => nqOpen(i),
+    onTap: () => { if (plaus || (nq && nq.pre == null)) nqOpen(); else if (nq) nqClose(false); },
     noteName: (m) => noteName(m, settings.naming),
     onPre: () => renderPre(),
     chordTones: (ch) => chordTones(ch),
@@ -4511,7 +4513,7 @@ const editor = new Editor({
     persist: (key, sc) => { if (key) docPut(key.slice('cantoro-doc-'.length), sc); },
     onRecNote: (ms) => { $('edRecNotes').textContent = ms.slice(-14).map((m) => noteName(m, settings.naming)).join(' · '); },
     mark: (m, on) => markAll(m, 'mark-auto', on),
-    onPlay: (on) => { $('edPlay').innerHTML = ico(on ? 'stop' : 'play'); $('edPlay').classList.toggle('on', on); if (!on) kbs.forEach((k) => k.clearMarks('mark-auto')); },
+    onPlay: (on) => { if (on) nqClose(false); $('edPlay').innerHTML = ico(on ? 'stop' : 'play'); $('edPlay').classList.toggle('on', on); if (!on) kbs.forEach((k) => k.clearMarks('mark-auto')); },
     onFree: (bpm) => { $('edRetake').classList.remove('hidden'); $('edRetakeTxt').textContent = `Tempo ♩ = ${bpm}`; clearTimeout($('edRetake').timer); $('edRetake').timer = setTimeout(() => $('edRetake').classList.add('hidden'), 25000); },
     onRec: (ph) => {
       if (ph) $('edRetake').classList.add('hidden');
@@ -5897,6 +5899,7 @@ cmd('invert', 'Bearbeiten', 'Umkehrung (an der ersten Note spiegeln)', () => edi
 cmd('moveLeft', 'Bearbeiten', 'Auswahl einen Platz nach links', () => editor.moveSelH(-1), { k: 'Alt+←' });
 cmd('moveRight', 'Bearbeiten', 'Auswahl einen Platz nach rechts', () => editor.moveSelH(1), { k: 'Alt+→' });
 cmd('hints', 'Bearbeiten', 'Intelligente Vorschläge ein/aus', () => { settings.edHints = settings.edHints === false; saveSettings(); $('sEdHints').checked = settings.edHints; renderHints(); toast(settings.edHints ? 'Vorschläge an' : 'Vorschläge aus', 1400); }, { on: () => settings.edHints !== false });
+cmd('quick', 'Bearbeiten', 'Note schnell ändern (Popup)', () => { if (editor.selEv()) nqOpen(); else toast('Erst eine Note antippen', 1500); });
 cmd('stepUp', 'Bearbeiten', 'Tonleiterschritt höher', () => editor.stepSel(1), { k: 'Alt+↑' });
 cmd('stepDown', 'Bearbeiten', 'Tonleiterschritt tiefer', () => editor.stepSel(-1), { k: 'Alt+↓' });
 cmd('selAll', 'Bearbeiten', 'Alles auswählen', () => editor.selectAll(), { k: 'Strg+A', pal: 'edit', glyph: '<b style="font-family:inherit;font-size:12px">Alle</b>' });
@@ -6175,7 +6178,7 @@ const PRE_TITLES = { sing: 'Vor-Eingabe · Singen', free: 'Vor-Eingabe · frei g
 function renderPre() {
   const P = editor.pre;
   $('edPre').classList.toggle('hidden', !P);
-  if (!P) return;
+  if (!P) { if (nq && nq.pre != null) nqClose(false); return; }
   $('edPreTitle').textContent = PRE_TITLES[P.src] || 'Vor-Eingabe';
   $('edPreChord').classList.toggle('on', !!P.chord);
   $('edPreNext').classList.toggle('hidden', !P.chord);
@@ -6192,9 +6195,9 @@ function renderPre() {
   $('edSingHint').textContent = !pitch.running ? 'Mikrofon ist aus' : auto ? (freeRec ? 'Sing die Melodie … dann „Fertig“' : 'Ganze Melodie singen: Töne und Notenwerte werden erkannt') : 'Ton singen und halten – dann antippen oder Leertaste';
   $('edPreInfo').textContent = P.ev.length ? `${P.ev.length} ${P.ev.length === 1 ? 'Element' : 'Elemente'} · Enter = übernehmen` : (P.src === 'sing' ? (pitch.running ? 'Sing einen Ton …' : 'Mikrofon ist aus') : '');
   const last = P.ev.length - 1;
-  $('edPreChips').innerHTML = P.ev.length ? P.ev.map((e, i) => `<button class="pre-chip${P.chord && i === last && !P.newChord ? ' open' : ''}" data-i="${i}" title="Antippen: anhören · lange drücken: entfernen">${e.rest ? '𝄽' : e.n.map((n) => noteName(n.m, settings.naming)).join('+')}<small>${DUR_NAME[e.d]}${e.dots ? '.' : ''}</small></button>`).join('')
+  $('edPreChips').innerHTML = P.ev.length ? P.ev.map((e, i) => `<button class="pre-chip${P.chord && i === last && !P.newChord ? ' open' : ''}" data-i="${i}" title="Antippen: anhören und ändern · lange drücken: entfernen">${e.rest ? '𝄽' : e.n.map((n) => noteName(n.m, settings.naming)).join('+')}<small>${DUR_NAME[e.d]}${e.dots ? '.' : ''}</small></button>`).join('')
     : `<span class="pre-empty">${P.chord ? 'Töne nacheinander singen – sie werden zu einem Akkord gestapelt.' : 'Gesungene Töne erscheinen hier – erst prüfen, dann übernehmen.'}</span>`;
-  $('edPreChips').scrollLeft = 1e6;
+  if (!nq || nq.pre == null) $('edPreChips').scrollLeft = 1e6; else nqSync();
 }
 let preHold = null;
 $('edPreChips').addEventListener('pointerdown', (e) => {
@@ -6208,7 +6211,7 @@ $('edPreChips').addEventListener('pointerup', (e) => {
   clearTimeout(preHold); preHold = null;
   if (!b) return;
   const ev = editor.pre && editor.pre.ev[+b.dataset.i];
-  if (ev && !ev.rest) editor.audition(ev.n.map((n) => n.m), 0.6);
+  if (ev) nqOpen(+b.dataset.i);
 });
 $('edPreChord').onclick = () => { editor.preToggleChord(); toast(editor.pre.chord ? 'Akkord sammeln: Töne nacheinander singen, dann „Nächster Akkord“' : 'Einzeltöne', 2200); };
 $('edPreNext').onclick = () => editor.preNextChord();
@@ -6365,7 +6368,7 @@ function showIssues(el, is, warn) {
 }
 // ----- plausibility: one finding after the other, with the place on the original sheet and a correction -----
 const omrPages = {}; // scan id -> pictures of the pages (as long as the app is open)
-var plaus = null; // showTab may run before this line
+var plaus = null, nq = null; // showTab may run before this line
 function plausPic(box, x) { // the bar on the scanned sheet
   const S = editor.sc.scan, im = S && omrPages[S.id], b = S && S.bars && S.bars[x.m]; if (!im || !b || !im[b[0]]) return false;
   const g0 = im[b[0]], st = b.slice(3).find((q) => q[0] === x.gi); if (!st) return false;
@@ -6375,20 +6378,16 @@ function plausPic(box, x) { // the bar on the scanned sheet
   for (let y = 0; y < box.height; y++) for (let q = 0; q < box.width; q++) { const v = g0.gray[(y0 + y) * g0.w + x0 + q], i = (y * box.width + q) * 4; d.data[i] = d.data[i + 1] = d.data[i + 2] = v; d.data[i + 3] = 255; }
   g.putImageData(d, 0, 0); return true;
 }
-function plausClose() { const c = document.getElementById('plausCard'); if (!c) return; c.remove(); plaus = null; editor.marks = []; }
-async function plausOpen({ quiet = false, from = 0 } = {}) {
-  const [{ plausible }, { checkText }] = await Promise.all([import('./plausible.js'), import('./spell.js')]), sc0 = editor.sc;
-  let words = []; try { words = await checkText(sc0); } catch (e) { console.warn('Textprüfung:', e); }
-  if (editor.sc !== sc0) return 0; // another piece meanwhile
-  const list = [...plausible(sc0), ...words];
+function plausClose() { nqClose(false); const c = document.getElementById('plausCard'); if (!c) return; c.remove(); plaus = null; editor.marks = []; }
+function plausBox() {
   let c = document.getElementById('plausCard');
-  if (!list.length) { if (c) c.remove(); plaus = null; if (!quiet) toast('Alles stimmig: Takte, Töne, Harmonien und Text passen ✓', 2600); return 0; }
   if (!c) {
     c = document.createElement('div'); c.id = 'plausCard'; c.className = 'plaus'; c.setAttribute('role', 'dialog'); c.setAttribute('aria-label', 'Plausibilität');
     document.body.append(c);
     c.onclick = (e) => {
       const b = e.target.closest('button'); if (!b || !plaus) return; const x = plaus.list[plaus.i];
-      if (b.dataset.p === 'x') { c.remove(); plaus = null; editor.marks = []; editor.render(); return; }
+      if (b.dataset.p === 'x') { plausClose(); editor.render(); return; }
+      if (b.dataset.p === 'note') { plausShow(); nqOpen(); if (nq) nq.issue = x; return; }
       if (b.dataset.p === 'go') { plaus.i = (plaus.i + +b.dataset.d + plaus.list.length) % plaus.list.length; plausShow(); return; }
       if (b.dataset.p === 'fix') { editor.snapshot(); x.fixes[+b.dataset.i].go(editor.sc); }
       if (b.dataset.p === 'all') { const l = plausSure(plaus.list), S = editor.sc.scan || (editor.sc.scan = {}); editor.snapshot(); l.forEach((q) => { q.fixes[0].go(editor.sc); (S.ok || (S.ok = [])).push(q.id); }); editor.changed(); toast(`${l.length} Wörter berichtigt. Rückgängig geht mit dem Pfeil.`, 3000); plausOpen(); return; }
@@ -6399,8 +6398,23 @@ async function plausOpen({ quiet = false, from = 0 } = {}) {
       }
     };
   }
+  return c;
+}
+async function plausOpen({ quiet = false, from = 0, keep = false } = {}) {
+  const [{ plausible }, { checkText }] = await Promise.all([import('./plausible.js'), import('./spell.js')]), sc0 = editor.sc;
+  let words = []; try { words = await checkText(sc0); } catch (e) { console.warn('Textprüfung:', e); }
+  if (editor.sc !== sc0) return 0; // another piece meanwhile
+  const list = [...plausible(sc0), ...words];
+  let c = document.getElementById('plausCard');
+  if (!list.length && sc0.scan && sc0.scan.id) { // a scan: single notes can still be corrected
+    plausBox(); plaus = { list, i: 0, sc: sc0 }; c = document.getElementById('plausCard'); if (activeTab === 'edit') { editor.marks = []; editor.render(); }
+    c.innerHTML = `<div class="pl-h"><b>Prüfung</b><span class="muted small">nichts mehr offen ✓</span><button class="btn ghost" data-p="x" title="Schließen">${ico('x')}</button></div><div class="pl-t"><span>Takte, Töne und Harmonien passen zusammen. Ist doch eine Note falsch? Tippe sie an.</span></div><div class="pl-b"><button class="btn primary" data-p="x">Fertig</button></div>`;
+    return 0;
+  }
+  if (!list.length) { if (c) c.remove(); plaus = null; if (!quiet) toast('Alles stimmig: Takte, Töne, Harmonien und Text passen ✓', 2600); return 0; }
+  c = plausBox();
   plaus = { list, i: Math.min(from, list.length - 1), sc: editor.sc };
-  plausShow();
+  plausShow(keep);
   return list.length;
 }
 const plausSure = (list) => list.filter((x) => x.type === 'text' && x.fixes[0] && x.fixes[0].sure);
@@ -6411,18 +6425,139 @@ function plausOwn(x, txt) {
   E.parts.forEach((q, i) => { if (t[i]) ev[q.ei][E.key] = t[i] + (i < t.length - 1 ? '-' : ''); else delete ev[q.ei][E.key]; });
   const S = editor.sc.scan || (editor.sc.scan = {}); (S.ok || (S.ok = [])).push(x.id); editor.changed(); plausOpen({ from: plaus.i });
 }
-function plausShow() {
+function plausShow(keep = false) { // keep: the selection stays where it is
   const c = document.getElementById('plausCard'), { list, i } = plaus, x = list[i];
   c.innerHTML = `<div class="pl-h"><b>Prüfung</b><span class="muted small">${i + 1} von ${list.length}</span><button class="btn ghost" data-p="go" data-d="-1" title="Zurück">${ico('left')}</button><button class="btn ghost" data-p="go" data-d="1" title="Weiter">${ico('right')}</button><button class="btn ghost" data-p="x" title="Schließen">${ico('x')}</button></div>`
-    + `<div class="pl-t"><b>Takt ${x.bar} · ${esc(editor.staffLabel(x.gi))}</b><span>${esc(x.msg)}</span></div><canvas class="pl-pic hidden" title="So steht es auf dem Blatt"></canvas>`
-    + `<div class="pl-b">${x.fixes.map((f, k) => `<button class="btn${k ? '' : ' primary'}" data-p="fix" data-i="${k}">${esc(f.label)}</button>`).join('')}<button class="btn" data-p="ok">Passt so</button>${plausSure(list).length > 1 && x.type === 'text' ? `<button class="btn" data-p="all" title="Wörter, die in anderen Stimmen oder an anderer Stelle schon richtig stehen">Alle ${plausSure(list).length} sicheren Wörter übernehmen</button>` : ''}${x.edit ? '<button class="btn" data-p="own">Selbst schreiben</button>' : ''}</div>`;
+    + `<div class="pl-t"><b>Takt ${x.bar} · ${esc(editor.staffLabel(x.gi))}</b><span>${esc(x.msg)}</span></div><canvas class="pl-pic hidden" title="So steht es auf dem Blatt"></canvas>${i || x.type === 'text' ? '' : '<div class="muted small pl-tip">Auch jede andere Note lässt sich antippen und ändern.</div>'}`
+    + `<div class="pl-b">${x.fixes.map((f, k) => `<button class="btn${k ? '' : ' primary'}" data-p="fix" data-i="${k}">${esc(f.label)}</button>`).join('')}${x.type !== 'text' ? `<button class="btn${x.fixes.length ? '' : ' primary'}" data-p="note">Note ändern</button>` : ''}<button class="btn" data-p="ok">Passt so</button>${plausSure(list).length > 1 && x.type === 'text' ? `<button class="btn" data-p="all" title="Wörter, die in anderen Stimmen oder an anderer Stelle schon richtig stehen">Alle ${plausSure(list).length} sicheren Wörter übernehmen</button>` : ''}${x.edit ? '<button class="btn" data-p="own">Selbst schreiben</button>' : ''}</div>`;
   const pic = c.querySelector('canvas'); if (plausPic(pic, x)) pic.classList.remove('hidden');
   if (activeTab !== 'edit') return;
-  editor.staff = x.gi; editor.voice = x.v || 0; editor.sel = x.ei; editor.anchor = null; editor.selByUser = true;
-  editor.marks = [{ gi: x.gi, v: x.v || 0, ei: x.ei, ...(x.ni != null ? { ni: x.ni } : {}), color: '#e5484d' }];
+  if (!keep) { editor.staff = x.gi; editor.voice = x.v || 0; editor.sel = x.ei; editor.anchor = null; editor.msel = []; editor.selByUser = true; }
+  // every doubtful note is orange, the one the card talks about red
+  editor.marks = [...list.filter((q) => q !== x && q.type !== 'text'), x].map((q) => ({ gi: q.gi, v: q.v || 0, ei: q.ei, ...(q.ni != null ? { ni: q.ni } : {}), color: q === x ? '#e5484d' : '#e58a00' }));
   editor.render(); syncEditorUI();
 }
 $('eaPlaus').onclick = () => plausOpen();
+
+// ----- quick change of a single note: opens beside a note that is tapped while checking -----
+const NQ_DUR = ['w', 'h', 'q', 'e', 's', 't'];
+const nqName = (n) => { const F = editor.fifthsHere(), s = spell(n.m, F, n.p || 0), de = settings.naming !== 'en'; const b = de && s.step === 'B' ? (s.alter === -1 ? 'B' : 'H') : s.step, al = de ? (s.alter === 1 ? 'is' : s.alter === -1 ? (s.step === 'B' ? '' : /[EA]/.test(s.step) ? 's' : 'es') : '') : s.alter === 1 ? '♯' : s.alter === -1 ? '♭' : ''; return b + al + s.oct; };
+function nqBar() { const L = edLayout(editor.sc); return { L, m: L.measAt(Math.max(0, editor.timeOf(editor.staff, editor.sel - 1, editor.voice))) }; }
+// the piece of the scanned sheet around the note, the note marked
+function nqPic(box, e, m) {
+  const S = editor.sc.scan, im = S && omrPages[S.id], b = S && S.bars && S.bars[m]; if (!im || !b || !im[b[0]]) return false;
+  if (e.sx == null || e.sx < b[1] || e.sx > b[2]) return plausPic(box, { m, gi: editor.staff });
+  const g0 = im[b[0]], st = b.slice(3).find((q) => q[0] === editor.staff); if (!st) return false;
+  const h = st[2] - st[1], y0 = Math.max(0, Math.round(st[1] - h * 0.9)), y1 = Math.min(g0.h, Math.round(st[2] + h * 0.9)), x0 = Math.max(0, Math.round(e.sx - h * 3.4)), x1 = Math.min(g0.w, Math.round(e.sx + h * 3.4));
+  if (x1 - x0 < 10 || y1 - y0 < 10) return false;
+  box.width = x1 - x0; box.height = y1 - y0; const g = box.getContext('2d'), d = g.createImageData(box.width, box.height), a = e.sx - x0, w = h * 0.36;
+  for (let y = 0; y < box.height; y++) for (let q = 0; q < box.width; q++) { const v = g0.gray[(y0 + y) * g0.w + x0 + q], i = (y * box.width + q) * 4, on = Math.abs(q - a) < w; d.data[i] = on ? v * 0.8 : v; d.data[i + 1] = on ? v * 0.84 : v; d.data[i + 2] = v; d.data[i + 3] = 255; }
+  g.putImageData(d, 0, 0); return true;
+}
+function nqClose(back = true) {
+  if (!nq) return; const was = nq; nq.el.remove(); nq = null; document.body.classList.remove('nq-on');
+  if (back && was.pre == null && plaus && plaus.dirty) {
+    if (was.issue) { const S = editor.sc.scan || (editor.sc.scan = {}); (S.ok || (S.ok = [])).push(was.issue.id); editor.save(); } // looked at and changed by hand: done
+    plausOpen({ from: plaus.i, keep: !was.issue });
+  }
+}
+const nqEv = () => (nq && nq.pre != null ? editor.pre && editor.pre.ev[nq.pre] : editor.selEv()), nqAt = () => (nq.pre != null ? editor.sel + 1 + nq.pre : editor.sel);
+// pre: number of a note in the pre-entry (sung, played or scanned, not taken over yet)
+function nqOpen(pre = null) {
+  if (activeTab !== 'edit' || editor.play || editor.rec || editor.isPerc() || (pre == null ? editor.sel < 0 || !editor.selEv() : !editor.pre || !editor.pre.ev[pre])) return;
+  if (!nq) {
+    const el = document.createElement('div'); el.id = 'nq'; el.className = 'nq'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Note ändern'); document.body.append(el); document.body.classList.add('nq-on');
+    nq = { el, at: '' }; el.onclick = nqClick;
+    // free to move by its head line
+    el.addEventListener('pointerdown', (e) => {
+      if (!e.target.closest('.nq-h') || e.target.closest('button')) return; const r = el.getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top; e.preventDefault();
+      const mv = (m) => { nq && (nq.moved = true); el.style.cssText = `left:${Math.max(4, Math.min(innerWidth - r.width - 4, m.clientX - dx))}px;top:${Math.max(4, Math.min(innerHeight - 60, m.clientY - dy))}px;right:auto;bottom:auto`; }, up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); };
+      addEventListener('pointermove', mv); addEventListener('pointerup', up); addEventListener('pointercancel', up);
+    });
+  }
+  if (pre != null && nq.pre == null) nq.undo = [];
+  nq.pre = pre; nq.issue = null; nq.ni = null;
+  if (pre == null) editor.selByUser = true; else { const e = nqEv(); if (!e.rest) editor.audition(e.n.map((n) => n.m), 0.4); }
+  nqSync(true);
+}
+// shows the selected note; also called when the selection or the note changes in another way
+function nqSync(place = false) {
+  if (!nq) return; const e = nqEv(), P = nq.pre != null;
+  if (activeTab !== 'edit' || !e || editor.play || editor.isPerc()) { nqClose(false); return; }
+  const { L, m } = P ? { L: null, m: -1 } : nqBar(), one = P ? (e.n[nq.ni] ? nq.ni : null) : editor.msel.length === 1 && editor.msel[0].ei === editor.sel ? editor.msel[0].ni : null, at = `${editor.staff}:${editor.voice}:${nqAt()}`;
+  const n = e.rest ? null : e.n[one ?? 0], F = editor.fifthsHere(), alt = n ? spell(n.m, F, n.p || 0).alter : null, same = one != null || e.rest || e.n.length === 1;
+  const b = (a, t, tip, on = false, cls = '') => `<button data-q="${a}" title="${tip}" aria-label="${tip}" class="${on ? 'on ' : ''}${cls}">${t}</button>`;
+  const html = `<div class="nq-h"><button data-q="prev" title="Vorige Note" aria-label="Vorige Note">${ico('left')}</button><b>${e.rest ? 'Pause' : esc((one != null ? [n] : e.n).map(nqName).join(' '))}</b><span class="muted small">${P ? `${nq.pre + 1} von ${editor.pre.ev.length} · Vor-Eingabe` : `Takt ${measNo(L, m)} · ${esc(editor.staffLabel(editor.staff))}`}</span><button data-q="next" title="Nächste Note" aria-label="Nächste Note">${ico('right')}</button><button data-q="x" title="Schließen" aria-label="Schließen">${ico('x')}</button></div>`
+    + '<canvas class="pl-pic hidden" title="So steht es auf dem Blatt"></canvas>'
+    + (!e.rest && e.n.length > 1 ? `<div class="nq-r nq-ch">${b('all', 'Akkord', 'Alle Töne des Akkords', one == null)}${e.n.map((q, i) => b('n:' + i, esc(nqName(q)), 'Nur diesen Ton', one === i)).join('')}</div>` : '')
+    + (e.rest ? '' : `<div class="nq-r">${b('down', ico('down'), 'Tiefer')}${b('up', ico('up'), 'Höher')}${b('acc:-1', '♭', 'Mit b', same && alt === -1, 'ac')}${b('acc:0', '♮', 'Ohne Vorzeichen', same && alt === 0, 'ac')}${b('acc:1', '♯', 'Mit Kreuz', same && alt === 1, 'ac')}</div>`)
+    + `<div class="nq-r">${NQ_DUR.map((d) => b('d:' + d, noteIcon(d), (DURS.find((x) => x.id === d) || {}).name || d, e.d === d)).join('')}${b('dot', '<i class="nq-dot"></i>', 'Punktiert', !!e.dots)}${P ? '' : b('tup', '3', 'Triole', e.tup === true)}</div>`
+    + `<div class="nq-r nq-t">${b('rest', e.rest ? 'Als Note' : 'Als Pause', e.rest ? 'Pause in eine Note umwandeln' : 'Note in eine Pause umwandeln')}${e.rest || P ? '' : b('tie', 'Haltebogen', 'Haltebogen zur nächsten Note', !!e.tie)}${e.rest ? '' : b('tone', '+ Ton', 'Einen Ton dazu (Akkord), danach mit den Pfeilen verschieben')}${b('ins', '+ Note', 'Noch eine Note danach')}${b('del', one != null && e.n.length > 1 ? 'Ton weg' : 'Entfernen', one != null && e.n.length > 1 ? 'Nur diesen Ton löschen' : 'Entfernen, der Rest des Taktes rückt nach', false, 'warn')}${b('undo', ico('undo'), 'Rückgängig')}</div>`;
+  if (html !== nq.html || nq.pic !== at + ':' + e.sx) {
+    nq.html = html; nq.pic = at + ':' + e.sx; nq.el.innerHTML = html; const pic = nq.el.querySelector('canvas'); if (!P && nqPic(pic, e, m)) pic.classList.remove('hidden');
+  }
+  if (place || nq.at !== at) { nq.at = at; if (!nq.moved) nqPlace(); }
+}
+// beside the note on large screens, at the lower edge on phones; the note itself stays visible
+function nqPlace() {
+  requestAnimationFrame(() => {
+    const r = nq && editor.selRect(nqAt()); if (!nq) return; const el = nq.el, w = el.offsetWidth, h = el.offsetHeight, s = $('edSheet');
+    if (innerWidth <= 700) { el.style.cssText = ''; if (r) { const c = s.getBoundingClientRect(), low = Math.min(c.bottom, innerHeight - h - 12) - 46; if (r.bottom > low || r.top < c.top + 40) s.scrollTop += r.top - Math.max(c.top + 50, Math.min(low - 60, (c.top + low) / 2)); } return; }
+    if (!r) { el.style.cssText = 'right:16px;bottom:16px;left:auto;top:auto'; return; }
+    const gap = 60, x = Math.max(8, Math.min(innerWidth - w - 8, r.x - w / 2)); let y = r.bottom + gap, X = x;
+    if (y + h > innerHeight - 8) y = r.top - gap - h; if (y < 8) { y = Math.max(8, Math.min(innerHeight - h - 8, r.top - h / 2)); X = r.x + 70 + w < innerWidth ? r.x + 70 : Math.max(8, r.x - 70 - w); }
+    el.style.cssText = `left:${Math.round(X)}px;top:${Math.round(y)}px;right:auto;bottom:auto`;
+  });
+}
+function nqClick(ev) {
+  const b = ev.target.closest('[data-q]'); if (!b || !nq) return; const [a, v] = b.dataset.q.split(':'), e = nqEv(); if (!e) return;
+  if (nq.pre != null) { nqPre(a, v, e); return; }
+  editor.selByUser = true; engine.init();
+  if (a === 'x') { nqClose(); return; }
+  if (a === 'prev' || a === 'next') { const i = editor.sel + (a === 'next' ? 1 : -1); if (i < 0 || i >= editor.ev.length) return; editor.msel = []; editor.anchor = null; editor.sel = i; editor.marks = []; editor.render(); editor.notify(); const q = editor.selEv(); if (!q.rest) editor.audition(q.n.map((n) => n.m), 0.4); return; }
+  if (a === 'all') { editor.msel = []; editor.render(); editor.notify(); editor.audition(e.n.map((n) => n.m), 0.4); return; }
+  if (a === 'n') { editor.setMulti([{ gi: editor.staff, v: editor.voice, ei: editor.sel, ni: +v }]); editor.audition([e.n[+v].m], 0.4); return; }
+  if (plaus) plaus.dirty = true;
+  if (a === 'up' || a === 'down') editor.stepSel(a === 'up' ? 1 : -1);
+  else if (a === 'acc') editor.setAcc(+v);
+  else if (a === 'd') { if (e.d !== v) editor.setDur(v); }
+  else if (a === 'dot') { editor.cur.dots = e.dots || 0; editor.toggleDot(); }
+  else if (a === 'tup') editor.toggleTup();
+  else if (a === 'tie') { const nx = editor.ev[editor.sel + 1]; if (!e.tie && !(nx && !nx.rest && e.n.every((n) => nx.n.some((q) => q.m === n.m)))) toast('Ein Haltebogen braucht danach dieselbe Note.', 2500); else editor.toggleTie(); }
+  else if (a === 'rest') editor.toRest();
+  else if (a === 'tone') { const top = e.n[e.n.length - 1], F = editor.fifthsHere(); const t = editor.shiftM(top.m, 2, F); if (editor.addToChord(t)) editor.setMulti([{ gi: editor.staff, v: editor.voice, ei: editor.sel, ni: editor.selEv().n.findIndex((n) => n.m === t) }]); }
+  else if (a === 'ins') { if (!editor.insertNext()) toast('Der Takt ist voll. Kürze zuerst eine Note oder entferne eine.', 3000); }
+  else if (a === 'del') { if (editor.msel.length === 1 && editor.msel[0].ni != null && e.n.length > 1) { editor.del(); editor.msel = []; editor.render(); editor.notify(); } else editor.removeShift(); }
+  else if (a === 'undo') editor.undo();
+  nqSync();
+}
+// the same buttons for a note of the pre-entry
+function nqPre(a, v, e) {
+  engine.init(); const P = editor.pre, F = editor.fifthsHere(), hear = () => { const q = nqEv(); if (q && !q.rest) editor.audition((nq.ni != null && q.n[nq.ni] ? [q.n[nq.ni]] : q.n).map((n) => n.m), 0.4); };
+  if (a === 'x') { nqClose(); return; }
+  if (a === 'prev' || a === 'next') { const i = nq.pre + (a === 'next' ? 1 : -1); if (P.ev[i]) { nq.pre = i; nq.ni = null; nqSync(true); hear(); } return; }
+  if (a === 'all' || a === 'n') { nq.ni = a === 'n' ? +v : null; nqSync(); hear(); return; }
+  if (a === 'undo') { const u = nq.undo.pop(); if (u) { P.ev.splice(0, P.ev.length, ...u.ev); nq.pre = u.i; nq.ni = null; } }
+  else {
+    nq.undo.push({ i: nq.pre, ev: JSON.parse(JSON.stringify(P.ev)) }); const ns = nq.ni != null && e.n[nq.ni] ? [e.n[nq.ni]] : e.n, sort = () => { const t = nq.ni != null ? ns[0] : null; e.n.sort((x, y) => x.m - y.m); if (t) nq.ni = e.n.indexOf(t); };
+    if (a === 'up' || a === 'down') { ns.forEach((n) => { n.m = editor.shiftM(n.m, a === 'up' ? 1 : -1, F); n.p = 0; }); sort(); }
+    else if (a === 'acc') { ns.forEach((n) => editor.accOn(n, +v)); sort(); }
+    else if (a === 'd') { e.d = v; e.dots = 0; }
+    else if (a === 'dot') e.dots = e.dots || e.d === 't' ? 0 : 1;
+    else if (a === 'rest') { e.rest = !e.rest; e.n = e.rest ? [] : [{ m: editor.refPitch(), p: 0 }]; delete e.tie; nq.ni = null; }
+    else if (a === 'tone') { const n = { m: editor.shiftM(e.n[e.n.length - 1].m, 2, F), p: 0 }; e.n.push(n); nq.ni = e.n.length - 1; }
+    else if (a === 'ins') { P.ev.splice(nq.pre + 1, 0, JSON.parse(JSON.stringify(e))); nq.pre++; nq.ni = null; }
+    else if (a === 'del') {
+      if (nq.ni != null && e.n.length > 1) { e.n.splice(nq.ni, 1); nq.ni = null; }
+      else { P.ev.splice(nq.pre, 1); nq.pre = Math.min(nq.pre, P.ev.length - 1); nq.ni = null; if (!P.ev.length) { nqClose(false); editor.preClear(); return; } }
+    }
+  }
+  const o = P.ev[nq.pre - 1]; if (o && o.tie) { const q = P.ev[nq.pre]; if (q.rest || !q.n.some((n) => o.n.some((z) => z.m === n.m))) delete o.tie; }
+  const c = P.ev[nq.pre], z = P.ev[nq.pre + 1]; if (c.tie && (!z || z.rest || !z.n.some((n) => c.n.some((y) => y.m === n.m)))) delete c.tie;
+  if (a !== 'del' && a !== 'undo') hear();
+  editor.render(); renderPre(); nqSync();
+}
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && nq) { nqClose(); e.stopPropagation(); e.preventDefault(); } }, true);
 $('eaCheck').onclick = () => {
   const is = satzCheck(editor.sc);
   $('eaCheckSum').textContent = is.length ? `${is.length} Hinweise` : 'Keine Probleme gefunden ✓';
@@ -6856,6 +6991,7 @@ function omrTray() {
   $('omrRead').querySelector('span').textContent = todo > 1 ? `${todo} Seiten lesen` : 'Noten lesen';
   $('omr').classList.toggle('omr-has', P.length > 0 && !todo && !omr.stream && omr.results.length > 0);
   $('omr').classList.toggle('omr-pages', P.length > 0);
+  if (!omr.stream) { const tip = $('omr').classList.contains('omr-has') && !omr.busy; $('omrHint').textContent = tip ? 'Falsche Note? Im Bild antippen' : ''; $('omrHint').classList.toggle('hidden', !tip); }
 }
 // after every change of the pages: the result follows, nothing is read twice
 function omrChanged() {
@@ -7130,16 +7266,33 @@ function omrShow() {
 }
 const DUR_LEN = { w: 192, h: 96, q: 48, e: 24, s: 12, t: 6 };
 // whole piece: a new tab with all parts, clefs, key and metre
-$('omrNew').onclick = () => {
+$('omrNew').onclick = () => omrTake();
+function omrTake(at = null) {
   if (!omr.sc) return;
   openInTab(omr.sc); omr.done = true;
   omrOpen(false);
   $('library').classList.add('hidden');
   if (activeTab !== 'edit') showTab('edit');
   if (omr.sc.scan) omrPages[omr.sc.scan.id] = omr.results.map((r) => r.img);
-  // start reading at the first bar, then what may not be right
-  setTimeout(() => { editorAtBar(0); plausOpen({ quiet: true }).then((n) => toast(n ? `„${editor.sc.title}“ geöffnet. ${n === 1 ? 'Eine Stelle' : n + ' Stellen'} bitte ansehen.` : `„${editor.sc.title}“ geöffnet, die Prüfung hat nichts Auffälliges gefunden.`, 3500)); }, 80);
-};
+  // start reading at the first bar, then what may not be right; or at the note tapped in the picture
+  setTimeout(async () => {
+    editorAtBar(0); const n = await plausOpen({ quiet: true });
+    if (at) { editor.staff = at.gi; editor.voice = at.v; editor.sel = at.ei; editor.anchor = null; editor.msel = []; editor.marks = []; editor.selByUser = true; await editor.render(); editor.scrollToSel(); editor.notify(); nqOpen(); return; }
+    toast(n ? `„${editor.sc.title}“ geöffnet. ${n === 1 ? 'Eine Stelle' : n + ' Stellen'} bitte ansehen.` : `„${editor.sc.title}“ geöffnet, die Prüfung hat nichts Auffälliges gefunden.`, 3500);
+  }, 80);
+}
+// a tap on a note in the scanned picture: the piece opens with exactly this note ready to change
+$('omrCanvas').addEventListener('click', (e) => {
+  if (omr.stream || omr.crop || omr.busy || !omr.sc || !omr.sc.scan || !$('omr').classList.contains('omr-has')) return;
+  const b = omrBox($('omrCanvas')), c = $('omrCanvas'), x = ((e.clientX - b.sx - b.x) / b.w) * c.width, y = ((e.clientY - b.sy - b.y) / b.h) * c.height;
+  const pg = omr.results.indexOf((omr.pages[omr.cur] || {}).res), S = omr.sc.scan, L = edLayout(omr.sc); let best = null;
+  L.pv.forEach((pv, v) => pv.forEach((ps, gi) => ps.forEach((q) => {
+    if (!q.first || q.e.sx == null || q.e.gr) return; const bar = S.bars[L.measAt(q.t)]; if (!bar || bar[0] !== pg) return; const st = bar.slice(3).find((z) => z[0] === gi); if (!st) return;
+    const h = st[2] - st[1], dy = Math.max(0, st[1] - h * 0.3 - y, y - st[2] - h * 0.3) / h, dx = Math.abs(q.e.sx - x) / h; if (dx > 1.6 || dy > 0.9) return;
+    const d = dx + dy * 1.5; if (!best || d < best.d) best = { d, gi, v, ei: q.ei };
+  })));
+  if (best) omrTake(best); else toast('Tippe auf eine Note, dann öffnet sie sich zum Ändern.', 2500);
+});
 // pre-entry: the first staff (and the lower piano staff) into the current piece
 $('omrUse').onclick = () => {
   if (!omr.sc) return;
@@ -7392,9 +7545,9 @@ function edCtxItems(kind) {
   const bars = sub('Wiederholung & Taktstrich', Object.keys(BARS).map((id) => it('bar:' + id, BARS[id])));
   const jumps = sub('Sprungzeichen (D.C., D.S., Coda …)', Object.keys(NAVS).map((id) => it('nav:' + id, NAVS[id])));
   if (kind === 'none') return [it('paste', 'Einfügen'), it('selAll', 'Alles auswählen'), '-', meas, bars, jumps, '-', it('undo', 'Rückgängig'), it('redo', 'Wiederholen'), it('play', 'Abspielen')];
-  if (kind === 'rest') return [durRow, it('dot', 'Punktiert'), it('tup', 'Triole'), tups, '-', it('rest', 'In Note umwandeln'), it('slashes', 'Mit Schrägstrichen füllen (Slash)'), it('del', 'Löschen'), '-', ...clip, '-', meas, bars, jumps, it('props', 'Eigenschaften …')];
+  if (kind === 'rest') return [it('quick', 'Schnell ändern …'), durRow, it('dot', 'Punktiert'), it('tup', 'Triole'), tups, '-', it('rest', 'In Note umwandeln'), it('slashes', 'Mit Schrägstrichen füllen (Slash)'), it('del', 'Löschen'), '-', ...clip, '-', meas, bars, jumps, it('props', 'Eigenschaften …')];
   return [
-    durRow,
+    it('quick', 'Schnell ändern …'), durRow,
     it('dot', 'Punktiert'), it('tup', 'Triole'), tups, it('tie', 'Haltebogen'), it('slur', 'Bindebogen'),
     '-',
     sub('Tonhöhe', [it('stepU', 'Halbton höher'), it('stepD', 'Halbton tiefer'), it('octU', 'Oktave höher'), it('octD', 'Oktave tiefer'), it('enh', 'Enharmonisch verwechseln'), it('caution', 'Warnvorzeichen')]),
