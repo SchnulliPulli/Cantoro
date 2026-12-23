@@ -5,6 +5,8 @@ import { playOrder } from './navorder.js';
 import { perform } from './express.js';
 import { quantiseTake, takeLatency } from './rhythm.js';
 import { segmentSung } from './singcap.js';
+import { drumOf, drumName, drumHeight, drumAt, drumFrom, drumShift, DRUM_LETTER } from './drums.js';
+import { writeBar } from './drumgrid.js';
 export const VOICES = 2;
 
 export const DIV = 48; // divisions per quarter note
@@ -34,6 +36,8 @@ export const PRESETS = {
   ssaa: { name: 'Frauenchor SSAA', parts: [{ name: 'Sopran I', staves: ['G'] }, { name: 'Sopran II', staves: ['G'] }, { name: 'Alt I', staves: ['G'] }, { name: 'Alt II', staves: ['G'] }] },
   ttbb: { name: 'Männerchor TTBB', parts: [{ name: 'Tenor I', staves: ['G8'] }, { name: 'Tenor II', staves: ['G8'] }, { name: 'Bariton', staves: ['F'] }, { name: 'Bass', staves: ['F'] }] },
   strings: { name: 'Streichquartett', parts: [{ name: 'Violine I', staves: ['G'] }, { name: 'Violine II', staves: ['G'] }, { name: 'Viola', staves: ['C3'] }, { name: 'Violoncello', staves: ['F'] }] },
+  drums: { name: 'Schlagzeug', parts: [{ name: 'Schlagzeug', staves: ['perc'] }] },
+  band: { name: 'Band (Gesang, Klavier, Bass, Schlagzeug)', parts: [{ name: 'Gesang', staves: ['G'] }, { name: 'Klavier', staves: ['G', 'F'] }, { name: 'E-Bass', staves: ['F'] }, { name: 'Schlagzeug', staves: ['perc'] }] },
   fluteP: { name: 'Flöte + Klavier', parts: [{ name: 'Flöte', staves: ['G'] }, { name: 'Klavier', staves: ['G', 'F'] }] },
   violinP: { name: 'Violine + Klavier', parts: [{ name: 'Violine', staves: ['G'] }, { name: 'Klavier', staves: ['G', 'F'] }] },
   organ: { name: 'Orgel', parts: [{ name: 'Orgel', staves: ['G', 'F'] }, { name: 'Pedal', staves: ['F'] }] },
@@ -729,7 +733,13 @@ export function toMusicXML(sc, opt = {}) {
   o.push(`<identification>${sc.composer ? `<creator type="composer">${esc(sc.composer)}</creator>` : ''}${sc.lyricist ? `<creator type="lyricist">${esc(sc.lyricist)}</creator>` : ''}${sc.copyright ? `<rights>${esc(sc.copyright)}</rights>` : ''}<encoding><software>Cantoro</software></encoding></identification>`);
   if (sc.subtitle) o.push(`<credit page="1"><credit-type>subtitle</credit-type><credit-words justify="center" valign="top">${esc(sc.subtitle)}</credit-words></credit>`);
   o.push('<part-list>');
-  sc.parts.forEach((p, i) => o.push(`<score-part id="P${i + 1}"><part-name>${p.ossia ? OSSIA : esc(p.name)}</part-name>${p.abbr ? `<part-abbreviation>${esc(p.abbr)}</part-abbreviation>` : ''}</score-part>`));
+  const percPart = sc.parts.map((p) => p.staves.every((s) => s.clef === 'perc'));
+  // percussion: every drum is an "instrument" of the part with its MIDI number
+  const drumXml = sc.parts.map((p, i) => {
+    const ms = [...new Set(p.staves.filter((s) => s.clef === 'perc').flatMap((s) => VKEY.flatMap((k) => (s[k] || []).flatMap((e) => (e.rest ? [] : e.n.map((n) => n.m))))))].sort((a, b) => a - b);
+    return ms.map((m) => `<score-instrument id="P${i + 1}-I${m}"><instrument-name>${esc(drumName(m))}</instrument-name></score-instrument>`).join('') + ms.map((m) => `<midi-instrument id="P${i + 1}-I${m}"><midi-channel>10</midi-channel><midi-unpitched>${m + 1}</midi-unpitched></midi-instrument>`).join('');
+  });
+  sc.parts.forEach((p, i) => o.push(`<score-part id="P${i + 1}"><part-name>${p.ossia ? OSSIA : esc(p.name)}</part-name>${p.abbr ? `<part-abbreviation>${esc(p.abbr)}</part-abbreviation>` : ''}${drumXml[i]}</score-part>`));
   o.push('</part-list>');
   const lyricState = {};
   // opt.win: only these measures are needed (the editor draws a section of a long piece). The others are
@@ -764,7 +774,7 @@ export function toMusicXML(sc, opt = {}) {
     for (let m = 0; m < nMeas; m++) {
       const a = A(m);
       const t0 = mStart[m], ml = mLen[m], t1 = t0 + ml;
-      const F = normKey(mKey[m] + ks);
+      const F = percPart[pi] ? 0 : normKey(mKey[m] + ks); // drums have no key
       o.push(`<measure number="${measNo(L, m)}"${L.pickup && m === 0 ? ' implicit="yes"' : ''}>`);
       if (m > 0 && a.brk) o.push(a.brk === 'page' ? '<print new-page="yes"/>' : '<print new-system="yes"/>');
       if (m === 0) {
@@ -775,7 +785,7 @@ export function toMusicXML(sc, opt = {}) {
         if (trx) o.push(`<transpose><diatonic>${trx.dia}</diatonic><chromatic>${trx.chr}</chromatic></transpose>`);
         o.push('</attributes>');
       } else {
-        const kc = mKey[m] !== mKey[m - 1], tc = mTime[m] !== mTime[m - 1] && (mTime[m][0] !== mTime[m - 1][0] || mTime[m][1] !== mTime[m - 1][1]);
+        const kc = mKey[m] !== mKey[m - 1] && !percPart[pi], tc = mTime[m] !== mTime[m - 1] && (mTime[m][0] !== mTime[m - 1][0] || mTime[m][1] !== mTime[m - 1][1]);
         const free = a.cad, back = !free && A(m - 1).cad; // after a free bar the metre goes on without a new sign
         if (kc || tc || free || back) o.push(`<attributes>${kc ? `<key><fifths>${F}</fifths></key>` : ''}${free ? freeTime(a.cad) : tc || (back && m === 1) ? timeXml(mTime[m]) : back ? timeXml(mTime[m]).replace('<time>', '<time print-object="no">') : ''}</attributes>`);
       }
@@ -879,7 +889,10 @@ export function toMusicXML(sc, opt = {}) {
               else if (e.cue) b.push('<cue/>');
               if (ni > 0) b.push('<chord/>');
               if (!nt) b.push(`<rest/>`);
-              else {
+              else if (x.s.clef === 'perc') {
+                const D = drumOf(nt.m), sp = D || spell(nt.m, 0, 0);
+                b.push(`<unpitched><display-step>${sp.step}</display-step><display-octave>${sp.oct}</display-octave></unpitched>`);
+              } else {
                 const sp = spell(nt.m, F, nt.p || 0);
                 b.push(`<pitch><step>${sp.step}</step>${sp.alter ? `<alter>${sp.alter}</alter>` : ''}<octave>${sp.oct}</octave></pitch>`);
               }
@@ -889,6 +902,7 @@ export function toMusicXML(sc, opt = {}) {
               const tStart = nt && !e.gr && (!q.last || (e.tie && nxt && !nxt.rest && nxt.n.some((nn) => nn.m === nt.m)));
               if (tStop) b.push('<tie type="stop"/>');
               if (tStart) b.push('<tie type="start"/>');
+              if (nt && x.s.clef === 'perc') b.push(`<instrument id="P${pi + 1}-I${nt.m}"/>`);
               b.push(`<voice>${voiceNo}</voice>`);
               b.push(`<type${e.cue ? ' size="cue"' : ''}>${e.tup || e.gr ? DUR[e.d].type : TYPE_BY_DIV[DUR[q.d] ? DUR[q.d].div : 48] || 'quarter'}</type>`);
               for (let i = 0; i < q.dots; i++) b.push('<dot/>');
@@ -896,7 +910,8 @@ export function toMusicXML(sc, opt = {}) {
               if (e.tup) { const r = tupRatio(e); b.push(`<time-modification><actual-notes>${r[0]}</actual-notes><normal-notes>${r[1]}</normal-notes></time-modification>`); }
               if (nt && e.sl === 'b') b.push('<stem>none</stem>');
               else if (stem && nt) b.push(`<stem>${stem}</stem>`);
-              if ((nc || e.sl) && nt) b.push(`<notehead${nc ? ` color="${nc}"` : ''}>${e.sl ? 'slash' : 'normal'}</notehead>`);
+              const hd = nt && x.s.clef === 'perc' && drumOf(nt.m) ? drumOf(nt.m).head : 'normal';
+              if ((nc || e.sl || hd !== 'normal') && nt) b.push(`<notehead${nc ? ` color="${nc}"` : ''}>${e.sl ? 'slash' : hd}</notehead>`);
               b.push(nt && e.xs && multi && myStaves[k + e.xs] && !myStaves[k + e.xs].tab ? `<staff>${k + 1 + e.xs}</staff>` : staffTag);
               if (beams && ni === 0 && beams.has(q)) b.push(beams.get(q));
               const nots = [];
@@ -1026,7 +1041,8 @@ export function fromMusicXML(xml) {
   const ly = txt(doc, 'creator[type=lyricist]'); if (ly) sc.lyricist = ly;
   const rights = txt(doc, 'rights'); if (rights) sc.copyright = rights;
   const names = {};
-  doc.querySelectorAll('score-part').forEach((sp) => { names[sp.id] = txt(sp, 'part-name'); });
+  const drumNo = {}; // instrument id -> drum number
+  doc.querySelectorAll('score-part').forEach((sp) => { names[sp.id] = txt(sp, 'part-name'); sp.querySelectorAll('midi-instrument').forEach((mi) => { const u = +txt(mi, 'midi-unpitched'); if (u) drumNo[mi.getAttribute('id')] = u - 1; }); });
   const typeToDur = { whole: 'w', half: 'h', quarter: 'q', eighth: 'e', '16th': 's', '32nd': 't', '64th': 't', breve: 'w' };
   const MA = (m) => sc.meas[m] || (sc.meas[m] = {});
   let first = true, nMeasImported = 0;
@@ -1169,7 +1185,11 @@ export function fromMusicXML(xml) {
         const pitchEl = el.querySelector('pitch') || el.querySelector('unpitched');
         let midi = null, alter = 0;
         if (pitchEl && pitchEl.tagName === 'pitch') { alter = +txt(pitchEl, 'alter') || 0; midi = (+txt(pitchEl, 'octave') + 1) * 12 + STEP_PC[txt(pitchEl, 'step')] + alter; }
-        else if (pitchEl) midi = (+txt(pitchEl, 'display-octave') + 1) * 12 + STEP_PC[txt(pitchEl, 'display-step')];
+        else if (pitchEl) {
+          const ins = el.querySelector('instrument'), no = ins && drumNo[ins.getAttribute('id')], ds = txt(pitchEl, 'display-step') || 'B', oc = txt(pitchEl, 'display-octave') || '4';
+          midi = no ? no : drumFrom(ds, +oc, txt(el, 'notehead'));
+          staves[st - 1].clef = 'perc';
+        }
         const key2 = st + ':' + slot;
         const prevEv = lastEv[key2];
         const notations = (ev) => {
@@ -1403,7 +1423,7 @@ export class Editor {
     if (!e || e.rest || e.n.length < 2) return null;
     const sib = all.filter((o) => o.gi === it.gi && o.v === it.v && o.t === it.t && o.g === it.g).sort((a, b) => b.y - a.y);
     if (sib.length !== e.n.length) return null;
-    const order = e.n.map((_, i) => i).sort((i, j) => e.n[i].m - e.n[j].m);
+    const order = e.n.map((_, i) => i).sort((i, j) => (this.isPerc(it.gi) ? drumHeight(e.n[i].m) - drumHeight(e.n[j].m) || i - j : e.n[i].m - e.n[j].m));
     return order[sib.indexOf(it)] ?? null;
   }
   // lasso / box selection in screen coordinates
@@ -1509,6 +1529,7 @@ export class Editor {
   invertSel() {
     const tn = this.targetNotes();
     if (tn.length < 2) { this.hooks.toast && this.hooks.toast('Mindestens zwei Noten auswählen'); return; }
+    if (this.isPerc()) { this.hooks.toast && this.hooks.toast('Geht nicht im Schlagzeug'); return; }
     this.snapshot();
     const F = this.fifthsHere();
     const deg = (m) => { const s = spell(m, F, 0); return s.oct * 7 + STEPS.indexOf(s.step); };
@@ -1659,7 +1680,7 @@ export class Editor {
         this.dirty = false;
         const lib = await loadOSMD();
         if (!this.osmd) {
-          this.osmd = new lib.OpenSheetMusicDisplay(this.el, {
+          this.osmd = new lib.OpenSheetMusicDisplay(this.el, { percussionOneLineCutoff: 0,
             autoResize: true, backend: 'svg', drawTitle: true, drawSubtitle: true, drawComposer: true, drawLyricist: true, drawCredits: false,
             newSystemFromXML: true, newPageFromXML: true, drawMeasureNumbers: true, autoGenerateMultipleRestMeasuresFromRestMeasures: false,
             drawPartNames: true, autoBeam: false, pageBackgroundColor: '#ffffff', coloringMode: 0,
@@ -2187,6 +2208,7 @@ export class Editor {
     const [step, oct] = MID_LINE[clef] || MID_LINE.G;
     const steps = Math.round((st.mid - p.y) / 0.5);
     const idx = oct * 7 + STEPS.indexOf(step) + steps;
+    if (clef === 'perc') { const m = drumAt(idx, this.lastDrum); return { gi, v, after, chordOf, m, x: p.x, y: st.mid - steps * 0.5, mid: st.mid, steps }; }
     const ns = STEPS[((idx % 7) + 7) % 7];
     const m = (Math.floor(idx / 7) + 1) * 12 + STEP_PC[ns] + keyAlter(fifths)[ns];
     return { gi, v, after, chordOf, m, x: p.x, y: st.mid - steps * 0.5, mid: st.mid, steps };
@@ -2266,7 +2288,7 @@ export class Editor {
         this.ghost.classList.toggle('ledger', Math.abs(tg.steps) >= 6 && tg.steps % 2 === 0);
         this.ghost.classList.remove('hidden');
       }
-      const nm = this.hooks.noteName ? this.hooks.noteName(tg.m) : String(tg.m);
+      const nm = this.isPerc(tg.gi) ? drumName(tg.m) : this.nn(tg.m);
       const ce = tg.chordOf != null && this.list(tg.gi, tg.v)[tg.chordOf];
       txt = this.pen.tool === 'rest' ? '𝄽 Pause' : (ce && !ce.rest ? '+ ' : '') + nm + ' · ' + (DUR[this.cur.d] ? DUR[this.cur.d].name : '') + (this.cur.dots ? ' punktiert' : '');
     }
@@ -2310,23 +2332,23 @@ export class Editor {
       const steps = Math.round(-(cy - dn.y) / (u / 2));
       if (steps !== d.steps) {
         d.steps = steps;
-        d.tn.forEach((x, i) => { x.n.m = diatonicShift(d.orig[i], steps, d.F); x.n.p = 0; });
+        d.tn.forEach((x, i) => { x.n.m = this.shiftM(d.orig[i], steps, d.F); x.n.p = 0; });
         this.render();
         this.auditionSel(d.tn, 0.25);
       }
-      const names = d.tn.length <= 4 ? d.tn.map((x) => (this.hooks.noteName ? this.hooks.noteName(x.n.m) : x.n.m)).join(' ') : `${d.tn.length} Noten`;
+      const names = d.tn.length <= 4 ? d.tn.map((x) => (this.nn(x.n.m))).join(' ') : `${d.tn.length} Noten`;
       return `↕ ${names}${steps ? ` (${steps > 0 ? '+' : ''}${steps})` : ''}`;
     }
     const e = this.list(d.gi, d.v)[d.ei];
     if (!e) return '';
-    const name = (ms) => ms.map((m) => (this.hooks.noteName ? this.hooks.noteName(m) : m)).join(' ');
+    const name = (ms) => ms.map((m) => this.nn(m)).join(' ');
     if (d.axis === 'y') {
       if (e.rest) return 'Pause';
       const u = 10 * this.osmd.zoom;
       const steps = Math.round(-(cy - dn.y) / (u / 2));
       if (steps !== d.steps) {
         d.steps = steps;
-        e.n = d.orig.map((n) => ({ m: diatonicShift(n.m, steps, this.fifthsHere()), p: 0 }));
+        e.n = d.orig.map((n) => ({ m: this.shiftM(n.m, steps, this.fifthsHere()), p: 0 }));
         this.render();
         this.audition(e.n.map((n) => n.m), 0.25);
       }
@@ -2585,7 +2607,18 @@ export class Editor {
     if (!avail) return;
     ev.splice(i + 1, j - i - 1, ...(avail > need ? decompose(avail - need).map((p) => ({ d: p.d, dots: p.dots, rest: true, n: [] })) : []));
   }
+  // percussion staff: numbers of drums instead of pitches
+  isPerc(gi = this.staff) { const s = this.staves[gi]; return !!s && s.clef === 'perc'; }
+  nn(m) { return this.isPerc() ? drumName(m) : this.hooks.noteName ? this.hooks.noteName(m) : String(m); }
+  shiftM(m, steps, F) { return this.isPerc() ? drumShift(m, steps) : diatonicShift(m, steps, F); }
   letter(step, add) {
+    if (this.isPerc()) {
+      const k = DRUM_LETTER[step.toUpperCase() === 'H' ? 'B' : step.toUpperCase()];
+      if (!k) return;
+      if (add && (!this.selEv() || this.selEv().rest)) add = false;
+      this.insert([k], { chord: add }); this.audition(add ? this.selEv().n.map((n) => n.m) : [k]);
+      return;
+    }
     const naming = this.hooks.naming ? this.hooks.naming() : 'de';
     let st = step.toUpperCase(), alt0 = 0;
     if (naming === 'de') { if (st === 'H') st = 'B'; else if (st === 'B') { st = 'B'; alt0 = -1; } }
@@ -2709,6 +2742,7 @@ export class Editor {
     const F = this.fifthsHere();
     const ka = keyAlter(F);
     tn.forEach(({ n }) => {
+      if (this.isPerc()) { n.m = drumShift(n.m, Math.sign(semi) * (Math.abs(semi) === 12 ? 4 : 1)); return; }
       n.m += semi;
       if (Math.abs(semi) === 12) return;
       n.p = pref != null ? pref : semi > 0 ? 1 : -1;
@@ -2724,7 +2758,7 @@ export class Editor {
     if (!tn.length) return;
     this.snapshot();
     const F = this.fifthsHere();
-    tn.forEach(({ n }) => { n.m = diatonicShift(n.m, steps, F); n.p = 0; });
+    tn.forEach(({ n }) => { n.m = this.shiftM(n.m, steps, F); n.p = 0; });
     this.refreshNotes(tn);
     this.changed();
     this.auditionSel(tn, 0.3);
@@ -3125,7 +3159,8 @@ export class Editor {
       semi = (((f - old) * 7) % 12 + 12) % 12;
       if (semi > 6) semi -= 12;
       const t0 = L.mStart[from];
-      for (const { ev } of this.lists()) {
+      for (const { ev, gi } of this.lists()) {
+        if (this.isPerc(gi)) continue;
         let t = 0;
         for (const e of ev) {
           if (t >= t0) {
@@ -3420,7 +3455,7 @@ export class Editor {
   // playback/audition sounds at the keyboard's transposition, like the keys themselves
   pnRaw(m, ...a) { this.engine.playNote(m + (this.hooks.transpose ? this.hooks.transpose() : 0), ...a); }
   // notes of the current staff sound at concert pitch (transposing instruments in written view)
-  pn(m, ...a) { const st = layout(this.sc).staves[this.staff]; this.pnRaw(m + (st ? soundShift(this.sc, st.pi) : 0), ...a); }
+  pn(m, ...a) { if (this.isPerc()) { this.engine.playDrum(m, a[0], a[1] || this.engine.now); return; } const st = layout(this.sc).staves[this.staff]; this.pnRaw(m + (st ? soundShift(this.sc, st.pi) : 0), ...a); }
   noteOn(m, src = 'kb') {
     if (this.play) return;
     // the microphone also hears the keys being played (speaker / acoustic piano): no phantom notes
@@ -3531,6 +3566,7 @@ export class Editor {
     const LL = layout(this.sc);
     const mi = LL.measAt(startT);
     const base = startT <= LL.mStart[mi] ? LL.mStart[mi] : LL.mStart[mi] + LL.mLen[mi];
+    if (this.isPerc() && targets.length === 1) { this.writeDrums(this.staff, qn.map((n) => ({ t: base + n.a, m: n.m }))); return targets; }
     const MS = measures(this.sc, base + 4 * 4 * DIV);
     targets.forEach((gi, ti) => {
       // each hand on its own: a held note of one hand must not be cut by an attack of the other
@@ -3545,6 +3581,14 @@ export class Editor {
       });
     });
     return targets;
+  }
+  // hits with score times into the bars of a percussion staff
+  writeDrums(gi, hits) {
+    if (!hits.length) return;
+    const MS = measures(this.sc, Math.max(...hits.map((h) => h.t)) + 1), by = new Map();
+    let m = 0;
+    [...hits].sort((a, b) => a.t - b.t).forEach((h) => { while (m + 1 < MS.n && MS.starts[m + 1] <= h.t) m++; if (!by.has(m)) by.set(m, []); by.get(m).push({ t: h.t - MS.starts[m], m: h.m }); });
+    for (const [k, hs] of by) writeBar(this.sc, gi, k, hs);
   }
   // free playing: no metronome. Beats and tempo follow the player, the first attack is the first beat
   async startFreePlay({ grid = 12, split = true } = {}) {

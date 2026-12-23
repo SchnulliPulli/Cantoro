@@ -15,6 +15,8 @@ import { SWINGS } from './express.js';
 import * as versions from './versions.js';
 import { audioExport, voicesOf } from './audiofile.js';
 import { _render, FORMATS, exportAs, readProject, PAGE_FORMATS, layoutOf, partLayoutOf, partUnits } from './export.js';
+import { DRUMS, GROOVES, drumOf } from './drums.js';
+import { barHits, writeBar, grooveHits } from './drumgrid.js';
 import { LEVELS, choirCheck, addBreaths, reduction, sungLines, isKeys } from './choir.js';
 import { recogniseSmart, toScore, withOptions } from './omr.js';
 import { BeatDetector } from './beat.js';
@@ -227,7 +229,9 @@ function userDown(midi, vel = 0.8, fromMidi = false) {
   }
   engine.init();
   const sounding = midi + settings.transpose;
-  if (!(fromMidi && settings.midiLocal === false)) engine.noteOn(sounding, vel, 'user');
+  const drum = activeTab === 'edit' && editor.isPerc();
+  if (drum) engine.playDrum(midi, Math.max(0.35, vel), engine.now); // percussion staff: keys and pads play the drums
+  else if (!(fromMidi && settings.midiLocal === false)) engine.noteOn(sounding, vel, 'user');
   held.set(midi, { count: h ? h.count : 1, sounding });
   kbs.forEach((k) => k.setMark(midi, 'down', true));
   recorder.note(sounding, vel, true);
@@ -4373,6 +4377,7 @@ $('edKey').innerHTML = Array.from({ length: 15 }, (_, i) => i - 7).map((f) => `<
 const DUR_NAME = Object.fromEntries(DURS.map((d) => [d.id, d.name]));
 function syncEditorUI() {
   const sc = editor.sc;
+  syncDrums();
   if (editor.pen && editor.pen.active) syncPenBar();
   document.querySelectorAll('#edDurs [data-d]').forEach((b) => b.classList.toggle('on', b.dataset.d === editor.cur.d));
   $('edDot').classList.toggle('on', !!editor.cur.dots);
@@ -4434,7 +4439,7 @@ function syncEditorUI() {
     const r = editor.range();
     if (editor.msel.length) st = `Auswahl: ${selSummary()} · ↑↓ / Alt+↑↓ / Strg+↑↓ · Ziehen verschiebt`;
     else if (editor.isRange) st = `Bereich: ${r[1] - r[0] + 1} Elemente · Strg+C/X/V/D · ↑↓ transponieren`;
-    else if (pc) st = `Takt ${measNo(L, L.measAt(pc.t))}${editor.voice ? ' · Stimme ' + (editor.voice + 1) : ''} · ${e.rest ? 'Pause' : e.n.map((n) => noteName(n.m, settings.naming)).join(' ')} · ${e.gr ? 'Vorschlag' : DUR_NAME[e.d] + (e.dots === 2 ? ' doppelt punktiert' : e.dots ? ' punktiert' : '') + (e.tup ? ` (${TUP_NAME[tupCount(e.tup)] || tupCount(e.tup) + '-tole'})` : '')}`;
+    else if (pc) st = `Takt ${measNo(L, L.measAt(pc.t))}${editor.voice ? ' · Stimme ' + (editor.voice + 1) : ''} · ${e.rest ? 'Pause' : e.n.map((n) => (editor.isPerc() ? drumOf(n.m)?.short || n.m : noteName(n.m, settings.naming))).join(' ')} · ${e.gr ? 'Vorschlag' : DUR_NAME[e.d] + (e.dots === 2 ? ' doppelt punktiert' : e.dots ? ' punktiert' : '') + (e.tup ? ` (${TUP_NAME[tupCount(e.tup)] || tupCount(e.tup) + '-tole'})` : '')}`;
   } else st = `${DUR_NAME[editor.cur.d]}${editor.cur.dots ? ' punktiert' : ''} · Klavier, MIDI oder A–H tippen`;
   $('edStatus').textContent = st;
   // properties
@@ -4488,7 +4493,7 @@ $('edMulti').onclick = () => {
 var hintActs = []; // var: syncEditorUI may run before this line
 function renderHints() {
   const box = $('edHints');
-  const on = settings.edHints !== false && !editor.play && !editor.rec && !editor.msel.length && !editor.isRange && !$('tab-edit').hidden;
+  const on = settings.edHints !== false && !editor.isPerc() && !editor.play && !editor.rec && !editor.msel.length && !editor.isRange && !$('tab-edit').hidden;
   let h = null;
   if (on) try { h = computeHints(editor, settings.naming === 'en' ? 'en' : 'de'); } catch (err) { console.warn('hints', err); }
   hintActs = [];
@@ -5722,6 +5727,7 @@ cmd('metroPlay', 'Wiedergabe', 'Metronom bei Wiedergabe an/aus', () => { editor.
 cmd('solo', 'Wiedergabe', 'Nur aktuelles System abspielen (Solo) an/aus', () => { editor.solo = editor.solo == null ? editor.staff : null; toast(editor.solo == null ? 'Solo aus – alle Systeme' : 'Solo: nur System ' + (editor.solo + 1), 1400); });
 cmd('props', 'Stück', 'Titel, Tonart, Taktart, Instrumente …', () => openProps(true));
 cmd('satb', 'Stück', 'Chorsatz (SATB) aus der Melodie erstellen', () => { openAssist(true); assistTab('voices'); });
+cmd('drums', 'Eingabe', 'Schlagzeug-Raster', () => { const gi = editor.staves.findIndex((s) => s.clef === 'perc'); if (gi < 0) { editor.snapshot(); editor.sc.parts.push({ name: 'Schlagzeug', staves: [{ clef: 'perc', ev: [] }] }); drumOff = false; editor.setStaff(editor.staves.length - 1, 0); editor.changed(); } else { drumOff = editor.isPerc() ? !drumOff : false; if (!editor.isPerc()) editor.setStaff(gi, 0); } syncEditorUI(); }, { on: () => editor.isPerc() && !drumOff });
 cmd('reduction', 'Stück', 'Klavierauszug aus den Stimmen erstellen', () => { openAssist(true); assistTab('voices'); $('eaRedGo').closest('.ea-sec').scrollIntoView({ block: 'start' }); });
 cmd('choircheck', 'Stück', 'Stimmumfang und Atemstellen prüfen', () => { openAssist(true); assistTab('check'); choirGo(); $('eaChGo').closest('.ea-sec').scrollIntoView({ block: 'start' }); });
 cmd('assist', 'Stück', 'Assistent (Akkorde, Begleitung, 2. Stimme, Satz-Check)', () => $('edAssistBtn').click());
@@ -6139,6 +6145,113 @@ $('eaCheck').onclick = () => {
   $('eaCheckSum').textContent = is.length ? `${is.length} Hinweise` : 'Keine Probleme gefunden ✓';
   showIssues($('eaIssues'), is, /range|space/);
 };
+// ----- percussion: one bar as a grid, the row names are pads -----
+$('drGroove').innerHTML = '<option value="">Muster …</option>' + Object.entries(GROOVES).map(([k, g]) => `<option value="${k}">${g.name}</option>`).join('');
+var drumReady = true; // syncEditorUI may run before this line
+let drumOff = false, drumMeas = 0, drumSig = '', drumPaint = null;
+const KIT = [49, 51, 42, 46, 50, 47, 43, 38, 37, 36, 44];
+function drumMeasNow() {
+  const L = editor.lay || edLayout(editor.sc), e = editor.selEv();
+  const t = editor.sel >= 0 ? editor.timeOf(editor.staff, editor.sel, editor.voice) - (e ? 1 : 0) : 0;
+  return Math.max(0, L.measAt(Math.max(0, t)));
+}
+function syncDrums() {
+  if (!drumReady) return;
+  const on = activeTab === 'edit' && editor.sc && editor.isPerc() && !drumOff;
+  $('edDrums').classList.toggle('hidden', !on);
+  if ($('app').classList.toggle('drums', !!on) !== syncDrums.was) { syncDrums.was = !!on; requestAnimationFrame(() => window.dispatchEvent(new Event('resize'))); }
+  if (!on) { drumSig = ''; return; }
+  if (!editor.play && !drumPaint) {
+    // follows the selection, but stays where the grid was moved to
+    const sel = `${editor.staff}:${editor.voice}:${editor.sel}`;
+    if (syncDrums.sel !== sel) { syncDrums.sel = sel; if (!syncDrums.own) drumMeas = drumMeasNow(); syncDrums.own = false; }
+  }
+  const { hits, len, L } = barHits(editor.sc, editor.staff, drumMeas);
+  // another bar: the raster its hits need
+  if (syncDrums.m !== drumMeas) { syncDrums.m = drumMeas; const fits = (d) => hits.every((h) => h.t % d === 0); if (hits.length && !fits(+$('drDiv').value)) $('drDiv').value = String([12, 16].find(fits) || $('drDiv').value); }
+  const div = +$('drDiv').value;
+  $('drMeas').textContent = `Takt ${measNo(L, drumMeas)}`;
+  const used = new Set(hits.map((h) => (drumOf(h.m) || h).m));
+  const all = $('drSet').value === 'all', rows = DRUMS.filter((d) => all || KIT.includes(d.m) || used.has(d.m));
+  const n = Math.round(len / div), beat = L.mTime[Math.min(drumMeas, L.nMeas - 1)][1] === 8 ? 72 : 48;
+  const has = new Set(hits.map((h) => `${(drumOf(h.m) || h).m}:${Math.round(h.t / div)}`)), off = new Set(hits.filter((h) => h.t % div).map((h) => `${(drumOf(h.m) || h).m}:${Math.round(h.t / div)}`));
+  const html = rows.map((d) => `<button class="dr-pad${d.foot ? ' foot' : ''}" data-m="${d.m}" title="${d.name}">${d.short}</button>` + Array.from({ length: n }, (_, k) => `<i data-m="${d.m}" data-k="${k}" class="${has.has(d.m + ':' + k) ? 'on' : ''}${off.has(d.m + ':' + k) ? ' off' : ''}${(k * div) % beat === 0 ? ' b' : ''}"></i>`).join('')).join('');
+  if (html === drumSig) return;
+  drumSig = html;
+  $('drGrid').style.gridTemplateColumns = `minmax(84px, max-content) repeat(${n}, minmax(24px, 1fr))`;
+  $('drGrid').innerHTML = html;
+}
+function setHits(hits, m = drumMeas) {
+  writeBar(editor.sc, editor.staff, m, hits);
+  // the cursor stays in this bar
+  editor.voice = 0; editor.anchor = null; editor.msel = [];
+  const L = edLayout(editor.sc), pc = L.pv[0][editor.staff].filter((q) => q.t < L.mStart[m] + L.mLen[m]);
+  editor.sel = pc.length ? pc[pc.length - 1].ei : -1; editor.selByUser = false;
+  syncDrums.sel = `${editor.staff}:${editor.voice}:${editor.sel}`;
+}
+const cellHit = (el, on) => {
+  const div = +$('drDiv').value, m = +el.dataset.m, k = +el.dataset.k;
+  const same = (h) => (drumOf(h.m) || h).m === m && Math.round(h.t / div) === k;
+  const hits = barHits(editor.sc, editor.staff, drumMeas).hits;
+  if (hits.some(same) === on) return false;
+  setHits(on ? [...hits, { t: k * div, m }] : hits.filter((h) => !same(h)));
+  el.classList.toggle('on', on);
+  if (on) engine.playDrum(m, 0.7, engine.now);
+  return true;
+};
+$('drGrid').addEventListener('pointerdown', (e) => {
+  const pad = e.target.closest('.dr-pad');
+  engine.init();
+  if (pad) {
+    // pad: sounds and writes the drum with the chosen note value, together with a held one as a chord
+    e.preventDefault();
+    const m = +pad.dataset.m;
+    editor.lastDrum = m;
+    engine.playDrum(m, 0.8, engine.now);
+    pad.classList.add('hit'); setTimeout(() => pad.classList.remove('hit'), 120);
+    if (editor.play) return;
+    editor.noteOn(m); const up = (ev) => { if (ev.pointerId !== e.pointerId) return; editor.noteOff(m); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); };
+    addEventListener('pointerup', up); addEventListener('pointercancel', up);
+    return;
+  }
+  const c = e.target.closest('i[data-k]');
+  if (!c || editor.play) return;
+  if (e.pointerType === 'touch') { c.dataset.tap = '1'; return; } // a touch may become scrolling
+  e.preventDefault();
+  editor.snapshot();
+  drumPaint = { on: !c.classList.contains('on') };
+  cellHit(c, drumPaint.on);
+});
+$('drGrid').addEventListener('pointerover', (e) => { const c = drumPaint && e.target.closest('i[data-k]'); if (c) cellHit(c, drumPaint.on); });
+$('drGrid').addEventListener('click', (e) => { const c = e.target.closest('i[data-tap]'); if (!c) return; delete c.dataset.tap; if (editor.play) return; editor.snapshot(); cellHit(c, !c.classList.contains('on')); editor.changed(); });
+addEventListener('pointerup', () => { if (drumPaint) { drumPaint = null; editor.changed(); } });
+const drumGo = (d) => { drumMeas = Math.max(0, Math.min(drumMeas + d, edLayout(editor.sc).nMeas)); syncDrums.own = true; syncDrums(); syncDrums.own = false; };
+$('drPrev').onclick = () => drumGo(-1);
+$('drNext').onclick = () => drumGo(1);
+$('drDiv').value = '12';
+$('drDiv').onchange = $('drSet').onchange = () => syncDrums();
+$('drGroove').onchange = () => {
+  const g = $('drGroove').value; $('drGroove').value = '';
+  if (!g) return;
+  syncDrums.m = drumMeas;
+  editor.snapshot();
+  $('drDiv').value = GROOVES[g].div === 16 ? '16' : '12';
+  setHits(grooveHits(g, barHits(editor.sc, editor.staff, drumMeas).len)); editor.changed();
+};
+$('drCopy').onclick = () => {
+  const { hits, L } = barHits(editor.sc, editor.staff, drumMeas);
+  if (!hits.length) { toast('Dieser Takt ist leer.', 1500); return; }
+  const rest = L.nMeas - drumMeas - 1;
+  libDialog('Takt weiter kopieren', `<label>In wie viele folgende Takte? <input id="drN" type="number" min="1" max="200" value="${rest > 0 ? rest : 3}"></label><p class="muted small">Was dort im Schlagzeug steht, wird ersetzt.</p>`, (d) => {
+    const v = Math.min(200, Math.round(+d.querySelector('#drN').value || 0));
+    if (v < 1) return false;
+    editor.snapshot();
+    for (let k = 1; k <= v; k++) writeBar(editor.sc, editor.staff, drumMeas + k, hits.map((h) => ({ ...h })));
+    editor.changed(); toast(`In ${v} ${v === 1 ? 'Takt' : 'Takte'} kopiert`, 1500); return true;
+  });
+};
+$('drX').onclick = () => { drumOff = true; syncDrums(); toast('Klaviatur statt Raster. Zurück über Suchen → „Schlagzeug-Raster“', 2600); };
+syncDrums();
 // ranges and breathing places
 $('eaChLevel').innerHTML = Object.entries(LEVELS).map(([k, l]) => `<option value="${k}">${l.name}</option>`).join('');
 $('eaChLevel').value = LEVELS[settings.choirLevel] ? settings.choirLevel : 'laien';

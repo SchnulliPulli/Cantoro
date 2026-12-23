@@ -3,8 +3,10 @@
 // hands shared out by position; tempo, time signatures and key from the meta events. Notes are
 // placed on a 1/16 grid (1/32 when the file really uses it), overlapping lines become voice 2.
 import { assignHands } from './rhythm.js';
-import { newScore, DIV, measLenOf } from './editor.js';
+import { newScore, DIV, measLenOf, measures } from './editor.js';
 import { appendNotes } from './transcribe.js';
+import { writeBar } from './drumgrid.js';
+import { drumOf } from './drums.js';
 
 export const isMidi = (buf) => { const b = new Uint8Array(buf, 0, 4); return b[0] === 0x4d && b[1] === 0x54 && b[2] === 0x68 && b[3] === 0x64; };
 
@@ -71,16 +73,17 @@ const KEYBOARD = (prog) => prog == null || prog < 8 || (prog >= 16 && prog < 24)
 export function midiToScore(mid, title = 'MIDI') {
   const ppq = mid.ppq;
   const toDiv = (t) => (t * DIV) / ppq;
-  // type 0 / mixed tracks: one part per (track, channel); drums (channel 10) left out
+  // type 0 / mixed tracks: one part per (track, channel); channel 10 = drums, all in one part
+  const drums = [];
   const groups = [];
   mid.tracks.forEach((tr, ti) => {
     const byCh = new Map();
-    for (const n of tr.notes) { if (n.ch === 9) continue; if (!byCh.has(n.ch)) byCh.set(n.ch, []); byCh.get(n.ch).push(n); }
+    for (const n of tr.notes) { if (n.ch === 9) { drums.push(n); continue; } if (!byCh.has(n.ch)) byCh.set(n.ch, []); byCh.get(n.ch).push(n); }
     for (const [ch, notes] of byCh) groups.push({ name: tr.name, ch, prog: tr.prog[ch], notes, ti });
   });
-  if (!groups.length) throw new Error('Die MIDI-Datei enthält keine Noten (oder nur Schlagzeug).');
+  if (!groups.length && !drums.length) throw new Error('Die MIDI-Datei enthält keine Noten.');
   // grid: 1/16, or 1/32 when many attacks need it
-  const all = groups.flatMap((g) => g.notes);
+  const all = [...groups.flatMap((g) => g.notes), ...drums];
   const off16 = all.filter((n) => { const x = toDiv(n.tick) / 12; return Math.abs(x - Math.round(x)) > 0.2; }).length;
   const grid = off16 > all.length * 0.15 ? 6 : 12;
   const q = (t) => Math.round(toDiv(t) / grid) * grid;
@@ -140,6 +143,18 @@ export function midiToScore(mid, title = 'MIDI') {
       return st;
     });
     sc.parts.push({ name, staves });
+  }
+  if (drums.length) {
+    // each beat on its better grid: sixteenths or triplets
+    const beats = new Map(), bars = new Map(), gi = sc.parts.reduce((a, p) => a + p.staves.length, 0);
+    drums.forEach((n) => { const t = toDiv(n.tick), b = Math.floor((t + 3) / DIV); if (!beats.has(b)) beats.set(b, []); beats.get(b).push({ t: Math.max(0, t), m: drumOf(n.m) ? drumOf(n.m).m : n.m }); });
+    const MS = measures(sc, endT + 1);
+    for (const hs of beats.values()) {
+      const err = (g) => hs.reduce((a, h) => a + Math.abs(h.t / g - Math.round(h.t / g)) * g, 0), g = err(16) < err(12) * 0.6 ? 16 : 12;
+      for (const h of hs) { const t = Math.round(h.t / g) * g; let lo = 0, hi = MS.n - 1; while (lo < hi) { const k = (lo + hi + 1) >> 1; if (MS.starts[k] <= t) lo = k; else hi = k - 1; } if (!bars.has(lo)) bars.set(lo, []); bars.get(lo).push({ t: t - MS.starts[lo], m: h.m }); }
+    }
+    sc.parts.push({ name: 'Schlagzeug', staves: [{ clef: 'perc', ev: [] }] });
+    [...bars].sort((a, b) => a[0] - b[0]).forEach(([m, hs]) => writeBar(sc, gi, m, hs));
   }
   return sc;
 }
