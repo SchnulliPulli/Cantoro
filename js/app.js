@@ -6778,6 +6778,8 @@ const omrOpen = (on, keep = false) => {
   else { omrStopCam(); if (omr.busy) { omr.run++; omr.busy = false; $('omrBusy').classList.add('hidden'); } }
 };
 function omrStopCam() {
+  omr.camRun = (omr.camRun || 0) + 1; // a camera that is still being opened is not wanted any more
+  $('omrCamBtn').disabled = false; $('omr').classList.remove('omr-opening');
   if (omr.stream) { omr.stream.getTracks().forEach((t) => t.stop()); omr.stream = null; }
   clearTimeout(omr.watch); clearTimeout(omr.ringT); omr.cons = null;
   $('omr').classList.remove('omr-cam'); ['omrVideo', 'omrGuide', 'omrRing', 'omrHint', 'omrSwitch', 'omrZoom'].forEach((k) => $(k).classList.add('hidden'));
@@ -6788,28 +6790,41 @@ settings.scan = { auto: false, cam: '', ...(settings.scan || {}) };
 $('edCam').onclick = () => { if (!omr.pages.length || omr.done) omr.title = ''; omrOpen(true, true); };
 $('omrX').onclick = () => omrOpen(false);
 $('omr').addEventListener('click', (e) => { if (e.target === $('omr') && !omr.pages.length && !omr.stream) omrOpen(false); });
-$('omrCamBtn').onclick = () => omrStartCam();
+$('omrCamBtn').onclick = () => { if (!$('omr').classList.contains('omr-opening')) omrStartCam(); };
 async function omrStartCam(id = settings.scan.cam) {
+  omrStopCam();
+  const run = omr.camRun, old = () => omr.camRun !== run; let mine = null;
   try {
-    omrStopCam();
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('Dieser Browser gibt keine Kamera frei.');
+    $('omr').classList.add('omr-opening'); $('omrCamBtn').disabled = true; $('omrEmpty').classList.add('hidden'); $('omrHint').textContent = 'Kamera wird geöffnet …'; $('omrHint').classList.remove('hidden');
     const size = { width: { ideal: 3840 }, height: { ideal: 2160 } }, ask = (v) => navigator.mediaDevices.getUserMedia({ video: { ...v, ...size }, audio: false });
     const back = { facingMode: { ideal: 'environment' } };
-    omr.stream = id ? await ask({ deviceId: { exact: id } }).catch((e) => { if (e.name === 'NotAllowedError') throw e; return ask(back); }) : await ask(back);
+    const open = () => (id ? ask({ deviceId: { exact: id } }).catch((e) => { if (e.name === 'NotAllowedError') throw e; return ask(back); }) : ask(back));
+    // right after closing, the camera may be busy for a moment
+    mine = await open().catch(async (e) => { if (old() || !/NotReadable|Abort|TrackStart/.test(e.name)) throw e; await new Promise((q) => setTimeout(q, 600)); return open(); });
+    if (old()) { mine.getTracks().forEach((t) => t.stop()); return; } // closed or started again meanwhile
+    omr.stream = mine;
     const v = $('omrVideo');
-    v.srcObject = omr.stream; await v.play();
+    v.srcObject = mine; await v.play(); if (old()) return;
+    $('omr').classList.remove('omr-opening'); $('omrCamBtn').disabled = false; $('omrHint').classList.add('hidden');
     v.classList.remove('hidden'); $('omrCanvas').classList.add('hidden'); $('omrEmpty').classList.add('hidden'); $('omr').classList.add('omr-cam');
     omr.cur = -1;
-    const track = omr.stream.getVideoTracks()[0], caps = track.getCapabilities ? track.getCapabilities() : {};
+    const track = mine.getVideoTracks()[0], caps = track.getCapabilities ? track.getCapabilities() : {};
     omr.caps = caps; omr.cons = {}; omr.zoom = caps.zoom && caps.zoom.max / caps.zoom.min >= 1.2 ? (track.getSettings().zoom || caps.zoom.min) : 0;
     if ((caps.focusMode || []).includes('continuous')) omrCons({ focusMode: 'continuous' });
     omr.torch = !!caps.torch; omr.still = null; omr.flash = false;
     if ('ImageCapture' in window) { try { omr.still = new ImageCapture(track); const pc = await omr.still.getPhotoCapabilities(); omr.flash = !!(pc.fillLightMode || []).includes('flash'); } catch (e) { /* the video picture is used */ } }
+    if (old()) return;
     omrLight(omr.light && (omr.torch || omr.flash));
     $('omrFocus').style.visibility = omrCanFocus() ? '' : 'hidden'; omrZoomTo(omr.zoom);
     navigator.mediaDevices.enumerateDevices().then((l) => { const cams = l.filter((d) => d.kind === 'videoinput' && d.deviceId), rear = cams.filter((d) => !/front|vorder|user|facetime/i.test(d.label)); omr.cams = rear.length > 1 ? rear : cams; $('omrSwitch').classList.toggle('hidden', !omr.stream || omr.cams.length < 2); }).catch(() => {});
     omrAuto(settings.scan.auto);
     omrTray(); omrWatch();
-  } catch (err) { omrStopCam(); toast(err.name === 'NotAllowedError' ? 'Die Kamera ist für diese Seite gesperrt. Erlaube sie im Browser oder wähle „Foto / PDF“.' : 'Kamera nicht verfügbar: ' + err.message, 4500); }
+  } catch (err) {
+    if (old()) { if (mine) mine.getTracks().forEach((t) => t.stop()); return; }
+    omrStopCam(); if (omr.pages.length) { if (omr.cur < 0) omr.cur = omr.pages.length - 1; omrChanged(); } else $('omrEmpty').classList.remove('hidden');
+    toast(/NotReadable|Abort|TrackStart/.test(err.name) ? 'Die Kamera wird gerade von einer anderen App benutzt. Schließe diese und versuche es noch einmal.' : err.name === 'NotFoundError' ? 'Es wurde keine Kamera gefunden. Wähle „Foto / PDF“.' : err.name === 'NotAllowedError' ? 'Die Kamera ist für diese Seite gesperrt. Erlaube sie im Browser oder wähle „Foto / PDF“.' : 'Kamera nicht verfügbar: ' + err.message, 4500);
+  }
 }
 $('omrSwitch').onclick = () => {
   if (omr.shooting || !omr.stream) return;
