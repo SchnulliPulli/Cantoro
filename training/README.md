@@ -31,3 +31,15 @@ Strg+C hält jederzeit an, beim nächsten Start geht es weiter. Kommen später n
 - **„keine NVIDIA-Karte gefunden“:** Treiber von nvidia.com aktualisieren, dann „Einrichten“ wiederholen.
 - **Der Browser meldet sich nicht:** die angezeigte Adresse `http://127.0.0.1:…` von Hand in Chrome, Edge oder Firefox öffnen.
 - **Von vorn beginnen:** den Ordner `arbeit` löschen, die Scans bleiben erhalten.
+
+## Zweites Netz (Nachlesen)
+
+Kleines Netz für einzelne Zeichen in zweifelhaften Takten, unabhängig vom ersten (Trainingspaket und Oberfläche betreffen nur das erste).
+
+```bash
+python nachlesen.py seiten 1600   # Übungsseiten in hoher Auflösung
+python nachlesen.py lernen 1.1    # Stunden
+python nachlesen.py export ../vendor/omr
+```
+
+Arbeitsordner: `arbeit/` oder Umgebungsvariable `CANTORO_ARBEIT`. Eingreifschwellen: `OPT` in `js/omrnach.js`. In `sw.js` nach neuem Netz `VCACHE` hochzählen.

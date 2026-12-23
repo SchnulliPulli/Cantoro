@@ -503,7 +503,7 @@ function assemble(R, img, traces, S) {
   for (let i = accs.length - 1; i >= 0; i--) if (rests.some((r) => r.v > accs[i].v && Math.abs(r.x - accs[i].x) < S * 0.7 && Math.abs(r.y - accs[i].y) < S * 1.3)) accs.splice(i, 1);
   // nearly seen: the second network (js/omrnach.js) looks at these places again when a bar does not work out
   const far = (q, l, dx, dy) => !l.some((o) => Math.abs(o.x - q.x) < S * dx && Math.abs(o.y - q.y) < S * dy);
-  const weak = [...peaks(R, ['w', 'h', 'q', 'e', 's', 't'], 0.07, c2 * 0.62, c2 * 0.36), ...peaks(R, ['Rw', 'Rh', 'Rq', 'Re', 'Rs', 'Rt'], 0.08, c2 * 0.8, c2 * 1.2)].filter((q) => far(q, heads, 0.62, 0.4) && far(q, rests, 0.7, 1));
+  const weak = peaks(R, ['Rw', 'Rh', 'Rq', 'Re', 'Rs', 'Rt'], 0.08, c2 * 0.8, c2 * 1.2).filter((q) => far(q, heads, 0.62, 0.4) && far(q, rests, 0.7, 1));
   const clefs = peaks(R, ['G', 'F', 'C', 'G8'], 0.2, c2 * 1.5, c2 * 2).filter((c) => c.v > 0.35 || c.p.G + c.p.G8 > 0.38); // undecided between G and G8 is still a clef
   const pale = peaks(R, ['G', 'F', 'C', 'G8'], 0.05, c2 * 1.5, c2 * 2); // only for staves without any clef, see below
   const digits = peaks(R, ['d1', 'd2', 'd3', 'd4', 'd5', 'd6', 'd7', 'd8', 'd9', 'tC', 'tcut'], 0.4, c2 * 0.7, c2 * 1);
