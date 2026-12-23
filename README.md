@@ -212,3 +212,7 @@ Reines HTML/CSS/JavaScript (ES-Module), kein Build-Schritt. Notensatz: OpenSheet
 ```
 python3 -m http.server 8000
 ```
+
+## Veröffentlichen
+
+Die Seite (piano.daeubler.eu) wird über GitHub Actions veröffentlicht: `.github/workflows/pages.yml` startet bei jedem Push auf `main`. In den Repo-Einstellungen unter Pages muss als Quelle „GitHub Actions“ stehen. Von Hand: Actions → „Seite veröffentlichen“ → „Run workflow“ (Branch `main`).
