@@ -1,5 +1,6 @@
 // Cantoro editor export: MusicXML, MXL, capella (.capx), MIDI, PDF / print, SVG, PNG, ABC, project file.
-import { DIV, DUR, evLen, layout, spell, toMusicXML as xmlOf, rootSpell, KINDS, chordLabel, playOrder, scoreInView, hasTrans } from './editor.js';
+import { VKEY, DIV, DUR, evLen, layout, spell, toMusicXML as xmlOf, rootSpell, KINDS, chordLabel, playOrder, scoreInView, hasTrans } from './editor.js';
+import { drumPitch } from './drums.js';
 // files carry written pitch plus <transpose>; MIDI, capella and ABC sound at concert pitch
 const toMusicXML = (sc, o) => xmlOf(hasTrans(sc) ? scoreInView(sc, true) : sc, o);
 const concert = (sc) => (hasTrans(sc) ? scoreInView(sc, false) : sc);
@@ -52,8 +53,10 @@ export function mxl(sc) {
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const CAP_CLEF = { G: 'treble', G8: 'G2-', F: 'bass', C3: 'alto' };
 const BASE = { w: '1/1', h: '1/2', q: '1/4', e: '1/8', s: '1/16', t: '1/32' };
+// formats without percussion get the drums as they stand on the staff
+const noDrums = (sc) => { if (!sc.parts.some((p) => p.staves.some((s) => s.clef === 'perc'))) return sc; const c = JSON.parse(JSON.stringify(sc)); c.parts.forEach((p) => p.staves.forEach((s) => { if (s.clef === 'perc') VKEY.forEach((k) => (s[k] || []).forEach((e) => (e.n || []).forEach((n) => { n.m = drumPitch(n.m); }))); })); return c; };
 export function capx(sc) {
-  sc = concert(sc);
+  sc = noDrums(concert(sc));
   const LY = layout(sc);
   const { staves, nMeas } = LY;
   const pieces = LY.pieces.map((ps) => ps.filter((q) => q.len > 0));
@@ -170,9 +173,10 @@ export function midi(sc, { chords = false, chordTones = null } = {}) {
   let ch = 0;
   const VEL = { ppp: 25, pp: 35, p: 50, mp: 64, mf: 78, f: 96, ff: 112, fff: 124 };
   sc.parts.forEach((p) => p.staves.forEach((s, si) => {
-    const c = ch++ % 16 === 9 ? ch++ % 16 : (ch - 1) % 16;
+    const perc = s.clef === 'perc'; // drums: always channel 10
+    const c = perc ? 9 : ch++ % 16 === 9 ? ch++ % 16 : (ch - 1) % 16;
     const nm = p.staves.length > 1 ? `${p.name} ${si + 1}` : p.name;
-    const evs = [{ t: 0, o: 0, b: [0xff, 0x03, ...vlq(str(nm).length), ...str(nm)] }, { t: 0, o: 0, b: [0xc0 | c, GM(p.name)] }];
+    const evs = [{ t: 0, o: 0, b: [0xff, 0x03, ...vlq(str(nm).length), ...str(nm)] }, { t: 0, o: 0, b: [0xc0 | c, perc ? 0 : GM(p.name)] }];
     [s.ev, s.v2 || [], s.v3 || [], s.v4 || []].forEach((list) => {
       let t = 0, vel = 78, lastCh = null;
       list.forEach((e, i) => {
@@ -214,7 +218,7 @@ export function midi(sc, { chords = false, chordTones = null } = {}) {
 
 // ---------- ABC notation ----------
 export function abc(sc, naming = 'en') {
-  sc = concert(sc);
+  sc = noDrums(concert(sc));
   const L = 12; // unit = 1/16
   const keyN = ['Cb', 'Gb', 'Db', 'Ab', 'Eb', 'Bb', 'F', 'C', 'G', 'D', 'A', 'E', 'B', 'F#', 'C#'][sc.fifths + 7];
   const minN = ['Ab', 'Eb', 'Bb', 'F', 'C', 'G', 'D', 'A', 'E', 'B', 'F#', 'C#', 'G#', 'D#', 'A#'][sc.fifths + 7];
@@ -290,7 +294,7 @@ async function pages(sc, { format = null, zoom = null, multiRest = null, marks =
   host.style.cssText = 'position:fixed;left:-10000px;top:0;width:794px;background:#fff';
   document.body.appendChild(host);
   try {
-    const osmd = new lib.OpenSheetMusicDisplay(host, { autoResize: false, backend: 'svg', drawTitle: credits, drawSubtitle: credits, drawComposer: credits, drawPartNames: true, autoBeam: false, pageFormat: format, pageBackgroundColor: '#ffffff', drawCredits: credits, autoGenerateMultipleRestMeasuresFromRestMeasures: multiRest != null ? multiRest : lay.multiRest });
+    const osmd = new lib.OpenSheetMusicDisplay(host, { percussionOneLineCutoff: 0, autoResize: false, backend: 'svg', drawTitle: credits, drawSubtitle: credits, drawComposer: credits, drawPartNames: true, autoBeam: false, pageFormat: format, pageBackgroundColor: '#ffffff', drawCredits: credits, autoGenerateMultipleRestMeasuresFromRestMeasures: multiRest != null ? multiRest : lay.multiRest });
     const R = osmd.EngravingRules;
     if (R) {
       const m = lay.margin;

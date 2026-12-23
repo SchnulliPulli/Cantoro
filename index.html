@@ -558,6 +558,17 @@
         </div>
       </aside>
       </div>
+      <div id="edDrums" class="ed-drums hidden" aria-label="Schlagzeug">
+        <div class="dr-bar">
+          <div class="dr-nav"><button class="btn ghost" id="drPrev" title="Takt davor" aria-label="Takt davor"><svg class="i"><use href="#i-left"/></svg></button><b id="drMeas">Takt 1</b><button class="btn ghost" id="drNext" title="Nächster Takt" aria-label="Nächster Takt"><svg class="i"><use href="#i-right"/></svg></button></div>
+          <div class="sel-wrap"><select id="drDiv" aria-label="Raster"><option value="24">Achtel</option><option value="12">Sechzehntel</option><option value="16">Triolen</option></select></div>
+          <div class="sel-wrap"><select id="drGroove" aria-label="Muster einsetzen"></select></div>
+          <button class="btn" id="drCopy" title="Diesen Takt in die folgenden Takte kopieren">Takt weiter kopieren</button>
+          <div class="sel-wrap"><select id="drSet" aria-label="Trommeln"><option value="kit">Schlagzeug</option><option value="all">alle Klänge</option></select></div>
+          <button class="help-x" id="drX" title="Raster schließen, Klaviatur zeigen" aria-label="Raster schließen"><svg class="i"><use href="#i-x"/></svg></button>
+        </div>
+        <div id="drGrid" class="dr-grid"></div>
+      </div>
       <div id="edProps" class="ed-props hidden">
         <div class="ed-props-box">
           <button class="help-x" data-close-props><svg class="i"><use href="#i-x"/></svg></button>

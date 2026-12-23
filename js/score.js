@@ -98,7 +98,7 @@ export class ScorePlayer {
     this.page = document.createElement('div');
     this.page.className = 'sheet-page';
     this.scroller.prepend(this.page);
-    this.osmd = new lib.OpenSheetMusicDisplay(this.page, {
+    this.osmd = new lib.OpenSheetMusicDisplay(this.page, { percussionOneLineCutoff: 0,
       autoResize: false,
       backend: 'svg',
       drawTitle: true,
