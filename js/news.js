@@ -1,6 +1,10 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 88, items: [
+    'Behoben: Die Kamera beim Scannen brach manchmal mit „Kamera nicht verfügbar“ ab und blieb im Hintergrund an',
+    'Beim Öffnen der Kamera steht jetzt „Kamera wird geöffnet …“ im Bild',
+  ] },
   { v: 87, items: [
     'Player: Das Einzählen kommt jetzt genau gleichmäßig, auch nach dem Springen mitten in einen Takt',
   ] },
