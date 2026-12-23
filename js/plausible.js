@@ -51,6 +51,9 @@ export function plausible(sc, { name = NAME_DE, max = 60 } = {}) {
     void len;
   }
 
+  // printed bar numbers that do not match the count
+  for (const [m, n, d] of (sc.scan && sc.scan.nums) || []) if (m < L.nMeas) { const q = (E[0][0] || []).find((z) => z.m === m); if (q) add({ type: 'number', level: 2, ...lab(q), key: n, msg: `Auf dem Blatt steht hier Takt ${n}, gezählt ist es Takt ${measNo(L, m)}. Davor ${d > 0 ? (d === 1 ? 'fehlt wohl ein Takt.' : `fehlen wohl ${d} Takte.`) : (d === -1 ? 'ist wohl ein Takt zu viel (Taktstrich falsch gelesen).' : `sind wohl ${-d} Takte zu viel.`)}`, fixes: [] }); }
+
   // ----- 2 single notes: leaps and range -----
   const setNote = (q, ni, n) => (s) => { const e = at(s, q.gi)[VKEY[q.v]][q.ei]; e.n[ni] = { ...e.n[ni], m: n.m, p: n.p }; e.n.sort((a, b) => a.m - b.m); };
   const roles = {}; try { sungLines(sc).forEach((l) => { if (l.role) roles[l.gi + ':' + l.v] = l.role; }); } catch (e) { /* no voices */ }

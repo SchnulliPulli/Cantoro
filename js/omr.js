@@ -11,8 +11,8 @@ import { toScoreNet } from './omrscore.js';
 
 // The neural network reads the page; the classic method below is only used when it cannot run
 // (no memory, model not loaded offline).
-export async function recogniseSmart(src, progress) {
-  try { return await readPage(src, progress); } catch (e) { console.warn('OMR-Netz:', e); const r = recognise(src.gray ? src : imageToGray(src)); r.classic = String(e.message || e); return r; }
+export async function recogniseSmart(src, progress, turn) {
+  try { return await readPage(src, progress, turn); } catch (e) { console.warn('OMR-Netz:', e); const r = recognise(src.gray ? src : imageToGray(src)); r.classic = String(e.message || e); return r; }
 }
 
 // diatonic index (oct*7+step) of the top staff line

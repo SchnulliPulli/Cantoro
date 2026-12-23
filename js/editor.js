@@ -563,7 +563,7 @@ export function layout(sc) {
   return {
     measLen: measLenOf(sc.beats, sc.beatType), staves, pieces, pieces2, pv, nMeas: MS.n,
     mStart: MS.starts, mLen: MS.lens, mTime: MS.times, mKey: MS.keys,
-    measAt: (t) => measIdx(MS, t), pickup: !!sc.pickup,
+    measAt: (t) => measIdx(MS, t), pickup: !!sc.pickup, no0: sc.no0 || 0,
   };
 }
 // tempo relation at a bar, e.g. the eighth before = the quarter from now on
@@ -595,7 +595,8 @@ export const REL_VAL = { h: ['𝅗𝅥', 96], hd: ['𝅗𝅥.', 144], q: ['♩',
 export const relText = (r) => (r ? `${REL_VAL[r[0]][0]} = ${REL_VAL[r[1]][0]}` : '');
 export const relTempo = (bpm, r) => Math.max(10, Math.min(400, Math.round((bpm * REL_VAL[r[1]][1]) / REL_VAL[r[0]][1])));
 // printed measure number (a pickup is measure 0)
-export const measNo = (L, m) => (L.pickup ? m : m + 1);
+// number of a bar as printed; excerpts and later pages may begin with a higher one (sc.no0 = bars before)
+export const measNo = (L, m) => (L.pickup ? m : m + 1) + (L.no0 || 0);
 
 // ---------- playback order: repeats, voltas, D.C./D.S., Fine, Coda (js/navorder.js) ----------
 export { playOrder };
@@ -942,8 +943,8 @@ export function toMusicXML(sc, opt = {}) {
               const nots = [];
               if (tStop) nots.push('<tied type="stop"/>');
               if (tStart) nots.push('<tied type="start"/>');
-              if (ni === 0 && q.first && has(e, 'slS')) nots.push(`<slur type="start" number="${v + 1}"/>`);
               if (ni === 0 && q.last && has(e, 'slE')) nots.push(`<slur type="stop" number="${v + 1}"/>`);
+              if (ni === 0 && q.first && has(e, 'slS')) nots.push(`<slur type="start" number="${v + 1}"/>`);
               if (ni === 0 && q.first && prev && prev.gl && !prev.rest && !e.rest) nots.push(`<slide type="stop" number="${v + 5}"/>`);
               if (ni === 0 && q.last && e.gl && list[q.ei + 1] && !list[q.ei + 1].rest) nots.push(`<slide type="start" number="${v + 5}" line-type="${e.gl === 'w' ? 'wavy' : 'solid'}">gliss.</slide>`);
               if (ni === 0 && tupStart) nots.push(`<tuplet type="start" bracket="yes"${tupRatio(e)[0] === 3 ? '' : ' show-number="actual"'}/>`);
@@ -1287,6 +1288,7 @@ export function fromMusicXML(xml) {
       const actual = toDiv(maxPos);
       const nominal = cadHere || measLenOf(time[0], time[1]); cadHere = 0;
       if (mi === 0 && first && actual > 0 && actual < nominal) sc.pickup = actual;
+      if (mi === 0 && first) { const n = parseInt(meas.getAttribute('number'), 10) - (sc.pickup ? 0 : 1); if (n > 0 && n < 5000) sc.no0 = n; }
       if (first && volta) MA(mi).volta = volta;
       mStart += mi === 0 && sc.pickup ? sc.pickup : nominal;
       mi++;
@@ -3304,7 +3306,7 @@ export class Editor {
   }
   gotoMeasure(no) {
     const L = layout(this.sc);
-    const m = Math.max(0, Math.min(L.nMeas - 1, no - (L.pickup ? 0 : 1)));
+    const m = Math.max(0, Math.min(L.nMeas - 1, no - (L.pickup ? 0 : 1) - (L.no0 || 0)));
     const t = L.mStart[m];
     const ev = this.ev;
     let acc = 0, idx = ev.length - 1;
