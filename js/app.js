@@ -922,7 +922,7 @@ async function openScoreNow(xml, piece) {
   } catch (e) {
     console.error(e);
     $('library').classList.remove('hidden');
-    toast('Noten konnten nicht geöffnet werden: ' + e.message, 5000);
+    toast('Diese Noten lassen sich leider nicht anzeigen (' + e.message + ')', 6000);
   } finally {
     scoreBusy(false);
   }
