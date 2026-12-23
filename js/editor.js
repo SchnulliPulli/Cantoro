@@ -1936,7 +1936,8 @@ export class Editor {
         if (gi < 0) continue; // tablature staff
         const own = this.lay && this.lay.staves[gi]; // a note on the other staff of the piano belongs to its voice
         if (own) { const g2 = gi - own.si + ((vid - 1) >> 2); if (this.lay.staves[g2] && this.lay.staves[g2].pi === own.pi) gi = g2; }
-        out.push({ x: p.x, y: p.y, gi, v: (vid - 1) % 4, g: !!(ve && ve.IsGrace), t: Math.round(sn.getAbsoluteTimestamp().RealValue * 4 * DIV), gn });
+        let y = p.y; try { const b = gn.vfnote[0].getYs()[gn.vfnoteIndex || 0] / 10; if (isFinite(b)) y = b; } catch (e) { /* not drawn */ } // where the head really is
+        out.push({ x: p.x, y, gi, v: (vid - 1) % 4, g: !!(ve && ve.IsGrace), t: Math.round(sn.getAbsoluteTimestamp().RealValue * 4 * DIV), gn });
       }
     }
     this.items = { gs, list: out };
@@ -1987,8 +1988,9 @@ export class Editor {
     // tap on the selected chord again: just the note under the pointer (once more: the whole chord)
     const e0 = this.list(h.gi, h.v)[h.ei];
     const same = h.gi === this.staff && h.v === this.voice && h.ei === this.sel && this.anchor == null && !e.shiftKey && !this.rangeMode;
-    if (same && h.ni != null && e0 && !e0.rest && e0.n.length > 1 && (!this.msel.length || (this.msel.length === 1 && this.msel[0].ei === h.ei))) {
-      const cur = this.msel[0];
+    const one = !e.shiftKey && !this.rangeMode && this.hooks.single && this.hooks.single();
+    if ((same || one) && h.ni != null && e0 && !e0.rest && e0.n.length > 1 && (one || !this.msel.length || (this.msel.length === 1 && this.msel[0].ei === h.ei))) {
+      const cur = same ? this.msel[0] : null;
       if (cur && cur.ni === h.ni) { this.msel = []; this.render(); this.notify(); this.audition(e0.n.map((n) => n.m), 0.3); }
       else { this.setMulti([{ gi: h.gi, v: h.v, ei: h.ei, ni: h.ni }]); this.audition([e0.n[h.ni].m], 0.4); }
       return;

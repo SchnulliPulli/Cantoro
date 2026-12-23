@@ -1,6 +1,11 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 93, items: [
+    'Prüfung nach dem Scannen: nur noch eine Frage pro Takt. Einzelne Wörter und Kleinigkeiten kommen erst, wenn du sie ansehen willst',
+    'Gleiche oder sehr ähnliche Stellen: Eine Korrektur gilt gleich auch für die anderen unsicheren Takte',
+    'Im Takt des Prüffensters lässt sich jede Note einzeln antippen, auch im Akkord, in jeder Stimme und bei Vorschlagsnoten',
+  ] },
   { v: 92, items: [
     'Tablet: Kamera füllt auch quer den ganzen Bildschirm, nach dem Lesen steht das Blatt groß neben den Knöpfen',
     'Blatt im Scan-Fenster vergrößern: mit zwei Fingern oder der Lupe. So triffst du beim Antippen die richtige Note',

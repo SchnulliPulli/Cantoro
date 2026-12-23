@@ -36,14 +36,22 @@ export function drawBar(box, sc, o) {
     } finally { busy = null; }
   })());
 }
+let lx = 0, ly = 0, at = 0;
 function put(box, p, { tap }) {
   const svg = p.svg.cloneNode(true); box.replaceChildren(svg);
+  // notes on the same place (two voices in unison): each tap takes the next one
   box.onclick = !tap ? null : (e) => {
-    const c = svg.getScreenCTM(); if (!c) return; const x = (e.clientX - c.e) / c.a, y = (e.clientY - c.f) / c.d; let b = null, bd = 45;
-    for (const q of p.items) { const d = Math.hypot(q.x - x, (q.y - y) * (q.rest ? 0.3 : 0.6)); if (d < bd) { bd = d; b = q; } }
-    if (b) tap(b);
+    const c = svg.getScreenCTM(); if (!c) return; const x = (e.clientX - c.e) / c.a, y = (e.clientY - c.f) / c.d; const D = p.items.map((q) => ({ q, d: Math.hypot(q.x - x, (q.y - y) * (q.rest ? 0.3 : 0.6)) })).filter((z) => z.d < 45).sort((a, b) => a.d - b.d); if (!D.length) return;
+    const same = D.filter((z) => Math.hypot(z.q.x - D[0].q.x, z.q.y - D[0].q.y) < 5); at = Math.hypot(e.clientX - lx, e.clientY - ly) < 14 ? at + 1 : 0; lx = e.clientX; ly = e.clientY;
+    tap(same[at % same.length].q);
   };
 }
+// where the head was really drawn: the graphical position is sometimes the same for all notes of a chord
+const place = (gn) => {
+  const p = gn.PositionAndShape.AbsolutePosition, g = gn.sourceNote.ParentVoiceEntry.IsGrace; let x = p.x * 10, y = p.y * 10;
+  try { const f = gn.vfnote[0], b = f.getYs()[gn.vfnoteIndex || 0], a = f.getAbsoluteX(); if (isFinite(b)) y = b; if (g && isFinite(a)) x = a + 5; } catch (e) { /* not drawn */ }
+  return { x, y };
+};
 async function paint(lib, sc, { gi, m, marks = [], words }) {
   const B = barScore(sc, gi, m, words); if (!B) return null;
   if (!host) { host = document.createElement('div'); host.setAttribute('aria-hidden', 'true'); host.style.cssText = 'position:absolute;left:-9999px;top:0;width:1500px;height:400px;overflow:hidden;visibility:hidden;contain:strict'; document.body.append(host); }
@@ -51,12 +59,12 @@ async function paint(lib, sc, { gi, m, marks = [], words }) {
   const mk = marks.filter((q) => q.gi === gi).flatMap((q) => { const i = (B.at[q.v || 0] || []).indexOf(q.ei); return i < 0 ? [] : [{ ...q, gi: 0, ei: i }]; });
   await osmd.load(toMusicXML(B.sc, { marks: mk })); osmd.zoom = 1; osmd.render();
   const svg = host.querySelector('svg'); if (!svg) return null;
-  const L = layout(B.sc), items = [];
+  const L = layout(B.sc), items = [], gr = new Map();
   for (const row of osmd.GraphicSheet.MeasureList || []) for (const gm of row || []) for (const se of (gm && gm.staffEntries) || []) for (const gve of se.graphicalVoiceEntries || []) {
-    const ns = (gve.notes || []).map((gn) => ({ gn, p: gn.PositionAndShape.AbsolutePosition })).sort((a, b) => b.p.y - a.p.y); if (!ns.length) continue;
-    const s = ns[0].gn.sourceNote, ve = s.ParentVoiceEntry; if (ve && ve.IsGrace) continue;
-    const v = ((ve && ve.ParentVoice ? ve.ParentVoice.VoiceId : 1) - 1) % 4, t = Math.round(s.getAbsoluteTimestamp().RealValue * 192), q = (L.pv[v][0] || []).find((z) => Math.abs(z.t - t) < 1.5 && !z.e.gr), ei = q ? B.at[v][q.ei] : -1; if (ei < 0) continue;
-    ns.forEach((n, ni) => items.push({ x: n.p.x * 10, y: n.p.y * 10, v, ei, ni: q.e.n.length > 1 ? ni : null, rest: !!q.e.rest }));
+    const ns = (gve.notes || []).map((gn) => ({ gn, ...place(gn) })).sort((a, b) => b.y - a.y); if (!ns.length) continue;
+    const s = ns[0].gn.sourceNote, ve = s.ParentVoiceEntry; 
+    const v = ((ve && ve.ParentVoice ? ve.ParentVoice.VoiceId : 1) - 1) % 4, t = Math.round(s.getAbsoluteTimestamp().RealValue * 192), q = ve && ve.IsGrace ? (L.pv[v][0] || []).filter((z) => z.e.gr)[(gr.set(v, (gr.get(v) ?? -1) + 1), gr.get(v))] : (L.pv[v][0] || []).find((z) => Math.abs(z.t - t) < 1.5 && !z.e.gr), ei = q ? B.at[v][q.ei] : -1; if (ei < 0) continue;
+    ns.forEach((n, ni) => items.push({ x: n.x, y: n.y, v, ei, ni: q.e.n.length > 1 ? ni : null, rest: !!q.e.rest }));
   }
   let bb = null; for (const g of svg.children) { const r = g.getBBox && g.getBBox(); if (!r || !r.width || r.width > 1450) continue; const z = bb || (bb = { a: 1e9, b: 1e9, c: -1e9, d: -1e9 }); z.a = Math.min(z.a, r.x); z.b = Math.min(z.b, r.y); z.c = Math.max(z.c, r.x + r.width); z.d = Math.max(z.d, r.y + r.height); }
   if (!bb) return null; const out = svg.cloneNode(true); out.removeAttribute('style'); out.setAttribute('viewBox', `${bb.a - 8} ${bb.b - 8} ${bb.c - bb.a + 16} ${bb.d - bb.b + 16}`); out.setAttribute('width', '100%'); out.setAttribute('height', '100%'); out.setAttribute('preserveAspectRatio', 'xMidYMid meet');

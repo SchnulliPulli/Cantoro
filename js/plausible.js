@@ -14,6 +14,20 @@ const placeOf = (n) => { const base = n.m - (n.p || 0), pc = mod(base, 12), i = 
 const fromPlace = (pl, ka) => { const s = STEPS[mod(pl, 7)], a = ka[s]; return { m: (Math.floor(pl / 7) + 1) * 12 + STEP_PC[s] + a, p: Math.sign(a) }; };
 const NAME_DE = (n) => { const pc = mod(n.m - (n.p || 0), 12), s = STEPS.find((q) => STEP_PC[q] === pc) || 'C'; const p = n.p || 0; const base = s === 'B' ? 'H' : s; return p > 0 ? base + 'is' : p < 0 ? (s === 'B' ? 'B' : s === 'E' ? 'Es' : s === 'A' ? 'As' : base + 'es') : base; };
 
+// After a scan: one question per bar, whatever is doubtful in it and in however many staves. What is most likely right anyway
+// (single words, a head between two places) is set aside as a trifle. Of the bars asked about on 84 test pages 8 of 10 were wrong
+const BIG = /^(short|left|align|unsure|harm|number|metre|octave|tuplet)$/;
+export function cards(list) {
+  const big = [], small = [], at = new Map();
+  for (const x of list) {
+    if (!BIG.test(x.type) || (x.type === 'align' && x.c < 1)) { small.push(x); continue; }
+    const own = /^(number|metre|octave|tuplet)$/.test(x.type), f = own ? null : at.get(x.m); // about more than this bar: a question of its own
+    if (!f) { x.peers = []; if (!own) at.set(x.m, x); big.push(x); } else f.peers.push(x);
+  }
+  // the staff with a correction to offer comes first
+  return { big: big.map((x) => { const all = [x, ...x.peers], h = all.find((q) => q.fixes.length) || x; delete x.peers; h.peers = all.filter((q) => q !== h); return h; }), small };
+}
+
 export function plausible(sc, { name = NAME_DE, max = 60 } = {}) {
   const L = layout(sc), out = [], ok = new Set((sc.scan && sc.scan.ok) || []);
   const add = (o) => { o.bar = measNo(L, o.m); o.id = `${o.type}:${o.gi}:${o.v || 0}:${o.m}:${o.key ?? ''}`; if (!ok.has(o.id)) out.push(o); };
@@ -33,7 +47,7 @@ export function plausible(sc, { name = NAME_DE, max = 60 } = {}) {
   // single notes 19 were justified). So it is only asked where the picture and the music both speak for something else
   const scan = !!(sc.scan && sc.scan.bars), weak = new Set(((sc.scan && sc.scan.heads) || []).map((h) => h.slice(0, 4).join(':'))), isWeak = (q, n) => !scan || weak.has([q.gi, q.v, q.ei, n.m].join(':'));
   const upbeat = sc.pickup ? L.mLen[0] : 0;
-  for (const [gi, m, c, fill, drop, off, gap] of (sc.scan && sc.scan.doubt) || []) {
+  for (const [gi, m, c, fill, drop, off, gap2] of (sc.scan && sc.scan.doubt) || []) {
     if (!L.staves[gi] || m >= L.nMeas || done.has(gi + ':' + m)) continue;
     if (upbeat && m === L.nMeas - 1 && fill === upbeat && !drop) continue; // upbeat and last bar make one bar together
     if (S.metre && fill === S.metre.short && !drop) continue; // one message for the whole piece
@@ -45,7 +59,7 @@ export function plausible(sc, { name = NAME_DE, max = 60 } = {}) {
       continue;
     }
     const evs = (E[0][gi] || []).filter((q) => q.m === m); if (!evs.length) continue;
-    const T = L.mStart[m], len = L.mLen[m];
+    const T = L.mStart[m], len = L.mLen[m], n0 = out.length;
     const rests = []; for (let i = evs.length - 1; i >= 0 && evs[i].e.rest; i--) rests.unshift(evs[i]);
     const gap = rests.reduce((a, q) => a + q.len, 0), notes = evs.slice(0, evs.length - rests.length);
     if (fill > 1 && gap >= fill - 1 && notes.length) {
@@ -62,9 +76,10 @@ export function plausible(sc, { name = NAME_DE, max = 60 } = {}) {
       add({ type: 'short', level: 2, ...lab(notes[notes.length - 1]), key: fill, msg: `Der Takt war beim Lesen zu kurz (es fehlten ${lenText(fill)}); aufgefüllt mit einer Pause.`,
         fixes: cand.map((k) => ({ label: `${notes.length > 1 ? ord(notes.indexOf(k.q)) + ' ' : ''}Note als ${valText(k.d)}`, go: (s) => { const ev = at(s, gi)[VKEY[0]]; const e = ev[k.q.ei]; e.d = k.d.d; if (k.d.dots) e.dots = k.d.dots; else e.dots = 0; drops.map((r) => r.ei).sort((a, b) => b - a).forEach((i) => ev.splice(i, 1)); } })) });
     } else if (drop > 0) add({ type: 'left', level: 2, ...lab(evs[0]), key: drop, msg: `${drop === 1 ? 'Ein Zeichen passte' : drop + ' Zeichen passten'} nicht in den Takt und ${drop === 1 ? 'wurde' : 'wurden'} weggelassen.`, fixes: [] });
-    else if (gap > 0) add({ type: 'align', level: 1, ...lab(evs[0]), key: 'g', msg: 'Hier wurde wohl eine Pause übersehen. Sie ist an der wahrscheinlichsten Stelle ergänzt.', fixes: [] });
+    else if (gap2) add({ type: 'align', level: 1, ...lab(evs[0]), key: 'g', msg: 'Hier wurde wohl eine Pause übersehen. Sie ist an der wahrscheinlichsten Stelle ergänzt.', fixes: [] });
     else if (off > 0) add({ type: 'align', level: 1, ...lab(evs[0]), key: off, msg: 'Die Töne stehen auf dem Blatt unter denen der anderen Stimmen, klingen hier aber zu einer anderen Zeit. Notenwerte prüfen.', fixes: [] });
     else if (c > 2.2) add({ type: 'unsure', level: 1, ...lab(evs[0]), key: 'c', msg: 'Notenwerte waren hier schwer zu lesen.', fixes: [] });
+    if (out.length > n0) out[out.length - 1].c = gap2 ? 9 : c;
     void len;
   }
 
@@ -166,7 +181,7 @@ export function plausible(sc, { name = NAME_DE, max = 60 } = {}) {
   out.sort((a, b) => b.level - a.level || a.m - b.m || a.gi - b.gi);
   // one finding per place
   const seen = new Map();
-  return out.filter((o) => { const k = (scan && /^(short|unsure)$/.test(o.type) ? '' : o.gi + ':' + o.v + ':') + (scan && /^(short|left|align|unsure)$/.test(o.type) ? 'm' + o.m + (/^(short|unsure)$/.test(o.type) ? o.type : '') : o.level > 1 || o.type === 'align' || o.type === 'unsure' ? 'm' + o.m + o.type : o.ei + '.' + (o.ni ?? '')); const f = seen.get(k); if (f) { if (scan && f.gi !== o.gi && f.m === o.m && /^m/.test(k)) f.more.add(o.gi); return false; } o.more = new Set(); seen.set(k, o); return true; }).map((o) => { const n = o.more.size; delete o.more; if (n) o.msg += n === 1 ? ' Auch eine andere Stimme in diesem Takt ist betroffen.' : ` Auch ${n} andere Stimmen in diesem Takt sind betroffen.`; return o; }).slice(0, max);
+  return out.filter((o) => { const k = o.gi + ':' + o.v + ':' + (scan && /^(short|left|align|unsure)$/.test(o.type) ? 'm' + o.m + (/^(short|unsure)$/.test(o.type) ? o.type : '') : o.level > 1 || o.type === 'align' || o.type === 'unsure' ? 'm' + o.m + o.type : o.ei + '.' + (o.ni ?? '')); if (seen.has(k)) return false; seen.set(k, o); return true; }).slice(0, max); // several staves in one bar: cards()
 }
 const at = (sc, gi) => sc.parts.flatMap((p) => p.staves)[gi];
 const ord = (i) => ['Erste', 'Zweite', 'Dritte', 'Vierte', 'Fünfte', 'Sechste', 'Siebte', 'Achte'][i] || `${i + 1}.`;

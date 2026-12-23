@@ -1,6 +1,7 @@
 // After a scan: what has only one sensible answer is put right without asking (js/plausible.js and js/spell.js
 // mark such corrections with auto / sure). Everything that was changed is listed, so that it can be looked up.
 import { plausible } from './plausible.js';
+import { fromOthers, carry } from './gleich.js';
 
 export async function autoFix(sc, text = null) {
   const list = [], S = sc.scan || (sc.scan = {});
@@ -13,6 +14,8 @@ export async function autoFix(sc, text = null) {
       (S.ok || (S.ok = [])).push(x.id);
     }
   }
+  let same = []; try { delete S.auto; same = carry(sc, fromOthers(sc)); } catch (e) { console.warn('Gleiche Takte:', e); }
+  list.unshift(...same);
   if (list.length) S.auto = list;
   return list;
 }
