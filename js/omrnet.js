@@ -263,9 +263,50 @@ function peaks(R, names, thr, dx, dy) {
   return keep;
 }
 
+// how far the page is turned (radians, positive = the lines rise to the right): the angle at which the
+// rows of a small picture differ most – staff lines are the longest straight things on the page
+export function skewOf(full, lim = 16) {
+  const im = resizeGray(full, Math.min(1, 1000 / Math.max(full.w, full.h))), { w, h } = im, n = normalise(im), D = new Float32Array(w * h);
+  // thin dark lines only: darker than the paper 3 pixels above and below
+  for (let y = 3; y < h - 3; y++) for (let x = 0; x < w; x++) { const v = n[y * w + x]; D[y * w + x] = Math.max(0, Math.min(0.6, v - Math.max(n[(y - 3) * w + x], n[(y + 3) * w + x]))); }
+  const score = (a) => {
+    const t = Math.tan(a), H = new Float32Array(h + w), off = w / 2; let s = 0;
+    for (let x = 2; x < w - 2; x += 2) { const d = t * (x - w / 2) + off; for (let y = 3; y < h - 3; y++) { const v = D[y * w + x]; if (v > 0.06) { const q = y + d, i = q | 0, f = q - i; H[i] += v * (1 - f); H[i + 1] += v * f; } } }
+    for (let i = 1; i < H.length; i++) s += (H[i] - H[i - 1]) ** 2;
+    return s;
+  };
+  const G = Math.PI / 180; let b = 0, bs = 0; const base = score(0);
+  for (let d = -lim; d <= lim; d += 0.5) { const q = score(d * G); if (q > bs) { bs = q; b = d; } }
+  for (let d = b - 0.4; d <= b + 0.41; d += 0.1) { const q = score(d * G); if (q > bs) { bs = q; b = d; } }
+  return bs > base * 1.12 ? b * G : 0;
+}
+// how far bar lines and stems still lean when the staves are level (the camera looked from the side)
+function leanOf(full, a) {
+  const im = resizeGray(full, Math.min(1, 1000 / Math.max(full.w, full.h))), r = a ? rotateGray(im, a) : im, t = new Uint8ClampedArray(r.w * r.h);
+  for (let y = 0; y < r.h; y++) for (let x = 0; x < r.w; x++) t[x * r.h + y] = r.gray[y * r.w + x];
+  return skewOf({ gray: t, w: r.h, h: r.w }, 8);
+}
+// turn the page by the angle a around its middle (no corner is cut off) and set leaning bar lines upright
+function rotateGray(img, a, lean = 0) {
+  const { gray, w, h } = img, c = Math.cos(a), s = Math.sin(a), sh = Math.tan(lean), W = Math.round(w * Math.abs(c) + h * (Math.abs(s) + Math.abs(sh))), H = Math.round(h * Math.abs(c) + w * Math.abs(s)), out = new Uint8ClampedArray(W * H);
+  const some = []; for (let i = 0; i < gray.length; i += 997) some.push(gray[i]);
+  some.sort((p, q) => p - q); out.fill(some[some.length >> 1]);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const dy = y - H / 2, dx = x - W / 2 - sh * dy;
+    const u = c * dx + s * dy + w / 2, v = -s * dx + c * dy + h / 2;
+    if (u < 0 || v < 0 || u > w - 1.001 || v > h - 1.001) continue;
+    const i = u | 0, j = v | 0, fx = u - i, fy = v - j, p = j * w + i;
+    out[y * W + x] = (gray[p] * (1 - fx) + gray[p + 1] * fx) * (1 - fy) + (gray[p + w] * (1 - fx) + gray[p + w + 1] * fx) * fy;
+  }
+  return { gray: out, w: W, h: H };
+}
+
 // one page: scale the picture so that the staff space suits the network, find staves and symbols
 export async function readPage(src, progress) {
-  const full = src.gray ? src : imageToGray(src, 3200);
+  let full = src.gray ? src : imageToGray(src, 3200);
+  const skew = skewOf(full);
+  const lean = leanOf(full, skew);
+  if (Math.abs(skew) > 0.012 || Math.abs(lean) > 0.02) full = rotateGray(full, skew, lean);
   const g0 = guessSpace(full), g1 = guessSpaceSoft(full), same = g0 && g1 && Math.abs(g0 / g1 - 1) < 0.2, g = same || (g0 >= 6 && g1 / g0 > 2.3) ? g0 : g1 || g0, g2 = g === g0 ? g1 : g0;
   let S = 0, img, R, st = [];
   const tries = g ? [SPACE / g, ...(same || !g2 ? [] : [SPACE / g2])] : [900 / full.w, 1300 / full.w, 1900 / full.w];
@@ -310,9 +351,60 @@ function assemble(R, img, traces, S) {
     st.posAt = (x, y) => { const t = st.topAt(x), b = st.botAt(x); return ((y - t) / (b - t)) * 8; };
     return st;
   });
+  // are there really five lines? In small steps: dark at the three inner lines, light between them.
+  // Headings drop out, and ends that run on over the edge of the page are cut off
+  const five = (st, xa, xb, o = 0, dk = 0, wob = 1) => {
+    const row = (pos, j) => { let a = 0, c = 0; for (let x = Math.round(xa); x < xb; x++) { const y = Math.round(st.topAt(x) + o + pos * (st.s + dk) + j); if (y > 0 && y < img.h && x > 0 && x < img.w) { a += img.gray[y * img.w + x]; c++; } } return c ? a / c : 255; };
+    let e = 0;
+    for (let k = 0; k < 5; k++) e -= (wob ? Math.min(row(k, -1.5), row(k, -0.75), row(k, 0), row(k, 0.75), row(k, 1.5)) : row(k, 0)) / 5;
+    for (let k = 0; k < 4; k++) e += row(k + 0.5, 0) / 4;
+    return e; // grey levels: spaces minus lines
+  };
+  // a staff traced with a wrong distance of the lines (lyrics pulled at it): look for the five lines near by
+  const whole = (st, o, k) => { let e = 0, n = 0; for (let x = st.left + S; x < st.right - S; x += S * 6) { e += five(st, x, x + S * 3, o, k); n++; } return n ? e / n : 0; };
+  staves.forEach((st) => {
+    if (Math.abs(st.s / S - 1) < 0.12 || st.right - st.left < S * 20) return;
+    let b = { e: whole(st, 0, 0) * 1.5, o: 0, k: 0 };
+    for (const f of [0.9, 0.95, 1, 1.05, 1.1]) for (let o = -1.5; o <= 1.5; o += 0.1) { const e = whole(st, o * S, S * f - st.s); if (e > b.e) b = { e, o: o * S, k: S * f - st.s }; }
+    if (!b.k) return;
+    st.pts.forEach((p) => { p.t += b.o; p.b = p.t + (st.s + b.k) * 4; }); st.s += b.k;
+  });
+  // the traced lines may run a quarter of a space beside the printed ones: move them where the five lines
+  // are really dark
+  staves.forEach((st) => {
+    const W = S * 4, at = [];
+    for (let x = st.left; x < st.right - W * 0.5; x += W) {
+      const xa = x, xb = Math.min(st.right, x + W), E = [];
+      for (let o = -0.45; o <= 0.46; o += 0.075) for (const k of [-0.05, -0.025, 0, 0.025, 0.05]) E.push({ e: five(st, xa, xb, (o - k * 2) * S, k * S, 0), o, k });
+      // the middle of everything that fits nearly as well as the best (lines are thick)
+      const top = Math.max(...E.map((q) => q.e)), good = E.filter((q) => q.e > top * 0.93), avg = (f) => good.reduce((a, q) => a + q[f], 0) / good.length, k = avg('k');
+      const b = top > 4 ? { o: (avg('o') - k * 2) * S, k: k * S } : { o: 0, k: 0 };
+      at.push({ x: (xa + xb) / 2, ...b });
+    }
+    if (at.length < 4) return;
+    const med = (i, f) => { const q = at.slice(Math.max(0, i - 1), i + 2).map((p) => p[f]).sort((a, b) => a - b); return q[q.length >> 1]; };
+    const m = at.map((p, i) => ({ x: p.x, o: med(i, 'o'), k: med(i, 'k') }));
+    st.pts.forEach((p) => {
+      let i = m.findIndex((q) => q.x > p.x); if (i < 0) i = m.length;
+      const a = m[Math.max(0, i - 1)], b = m[Math.min(m.length - 1, i)], f = b.x > a.x ? Math.max(0, Math.min(1, (p.x - a.x) / (b.x - a.x))) : 0;
+      const o = a.o + (b.o - a.o) * f, k = a.k + (b.k - a.k) * f; p.t += o; p.b += o + k * 4;
+    });
+  });
+  staves = staves.filter((st) => {
+    const W = S * 2.5, segs = [];
+    for (let x = st.left; x < st.right - W * 0.5; x += W) segs.push({ x, e: five(st, x, Math.min(st.right, x + W)) });
+    const top = segs.map((q) => q.e).sort((a, b) => b - a)[Math.floor(segs.length * 0.3)] || 0, ok = (q) => q.e > Math.max(4, top * 0.3);
+    st.lineE = top;
+    let a = 0, b = segs.length - 1; const run = (i, d) => ok(segs[i]) && (!segs[i + d] || ok(segs[i + d]) || (segs[i + 2 * d] && ok(segs[i + 2 * d])));
+    while (a < b && !run(a, 1)) a++; while (b > a && !run(b, -1)) b--;
+    if (b - a > 3) { if (a > 0) st.left = segs[a].x; if (b < segs.length - 1) st.right = segs[b].x + W; }
+    return true;
+  });
+  const es = staves.filter((st) => st.right - st.left > S * 20).map((st) => st.lineE).sort((a, b) => b - a), em = es[es.length >> 2] || 0;
+  staves = staves.filter((st) => st.lineE > em * 0.2);
   staves.sort((a, b) => a.top + (a.slope * (img.w / 2 - (a.left + a.right) / 2)) - (b.top + b.slope * (img.w / 2 - (b.left + b.right) / 2)));
   // symbols
-  const heads = peaks(R, ['w', 'h', 'q', 'e', 's', 't', 'grace'], 0.3, c2 * 0.62, c2 * 0.36);
+  const heads = peaks(R, ['w', 'h', 'q', 'e', 's', 't', 'grace'], 0.2, c2 * 0.62, c2 * 0.36).filter((q) => q.v > 0.3 || q.p.q + q.p.h + q.p.e + q.p.s + q.p.t > 0.48); // a head is there, only its kind is unsure
   // a staff whose lines were lost on one side: continue it beside its neighbour, if notes stand there
   for (const st of staves) for (const side of [-1, 1]) {
     const end = side < 0 ? st.left : st.right, mid = (x) => (st.topAt(x) + st.botAt(x)) / 2;
@@ -330,13 +422,17 @@ function assemble(R, img, traces, S) {
     if (side < 0) st.pts.unshift(...add.reverse()); else st.pts.push(...add);
     if (side < 0) st.left = to; else st.right = to;
   }
-  const accs = peaks(R, ['sharp', 'flat', 'nat', 'dsharp', 'ksharp', 'kflat'], 0.3, c2 * 0.6, c2 * 0.6);
-  const rests = peaks(R, ['Rw', 'Rh', 'Rq', 'Re', 'Rs', 'Rt'], 0.35, c2 * 0.8, c2 * 1.2);
+  const accs = peaks(R, ['sharp', 'flat', 'nat', 'dsharp', 'ksharp', 'kflat'], 0.12, c2 * 0.6, c2 * 0.6)
+    .filter((q) => q.v > 0.3 || heads.some((h) => h.v > 0.3 && h.x - q.x > S * 0.8 && h.x - q.x < S * 2.3 && Math.abs(h.y - q.y) < S * 0.45)); // faint ones only right before a note of the same height
+  const rests = peaks(R, ['Rw', 'Rh', 'Rq', 'Re', 'Rs', 'Rt'], 0.3, c2 * 0.8, c2 * 1.2);
+  // a quarter rest looks a little like a sharp
+  for (let i = accs.length - 1; i >= 0; i--) if (rests.some((r) => r.v > accs[i].v && Math.abs(r.x - accs[i].x) < S * 0.7 && Math.abs(r.y - accs[i].y) < S * 1.3)) accs.splice(i, 1);
   const clefs = peaks(R, ['G', 'F', 'C', 'G8'], 0.2, c2 * 1.5, c2 * 2).filter((c) => c.v > 0.35 || c.p.G + c.p.G8 > 0.38); // undecided between G and G8 is still a clef
   const digits = peaks(R, ['d1', 'd2', 'd3', 'd4', 'd5', 'd6', 'd7', 'd8', 'd9', 'tC', 'tcut'], 0.4, c2 * 0.7, c2 * 1);
   const reps = peaks(R, ['repS', 'repE'], 0.4, c2 * 0.7, c2 * 1.5);
   // the C of common time is no whole note
   for (let i = heads.length - 1; i >= 0; i--) { const q = heads[i]; if ((q.k === 'w' || q.k === 'h') && digits.some((d) => d.k[0] === 't' && Math.abs(d.x - q.x) < S * 0.9 && Math.abs(d.y - q.y) < S * 1.2 && d.p[d.k] > 0.5)) heads.splice(i, 1); }
+  for (let i = rests.length - 1; i >= 0; i--) if (digits.some((d) => d.k[0] === 't' && Math.abs(d.x - rests[i].x) < S * 1.5 && Math.abs(d.y - rests[i].y) < S * 1.5)) rests.splice(i, 1);
   const own = (p, lim) => { // nearest staff
     let b = null, bd = lim * S;
     for (const st of staves) { if (p.x < st.left - S * 2 || p.x > st.right + S * 2) continue; const t = st.topAt(p.x), u = st.botAt(p.x), d = p.y < t ? t - p.y : p.y > u ? p.y - u : 0; if (d < bd) { bd = d; b = st; } }
@@ -344,8 +440,20 @@ function assemble(R, img, traces, S) {
   };
   staves.forEach((st) => { st.H = []; st.A = []; st.R = []; st.C = []; st.D = []; st.P = []; });
   for (const h of heads) { const st = own(h, 6.5); if (st) { h.attr = { dot: h.near('dot'), up: h.near('up'), down: h.near('down'), trip: h.near('trip'), tie: h.near('tie') }; h.posF = st.posAt(h.x, h.y); h.pos = Math.round(h.posF); st.H.push(h); } }
+  // text above and below the staff: a head out there needs its ledger lines (or a stem that says it is one)
+  const ledger = (h, st) => {
+    const dy = st.s, t = st.topAt(h.x), b = st.botAt(h.x), n = h.y < t ? Math.floor((t - h.y) / dy + 0.3) : Math.floor((h.y - b) / dy + 0.3);
+    if (n < 1) return 1;
+    const y = h.y < t ? t - n * dy : b + n * dy, px = (x, y) => { const i = Math.round(y) * img.w + Math.round(x); return i >= 0 && i < img.gray.length ? img.gray[i] : 255; };
+    // the line sticks out left and right of the head: dark there, paper above and below it
+    const side = (d) => { let best = 0; for (let j = -dy * 0.3; j <= dy * 0.3; j += 1) { let e = 0; for (const q of [0.78, 0.86, 0.94]) { const x = h.x + d * q * dy; e += Math.min(px(x, y + j - dy * 0.32), px(x, y + j + dy * 0.32)) - px(x, y + j); } best = Math.max(best, e / 3); } return best; };
+    return (side(-1) + side(1)) / 2 / Math.max(8, st.lineE);
+  };
+  staves.forEach((st) => { st.H = st.H.filter((h) => (h.posF > -1.6 && h.posF < 9.6) || h.v > 0.8 || ledger(h, st) > 0.35); });
+  // thick final bar lines are no notes
+  staves.forEach((st) => { st.H = st.H.filter((h) => h.x < st.right - S * 1.2 || h.v > 0.6); });
   for (const h of accs) { const st = own(h, 6.5); if (st) { h.posF = st.posAt(h.x, h.y); st.A.push(h); } }
-  for (const h of rests) { const st = own(h, 3.5); if (st) { h.attr = { dot: h.near('dot') }; h.pos = st.posAt(h.x, h.y); st.R.push(h); } }
+  for (const h of rests) { const st = own(h, 1.2); if (st && !heads.some((q) => q.v > h.v * 0.8 && Math.abs(q.x - h.x) < S * 0.9 && Math.abs(q.y - h.y) < S * 1.3)) { h.attr = { dot: h.near('dot') }; h.pos = st.posAt(h.x, h.y); st.R.push(h); } }
   for (const h of clefs) { const st = own(h, 1.5); if (st) { h.pos = st.posAt(h.x, h.y); st.C.push(h); } }
   for (const h of digits) { const st = own(h, 0.6); if (st) { h.pos = st.posAt(h.x, h.y); st.D.push(h); } }
   for (const h of reps) { const st = own(h, 0.3); if (st) st.P.push(h); }
@@ -354,7 +462,7 @@ function assemble(R, img, traces, S) {
   const hasClef = (st) => st.C.some((c) => c.v > 0.5 && c.x < st.left + S * 8), most = staves.filter(hasClef).length >= staves.length * 0.65;
   staves = staves.filter((st) => {
     const clef = hasClef(st), len = st.right - st.left;
-    if (clef) return true;
+    if (clef || (st.lineE > em * 0.5 && len > mlen * 0.6)) return true;
     let dev = 0; st.pts.forEach((p) => { dev = Math.max(dev, Math.abs(p.t - (st.topAt(st.left) + st.slope * (p.x - st.left)))); });
     return len > mlen * (most ? 0.85 : 0.5) && dev < S * 1.5 && st.H.length + st.R.length >= 3;
   });
@@ -421,7 +529,7 @@ function assemble(R, img, traces, S) {
   const gs = staves.map((st) => ({ st, c: st.C.filter((c) => c.x < st.left + S * 7).sort((p, q) => p.x - q.x)[0] })).filter((q) => q.c && q.c.k[0] === 'G').map((q) => ({ ...q, z: clefTail(img, q.st, q.c.x, S) }));
   const zs = gs.map((q) => q.z).filter((z) => z > 0.7).sort((x, y) => x - y), zn = zs[zs.length >> 2];
   if (zn < 1.9) gs.forEach((q) => { if (q.c.k === 'G' && q.c.p.G8 > 0.12 && q.z > zn + 0.45 && q.z < zn + 1.8) q.c.k = 'G8'; });
-  else if (gs.reduce((a, q) => a + q.c.p.G8, 0) > gs.length * 0.35) gs.forEach((q) => { if (q.z > 1.9 && q.z < 3.4) q.c.k = 'G8'; }); // tenor clefs only
+  else gs.forEach((q) => { if (q.z > 1.9 && q.z < 3.4) q.c.k = 'G8'; }); // tenor clefs only
   // what the dialog shows
   staves.forEach((st) => {
     const c0 = st.C.filter((c) => c.x < st.left + S * 7).sort((a, b) => a.x - b.x)[0];
