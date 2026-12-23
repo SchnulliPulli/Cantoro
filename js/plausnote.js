@@ -31,6 +31,8 @@ export function styleOf(sc, L, E, outside) {
     if (f && r && Math.abs(f + r - len(m)) < 1 && /^rep(E|SE|B)$/.test(b || '')) { S.halves.add(m); S.halves.add(rep); }
     if (b === 'repSE') rep = m + 1;
   }
+  // all voices equally short: printed like that. In the last bar nothing to say, elsewhere one message for all
+  S.same = new Set([...perBar].filter(([, f]) => L.staves.length > 1 && f.length === L.staves.length && whole(f)).map(([m]) => m));
   if (whole(first) && whole(last) && Math.abs(whole(first) + whole(last) - len(0)) < 1) { S.halves.add(0); S.halves.add(L.nMeas - 1); }
   // harmony: jazz, pop and modern pieces live on sounds that a chorale would not have
   const T = [...new Set(sound.map((q) => q.t))].sort((a, b) => a - b).filter((t) => (t - L.mStart[L.measAt(t)]) % 48 === 0); let k = 0, odd = 0; const act = [...sound].sort((a, b) => a.t - b.t); let i0 = 0;
@@ -61,6 +63,19 @@ function reMetre(s, L, short, [b, bt]) {
   }
   for (const [k, l] of drop) { const [gi, v] = k.split(':'), ev = st[gi][VKEY[v]]; for (const { cut, back } of l.reverse()) { const at = cut[cut.length - 1].ei; ev.splice(at, cut.length, ...(back > 0 ? decompose(back).map((d) => ({ d: d.d, dots: d.dots || 0, rest: true, n: [] })) : [])); } }
   s.beats = b; s.beatType = bt; if (s.scan && s.scan.doubt) s.scan.doubt = s.scan.doubt.filter((d) => d[3] !== short);
+}
+
+// one bar that is shorter than its metre in all voices
+export function shortBar(s, L, m, short) {
+  const st = s.parts.flatMap((p) => p.staves);
+  L.pv.forEach((pv, v) => pv.forEach((ps, gi) => {
+    const q = ps.filter((x) => x.t >= L.mStart[m] && x.t < L.mStart[m] + L.mLen[m]), cut = []; let left = short;
+    for (let i = q.length - 1; i >= 0 && left > 0 && q[i].e.rest && !q[i].e.gr; i--) { cut.push(q[i]); left -= q[i].len; }
+    if (!cut.length || left > 0) return;
+    st[gi][VKEY[v]].splice(cut[cut.length - 1].ei, cut.length, ...(left < 0 ? decompose(-left).map((d) => ({ d: d.d, dots: d.dots || 0, rest: true, n: [] })) : []));
+  }));
+  const M = s.meas || (s.meas = {}); (M[m] || (M[m] = {})).cad = L.mLen[m] - short;
+  if (s.scan && s.scan.doubt) s.scan.doubt = s.scan.doubt.filter((d) => d[1] !== m);
 }
 
 export function notation({ sc, L, E, S, add, lab, name, roles, RG, perc }) {
