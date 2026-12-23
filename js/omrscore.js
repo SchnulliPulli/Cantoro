@@ -382,7 +382,7 @@ export function toScoreNet(results, { title = 'Erkannte Noten' } = {}) {
     else if (m.dbl && i < M.length - 1 && !(M[i + 1] || {}).repS) MA(i).bar = m.repS ? 'repS' : 'double';
   });
   const piano = nSt === 2 && (all.some((sy) => sy.brace) || (clefs[0][0] === 'G' && clefs[1] === 'F'));
-  const NAMES = ['Sopran', 'Alt', 'Tenor', 'Bass'], choir = nSt === 4 && clefs[3] === 'F' && clefs[2] !== 'C3';
+  const men = nSt === 4 && clefs[0] === 'G8' && clefs[1] === 'G8', NAMES = men ? ['Tenor 1', 'Tenor 2', 'Bass 1', 'Bass 2'] : ['Sopran', 'Alt', 'Tenor', 'Bass'], choir = nSt === 4 && clefs[3] === 'F' && clefs[2] !== 'C3';
   const P = piano ? [{ name: 'Klavier', staves }] : staves.map((st, k) => ({ name: choir ? NAMES[k] : nSt === 1 ? 'Melodie' : `Stimme ${k + 1}`, staves: [st] }));
   return { title, composer: '', tempo: 90, beats: t0[0], beatType: t0[1], fifths: M[0].K, mode: 'major', ...(pickup ? { pickup } : {}), ...(Object.keys(meas).length ? { meas } : {}), parts: P };
 }
