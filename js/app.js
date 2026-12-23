@@ -1621,7 +1621,11 @@ async function syncDataUI() {
 addEventListener('cantoro-folder', () => syncDataUI());
 addEventListener('cantoro-data', () => markChanged());
 // reminder: due and something changed since the last backup
+let nagT = 0;
 function checkBackupNag() {
+  clearTimeout(nagT);
+  // never over a window or a check that is being worked on
+  if ([...document.querySelectorAll('.ed-props, #plausCard, .nq, dialog[open]')].some((e) => e.getClientRects().length)) { $('backupNag').classList.add('hidden'); nagT = setTimeout(checkBackupNag, 20000); return; }
   if (!backupDue(settings.autoBackup || 'weekly')) { $('backupNag').classList.add('hidden'); return; }
   const last = +(localStorage.getItem('cantoro-lastbackup') || 0);
   $('backupNagTxt').textContent = last ? `Letzte Sicherung ${ago(last)} – jetzt deine Noten sichern?` : 'Deine Noten sind bisher nur in diesem Browser – jetzt sichern?';
@@ -2301,6 +2305,9 @@ async function toggleFullscreen(force, lock = true) {
 // ---------------- piano-only mode ----------------
 // (pianoMode is declared near the top: used by buildKeyboards)
 let pmPrevTab = 'play';
+// Going back ourselves takes a moment. Whatever was opened meanwhile must not be taken for a press of the back key
+let ownBacks = 0;
+function ownBack() { ownBacks++; history.back(); }
 function setPianoMode(on) {
   if (on === pianoMode) return;
   pianoMode = on;
@@ -2314,7 +2321,7 @@ function setPianoMode(on) {
     // stacked, sideways one wide keyboard – it switches as the phone is turned
     if (isPhone) toggleFullscreen(true, false);
   } else {
-    if (history.state && history.state.pm) history.back();
+    if (history.state && history.state.pm) ownBack();
     if (isPhone) toggleFullscreen(false);
     if (pmPrevTab !== 'play') showTab(pmPrevTab);
   }
@@ -2330,7 +2337,18 @@ document.addEventListener('fullscreenchange', syncFull); syncFull();
 // closing with ✕ stays on the piano (back gesture still returns to where you came from)
 $('pmExit').onclick = () => { pmPrevTab = 'play'; setPianoMode(false); };
 $('pmDual').onclick = () => { settings.dual = !settings.dual; $('sDual').checked = $('qDual').checked = settings.dual; $('pmDual').classList.toggle('on', settings.dual); saveSettings(); buildKeyboards(); };
-window.addEventListener('popstate', () => { if (pianoMode) setPianoMode(false); if (scoreFocus) setScoreFocus(false); });
+window.addEventListener('popstate', () => {
+  if (ownBacks > 0) {
+    ownBacks--; const st = history.state || {}, want = !$('omr').classList.contains('hidden') ? 'om' : pianoMode ? 'pm' : scoreFocus ? 'sf' : '';
+    if (!ownBacks && want && !st[want]) history.pushState({ [want]: 1 }, '');
+    return;
+  }
+  if (!$('omr').classList.contains('hidden')) { // one step back: corners, camera, then the window itself
+    if (omr.crop || omr.stream || $('omr').classList.contains('omr-opening')) { if (omr.crop) omrCropEnd(); else $('omrCamEnd').onclick(); history.pushState({ om: 1 }, ''); } else omrOpen(false, false, true);
+    return;
+  }
+  if (pianoMode) setPianoMode(false); if (scoreFocus) setScoreFocus(false);
+});
 
 // ---------------- practice fullscreen: only the score and the piano ----------------
 // long rest in the voices that are heard: offer a button to jump to one bar before the next entry
@@ -2399,7 +2417,7 @@ function setScoreFocus(on) {
     toggleFullscreen(true, false);
     toast('Übe-Vollbild – Esc oder ✕ beendet', 1800);
   } else {
-    if (history.state && history.state.sf) history.back();
+    if (history.state && history.state.sf) ownBack();
     toggleFullscreen(false);
     $('app').classList.remove('fb-idle');
   }
@@ -6766,8 +6784,11 @@ $('eaTrGo').onclick = () => {
 // pages: { get: () => picture or canvas, thumb, turn: quarter turns by hand (null = automatic), res, lazy }
 const omr = { stream: null, results: [], title: '', pages: [], cur: -1 };
 $('omrKey').innerHTML = '<option value="auto">Automatisch</option>' + $('edKey').innerHTML;
-const omrOpen = (on, keep = false) => {
+const omrOpen = (on, keep = false, back = false) => {
   $('omr').classList.toggle('hidden', !on);
+  // the back key of the phone closes the scan, not the app
+  if (on) { $('backupNag').classList.add('hidden'); clearTimeout(nagT); nagT = setTimeout(checkBackupNag, 20000); if (!(history.state && history.state.om)) history.pushState({ om: 1 }, ''); }
+  else if (!back && history.state && history.state.om) ownBack();
   if (on && !(keep && omr.pages.length && !omr.done)) {
     omr.pages = []; omr.results = []; omr.cur = -1; omr.done = false; omr.sc = null;
     $('omrKey').value = 'auto'; $('omrClef').value = 'auto'; $('omrInfo').textContent = '';
@@ -7197,7 +7218,7 @@ async function omrRead() {
   const todo = omr.pages.filter((p) => !p.res); if (!todo.length) { omrChanged(); return; }
   omr.busy = true;
   const run = (omr.run = (omr.run || 0) + 1), bar = $('omrBusy'), t0 = performance.now(), n = todo.length;
-  const show = (i, p) => { bar.classList.remove('hidden'); bar.querySelector('b').textContent = n > 1 ? `Seite ${i + 1} von ${n} …` : 'Noten werden gelesen …'; bar.querySelector('i').style.width = Math.round(((i + p) / n) * 100) + '%'; };
+  const show = (i, p) => { if (omr.run !== run) return; bar.classList.remove('hidden'); bar.querySelector('b').textContent = n > 1 ? `Seite ${i + 1} von ${n} …` : 'Noten werden gelesen …'; bar.querySelector('i').style.width = Math.round(((i + p) / n) * 100) + '%'; };
   $('omrInfo').textContent = ''; ['omrNew', 'omrUse', 'omrSave'].forEach((k) => { $(k).disabled = true; });
   omrTray();
   let err = null;
@@ -7686,7 +7707,7 @@ $('dtFiles').onclick = () => {
   lib.classList.toggle('hidden');
   if (!lib.classList.contains('hidden')) { renderLibrary(); renderResume(); }
 };
-$('libScan').onclick = () => { omr.title = ''; omrOpen(true); };
+$('libScan').onclick = () => $('edCam').onclick();
 $('libMore').onclick = (e) => popMenu(e.currentTarget, [
   'Alle Daten (Stücke, Tabs, Aufnahmen, Einstellungen)',
   ['download', 'Sicherung speichern (ZIP)', '', () => $('backupBtn').click()],

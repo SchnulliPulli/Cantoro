@@ -1,6 +1,13 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 89, items: [
+    'Scannen am Handy: quer liegen jetzt alle Knöpfe neben dem Bild statt außerhalb; Drehen, Zuschneiden und Löschen sind größer',
+    'Die Zurück-Taste schließt beim Scannen erst die Kamera, dann das Fenster – nicht mehr die App',
+    'Scan aus Versehen geschlossen? Die Fotos sind beim nächsten Öffnen noch da, und der Balken „wird gelesen“ bleibt nicht mehr hängen',
+    'Prüfung: Ein kurzer Schlusstakt in allen Stimmen gilt nicht mehr als Fehler; mitten im Stück gibt es nur noch eine Meldung statt einer je Stimme',
+    'Der Hinweis „jetzt sichern?“ legt sich nicht mehr über das Scan-Fenster oder die Prüfung',
+  ] },
   { v: 88, items: [
     'Behoben: Die Kamera beim Scannen brach manchmal mit „Kamera nicht verfügbar“ ab und blieb im Hintergrund an',
     'Beim Öffnen der Kamera steht jetzt „Kamera wird geöffnet …“ im Bild',

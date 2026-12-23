@@ -3,7 +3,7 @@
 // Every finding says where and why, most of them come with a correction to accept. Pure module (no DOM).
 import { layout, measNo, evLen, decompose, keyAlter, STEPS, STEP_PC, VKEY, soundShift, partKeyShift } from './editor.js';
 import { sungLines, LEVELS } from './choir.js';
-import { styleOf, notation, symbolAt } from './plausnote.js';
+import { styleOf, notation, symbolAt, shortBar } from './plausnote.js';
 
 const mod = (a, n) => ((a % n) + n) % n;
 const CH = [[0, 4, 7], [0, 3, 7], [0, 3, 6], [0, 4, 8], [0, 4, 7, 10], [0, 4, 7, 11], [0, 3, 7, 10], [0, 3, 6, 10], [0, 3, 6, 9], [0, 5, 7], [0, 2, 7]];
@@ -36,6 +36,11 @@ export function plausible(sc, { name = NAME_DE, max = 60 } = {}) {
     if (S.metre && fill === S.metre.short && !drop) continue; // one message for the whole piece
     if (S.halves.has(m) && !drop && !off) continue; // one bar in two parts, around a repeat sign or a double line
     if (S.free && !drop && c < 4) continue;
+    if (S.same.has(m) && !drop) {
+      const q = gi === 0 && !S.free && m < L.nMeas - 1 && (E[0][0] || []).find((z) => z.m === m);
+      if (q) add({ type: 'short', level: 2, ...lab(q), key: 'alle' + fill, msg: `Alle Stimmen sind hier gleich lang, aber kürzer als der Takt (es fehlt ${lenText(fill)}). Vielleicht ist der Takt so gedruckt.`, fixes: [{ label: 'Kurzen Takt so übernehmen', go: (s) => shortBar(s, L, m, fill) }] });
+      continue;
+    }
     const evs = (E[0][gi] || []).filter((q) => q.m === m); if (!evs.length) continue;
     const T = L.mStart[m], len = L.mLen[m];
     const rests = []; for (let i = evs.length - 1; i >= 0 && evs[i].e.rest; i--) rests.unshift(evs[i]);
