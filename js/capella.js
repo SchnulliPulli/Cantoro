@@ -91,12 +91,14 @@ function parseDuration(dEl, curMeasure) {
 }
 
 // chord symbols typed as text objects at a note ("D7", "fis", "H7/Dis") – played by the auto accompaniment
-const CHORD_TXT = /^[A-Ha-h](is|es|s|#|♯|b|♭)?(m|min|moll|-|maj7|j7|Δ7?|M7|7|6|9|m7|m6|dim7?|°7?|o7?|ø7?|m7b5|aug|\+|sus[24]?|add9)?(\/[A-Ha-h](is|es|s|#|♯|b|♭)?)?$/;
+const CHORD_TXT = /^(N\.?C\.?|[A-Ha-h](is|es|s|#|♯|b|♭)?(m|min|moll|-|maj[79]|j7|Δ7?|M7|[2-9]|11|13|69|6\/9|m[679]|dim7?|°7?|o7?|ø7?|m7b5|7b9|7#5|\+7|aug|\+|7?sus[24]?|add[29]|m\(?maj7\)?)?(\/[A-Ha-h](is|es|s|#|♯|b|♭)?)?)$/;
+// figured bass typed as text objects: "6", "6 5", "4-3", "#", "7♭"
+const FIG_TXT = /^(?=.*[\d#♯♭♮])[#♯b♭♮\d][#♯b♭♮\d+\\/ \-–]{0,8}$/;
 function chordTextOf(el) {
   for (const t of descendants(el, 'text')) {
     const c = kid(t, 'content');
     const s = ((c && c.textContent) || '').trim();
-    if (s && s.length <= 10 && CHORD_TXT.test(s)) return s;
+    if (s && s.length <= 10 && (CHORD_TXT.test(s) || FIG_TXT.test(s))) return s;
   }
   return '';
 }

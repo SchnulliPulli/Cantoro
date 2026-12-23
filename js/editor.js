@@ -116,6 +116,13 @@ export const KINDS = {
   min6: { iv: [0, 3, 7, 9], xml: 'minor-sixth', txt: 'm6' },
   dom9: { iv: [0, 4, 7, 10, 14], xml: 'dominant-ninth', txt: '9' },
   add9: { iv: [0, 4, 7, 14], xml: 'major', txt: 'add9' },
+  maj9: { iv: [0, 4, 7, 11, 14], xml: 'major-ninth', txt: 'maj9' },
+  min9: { iv: [0, 3, 7, 10, 14], xml: 'minor-ninth', txt: 'm9' },
+  d7s4: { iv: [0, 5, 7, 10], xml: 'suspended-fourth', txt: '7sus4' },
+  d7b9: { iv: [0, 4, 7, 10, 13], xml: 'dominant', txt: '7b9' },
+  dom13: { iv: [0, 4, 7, 10, 21], xml: 'dominant-13th', txt: '13' },
+  mmaj7: { iv: [0, 3, 7, 11], xml: 'major-minor', txt: 'm(maj7)' },
+  power: { iv: [0, 7], xml: 'power', txt: '5' },
 };
 const FLAT_PCS = new Set([1, 3, 8, 10]);
 export function rootSpell(pc, fifths, pref = 0) {
@@ -601,6 +608,21 @@ export const measNo = (L, m) => (L.pickup ? m : m + 1) + (L.no0 || 0);
 // ---------- playback order: repeats, voltas, D.C./D.S., Fine, Coda (js/navorder.js) ----------
 export { playOrder };
 
+// ---------- figured bass: "6", "6/5", "4-3" (one after the other), "#" ----------
+const figCols = (t) => String(t).replace(/\|/g, '/').split(/\s*[-–]\s*/).map((c) => c.split(/[\/\s]+/).filter(Boolean)).filter((c) => c.length);
+const figNice = (x) => x.replace(/#/g, '♯').replace(/b/g, '♭').replace(/n/g, '♮');
+const figRows = (t) => { const C = figCols(t), n = Math.max(0, ...C.map((c) => c.length)); return Array.from({ length: n }, (_, r) => C.map((c) => (c[r] ? figNice(c[r]) : '\u2007')).join(' ')); };
+const FIG_ACC = { '#': 'sharp', '♯': 'sharp', '+': 'sharp', b: 'flat', '♭': 'flat', n: 'natural', '♮': 'natural' };
+function figXml(t, len) {
+  const C = figCols(t);
+  return C.map((c, i) => `<figured-bass>${c.map((x) => {
+    const m = /^([#♯+b♭n♮]?)(\d*)([#♯+b♭n♮]?)$/.exec(x); if (!m) return '';
+    return `<figure>${m[1] ? `<prefix>${FIG_ACC[m[1]]}</prefix>` : ''}${m[2] ? `<figure-number>${m[2]}</figure-number>` : ''}${m[3] ? `<suffix>${FIG_ACC[m[3]]}</suffix>` : ''}</figure>`;
+  }).join('')}<duration>${Math.round((len * (i + 1)) / C.length) - Math.round((len * i) / C.length)}</duration></figured-bass>`).join('');
+}
+const FIG_TXT = { sharp: '#', 'double-sharp': '#', cross: '#', flat: 'b', 'flat-flat': 'b', natural: 'n', 'slash-back': '#', slash: '#', backslash: '#' };
+const figOf = (el) => [...el.children].filter((f) => f.tagName === 'figure').map((f) => { const g = (n) => { const x = f.querySelector(n); return x ? x.textContent.trim() : ''; }; return (FIG_TXT[g('prefix')] || '') + g('figure-number') + (FIG_TXT[g('suffix')] || ''); }).filter(Boolean).join('/');
+
 // ---------- MusicXML export ----------
 const CLEF_XML = {
   G: '<sign>G</sign><line>2</line>', F: '<sign>F</sign><line>4</line>', C3: '<sign>C</sign><line>3</line>',
@@ -797,7 +819,8 @@ export function toMusicXML(sc, opt = {}) {
     const tabs = tabOn ? tabPlan(VKEY.map((k) => myStaves0[0].s[k]), p.tab, myStaves0[0].s.clef) : null;
     const multi = myStaves.length > 1;
     const ks = partKeyShift(sc, pi), trx = isWritten(sc) && p.trans && p.trans.chr ? p.trans : null;
-    for (let m = 0; m < nMeas; m++) {
+    const mEnd = opt.win ? Math.min(nMeas, opt.win.b + 4) : nMeas; // nothing after the section is needed
+    for (let m = 0; m < mEnd; m++) {
       const a = A(m);
       const t0 = mStart[m], ml = mLen[m], t1 = t0 + ml;
       const F = percPart[pi] ? 0 : normKey(mKey[m] + ks); // drums have no key
@@ -898,6 +921,7 @@ export function toMusicXML(sc, opt = {}) {
                 o.push(h + staffTag + '</harmony>');
               }
             }
+            if (q.first && e.fb && !opt.chordWords) o.push(figXml(e.fb, evLen(e)));
             if (q.first && e.txt) o.push(`<direction placement="${e.txtBelow ? 'below' : 'above'}"><direction-type><words font-style="italic">${esc(e.txt)}</words></direction-type>${staffTag}</direction>`);
             if (q.first && e.dyn) o.push(`<direction placement="below"><direction-type><dynamics><${e.dyn}/></dynamics></direction-type>${staffTag}</direction>`);
             if (q.first && has(e, 'ped')) o.push(`<direction placement="below"><direction-type><pedal type="start" line="no"/></direction-type>${staffTag}</direction>`);
@@ -977,6 +1001,8 @@ export function toMusicXML(sc, opt = {}) {
                   b.push(`<lyric number="${vv}"><syllabic>${syl}</syllabic><text>${esc(txt)}</text>${ext ? '<extend/>' : ''}</lyric>`);
                 }
               }
+              // the drawing library knows no figured bass: shown as lines of their own under the words
+              if (ni === 0 && q.first && e.fb && !e.rest && opt.chordWords) figRows(e.fb).forEach((tx, k) => b.push(`<lyric number="${7 + k}" name="fb"><syllabic>single</syllabic><text>${esc(tx)}</text></lyric>`));
               // analysis: its own line under the words
               if (ni === 0 && ana && ana.at.has(q)) ana.at.get(q).forEach((s, k) => { if (s) b.push(`<lyric number="${ana.verse[x.gi] + k}" name="analyse"><syllabic>single</syllabic><text>${esc(s)}</text></lyric>`); });
               b.push('</note>');
@@ -1087,6 +1113,7 @@ export function fromMusicXML(xml) {
     part.querySelectorAll(':scope > measure').forEach((meas) => {
       let pos = 0, maxPos = 0;
       const toDiv = (d) => Math.round((d * DIV) / divisions);
+      let figPend = '';
       for (const el of meas.children) {
         const tag = el.tagName;
         if (tag === 'attributes') {
@@ -1196,6 +1223,7 @@ export function fromMusicXML(xml) {
           }
           continue;
         }
+        if (tag === 'figured-bass') { const f = figOf(el); if (f) figPend = figPend ? figPend + '-' + f : f; continue; }
         if (tag !== 'note') continue;
         const isChord = !!el.querySelector('chord');
         const cau = () => { const ac = el.querySelector('accidental'); return ac && (ac.getAttribute('cautionary') === 'yes' || ac.getAttribute('parentheses') === 'yes') ? { ca: ac.getAttribute('parentheses') === 'yes' ? 'p' : 'c' } : {}; };
@@ -1269,7 +1297,7 @@ export function fromMusicXML(xml) {
         if (fg && fg.textContent.trim()) ev.fing = fg.textContent.trim();
         notations(ev);
         el.querySelectorAll('lyric').forEach((lyEl) => {
-          if (lyEl.getAttribute('name') === 'analyse') return;
+          if (/^(analyse|fb)$/.test(lyEl.getAttribute('name') || '')) return;
           const n = Math.max(1, Math.min(6, parseInt(lyEl.getAttribute('number'), 10) || 1));
           const s = txt(lyEl, 'syllabic');
           const t = [...lyEl.querySelectorAll('text')].map((x) => x.textContent).join('') + (s === 'begin' || s === 'middle' ? '-' : '') + (lyEl.querySelector('extend') && !(s === 'begin' || s === 'middle') ? '_' : '');
@@ -1280,6 +1308,7 @@ export function fromMusicXML(xml) {
         if (P && !isGrace) {
           ['dyn', 'ch', 'hp', 'ped', 'txt', 'txtBelow', 'clef'].forEach((k) => { if (P[k] != null) { ev[k] = P[k]; delete P[k]; } });
         }
+        if (figPend && !isGrace && !isRest) { ev.fb = figPend; figPend = ''; }
         arr.push(ev);
         lastEv[key2] = ev;
         if (!isGrace) { lastAny[st] = ev; tl[key2] = isTrip ? absStart + len : (tl[key2] || 0) + evLen(ev); }
@@ -1710,8 +1739,10 @@ export class Editor {
     this.rendering = true;
     try {
       while (this.dirty) {
-        this.dirty = false;
         const lib = await loadOSMD();
+        // fast typing: take all waiting keys and taps first, then draw once
+        await new Promise((r) => { if (document.hidden) { r(); return; } const c = this.yieldCh || (this.yieldCh = new MessageChannel()); c.port1.onmessage = () => r(); c.port2.postMessage(0); });
+        this.dirty = false;
         if (!this.osmd) {
           this.osmd = new lib.OpenSheetMusicDisplay(this.el, { percussionOneLineCutoff: 0,
             autoResize: true, backend: 'svg', drawTitle: true, drawSubtitle: true, drawComposer: true, drawLyricist: true, drawCredits: false,
@@ -1737,18 +1768,17 @@ export class Editor {
         const key = (this.sc.flow ? '~' : '') + xml + '|' + this.zoom + '|' + JSON.stringify(this.view) + '|' + JSON.stringify(this.win);
         if (this.drawnKey === key && this.osmd.GraphicSheet && this.el.querySelector('svg') && !this.play) {
           // same notes, same section: only the selection moved
+          const sv = this.el.querySelector('svg'); if (sv && sv.style.transform) sv.style.transform = '';
           this.paintSel(domSel);
           this.scrollToSel();
           this.drawFocus();
           continue;
         }
         if (JSON.stringify(this.win) !== win0) y = 0;
-        await this.osmd.load(xml);
-        this.osmd.setOptions({ newSystemFromXML: !this.sc.flow, newPageFromXML: !this.sc.flow }); // flow: a scan keeps the lines of the sheet, but they are not forced here
-        this.osmd.zoom = this.zoom;
         try {
           const R = this.osmd.EngravingRules;
-          // section of measures to draw (indices; the "number" fields stay off so a pickup does not shift it)
+          // section of measures to draw (indices; the "number" fields stay off so a pickup does not shift it);
+          // set before reading: the bars are laid out for the first time while the piece is read
           R.MinMeasureToDrawNumber = 0; R.MaxMeasureToDrawNumber = 0;
           R.MinMeasureToDrawIndex = this.win ? this.win.a : 0;
           R.MaxMeasureToDrawIndex = this.win ? this.win.b : Number.MAX_VALUE;
@@ -1756,11 +1786,14 @@ export class Editor {
           R.RenderXMeasuresPerLineAkaSystem = this.view.mpl || 0;
           R.CompactMode = !!this.view.compact;
         } catch (e) { /* older OSMD */ }
+        await this.osmd.load(xml);
+        this.osmd.setOptions({ newSystemFromXML: !this.sc.flow, newPageFromXML: !this.sc.flow }); // flow: a scan keeps the lines of the sheet, but they are not forced here
+        this.osmd.zoom = this.zoom;
         const tr0 = performance.now();
         this.osmd.render();
         const bars = this.win ? this.win.b - this.win.a + 1 : (this.lay ? this.lay.nMeas : 0);
         if (bars >= 4 && !this.view.compact) { const per = (performance.now() - tr0) / bars; this.msPerBar = this.msPerBar ? this.msPerBar * 0.6 + per * 0.4 : per; }
-        this.drawnKey = key;
+        this.drawnKey = key; this.drawnZoom = this.zoom;
         this.items = null; // note positions are collected again on demand
         this.painted = [];
         this.paintSel(domSel);
@@ -1873,7 +1906,15 @@ export class Editor {
     const r = els[els.length - 1].getBoundingClientRect(), c = this.el.getBoundingClientRect();
     if (r.top < c.top + 20 || r.bottom > c.bottom - 20) this.el.scrollTop += r.top - c.top - c.height / 3;
   }
-  setZoom(f) { this.zoom = Math.max(0.35, Math.min(3, this.zoom * f)); this.render(); }
+  // enlarged at once as a picture, drawn anew when the fingers rest
+  setZoom(f) {
+    const z0 = this.drawnZoom || this.zoom;
+    this.zoom = Math.max(0.35, Math.min(3, this.zoom * f));
+    const svg = this.el.querySelector('svg');
+    if (svg) { svg.style.transformOrigin = '0 0'; svg.style.transform = `scale(${this.zoom / z0})`; }
+    clearTimeout(this.zoomT);
+    this.zoomT = setTimeout(() => this.render(), 160);
+  }
 
   // ----- picking -----
   // drawn staff (OSMD) -> staff of the score; -1 for a tablature staff
@@ -2958,7 +2999,10 @@ export class Editor {
   setDyn(d) { const e = this.range() ? this.ev[this.range()[0]] : null; if (!e) return; this.snapshot(); e.dyn = d || undefined; this.changed(); }
   setLyric(t) { const e = this.selEv(); if (!e || e.rest) return false; this.snapshot(); const k = this.verse === 1 ? 'lyr' : 'ly' + this.verse; if (t) e[k] = t; else delete e[k]; this.changed(); return true; }
   getLyric() { const e = this.selEv(); return (e && lyrOf(e, this.verse)) || ''; }
-  setChord(ch) { const e = this.selEv(); if (!e) return false; this.snapshot(); if (ch) e.ch = ch; else delete e.ch; this.changed(); return true; }
+  setChord(ch) { const e = this.selEv(); if (!e) return false; this.snapshot(); if (ch) e.ch = ch; else { delete e.ch; delete e.fb; } this.changed(); return true; }
+  // thorough-bass figures under a note ("6", "6/5", "4-3")
+  setFig(t) { const e = this.selEv(); if (!e || e.rest) return false; this.snapshot(); if (t) e.fb = t; else delete e.fb; this.changed(); return true; }
+  figTones(e) { const L = this.lay || layout(this.sc), low = Math.min(...e.n.map((n) => n.m)); return this.hooks.figured ? this.hooks.figured(e.fb, low, L.mKey[L.measAt(Math.max(0, this.timeOf(this.staff, this.sel - 1, this.voice)))] || 0) : []; }
   nextNote() { for (let i = this.sel + 1; i < this.ev.length; i++) if (!this.ev[i].rest) { this.sel = i; this.anchor = null; this.render(); this.notify(); return true; } return false; }
   toRest() { const ts = this.targets(); if (!ts.length) return; this.snapshot(); const toR = !ts[0].rest; ts.forEach((e) => { e.rest = toR; if (toR) { e.n = []; delete e.tie; } else e.n = [{ m: this.refPitch(), p: 0 }]; }); this.changed(); }
   // notes become rests, so everything behind them stays in its measure; at the very end of the
@@ -3000,7 +3044,7 @@ export class Editor {
       for (const [e, ns] of m) {
         if (ns && ns.size < e.n.length) { e.n = e.n.filter((n) => !ns.has(n)); continue; }
         if (e.gr) { ev.splice(ev.indexOf(e), 1); continue; }
-        if (e.rest) ['ch', 'txt', 'txtBelow', 'dyn', 'art'].forEach((k) => delete e[k]);
+        if (e.rest) ['ch', 'fb', 'txt', 'txtBelow', 'dyn', 'art'].forEach((k) => delete e[k]);
         else {
           e.rest = true; e.n = [];
           Object.keys(e).forEach((k) => { if (/^ly/.test(k) || ['tie', 'art', 'slS', 'slE', 'fing', 'gl', 'sl', 'bm', 'dyn'].includes(k)) delete e[k]; });
@@ -3734,12 +3778,12 @@ export class Editor {
     const perf = perform(this.sc, {
       L, order, from: startT, to: stopT, metro: this.metro, expr: this.hooks.expr ? this.hooks.expr() : undefined,
       use: (gi, v) => (this.solo == null || gi === this.solo) && !this.isMuted(gi, v),
-      playChords: this.playChords, chordTones: this.hooks.chordTones,
+      playChords: this.playChords, chordTones: this.hooks.chordTones, figured: this.hooks.figured,
     });
     const t0 = this.engine.now + 0.12;
     const timers = [];
     const at = (when, fn) => timers.push(setTimeout(fn, Math.max(0, (when - this.engine.now) * 1000)));
-    perf.clicks.forEach((c) => this.engine.click(t0 + c.t, c.accent, 0.7));
+    perf.clicks.forEach((c) => this.engine.click(t0 + c.t, c.accent, 0.7, 'auto'));
     perf.notes.forEach((n) => {
       if (n.perc) this.engine.playDrum(n.m, n.vel, t0 + n.t); else if (!n.chord && snd[n.gi]) this.engine.playNoteAs(snd[n.gi], n.m + (this.hooks.transpose ? this.hooks.transpose() : 0), n.vel, t0 + n.t, n.dur);
       else this.pnRaw(n.m, n.vel, t0 + n.t, n.dur);

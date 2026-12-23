@@ -1,9 +1,9 @@
 // Offline support: app shell (stale-while-revalidate), vendored notation library,
 // and the Android share target (files shared into the app).
-const VERSION = 'webpiano-v81';
+const VERSION = 'webpiano-v82';
 const SHELL = [
   './', 'index.html', 'css/style.css', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
-  'js/app.js', 'js/news.js', 'js/audio.js', 'js/sounds.js', 'js/sf2.js', 'js/harmony.js', 'js/hints.js', 'js/data.js', 'js/schema.js', 'js/navorder.js', 'js/rhythm.js', 'js/singcap.js', 'js/syncore.js', 'js/cloudsync.js', 'js/tour.js', 'js/docview.js', 'js/keyboard.js', 'js/theory.js', 'js/score.js', 'js/musicxml.js', 'js/pitch.js', 'js/transpose.js',
+  'js/app.js', 'js/news.js', 'js/audio.js', 'js/sounds.js', 'js/sf2.js', 'js/harmony.js', 'js/osmdfast.js', 'js/hints.js', 'js/data.js', 'js/schema.js', 'js/navorder.js', 'js/rhythm.js', 'js/singcap.js', 'js/syncore.js', 'js/cloudsync.js', 'js/tour.js', 'js/docview.js', 'js/keyboard.js', 'js/theory.js', 'js/score.js', 'js/musicxml.js', 'js/pitch.js', 'js/transpose.js',
   'js/capella.js', 'js/zip.js', 'js/demos.js', 'js/trainer.js', 'js/tools.js', 'js/smart.js', 'js/editor.js', 'js/compose.js', 'js/choir.js', 'js/analysis.js', 'js/drums.js', 'js/drumgrid.js', 'js/export.js', 'js/express.js', 'js/versions.js', 'js/audiofile.js', 'js/omr.js', 'js/omrnet.js', 'js/omrscore.js', 'js/omrtext.js', 'js/plausible.js', 'js/spell.js', 'js/imslp.js', 'js/transcribe.js', 'js/midifile.js', 'js/beat.js', 'js/fretpad.js', 'js/songs.js', 'js/teacher.js', 'js/tuner.js', 'js/guitar.js',
 ];
 // big parts that rarely change (libraries, recognition models) have a cache of their own, so that a new

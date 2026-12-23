@@ -30,7 +30,7 @@ import { TUNINGS, TRANSPOSE, RESPONSE, targetFreq, nearest, Tuner } from './tune
 import { STD, CTYPES, rootName, chordName as gChordName, voicings, diagramSVG, fretboardSVG, SCALES as G_SCALES, ChordListener, chordMatch, bestChords, STRUMS, PICKS, PROGRESSIONS, LESSONS, scaleRun } from './guitar.js';
 import { PracticeLog, KeyDetector, problemSpots, heat, WARMUPS, warmupKeys } from './smart.js';
 import { unzip } from './zip.js';
-import { analyze, accompaniment, injectHarmony, ACC_STYLES } from './harmony.js';
+import { analyze, accompaniment, injectHarmony, showFigures, figuredTones, parseFigures, autoStyle, ACC_STYLES } from './harmony.js';
 import { Recorder, recordingToMidi, Metronome, AudioRecorder, connectMidi, midi, midiSupported, store, download, b64, unb64 } from './tools.js';
 import { cloud, cloudInit, cloudState, cloudSync, scheduleCloud, configureCloud, finishRedirect, googleConnect, cloudApp, webdavConnect, dsmLogin, cloudDisconnect, setAuto, renameDevice, redirectUri, modeName } from './cloudsync.js';
 import { startTour, tourRunning } from './tour.js';
@@ -53,7 +53,7 @@ const DEFAULTS = {
   keysL: isPhone ? 10 : isTablet ? 15 : 24, keysP: isPhone ? 7 : isTablet ? 11 : 16,
   kbHPlay: isPhone ? 72 : isTablet ? 64 : 58, kbHPlayP: isPhone ? 50 : 48, kbH: isPhone ? 46 : 40, kbHScoreP: 22, kbHEditP: 28,
   labels: 'c', naming: 'de', dual: false, rowsLinked: true, follow: false, theme: 'dark', pedalMode: 'auto',
-  a4: 440, temper: 'equal', temperRoot: 0, wake: true, vibrate: matchMedia('(pointer: coarse)').matches, pinchKeys: true, scale: '', startKeys: isTouchDev, playKeys: isTouchDev, edHints: true, autoBackup: 'weekly', scoreFmt: 'Endless', scoreFit: 'width', autoScroll: true, expr: { on: true, human: 0.5 }, skipRests: false, acc: { style: 'off', last: 'block', src: 'auto', inst: 'grand', vol: 0.6, bass: true, show: false },
+  a4: 440, temper: 'equal', temperRoot: 0, wake: true, vibrate: matchMedia('(pointer: coarse)').matches, pinchKeys: true, scale: '', startKeys: isTouchDev, playKeys: isTouchDev, edHints: true, autoBackup: 'weekly', scoreFmt: 'Endless', scoreFit: 'width', autoScroll: true, expr: { on: true, human: 0.5 }, skipRests: false, acc: { style: 'off', last: 'auto', src: 'auto', inst: 'auto', v: 2, vol: 0.6, bass: true, show: false },
 };
 const settings = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('webpiano-settings') || '{}') };
 settings.expr = { ...DEFAULTS.expr, ...(settings.expr || {}) };
@@ -684,10 +684,10 @@ function refreshSounds() {
   if (!INSTRUMENTS.some((x) => x.id === settings.instrument) && !ownSounds().some((x) => x.id === settings.instrument)) { settings.instrument = 'grand'; engine.setInstrument('grand'); saveSettings(); }
   instSel.innerHTML = $('mlInstrument').innerHTML = soundOptions(settings.instrument);
   instSel.value = $('mlInstrument').value = settings.instrument;
-  const a = $('accInst'); a.innerHTML = accSounds(); a.value = settings.acc.inst; if (a.selectedIndex < 0) { a.value = settings.acc.inst = 'grand'; saveSettings(); if (score.acc) score.acc.inst = 'grand'; }
+  const a = $('accInst'); a.innerHTML = accSounds(); a.value = settings.acc.inst; if (a.selectedIndex < 0) { a.value = settings.acc.inst = 'auto'; saveSettings(); if (score.acc) score.acc.inst = 'grand'; }
   if (score.staves && score.staves.length) renderMixer();
 }
-const accSounds = () => soundOptions(settings.acc.inst, ['grand', 'piano', 'organ', 'harpsichord', 'strings', 'epiano', 'guitar', 'choir']);
+const accSounds = () => '<option value="auto">Klang: passend</option>' + soundOptions(settings.acc.inst, ['grand', 'piano', 'organ', 'harpsichord', 'strings', 'epiano', 'guitar', 'choir']);
 engine.onFont = (id, st, f) => {
   if (st === 'error') toast(`${soundName(id) || 'Klang'}: ${f.error}`, 5000);
   if (st === 'ready') showOffline();
@@ -856,7 +856,7 @@ $('seek').onchange = () => {
   const t = (+$('seek').value / 1000) * score.totalT;
   let i = score.steps.findIndex((s) => s.t >= t - 1e-6);
   if (i < 0) i = score.steps.length - 1;
-  const was = score.playing;
+  const was = score.active;
   if (was) score.pause();
   score.seek(i);
   if (was) score.play();
@@ -1019,13 +1019,13 @@ $('libBtn').onclick = () => {
 };
 $('playBtn').onclick = () => {
   if (!score.steps.length) { toast('Bitte zuerst ein Stück öffnen.'); $('library').classList.remove('hidden'); return; }
-  if (score.playing) score.pause(); else { score.resetStats(); Object.assign(scoreInto, { n: 0, ok: 0, sum: 0 }); score.play(); }
+  if (score.active) score.pause(); else { score.resetStats(); Object.assign(scoreInto, { n: 0, ok: 0, sum: 0 }); score.play(); }
 };
 $('stopBtn').onclick = () => score.stop();
 $('prevBar').onclick = () => score.steps.length && score.stepBar(-1);
 $('nextBar').onclick = () => score.steps.length && score.stepBar(1);
 $('modeSel').onchange = () => {
-  const was = score.playing;
+  const was = score.active;
   if (was) score.pause();
   score.mode = $('modeSel').value;
   score.resetStats();
@@ -1123,7 +1123,14 @@ $('scoreTranspose').onchange = async () => {
 };
 
 // ----- auto accompaniment from chord symbols, figured bass or the notes -----
+if (settings.acc && !settings.acc.v) { // former defaults -> automatic choice of pattern and sound
+  if (settings.acc.last === 'block' && settings.acc.style === 'off') settings.acc.last = 'auto';
+  if (settings.acc.inst === 'grand') settings.acc.inst = 'auto';
+  settings.acc.v = 2;
+}
 settings.acc = { ...DEFAULTS.acc, ...(settings.acc || {}) };
+// thorough bass: organ for singers, harpsichord for instruments; everything else piano
+const accInst = () => (settings.acc.inst !== 'auto' ? settings.acc.inst : !scoreHarm || scoreHarm.used !== 'figures' ? 'grand' : (score.staves || []).some((s) => s.role !== 'Instrument') ? 'organ' : 'harpsichord');
 const ACC_SRC = { symbols: 'Akkordsymbolen', figures: 'Generalbass-Ziffern', notes: 'den Noten erkannt' };
 function analyzeHarmony() {
   scoreHarm = null;
@@ -1133,15 +1140,17 @@ function analyzeHarmony() {
   rebuildAcc();
 }
 function displayXml() {
-  if (!settings.acc.show || !scoreHarm || scoreHarm.used === 'symbols' || !scoreHarm.chords.some((c) => c.ch)) return curXml;
-  try { return injectHarmony(curXml, scoreHarm, settings.naming); } catch (e) { console.warn(e); return curXml; }
+  let xml = curXml;
+  try { xml = showFigures(xml); } catch (e) { console.warn(e); }
+  if (!settings.acc.show || !scoreHarm || scoreHarm.used === 'symbols' || !scoreHarm.chords.some((c) => c.ch)) return xml;
+  try { return injectHarmony(xml, scoreHarm, settings.naming); } catch (e) { console.warn(e); return xml; }
 }
 function rebuildAcc() {
   const a = settings.acc;
   const ok = !!(scoreHarm && scoreHarm.chords.some((c) => c.ch));
-  score.accByMeas = ok ? accompaniment(scoreHarm, a.style === 'off' ? a.last : a.style, { bass: a.bass }) : null;
+  score.accByMeas = ok ? accompaniment(scoreHarm, a.style === 'off' ? a.last || 'auto' : a.style, { bass: a.bass }) : null;
   score.acc.on = ok && a.style !== 'off';
-  score.acc.inst = a.inst;
+  score.acc.inst = accInst();
   score.acc.vol = a.vol;
   syncAccUI();
 }
@@ -1158,7 +1167,8 @@ function syncAccUI() {
     info = n ? `${n} Akkorde aus ${ACC_SRC[h.used]}.` : 'Keine Akkorde gefunden.';
     if (a.src === 'figures' && !h.counts.figures) info = 'Keine Generalbass-Ziffern gefunden – ' + info;
     if (a.src === 'symbols' && !h.counts.symbols) info = 'Keine Akkordsymbole gefunden – ' + info;
-    if (!want && a.src === 'auto') info += ` Gefunden: ${h.counts.symbols} Symbole, ${h.counts.figures} Ziffern.`;
+    if (n && a.style === 'auto') info += ` Muster: ${ACC_STYLES[autoStyle(h)]}.`;
+    if (!want && a.src === 'auto' && h.counts.symbols && h.counts.figures) info += ` Auch da: ${h.used === 'symbols' ? h.counts.figures + ' Generalbass-Ziffern' : h.counts.symbols + ' Akkordsymbole'}.`;
   }
   $('accInfo').textContent = info;
   renderPlayChips();
@@ -1180,7 +1190,7 @@ $('accVol').oninput = () => setAcc({ vol: +$('accVol').value / 100 });
 $('accBass').onchange = () => setAcc({ bass: $('accBass').checked });
 $('accShow').onchange = () => setAcc({ show: $('accShow').checked }, { reload: true });
 function toggleAcc() {
-  setAcc({ style: settings.acc.style === 'off' ? settings.acc.last || 'block' : 'off' });
+  setAcc({ style: settings.acc.style === 'off' ? settings.acc.last || 'auto' : 'off' });
   toast('Auto-Begleitung ' + (settings.acc.style === 'off' ? 'aus' : 'an: ' + ACC_STYLES[settings.acc.style]), 1400);
 }
 // ----- view like a PDF reader: size, page format, auto-scroll -----
@@ -4063,28 +4073,40 @@ async function restoreSession() {
   const sheet = $('osmd');
   let pz = null;
   const dist = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+  // two fingers always belong to the zoom, also while the sheet scrolls along during playback
   sheet.addEventListener('touchstart', (e) => {
     if (e.touches.length === 2 && score.steps.length) {
+      if (e.cancelable) e.preventDefault();
+      score.userScrollAt = performance.now();
+      sheet.scrollTo({ top: sheet.scrollTop, behavior: 'instant' }); // stops a running smooth scroll
       const svg = sheet.querySelector('.sheet-page') || sheet.querySelector('svg');
-      pz = { d0: dist(e.touches), svg, scale: 1 };
+      pz = { d0: dist(e.touches), svg, scale: 1, z0: score.zoom / (score.drawnZoom || score.zoom) };
       if (svg) svg.style.transformOrigin = '0 0';
     }
-  }, { passive: true });
+  }, { passive: false });
   sheet.addEventListener('touchmove', (e) => {
     if (!pz || e.touches.length !== 2) return;
-    e.preventDefault();
+    if (e.cancelable) e.preventDefault();
     pz.scale = Math.max(0.4 / score.zoom, Math.min(2.5 / score.zoom, dist(e.touches) / pz.d0));
-    if (pz.svg) pz.svg.style.transform = `scale(${pz.scale})`;
+    if (pz.svg) pz.svg.style.transform = `scale(${pz.scale * pz.z0})`;
   }, { passive: false });
   const end = (e) => {
     if (!pz || e.touches.length) return;
     const k = pz.scale;
-    if (pz.svg) pz.svg.style.transform = '';
     pz = null;
-    if (Math.abs(k - 1) > 0.04) zoomScore(k);
+    if (Math.abs(k - 1) > 0.04) zoomScore(k); else score.previewZoom(score.zoom / (score.drawnZoom || score.zoom));
   };
   sheet.addEventListener('touchend', end);
   sheet.addEventListener('touchcancel', end);
+  // Ctrl + wheel, and two fingers on a touchpad (the browser reports them as Ctrl + wheel): zoom the notes, not the app
+  const byWheel = (el, zoom) => el.addEventListener('wheel', (e) => {
+    if (!(e.ctrlKey || e.metaKey)) return;
+    e.preventDefault();
+    const d = e.deltaMode === 1 ? e.deltaY * 20 : e.deltaY;
+    zoom(Math.exp(-Math.max(-60, Math.min(60, d)) * 0.0035));
+  }, { passive: false });
+  byWheel(sheet, (k) => { if (score.steps.length) zoomScore(k); });
+  byWheel($('edSheet'), (k) => { editor.setZoom(k); });
 })();
 
 (() => {
@@ -4479,6 +4501,7 @@ const editor = new Editor({
     noteName: (m) => noteName(m, settings.naming),
     onPre: () => renderPre(),
     chordTones: (ch) => chordTones(ch),
+    figured: (text, bass, fifths, prev) => figuredTones(text, bass, fifths, prev),
     expr: () => ({ on: settings.expr.on, human: settings.expr.human }),
     focusChord: () => { $('edChordIn').focus(); $('edChordIn').select(); },
     focusLyric: () => { $('edLyric').focus(); },
@@ -4574,7 +4597,7 @@ function syncEditorUI() {
   { const L = edLayout(sc); const m = editor.measHere().m; $('edKeyTxt').textContent = keyTxt(L.mKey[m], sc.mode); $('edTimeTxt').textContent = L.mTime[m].join('/'); }
   renderChordBar();
   syncPal();
-  if (document.activeElement !== $('edChordIn')) $('edChordIn').value = e && e.ch ? chordLabel(e.ch, sc.fifths, settings.naming === 'en' ? 'en' : 'de') : '';
+  if (document.activeElement !== $('edChordIn')) $('edChordIn').value = e && e.fb ? e.fb : e && e.ch ? chordLabel(e.ch, sc.fifths, settings.naming === 'en' ? 'en' : 'de') : '';
   $('edRange').classList.toggle('on', !!editor.rangeMode || editor.isRange);
   $('edMulti').classList.toggle('on', !!editor.multiMode);
   renderHints();
@@ -5023,8 +5046,15 @@ $('edChordIn').addEventListener('keydown', (e) => {
   if (e.key === 'Enter' || e.key === 'Tab') {
     e.preventDefault();
     const v = $('edChordIn').value.trim();
+    const fig = /^[\d#♯♭♮(]|^b\d/.test(v) && parseFigures(v.split('|'));
+    if (fig && !fig.hold) { // thorough bass: "6", "6/5", "4-3", "#"
+      editor.setFig(fig.seq.map((c) => c.map((f) => (f.acc === 1 ? '#' : f.acc === -1 ? 'b' : f.acc === 0 ? 'n' : '') + (f.acc != null && f.n === 3 ? '' : f.n)).join('/')).join('-'));
+      const e = editor.selEv(), t = e && !e.rest ? editor.figTones(e) : [];
+      if (t.length && editor.playChords !== false) editor.audition([e.n[0].m, ...t[0]], 0.8);
+      editor.nextNote(); $('edChordIn').value = ''; return;
+    }
     const ch = v ? parseChord(v, chordNaming()) : null;
-    if (v && !ch) { toast('Akkord nicht erkannt – z. B. C, Am, G7, Fmaj7, D/F#, H7', 3000); return; }
+    if (v && !ch) { toast('Nicht erkannt – Akkord z. B. C, Am, G7, Fmaj7, D/F#, H7 oder Generalbass 6, 6/5, 4-3, #', 3000); return; }
     editor.setChord(ch);
     if (ch && editor.playChords !== false) editor.audition(chordTones(ch), 0.8);
     // jump to the next note for fast entry

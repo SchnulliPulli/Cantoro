@@ -182,6 +182,7 @@ export function perform(sc, opt = {}) {
   const slur = new Map(); // which events lie under a slur (not its last note)
   allLists(L).forEach(({ ev }) => { let on = false; ev.forEach((e) => { if (e.slE) on = false; if (e.slS) on = true; if (on) slur.set(e, true); }); });
   const notes = [], pos = [], events = [], clicks = [];
+  let figPrev = null; // thorough bass: the hand moves on from its last chord
   let base = 0;
   order.forEach((m, si) => {
     const from = si === 0 ? Math.max(L.mStart[m], from0) : L.mStart[m], to = Math.min(L.mStart[m] + L.mLen[m], to0);
@@ -253,6 +254,11 @@ export function perform(sc, opt = {}) {
             for (let s = 1; s <= steps; s++) push(mm + Math.sign(b - mm) * s, g0 + (span * (s - 1)) / Math.max(1, steps), Math.max(0.05, span / Math.max(1, steps)), vel * 0.6, mm);
           }
         });
+      }
+      if (e.fb && !e.rest && opt.playChords && opt.figured) {
+        const cols = opt.figured(e.fb, Math.min(...e.n.map((n) => n.m)), L.mKey[m] || 0, figPrev) || [];
+        if (cols.length) figPrev = cols[cols.length - 1];
+        cols.forEach((c, q) => { const a = t + (len * q) / cols.length, z = t + (len * (q + 1)) / cols.length; c.forEach((mm) => push(mm + sh, T(a), (T(Math.min(z, to)) - T(a)) * 0.95, 0.32, mm + sh, { chord: true })); });
       }
       if (e.ch && opt.playChords && opt.chordTones) {
         let l2 = len, j = i + 1; const ml = L.mLen[m];
