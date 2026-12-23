@@ -4511,6 +4511,7 @@ const editor = new Editor({
   engine,
   hooks: {
     toast: (m) => toast(m, 3500),
+    single: () => !!(plaus || nq), // while checking a tap takes just one note of a chord
     transpose: () => settings.transpose,
     naming: () => settings.naming,
     onChange: () => { syncEditorUI(); if (nq) nqSync(); },
@@ -6409,55 +6410,90 @@ function plausBox() {
         c.querySelector('details').open = false; const t = c.querySelector('.pl-t'); if (t) { t.querySelector('b').textContent = `Takt ${q.bar} · ${editor.staffLabel(q.gi)}`; t.querySelector('span').textContent = `Selbst berichtigt: ${q.t}. Stimmt das nicht, tippe die Note an und ändere sie.`; }
         c.querySelectorAll('.pl-b button:not([data-p=x]), .pl-tip').forEach((e) => e.classList.add('hidden')); return; }
       if (b.dataset.p === 'note') { plausShow(); nqOpen(null, x, true); return; }
-      if (b.dataset.p === 'go') { plaus.i = (plaus.i + +b.dataset.d + plaus.list.length) % plaus.list.length; plausShow(); return; }
-      if (b.dataset.p === 'fix') { editor.snapshot(); x.fixes[+b.dataset.i].go(editor.sc); }
+      if (b.dataset.p === 'go') { plaus.note = null; plaus.i = (plaus.i + +b.dataset.d + plaus.list.length) % plaus.list.length; plausShow(); return; }
+      if (b.dataset.p === 'st') { const q = [x, ...x.peers][+b.dataset.i], all = [x, ...x.peers]; q.peers = all.filter((z) => z !== q); q.order = x.order || all; plaus.list[plaus.i] = q; plausShow(); return; } // another staff of this bar
+      if (b.dataset.p === 'small') { plausOpen({ small: true }); return; }
+      if (b.dataset.p === 'big') { plausOpen({ small: false }); return; }
+      if (b.dataset.p === 'same') { const n = plaus.note; editor.snapshot(); const d = plaus.G.carry(editor.sc, n.ask); editor.changed(); toast(`${d.length === 1 ? 'Ein Takt' : d.length + ' Takte'} ebenso geändert. Rückgängig geht mit dem Pfeil.`, 3000); plausOpen({ from: plaus.i }); return; }
+      if (b.dataset.p === 'fix') { plaus.note = null; const old = JSON.parse(JSON.stringify(editor.sc)); editor.snapshot(); x.fixes[+b.dataset.i].go(editor.sc); if (x.type !== 'text') plausCarry(old); else if (!/^Ein Wort/.test(x.fixes[+b.dataset.i].label)) plausWords(x.edit); }
       if (b.dataset.p === 'all') { const l = plausSure(plaus.list), S = editor.sc.scan || (editor.sc.scan = {}); editor.snapshot(); l.forEach((q) => { q.fixes[0].go(editor.sc); (S.ok || (S.ok = [])).push(q.id); }); editor.changed(); toast(`${l.length} Wörter berichtigt. Rückgängig geht mit dem Pfeil.`, 3000); plausOpen(); return; }
       if (b.dataset.p === 'own') { const f = c.querySelector('.pl-e'); if (f) { f.requestSubmit(); return; } b.insertAdjacentHTML('beforebegin', `<form class="pl-e"><input value="${esc(x.edit.parts.map((p) => p.s).join('-'))}" aria-label="Text, Silben mit Bindestrich" autocomplete="off" autocapitalize="off" spellcheck="false"></form>`); b.textContent = 'Übernehmen'; const i = c.querySelector('.pl-e input'); i.focus(); i.select(); c.querySelector('.pl-e').onsubmit = (ev) => { ev.preventDefault(); plausOwn(x, i.value); }; return; }
       if (b.dataset.p === 'fix' || b.dataset.p === 'ok') {
-        const S = editor.sc.scan || (editor.sc.scan = {}); (S.ok || (S.ok = [])).push(x.id);
-        editor.changed(); const at = plaus.i; setTimeout(() => plausOpen({ from: at }), 0);
+        if (b.dataset.p === 'ok') plaus.note = null; plausDone(x, b.dataset.p === 'ok');
+        const at = plaus.i, note = plaus.note; editor.changed(); setTimeout(() => plausOpen({ from: at, note }), 0);
       }
     };
   }
   return c;
 }
-async function plausOpen({ quiet = false, from = 0, keep = false } = {}) {
-  const [{ plausible }, { checkText }] = await Promise.all([import('./plausible.js'), import('./spell.js')]), sc0 = editor.sc;
+// a question is answered: with it everything else asked about this bar; "Passt so" also counts for bars that were read exactly alike
+function plausDone(x, fits = false) {
+  const S = editor.sc.scan || (editor.sc.scan = {}), l = [x, ...(fits && x.peers || [])]; (S.ok || (S.ok = [])).push(...l.map((q) => q.id));
+  if (!fits || !plaus.G || x.type === 'text' || x.type === 'number') return;
+  const { B } = plaus.G.allBars(editor.sc), D = plaus.G.doubtful(editor.sc); for (const q of l) { const b = B.get(q.gi + ':' + q.m); if (b && b.n > 1) for (const [k, w] of B) if (D.has(k) && w.full === b.full) plaus.G.okBar(editor.sc, w.gi, w.m); }
+}
+// a correction is carried over to doubtful bars that are the same or nearly the same; the same bars without doubt are offered
+function plausCarry(old) {
+  if (!plaus || !plaus.G || !editor.sc.scan) return false;
+  try {
+    const r = plaus.G.similar(old, editor.sc), done = plaus.G.carry(editor.sc, r.auto); if (!done.length && !r.ask.length) return false;
+    const L = edLayout(editor.sc), ask = r.ask.map((q) => `${measNo(L, q.m)}${q.gi === r.changed[0][0].gi ? '' : ' (' + editor.staffLabel(q.gi) + ')'}`); plaus.note = { done, ask: r.ask, txt: ask, gi: r.changed[0][0].gi };
+    return true;
+  } catch (e) { console.warn('Gleiche Takte:', e); return false; }
+}
+const plausNote = () => { const n = plaus && plaus.note; if (!n || (!n.done.length && !n.ask.length)) return ''; const l = (a) => a.length > 6 ? a.slice(0, 6).join(', ') + ' …' : a.join(', ');
+  return `<div class="pl-eq">${n.done.length ? `<span>${ico('check')} Gleiche Stelle, gleich mitgeändert: Takt ${esc(l(n.done.map((d) => d.bar + (d.gi === n.gi ? '' : ` (${editor.staffLabel(d.gi)})`))))}</span>` : ''}${n.ask.length ? `<span>Dieselbe Stelle steht auch in Takt ${esc(l(n.txt))}.</span><button class="btn" data-p="same">Dort auch ändern</button>` : ''}</div>`; };
+async function plausOpen({ quiet = false, from = 0, keep = false, small = null, note = null } = {}) {
+  const [{ plausible, cards }, { checkText, wordsOf }, G] = await Promise.all([import('./plausible.js'), import('./spell.js'), import('./gleich.js')]), sc0 = editor.sc;
   let words = []; try { words = await checkText(sc0); } catch (e) { console.warn('Textprüfung:', e); }
   if (editor.sc !== sc0) return 0; // another piece meanwhile
-  const list = [...plausible(sc0), ...words];
+  // after a scan the bars come first; trifles (single words, heads between two places) wait until they are asked for
+  const scan = !!(sc0.scan && sc0.scan.id), all = scan ? cards([...plausible(sc0, { max: 400 }), ...words]) : { big: [...plausible(sc0), ...words], small: [] };
+  if (small == null) small = !!(plaus && plaus.sc === sc0 && plaus.small); if (small && !all.small.length) small = false;
+  const list = small ? all.small : all.big;
   let c = document.getElementById('plausCard');
   if (!list.length && sc0.scan && sc0.scan.id) { // a scan: single notes can still be corrected
-    plausBox(); plaus = { list, i: 0, sc: sc0 }; c = document.getElementById('plausCard'); if (activeTab === 'edit') { editor.marks = []; editor.render(); }
-    c.innerHTML = `<div class="pl-h"><b>Prüfung</b><span class="muted small">nichts mehr offen ✓</span><button class="btn ghost" data-p="x" title="Schließen">${ico('x')}</button></div><div class="pl-t"><span>Takte, Töne und Harmonien passen zusammen. Ist doch eine Note falsch? Tippe sie an.</span></div><canvas class="pl-pic hidden"></canvas><div class="nq-bar hidden"></div>${plausAuto()}<div class="pl-b"><button class="btn primary" data-p="x">Fertig</button></div>`;
+    plausBox(); plaus = { list, i: 0, sc: sc0, rest: all.small, G, note }; c = document.getElementById('plausCard'); if (activeTab === 'edit') { editor.marks = []; editor.render(); }
+    c.innerHTML = `<div class="pl-h"><b>Prüfung</b><span class="muted small">${all.small.length ? 'Takte fertig ✓' : 'nichts mehr offen ✓'}</span><button class="btn ghost" data-p="x" title="Schließen">${ico('x')}</button></div><div class="pl-t"><span>${all.small.length ? 'Keine Fragen zu Takten mehr. ' + plausSmall(all.small) : 'Takte, Töne und Harmonien passen zusammen.'} Ist doch eine Note falsch? Tippe sie an.</span></div>${plausNote()}<canvas class="pl-pic hidden"></canvas><div class="nq-bar hidden"></div>${plausAuto()}<div class="pl-b"><button class="btn primary" data-p="x">Fertig</button>${all.small.length ? '<button class="btn" data-p="small">Kleinigkeiten ansehen</button>' : ''}</div>`;
     return 0;
   }
   if (!list.length) { if (c) c.remove(); plaus = null; if (!quiet) toast('Alles stimmig: Takte, Töne, Harmonien und Text passen ✓', 2600); return 0; }
   c = plausBox();
-  plaus = { list, i: Math.min(from, list.length - 1), sc: editor.sc };
+  plaus = { list, i: Math.min(from, list.length - 1), sc: editor.sc, small, rest: all.small, G, note, words: wordsOf };
   plausShow(keep);
   return list.length;
 }
+const plausSmall = (l) => { const w = l.filter((q) => q.type === 'text').length, n = l.length - w, a = [w && (w === 1 ? 'ein Wort' : w + ' Wörter'), n && (n === 1 ? 'eine einzelne Note' : n + ' einzelne Noten')].filter(Boolean); return `Schlecht zu lesen war${l.length > 1 ? 'en' : ''} noch ${a.join(' und ')}, vermutlich stimmt das meiste.`; };
 // what was put right without asking; a tap shows the place
 const plausAuto = () => { const l = (editor.sc.scan && editor.sc.scan.auto) || []; return l.length ? `<details class="pl-au"><summary>${l.length === 1 ? 'Eine Stelle' : l.length + ' Stellen'} selbst berichtigt</summary><div>${l.map((q, i) => `<button data-p="auto" data-i="${i}">Takt ${q.bar} · ${esc(editor.staffLabel(q.gi))}: ${esc(q.t)}</button>`).join('')}</div></details>` : ''; };
 const plausSure = (list) => list.filter((x) => x.type === 'text' && x.fixes[0] && x.fixes[0].sure);
 // a word written by hand: syllables with hyphens go to the notes in order
+// a corrected word: the same misread word in other places gets the same syllables
+function plausWords(E) {
+  if (!E || !plaus.words || !editor.sc.scan) return 0; const L = editor.sc.parts.flatMap((q) => q.staves), at = (gi, v) => L[gi][['ev', 'v2', 'v3', 'v4'][v]], neu = E.parts.map((q) => at(E.gi, E.v)[q.ei][E.key]); let n = 0;
+  for (const o of plaus.words(editor.sc).words) if (o.raw === E.text && o.parts.length === neu.length) { const l = at(o.gi, o.v); o.parts.forEach((q, i) => { if (neu[i]) l[q.ei][o.key] = neu[i]; else delete l[q.ei][o.key]; }); n++; }
+  if (n) toast(`${n === 1 ? 'Eine gleiche Stelle' : n + ' gleiche Stellen'} im Text ebenso geändert.`, 2500);
+  return n;
+}
 function plausOwn(x, txt) {
   const E = x.edit, p = txt.trim().split(/-+|\s+/).filter(Boolean); if (!p.length) return;
   editor.snapshot(); const ev = editor.sc.parts.flatMap((q) => q.staves)[E.gi][['ev', 'v2', 'v3', 'v4'][E.v]], n = E.parts.length, t = p.length > n ? [...p.slice(0, n - 1), p.slice(n - 1).join('')] : p;
   E.parts.forEach((q, i) => { if (t[i]) ev[q.ei][E.key] = t[i] + (i < t.length - 1 ? '-' : ''); else delete ev[q.ei][E.key]; });
+  plausWords(E);
   const S = editor.sc.scan || (editor.sc.scan = {}); (S.ok || (S.ok = [])).push(x.id); editor.changed(); plausOpen({ from: plaus.i });
 }
 function plausShow(keep = false) { // keep: the selection stays where it is
   const c = document.getElementById('plausCard'), { list, i } = plaus, x = list[i];
-  c.innerHTML = `<div class="pl-h"><b>Prüfung</b><span class="muted small">${i + 1} von ${list.length}</span><button class="btn ghost" data-p="go" data-d="-1" title="Zurück">${ico('left')}</button><button class="btn ghost" data-p="go" data-d="1" title="Weiter">${ico('right')}</button><button class="btn ghost" data-p="x" title="Schließen">${ico('x')}</button></div>`
-    + `<div class="pl-t"><b>Takt ${x.bar} · ${esc(editor.staffLabel(x.gi))}</b><span>${esc(x.msg)}</span></div><canvas class="pl-pic hidden" title="So steht es auf dem Blatt"></canvas><div class="nq-bar" title="So hat Cantoro den Takt gelesen. Tippe eine Note an, um sie zu ändern."></div>${i || x.type === 'text' ? '' : '<div class="muted small pl-tip">Oben das Blatt, darunter der gelesene Takt. Tippe darin eine Note an, um sie zu ändern.</div>'}${i ? '' : plausAuto()}`
+  // several staves of the same bar: one question, the staves to choose from
+  const P = [x, ...(x.peers || [])], S = [...new Set(P.map((q) => q.gi))].sort((a, b) => a - b), staves = S.length > 1 ? `<div class="pl-st">${S.map((g) => `<button data-p="st" data-i="${P.findIndex((q) => q.gi === g)}" class="${g === x.gi ? 'on' : ''}">${esc(editor.staffLabel(g))}</button>`).join('')}</div>` : '';
+  c.innerHTML = `<div class="pl-h"><b>Prüfung</b><span class="muted small">${plaus.small ? 'Kleinigkeiten · ' : ''}${i + 1} von ${list.length}</span><button class="btn ghost" data-p="go" data-d="-1" title="Zurück">${ico('left')}</button><button class="btn ghost" data-p="go" data-d="1" title="Weiter">${ico('right')}</button><button class="btn ghost" data-p="x" title="Schließen">${ico('x')}</button></div>`
+    + plausNote() + staves + `<div class="pl-t"><b>Takt ${x.bar} · ${esc(editor.staffLabel(x.gi))}</b><span>${esc(x.msg)}</span></div><canvas class="pl-pic hidden" title="So steht es auf dem Blatt"></canvas><div class="nq-bar" title="So hat Cantoro den Takt gelesen. Tippe eine Note an, um sie zu ändern."></div>${i || x.type === 'text' ? '' : '<div class="muted small pl-tip">Oben das Blatt, darunter der gelesene Takt. Tippe darin eine Note an, um sie zu ändern.</div>'}${i ? '' : plausAuto()}`
     + `<div class="pl-b">${x.fixes.map((f, k) => `<button class="btn${k ? '' : ' primary'}" data-p="fix" data-i="${k}">${esc(f.label)}</button>`).join('')}${x.type !== 'text' ? `<button class="btn${x.fixes.length ? '' : ' primary'}" data-p="note">Note ändern</button>` : ''}<button class="btn" data-p="ok">Passt so</button>${plausSure(list).length > 1 && x.type === 'text' ? `<button class="btn" data-p="all" title="Wörter, die in anderen Stimmen oder an anderer Stelle schon richtig stehen">Alle ${plausSure(list).length} sicheren Wörter übernehmen</button>` : ''}${x.edit ? '<button class="btn" data-p="own">Selbst schreiben</button>' : ''}</div>`;
   const pic = c.querySelector('canvas'); if (plausPic(pic, x)) pic.classList.remove('hidden');
   if (activeTab !== 'edit') return;
   if (!keep) { editor.staff = x.gi; editor.voice = x.v || 0; editor.sel = x.ei; editor.anchor = null; editor.msel = []; editor.selByUser = true; }
   // every doubtful note is orange, the one the card talks about red
-  editor.marks = [...list.filter((q) => q !== x && q.type !== 'text'), x].map((q) => ({ gi: q.gi, v: q.v || 0, ei: q.ei, ...(q.ni != null ? { ni: q.ni } : {}), color: q === x ? '#e5484d' : '#e58a00' }));
+  editor.marks = [...list.flatMap((q) => [q, ...(q.peers || [])]).filter((q) => q !== x && q.type !== 'text'), x].map((q) => ({ gi: q.gi, v: q.v || 0, ei: q.ei, ...(q.ni != null ? { ni: q.ni } : {}), color: q === x ? '#e5484d' : '#e58a00' }));
   barDraw(c.querySelector('.nq-bar'), x, editor.marks, x.type === 'text');
   editor.render(); syncEditorUI();
 }
@@ -6473,15 +6509,16 @@ function barDraw(box, x, marks, words) {
   import('./barview.js').then((B) => B.drawBar(box, editor.sc, { gi: x.gi, m: x.m, marks, words, tap: (q) => {
     editor.staff = x.gi; editor.voice = q.v; editor.anchor = null; editor.msel = []; editor.sel = q.ei; editor.selByUser = true; engine.init();
     const e = editor.selEv(); if (!e) return; if (!e.rest) editor.audition((q.ni != null && e.n[q.ni] ? [e.n[q.ni]] : e.n).map((n) => n.m), 0.4);
-    if (q.ni != null && !c) editor.setMulti([{ gi: x.gi, v: q.v, ei: q.ei, ni: q.ni }]); else { editor.render(); editor.notify(); }
+    if (q.ni != null) editor.setMulti([{ gi: x.gi, v: q.v, ei: q.ei, ni: q.ni }]); else { editor.render(); editor.notify(); }
     if (c) nqOpen(null, plaus && plaus.list[plaus.i], true); else nqSync();
   } })).catch((e) => { console.warn('Takt:', e); box.classList.add('hidden'); });
 }
 function nqClose(back = true) {
   if (!nq) return; const was = nq; nq.el.remove(); nq = null; document.body.classList.remove('nq-on', 'nq-dock');
   if (back && was.pre == null && plaus && plaus.dirty) {
-    if (was.issue) { const S = editor.sc.scan || (editor.sc.scan = {}); (S.ok || (S.ok = [])).push(was.issue.id); editor.save(); } // looked at and changed by hand: done
-    plausOpen({ from: plaus.i, keep: !was.issue });
+    const now = JSON.stringify(editor.sc); if (was.base !== now) { plaus.note = null; if (plausCarry(JSON.parse(was.base)) && plaus.note.done.length) { editor.undoStack.push(JSON.stringify({ sc: JSON.parse(now), staff: editor.staff, sel: editor.sel, voice: editor.voice })); editor.redoStack = []; editor.changed(); } }
+    if (was.issue) { plausDone(was.issue); editor.save(); } // looked at and changed by hand: done
+    plausOpen({ from: plaus.i, keep: !was.issue, note: plaus.note });
   }
 }
 const nqEv = () => (nq && nq.pre != null ? editor.pre && editor.pre.ev[nq.pre] : editor.selEv()), nqAt = () => (nq.pre != null ? editor.sel + 1 + nq.pre : editor.sel);
@@ -6491,7 +6528,7 @@ function nqOpen(pre = null, issue = null, dock = false) {
   if (activeTab !== 'edit' || editor.play || editor.rec || editor.isPerc() || (pre == null ? editor.sel < 0 || !editor.selEv() : !editor.pre || !editor.pre.ev[pre])) return;
   if (!nq) {
     const el = document.createElement('div'); el.id = 'nq'; el.className = 'nq'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Note ändern'); document.body.append(el); document.body.classList.add('nq-on');
-    nq = { el, at: '' }; el.onclick = nqClick;
+    nq = { el, at: '', base: JSON.stringify(editor.sc) }; el.onclick = nqClick;
     // free to move by its head line
     el.addEventListener('pointerdown', (e) => {
       if (!e.target.closest('.nq-h') || e.target.closest('button')) return; const r = el.getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top; e.preventDefault();
@@ -7350,7 +7387,7 @@ async function omrTake(at = null) {
   setTimeout(async () => {
     editorAtBar(0); const n = await plausOpen({ quiet: true });
     if (at) { editor.staff = at.gi; editor.voice = at.v; editor.sel = at.ei; editor.anchor = null; editor.msel = []; editor.marks = []; editor.selByUser = true; await editor.render(); editor.scrollToSel(); editor.notify(); nqOpen(); return; }
-    toast(`„${editor.sc.title}“ geöffnet.${auto.length ? ` ${auto.length} Kleinigkeit${auto.length > 1 ? 'en' : ''} selbst berichtigt.` : ''} ${n ? (n === 1 ? 'Eine Stelle' : n + ' Stellen') + ' bitte ansehen.' : 'Die Prüfung hat nichts Auffälliges gefunden.'}`, 4000);
+    toast(`„${editor.sc.title}“ geöffnet.${auto.length ? ` ${auto.length} Kleinigkeit${auto.length > 1 ? 'en' : ''} selbst berichtigt.` : ''} ${n ? (n === 1 ? 'Eine Stelle' : n + ' Stellen') + ' bitte ansehen.' : plaus && plaus.rest && plaus.rest.length ? 'Alle Takte passen, nur Kleinigkeiten sind noch unsicher.' : 'Die Prüfung hat nichts Auffälliges gefunden.'}`, 4000);
   }, 80);
 }
 // the page picture larger: two fingers, double tap or the mouse wheel; one finger moves it then

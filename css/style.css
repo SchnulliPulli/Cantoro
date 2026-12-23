@@ -1979,3 +1979,5 @@ html[data-boot] #pageTitle { visibility: hidden; }
 /* one window at a time: the note tools instead of the list, not over it */
 body.nq-on .plaus { display: none; }
 .ver-line { display: block; width: 100%; padding: 12px; border: 0; background: none; color: var(--muted); font: inherit; font-size: 12.5px; text-align: center; cursor: pointer; }
+.pl-st { display: flex; gap: 6px; flex-wrap: wrap; margin: 2px 0 8px; } .pl-st button { height: 34px; padding: 0 12px; border: 1px solid var(--line); border-radius: 99px; background: var(--panel2); color: var(--ink); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; } .pl-st button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.pl-eq { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0 0 8px; padding: 8px 10px; border-radius: 10px; background: color-mix(in srgb, #22c55e 14%, var(--panel2)); font-size: 13px; } .pl-eq svg.i { width: 15px; height: 15px; vertical-align: -2px; color: #22c55e; }

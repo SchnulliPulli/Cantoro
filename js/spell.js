@@ -75,6 +75,7 @@ function isWord(w, lex, l) {
     const v = [w.replace(/th/g, 't'), w.replace(/ß/g, 'ss'), w.replace(/ss/g, 'ß'), w.replace(/ey/g, 'ei'), w.replace(/^c/, 'k'), w.replace(/ie/g, 'i'), w.replace(/i(r|n|e)/g, 'ie$1'), w.replace(/ö/g, 'e'), w.replace(/y/g, 'i')];
     if (v.some((x) => x !== w && lex.has(x))) return true;
     for (const [e, r] of [['et', 't'], ['est', 'st'], ['ete', 'te'], ['e', ''], ['en', ''], ['er', ''], ['es', ''], ['em', ''], ['n', ''], ['s', ''], ['', 'e'], ['', 'en'], ['ig', 'ige'], ['ge', 'ige'], ['ger', 'iger'], ['gen', 'igen'], ['ner', 'ener'], ['re', 'ere'], ['ren', 'eren']]) if (w.length > 4 && w.endsWith(e) && lex.has(w.slice(0, w.length - e.length) + r) && (e.length < 2 || w.length - e.length > 3)) return true;
+    if (w.length > 6 && /(tag|rat|weg|not|tod|mut|lob|hof|ton|art|tat|los|voll)$/.test(w) && lex.get(w.replace(/s?(\w{3}|voll)$/, '')) < 30000) return true;
     if (/^all(zu|e)/.test(w) && lex.has(w.slice(3))) return true;
     for (let i = 4; i <= w.length - 4; i++) { const a = w.slice(0, i), b = w.slice(i), A = lex.get(a) ?? (a.endsWith('s') ? lex.get(a.slice(0, -1)) : undefined), B = lex.get(b); if ((A < 30000 && B < 30000) || (i > 5 && w.length - i > 4 && A != null && B != null)) return true; if (/^(all|un|ver|be|ge|zu|her|hin|auf|aus|an|ein|um|vor|nach|ab)$/.test(w.slice(0, i - 1)) && lex.get(w.slice(i - 1)) < 40000) return true; }
   }
@@ -149,6 +150,15 @@ export async function checkText(sc, { max = 40 } = {}) {
   const cap = (t) => t.replace(/[.,;:!?"“”„]+$/g, '');
   const nextOf = new Map(), last = new Map(); { const last1 = {}; words.forEach((o) => { const k = o.gi + ':' + o.v + ':' + o.key; if (last1[k]) { nextOf.set(last1[k], o); last.set(o, last1[k]); } last1[k] = o; }); }
   const used = new Set();
+  // the syllables as a row of known words: clear if a capital letter or a small word (to the, und vor) shows the seam
+  const pieces = (o) => {
+    const P = o.parts.map((p) => p.s), n = P.length, best = [[]], word = (a, b) => norm(P.slice(a, b).join('')), fn = (w) => !!SHARE[w] && SHARE[w].some((l) => langs.includes(l));
+    const fits = (w) => w.length > 1 && (fn(w) || (w.length > 2 && lx.some(([, q]) => q.get(w) < 20000)));
+    for (let j = 1; j <= n; j++) for (let i = j - 1; i >= 0; i--) if (best[i] && fits(word(i, j)) && (!best[j] || best[i].length + 1 < best[j].length)) best[j] = [...best[i], j];
+    const c = best[n]; if (!c || c.length < 2) return null;
+    const cuts = c.slice(0, -1), all = [0, ...c], words = c.map((j, i) => P.slice(all[i], j).join(''));
+    return { cuts, words, sure: cuts.some((i) => /^\P{L}*\p{Lu}\p{Ll}/u.test(P[i])) || words.some((w) => fn(norm(w)) && norm(w).length > 1) };
+  };
   let nW = 0;
   for (const o of words) {
     if (++nW % 25 === 0) await new Promise((r) => setTimeout(r)); // stays responsive
@@ -166,6 +176,7 @@ export async function checkText(sc, { max = 40 } = {}) {
     if (mates.length && !fixes.length) { const q = mates[0]; if (q.w.length > 1) fixes.push({ w: q.w, mate: q, sure: true }); }
     // torn apart or stuck together
     if (sure && !(fixes[0] && fixes[0].pair) && n && /^\p{Ll}/u.test(n.raw) && !/[.,;:!?]$/.test(o.raw) && o.w.length + n.w.length > 3 && known(o.w + n.w)) fixes.unshift({ join: n });
+    if (sure && !fixes.length && o.parts.length > 1) { const w = pieces(o); if (w) fixes.push(w); }
     if (sure && !fixes.length && o.parts.length > 1) for (let i = 1; i < o.parts.length; i++) { const a = norm(o.parts.slice(0, i).map((p) => p.s).join('')), b = norm(o.parts.slice(i).map((p) => p.s).join('')); const common = (x) => lx.some(([l, q]) => q.get(x) < 9000 && (x.length > 2 || SHARE[x] && SHARE[x].includes(l))); if (common(a) && common(b)) { fixes.push({ split: i }); break; } }
     if (sure || mates.length) for (const [w, s] of o.w.length > 2 ? suggest(o.w, lexs, own) : []) if (fixes.length < 3 && !fixes.some((f) => f.w === w) && s < 2.1) fixes.push({ w, sure: own.get(w) > 1 && s < 1.2, s });
     // one single good candidate for a word that does not exist as it was read
@@ -179,6 +190,8 @@ export async function checkText(sc, { max = 40 } = {}) {
     for (const f of fixes) {
       if (f.pair) { const [a, b] = f.pair, P = [...a.parts, ...b.parts], t = spread(P.map((p) => p.s.toLowerCase()), /^\p{Lu}/u.test(a.raw) ? f.w[0].toUpperCase() + f.w.slice(1) : f.w); F.push({ label: `Ein Wort: ${cap(t.join(''))}`, go: put({ ...a, parts: P }, t), sure: true }); used.add(b); continue; }
       if (f.join) { F.push({ label: `Ein Wort: ${cap(o.raw)}${cap(f.join.raw)}`, go: (s) => { const e = list(s, o.gi, o.v)[o.parts[o.parts.length - 1].ei]; e[o.key] = e[o.key].replace(/-*$/, '-'); } }); used.add(f.join); continue; }
+      if (f.cuts) { // several words that were joined by hyphens
+        const t = f.words.map((w) => cap(w)).join(' '); F.push({ label: `${f.words.length === 2 ? 'Zwei' : f.words.length} Wörter: ${t}`, sure: f.sure, go: (s) => { const ev = list(s, o.gi, o.v); f.cuts.forEach((i) => { const e = ev[o.parts[i - 1].ei]; e[o.key] = e[o.key].replace(/-+$/, ''); }); } }); continue; }
       if (f.split) { const p = o.parts[f.split - 1]; F.push({ label: `Zwei Wörter: ${cap(o.parts.slice(0, f.split).map((q) => q.s).join(''))} ${cap(o.parts.slice(f.split).map((q) => q.s).join(''))}`, go: (s) => { const e = list(s, o.gi, o.v)[p.ei]; e[o.key] = e[o.key].replace(/-+$/, ''); } }); continue; }
       // the other voice also shows how the word is divided, if it has as many syllables
       const t = f.mate && f.mate.parts.length === o.parts.length ? f.mate.parts.map((p) => p.s) : spread(o.parts.map((p) => p.s), f.w);
@@ -200,7 +213,7 @@ export async function checkText(sc, { max = 40 } = {}) {
       if (!free || !pr || !pr.e.lyr || /-$/.test(pr.e.lyr) || pr.t + evLen(pr.e) !== q.t) continue;
       const cand = {}; words.forEach((o) => { if (o.key === 'lyr' && (o.gi !== gi || o.v !== v)) o.parts.forEach((p, i) => { if (p.t === q.t) { const t = p.s + (i < o.parts.length - 1 ? '-' : ''); cand[t] = (cand[t] || 0) + 1; } }); });
       const b = Object.entries(cand).sort((x, y) => y[1] - x[1])[0]; if (!b || b[1] < 2) continue;
-      const m = L.measAt(q.t), ei = q.ei; add({ gi, v }, { p: { m, ei }, id: `text:${gi}:${v}:${m}:${ei}`, key: ei, msg: `Unter dieser Note fehlt eine Silbe. ${b[1]} andere Stimmen singen hier „${b[0].replace(/-$/, '')}“.`, fixes: [{ label: `„${b[0]}“ einsetzen`, go: (s) => { list(s, gi, v)[ei].lyr = b[0]; } }] });
+      const m = L.measAt(q.t), ei = q.ei; add({ gi, v }, { p: { m, ei }, id: `text:${gi}:${v}:${m}:${ei}`, key: ei, msg: `Unter dieser Note fehlt eine Silbe. ${b[1]} andere Stimmen singen hier „${b[0].replace(/-$/, '')}“.`, fixes: [{ sure: Object.keys(cand).length === 1, label: `„${b[0]}“ einsetzen`, go: (s) => { list(s, gi, v)[ei].lyr = b[0]; } }] });
     }
   }));
   seen.forEach((q) => q.say());
