@@ -1065,7 +1065,7 @@ $('countIn').onchange = () => { score.countIn = $('countIn').checked; };
 score.skipRests = !!settings.skipRests;
 $('skipRests').checked = score.skipRests;
 $('skipRests').onchange = () => { settings.skipRests = $('skipRests').checked; saveSettings(); score.setSkipRests(settings.skipRests); updateScoreUI(); };
-$('metroScore').onchange = () => { score.metronome = $('metroScore').checked; };
+$('metroScore').onchange = () => { score.metronome = $('metroScore').checked; score.refreshFeel(); };
 const applyLoop = () => {
   score.loop = { on: $('loopOn').checked, a: +$('loopA').value || 1, b: +$('loopB').value || 1 };
   renderMeasureMap();
@@ -4932,7 +4932,7 @@ $('edExports').onclick = async (e) => {
   b.classList.remove('busy');
 };
 // ----- expression and swing (js/express.js), audio files (js/audiofile.js) -----
-const HUMAN = [[0, 'Exakt'], [0.5, 'Leicht'], [1, 'Deutlich']];
+const HUMAN = [[0, 'Exakt'], [0.5, 'Natürlich'], [1, 'Ausdrucksvoll']];
 const swOpts = (first) => first + SWINGS.map(([v, n]) => `<option value="${v}">${n}</option>`).join('');
 $('exHuman').innerHTML = $('edHuman').innerHTML = HUMAN.map(([v, n]) => `<option value="${v}">${n}</option>`).join('');
 $('exSwing').innerHTML = swOpts('<option value="">wie notiert</option>');

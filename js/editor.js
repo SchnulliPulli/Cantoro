@@ -3,7 +3,7 @@
 import { soundFor } from './sounds.js';
 import { loadOSMD } from './score.js';
 import { playOrder } from './navorder.js';
-import { perform } from './express.js';
+import { perform, voiced } from './express.js';
 import { quantiseTake, takeLatency } from './rhythm.js';
 import { segmentSung } from './singcap.js';
 import { drumOf, drumName, drumHeight, drumAt, drumFrom, drumShift, DRUM_LETTER } from './drums.js';
@@ -948,8 +948,8 @@ export function toMusicXML(sc, opt = {}) {
               }
               if (!e.gr) b.push(`<duration>${q.len}</duration>`);
               const nxt = list[q.ei + 1];
-              const tStop = nt && !e.gr && (!q.first || (tieIn && prev.n.some((pn) => pn.m === nt.m)));
-              const tStart = nt && !e.gr && (!q.last || (e.tie && nxt && !nxt.rest && nxt.n.some((nn) => nn.m === nt.m)));
+              const tStop = nt && !e.gr && (!q.first || (tieIn && prev.n.some((pn) => pn.m === nt.m && !pn.nt)));
+              const tStart = nt && !e.gr && (!q.last || (e.tie && !nt.nt && nxt && !nxt.rest && nxt.n.some((nn) => nn.m === nt.m)));
               if (tStop) b.push('<tie type="stop"/>');
               if (tStart) b.push('<tie type="start"/>');
               if (nt && x.s.clef === 'perc') b.push(`<instrument id="P${pi + 1}-I${nt.m}"/>`);
@@ -1081,6 +1081,8 @@ function crossVoices(part) {
   }
   return out;
 }
+// rarer signs are read as the nearest one the editor writes
+const dynOf = (s) => ({ pppp: 'ppp', ppppp: 'ppp', ffff: 'fff', fffff: 'fff', fz: 'sfz', sffz: 'sfz', rf: 'sf', rfz: 'sf', sfp: 'fp', sfpp: 'fp', pf: 'mf' }[s] || (/^(ppp|pp|p|mp|mf|f|ff|fff|sf|sfz|fp)$/.test(s) ? s : ''));
 export function fromMusicXML(xml) {
   const doc = new DOMParser().parseFromString(xml, 'application/xml');
   if (doc.querySelector('parsererror')) throw new Error('MusicXML konnte nicht gelesen werden');
@@ -1114,6 +1116,8 @@ export function fromMusicXML(xml) {
       let pos = 0, maxPos = 0;
       const toDiv = (d) => Math.round((d * DIV) / divisions);
       let figPend = '';
+      const late = {}; // directions with an offset: they belong to a later place of the bar
+      const arrive = (st, at) => { for (const x of (late[st] || []).filter((q) => !q.done && q.at <= at + 1)) { x.done = true; if (x.stop) { if (lastAny[st]) lastAny[st].hpE = true; } else Object.assign(pend[st] || (pend[st] = {}), x.P); } };
       for (const el of meas.children) {
         const tag = el.tagName;
         if (tag === 'attributes') {
@@ -1179,13 +1183,15 @@ export function fromMusicXML(xml) {
         }
         if (tag === 'direction') {
           const st = +(txt(el, 'staff') || 1);
-          const P = pend[st] || (pend[st] = {});
+          const off = toDiv(+txt(el, 'offset') || 0), shift = off > 2, P = shift ? {} : pend[st] || (pend[st] = {});
+          if (shift) (late[st] || (late[st] = [])).push({ at: mStart + toDiv(pos) + off, P });
           const dy = el.querySelector('dynamics > *');
-          if (dy && /^(ppp|pp|p|mp|mf|f|ff|fff|sf|sfz|fp)$/.test(dy.tagName)) P.dyn = dy.tagName;
+          if (dy) { const d = dynOf(dy.tagName === 'other-dynamics' ? dy.textContent.trim() : dy.tagName); if (d) P.dyn = d; }
           const wd = el.querySelector('wedge');
           if (wd) {
             const ty = wd.getAttribute('type');
             if (ty === 'crescendo' || ty === 'diminuendo') P.hp = ty === 'diminuendo' ? 'dim' : 'cresc';
+            else if (ty === 'stop' && shift) late[st].push({ at: mStart + toDiv(pos) + off, stop: true });
             else if (ty === 'stop' && lastAny[st]) lastAny[st].hpE = true;
           }
           const pd = el.querySelector('pedal');
@@ -1249,6 +1255,7 @@ export function fromMusicXML(xml) {
         }
         const key2 = st + ':' + slot;
         const prevEv = lastEv[key2];
+        const tieS = !!el.querySelector('tie[type=start]'), nt = tieS ? {} : { nt: true }; // nt: this note of a chord is not tied on, another one is
         const notations = (ev) => {
           if (el.querySelector('slur[type=start]')) ev.slS = true;
           if (el.querySelector('slur[type=stop]')) ev.slE = true;
@@ -1257,10 +1264,11 @@ export function fromMusicXML(xml) {
           if (gl) ev.gl = gl.getAttribute('line-type') === 'wavy' ? 'w' : true;
           if (txt(el, 'notehead') === 'slash') ev.sl = txt(el, 'stem') === 'none' ? 'b' : true;
         };
-        if (isChord && prevEv && midi != null && !prevEv.rest) { if (!prevEv.n.some((n) => n.m === midi)) prevEv.n.push({ m: midi, p: alter > 0 ? 1 : alter < 0 ? -1 : 0, ...cau() }); notations(prevEv); if (el.querySelector('tie[type=start]')) prevEv.tie = true; continue; }
+        if (isChord && prevEv && midi != null && !prevEv.rest) { if (!prevEv.n.some((n) => n.m === midi)) prevEv.n.push({ m: midi, p: alter > 0 ? 1 : alter < 0 ? -1 : 0, ...cau(), ...nt }); notations(prevEv); if (tieS) prevEv.tie = true; continue; }
         if (isChord) continue;
         const arr = track(st, slot);
         const absStart = mStart + toDiv(start);
+        if (late[st]) arrive(st, absStart);
         if (!isGrace) {
           const have = tl[key2] || 0;
           if (absStart > have + 1) { decompose(absStart - have).forEach((p) => arr.push({ d: p.d, dots: p.dots, rest: true, n: [] })); tl[key2] = absStart; }
@@ -1282,13 +1290,13 @@ export function fromMusicXML(xml) {
           }
           d = parts[0].d; dots = parts[0].dots;
         }
-        const ev = { d: d || 'e', dots, rest: isRest, n: isRest ? [] : [{ m: midi, p: alter > 0 ? 1 : alter < 0 ? -1 : 0, ...cau() }] };
+        const ev = { d: d || 'e', dots, rest: isRest, n: isRest ? [] : [{ m: midi, p: alter > 0 ? 1 : alter < 0 ? -1 : 0, ...cau(), ...nt }] };
         if (el.querySelector('cue')) ev.cue = true;
         const trm = el.querySelector('tremolo'); if (trm && !isRest && (trm.getAttribute('type') || 'single') === 'single' && +trm.textContent > 0) ev.trem = Math.min(4, +trm.textContent);
         if (st !== st0 && !isRest) ev.xs = st0 - st;
         if (isGrace) { ev.gr = el.querySelector('grace').getAttribute('slash') === 'yes' ? true : 'app'; ev.dots = 0; }
         if (isTrip) ev.tup = tA === 3 ? true : tA;
-        if (el.querySelector('tie[type=start]')) ev.tie = true;
+        if (tieS) ev.tie = true;
         const arts = [];
         Object.keys(ARTS).forEach((a) => { if (a !== 'arpeggiate' && a !== 'fermata' && el.querySelector(`articulations > ${a}, ornaments > ${a}, technical > ${a}`)) arts.push(a); });
         if (el.querySelector('fermata')) arts.push('fermata');
@@ -1313,6 +1321,7 @@ export function fromMusicXML(xml) {
         lastEv[key2] = ev;
         if (!isGrace) { lastAny[st] = ev; tl[key2] = isTrip ? absStart + len : (tl[key2] || 0) + evLen(ev); }
       }
+      Object.keys(late).forEach((k) => arrive(+k, Infinity));
       // pickup: a short first measure
       const actual = toDiv(maxPos);
       const nominal = cadHere || measLenOf(time[0], time[1]); cadHere = 0;
@@ -1324,6 +1333,7 @@ export function fromMusicXML(xml) {
     });
     // drop trailing rests, empty second voices
     staves.forEach((s) => {
+      for (const k of VKEY) (s[k] || []).forEach((e, i, a) => { let j = i + 1; while (a[j] && a[j].gr) j++; const nx = e.tie && a[j]; e.n.forEach((n) => { if (n.nt && !(nx && nx.n.some((q) => q.m === n.m))) delete n.nt; }); });
       popRests(s.ev);
       for (const k of VKEY.slice(1)) if (s[k]) { popRests(s[k]); if (!s[k].some((e) => !e.rest)) delete s[k]; }
     });
@@ -2861,7 +2871,7 @@ export class Editor {
     if (!e || e.rest) return;
     const nx = this.ev[this.sel + 1];
     const same = nx && !nx.rest && nx.n.length && e.n.every((n) => nx.n.some((q) => q.m === n.m));
-    if (e.tie || same) { this.snapshot(); if (e.tie) delete e.tie; else e.tie = true; this.changed(); return; }
+    if (e.tie || same) { this.snapshot(); e.n.forEach((n) => { delete n.nt; }); if (e.tie) delete e.tie; else e.tie = true; this.changed(); return; }
     const i = this.sel;
     const keepSel = this.selByUser;
     this.selByUser = false; // the new note goes after the selected one
@@ -3893,8 +3903,9 @@ export class Editor {
     const at = (when, fn) => timers.push(setTimeout(fn, Math.max(0, (when - this.engine.now) * 1000)));
     perf.clicks.forEach((c) => this.engine.click(t0 + c.t, c.accent, 0.7, 'auto'));
     perf.notes.forEach((n) => {
-      if (n.perc) this.engine.playDrum(n.m, n.vel, t0 + n.t); else if (!n.chord && snd[n.gi]) this.engine.playNoteAs(snd[n.gi], n.m + (this.hooks.transpose ? this.hooks.transpose() : 0), n.vel, t0 + n.t, n.dur);
-      else this.pnRaw(n.m, n.vel, t0 + n.t, n.dur);
+      const [v, x] = voiced(n);
+      if (n.perc) this.engine.playDrum(n.m, n.vel, t0 + n.t); else if (!n.chord && snd[n.gi]) this.engine.playNoteAs(snd[n.gi], n.m + (this.hooks.transpose ? this.hooks.transpose() : 0), v, t0 + n.t, n.dur, x);
+      else this.pnRaw(n.m, v, t0 + n.t, n.dur, x);
       if (n.chord || n.grace) return;
       at(t0 + n.t, () => this.hooks.mark && this.hooks.mark(n.m, true));
       at(t0 + n.t + n.dur * 0.95, () => this.hooks.mark && this.hooks.mark(n.m, false));

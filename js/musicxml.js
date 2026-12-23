@@ -35,18 +35,24 @@ function lyricXml(e) {
 
 function noteXml(e, voice, staff) {
   const words = e.chordText ? `<direction placement="above"><direction-type><words>${esc(e.chordText)}</words></direction-type><staff>${staff + 1}</staff></direction>` : '';
-  return words + noteXmlOnly(e, voice, staff);
+  return words + graceXml(e, voice, staff) + noteXmlOnly(e, voice, staff);
 }
+const ART_XML = { staccato: 'articulations', staccatissimo: 'articulations', tenuto: 'articulations', accent: 'articulations', 'strong-accent': 'articulations', 'trill-mark': 'ornaments', mordent: 'ornaments', 'inverted-mordent': 'ornaments', turn: 'ornaments', 'up-bow': 'technical', 'down-bow': 'technical' };
+function markXml(e) { // slurs, ornaments, articulations, fermata (in the order of the format)
+  const by = (g) => { const a = (e.arts || []).filter((x) => ART_XML[x] === g); return a.length ? `<${g}>${a.map((x) => `<${x}/>`).join('')}</${g}>` : ''; };
+  return (e.slE || []).map((n) => `<slur number="${n}" type="stop"/>`).join('') + (e.slS || []).map((n) => `<slur number="${n}" type="start"/>`).join('') + by('ornaments') + by('technical') + by('articulations') + ((e.arts || []).includes('fermata') ? '<fermata type="upright"/>' : '');
+}
+const graceXml = (e, voice, staff) => (e.graces || []).map((g) => g.pitches.map((p, i) => `<note><grace${g.slash ? ' slash="yes"' : ''}/>${i ? '<chord/>' : ''}<pitch><step>${p.step}</step>${p.alter ? `<alter>${p.alter}</alter>` : ''}<octave>${p.octave}</octave></pitch><voice>${voice}</voice><type>${g.type || 'eighth'}</type><staff>${staff + 1}</staff></note>`).join('')).join('');
 function noteXmlOnly(e, voice, staff) {
   const tm = e.tuplet ? `<time-modification><actual-notes>${e.tuplet.actual}</actual-notes><normal-notes>${e.tuplet.normal}</normal-notes></time-modification>` : '';
   const type = e.type && !e.measureRest ? `<type${e.cue ? ' size="cue"' : ''}>${e.type}</type>` : '';
   const dots = '<dot/>'.repeat(e.measureRest ? 0 : e.dots || 0);
   if (e.rest || !e.pitches || !e.pitches.length) {
-    return `<note${e.hidden ? ' print-object="no"' : ''}><rest${e.measureRest ? ' measure="yes"' : ''}/><duration>${e.ticks}</duration><voice>${voice}</voice>${type}${dots}${tm}<staff>${staff + 1}</staff></note>`;
+    return `<note${e.hidden ? ' print-object="no"' : ''}><rest${e.measureRest ? ' measure="yes"' : ''}/><duration>${e.ticks}</duration><voice>${voice}</voice>${type}${dots}${tm}<staff>${staff + 1}</staff>${(e.arts || []).includes('fermata') ? '<notations><fermata type="upright"/></notations>' : ''}</note>`;
   }
   return e.pitches.map((p, i) => {
     const ties = (p.tieStop ? '<tie type="stop"/>' : '') + (p.tieStart ? '<tie type="start"/>' : '');
-    const nots = (p.tieStart || p.tieStop) ? `<notations>${p.tieStop ? '<tied type="stop"/>' : ''}${p.tieStart ? '<tied type="start"/>' : ''}</notations>` : '';
+    const mk = i ? '' : markXml(e), nots = p.tieStart || p.tieStop || mk ? `<notations>${p.tieStop ? '<tied type="stop"/>' : ''}${p.tieStart ? '<tied type="start"/>' : ''}${mk}</notations>` : '';
     return `<note>${i ? '<chord/>' : ''}<pitch><step>${p.step}</step>${p.alter ? `<alter>${p.alter}</alter>` : ''}<octave>${p.octave}</octave></pitch><duration>${e.ticks}</duration>${ties}<voice>${voice}</voice>${type}${dots}${tm}<staff>${staff + 1}</staff>${nots}${i === 0 ? lyricXml(e) : ''}</note>`;
   }).join('');
 }
@@ -104,8 +110,9 @@ export function toMusicXML(score) {
         if (nv.nav === 'segno') dirAt(firstStaff, 0, '<segno/>', '<sound segno="s1"/>');
         else if (nv.nav === 'coda') dirAt(firstStaff, 0, '<coda/>', '<sound coda="c1"/>');
       }
-      for (const w of m.words || []) dirAt(w.staff, w.t, `<words font-style="italic">${esc(w.text)}</words>`);
-      for (const d of m.dyns || []) dirAt(d.staff, d.t, `<dynamics><${d.dyn}/></dynamics>`, '', 'below');
+      // words, dynamics and hairpins stand right before the note they belong to
+      const dirs = [...(m.words || []).map((w) => ({ ...w, body: `<words font-style="italic">${esc(w.text)}</words>`, place: 'above' })), ...(m.dyns || []).map((d) => ({ ...d, body: `<dynamics><${d.dyn}/></dynamics>`, place: 'below' })), ...(m.wedges || []).map((w) => ({ ...w, body: `<wedge type="${w.type}"/>`, place: 'below' }))].filter((d) => local.has(d.staff)).sort((a, b) => a.t - b.t || (b.type === 'stop') - (a.type === 'stop'));
+      const flush = (st, from, to) => { for (const d of dirs) if (!d.done && local.get(d.staff) === st && d.t < to) { d.done = true; dirAt(d.staff, Math.max(0, d.t - from), d.body, '', d.place); } };
       const voices = m.voices.filter((v) => local.has(v.staff)).map((v) => ({ ...v, staff: local.get(v.staff) }));
       for (let s = 0; s < n; s++) {
         if (!voices.some((v) => v.staff === s && v.events.length)) {
@@ -120,7 +127,8 @@ export function toMusicXML(score) {
         pos = 0;
         vcount[v.staff] = (vcount[v.staff] || 0) + 1;
         const num = v.staff * 4 + vcount[v.staff];
-        for (const e of v.events) { o.push(noteXml(e, num, v.staff)); pos += e.ticks; }
+        for (const e of v.events) { if (vcount[v.staff] === 1) flush(v.staff, pos, pos + Math.max(1, e.ticks) - 0.5); o.push(noteXml(e, num, v.staff)); pos += e.ticks; }
+        if (vcount[v.staff] === 1) flush(v.staff, pos, Infinity);
       });
       if (pi === 0) for (const nv of m.navs || []) {
         if (nv.nav === 'segno' || nv.nav === 'coda') continue;

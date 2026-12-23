@@ -1,6 +1,6 @@
 // Saves a piece as an audio file (WAV or MP3), whole or as practice files per voice. The sound is the one
 // of the app, rendered faster than real time by an offline copy of the audio engine.
-import { perform } from './express.js';
+import { perform, voiced } from './express.js';
 import { partUnits, zip } from './export.js';
 
 const fileSafe = (s) => String(s || 'Stück').replace(/[\\/:*?"<>|]/g, '').trim() || 'Stück';
@@ -50,7 +50,7 @@ export async function render(engine, sc, opt = {}, progress = () => {}) {
     const out = busOf(n.gi); if (!out) return;
     e.out = out;
     const t = lead + n.t / rate, d = n.dur / rate, id = opt.inst && opt.inst(n.gi);
-    if (n.perc) e.playDrum(n.m, n.vel, t); else if (id) e.playNoteAs(id, n.m, n.vel, t, d); else e.playNote(n.m, n.vel, t, d);
+    if (n.perc) e.playDrum(n.m, n.vel, t); else { const [v, x] = voiced(n, 0.65, rate); if (id) e.playNoteAs(id, n.m, v, t, d, x); else e.playNote(n.m, v, t, d, x); }
     e.allVoices.clear();
   };
   // notes are handed over a few seconds ahead: thousands of oscillators at once would be slow and use much memory

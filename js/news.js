@@ -1,6 +1,12 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 95, items: [
+    'Der Player spielt Dynamik jetzt deutlich hörbar: p, f, Gabeln und „cresc.“ klingen klar verschieden, auch auf langen Tönen bei Chor, Streichern und Bläsern',
+    'Lebendiger statt mechanisch: Phrasen mit Bogen, betonte Schläge, Melodie über der Begleitung, atmendes Tempo. Mit Metronom und beim Mitspielen bleibt das Tempo gerade',
+    'Haltebögen werden durchgehalten, auch über den Taktstrich und bei einzelnen Tönen im Akkord. Bindebögen klingen gebunden, Pedal klingt weiter',
+    'capella-Dateien: Dynamik, Gabeln, Bögen, Betonungen, Fermaten, Triller und Vorschläge werden übernommen',
+  ] },
   { v: 94, items: [
     'Scannen: Triolen werden als ganze Gruppe gelesen, auch Vierteltriolen, Triolen mit Pausen und mit lang + kurz',
     'Scannen: Bindebögen und Haltebögen werden auch gefunden, wenn ihre Enden schlecht zu sehen sind',

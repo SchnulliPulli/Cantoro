@@ -384,7 +384,7 @@ export class AudioEngine {
       src.buffer = z.buf;
       src.playbackRate.value = (z.scale === 100 ? this.freq(midi) / mtof(z.root) : Math.pow(2, ((midi - z.root) * z.scale) / 1200)) * Math.pow(2, z.cents / 1200);
       if (z.loop) { src.loop = true; src.loopStart = z.ls; src.loopEnd = z.le; }
-      const peak = Math.pow(10, z.db / 20), a = Math.max(0.003, Math.min(at, 0.35));
+      const peak = Math.pow(10, z.db / 20), soft = this.x && this.x.leg && z.loop, a = Math.max(soft ? 0.07 : 0.003, Math.min(at, 0.35)); // under a slur the new tone grows out of the old one
       g.gain.setValueAtTime(0, now);
       g.gain.setValueAtTime(0, t0);
       g.gain.linearRampToValueAtTime(peak, t0 + a);
@@ -395,7 +395,7 @@ export class AudioEngine {
       n.connect(g); n = g;
       if (Math.abs(z.pan) > 0.02 && ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = z.pan * 0.8; n.connect(p); n = p; }
       n.connect(out);
-      src.start(t0, z.off);
+      src.start(t0, z.off + (soft && z.ls > 0.12 ? 0.04 : 0));
       return { src, g, tc: Math.max(0.03, Math.min(0.6, re * 0.087)) };
     });
     return {
@@ -491,17 +491,19 @@ export class AudioEngine {
   }
 
   // scheduled note with a given instrument, independent of the current sound (guitar strums, tuner)
-  playNoteAs(inst, midi, vel, when, dur) {
+  playNoteAs(inst, midi, vel, when, dur, x) {
     const keep = this.instrument;
     this.instrument = inst;
-    try { this.playNote(midi, vel, when, dur); } finally { this.instrument = keep; }
+    try { this.playNote(midi, vel, when, dur, x); } finally { this.instrument = keep; }
   }
 
   // scheduled note with fixed duration (score playback / recordings)
-  playNote(midi, vel, when, dur) {
+  // x: { g: loudness on top of the touch, env: [[seconds, factor], ...] swelling, leg: tied softly to the note before }
+  playNote(midi, vel, when, dur, x = null) {
     if (!this.ctx) return;
     const t = Math.max(when, this.ctx.currentTime);
-    const v = this.createVoice(midi, vel, t);
+    this.x = x;
+    let v; try { v = this.createVoice(midi, vel, t); } finally { this.x = null; }
     if (!v) return;
     v.channel = 'auto';
     this.autoUntil = Math.max(this.autoUntil || 0, t + Math.max(0.05, dur) + 0.3);
@@ -662,6 +664,17 @@ export class AudioEngine {
   }
 
   createVoiceRaw(midi, vel, t) {
+    const x = this.x, inst = this.instrument, still = /^(grand|piano|epiano|harpsichord|guitar|vibes)$/.test(inst); // sounds that die away by themselves cannot swell
+    if (!x || (Math.abs(x.g - 1) < 0.01 && (!x.env || still))) return this.voiceOf(midi, vel, t);
+    const g = this.ctx.createGain(), keep = this.bus; g.connect(keep);
+    g.gain.value = x.g;
+    if (x.env && !still) {
+      g.gain.setValueAtTime(x.g * x.env[0][1], t);
+      for (const [dt, f] of x.env) if (dt > 0) g.gain.linearRampToValueAtTime(x.g * f, t + dt);
+    }
+    this.bus = g; try { return this.voiceOf(midi, vel, t); } finally { this.bus = keep; }
+  }
+  voiceOf(midi, vel, t) {
     const inst = this.instrument;
     if (inst === 'grand') {
       if (this.sampleState === 'ready') return this.sampleVoice(midi, vel, t, this.nearestSample(midi));
