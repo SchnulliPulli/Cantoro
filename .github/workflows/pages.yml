@@ -16,12 +16,24 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      url: https://piano.daeubler.eu/
     steps:
       - uses: actions/checkout@v4
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
           path: .
-      - id: deployment
+      # GitHub findet das eben hochgeladene Paket manchmal erst nach einer Weile: warten und noch einmal versuchen
+      - id: v1
+        uses: actions/deploy-pages@v4
+        continue-on-error: true
+      - if: steps.v1.outcome == 'failure'
+        run: sleep 45
+      - id: v2
+        if: steps.v1.outcome == 'failure'
+        uses: actions/deploy-pages@v4
+        continue-on-error: true
+      - if: steps.v2.outcome == 'failure'
+        run: sleep 150
+      - if: steps.v2.outcome == 'failure'
         uses: actions/deploy-pages@v4
