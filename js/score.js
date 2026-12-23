@@ -3,7 +3,7 @@ import { soundFor } from './sounds.js';
 import { unzip, isZip, decodeText } from './zip.js';
 import { readCapx, roleOf } from './capella.js';
 import { playOrder, navFromXML } from './navorder.js';
-import { expressionOf } from './express.js';
+import { expressionOf, voiced } from './express.js';
 import { patchOssia } from './editor.js';
 import { patchSkyline } from './osmdfast.js';
 
@@ -366,10 +366,23 @@ export class ScorePlayer {
 
   // dynamics, rit./accel., fermatas, ornaments, swing (js/express.js); without it every note sounds alike
   buildExpression() {
-    this.expression = null;
+    this.expression = null; this.feltSteady = this.steady;
     const ex = this.hooks.expr ? this.hooks.expr() : null;
     if (!this.xml || !ex || !(ex.on || ex.human || ex.swing)) return;
+    ex.steady = this.steady; // an even beat for the click and for playing along
     try { this.expression = expressionOf(this.xml, ex); } catch (e) { console.warn('Ausdruck', e); }
+  }
+  get steady() { return this.metronome || this.mode !== 'listen' || !!this.acc.on; }
+  // click, play-along or accompaniment switched on or off: free or even tempo, also while it plays
+  refreshFeel() {
+    if (!this.expression || !this.steps.length) return;
+    const ex = this.hooks.expr ? this.hooks.expr() : {}; if (!ex.human || this.feltSteady === this.steady) { this.feltSteady = this.steady; return; }
+    const run = this.playing && !this.barrier, now = this.engine.now, old = this.steps.map((s) => s.t).concat(this.totalT), cur = run ? (now - this.t0) * this.rate : 0;
+    this.buildExpression(); this.retime();
+    if (!run) return;
+    let i = 0; while (i < old.length - 2 && old[i + 1] <= cur) i++;
+    const neu = this.steps.map((s) => s.t).concat(this.totalT), f = Math.min(1, Math.max(0, (cur - old[i]) / ((old[i + 1] - old[i]) || 1)));
+    if (cur >= 0) this.t0 = now - (neu[i] + f * (neu[i + 1] - neu[i])) / this.rate;
   }
   setExpression() {
     if (this.playing) this.pause();
@@ -735,6 +748,7 @@ export class ScorePlayer {
     this.starting = true; this.stopReq = false;
     try { await this.engine.init(); await this.engine.ensure([...this.staves.map((s) => this.soundOf(s.id) || this.engine.instrument), this.acc.on ? this.acc.inst : 'grand'].filter((x) => x !== 'grand')); } finally { this.starting = false; }
     if (this.stopReq || this.playing) return;
+    this.refreshFeel();
     const ctx = this.engine.ctx;
     this.playing = true;
     this.barrier = false;
@@ -885,13 +899,15 @@ export class ScorePlayer {
         if (perf) {
           const g0 = soft + 0.6 * gain;
           for (const q of perf) {
-            const v0 = Math.max(0.05, Math.min(1, (g0 * q.vel) / 0.65)), w = Math.max(e.now, when + q.dt / this.rate);
+            const [v0, x] = voiced(q, g0, this.rate), w = Math.max(e.now, when + q.dt / this.rate);
             if (this.expression.L.staves[q.gi] && this.expression.L.staves[q.gi].s.clef === 'perc') e.playDrum(q.m, v0, w);
-            else if (inst) e.playNoteAs(inst, q.m + tr, v0, w, q.dur / this.rate);
-            else e.playNote(q.m + tr, v0, w, q.dur / this.rate);
+            else if (inst) e.playNoteAs(inst, q.m + tr, v0, w, q.dur / this.rate, x);
+            else e.playNote(q.m + tr, v0, w, q.dur / this.rate, x);
           }
-        } else if (!inst) e.playNote(n.midi + tr, soft + 0.6 * gain, when, dur * 0.97);
-        else e.playNoteAs(inst, n.midi + tr, soft + 0.6 * gain, when, dur * 0.97);
+        } else {
+          const [v0, x] = this.expression ? voiced({ vel: this.expression.level(n.staff, s.meas, s.ts - s.measStart) }, soft + 0.6 * gain) : [soft + 0.6 * gain];
+          if (!inst) e.playNote(n.midi + tr, v0, when, dur * 0.97, x); else e.playNoteAs(inst, n.midi + tr, v0, when, dur * 0.97, x);
+        }
       }
       const cls = this.markCls(n.staff);
       if (practice && this.mode === 'along') {

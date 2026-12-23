@@ -97,7 +97,8 @@ const FIG_TXT = /^(?=.*[\d#♯♭♮])[#♯b♭♮\d][#♯b♭♮\d+\\/ \-–]{0
 function chordTextOf(el) {
   for (const t of descendants(el, 'text')) {
     const c = kid(t, 'content');
-    const s = ((c && c.textContent) || '').trim();
+    const s = ((c && c.textContent) || '').trim(), f = kid(t, 'font');
+    if (/capella/i.test((f && f.getAttribute('face')) || '') || (s === 'f' && f && f.getAttribute('italic') === 'true')) continue; // signs of the music font and a slanted f are dynamics
     if (s && s.length <= 10 && (CHORD_TXT.test(s) || FIG_TXT.test(s))) return s;
   }
   return '';
@@ -136,7 +137,21 @@ function htmlText(h) {
   const sizes = [...h.matchAll(/font-size:\s*([\d.]+)pt/g)].map((m) => +m[1]);
   return { s: (d.body ? d.body.innerText || d.body.textContent : '').replace(/\s+/g, ' ').trim(), size: sizes.length ? Math.max(...sizes) : 0 };
 }
-const DYN_RX = /^(ppp|pp|p|mp|mf|f|ff|fff|sf|sfz|fz|fp|rfz)$/;
+const DYN_RX = /^(pppp|ppp|pp|p|mp|mf|f|ff|fff|ffff|sf|sfz|sffz|sfp|fz|fp|rf|rfz)$/;
+// the music font of capella: one letter per sign
+const SYM_DYN = { r: 'ppp', q: 'pp', p: 'p', i: 'mp', j: 'mf', f: 'f', g: 'ff', h: 'fff', s: 'sf', z: 'sfz', '{': 'fz', '|': 'fp' };
+const SYM_ART = { u: 'fermata', k: 'fermata', t: 'trill-mark', l: 'inverted-mordent', x: 'mordent', w: 'turn', Z: 'up-bow', Y: 'down-bow' };
+const SYM_NAV = { y: 'segno', $: 'segno', n: 'coda', o: 'coda' };
+// articulations and ornaments that belong to the chord itself
+function artsOf(el) {
+  const out = [];
+  for (const a of [...descendants(el, 'articulation'), ...descendants(el, 'ornament')]) {
+    const t = a.getAttribute('type') || ''; if (!t) continue;
+    out.push(/staccatissimo|wedge|keil/i.test(t) ? 'staccatissimo' : /stac/i.test(t) ? 'staccato' : /tenuto/i.test(t) ? 'tenuto' : /strong|marcato/i.test(t) ? 'strong-accent' : /accent/i.test(t) ? 'accent'
+      : /trill/i.test(t) ? 'trill-mark' : /prall|inverted/i.test(t) ? 'inverted-mordent' : /mordent/i.test(t) ? 'mordent' : /turn/i.test(t) ? 'turn' : '');
+  }
+  return [...new Set(out.filter(Boolean))];
+}
 // a text draw object -> { s, h (font height), sym (capella music font) }
 function drawText(obj, rich) {
   const t = kid(obj, 'text'), r = kid(obj, 'richText');
@@ -237,7 +252,7 @@ export function capxToModel(doc, fileName = '', rich = {}) {
   // Walk streams into timed events
   const keyChanges = [], timeChanges = [], barlines = [], clefChanges = [];
   const timed = []; // {staff, voice, t, ev}
-  const voltaObjs = [], marks = [];
+  const voltaObjs = [], marks = [], wedges = [];
   const lastClef = [];
   let firstTime = null;
   streams.forEach((voices, li) => {
@@ -249,6 +264,7 @@ export function capxToModel(doc, fileName = '', rich = {}) {
       const tieOpen = new Set();
       const hyphenOpen = new Set();
       const ends = []; // end time of every note object of this voice (for spans like voltas)
+      const seq = [], slurs = [], hairs = []; let graces = []; // notes and rests in order; slurs and hairpins count along them
       for (const it of items) {
         if (it.el) {
           const k = ends.length;
@@ -257,7 +273,13 @@ export function capxToModel(doc, fileName = '', rich = {}) {
             const basic = kid(dob, 'basic');
             const range = +(basic && basic.getAttribute('noteRange')) || 0;
             if (vo) { voltaObjs.push({ li, vi, t, k, range, ends, first: vo.getAttribute('firstNumber'), last: vo.getAttribute('lastNumber') }); continue; }
+            if (kid(dob, 'slur')) { slurs.push([seq.length, range]); continue; }
+            const wd = kid(dob, 'wedge'); if (wd) { hairs.push([seq.length, range, wd.getAttribute('decrescendo') === 'true' || wd.getAttribute('type') === 'decrescendo']); continue; }
+            if (kid(dob, 'trill')) { it.trill = true; continue; }
             const tx = drawText(dob, rich);
+            if (tx && tx.sym && SYM_ART[tx.s]) { (it.arts || (it.arts = [])).push(SYM_ART[tx.s]); continue; }
+            if (tx && tx.sym && SYM_DYN[tx.s]) { tx.s = SYM_DYN[tx.s]; tx.dyn = true; }
+            if (tx && tx.sym && SYM_NAV[tx.s]) { tx.s = SYM_NAV[tx.s]; tx.sym = false; }
             if (tx && tx.s) marks.push({ li, vi, t, ...tx, end: it.el.localName === 'barline' });
           }
           ends.push(t + (it.ticks || 0));
@@ -299,13 +321,14 @@ export function capxToModel(doc, fileName = '', rich = {}) {
             const disp = kid(el, 'display');
             const hidden = disp && disp.getAttribute('invisible') === 'true';
             const chordText = chordTextOf(el);
-            timed.push({ staff: li, voice: vi, t, ev: { rest: true, hidden, ...d, ...(chordText ? { chordText } : {}) } });
+            timed.push({ staff: li, voice: vi, t, ev: { rest: true, hidden, ...d, ...(chordText ? { chordText } : {}), ...((it.arts || []).includes('fermata') ? { arts: ['fermata'] } : {}) } });
+            seq.push(timed[timed.length - 1]);
             t += d.ticks;
             break;
           }
           case 'chord': {
             const d = parseDuration(kid(el, 'duration'), curM);
-            if (!d) break; // grace notes skipped
+            const dE = kid(el, 'duration'), gr = !d && dE && dE.getAttribute('noDuration') === 'true'; if (!d && !gr) break;
             const pitches = [];
             for (const h of kids(kid(el, 'heads'), 'head')) {
               const p = parsePitch(h.getAttribute('pitch'));
@@ -318,6 +341,7 @@ export function capxToModel(doc, fileName = '', rich = {}) {
               if ((tie && tie.getAttribute('end') === 'true') || tieOpen.has(key)) p.tieStop = true;
               pitches.push(p);
             }
+            if (gr) { const b = /^1\/(\d+)$/.exec(dE.getAttribute('base') || ''); if (pitches.length) graces.push({ pitches: pitches.map(({ step, octave, alter }) => ({ step, octave, alter })), type: TYPE_BY_DEN[b ? +b[1] : 8] || 'eighth', slash: !b || +b[1] >= 8 }); break; }
             tieOpen.clear();
             pitches.filter((p) => p.tieStart).forEach((p) => tieOpen.add(p.step + p.octave + ':' + p.alter));
             const lyrics = [];
@@ -334,13 +358,22 @@ export function capxToModel(doc, fileName = '', rich = {}) {
             const chordText = chordTextOf(el);
             const dsp = kid(el, 'display');
             const cue = !!(dsp && dsp.getAttribute('small') === 'true'); // small notes: instrumental cues
-            timed.push({ staff: li, voice: vi, t, ev: { ...d, pitches, lyrics, ...(cue ? { cue } : {}), ...(chordText ? { chordText } : {}) } });
+            const arts = [...new Set([...artsOf(el), ...(it.arts || []), ...(it.trill ? ['trill-mark'] : [])])];
+            timed.push({ staff: li, voice: vi, t, ev: { ...d, pitches, lyrics, ...(cue ? { cue } : {}), ...(chordText ? { chordText } : {}), ...(arts.length ? { arts } : {}), ...(graces.length ? { graces } : {}) } });
+            graces = []; seq.push(timed[timed.length - 1]);
             t += d.ticks;
             break;
           }
           default: break;
         }
       }
+      // slurs: from the note they hang on over the next n notes
+      let no = 0;
+      for (const [k, n] of slurs) {
+        const a = seq[k], b = seq[Math.min(seq.length - 1, k + Math.max(1, n))]; if (!a || !b || a === b || a.ev.rest || b.ev.rest) continue;
+        no = (no % 6) + 1; (a.ev.slS || (a.ev.slS = [])).push(no); (b.ev.slE || (b.ev.slE = [])).push(no);
+      }
+      for (const [k, n, dim] of hairs) { const a = seq[k], b = seq[Math.min(seq.length - 1, k + Math.max(0, n))]; if (a && b) wedges.push({ li, t: a.t, end: b.t + (b === a ? b.ev.ticks : 0), dim }); }
     });
   });
 
@@ -429,7 +462,7 @@ export function capxToModel(doc, fileName = '', rich = {}) {
       if (!m.navs.some((x) => x.nav === nav)) m.navs.push({ nav, words: s });
       continue;
     }
-    if (mk.sym) continue; // music font symbols (fermatas, ornaments …) are not words
+    if (mk.sym && !mk.dyn) continue; // other signs of the music font are not words
     if (DYN_RX.test(s)) { m.dyns = m.dyns || []; if (!m.dyns.some((x) => x.staff === mk.li && Math.abs(x.t - mk.t) < 1)) m.dyns.push({ staff: mk.li, t: mk.t - bounds[mi], dyn: s }); continue; }
     // expression / tempo texts (not the title block on the first page)
     if (s.length > 40 || (mk.t === 0 && (mk.h >= 12 || mk.rich))) continue;
@@ -439,6 +472,11 @@ export function capxToModel(doc, fileName = '', rich = {}) {
     seenWords.add(key);
     m.words = m.words || [];
     m.words.push({ staff: mk.li, t: mk.t - bounds[mi], text: s });
+  }
+
+  for (const w of wedges.sort((a, b) => a.t - b.t)) {
+    const put = (t, type) => { let mi = mAt(t); if (type === 'stop' && mi && t - bounds[mi] < 1e-6) mi--; const m = measures[mi]; if (m) (m.wedges || (m.wedges = [])).push({ staff: w.li, t: t - bounds[mi], type }); };
+    if (w.end > w.t) { put(w.t, w.dim ? 'diminuendo' : 'crescendo'); put(w.end, 'stop'); }
   }
 
   // distribute events into measures
@@ -496,7 +534,7 @@ export function capxToModel(doc, fileName = '', rich = {}) {
     pieces.forEach((pc, k) => {
       const first = k === 0, last = k === pieces.length - 1;
       const pitches = x.ev.pitches.map((p) => ({ ...p, tieStart: last ? p.tieStart : true, tieStop: first ? p.tieStop : true }));
-      place(x, { ticks: pc.ticks, type: pc.type, dots: pc.dots, pitches, lyrics: first ? x.ev.lyrics : [], ...(x.ev.cue ? { cue: true } : {}), ...(first && x.ev.chordText ? { chordText: x.ev.chordText } : {}) }, pc.t);
+      place(x, { ticks: pc.ticks, type: pc.type, dots: pc.dots, pitches, lyrics: first ? x.ev.lyrics : [], ...(x.ev.cue ? { cue: true } : {}), ...(first && x.ev.chordText ? { chordText: x.ev.chordText } : {}), ...(first && x.ev.slS ? { slS: x.ev.slS } : {}), ...(last && x.ev.slE ? { slE: x.ev.slE } : {}), ...(first && x.ev.graces ? { graces: x.ev.graces } : {}), ...(x.ev.arts && (first || last) ? { arts: x.ev.arts.filter((a) => (a === 'fermata' ? last : first)) } : {}) }, pc.t);
     });
   }
   // drop voices that are completely hidden padding (keeps the score clean)
