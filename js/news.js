@@ -1,6 +1,10 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 85, items: [
+    'Behoben: Manche Klaviersätze, vor allem gescannte, ließen sich beim Wechsel von „Bearbeiten“ zu „Ansehen & Üben“ nicht öffnen',
+    'Kommt die Anzeige mit einer Datei nicht zurecht, bereinigt die App sie und versucht es noch einmal',
+  ] },
   { v: 84, items: [
     'Falsch erkannte Noten einzeln ändern: Note antippen, und ein kleines Fenster zeigt Tonhöhe, Vorzeichen, Notenwert, Pause, Ton oder Note dazu und Entfernen',
     'Das geht schon im gescannten Bild, in der Prüfung und bei gesungenen oder eingespielten Noten vor dem Übernehmen',

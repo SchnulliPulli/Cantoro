@@ -335,9 +335,20 @@ export class ScorePlayer {
     try {
       if (typeof xml === 'string') xml = namedParts(xml);
       this.breaks = ScorePlayer.breaksOf(xml); this.origKey = null;
-      await this.osmd.load(xml, title);
-      try { this.nav = navFromXML(xml); } catch (e) { this.nav = null; }
-      this.renderSheet();
+      const draw = async (x) => {
+        await this.osmd.load(x, title);
+        try { this.nav = navFromXML(x); } catch (e) { this.nav = null; }
+        this.renderSheet();
+      };
+      try { await draw(xml); } catch (err) {
+        // the drawing library stumbles over something: open a tidied copy without added chord symbols instead
+        console.warn('Noten werden bereinigt', err);
+        try {
+          const E = await import('./editor.js');
+          const x = E.toMusicXML(E.fromMusicXML(xml)).replace(/<harmony[\s\S]*?<\/harmony>/g, '');
+          await draw(x); xml = x;
+        } catch (e) { throw err; }
+      }
     } finally { this.loading = false; }
     this.osmd.cursor.show();
     this.xml = xml;
