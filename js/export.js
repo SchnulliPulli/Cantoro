@@ -282,7 +282,7 @@ export function abc(sc, naming = 'en') {
 
 // ---------- engraved pages (PDF / print / SVG / PNG) ----------
 // page layout for print / PDF (sc.layout): format, size of the notes, margins, distances
-export const PAGE_FORMATS = { A4_P: ['A4 hoch', 595.28, 841.89], A4_L: ['A4 quer', 841.89, 595.28], A3_P: ['A3 hoch', 841.89, 1190.55], A5_P: ['A5 hoch', 419.53, 595.28], Letter_P: ['Letter', 612, 792] };
+export const PAGE_FORMATS = { A4_P: ['A4 hoch', 595.28, 841.89], A4_L: ['A4 quer', 841.89, 595.28], A3_P: ['A3 hoch', 841.89, 1190.55], A5_P: ['A5 hoch', 419.53, 595.28], Letter_P: ['Letter', 612, 792], Original: ['wie Original (Zeilen, Seiten)', 595.28, 841.89] };
 // the parts can have their own page layout (sc.layoutP); without one they follow the score
 export const partLayoutOf = (sc) => ({ ...layoutOf(sc), multiRest: true, brk: false, ...(sc.layoutP || {}) });
 export const layoutOf = (sc) => ({ format: 'A4_P', zoom: 1, margin: 1, sys: 1, staff: 1, multiRest: false, ...(sc.layout || {}) });
@@ -294,7 +294,7 @@ async function pages(sc, { format = null, zoom = null, multiRest = null, marks =
   host.style.cssText = 'position:fixed;left:-10000px;top:0;width:794px;background:#fff';
   document.body.appendChild(host);
   try {
-    const osmd = new lib.OpenSheetMusicDisplay(host, { percussionOneLineCutoff: 0, autoResize: false, backend: 'svg', drawTitle: credits, drawSubtitle: credits, drawComposer: credits, drawPartNames: true, autoBeam: false, pageFormat: format, pageBackgroundColor: '#ffffff', drawCredits: credits, autoGenerateMultipleRestMeasuresFromRestMeasures: multiRest != null ? multiRest : lay.multiRest });
+    const osmd = new lib.OpenSheetMusicDisplay(host, { percussionOneLineCutoff: 0, autoResize: false, backend: 'svg', drawTitle: credits, drawSubtitle: credits, drawComposer: credits, drawPartNames: true, autoBeam: false, pageFormat: format === 'Original' ? 'A4_P' : format, newSystemFromXML: format === 'Original' || !sc.flow, newPageFromXML: format === 'Original' || !sc.flow, pageBackgroundColor: '#ffffff', drawCredits: credits, autoGenerateMultipleRestMeasuresFromRestMeasures: multiRest != null ? multiRest : lay.multiRest });
     const R = osmd.EngravingRules;
     if (R) {
       const m = lay.margin;
@@ -304,7 +304,11 @@ async function pages(sc, { format = null, zoom = null, multiRest = null, marks =
     }
     await osmd.load(marks ? toMusicXML(sc, { marks }) : xmlOf(sc)); // as shown: written or concert view
     osmd.zoom = zoom != null ? zoom : lay.zoom;
-    osmd.render();
+    if (format === 'Original') { // smaller until every line takes the bars it had on the sheet
+      if (sc.page) osmd.setCustomPageFormat(Math.round((1000 * sc.page[0]) / sc.page[1]), 1000);
+      const br = Object.entries(sc.meas || {}).filter(([m, x]) => +m > 0 && x && x.brk), lines = br.length + 1, pgs = br.filter(([, x]) => x.brk === 'page').length + 1;
+      for (let f = 1; f > 0.42; f *= 0.92) { osmd.zoom = lay.zoom * f; osmd.render(); const P = osmd.GraphicSheet.MusicPages; if (!br.length || (P.reduce((n, p) => n + p.MusicSystems.length, 0) <= lines && P.length <= pgs)) break; }
+    } else osmd.render();
     const svgs = [...host.querySelectorAll('svg')].map((s) => {
       const c = s.cloneNode(true);
       c.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
@@ -343,7 +347,8 @@ export async function png(sc) {
 export async function pdf(sc, opt = {}) {
   const lay = layoutOf(sc);
   const ps = await pages(sc, opt);
-  const [, W, H] = PAGE_FORMATS[lay.format] || PAGE_FORMATS.A4_P;
+  let [, W, H] = PAGE_FORMATS[lay.format] || PAGE_FORMATS.A4_P;
+  if (lay.format === 'Original' && sc.page) { if (sc.page[0] > sc.page[1]) W = 841.89; H = (W * sc.page[1]) / sc.page[0]; }
   const imgs = [];
   for (const p of ps) { const c = await svgToCanvas(p, 2.2); imgs.push({ w: c.width, h: c.height, data: await toBytes(c, 'image/jpeg', 0.92) }); }
   const enc = new TextEncoder();

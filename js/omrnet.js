@@ -4,7 +4,8 @@
 // below follows the – possibly bent – staves and puts the symbols on them. Everything stays on the device.
 import { imageToGray } from './omr.js';
 
-const P = ['w', 'h', 'q', 'e', 's', 't', 'grace', 'dot', 'up', 'down', 'trip', 'tie', 'sharp', 'flat', 'nat', 'dsharp', 'ksharp', 'kflat', 'G', 'F', 'C', 'G8', 'Rw', 'Rh', 'Rq', 'Re', 'Rs', 'Rt', 'd1', 'd2', 'd3', 'd4', 'd5', 'd6', 'd7', 'd8', 'd9', 'tC', 'tcut', 'repS', 'repE', 'top', 'bot', 'bar', 'sys'];
+const P = ['w', 'h', 'q', 'e', 's', 't', 'grace', 'dot', 'up', 'down', 'trip', 'tie', 'sharp', 'flat', 'nat', 'dsharp', 'ksharp', 'kflat', 'G', 'F', 'C', 'G8', 'Rw', 'Rh', 'Rq', 'Re', 'Rs', 'Rt', 'd1', 'd2', 'd3', 'd4', 'd5', 'd6', 'd7', 'd8', 'd9', 'tC', 'tcut', 'repS', 'repE', 'top', 'bot', 'bar', 'sys',
+  'dp', 'df', 'dm', 'ds', 'dz', 'dr', 'stac', 'acc', 'ten', 'ferm', 'slL', 'slR', 'hA', 'hO', 'slur', 'hair'];
 const CH = Object.fromEntries(P.map((n, i) => [n, i]));
 const NC = P.length;
 const T = 512, M = 48; // tile size and overlap in pixels
@@ -163,12 +164,12 @@ async function infer(img, progress) {
     done++;
     if (ink < 60) continue;
     const t = tf.tidy(() => tf.cast(tf.mul(forward(m, tf.tensor4d(f, [1, T, T, 1])), 255), 'int32'));
-    const o = await t.data(); t.dispose();
+    const nc = t.shape[3], o = await t.data(); t.dispose();
     const S = T / 2, a = M / 2;
     // the inner part of the tile (at the page edge there is nothing to overlap)
     for (let y = a; y < S - a; y++) {
       const Y = ty / 2 + y; if (Y < 0 || Y >= H2) continue;
-      for (let x = a; x < S - a; x++) { const X = tx / 2 + x; if (X < 0 || X >= W2) continue; const p = (y * S + x) * NC, q = Y * W2 + X; for (let c = 0; c < NC; c++) hm[c][q] = o[p + c]; }
+      for (let x = a; x < S - a; x++) { const X = tx / 2 + x; if (X < 0 || X >= W2) continue; const p = (y * S + x) * nc, q = Y * W2 + X; for (let c = 0; c < nc; c++) hm[c][q] = o[p + c]; }
     }
     if (progress) progress(done / tiles.length);
   }
@@ -325,7 +326,9 @@ export async function readPage(src, progress) {
   if (!best) return { staves: [], systems: [], fifths: 0, angle: 0, img: resizeGray(full, Math.min(1, 1600 / full.w)), net: true };
   if (best.s < 8.6 || best.s > 13.2) { const o = await run((best.k * SPACE) / best.s); if (o.len > bestLen * 0.8) best = o; }
   ({ im: img, r: R, t: st, s: S } = best);
-  return assemble(R, img, st, S);
+  const res = assemble(R, img, st, S);
+  res.full = full; // for the text recognition (js/omrtext.js), dropped afterwards
+  return res;
 }
 
 // how far the ink of a treble clef reaches below the staff (in spaces, small gaps bridged): with the
@@ -338,6 +341,45 @@ function clefTail(img, st, x, S) {
   if (paper - ink < 60) return 0;
   let z = -1; for (let i = 0; i < rows.length; i++) { if (rows[i] < th) z = i; else if (i - z > S * 0.35) break; }
   return z < 0 ? 0 : z / S + 0.3;
+}
+
+// ----- dynamics, hairpins, slurs, articulations -----
+const DYN = ['ppp', 'pp', 'p', 'mp', 'mf', 'f', 'ff', 'fff', 'sf', 'sfz', 'fp'], DYN_AS = { fz: 'sf', sff: 'sf', rf: 'sf', rfz: 'sfz', sffz: 'sfz', sfp: 'fp', pppp: 'ppp', ffff: 'fff', m: 'mf', sz: 'sfz', mpp: 'mp', mff: 'mf', pf: 'p' };
+function marksOf(R, S) {
+  const { hm, w, h } = R, c2 = S / 2, H = (c, x, y) => (x < 0 || y < 0 || x >= w || y >= h ? 0 : hm[c][y * w + x] / 255);
+  // letters that stand together are one sign
+  const L = peaks(R, ['dp', 'df', 'dm', 'ds', 'dz', 'dr'], 0.15, c2 * 0.5, c2 * 0.9).sort((a, b) => a.x - b.x), dyn = [];
+  for (const q of L) { const g = dyn.find((d) => Math.min(q.v, d.v) > Math.max(q.v, d.v) * 0.4 && q.x - d.x1 < S * 1.9 && Math.abs(q.y - d.y) < S * 0.6); if (g) { g.t += q.k[1]; g.x1 = q.x; g.v = Math.max(g.v, q.v); } else dyn.push({ t: q.k[1], x: q.x, x1: q.x, y: q.y, v: q.v }); }
+  const Dw = dyn.map((d) => ({ ...d, t: DYN.includes(d.t) ? d.t : DYN_AS[d.t] })).filter((d) => d.t);
+  // choirs and orchestras: the same sign in several staves at one place, so a weak one is believed as well
+  const D = Dw.filter((d) => d.v > 0.45 || (d.v > 0.18 && Dw.some((e) => e !== d && e.t === d.t && Math.abs(e.x - d.x) < S * 2.5 && Math.abs(e.y - d.y) > S * 5 && Math.abs(e.y - d.y) < S * 60 && e.v > (Dw.filter((z) => z.t === d.t && Math.abs(z.x - d.x) < S * 2.5).length > 2 ? 0.25 : 0.45))));
+  // hairpins: the point and the open end, with two lines between them
+  const A = peaks(R, ['hA'], 0.25, c2 * 1.5, c2 * 0.8), O = peaks(R, ['hO'], 0.25, c2 * 1.5, c2 * 0.8), pairs = [];
+  for (const a of A) for (const o of O) {
+    const dx = o.cx - a.cx, n = Math.abs(dx); if (n < c2 * 1.8 || n > w * 0.7 || Math.abs(o.cy - a.cy) > c2 * 1.2 + n * 0.03) continue;
+    let s = 0, m = 0; for (let k = 1; k < 24; k++) { const x = Math.round(a.cx + (dx * k) / 24), y = a.cy + ((o.cy - a.cy) * k) / 24, r = Math.ceil(c2 * 0.9 * (k / 24) + 1.5); let up = 0, dn = 0; for (let j = 0; j <= r; j++) { up = Math.max(up, H(CH.hair, x, Math.round(y - j))); dn = Math.max(dn, H(CH.hair, x, Math.round(y + j))); } s += (up + dn) / 2; m++; }
+    s /= m; if (s > 0.42) pairs.push({ a, o, s: s - (n / w) * 0.2, x0: Math.min(a.x, o.x), x1: Math.max(a.x, o.x), y: (a.y + o.y) / 2, type: dx > 0 ? 'cresc' : 'dim' });
+  }
+  pairs.sort((p, q) => q.s - p.s); const hair = []; for (const p of pairs) if (!hair.some((q) => q.a === p.a || q.o === p.o || (Math.abs(q.y - p.y) < S && q.x0 < p.x1 - S * 0.5 && q.x1 > p.x0 + S * 0.5))) hair.push(p);
+  // slurs and ties: from the left end along the curve to the right end
+  const L0 = peaks(R, ['slL'], 0.22, c2 * 0.7, c2 * 0.7), R0 = peaks(R, ['slR'], 0.22, c2 * 0.7, c2 * 0.7), slurs = [], C = CH.slur;
+  const trace = (p, dir, ends) => {
+    let x = p.ix, y = p.iy, m = 0, miss = 0, last = { x, y }; const hits = [];
+    for (let k = 0; k < w; k++) {
+      x += dir; let bv = 0, by = y + m; const r = k < c2 ? Math.max(2, c2 * 0.6) : 1.6;
+      for (let j = -Math.ceil(r); j <= Math.ceil(r); j++) { const yy = Math.round(y + m) + j, v = H(C, x, yy) - Math.abs(j) * 0.04; if (v > bv) { bv = v; by = yy; } }
+      if (bv > 0.22) { m = Math.max(-2.2, Math.min(2.2, m * 0.8 + (by - y) * 0.2)); y = by; miss = 0; last = { x, y }; } else { y += m; if (++miss > c2 * 1.6) break; }
+      for (const e of ends) if (Math.abs(e.ix - x) <= 1 && Math.abs(e.iy - y) < c2 * 0.9 && k > c2 * 0.8) hits.push(e);
+    }
+    return { hits, last };
+  };
+  const usedR = new Set();
+  for (const p of L0) { const { hits, last } = trace(p, 1, R0); const e = hits.filter((q) => !usedR.has(q)).sort((a, b) => b.cx - a.cx)[0]; if (e) { usedR.add(e); slurs.push({ x0: p.x, y0: p.y, x1: e.x, y1: e.y, v: Math.min(p.v, e.v) }); } else if (p.v > 0.4 && last.x - p.ix > c2 * 1.6) slurs.push({ x0: p.x, y0: p.y, x1: last.x * 2, y1: last.y * 2, v: p.v * 0.6, loose: true }); }
+  for (const p of R0) if (!usedR.has(p) && p.v > 0.4) { const { last } = trace(p, -1, []); if (p.ix - last.x > c2 * 1.6 && !slurs.some((q) => Math.abs(q.x1 - p.x) < S && Math.abs(q.y1 - p.y) < S)) slurs.push({ x0: last.x * 2, y0: last.y * 2, x1: p.x, y1: p.y, v: p.v * 0.6, loose: true }); }
+  const arts = peaks(R, ['stac', 'acc', 'ten', 'ferm'], 0.4, c2 * 0.6, c2 * 0.5).map((q) => ({ x: q.x, y: q.y, k: { stac: 'staccato', acc: 'accent', ten: 'tenuto', ferm: 'fermata' }[q.k], v: q.v }));
+  // a single weak dot or dash on a whole page is a speck of dirt
+  const some = (k) => arts.filter((q) => q.k === k).length;
+  return { dyn: D, hair, slurs, arts: arts.filter((q) => q.v > 0.8 || !/staccato|tenuto/.test(q.k) || some(q.k) > 5) };
 }
 
 function assemble(R, img, traces, S) {
@@ -539,7 +581,8 @@ function assemble(R, img, traces, S) {
     st.lines = [];
   });
   const sl = staves.map((st) => st.slope).sort((a, b) => a - b)[staves.length >> 1] || 0;
-  const res = { staves, systems, S, angle: +((Math.atan(sl) * 180) / Math.PI).toFixed(1), img, net: true, fifths: 0 };
+  const marks = marksOf(R, S);
+  const res = { marks, staves, systems, S, angle: +((Math.atan(sl) * 180) / Math.PI).toFixed(1), img, net: true, fifths: 0 };
   return res;
 }
 export const clefOf = (c) => (c.k === 'C' ? (Math.abs(c.pos - 2) < 1 ? 'C4' : 'C3') : c.k);

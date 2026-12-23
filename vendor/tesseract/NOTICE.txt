@@ -1,0 +1,2 @@
+Tesseract.js 7.0.0 and tesseract.js-core 7.0.0 (https://github.com/naptha/tesseract.js) – Apache License 2.0
+Trained data "deu" 4.0.0_best_int (https://github.com/tesseract-ocr/tessdata_best) – Apache License 2.0

@@ -230,7 +230,16 @@ export class ScorePlayer {
 
   // ---------- view: page format, size, auto-scroll ----------
   static PAGES = { A4_P: [794, 1123], A4_L: [1123, 794], Letter_P: [816, 1056], Letter_L: [1056, 816] };
+  // lines and pages of the sheet the piece comes from (print marks and page size in the MusicXML)
+  static breaksOf(xml) {
+    const s = typeof xml === 'string' ? xml : '', a = s.search(/<part[ >]/), b = s.indexOf('</part>', a), one = a >= 0 ? s.slice(a, b < 0 ? undefined : b) : '';
+    const pages = (one.match(/<print[^>]*new-page="yes"/g) || []).length;
+    const lines = (one.match(/<print[^>]*new-(system|page)="yes"/g) || []).length;
+    const h = /<page-height>\s*([\d.]+)/.exec(s), w = /<page-width>\s*([\d.]+)/.exec(s), r = h && w ? w[1] / h[1] : 0;
+    return { lines: lines + 1, pages: pages + 1, any: lines > 0, ratio: r > 0.4 && r < 2.5 ? r : 210 / 297 };
+  }
   layoutView() {
+    const orig = this.view.format === 'Original', br = this.breaks || ScorePlayer.breaksOf('');
     const paged = this.view.format !== 'Endless';
     this.scroller.classList.toggle('paged', paged);
     const W = this.scroller.clientWidth || 800, H = this.scroller.clientHeight || 600;
@@ -239,7 +248,7 @@ export class ScorePlayer {
       this.page.style.width = '';
       z = typeof this.view.fit === 'number' ? this.view.fit : this.baseZoom;
     } else {
-      const [pw, ph] = ScorePlayer.PAGES[this.view.format] || ScorePlayer.PAGES.A4_P;
+      const [pw, ph] = orig ? (br.ratio < 1 ? [794, 794 / br.ratio] : [1123, 1123 / br.ratio]) : ScorePlayer.PAGES[this.view.format] || ScorePlayer.PAGES.A4_P;
       const aw = W - 28, ah = H - 28;
       z = typeof this.view.fit === 'number' ? this.view.fit : this.view.fit === 'page' ? Math.min(aw / pw, ah / ph) : aw / pw;
       z = Math.max(0.25, Math.min(3, z));
@@ -249,13 +258,28 @@ export class ScorePlayer {
     }
     this.zoom = Math.max(0.25, Math.min(3, z));
     if (this.osmd) {
-      this.osmd.setOptions({ pageFormat: this.view.format });
+      this.osmd.setOptions({ pageFormat: orig ? 'A4_P' : this.view.format, newSystemFromXML: orig && br.any, newPageFromXML: orig && br.any });
+      if (orig) this.osmd.setCustomPageFormat(Math.round(br.ratio * 1000), 1000);
       this.osmd.zoom = this.zoom;
     }
   }
+  // as on the original: the notes get smaller until every line and every page takes what stood there
+  fitOriginal() {
+    const br = this.breaks;
+    if (this.origKey !== br) { this.origKey = br; this.origF = 1; }
+    let f = this.origF || 1; const t0 = performance.now();
+    for (;;) {
+      this.osmd.zoom = this.zoom * f;
+      this.osmd.render();
+      const P = this.osmd.GraphicSheet.MusicPages, n = P.reduce((a, p) => a + p.MusicSystems.length, 0);
+      if ((n <= br.lines && P.length <= br.pages) || f < 0.42 || performance.now() - t0 > 6000) break;
+      f *= Math.max(0.78, Math.min(0.94, Math.sqrt(br.lines / n)));
+    }
+    this.origF = f;
+  }
   renderSheet() {
     this.layoutView();
-    this.osmd.render();
+    if (this.view.format === 'Original' && this.breaks && this.breaks.any) this.fitOriginal(); else this.osmd.render();
     this.renderedW = this.scroller.clientWidth; this.renderedH = this.scroller.clientHeight;
     // afterwards the pages may flow side by side when there is room (like a PDF reader)
     this.page.style.width = '';
@@ -296,6 +320,7 @@ export class ScorePlayer {
     this.loading = true; // no re-layout (resize observer) while the new piece is read
     try {
       if (typeof xml === 'string') xml = namedParts(xml);
+      this.breaks = ScorePlayer.breaksOf(xml); this.origKey = null;
       await this.osmd.load(xml, title);
       try { this.nav = navFromXML(xml); } catch (e) { this.nav = null; }
       this.renderSheet();

@@ -755,6 +755,7 @@ export function toMusicXML(sc, opt = {}) {
   if (sc.subtitle) o.push(`<movement-title>${esc(sc.subtitle)}</movement-title>`);
   o.push(`<identification>${sc.composer ? `<creator type="composer">${esc(sc.composer)}</creator>` : ''}${sc.lyricist ? `<creator type="lyricist">${esc(sc.lyricist)}</creator>` : ''}${sc.copyright ? `<rights>${esc(sc.copyright)}</rights>` : ''}<encoding><software>Cantoro</software></encoding></identification>`);
   if (sc.subtitle) o.push(`<credit page="1"><credit-type>subtitle</credit-type><credit-words justify="center" valign="top">${esc(sc.subtitle)}</credit-words></credit>`);
+  if (sc.page) o.push(`<defaults><page-layout><page-height>${sc.page[1]}</page-height><page-width>${sc.page[0]}</page-width></page-layout></defaults>`);
   o.push('<part-list>');
   const percPart = sc.parts.map((p) => p.staves.every((s) => s.clef === 'perc'));
   // percussion: every drum is an "instrument" of the part with its MIDI number
@@ -1065,6 +1066,7 @@ export function fromMusicXML(xml) {
   if (wt && mt && mt !== wt) sc.subtitle = mt;
   sc.composer = txt(doc, 'creator[type=composer]');
   const ly = txt(doc, 'creator[type=lyricist]'); if (ly) sc.lyricist = ly;
+  const pw = +txt(doc, 'page-layout > page-width'), ph = +txt(doc, 'page-layout > page-height'); if (pw && ph) sc.page = [pw, ph];
   const rights = txt(doc, 'rights'); if (rights) sc.copyright = rights;
   const names = {};
   const drumNo = {}; // instrument id -> drum number
@@ -1304,6 +1306,8 @@ export function fromMusicXML(xml) {
   if (lastM >= 0 && sc.meas[lastM].bar === 'final' && lastM === nMeasImported - 1) delete sc.meas[lastM].bar;
   Object.keys(sc.meas).forEach((k) => { if (!Object.keys(sc.meas[k]).length) delete sc.meas[k]; });
   if (!sc.parts.length) throw new Error('Keine Stimmen gefunden');
+  // lines of a printed edition: kept, but not forced on every screen
+  if (Object.values(sc.meas).some((a) => a && a.brk) && !/Cantoro/.test(txt(doc, 'encoding software'))) sc.flow = true;
   return sc;
 }
 
@@ -1728,7 +1732,7 @@ export class Editor {
         this.updateWindow();
         const xml = toMusicXML(view.sc, { sel, marks: view.marks.concat(mm), chordWords: this.hooks.naming ? this.hooks.naming() : 'de', staffMap, win: this.win });
         this.staffMap = staffMap;
-        const key = xml + '|' + this.zoom + '|' + JSON.stringify(this.view) + '|' + JSON.stringify(this.win);
+        const key = (this.sc.flow ? '~' : '') + xml + '|' + this.zoom + '|' + JSON.stringify(this.view) + '|' + JSON.stringify(this.win);
         if (this.drawnKey === key && this.osmd.GraphicSheet && this.el.querySelector('svg') && !this.play) {
           // same notes, same section: only the selection moved
           this.paintSel(domSel);
@@ -1738,6 +1742,7 @@ export class Editor {
         }
         if (JSON.stringify(this.win) !== win0) y = 0;
         await this.osmd.load(xml);
+        this.osmd.setOptions({ newSystemFromXML: !this.sc.flow, newPageFromXML: !this.sc.flow }); // flow: a scan keeps the lines of the sheet, but they are not forced here
         this.osmd.zoom = this.zoom;
         try {
           const R = this.osmd.EngravingRules;
@@ -1766,6 +1771,7 @@ export class Editor {
     } catch (e) { console.error(e); this.hooks.toast && this.hooks.toast('Notensatz-Fehler: ' + e.message); }
     this.rendering = false;
   }
+  setFlow(on) { this.snapshot(); if (on) this.sc.flow = true; else delete this.sc.flow; this.changed(); }
   // ----- drawn section of a big piece -----
   measDrawn(m) { return !this.win || (m >= this.win.a && m <= this.win.b); }
   // bars drawn at once: 16 (8 on phones), fewer for dense scores (many staves / short notes) so
