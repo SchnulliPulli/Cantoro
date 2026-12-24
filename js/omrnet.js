@@ -3,6 +3,7 @@
 // dots, accidentals, rests, clefs, digits) and the lines (staves, barlines, system lines). The code
 // below follows the – possibly bent – staves and puts the symbols on them. Everything stays on the device.
 import { imageToGray } from './omr.js';
+import { mend } from './omrbild.js';
 import { load, runTile, M, handheld, breath, patience } from './omrcore.js';
 
 const P = ['w', 'h', 'q', 'e', 's', 't', 'grace', 'dot', 'up', 'down', 'trip', 'tie', 'sharp', 'flat', 'nat', 'dsharp', 'ksharp', 'kflat', 'G', 'F', 'C', 'G8', 'Rw', 'Rh', 'Rq', 'Re', 'Rs', 'Rt', 'd1', 'd2', 'd3', 'd4', 'd5', 'd6', 'd7', 'd8', 'd9', 'tC', 'tcut', 'repS', 'repE', 'top', 'bot', 'bar', 'sys',
@@ -32,6 +33,7 @@ function resizeGray(img, k) {
 // local paper / ink level (2nd and 85th percentile of 320 px windows), interpolated between the windows
 const levels = new WeakMap(); // several steps need the same picture
 function normalise(img) { let n = levels.get(img); if (!n) levels.set(img, (n = normalise1(img))); return n; }
+export const inkOf = (img) => normalise1(img); // paper 0, ink 1
 function normalise1({ gray, w, h }) {
   const St = 160, nx = Math.max(1, Math.ceil(w / St)), ny = Math.max(1, Math.ceil(h / St));
   const lo = new Float32Array(nx * ny), hi = new Float32Array(nx * ny), H = new Uint32Array(256);
@@ -331,6 +333,7 @@ export async function readPage(src, progress, hand) {
   const lean = leanOf(full, skew); await breath();
   if (Math.abs(skew) > 0.012 || Math.abs(lean) > 0.02) full = rotateGray(full, skew, lean);
   await breath(); const g0 = guessSpace(full); await breath(); const g1 = guessSpaceSoft(full), same = g0 && g1 && Math.abs(g0 / g1 - 1) < 0.2, g = same || (g0 >= 6 && g1 / g0 > 2.3) ? g0 : g1 || g0, g2 = g === g0 ? g1 : g0;
+  if (g) { await breath(); full = mend(full, g); await breath(); }
   let S = 0, img, R, st = [];
   const tries = g ? [SPACE / g, ...(same || !g2 ? [] : [SPACE / g2])] : [900 / full.w, 1300 / full.w, 1900 / full.w];
   let bestLen = 0, best = null;
@@ -365,6 +368,7 @@ export async function readPage(src, progress, hand) {
   ({ im: img, r: R, t: st, s: S } = best);
   await breath(); const res = await assemble(R, img, st, S);
   res.turn = turn;
+  if (full.mended) res.mended = true;
   res.full = full; // for the text recognition (js/omrtext.js), dropped afterwards
   return res;
 }

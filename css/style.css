@@ -2206,6 +2206,31 @@ body.nq-on .plaus { display: none; }
   .scan-chk { position: relative; inset: auto; width: auto; flex: 0 1 auto; max-height: 64%; border-left: 0; border-top: 1px solid var(--line); padding-left: calc(12px + var(--safe-l)); }
 }
 
+/* on the phone the questions and the correction have the whole screen: sheet and bar on top as large as possible, all buttons below at the thumb */
+.chk-sheet { display: none !important; }
+@media (max-width: 700px) and (orientation: portrait), (max-height: 500px) and (orientation: landscape) {
+  #app.chkfull :is(.topbar, .bottom-nav, .kb-bar, .backup-nag, #piano) { display: none !important; }
+  .chk-sheet { display: grid !important; } .pl-done .chk-sheet { display: none !important; } .chk-sheet.on { background: var(--accent); color: #fff; }
+  #tab-scan.chk .scan-chk { position: absolute; inset: 0; width: auto; max-height: none; border: 0; padding: 8px calc(12px + var(--safe-r)) calc(10px + var(--safe-b)) calc(12px + var(--safe-l)); display: flex; flex-direction: column; overflow: hidden; }
+  #tab-scan.chk .scan-cmp { position: absolute; inset: 0; min-height: 0; visibility: hidden; }
+  #tab-scan.chk .scan-chk > :is(.nq, .plaus) { flex: 1 1 0; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; } .scan-chk > :is(.nq, .plaus) > * { flex: 0 0 auto; }
+  #tab-scan.chk .scan-chk :is(.nq, .plaus) > .pl-pic:not(.hidden) { flex: 1 1 0; min-height: 84px; max-height: none; width: 100%; object-fit: contain; margin: 0 0 6px; }
+  #tab-scan.chk .scan-chk :is(.nq, .plaus) > .nq-bar:not(.hidden) { flex: 1 1 0; min-height: 96px; height: auto; margin: 0 0 6px; } .scan-chk .nq-bar svg { width: 100%; height: 100%; }
+  body.nq-on .scan-chk > .plaus { display: none !important; } .scan-chk .plaus > .pl-b { margin-bottom: 0; bottom: 0; padding-bottom: 0; }
+}
+@media (max-width: 700px) and (orientation: portrait) {
+  #tab-scan.chk.chk-bl .scan-cmp { position: relative; visibility: visible; } #tab-scan.chk.chk-bl .scan-chk { position: relative; flex: 0 0 auto; max-height: 64%; border-top: 1px solid var(--line); padding-top: 6px; }
+  #tab-scan.chk.chk-bl .scan-chk > :is(.nq, .plaus) { flex: 0 1 auto; } #tab-scan.chk.chk-bl .scan-chk > :is(.nq, .plaus) > .pl-pic { display: none; } #tab-scan.chk.chk-bl .scan-chk > :is(.nq, .plaus) > .nq-bar:not(.hidden) { flex: 0 0 112px; }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  #tab-scan.chk.chk-bl .scan-cmp { visibility: visible; right: 50%; } #tab-scan.chk.chk-bl .scan-chk { left: 50%; } #tab-scan.chk.chk-bl .scan-chk > :is(.nq, .plaus) > .pl-pic { display: none; }
+  /* pictures left, everything else in the right column */
+  #tab-scan.chk:not(.chk-bl) .scan-chk > :is(.nq, .plaus) { display: block; padding-left: calc(50% + 12px); box-sizing: border-box; overflow-y: auto; }
+  #tab-scan.chk:not(.chk-bl) .scan-chk > * > :is(.pl-pic, .nq-bar):not(.hidden) { position: fixed; left: calc(12px + var(--safe-l)); width: calc(50vw - 24px - var(--safe-l)); height: calc(50vh - 14px); min-height: 0; margin: 0; }
+  #tab-scan.chk:not(.chk-bl) .scan-chk > * > .pl-pic { top: 8px; } #tab-scan.chk:not(.chk-bl) .scan-chk > * > .nq-bar { bottom: 8px; }
+  .scan-chk .nq button { height: 36px; } .scan-chk .nq .nq-r { margin-top: 5px; } .scan-chk .nq .nq-h { margin-bottom: 0; }
+}
+
 /* ----- one place for everything: file browser, options, menu ----- */
 #app.lib-open #dtView { display: none; }
 .lib-head { align-items: center; } .lib-head h2 { margin: 0; } .lib-types.hidden, #libSort.hidden { display: none; } .lib-folders:empty { display: none; } .lib-filter:not(:has(> :not(.hidden):not(:empty))) { display: none; }

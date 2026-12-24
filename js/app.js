@@ -6570,6 +6570,7 @@ function plausBox() {
     c.onclick = (e) => {
       const b = e.target.closest('button'); if (!b || !plaus) return; const x = plaus.list[plaus.i];
       if (b.dataset.p === 'x') { plausClose(); if (scanChk) chkEnd(); else editor.render(); return; }
+      if (b.dataset.p === 'sheet') { chkSheet(plaus.list[plaus.i] && plaus.list[plaus.i].m); return; }
       if (b.dataset.p === 'pin') { if (scanChk) scanChkOut('edit', plaus.i); else { settings.checkIn = 'scan'; saveSettings(); scanCheck(editor.sc.scan.id, null, plaus.i); } return; }
       if (b.dataset.p === 'out') { scanChkOut(b.dataset.to); return; }
       if (b.dataset.p === 'undo') { editor.undo(); plausOpen({ from: plaus.i }); return; }
@@ -6624,17 +6625,25 @@ async function plausOpen({ quiet = false, from = 0, keep = false, small = null, 
   const list = small ? all.small : all.big;
   let c = document.getElementById('plausCard');
   if (!list.length && sc0.scan && sc0.scan.id) { // a scan: single notes can still be corrected
-    plausBox(); plaus = { list, i: 0, sc: sc0, rest: all.small, G, note }; c = document.getElementById('plausCard'); if (inCheck()) { editor.marks = []; editor.render(); } chkSync();
+    plausBox(); plaus = { list, i: 0, sc: sc0, rest: all.small, G, note }; c = document.getElementById('plausCard'); if (inCheck()) { editor.marks = []; editor.render(); } chkSync(); c.classList.add('pl-done'); chkLook();
     c.innerHTML = `<div class="pl-h"><b>Prüfung</b><span class="muted small">${all.small.length ? 'Takte fertig ✓' : 'nichts mehr offen ✓'}</span>${plausPin()}<button class="btn ghost" data-p="x" title="Schließen">${ico('x')}</button></div><div class="pl-t"><span>${all.small.length ? 'Keine Fragen zu Takten mehr. ' + plausSmall(all.small) : 'Takte, Töne und Harmonien passen zusammen.'} Ist doch eine Note falsch? Tippe sie an.</span></div>${plausNote()}<canvas class="pl-pic hidden"></canvas><div class="nq-bar hidden"></div>${plausAuto()}<div class="pl-b">${scanChk ? `<button class="btn primary" data-p="out" data-to="score">${ico('play')} Noten üben</button><button class="btn" data-p="out" data-to="edit">${ico('pen')} Bearbeiten</button>` : '<button class="btn primary" data-p="x">Fertig</button>'}${all.small.length ? '<button class="btn" data-p="small">Kleinigkeiten ansehen</button>' : ''}</div>`;
     return 0;
   }
   if (!list.length) { if (c) c.remove(); plaus = null; if (!quiet) toast('Alles stimmig: Takte, Töne, Harmonien und Text passen ✓', 2600); return 0; }
-  c = plausBox();
+  c = plausBox(); c.classList.remove('pl-done'); chkLook();
   plaus = { help: helpOf, list, i: Math.min(from, list.length - 1), sc: editor.sc, small, rest: all.small, G, note, words: wordsOf };
   plausShow(keep);
   return list.length;
 }
-const plausPin = () => { const S = editor.sc.scan; return (scanChk && editor.undoStack.length ? `<button class="btn ghost" data-p="undo" title="Rückgängig" aria-label="Rückgängig">${ico('undo')}</button>` : '') + (S && S.id && S.bars ? `<button class="btn ghost" data-p="pin" title="${scanChk ? 'Im Notensatz weiter prüfen' : 'Fest auf der Scannen-Seite prüfen, neben dem ganzen Blatt'}" aria-label="${scanChk ? 'Im Notensatz weiter prüfen' : 'Auf der Scannen-Seite prüfen'}">${ico(scanChk ? 'pen' : 'pin')}</button>` : ''); };
+// phone: the questions fill the screen, this button shows the sheet above them
+const chkSheetBtn = (at) => { const on = !!scanChk && !!scanChk.sheet; return scanChk ? `<button class="btn ghost chk-sheet${on ? ' on' : ''}" data-${at}="sheet" title="Ganzes Blatt zeigen" aria-label="Ganzes Blatt zeigen" aria-pressed="${on}">${ico('image')}</button>` : ''; };
+function chkSheet(m) { scanChk.sheet = !scanChk.sheet; const on = scanChk.sheet; document.querySelectorAll('.chk-sheet').forEach((b) => { b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); chkLook(m); }
+// without open questions the sheet is there by itself: a note is picked on it
+function chkLook(m = null) {
+  if (!scanChk) return; const T = $('tab-scan').classList, was = T.contains('chk-bl'), on = !!scanChk.sheet || (!nq && !!document.querySelector('#scanChk > .pl-done')); T.toggle('chk-bl', on);
+  if (on && !was && scanCmp && m != null) scanCmp.at(m, true);
+}
+const plausPin = () => { const S = editor.sc.scan; return chkSheetBtn('p') + (scanChk && editor.undoStack.length ? `<button class="btn ghost" data-p="undo" title="Rückgängig" aria-label="Rückgängig">${ico('undo')}</button>` : '') + (S && S.id && S.bars ? `<button class="btn ghost" data-p="pin" title="${scanChk ? 'Im Notensatz weiter prüfen' : 'Fest auf der Scannen-Seite prüfen, neben dem ganzen Blatt'}" aria-label="${scanChk ? 'Im Notensatz weiter prüfen' : 'Auf der Scannen-Seite prüfen'}">${ico(scanChk ? 'pen' : 'pin')}</button>` : ''); };
 const plausSmall = (l) => { const w = l.filter((q) => q.type === 'text').length, n = l.length - w, a = [w && (w === 1 ? 'ein Wort' : w + ' Wörter'), n && (n === 1 ? 'eine einzelne Note' : n + ' einzelne Noten')].filter(Boolean); return `Schlecht zu lesen war${l.length > 1 ? 'en' : ''} noch ${a.join(' und ')}, vermutlich stimmt das meiste.`; };
 // what was put right without asking; a tap shows the place
 const plausAuto = () => { const l = (editor.sc.scan && editor.sc.scan.auto) || []; return l.length ? `<details class="pl-au"><summary>${l.length === 1 ? 'Eine Stelle' : l.length + ' Stellen'} selbst berichtigt</summary><div>${l.map((q, i) => `<button data-p="auto" data-i="${i}">Takt ${q.bar} · ${esc(editor.staffLabel(q.gi))}: ${esc(q.t)}</button>`).join('')}</div></details>` : ''; };
@@ -6697,7 +6706,7 @@ function barDraw(box, x, marks, words) {
   } })).catch((e) => { console.warn('Takt:', e); box.classList.add('hidden'); });
 }
 function nqClose(back = true) {
-  if (!nq) return; if (nq.draft) { const off = takt.over(nq.draft); if (off && back) { nqDraft('x'); return; } nqLoose(null); if (off) toast('Der angefangene Takt wurde nicht übernommen.', 2500); } const was = nq; nq.el.remove(); nq = null; document.body.classList.remove('nq-on', 'nq-dock');
+  if (!nq) return; if (nq.draft) { const off = takt.over(nq.draft); if (off && back) { nqDraft('x'); return; } nqLoose(null); if (off) toast('Der angefangene Takt wurde nicht übernommen.', 2500); } const was = nq; nq.el.remove(); nq = null; document.body.classList.remove('nq-on', 'nq-dock'); chkLook(scanCmp && scanCmp.bar());
   const own = was.pre == null && editor.sc.scan && was.base !== JSON.stringify(editor.sc) ? JSON.parse(was.base) : null; if (own && own.scan && own.scan.id === editor.sc.scan.id) setTimeout(() => lernKeep(null, 'fix', own), 0); // with what is carried over
   if (back && was.pre == null && plaus && plaus.dirty) {
     const now = JSON.stringify(editor.sc); if (was.base !== now) { plaus.note = null; if (plausCarry(JSON.parse(was.base)) && plaus.note.done.length) { editor.undoStack.push(JSON.stringify({ sc: JSON.parse(now), staff: editor.staff, sel: editor.sel, voice: editor.voice })); editor.redoStack = []; editor.changed(); } }
@@ -6723,7 +6732,7 @@ function nqOpen(pre = null, issue = null, dock = false) {
     });
   }
   if (pre != null && nq.pre == null) nq.undo = [];
-  nq.pre = pre; nq.issue = issue; nq.ni = null; nq.tri = false; if (dock || pre != null || !plaus) nq.dock = dock; document.body.classList.toggle('nq-dock', !!nq.dock);
+  nq.pre = pre; nq.issue = issue; nq.ni = null; nq.tri = false; if (dock || pre != null || !plaus) nq.dock = dock; document.body.classList.toggle('nq-dock', !!nq.dock); chkLook();
   if (pre == null) editor.selByUser = true; else { const e = nqEv(); if (!e.rest) editor.audition(e.n.map((n) => n.m), 0.4); }
   nqSync(true);
 }
@@ -6738,7 +6747,7 @@ function nqSync(place = false) {
   // the value the triplet of this note is made of (a third of the group)
   let triBase = null; if (D) triBase = e.tup ? e.d : null; else if (!P && e.tup === true) { const g = tupGroups(editor.ev), l = editor.ev; let i = editor.sel, j = i; while (i > 0 && !(g[i] && g[i].start)) i--; while (l[j + 1] && !(g[j] && g[j].stop)) j++; const s = l.slice(i, j + 1).reduce((n, q) => n + (q.gr ? 0 : evLen(q)), 0) / 2; triBase = { 96: 'h', 48: 'q', 24: 'e', 12: 's' }[Math.round(s)] || null; }
   const bow = P || D || e.rest ? null : editor.bowAt();
-  const html = `<div class="nq-h"><button data-q="prev" title="Vorige Note" aria-label="Vorige Note">${ico('left')}</button><b>${R ? (many === 1 ? '1 gewählt' : many + ' gewählt') : e.rest ? 'Pause' : esc((one != null ? [n] : e.n).map(nqName).join(' '))}</b><span class="muted small">${P ? `${nq.pre + 1} von ${editor.pre.ev.length} · Vor-Eingabe` : `Takt ${measNo(L, m)} · ${esc(editor.staffLabel(editor.staff))}`}</span><button data-q="next" title="Nächste Note" aria-label="Nächste Note">${ico('right')}</button><button data-q="x" title="Schließen" aria-label="Schließen">${ico('x')}</button></div>`
+  const html = `<div class="nq-h"><button data-q="prev" title="Vorige Note" aria-label="Vorige Note">${ico('left')}</button><b>${R ? (many === 1 ? '1 gewählt' : many + ' gewählt') : e.rest ? 'Pause' : esc((one != null ? [n] : e.n).map(nqName).join(' '))}</b><span class="muted small">${P ? `${nq.pre + 1} von ${editor.pre.ev.length} · Vor-Eingabe` : `Takt ${measNo(L, m)} · ${esc(editor.staffLabel(editor.staff))}`}</span>${P ? '' : chkSheetBtn('q')}<button data-q="next" title="Nächste Note" aria-label="Nächste Note">${ico('right')}</button><button data-q="x" title="Schließen" aria-label="Schließen">${ico('x')}</button></div>`
     + (nq.issue ? `<div class="nq-q">${esc((plaus && plaus.help && plaus.help(nq.issue).tip) || nq.issue.msg)}</div>` : '') + `<canvas class="pl-pic hidden" title="So steht es auf dem Blatt"></canvas>${P ? '' : '<div class="nq-bar" title="Tippe eine Note an"></div>'}`
     + (off ? `<div class="nq-fit"><b>${esc(takt.says(off))}</b>${takt.canFit(D) ? b('fit', off < 0 ? 'Mit Pause auffüllen' : 'Pause am Ende kürzen', off < 0 ? 'Eine Pause ans Ende des Taktes' : 'Die Pause am Ende des Taktes gibt den Platz her') : ''}${b('drop', 'Zurücksetzen', 'Den Takt so lassen, wie er war')}</div>` : '')
     + (R ? `<div class="nq-q">${many === 1 ? 'Tippe auf die letzte Note, die dazugehören soll. Auch die Pfeile oben erweitern.' : 'Alles hier gilt für die gewählten Noten zusammen.'}</div>` : '')
@@ -6808,6 +6817,7 @@ function nqPlace() {
 function nqClick(ev) {
   const b = ev.target.closest('[data-q]'); if (!b || !nq) return; let [a, v] = b.dataset.q.split(':'), e = nqEv(); if (!e) return;
   if (nq.pre != null) { nqPre(a, v, e); return; }
+  if (a === 'sheet') { const L = edLayout(editor.sc); chkSheet(L.measAt(Math.max(0, editor.timeOf(editor.staff, editor.sel - 1, editor.voice)))); return; }
   editor.selByUser = true; engine.init();
   if (nq.draft || NQ_LOOSE.includes(a) || (a === 'tri' && e.tup === true)) { if (plaus) plaus.dirty = true; if (a === 'tri' && !nq.draft) { a = 't3'; v = ''; nq.tri = false; } if (nqDraft(a, v, e)) { nqSync(); return; } }
   if (a === 'multi' || a === 'dup') { toast('Bei Vorschlagsnoten geht das nicht.', 2200); return; }
@@ -7643,12 +7653,13 @@ async function scanView(id, bar = null) {
 }
 function scanShut() { plausClose(); chkEnd(); scanView.no = (scanView.no || 0) + 1; if (scanCmp) scanCmp.close(); scanCmp = null; $('omr').classList.remove('omr-under'); }
 // ----- the check with its fixed place on the scan page: the whole sheet and the notes read from it, beside them the questions -----
-function chkEnd() { if (!scanChk) return; clearTimeout(scanChk.t); scanChk = null; editor.away = false; $('tab-scan').classList.remove('chk'); $('scanChk').classList.add('hidden'); }
+function chkEnd() { if (!scanChk) return; clearTimeout(scanChk.t); scanChk = null; editor.away = false; $('tab-scan').classList.remove('chk', 'chk-bl'); $('app').classList.remove('chkfull'); $('scanChk').classList.add('hidden'); }
 async function scanCheck(id, at = null, from = 0) {
   const tab = scanTab(id), r = tab ? null : await getScan(id).catch(() => null); if (!tab && !r) { toast('Dieses Stück ist nicht mehr da.', 2500); return; }
   if (activeTab !== 'scan') omrOpen(true, true); plausClose(); editor.away = true;
   if (tab) { if (tab !== docs.active) activateDoc(tab); } else openInTab(JSON.parse(r.now), { dirty: true });
-  scanChk = { id }; $('tab-scan').classList.add('chk'); $('scanChk').classList.remove('hidden');
+  scanChk = { id }; $('tab-scan').classList.add('chk'); $('app').classList.add('chkfull'); // on the phone the check has the whole screen (style.css)
+  $('scanChk').classList.remove('hidden');
   await scanView(id, at ? edLayout(editor.sc).measAt(Math.max(0, editor.timeOf(at.gi, at.ei - 1, at.v))) : null);
   if (!scanChk || scanChk.id !== id) return; if (!scanCmp) { chkEnd(); scanOpen(null, null, id); plausOpen(); return; } // no sheet kept: the notes are checked in the editor
   await plausOpen({ quiet: true, from }); if (at && scanChk) { chkSel(at.gi, at.v, at.ei); nqOpen(null, null, true); }
