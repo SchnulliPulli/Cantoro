@@ -13,7 +13,7 @@ import { NoteTrainer, EarTrainer } from './trainer.js';
 import { SteadyTone } from './singcap.js';
 import { Editor, spell, DURS, PRESETS, CLEFS, fromMusicXML, newScore, layout as edLayout, measNo, ARTS, BARS, NAVS, INSTRUMENTS as ED_INSTR, DIV as ED_DIV, TUP_NAME, tupCount, TRANSP, transOf, transId, setPartTrans, setWritten, isWritten, hasTrans, TAB_TUNINGS, tupGroups, evLen, REL_VAL, relTempo, relText } from './editor.js';
 import { computeHints } from './hints.js';
-import { parseChord, chordLabel, harmonize, applyChords, chordsOf, suggestChords, accompany, PATTERNS, secondVoice, fourPart, modeOf, continuations, check as satzCheck, transposeScore, chordTones, KINDS } from './compose.js';
+import { parseChord, chordLabel, harmonize, applyChords, chordsOf, suggestChords, accompany, PATTERNS, secondVoice, modeOf, continuations, check as satzCheck, transposeScore, chordTones, KINDS } from './compose.js';
 import { SWINGS } from './express.js';
 import * as versions from './versions.js';
 import { audioExport, voicesOf } from './audiofile.js';
@@ -644,7 +644,7 @@ function navTo(t) {
   showTab(t);
   if (t === 'play' && isPhone && settings.playKeys && !pianoMode) setPianoMode(true); // keys-only fullscreen: phones only
 }
-const TOOL_TABS = ['voice', 'trainer', 'tune', 'tools', 'guitar'];
+const TOOL_TABS = ['voice', 'trainer', 'tune', 'tools', 'arrange', 'guitar'];
 document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => { if (b.dataset.group) openToolsPop(); else navTo(b.dataset.tab); }));
 // "Tools" in the top bar: a small menu with tuner, metronome & recordings, guitar
 function openToolsPop(on = $('toolsPop').classList.contains('hidden')) {
@@ -667,6 +667,7 @@ function showTab(t) {
   if (t !== activeTab && Date.now() - (toast.at || 0) > 400) $('toast').classList.add('hidden');
   const was = activeTab;
   activeTab = t;
+  if (t === 'arrange') setTimeout(() => { if (activeTab === 'arrange') openArrange(); }, 0); else if (was === 'arrange' && arr) arr.halt();
   if (t === 'scan') omrEnter(was); else if (was === 'scan') omrLeave();
   $('app').dataset.tab = t;
   if (t === 'play' && was !== 'play') renderHome();
@@ -2519,7 +2520,7 @@ $('fbKeys').onclick = () => { $('kbFold').click(); placeFocusBar(); fbWake(); };
 document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && scoreFocus && !pianoMode) setScoreFocus(false); });
 
 // ---------------- menu ----------------
-const TITLES = { edit: 'Noten · Bearbeiten', play: 'Klavier', score: 'Noten', scan: 'Noten scannen', voice: 'Gesang', trainer: 'Training', tools: 'Metronom', settings: 'Einstellungen', guitar: 'Gitarre', tune: 'Stimmgerät' };
+const TITLES = { edit: 'Noten · Bearbeiten', play: 'Klavier', score: 'Noten', scan: 'Noten scannen', voice: 'Gesang', trainer: 'Training', tools: 'Metronom', settings: 'Einstellungen', guitar: 'Gitarre', arrange: 'Arrangieren', tune: 'Stimmgerät' };
 function openMenu(on) {
   $('menu').classList.toggle('hidden', !on);
   if (on) {
@@ -6057,7 +6058,8 @@ cmd('audio', 'Datei', 'Als Audio speichern: MP3, WAV, Übe-Dateien je Stimme', (
 cmd('metroPlay', 'Wiedergabe', 'Metronom bei Wiedergabe an/aus', () => { editor.metro = !editor.metro; toast('Metronom bei Wiedergabe: ' + (editor.metro ? 'an' : 'aus'), 1200); });
 cmd('solo', 'Wiedergabe', 'Nur aktuelles System abspielen (Solo) an/aus', () => { editor.solo = editor.solo == null ? editor.staff : null; toast(editor.solo == null ? 'Solo aus – alle Systeme' : 'Solo: nur System ' + (editor.solo + 1), 1400); });
 cmd('props', 'Stück', 'Titel, Tonart, Taktart, Instrumente …', () => openProps(true));
-cmd('satb', 'Stück', 'Chorsatz (SATB) aus der Melodie erstellen', () => { openAssist(true); assistTab('voices'); });
+cmd('satb', 'Stück', 'Chorsatz (SATB) aus der Melodie erstellen', () => openArrange('satb'));
+cmd('arrange', 'Stück', 'Arrangieren: für Chor, Klavier oder Ensemble setzen …', () => showTab('arrange'));
 cmd('drums', 'Eingabe', 'Schlagzeug-Raster', () => { const gi = editor.staves.findIndex((s) => s.clef === 'perc'); if (gi < 0) { editor.snapshot(); editor.sc.parts.push({ name: 'Schlagzeug', staves: [{ clef: 'perc', ev: [] }] }); drumOff = false; editor.setStaff(editor.staves.length - 1, 0); editor.changed(); } else { drumOff = editor.isPerc() ? !drumOff : false; if (!editor.isPerc()) editor.setStaff(gi, 0); } syncEditorUI(); }, { on: () => editor.isPerc() && !drumOff });
 cmd('analysis', 'Stück', 'Harmonische Analyse: Stufen, Funktionen, Kadenzen', () => { openAssist(true); assistTab('ana'); anaGo(); });
 cmd('reduction', 'Stück', 'Klavierauszug aus den Stimmen erstellen', () => { openAssist(true); assistTab('voices'); $('eaRedGo').closest('.ea-sec').scrollIntoView({ block: 'start' }); });
@@ -6217,7 +6219,7 @@ $('edGrace').onclick = () => editor.addGrace(true);
 // one search for everything: areas, pieces, settings and – in the editor – all its functions
 document.body.append($('cmdPal'));
 let cmdSel = 0, cmdHits = [], cmdAll = [];
-const SEARCH_AREAS = [['play', 'Klavier', 'Tasten spielen'], ['score', 'Noten', 'Partitur ansehen üben'], ['edit', 'Noten bearbeiten', 'Notensatz schreiben ändern'], ['scan', 'Scannen', 'Noten scannen Kamera Foto PDF Notenerkennung OMR'], ['voice', 'Gesang', 'singen Stimme Tonhöhe einsingen'], ['trainer', 'Training', 'Üben Gehörbildung Noten lesen Übungsplan'], ['tune', 'Stimmgerät', 'stimmen Kammerton'], ['tools', 'Metronom & Aufnahmen', 'Takt Tempo Aufnahme'], ['guitar', 'Gitarre', 'Griffe Akkorde Griffbrett'], ['settings', 'Einstellungen', '']];
+const SEARCH_AREAS = [['play', 'Klavier', 'Tasten spielen'], ['score', 'Noten', 'Partitur ansehen üben'], ['edit', 'Noten bearbeiten', 'Notensatz schreiben ändern'], ['scan', 'Scannen', 'Noten scannen Kamera Foto PDF Notenerkennung OMR'], ['voice', 'Gesang', 'singen Stimme Tonhöhe einsingen'], ['trainer', 'Training', 'Üben Gehörbildung Noten lesen Übungsplan'], ['tune', 'Stimmgerät', 'stimmen Kammerton'], ['tools', 'Metronom & Aufnahmen', 'Takt Tempo Aufnahme'], ['arrange', 'Arrangieren', 'Chorsatz SATB Klaviersatz Streichquartett Bläser Leadsheet Begleitung Arrangement'], ['guitar', 'Gitarre', 'Griffe Akkorde Griffbrett'], ['settings', 'Einstellungen', '']];
 function searchItems(recs) {
   const go = (id, g, label, run, more = '') => ({ id, g, label, run, more });
   const files = () => { navTo('score'); $('library').classList.remove('hidden'); renderLibrary(); };
@@ -6438,24 +6440,26 @@ $('eaHarm').onclick = () => {
   const minor = modeOf(editor.sc, editor.staff) === 'minor';
   toast(`${n} Akkorde gesetzt${minor ? ' (Moll)' : ''}: ${segs.map((s) => s.deg).filter((d, i, a) => i === 0 || d !== a[i - 1]).slice(0, 12).join(' – ')}`, 4000);
 };
-$('ea4Go').onclick = () => {
-  if (!MELODY1()) { toast('Erst eine Melodie setzen (Stimme 1).'); return; }
-  const src = JSON.parse(JSON.stringify(editor.sc)), gi = editor.staff;
-  const st = src.parts.flatMap((p) => p.staves)[gi];
-  let chords = chordsOf(src, gi);
-  if (!chords.length) { applyChords(st, harmonize(src, gi, $('eaPer').value)); chords = chordsOf(src, gi); }
-  const v = fourPart(src, gi, chords, { rhythm: $('ea4Rh').value });
-  const sc = { ...src, ...{ parts: newScore('satb').parts }, title: src.title };
-  // the melody as soprano: one tone at a time, nothing but voice 1
-  sc.parts[0].staves[0].ev = st.ev.map((e) => (e.rest || e.n.length < 2 ? e : { ...e, n: [e.n.reduce((a, n) => (n.m > a.m ? n : a))] }));
-  sc.parts[1].staves[0].ev = v.alt; sc.parts[2].staves[0].ev = v.tenor; sc.parts[3].staves[0].ev = v.bass;
-  sc.title = `${src.title || 'Neues Stück'} (Chorsatz)`;
-  const issues = satzCheck(sc);
-  const own = issues.filter((x) => x.type === 'par5' || x.type === 'par8').length;
-  const high = issues.some((x) => x.type === 'range' && x.gi === 0);
-  newDoc(sc, { dirty: true });
-  toast(`Chorsatz erstellt${own ? ` · ${own} Parallelen bitte prüfen` : ' · keine Parallelen'}${high ? ' · die Melodie liegt für Sopran ungewohnt, evtl. transponieren' : ''}`, 4500);
-};
+// ----- Arrangieren: a page of its own under Tools -----
+let arr = null;
+async function openArrange(target = null) {
+  if (target) { arrWant = target; showTab('arrange'); return; }
+  if (!arr) {
+    const U = await import('./arrangeui.js');
+    arr = U.setupArrange({
+      box: $('tab-arrange'), engine, ico, esc, toast, settings, save: saveSettings, naming: chordNaming,
+      keyName: (f, mode) => { const min = mode === 'minor'; return keyName(f + (min ? 3 : 0), chordNaming()).split(/[ -]/)[0] + (settings.naming === 'en' ? (min ? ' minor' : ' major') : min ? '-Moll' : '-Dur'); },
+      docs: () => docs.order.map((id) => [id, docTitle(id)]), active: () => docs.active,
+      read: async (id) => { if (isRef(id)) await refToDoc(id); return id === docs.active ? editor.sc : readDoc(id); },
+      open: () => { navTo('score'); $('library').classList.remove('hidden'); renderLibrary(); },
+      create: (sc) => { newDoc(sc, { dirty: true }); showTab('edit'); toast(`„${sc.title}“ ist angelegt. Das Original bleibt, wie es ist.`, 3000); },
+    });
+    window.__arr = arr;
+  }
+  const t = arrWant; arrWant = null; if (activeTab === 'arrange') await arr.show(null, t);
+}
+let arrWant = null;
+$('eaArr').onclick = () => openArrange('satb');
 $('eaPlayCh').onchange = () => { editor.playChords = $('eaPlayCh').checked; };
 $('eaClearCh').onclick = () => { if (!editor.staves.some((s) => s.ev.some((e) => e.ch))) { toast('Keine Akkorde vorhanden.', 1500); return; } editor.snapshot(); editor.staves.forEach((s) => s.ev.forEach((e) => delete e.ch)); editor.changed(); };
 let ideaSeed = 1, ideas = [], ideaOn = -1;
@@ -7123,7 +7127,7 @@ function omrOpen(on, keep = false) {
   if (activeTab === 'scan') omrEnter(omr.from); else showTab('scan');
 }
 function omrReset() {
-  if (omr.busy) { omr.run++; omr.busy = false; $('omrBusy').classList.add('hidden'); scanOn = false; applyWakeLock(); if (omr.job) { omr.job.busy = null; omrKeep(); } } // stays on the list of unfinished scans
+  if (omr.busy) { omrHalt(); omr.run++; omr.busy = false; $('omrBusy').classList.add('hidden'); scanOn = false; applyWakeLock(); if (omr.job) { omr.job.busy = null; omrKeep(); } } // stays on the list of unfinished scans
   if (omr.crop) omrCropEnd();
   $('omrNew').disabled = true; omr.title = ''; omr.pages = []; omr.results = []; omr.cur = -1; omr.done = false; omr.sc = null; omr.scOf = null; omr.job = null; omrPdfs.forEach((q) => q.then((l) => l.close()).catch(() => {})); omrPdfs.clear();
   $('omrKey').value = 'auto'; $('omrClef').value = 'auto'; $('omrInfo').textContent = '';
@@ -7411,7 +7415,7 @@ function omrTray() {
   $('omrRead').classList.toggle('hidden', !todo || !!omr.busy);
   $('omrRead').querySelector('span').textContent = todo < P.length ? `Weiterlesen (${todo} ${todo > 1 ? 'Seiten' : 'Seite'})` : todo > 1 ? `${todo} Seiten lesen` : 'Noten lesen';
   $('omr').classList.toggle('omr-has', P.length > 0 && !omr.busy && !omr.stream && omr.results.length > 0);
-  $('omr').classList.toggle('omr-pages', P.length > 0);
+  $('omr').classList.toggle('omr-pages', P.length > 0); $('omrBin').classList.toggle('hidden', !P.length || !!omr.stream);
   if (!omr.stream) { const tip = $('omr').classList.contains('omr-has') && !omr.busy; $('omrHint').textContent = tip ? 'Falsche Note? Im Bild antippen' : ''; $('omrHint').classList.toggle('hidden', !tip); }
 }
 // after every change of the pages: the result follows, nothing is read twice
@@ -7727,18 +7731,27 @@ function scanFromEdit() {
   const L = edLayout(editor.sc), q = editor.sel >= 0 && L.pv[editor.voice][editor.staff].find((p) => p.ei === editor.sel), m = q ? L.measAt(q.t) : 0; scanShut(); omrOpen(true, true); scanView(S.id, m);
 }
 $('eaCmp').onclick = scanFromEdit;
-$('omrHold').onclick = () => { omr.hold = true; $('omrHold').disabled = true; $('omrHold').textContent = 'Hält an …'; };
+// stops at once: the page under way is given up, pages that were read stay. Words that are still missing follow in the background
+let omrHeld = null;
+function omrHalt() { omr.hold = true; $('omrBusy').classList.add('hidden'); if (omrHeld) omrHeld(); }
+$('omrHold').onclick = omrHalt;
+// throw the scan away: what is running stops, pages and what was read are gone
+$('omrBin').onclick = async () => {
+  if (omr.pages.length > 1 && omr.pages.some((p) => p.res) && !confirm('Diesen Scan verwerfen? Alle Seiten und was schon gelesen ist werden gelöscht.')) return;
+  const job = omr.job; if (job) { job.gone = true; omr.job = null; } omrReset(); omrStopCam(); omrTray();
+  if (job) { keepQ = keepQ.then(() => dropJob(job.id)).catch(() => {}); await keepQ; } omrOld(); toast('Scan verworfen', 1500);
+};
 // read all pages that are not read yet, one after the other
 async function omrRead() {
   if (omr.busy) return;
-  const todo = omr.pages.filter((p) => !p.res); if (!todo.length) { omrChanged(); return; }
+  const todo = omr.pages.filter((p) => !p.res && !p.pend); if (!todo.length) { omrChanged(); return; }
   omr.busy = true; omr.hold = false; scanOn = true; applyWakeLock(); omrMark('busy');
   const run = (omr.run = (omr.run || 0) + 1), bar = $('omrBusy'), t0 = performance.now(), n = todo.length, N = omr.pages.length, job = omr.job || (omr.job = newJob()), net = await import('./omrnet.js');
-  const care = (p) => job.soft > 1 || (!!job.hurt && p.key === job.hurt); net.gentle.lost = false; $('omrHold').disabled = false; $('omrHold').textContent = 'Anhalten'; $('omrHold').classList.toggle('hidden', n < 2);
+  const care = (p) => job.soft > 1 || (!!job.hurt && p.key === job.hurt); net.gentle.lost = false; const held = new Promise((_, no) => { omrHeld = () => { net.halt(); no(new Error('Angehalten')); }; }); held.catch(() => {});
   // notes and words of all pages together; the bar only ever goes forward
   const part = todo.map(() => [0, 0]); let far = 0, word = 'Noten werden gelesen …';
   const show = (i, k, p) => {
-    if (omr.run !== run) return; if (i != null) part[i][k] = Math.max(part[i][k], Math.min(1, p));
+    if (omr.run !== run || omr.hold) return; if (i != null) part[i][k] = Math.max(part[i][k], Math.min(1, p));
     far = Math.max(far, part.reduce((x, q) => x + q[0] * 0.6 + q[1] * 0.4, 0) / n);
     const left = ((performance.now() - t0) * (1 - far)) / Math.max(far, 0.01) / 60000;
     bar.classList.remove('hidden'); bar.querySelector('b').textContent = word + (n > 3 && far > 0.6 / n && far < 1 && left > 0.7 ? ` · noch etwa ${Math.round(left) || 1} min` : ''); bar.querySelector('i').style.width = Math.round(far * 100) + '%';
@@ -7746,47 +7759,53 @@ async function omrRead() {
   bar.querySelector('i').style.transition = 'none'; bar.querySelector('i').style.width = '0%'; void bar.offsetWidth; bar.querySelector('i').style.transition = '';
   $('omrInfo').textContent = n > 5 ? 'Jede gelesene Seite wird sofort gesichert. Du kannst jederzeit anhalten oder später weiterlesen.' : ''; ['omrNew', 'omrUse', 'omrSave'].forEach((k) => { $(k).disabled = true; });
   omrTray();
-  let err = null, bad = 0, tNotes = 0; const texts = [], late = [];
+  let err = null, bad = 0, tNotes = 0; const texts = [], late = [], all = [];
   // phones and tablets: one thing after the other. First the notes of two pages, then that memory is given back, then the words
   const calm = isTouchDev || job.soft, rest = async () => {
     net.omrStop(); if (omr.run !== run) return; const w0 = word; if (late.length) word = 'Text und Angaben …';
-    for (const f of late.splice(0)) await f(); (await import('./omrtext.js')).textStop(); word = w0;
+    for (const w of late.splice(0)) await w.start(); (await import('./omrtext.js')).textStop(); word = w0;
   };
+  if (calm) await Promise.all(omr.pages.map((p) => p.pend));
   for (let i = 0; i < n; i++) {
-    if (omr.hold) break;
+    if (omr.hold || omr.run !== run) break;
     const pg = todo[i], no = omr.pages.indexOf(pg);
     try {
       word = N > 1 ? `Seite ${no + 1} von ${N}` : 'Noten werden gelesen …'; show(i, 0, 0);
       if (!pg.key) await omrKeep(); job.busy = pg.key || true; await omrKeep(); if (omr.run !== run) return;
       await new Promise((r) => setTimeout(r, 30));
-      const src = await pg.get();
+      const src = await Promise.race([pg.get(), held]);
       if (omr.run !== run) return;
       net.gentle.on = care(pg) || net.gentle.lost;
       if (!pg.thumb) pg.thumb = thumbOf(src);
       omr.cur = no; omrTray(); omrPeek(src);
-      const r = await recogniseSmart(src, (p) => show(i, 0, p), pg.turn);
+      const r = await Promise.race([recogniseSmart(src, (p) => show(i, 0, p), pg.turn), held]);
       if (omr.run !== run) return; // closed meanwhile
       letGo(src); show(i, 0, 1); tNotes = performance.now() - t0; bad = 0;
       const first = no === 0 || N <= 6;
       // the words are read while the network already looks at the next page
       // (the title is looked for on every page of a short piece, so that the order can still be changed)
+      const alive = () => omr.pages.includes(pg) && (omr.run === run || !!pg.pend);
       const words = async () => {
-        if (omr.run !== run) return;
-        if (r.net && r.staves.length) try { r.text = await (await import('./omrtext.js')).readTexts(r, { first, onProgress: (p) => show(i, 1, p) }); } catch (e) { console.warn('Text auf dem Blatt:', e); }
+        if (!alive()) return;
+        if (r.net && r.staves.length) try { r.text = await (await import('./omrtext.js')).readTexts(r, { first, onProgress: (p) => { if (!alive()) throw new Error('verworfen'); show(i, 1, p); } }); } catch (e) { console.warn('Text auf dem Blatt:', e); }
         if (r.full) r.full = { w: r.full.w, h: r.full.h };
         const img = await picture(r.img); r.img = { w: img.w, h: img.h }; const res = Object.assign(pack(r), { img });
-        show(i, 1, 1); if (omr.run === run) { pg.res = res; omrKeep(pg); omrTray(); }
+        show(i, 1, 1); if (alive()) { pg.res = res; omrKeep(pg); omrTray(); }
       };
-      if (calm) { late.push(words); if (late.length > (net.gentle.on ? 0 : 1) || i === n - 1 || omr.hold) await rest(); continue; }
-      texts.push(words());
-      if (texts.length > 1) await texts[texts.length - 2]; // not more than two big pictures at a time
-    } catch (e) { console.error(e); err = e; if (++bad > 1) break; }
+      let going = null; const w = { pg, start: () => going || (going = words()) }; all.push(w); if (calm) { late.push(w); if (late.length > (net.gentle.on ? 0 : 1) || i === n - 1 || omr.hold) await Promise.race([rest(), held]); continue; }
+      texts.push(w.start());
+      if (texts.length > 1) await Promise.race([texts[texts.length - 2], held]); // not more than two big pictures at a time
+    } catch (e) { if (omr.hold || omr.run !== run) break; console.error(e); err = e; if (++bad > 1) break; }
   }
   if (omr.run === run && texts.length) { word = 'Text und Angaben …'; show(); }
-  await Promise.all(texts); if (calm) await rest();
+  const end = Promise.all(texts).then(() => (calm && !omr.hold ? rest() : null)); await Promise.race([end, held]).catch(() => {});
   if (omr.run !== run) return;
+  if (omr.hold) { // the words of the last pages are finished without the user waiting for them
+    late.length = 0; let q = Promise.resolve();
+    for (const { pg, start } of all.filter((w) => !w.pg.res)) { pg.pend = q = q.then(start).catch(() => {}).then(() => { pg.pend = null; if (omr.pages.includes(pg) && !omr.busy) omrChanged(); }); }
+  }
   omr.busy = false; job.busy = null; scanOn = false; applyWakeLock(); bar.classList.add('hidden'); omr.ms = Math.round(performance.now() - t0); omr.msN = Math.round(tNotes); omr.how = net.how();
-  if (omr.hold) { const k = omr.pages.findIndex((p) => !p.res); if (k > 0) omr.cur = k - 1; }
+  if (omr.hold) { const k = omr.pages.findIndex((p) => !p.res && !p.pend); if (k > 0) omr.cur = k - 1; }
   omrMark(''); await omrChanged();
   if (activeTab !== 'scan' && omr.run === run) { omrMark('ready'); toast(err ? 'Beim Scannen gab es ein Problem. Mehr unter „Scannen“.' : 'Die Noten sind gelesen. Öffne sie unter „Scannen“.', 4500); }
   if (err) $('omrInfo').textContent = (omr.results.length ? 'Nicht jede Seite ließ sich lesen: ' : 'Erkennung fehlgeschlagen: ') + err.message;

@@ -548,7 +548,7 @@ button, .tab, .kb-bar, .topbar { user-select: none; -webkit-user-select: none; }
 
 /* keyboard is not needed on tools & settings & dashboard; on small landscape screens also not on the voice tab */
 #app[data-tab="tools"] #piano, #app[data-tab="tools"] #resizer,
-#app[data-tab="settings"] #piano, #app[data-tab="settings"] #resizer, #app[data-tab="scan"] #piano, #app[data-tab="scan"] #resizer,
+#app[data-tab="settings"] #piano, #app[data-tab="settings"] #resizer, #app[data-tab="scan"] #piano, #app[data-tab="scan"] #resizer, #app[data-tab="arrange"] #piano, #app[data-tab="arrange"] #resizer,
 #app[data-tab="trainer"][data-sub="dash"] #piano, #app[data-tab="trainer"][data-sub="dash"] #resizer { display: none; }
 @media (max-height: 500px) and (orientation: landscape) {
   #app[data-tab="voice"] #piano, #app[data-tab="voice"] #resizer { display: none; }
@@ -1418,7 +1418,7 @@ svg.nt { width: 22px; height: 22px; pointer-events: none; }
 .tp-i small { color: var(--muted); font-size: 12px; }
 .tp-i kbd { font-size: 11px; color: var(--muted); background: var(--panel2); border: 1px solid var(--line); border-radius: 5px; padding: 1px 5px; }
 .tools-bar { display: none; flex: none; gap: 4px; padding: 6px calc(10px + var(--safe-r)) 6px calc(10px + var(--safe-l)); border-bottom: 1px solid var(--line); background: var(--bg, #0f1017); overflow-x: auto; scrollbar-width: none; }
-#app[data-tab="tools"] .tools-bar, #app[data-tab="tune"] .tools-bar, #app[data-tab="guitar"] .tools-bar, #app[data-tab="voice"] .tools-bar, #app[data-tab="trainer"] .tools-bar { display: flex; }
+#app[data-tab="tools"] .tools-bar, #app[data-tab="tune"] .tools-bar, #app[data-tab="arrange"] .tools-bar, #app[data-tab="guitar"] .tools-bar, #app[data-tab="voice"] .tools-bar, #app[data-tab="trainer"] .tools-bar { display: flex; }
 #app.pianomode .tools-bar { display: none !important; }
 .tools-bar button { flex: 1 1 0; min-width: 0; display: inline-flex; align-items: center; justify-content: center; gap: 7px; border: 1px solid var(--line); background: var(--panel2); color: var(--muted); padding: 7px 10px; border-radius: 10px; cursor: pointer; font-weight: 650; font-size: 13px; white-space: nowrap; }
 .tools-bar button span { overflow: hidden; text-overflow: ellipsis; }
@@ -1959,7 +1959,7 @@ html[data-boot] #pageTitle { visibility: hidden; }
 
 /* the page picture can be enlarged */
 .omr.omr-pages:not(.omr-cam):not(.omr-crop) #omrCanvas { touch-action: pan-y; } .omr-stage.zoomed #omrCanvas { touch-action: none !important; cursor: grab; }
-#omrBig { display: none; right: 10px; top: 10px; z-index: 2; } .omr.omr-pages:not(.omr-cam):not(.omr-crop) #omrBig { display: grid; } .omr-stage.zoomed #omrBig { background: var(--accent); } .omr-stage.zoomed .omr-hint { display: none; }
+#omrBin { right: 10px; top: 10px; z-index: 3; } .omr-crop #omrBin { display: none; } #omrBig { display: none; right: 62px; top: 10px; z-index: 2; } .omr.omr-pages:not(.omr-cam):not(.omr-crop) #omrBig { display: grid; } .omr-stage.zoomed #omrBig { background: var(--accent); } .omr-stage.zoomed .omr-hint { display: none; }
 /* one window at a time: the note tools instead of the list, not over it */
 body.nq-on .plaus { display: none; }
 .ver-line { display: block; width: 100%; padding: 12px; border: 0; background: none; color: var(--muted); font: inherit; font-size: 12.5px; text-align: center; cursor: pointer; }
@@ -2247,6 +2247,19 @@ body.tm-on :is(#plausCard, #nq) { display: none !important; }
   #tab-scan.chk-piece .chk-bar { display: flex; align-items: center; gap: 10px; font-size: 13.5px; } .chk-bar span { flex: 1; min-width: 0; } .chk-bar .btn { flex: none; min-height: 40px; }
   #tab-scan.chk .scan-cmp .sc-top { padding-top: 6px; padding-bottom: 6px; }
 }
+
+/* ----- Arrangieren ----- */
+.ar { display: grid; grid-template-columns: minmax(300px, 400px) minmax(0, 1fr); gap: 12px; max-width: 1500px; margin: 0 auto; align-items: start; } .ar > .card { margin: 0; min-width: 0; } .ar h3 { margin: 0; } .ar h4 { margin: 14px 0 2px; }
+.ar-src { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; } .ar-src label { display: flex; align-items: center; gap: 8px; flex: 1 1 220px; min-width: 0; font-weight: 650; } .ar select, .ar input[type=text] { min-width: 0; height: 40px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel2); color: var(--ink); font: inherit; padding: 0 10px; } .ar-src select { flex: 1; }
+.ar-to { grid-column: 1; } .ar-set { grid-column: 1; } .ar-pre { grid-column: 2; grid-row: 2 / span 2; } .ar-g { display: block; margin: 12px 0 6px; font-size: 13px; color: var(--muted); }
+.ar-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; } .ar-cards button { text-align: left; border: 1px solid var(--line); background: var(--panel2); color: var(--ink); border-radius: 11px; padding: 8px 10px; font: inherit; font-weight: 650; font-size: 13.5px; line-height: 1.25; cursor: pointer; } .ar-cards small { display: block; color: var(--muted); font-weight: 400; font-size: 11.5px; margin-top: 2px; } .ar-cards button.on { border-color: var(--accent); box-shadow: 0 0 0 2px #7468ff55; }
+.ar-h { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; } .ar-h h3 { flex: 1; } .ar-n { margin: 8px 0; } .ar-pic { background: #fff; border-radius: 10px; padding: 10px; min-height: 120px; text-align: center; } .ar-pic > div { margin: 0 0 14px; } .ar-pic svg { display: block; }
+.ar-rows { display: grid; gap: 8px; margin-top: 10px; } .ar-row { display: grid; grid-template-columns: 110px minmax(0, 1fr); align-items: center; gap: 8px; font-size: 13.5px; }
+.ar-bars { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; max-height: 260px; overflow: auto; } .ar-bar { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--line); border-radius: 10px; padding: 3px 4px 3px 7px; } .ar-bar small { color: var(--muted); font-size: 11px; } .ar-bar button { min-width: 36px; height: 34px; border: 0; border-radius: 8px; background: var(--panel2); color: var(--ink); font: inherit; font-weight: 650; cursor: pointer; } .ar-bar button.on { background: var(--accent); color: #fff; }
+.ar-pick { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 10px; } .ar-pick .chip { height: 38px; } .ar-pick .chip.on { background: var(--accent); color: #fff; border-color: var(--accent); } .ar-pick input { flex: 1 1 130px; }
+@media (max-width: 860px) { .ar { grid-template-columns: minmax(0, 1fr); } .ar > .card { grid-column: 1; grid-row: auto; } .ar-pic { padding: 6px; } }
+@media (max-width: 900px) { .tools-bar button { flex-direction: column; gap: 2px; font-size: 11.5px; padding: 5px 4px; } }
+@media (max-width: 620px) { .tools-bar { overflow-x: auto; scrollbar-width: none; } .tools-bar button { flex: 1 0 auto; min-width: 60px; } }
 
 /* ----- one place for everything: file browser, options, menu ----- */
 #app.lib-open #dtView { display: none; }
