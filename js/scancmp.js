@@ -57,15 +57,16 @@ const draw = (sc, m0, m1) => (line = line.catch(() => {}).then(async () => {
 const el = (tag, cls, html) => { const n = document.createElement(tag); if (cls) n.className = cls; if (html != null) n.innerHTML = html; return n; };
 const ic = (i) => `<svg class="i"><use href="#i-${i}"/></svg>`;
 export function openCompare(box, o) {
-  let { sc } = o, page = 0, z = innerWidth < 700 ? 1.7 : 1, sel = null, gone = false, run = 0;
+  let { sc } = o, ask = null, page = 0, z = innerWidth < 700 ? 1.7 : 1, sel = null, gone = false, run = 0, two = !!o.side;
   const SY = systemsOf((o.scan || sc.scan).bars), used = [...new Set(SY.map((s) => s.page))], N = o.imgs.length;
   const S0 = o.scan || sc.scan, okd = new Set((S0.ok || []).map((k) => k.split(':')).map((k) => k[1] + ':' + k[3])), DB = (S0.doubt || []).filter((d) => !okd.has(d[0] + ':' + d[1])), D = new Set(DB.map((d) => d[1]));
   box.innerHTML = `<div class="sc-top"><button class="tbtn" data-c="x" title="Zurück" aria-label="Zurück">${ic('left')}</button><b class="sc-t"></b><button class="btn sc-ck" data-c="check" title="Offene Fragen beantworten und Noten berichtigen">${ic('check')} Prüfen</button>
     <span class="sc-pg"><button class="tbtn" data-c="prev" title="Seite zurück" aria-label="Seite zurück">${ic('left')}</button><span></span><button class="tbtn" data-c="next" title="Nächste Seite" aria-label="Nächste Seite">${ic('right')}</button></span>
-    <span class="sc-z"><button class="tbtn" data-c="out" title="Kleiner" aria-label="Kleiner">−</button><button class="tbtn" data-c="in" title="Größer. Auch mit zwei Fingern" aria-label="Größer">+</button></span></div>
+    <button class="btn sc-sd" data-c="side"></button><span class="sc-z"><button class="tbtn" data-c="out" title="Kleiner" aria-label="Kleiner">−</button><button class="tbtn" data-c="in" title="Größer. Auch mit zwei Fingern" aria-label="Größer">+</button></span></div>
     <div class="sc-body" tabindex="0"></div><div class="sc-foot"><span></span><button class="btn primary" data-c="edit"></button></div>`;
   const q = (s) => box.querySelector(s), body = q('.sc-body'), foot = q('.sc-foot'); q('.sc-t').textContent = o.title || sc.title || 'Scan'; q('.sc-ck').classList.toggle('hidden', !o.onCheck);
   const show = new IntersectionObserver((l) => l.forEach((e) => { if (e.isIntersecting && e.target.fill) { const f = e.target.fill; e.target.fill = null; f(); } }), { root: body, rootMargin: '400px 0px' });
+  function first() { if (two || innerWidth < 700) return two ? 1 : 1.7; const s = SY[0], w = Math.min(1500, body.clientWidth - 20); return s ? Math.max(0.5, Math.min(1, (body.clientHeight - 40) / (((s.y1 - s.y0 + s.h * 3.5) * 1.95 * w) / (s.x1 - s.x0 + s.h * 3)))) : 1; }
   const no = (m) => measNo(layout(sc), m);
   function mark(m, scroll = false) {
     sel = m; box.querySelectorAll('.sc-m').forEach((n) => n.classList.toggle('on', +n.dataset.m === m)); foot.classList.toggle('on', m != null);
@@ -80,10 +81,15 @@ export function openCompare(box, o) {
     if (o.old) body.append(el('p', 'muted small sc-old', 'Im Stück wurden seit dem Scannen Takte eingefügt oder gelöscht. Hier steht deshalb der Stand direkt nach dem Scannen.'));
     if (!L.length) { const p = el('div', 'sc-sys'); p.append(el('p', 'muted small', 'Auf dieser Seite wurden keine Noten gelesen.')); body.append(p); const c = el('canvas', 'sc-full'); p.append(c); if (im) o.bitmap(im).then((m) => { if (run !== no0) return; c.width = im.w; c.height = im.h; c.getContext('2d').drawImage(m, 0, 0); if (m.close) m.close(); }).catch(() => {}); return; }
     L.forEach((s, i) => {
-      const up = i ? (L[i - 1].y1 + s.y0) / 2 : 0, dn = i < L.length - 1 ? (s.y1 + L[i + 1].y0) / 2 : im.h, y0 = Math.max(0, Math.round(Math.max(up, s.y0 - s.h * 2.2))), y1 = Math.min(im.h, Math.round(Math.min(dn, s.y1 + s.h * 2.2))), x0 = Math.max(0, Math.round(s.x0 - s.h * 2.6)), x1 = Math.min(im.w, Math.round(s.x1 + s.h * 1.2)), W = x1 - x0, H = y1 - y0;
+      const up = i ? (L[i - 1].y1 + s.y0) / 2 : 0, dn = i < L.length - 1 ? (s.y1 + L[i + 1].y0) / 2 : im.h, y0 = Math.max(0, Math.round(two ? up : Math.max(up, s.y0 - s.h * 2.2))), y1 = Math.min(im.h, Math.round(two ? dn : Math.min(dn, s.y1 + s.h * 2.2))), x0 = two ? 0 : Math.max(0, Math.round(s.x0 - s.h * 2.6)), x1 = two ? im.w : Math.min(im.w, Math.round(s.x1 + s.h * 1.2)), W = x1 - x0, H = y1 - y0;
       const a = no(s.m0), b = no(s.m1), d = el('div', 'sc-sys', `<small>${a === b ? 'Takt ' + a : `Takt ${a} – ${b}`}</small><div class="sc-pair"><div class="sc-in"><div class="sc-pic"><canvas></canvas></div><div class="sc-pic sc-new"><span class="muted small">Noten werden gezeichnet …</span></div></div></div>`), [p1, p2] = d.querySelectorAll('.sc-pic'), c = p1.querySelector('canvas'); p1.staff = (m, f) => { const l = (S0.bars[m] || []).slice(3), y = y0 + f * H; return l.length ? l.reduce((a, b) => (Math.abs(b[1] + b[2] - 2 * y) < Math.abs(a[1] + a[2] - 2 * y) ? b : a))[0] : null; };
       p1.style.aspectRatio = `${W} / ${H}`; zones(p1, Object.entries(s.at).map(([m, [l, r]]) => [+m, (l - x0) / W, (r - x0) / W])); p2.style.minHeight = '90px'; body.append(d);
-      DB.forEach(([gi, m]) => { const r = s.at[m], t = r && S0.bars[m].slice(3).find((v) => v[0] === gi); if (!t) return; const n = el('i', 'sc-weak'), hh = s.h * 0.5; n.style.cssText = `left:${((r[0] - x0) / W) * 100}%;width:${((r[1] - r[0]) / W) * 100}%;top:${((t[1] - hh - y0) / H) * 100}%;height:${((t[2] - t[1] + 2 * hh) / H) * 100}%`; p1.prepend(n); });
+      d.weak = () => {
+        p1.querySelectorAll('.sc-weak').forEach((n) => n.remove());
+        (ask || DB).forEach(([gi, m]) => { const r = s.at[m], t = r && S0.bars[m].slice(3).find((v) => v[0] === gi); if (!t) return; const n = el('i', 'sc-weak'), hh = s.h * 0.5; n.style.cssText = `left:${((r[0] - x0) / W) * 100}%;width:${((r[1] - r[0]) / W) * 100}%;top:${((t[1] - hh - y0) / H) * 100}%;height:${((t[2] - t[1] + 2 * hh) / H) * 100}%`; p1.prepend(n); });
+        d.querySelectorAll('.sc-m').forEach((n) => { const on = !!ask && ask.some((q) => q[1] === +n.dataset.m); n.classList.toggle('ask', on); if (on) n.title = 'Hier ist noch eine Frage offen. Antippen'; else n.removeAttribute('title'); });
+      };
+      d.weak();
       d.fill = () => {
         c.width = W; c.height = H; o.bitmap(im, x0, y0, W, H).then((m) => { if (run === no0) c.getContext('2d').drawImage(m, 0, 0); if (m.close) m.close(); }).catch((e) => console.warn('Blatt:', e));
         d.notes();
@@ -93,7 +99,9 @@ export function openCompare(box, o) {
         draw(sc, s.m0, s.m1).then((r) => {
           if (run !== no0 || d.no !== mine) return; if (!r) { p2.firstElementChild.textContent = 'Diese Takte gibt es im Stück nicht mehr.'; return; }
           // as wide as the sheet, but with staves at most half as large again as there
-          const wide = Math.min(1, (r.w * (s.h / r.staff) * 1.5) / W); p2.replaceChildren(r.svg); p2.style.minHeight = ''; p2.style.width = wide * 100 + '%'; p2.style.aspectRatio = `${r.w} / ${r.h}`; zones(p2, r.bars.flatMap((v, k) => (v ? [[s.m0 + k, v[0], v[1]]] : [])));
+          const wide = Math.min(1, (r.w * (s.h / r.staff) * 1.5) / W);
+          // side by side: the notes stand at the height of the system they belong to
+          if (two) { const h = (r.h / r.w) * wide * W, mid = (s.y0 + s.y1) / 2 - y0; p2.style.marginTop = Math.max(0, Math.min(H - h, mid - h / 2)) / W * 100 + '%'; } p2.replaceChildren(r.svg); p2.style.minHeight = ''; p2.style.width = wide * 100 + '%'; p2.style.aspectRatio = `${r.w} / ${r.h}`; zones(p2, r.bars.flatMap((v, k) => (v ? [[s.m0 + k, v[0], v[1]]] : []))); d.weak();
         }).catch((e) => { console.warn('Vergleich:', e); if (run === no0) p2.firstElementChild.textContent = 'Diese Takte ließen sich nicht zeichnen.'; });
       };
       show.observe(d);
@@ -102,11 +110,17 @@ export function openCompare(box, o) {
   // the piece was changed: only the systems with other notes are drawn again
   const refresh = (n) => { sc = n; for (const d of body.children) if (d.sys && d.was !== JSON.stringify(excerpt(sc, d.sys.m0, d.sys.m1))) d.notes(); };
   const zoom = (n, cx = null) => { n = Math.max(0.4, Math.min(6, n)); const P = [...box.querySelectorAll('.sc-pair')], at = P.map((p) => (p.scrollLeft + (cx ?? p.clientWidth / 2)) / p.scrollWidth), top = body.scrollTop / Math.max(1, body.scrollHeight); z = n; box.style.setProperty('--sc-z', z); P.forEach((p, i) => { p.scrollLeft = at[i] * p.scrollWidth - (cx ?? p.clientWidth / 2); }); body.scrollTop = top * body.scrollHeight; };
+  // sheet and notes one below the other or side by side like two pages
+  function side(on) {
+    if (on != null && on !== two) { two = on; if (o.onSide) o.onSide(two); const m = sel; z = first(); box.style.setProperty('--sc-z', z); face(); put(); if (m != null) mark(m, true); }
+    return two;
+  }
+  const face = () => { const b = q('[data-c=side]'); box.classList.toggle('sc-two', two); b.innerHTML = `${ic(two ? 'rows' : 'cols')}<span>${two ? 'Untereinander' : 'Nebeneinander'}</span>`; b.title = two ? 'Blatt und Noten Zeile für Zeile untereinander' : 'Links das Blatt, rechts die gelesenen Noten'; b.setAttribute('aria-label', b.title); };
   const go = (p) => { page = Math.max(0, Math.min(N - 1, p)); mark(null); put(); };
   const to = (m) => { const s = SY.find((x) => m >= x.m0 && m <= x.m1); page = s ? s.page : used[0] || 0; put(); mark(s ? m : null, true); };
   box.onclick = (e) => {
     const b = e.target.closest('[data-c]'); if (!b) { const m = e.target.closest('.sc-m'); if (m && o.onPick && o.onPick(+m.dataset.m, m.parentNode.staff ? m.parentNode.staff(+m.dataset.m, (e.clientY - m.parentNode.getBoundingClientRect().top) / m.parentNode.offsetHeight) : null)) return; if (m) mark(+m.dataset.m === sel ? null : +m.dataset.m); return; }
-    const c = b.dataset.c; if (c === 'x') o.onClose(); else if (c === 'check') o.onCheck(); else if (c === 'prev' || c === 'next') go(page + (c === 'next' ? 1 : -1)); else if (c === 'in' || c === 'out') zoom(z * (c === 'in' ? 1.35 : 1 / 1.35)); else if (c === 'edit') o.onEdit(sel);
+    const c = b.dataset.c; if (c === 'x') o.onClose(); else if (c === 'check') o.onCheck(); else if (c === 'prev' || c === 'next') go(page + (c === 'next' ? 1 : -1)); else if (c === 'in' || c === 'out') zoom(z * (c === 'in' ? 1.35 : 1 / 1.35)); else if (c === 'edit') o.onEdit(sel); else if (c === 'side') side(!two);
   };
   body.onkeydown = (e) => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { const n = page + (e.key === 'ArrowRight' ? 1 : -1); if (n >= 0 && n < N) go(n); e.preventDefault(); } };
   body.addEventListener('wheel', (e) => { if (e.ctrlKey) { e.preventDefault(); zoom(z * Math.exp(-e.deltaY / 300)); } }, { passive: false });
@@ -115,8 +129,8 @@ export function openCompare(box, o) {
   body.addEventListener('touchmove', (e) => { if (g && e.touches.length === 2) { e.preventDefault(); zoom((g[1] * dist(e.touches)) / Math.max(20, g[0]), (e.touches[0].clientX + e.touches[1].clientX) / 2 - body.getBoundingClientRect().left); } }, { passive: false });
   box.classList.remove('hidden');
   // on a large screen sheet and notes of a system are both in view at first
-  { const s = SY[0], w = Math.min(1500, body.clientWidth - 20); if (s && innerWidth >= 700) z = Math.max(0.5, Math.min(1, (body.clientHeight - 40) / (((s.y1 - s.y0 + s.h * 3.5) * 1.95 * w) / (s.x1 - s.x0 + s.h * 3)))); }
+  face(); z = first();
   box.style.setProperty('--sc-z', z);
   if (o.bar != null) to(o.bar); else go(used[0] || 0); body.focus({ preventScroll: true });
-  return { id: o.id, refresh, at: (m, again) => { if (m === sel && !again) return; const s = SY.find((x) => m >= x.m0 && m <= x.m1); if (s && s.page === page) mark(m, true); else to(m); }, close() { if (gone) return; gone = true; run++; show.disconnect(); box.classList.add('hidden'); box.replaceChildren(); }, bar: () => sel ?? (SY.find((s) => s.page === page) || { m0: 0 }).m0 };
+  return { id: o.id, refresh, side, flags: (l) => { ask = l; for (const d of body.children) if (d.weak) d.weak(); }, page: () => page, at: (m, again) => { if (m === sel && !again) return; const s = SY.find((x) => m >= x.m0 && m <= x.m1); if (s && s.page === page) mark(m, true); else to(m); }, close() { if (gone) return; gone = true; run++; show.disconnect(); box.classList.add('hidden'); box.replaceChildren(); }, bar: () => sel ?? (SY.find((s) => s.page === page) || { m0: 0 }).m0 };
 }
