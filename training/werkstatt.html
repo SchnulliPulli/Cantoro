@@ -33,7 +33,8 @@ async function lies(a, m) {
   if (a.bild && res[0].staves.length) { const d = res[0].staves.map((q) => q.s || q.S || 0).filter(Boolean).sort((x, y) => x - y); out.S = d[d.length >> 1] || 10.5; out.png = png(res[0].img); }
   return out;
 }
-const J = (await (await fetch('/auftrag.json')).json()).flatMap((a) => a.modelle.map((m) => [a, m])); let n = 0, fehler = 0; const t0 = performance.now(); $('p').max = J.length || 1;
+const [teil, von] = (new URLSearchParams(location.search).get('teil') || '0/1').split('/').map(Number);
+const J = (await (await fetch('/auftrag.json')).json()).filter((_, i) => i % von === teil).flatMap((a) => a.modelle.map((m) => [a, m])); let n = 0, fehler = 0; const t0 = performance.now(); $('p').max = J.length || 1;
 for (const [a, m] of J) {
   let r; try { r = await lies(a, m); } catch (e) { console.warn(a.id, e); fehler++; r = { id: a.id, modell: m, fehler: String(e.message || e) }; }
   await fetch('/ergebnis', { method: 'POST', body: JSON.stringify(r) }); n++; $('p').value = n;

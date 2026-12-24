@@ -622,6 +622,24 @@ async function assemble(R, img, traces, S) {
     st.cand = [];
     for (let i = 1; i + 1 < prof.length; i++) if (prof[i].v > 0.28 && prof[i].v >= prof[i - 1].v && prof[i].v > prof[i + 1].v) st.cand.push({ ...prof[i] });
   });
+  // the line at the left end that holds a system together, looked for in the picture: dark all the way from one staff to the
+  // next. The network misses it next to thick brackets
+  // dark means darker than the paper beside it: in a photo with a shadow the paper itself is grey
+  const paper = (p) => Math.max(...[-1.4, -0.8, 0.8, 1.4].map((f) => img.gray[p + Math.round(S * f)] || 0));
+  const inked = (a, b) => {
+    const l = Math.min(a.left, b.left), r = Math.max(a.left, b.left); let best = 0;
+    if (r - l > S * 12) return 0;
+    for (let x = l - S * 2.2; x <= r + S * 0.8; x++) for (let d = -S * 0.75; d <= S * 0.76; d += S * 0.15) { // a page that bulges leans here
+      const ya = a.botAt(x) + 2, yb = b.topAt(x) - 2; if (yb - ya < S * 1.5) return 0;
+      let n = 0, k = 0, run = 0, hole = 0;
+      for (let y = ya; y <= yb; y++) {
+        const X = Math.round(x + d * ((y - ya) / (yb - ya) - 0.5) * 2), Y = Math.round(y); if (X < 2 || X >= img.w - 2 || Y < 0 || Y >= img.h) break; k++;
+        const p = Y * img.w + X, v = Math.min(img.gray[p - 1], img.gray[p], img.gray[p + 1]); if (v < 165 && v < paper(p) * 0.8) { n++; run = 0; } else hole = Math.max(hole, ++run);
+      }
+      if (k && hole < S * 0.5) best = Math.max(best, n / k);
+    }
+    return best;
+  };
   const link = [0];
   for (let i = 1; i < staves.length; i++) {
     const a = staves[i - 1], b = staves[i];
@@ -632,8 +650,17 @@ async function assemble(R, img, traces, S) {
       const thr = a.cand.filter((q) => q.v > 0.5).map((q) => b.cand.filter((r) => Math.abs(r.x - q.x) < S * 1.2).reduce((m, r) => Math.max(m, ridge(CH.bar, q.x, a.botAt(q.x) + 3, r.x, b.topAt(r.x) - 3)), 0));
       if (thr.filter((q) => q > 0.5).length >= 2) v = Math.max(v, 0.9);
     }
+    if (v < 0.9 && b.top - a.bottom < S * 22 && inked(a, b) > 0.95) v = 0.9;
     link.push(v);
   }
+  // the left end of a staff was not seen, so there is no line to look for: in a choir the barlines of one system stand exactly
+  // below each other, and the staves are no further apart than the others
+  { const dist = (i) => { const a = staves[i - 1], b = staves[i], x = (Math.max(a.left, b.left) + Math.min(a.right, b.right)) / 2; return b.topAt(x) - a.botAt(x); }, tied = link.map((v, i) => i).filter((i) => i && link[i] > 0.32), g = tied.map(dist).sort((a, b) => a - b), mg = g[g.length >> 1];
+    if (tied.some((i) => tied.includes(i + 1))) for (let i = 1; i < staves.length; i++) {
+      if (link[i] > 0.32 || dist(i) > mg * 1.3) continue;
+      const B = [staves[i - 1], staves[i]].map((st) => st.cand.filter((q) => q.v > 0.5 && q.x > Math.max(staves[i - 1].left, staves[i].left) + S * 3).map((q) => q.x)), hit = B[0].filter((x) => B[1].some((y) => Math.abs(x - y) < S * 1.2)).length;
+      if (hit >= 3 && hit >= Math.max(B[0].length, B[1].length) * 0.8) link[i] = 0.5;
+    } }
   let sys = [];
   staves.forEach((st, i) => { if (i && link[i] > 0.32) sys[sys.length - 1].push(i); else sys.push([i]); });
   // a system line that was not seen: two neighbours together have as many staves as the others

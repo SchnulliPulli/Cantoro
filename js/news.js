@@ -1,13 +1,19 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
-  { v: 97, items: [
+  { v: 98, items: [
     'Notensatz neu geordnet: fünf Reiter Noten, Vortrag, Text, Takt und Bearbeiten. Es sind immer nur die Werkzeuge zu sehen, die dazugehören. Am Handy zeigt langes Drücken den Namen eines Knopfs',
     'Neue Touren: Rundgang, Notensatz, Player und Scannen (Menü → Tour starten)',
     'Schnellstart über dem Klavier: zuletzt benutzte Stücke, Datei öffnen, scannen, schreiben, üben. Einstellungen am PC mit fester Übersicht links',
     'Notensatz: Dynamik deutlicher. Gabeln ohne Zielangabe steigen und fallen stärker, f und ff sind besser zu unterscheiden, auch das Schlagzeug spielt laut und leise',
     'Notensatz: „Lebendigkeit“, Metronom und Akkorde wirken sofort beim Abspielen, ohne neu zu starten',
     'Das Dynamik-Menü kennt jetzt alle Stufen von ppp bis fff, dazu sf, sfz und fp',
+    'Scannen: Fotos mit Schatten werden nicht mehr mit doppelt so vielen Notenzeilen gelesen',
+  ] },
+  { v: 97, items: [
+    'Scannen: Partituren mit vielen Stimmen (Doppelchor, Chor mit Klavier) werden als Ganzes erkannt. Vorher fielen auf manchen Seiten Stimmen weg',
+    'Scannen: Stehen Solozeilen und Chor auf einer Seite, bleibt der Chor erhalten',
+    'Scannen: Liedtext wird nur übernommen, wenn die Silben zu den Noten passen. Strophen und Hinweise am Seitenrand landen nicht mehr unter den Noten, Text an ungewohnter Stelle wird eher gefunden',
   ] },
   { v: 96, items: [
     'Dynamik auch ohne Zeichen: Fehlen p, f und Gabeln in den Noten (wie in vielen capella-Chorsätzen), gestaltet der Player die Lautstärke selbst, mit leisen und lauten Abschnitten und Steigerungen zum Höhepunkt',
