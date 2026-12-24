@@ -295,7 +295,7 @@ async function pages(sc, { format = null, zoom = null, multiRest = null, marks =
   try {
     const title = credits && lay.title;
     const osmd = new lib.OpenSheetMusicDisplay(host, { percussionOneLineCutoff: 0, autoResize: false, backend: 'svg', drawTitle: title, drawSubtitle: title, drawComposer: title, drawLyricist: title, drawPartNames: true, autoBeam: false, pageFormat: endless ? 'Endless' : 'A4_P', drawCredits: title, pageBackgroundColor: '#ffffff', autoGenerateMultipleRestMeasuresFromRestMeasures: multiRest != null ? multiRest : lay.multiRest });
-    await osmd.load(marks ? toMusicXML(sc, { marks }) : xmlOf(sc)); // as shown: written or concert view
+    await osmd.load(marks ? toMusicXML(sc, { view: true, marks }) : xmlOf(sc, { view: true })); // as shown: written or concert view
     const copy = title && !endless ? String((osmd.Sheet.Copyright || {}).text || '').replace(/\s+/g, ' ').trim() : ''; if (!endless) osmd.EngravingRules.RenderCopyright = false; // stands in the foot line
     if (!endless) osmd.setCustomPageFormat(Math.round((1000 * W) / H), 1000);
     osmd.zoom = zoom != null ? zoom : lay.zoom;
