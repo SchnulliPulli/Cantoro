@@ -3,6 +3,7 @@
 export const NEWS = [
   { v: 106, items: [
     'Zurück-Taste am Handy und Tablet: schließt erst das offene Menü oder Fenster, dann die Dateien, und verlässt nicht mehr gleich die App',
+    'Der Hinweis zur Sicherung legt sich beim Üben, Bearbeiten und Scannen nicht mehr über Noten und Knöpfe',
     'Tablet hochkant: die Suche ist wieder erreichbar, sie lag unter der Klangauswahl',
     'Aufnahme am Handy: solange sie läuft, wird „Mehr“ zum roten Stopp-Knopf',
     'Neues Stück: am Handy sind zuerst die Vorlagen zu sehen, die Bildschirmtastatur springt nicht mehr davor',

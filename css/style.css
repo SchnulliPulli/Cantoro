@@ -2227,3 +2227,5 @@ body.nq-on .plaus { display: none; }
 @media (pointer: coarse) { #tab-edit :is(#edV1, #edV2, #edV3, #edV4, #edVMute) { min-height: 32px; min-width: 32px; } }
 /* tablet upright: the search button had slipped under the sound list. Reload is in the menu there */
 @media (min-width: 701px) and (max-width: 799px) and (min-height: 501px) { #reloadBtn { display: none; } .top-actions { flex: none; gap: 4px; } .topbar #instWrap { width: 140px; max-width: none; flex: none; } .topbar #instWrap select { width: 100%; min-width: 0; } }
+/* the backup reminder never lies over notes, tools or an open menu */
+body:has(#app:is([data-tab="edit"], [data-tab="scan"])) .backup-nag, body:has(#app[data-tab="score"]:not(.lib-open)) .backup-nag, body:has(:is(#popMenu, #dtMenu, #toolsPop, #cmdPal, #help, #a2n, #verDlg):not(.hidden)) .backup-nag, body:has(.lib-dlg) .backup-nag { display: none; }
