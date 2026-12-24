@@ -3,7 +3,7 @@
 // a beam. Such pages are recognised by the specks (the inside of a real half note is clean paper) and filled again.
 import { inkOf } from './omrnet.js';
 
-export const BILD = { on: true, close: 0.26, edge: 0.13, speck: 0.15, page: 0.16, spot: 0.1, clean: 0.12, most: 6, thick: 0.34, core: 0.2, solid: 0.26, sharp: 0.3 };
+export const BILD = { on: true, close: 0.26, edge: 0.13, speck: 0.15, page: 0.16, spot: 0.1, clean: 0.12, most: 6, thick: 0.34, core: 0.2, solid: 0.26, sharp: 0.3, small: 0.4 };
 // distance to the next marked pixel, in thirds of a pixel (3-4 chamfer), up to max
 function dist(at, w, h, max) {
   const d = new Uint8Array(w * h); for (let i = 0; i < d.length; i++) d[i] = at(i) ? 0 : max;
@@ -46,7 +46,7 @@ export function bleached(img, S, log) {
   // how much of the thick places is really black right through
   const at = BILD.core * S * 3, d = dist((i) => b.k[i] < 0.45, W, H, 250); let all = 0, full = 0; for (let i = 0; i < d.length; i++) if (b.f[i] > at) { all++; if (d[i] > at) full++; }
   const solid = full / Math.max(1, all), v = li.map((o) => o.g / o.li).sort((x, y) => x - y), grey = v[v.length >> 1] || 0; if (log) Object.assign(log, { n: l.length, li: li.length, solid, grey });
-  return li.length < 20 || li.length < l.length * 0.3 || solid > (S >= 12 ? BILD.sharp : BILD.solid) ? 0 : grey;
+  return li.length < 20 || li.length < l.length * 0.3 || solid > (S >= 12 ? BILD.sharp : S < 9 ? BILD.small : BILD.solid) ? 0 : grey;
 }
 /** The page with its bleached signs filled, or the same picture if it is fine. S: staff space in pixels. */
 export function mend(img, S) {
