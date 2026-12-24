@@ -3,7 +3,7 @@ import { soundFor } from './sounds.js';
 import { unzip, isZip, decodeText } from './zip.js';
 import { readCapx, roleOf } from './capella.js';
 import { playOrder, navFromXML } from './navorder.js';
-import { expressionOf, voiced } from './express.js';
+import { expressionOf, voiced, drumVel } from './express.js';
 import { patchOssia } from './editor.js';
 import { patchSkyline } from './osmdfast.js';
 
@@ -903,7 +903,7 @@ export class ScorePlayer {
           const g0 = soft + 0.6 * gain;
           for (const q of perf) {
             const [v0, x] = voiced(q, g0, this.rate), w = Math.max(e.now, when + q.dt / this.rate);
-            if (this.expression.L.staves[q.gi] && this.expression.L.staves[q.gi].s.clef === 'perc') e.playDrum(q.m, v0, w);
+            if (this.expression.L.staves[q.gi] && this.expression.L.staves[q.gi].s.clef === 'perc') e.playDrum(q.m, drumVel(q, g0), w);
             else if (inst) e.playNoteAs(inst, q.m + tr, v0, w, q.dur / this.rate, x);
             else e.playNote(q.m + tr, v0, w, q.dur / this.rate, x);
           }

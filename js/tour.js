@@ -9,23 +9,28 @@ export function startTour(steps, { onEnd } = {}) {
   const root = document.createElement('div');
   root.className = 'tour';
   root.innerHTML = `<div class="tour-hole"></div><div class="tour-bubble" role="dialog" aria-live="polite">
-    <div class="tour-step"></div><h3></h3><p></p>
+    <div class="tour-step"></div><h3></h3><p></p><div class="tour-pick"></div>
     <div class="tour-btns"><button class="tour-skip">Überspringen</button><span class="tour-dots"></span><button class="tour-back">Zurück</button><button class="tour-next primary">Weiter</button></div></div>`;
   document.body.appendChild(root);
   const hole = root.querySelector('.tour-hole'), bub = root.querySelector('.tour-bubble');
-  let i = 0;
+  let i = 0, late = 0;
   const show = () => {
     const s = steps[i];
     if (s.before) try { s.before(); } catch (e) { /* ignore */ }
     // let the layout settle after "before" (e.g. a tab switch)
-    requestAnimationFrame(() => requestAnimationFrame(() => place(s)));
-    bub.querySelector('.tour-step').textContent = `${i + 1} / ${steps.length}`;
+    requestAnimationFrame(() => requestAnimationFrame(() => { place(s); clearTimeout(late); late = setTimeout(() => { if (cur && steps[i] === s) place(s); }, 450); }));
+    bub.querySelector('.tour-step').textContent = `${i + 1} / ${steps.length}`.repeat(steps.length > 1 ? 1 : 0);
     bub.querySelector('h3').textContent = s.title;
     bub.querySelector('p').innerHTML = s.text;
-    bub.querySelector('.tour-dots').innerHTML = steps.map((_, k) => `<i class="${k === i ? 'on' : ''}"></i>`).join('');
+    const pick = bub.querySelector('.tour-pick'), ch = s.choices || [];
+    pick.innerHTML = ch.map((c, k) => `<button data-k="${k}">${c.html}</button>`).join('');
+    pick.onclick = (e) => { const b = e.target.closest('[data-k]'); if (b) { end(true); ch[+b.dataset.k].run(); } };
+    bub.classList.toggle('pick', ch.length > 0);
+    bub.querySelector('.tour-dots').innerHTML = (steps.length < 2 ? [] : steps).map((_, k) => `<i class="${k === i ? 'on' : ''}"></i>`).join('');
     bub.querySelector('.tour-back').classList.toggle('hidden', i === 0);
     bub.querySelector('.tour-next').textContent = i === steps.length - 1 ? 'Los geht’s' : 'Weiter';
-    bub.querySelector('.tour-skip').classList.toggle('hidden', i === steps.length - 1);
+    bub.querySelector('.tour-skip').classList.toggle('hidden', i === steps.length - 1 && !ch.length);
+    bub.querySelector('.tour-next').classList.toggle('hidden', ch.length > 0);
   };
   const place = (s) => {
     const el = s.el && (typeof s.el === 'function' ? s.el() : document.querySelector(s.el));
@@ -41,7 +46,7 @@ export function startTour(steps, { onEnd } = {}) {
     if (!r) { top = (innerHeight - bh) / 2; left = (innerWidth - bw) / 2; }
     else {
       const below = r.bottom + pad + 12, above = r.top - pad - 12 - bh;
-      top = below + bh <= innerHeight - 8 ? below : above >= 8 ? above : Math.max(8, (innerHeight - bh) / 2);
+      top = below + bh <= innerHeight - 8 ? below : above >= 8 ? above : r.height > innerHeight / 2 ? innerHeight - bh - 12 : Math.max(8, (innerHeight - bh) / 2);
       left = Math.min(Math.max(12, r.left + r.width / 2 - bw / 2), innerWidth - bw - 12);
     }
     bub.style.top = Math.round(top) + 'px';
@@ -50,7 +55,8 @@ export function startTour(steps, { onEnd } = {}) {
   const onResize = () => place(steps[i]);
   const onKey = (e) => {
     if (e.key === 'Escape') { e.stopPropagation(); end(false); }
-    else if (e.key === 'ArrowRight' || e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); next(); }
+    else if (steps[i].choices) return; // a choice is made with Tab, Enter or a click
+    else if (e.key === 'ArrowRight' || (e.key === 'Enter' && !e.target.closest?.('.tour-back, .tour-skip'))) { e.preventDefault(); e.stopPropagation(); next(); }
     else if (e.key === 'ArrowLeft') { e.preventDefault(); e.stopPropagation(); if (i) { i--; show(); } }
   };
   const next = () => { if (i < steps.length - 1) { i++; show(); } else end(true); };
@@ -70,7 +76,7 @@ export function startTour(steps, { onEnd } = {}) {
   document.addEventListener('keydown', onKey, true);
   cur = { end };
   show();
-  bub.querySelector('.tour-next').focus();
+  (bub.querySelector('.tour-pick button') || bub.querySelector('.tour-next')).focus();
   return cur;
 }
 export const tourRunning = () => !!cur;
