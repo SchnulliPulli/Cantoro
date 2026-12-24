@@ -279,12 +279,6 @@ input.n2 { width: 54px; } input.n3 { width: 76px; }
 .item .act:hover { background: var(--panel2); color: var(--ink); }
 .item .act.fav { color: #ffc04d; }
 .item .act.play { background: var(--panel2); color: var(--accent2); width: 36px; height: 36px; }
-.resume { display: flex; align-items: center; gap: 14px; padding: 14px 16px; border-radius: var(--r-l); margin: 4px 0 10px;
-  background: linear-gradient(135deg, color-mix(in srgb, #8b7bff 26%, var(--panel)), color-mix(in srgb, #4f8cff 18%, var(--panel))); border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--line)); }
-.resume .rc-ic { width: 46px; height: 46px; border-radius: 13px; background: var(--grad); color: #fff; display: grid; place-items: center; flex: none; }
-.resume .tx { flex: 1; min-width: 0; }
-.resume .t1 { font-weight: 800; font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.resume .t2 { font-size: 12px; color: var(--muted); }
 .scale-gen { display: flex; gap: 8px; flex-wrap: wrap; padding: 12px; }
 .drop-hint { position: fixed; inset: 0; background: rgba(116,104,255,.22); border: 4px dashed var(--accent); display: grid; place-items: center; font-size: 28px; font-weight: 800; z-index: 50; pointer-events: none; }
 details.omr { margin: 18px 0 4px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); padding: 10px 14px; }
@@ -614,7 +608,6 @@ button, .tab, .kb-bar, .topbar { user-select: none; -webkit-user-select: none; }
   .score-toolbar .row.main { gap: 6px; row-gap: 6px; }
   .score-toolbar .row.main > * { flex: none; }
   .transport { order: -1; }
-  #libBtn { order: -2; }
   .streak-badge { display: none !important; }
   .segb { padding: 7px 10px; }
   .segb svg.i { display: none; }
@@ -804,7 +797,7 @@ svg.nt { width: 22px; height: 22px; pointer-events: none; }
 .menu-inst { padding: 0 4px 6px; }
 .menu-inst .sel-wrap, .menu-inst select { width: 100%; max-width: none; }
 @media (max-width: 700px) and (orientation: portrait), (max-height: 500px) and (orientation: landscape) {
-  #instWrap, #recBtn, #pianoModeBtn, #reloadBtn, .streak-badge { display: none !important; }
+  #instWrap, #recBtn, #reloadBtn, .streak-badge { display: none !important; }
   .top-actions { gap: 0; }
   .topbar .icon-btn { width: 42px; height: 42px; }
 }
@@ -1365,8 +1358,6 @@ svg.nt { width: 22px; height: 22px; pointer-events: none; }
 @media (max-width: 720px) { .dt-view span, .dt-files span { display: none; } .dt-view button { padding: 5px 9px; } }
 
 /* ---------- phone portrait: as much sheet music as possible ---------- */
-.tbx-btn, .tbx-only { display: none; }
-.tbx-btn.on svg.i { transform: rotate(180deg); }
 @media (max-width: 700px) and (orientation: portrait) {
   /* the open piece already names itself in the tab bar; the menu stays reachable via "Mehr" */
   #app[data-tab="score"] .topbar, #app[data-tab="edit"] .topbar { display: none; }
@@ -1380,11 +1371,7 @@ svg.nt { width: 22px; height: 22px; pointer-events: none; }
   /* score toolbar: one row; the rest behind the toggle */
   #tab-score .score-toolbar { padding-top: 4px; padding-bottom: 4px; gap: 4px; }
   #tab-score .score-toolbar .row.main { flex-wrap: nowrap; gap: 4px; }
-  #tab-score .score-toolbar:not(.tbx) .row.main { overflow: hidden; }
-  #tab-score .score-toolbar.tbx .row.main { flex-wrap: wrap; row-gap: 4px; }
-  .tbx-btn { display: inline-flex; margin-left: auto; }
-  #tab-score .score-toolbar:not(.tbx) :is(.mode, .tempo, #startToneBtn, #scoreRecBtn, .tbx-only, .sub-row) { display: none; }
-  #tab-score .score-toolbar.tbx .tbx-only { display: inline-flex; }
+  #tab-score .score-toolbar .sub-row { display: none; } #moreBtn { margin-left: auto; } #dtAdd { display: none; }
   .transport { padding: 2px; border-radius: 12px; }
   .tbtn { width: 34px; height: 30px; }
   .tbtn.play { width: 40px; }
@@ -1577,7 +1564,6 @@ body:has(.tour) .backup-nag, body.nq-on .backup-nag, body:has(#plausCard) .backu
 
 /* ================= layout pass: fewer rows, clear menus ================= */
 [hidden] { display: none !important; }
-#editScoreBtn { display: none; } /* the view switch in the tab bar does this */
 
 /* --- editor bar: three rows at most --- */
 .ed-row.main { gap: 3px; }
@@ -2219,3 +2205,18 @@ body.nq-on .plaus { display: none; }
   #tab-scan.chk { display: flex; flex-direction: column; } #tab-scan.chk #omr { display: none; } #tab-scan.chk .scan-cmp { position: relative; inset: auto; flex: 1 1 0; min-height: 130px; }
   .scan-chk { position: relative; inset: auto; width: auto; flex: 0 1 auto; max-height: 64%; border-left: 0; border-top: 1px solid var(--line); padding-left: calc(12px + var(--safe-l)); }
 }
+
+/* ----- one place for everything: file browser, options, menu ----- */
+#app.lib-open #dtView { display: none; }
+.lib-head { align-items: center; } .lib-head h2 { margin: 0; } .lib-types.hidden, #libSort.hidden { display: none; } .lib-folders:empty { display: none; } .lib-filter:not(:has(> :not(.hidden):not(:empty))) { display: none; }
+#libSecDemos h3 { margin: 16px 0 8px; font-size: 15px; } #libSecDemos h3:first-child { margin-top: 4px; }
+.item .go-on { display: inline-flex; align-items: center; gap: 5px; flex: none; height: 34px; padding: 0 11px; border: 0; border-radius: 99px; background: var(--accent); color: #fff; font: inherit; font-size: 13px; font-weight: 650; cursor: pointer; } .item .go-on svg.i { width: 14px; height: 14px; }
+#optPlay { display: flex; flex-flow: row wrap; justify-content: flex-start; align-items: center; gap: 10px; } #optPlay.hidden { display: none; } #optPlay .oc-h { flex: 1 0 100%; margin: 0; } #optPlay > * { margin: 0; } #optPlay .play-chips { display: flex; overflow: visible; } #optPlay .play-chips.hidden { display: none; } #optPlay .pc-list { flex-wrap: wrap; overflow: visible; } #optPlay .tempo { flex: 1 1 150px; } #optPlay .tempo input { flex: 1; min-width: 60px; } #optPlay .play-chips, #optPlay .seek-row { flex: 1 0 100%; min-width: 0; } #optPlay .pc-h { display: none; }
+.menu-list > .ml[data-tab] { grid-column: 1 / -1; } .menu-list.hidden, .menu-sec.hidden, .menu-inst.hidden, .menu-find.hidden, .ml.hidden { display: none; }
+#libList .t1 { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.25; overflow-wrap: anywhere; } .lib-list { grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); }
+@media (max-width: 700px) and (orientation: portrait) { .dv-top :is([data-a=prev], [data-a=next]) { display: none; } .dv-omr span { font-size: 14px; } } /* the pages are scrolled there */
+#optPlay #playChips { flex-wrap: wrap; overflow: visible; } #optPlay #playChips > * { flex: 0 1 auto; }
+.home-t { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); } .home-t:has(> :nth-child(3):last-child) { max-width: 760px; margin: 0 auto; }
+@container (max-width: 639.9px) { .home-t { grid-template-columns: 1fr 1fr; } .home-t > :first-child:nth-last-child(3) { grid-column: 1 / -1; } }
+#optPlay .play-chips .pc-list { flex: 1 1 100%; min-width: 0; display: flex; flex-flow: row wrap; overflow: visible; mask: none; -webkit-mask: none; gap: 6px; } #optPlay .play-chips { flex-wrap: wrap; }
+@media (min-width: 701px) and (max-width: 820px) { #tab-score .row.main { gap: 5px; } #tab-score .bar-info small { display: none; } #tab-score .tempo svg.i { display: none; } #tab-score .tempo input { width: 64px; } #tab-score .row.main .mode select { max-width: 118px; } }

@@ -1,6 +1,13 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 105, items: [
+    'Dateien aufgeräumt: jedes Stück steht nur noch einmal in der Liste. Beim zuletzt geübten geht es mit einem Tipp am gemerkten Takt weiter. „Öffnen“, „Neu“ und ein kleines Menü ersetzen die vielen Knöpfe, Ordner und Filter erscheinen erst, wenn du sie brauchst',
+    '⋯ an einem Stück: üben, bearbeiten, umbenennen, Ordner, Original speichern, löschen',
+    'Weniger doppelte Knöpfe: „Mehr“ zeigt nur, was nicht schon auf dem Bildschirm ist. Aufnehmen ist ein Knopf mit der Wahl Klavier oder Ton',
+    'Handy, Noten üben: ein Knopf für alle Optionen, dort auch Modus, Tempo und Stimmen',
+    'Klarere Namen: „Training“ für Gehör und Notenlesen, „Auswahl“ für den Reiter im Notensatz, „Übungen“ mit Tonleitern und Liedern zusammen',
+  ] },
   { v: 104, items: [
     'Nach dem Scan prüfst du direkt auf der Scannen-Seite: Blatt und gelesene Noten bleiben stehen, die Fragen haben daneben oder darunter ihren festen Platz. Antippen eines Taktes öffnet ihn. Der Knopf mit dem Stift wechselt in den Notensatz',
     'Beim Prüfen: „Mehrere“ wählt Noten und Akkorde nebeneinander, „Kopie davor“ und „Kopie danach“ setzen sie noch einmal. Höher, tiefer, Notenwert, verschieben und entfernen gelten dann für alle gewählten',

@@ -280,18 +280,19 @@ function updateNow() {
 }
 
 // start tiles above the keys: visible while nothing is played, gone as soon as you play
-const HOME = [['open', 'folder', 'Datei öffnen', 'capella, MusicXML, MIDI, PDF'], ['scan', 'camera', 'Noten scannen', 'Foto oder PDF wird spielbar'], ['new', 'pen', 'Noten schreiben', 'Neues Stück im Notensatz'], ['train', 'target', 'Üben', 'Gehör, Noten lesen, Plan']];
+const HOME = [['open', 'folder', 'Datei öffnen', 'capella, MusicXML, MIDI, PDF'], ['scan', 'camera', 'Noten scannen', 'Foto oder PDF wird spielbar'], ['new', 'pen', 'Noten schreiben', 'Neues Stück im Notensatz'], ['train', 'target', 'Training', 'Gehör, Noten lesen, Plan']];
 async function renderHome() {
   let recs = [];
   try { recs = await store.all('scores'); } catch (e) { /* private mode */ }
   recs = recs.sort((x, y) => (y.opened || 0) - (x.opened || 0)).slice(0, 4);
-  $('home').firstElementChild.innerHTML = `${recs.length ? `<div class="home-rec"><span>Weiter mit</span>${recs.map((x) => `<button data-rec="${esc(x.id)}" title="${esc(x.name)}">${ico('music')}<b>${esc(x.name)}</b></button>`).join('')}</div>` : ''}
-    <div class="home-t">${HOME.map(([id, ic, n, d]) => `<button data-home="${id}">${ico(ic)}<b>${n}</b><small>${d}</small></button>`).join('')}</div>`;
+  // somebody with own pieces goes on where they were; scanning and writing have their place in the navigation
+  const l = lastPiece(), at = (x) => (l && l.id === x.id && l.bar > 1 ? `Weiter ab Takt ${l.bar}` : 'Zuletzt geöffnet');
+  $('home').firstElementChild.innerHTML = `<div class="home-t">${recs.slice(0, 2).map((x) => `<button data-rec="${esc(x.id)}" title="${esc(x.name)}">${ico('play')}<b>${esc(x.name)}</b><small>${at(x)}</small></button>`).join('')}${HOME.filter((q) => !recs.length || q[0] === 'open' || q[0] === 'train').map(([id, ic, n, d]) => `<button data-home="${id}">${ico(ic)}<b>${n}</b><small>${d}</small></button>`).join('')}</div>`;
 }
 $('home').addEventListener('click', (e) => {
   const rec = e.target.closest('[data-rec]'), b = e.target.closest('[data-home]');
-  if (rec) { navTo('score'); openStored(rec.dataset.rec); return; }
-  if (b) ({ open: () => { navTo('score'); $('fileInput').click(); }, scan: () => $('libScan').click(), new: () => $('libNew').click(), train: () => navTo('trainer') })[b.dataset.home]();
+  if (rec) { const l = lastPiece(); if (l && l.id === rec.dataset.rec) resumeLast(); else { navTo('score'); openStored(rec.dataset.rec); } return; }
+  if (b) ({ open: () => { navTo('score'); $('fileInput').click(); }, scan: () => openScan(), new: () => libBlank(), train: () => navTo('trainer') })[b.dataset.home]();
 });
 let homeT = 0;
 function homeIdle(playing) {
@@ -401,7 +402,7 @@ function shortcut(e) {
     if (c === 'KeyA') { $('setA').click(); toast('Schleife ab Takt ' + $('loopA').value, 1000); return true; }
     if (c === 'KeyB') { $('setB').click(); toast('Schleife bis Takt ' + $('loopB').value, 1000); return true; }
     if (c === 'KeyM') { quickMetro(); return true; }
-    if (c === 'KeyR') { $('recBtn').click(); return true; }
+    if (c === 'KeyR') { toggleMidiRec(); return true; }
     if (c === 'KeyS') { setMic(!pitch.running); return true; }
     if (c === 'KeyF') { setPianoMode(!pianoMode); return true; }
     if (c === 'KeyP') { $('pedalBtn').dispatchEvent(new PointerEvent('pointerdown')); $('pedalBtn').dispatchEvent(new PointerEvent('pointerup')); return true; }
@@ -1053,11 +1054,6 @@ function mixPreset(mode, role) {
   renderMixer();
 }
 
-$('libBtn').onclick = () => {
-  if (score.playing) score.pause();
-  $('library').classList.toggle('hidden');
-  if (!$('library').classList.contains('hidden')) renderLibrary();
-};
 $('playBtn').onclick = () => {
   if (!score.steps.length) { toast('Bitte zuerst ein Stück öffnen.'); $('library').classList.remove('hidden'); return; }
   if (score.active) score.pause(); else { score.resetStats(); Object.assign(scoreInto, { n: 0, ok: 0, sum: 0 }); score.play(); }
@@ -1072,7 +1068,7 @@ $('modeSel').onchange = () => {
   score.resetStats();
   renderMeasureMap();
   if (score.mode !== 'listen' && !isPhone) showOpts(true);
-  if (score.mode !== 'listen') toast(score.mode === 'wait' ? 'Warte-Modus: Die Noten warten, bis du die richtigen Tasten triffst. Unter ⋯ wählst du, welche Hand/Stimme du übst.' : 'Mitspielen: Spiel im Tempo mit – Treffer werden gezählt. Unter ⋯ wählst du Hand/Stimme.', 4500);
+  if (score.mode !== 'listen') toast(score.mode === 'wait' ? 'Warte-Modus: Die Noten warten, bis du die richtigen Tasten triffst. In den Übe-Optionen wählst du, welche Hand/Stimme du übst.' : 'Mitspielen: Spiel im Tempo mit – Treffer werden gezählt. Unter ⋯ wählst du Hand/Stimme.', 4500);
   if (was) score.play();
 };
 function applyTempo() {
@@ -1289,8 +1285,6 @@ document.addEventListener('click', (e) => { if (!$('viewMenu').classList.contain
 $('viewPill').addEventListener('click', (e) => e.stopPropagation());
 $('vZoomIn').onclick = () => zoomScore(1.15);
 $('vZoomOut').onclick = () => zoomScore(1 / 1.15);
-$('zoomIn').onclick = () => zoomScore(1.15);
-$('zoomOut').onclick = () => zoomScore(1 / 1.15);
 function toggleAutoScroll() { score.autoScroll = !score.autoScroll; syncView(); if (score.autoScroll && score.playing) score.scrollToCursor(true); toast('Mitscrollen ' + (score.autoScroll ? 'an' : 'aus'), 1000); }
 $('autoScrollBtn').onclick = toggleAutoScroll;
 $('vmScroll').onchange = () => { if ($('vmScroll').checked !== score.autoScroll) toggleAutoScroll(); };
@@ -1459,22 +1453,21 @@ function renderFolders(recs) {
   const chips = [...(nFav || libFolders.length || libSel === 'fav' ? [['all', 'Alle Ordner', recs.length], ['fav', '★ Favoriten', nFav]] : [['all', 'Alle Ordner', recs.length]]), ...libFolders.map((f) => ({ f, p: folderPath(f.id) })).sort((a, b) => a.p.localeCompare(b.p, 'de')).map(({ f, p }) => [f.id, '📁 ' + p, n(f.id)])];
   if (!chips.some((c) => c[0] === libSel)) libSel = 'all';
   $('libFolders').innerHTML = (chips.length > 1 ? chips : []).map(([id, nm, c]) => `<button class="${id === libSel ? 'on' : ''}" data-f="${id}">${esc(nm)} <small>${c}</small></button>`).join('') +
-    '<button data-f="+" title="Neuer Ordner">＋ Ordner</button>' + (libFolders.some((f) => f.id === libSel) ? '<button data-f="edit" title="Ordner umbenennen/löschen">✎</button>' : '');
+    (libFolders.some((f) => f.id === libSel) ? '<button data-f="edit" title="Ordner umbenennen/löschen">✎</button>' : '');
+}
+function newFolder() {
+  const inside = libFolders.some((f) => f.id === libSel) ? libSel : '';
+  libDialog('Neuer Ordner', `<label class="srow">Name <input id="fdName" maxlength="80" placeholder="z. B. Weihnachten"></label><label class="srow">In Ordner <select id="fdParent">${folderOptions(inside)}</select></label>`, (d) => {
+    const name = d.querySelector('#fdName').value.trim();
+    if (!name) return false;
+    const f = { id: 'f' + Date.now().toString(36), name, parent: d.querySelector('#fdParent').value || null };
+    libFolders.push(f); saveFolders(); libSel = f.id; localStorage.setItem('cantoro-libsel', libSel); renderLibrary();
+  });
 }
 $('libFolders').onclick = (e) => {
   const b = e.target.closest('[data-f]');
   if (!b) return;
   const id = b.dataset.f;
-  if (id === '+') {
-    const inside = libFolders.some((f) => f.id === libSel) ? libSel : '';
-    libDialog('Neuer Ordner', `<label class="srow">Name <input id="fdName" maxlength="80" placeholder="z. B. Weihnachten"></label><label class="srow">In Ordner <select id="fdParent">${folderOptions(inside)}</select></label>`, (d) => {
-      const name = d.querySelector('#fdName').value.trim();
-      if (!name) return false;
-      const f = { id: 'f' + Date.now().toString(36), name, parent: d.querySelector('#fdParent').value || null };
-      libFolders.push(f); saveFolders(); libSel = f.id; localStorage.setItem('cantoro-libsel', libSel); renderLibrary();
-    });
-    return;
-  }
   if (id === 'edit') {
     const f = libFolders.find((x) => x.id === libSel);
     const d = libDialog('Ordner bearbeiten', `<label class="srow">Name <input id="fdName" maxlength="80" value="${esc(f.name)}"></label><label class="srow">In Ordner <select id="fdParent">${folderOptions(f.parent, f.id)}</select></label><button class="btn danger" id="fdDel">Ordner löschen (Stücke bleiben erhalten)</button>`, (dd) => {
@@ -1491,22 +1484,22 @@ $('libFolders').onclick = (e) => {
   libSel = id; localStorage.setItem('cantoro-libsel', libSel); renderLibrary();
 };
 function pieceDialog(r) {
-  const d = libDialog('Stück bearbeiten', `<label class="srow">Titel <input id="pdName" maxlength="200" value="${esc(r.name)}"></label><label class="srow">Ordner <select id="pdFolder">${folderOptions(r.folder)}</select></label><div class="row-inline"><button class="btn" id="pdOrig"><svg class="i"><use href="#i-download"/></svg> Originaldatei</button><button class="btn danger" id="pdDel"><svg class="i"><use href="#i-x"/></svg> Löschen</button></div>`, async (dd) => {
+  libDialog('Name und Ordner', `<label class="srow">Titel <input id="pdName" maxlength="200" value="${esc(r.name)}"></label><label class="srow">Ordner <select id="pdFolder">${folderOptions(r.folder)}</select></label>`, async (dd) => {
     r.name = dd.querySelector('#pdName').value.trim() || r.name; r.folder = dd.querySelector('#pdFolder').value;
     await store.put('scores', r);
     if (currentPiece && currentPiece.id === r.id) { currentPiece.name = r.name; }
     renderLibrary();
   });
-  d.querySelector('#pdOrig').onclick = () => download(new Blob([r.data]), r.file, 'application/octet-stream');
-  d.querySelector('#pdDel').onclick = async () => { if (confirm(`„${r.name}“ aus der Bibliothek löschen?`)) { await store.del('scores', r.id); d.remove(); renderLibrary(); } };
 }
+async function pieceDrop(r) { if (confirm(`„${r.name}“ aus den Dateien löschen?`)) { await store.del('scores', r.id); renderLibrary(); } }
 async function renderLibrary() {
   let recs = [];
   try { recs = await store.all('scores'); } catch (e) { /* private mode */ }
   renderFolders(recs);
   const q = $('libSearch').value.trim().toLowerCase();
   recs = recs.filter((r) => !q || r.name.toLowerCase().includes(q) || folderPath(r.folder).toLowerCase().includes(q));
-  renderRecent(recs, q);
+  { const nd = recs.filter((r) => docKind(r) !== 'score').length, two = nd > 0 && nd < recs.length; if (!q) { $('libTypes').classList.toggle('hidden', !two); if (!two && libType !== 'all') { libType = 'all'; syncTypes(); } $('libSort').classList.toggle('hidden', recs.length < 6); } }
+  const lp = lastPiece();
   if (libType !== 'all') recs = recs.filter((r) => (docKind(r) === 'score') === (libType === 'score'));
   if (libSel === 'fav') recs = recs.filter((r) => r.fav);
   else if (libSel !== 'all') recs = recs.filter((r) => r.folder && isUnder(r.folder, libSel));
@@ -1528,11 +1521,16 @@ async function renderLibrary() {
     const kind = docKind(r), nAnn = kind !== 'score' && r.ann ? Object.values(r.ann).reduce((a, l) => a + (l ? l.length : 0), 0) : 0;
     const badge = kind === 'pdf' ? '<span class="ic pdf">PDF</span>' : kind === 'img' ? `<span class="ic img">${ico('image')}</span>` : `<span class="ic ${ext === 'CAPX' ? 'cap' : 'xml'}">${ext === 'CAPX' ? 'CAP' : 'XML'}</span>`;
     el.innerHTML = `${badge}<div class="tx"><div class="t1">${esc(r.name)}</div><div class="t2">${ext} · ${new Date(r.added).toLocaleDateString('de-DE')}${nAnn ? ` · ✎ ${nAnn} Anmerkung${nAnn > 1 ? 'en' : ''}` : ''}${fp ? ' · 📁 ' + esc(fp) : ''}</div></div>
-      <button class="act ${r.fav ? 'fav' : ''}" data-a="fav" title="Favorit">${r.fav ? '★' : '☆'}</button><button class="act" data-a="more" title="Umbenennen, Ordner, Originaldatei, Löschen">⋯</button>`;
+      ${lp && lp.id === r.id && lp.bar > 1 ? `<button class="go-on" data-a="go" title="Dort weitermachen, wo du aufgehört hast">${ico('play')} Takt ${lp.bar}</button>` : ''}<button class="act ${r.fav ? 'fav' : ''}" data-a="fav" title="Favorit">${r.fav ? '★' : '☆'}</button><button class="act" data-a="more" title="Umbenennen, Ordner, Originaldatei, Löschen">⋯</button>`;
     el.onclick = (e) => {
-      const a = e.target.dataset.a;
+      const at = e.target.closest('[data-a]'), a = at && at.dataset.a;
+      if (a === 'go') { resumeLast(); return; }
       if (a === 'fav') { r.fav = !r.fav; store.put('scores', r).then(renderLibrary); return; }
-      if (a === 'more') { pieceDialog(r); return; }
+      if (a === 'more') {
+        popMenu(at, [...(kind === 'score' ? [['play', 'Üben', '', () => openStored(r.id)], ['pen', 'Bearbeiten', '', async () => { await openStored(r.id); notesView('edit'); }]] : [['eye', 'Ansehen', '', () => openStored(r.id)]]),
+          '-', ['folder', 'Umbenennen, Ordner …', '', () => pieceDialog(r)], ['download', 'Originaldatei speichern', '', () => download(new Blob([r.data]), r.file, 'application/octet-stream')], ['trash', 'Löschen', '', () => pieceDrop(r)]]);
+        return;
+      }
       openStored(r.id);
     };
     box.appendChild(el);
@@ -1541,14 +1539,14 @@ async function renderLibrary() {
 $('libSearch').oninput = renderLibrary;
 $('libList').addEventListener('click', (e) => {
   const b = e.target.closest('[data-start]'); if (!b) return;
-  ({ open: () => $('fileInput').click(), scan: () => $('libScan').click(), new: () => $('libNew').click(), demos: () => libSection('demos') })[b.dataset.start]();
+  ({ open: () => $('fileInput').click(), scan: () => openScan(), new: () => libBlank(), demos: () => libSection('demos') })[b.dataset.start]();
 });
 // sections of the file browser and the kind of files shown
 function libSection(sec) {
+  if (sec === 'gen') sec = 'demos';
   document.querySelectorAll('#libTabs [data-sec]').forEach((b) => b.classList.toggle('on', b.dataset.sec === sec));
   $('libSecMine').classList.toggle('hidden', sec !== 'mine');
   $('libSecDemos').classList.toggle('hidden', sec !== 'demos');
-  $('libSecGen').classList.toggle('hidden', sec !== 'gen');
   $('libSecImslp').classList.toggle('hidden', sec !== 'imslp');
   localStorage.setItem('cantoro-libsec', sec);
 }
@@ -1572,24 +1570,12 @@ async function imSearch(q) {
 }
 $('imForm').onsubmit = (e) => { e.preventDefault(); imSearch($('imQ').value); };
 $('imOpen').onclick = () => $('fileInput').click();
-$('imScan').onclick = () => $('libScan').click();
+$('imScan').onclick = () => openScan();
 $('libTabs').onclick = (e) => { const b = e.target.closest('[data-sec]'); if (b) libSection(b.dataset.sec); };
 libSection(localStorage.getItem('cantoro-libsec') || 'mine');
 const syncTypes = () => document.querySelectorAll('#libTypes [data-ty]').forEach((b) => b.classList.toggle('on', b.dataset.ty === libType));
 syncTypes();
 $('libTypes').onclick = (e) => { const b = e.target.closest('[data-ty]'); if (!b) return; libType = b.dataset.ty; localStorage.setItem('cantoro-libtype', libType); syncTypes(); renderLibrary(); };
-// the last pieces at a glance (only without a search)
-function renderRecent(recs, q) {
-  const box = $('libRecent');
-  const last = q ? [] : recs.filter((r) => r.opened).sort((a, b) => b.opened - a.opened).slice(0, 8);
-  box.classList.toggle('hidden', last.length < 2);
-  if (last.length < 2) return;
-  box.innerHTML = '<div class="lr-h">Zuletzt geöffnet</div><div class="lr-row">' + last.map((r) => {
-    const k = docKind(r);
-    return `<button class="lr-i" data-id="${esc(r.id)}" title="${esc(r.name)}"><span class="lr-ic ${k}">${k === 'pdf' ? 'PDF' : k === 'img' ? ico('image') : ico('music')}</span><span class="lr-t">${esc(r.name)}</span></button>`;
-  }).join('') + '</div>';
-}
-$('libRecent').onclick = (e) => { const b = e.target.closest('[data-id]'); if (b) openStored(b.dataset.id); };
 // while the file browser is open the keyboard steps aside (more room for the list)
 new MutationObserver(() => $('app').classList.toggle('lib-open', !$('library').classList.contains('hidden'))).observe($('library'), { attributes: true, attributeFilter: ['class'] });
 
@@ -2017,7 +2003,11 @@ $('earReveal').onclick = () => ear.reveal();
 
 // ---------------- recorder ----------------
 let recPlayback = null;
-$('recBtn').onclick = async () => {
+$('recBtn').onclick = (e) => {
+  if (recorder.recording) { toggleMidiRec(); return; } if (audioRec.recording) { toggleAudioRec(); return; }
+  popMenu(e.currentTarget, ['Aufnehmen', ['piano', 'Klavier (Tasten, MIDI-Klavier)', 'Alt+R', toggleMidiRec], ['mic', 'Ton (Mikrofon und App)', '', toggleAudioRec]]);
+};
+async function toggleMidiRec() {
   if (!recorder.recording) {
     await engine.init();
     recorder.start();
@@ -2368,7 +2358,6 @@ function setPianoMode(on) {
   $('pmDual').classList.toggle('on', settings.dual);
   setTimeout(() => { if (isPortrait() && !settings.dual) buildKeyboards(); else showKeys(currentKeys()); }, 80);
 }
-$('pianoModeBtn').onclick = () => setPianoMode(true);
 // the way back into the fullscreen, right on the piano: keys-only view, or (when the system ended the
 // real fullscreen while the keys-only view stayed) the real fullscreen again
 $('kbFull').onclick = () => { if (!pianoMode) setPianoMode(true); else toggleFullscreen(true, false); };
@@ -2508,14 +2497,17 @@ $('fbKeys').onclick = () => { $('kbFold').click(); placeFocusBar(); fbWake(); };
 document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && scoreFocus && !pianoMode) setScoreFocus(false); });
 
 // ---------------- menu ----------------
-const TITLES = { edit: 'Noten · Bearbeiten', play: 'Klavier', score: 'Noten', scan: 'Noten scannen', voice: 'Gesang', trainer: 'Üben', tools: 'Metronom', settings: 'Einstellungen', guitar: 'Gitarre', tune: 'Stimmgerät' };
+const TITLES = { edit: 'Noten · Bearbeiten', play: 'Klavier', score: 'Noten', scan: 'Noten scannen', voice: 'Gesang', trainer: 'Training', tools: 'Metronom', settings: 'Einstellungen', guitar: 'Gitarre', tune: 'Stimmgerät' };
 function openMenu(on) {
   $('menu').classList.toggle('hidden', !on);
   if (on) {
     $('mlMic').textContent = pitch.running ? 'Mikrofon ausschalten' : 'Mikrofon einschalten';
     $('mlRec').textContent = recorder.recording ? 'MIDI-Aufnahme stoppen' : 'MIDI-Aufnahme starten';
     $('mlAudio').textContent = audioRec.recording ? 'Audio-Aufnahme stoppen' : 'Audio-Aufnahme starten';
-    document.querySelectorAll('#menu .mi').forEach((b) => b.classList.toggle('active', b.dataset.tab === activeTab));
+    // only what has no button on the screen right now
+    const seen = (q) => { const e = document.querySelector(q), r = e && e.getClientRects()[0]; return !!r && r.width > 0 && getComputedStyle(e).visibility !== 'hidden'; };
+    document.querySelectorAll('#menu [data-dup]').forEach((e) => e.classList.toggle('hidden', seen(e.dataset.dup)));
+    document.querySelectorAll('#menu .menu-sec').forEach((h) => { const n = h.nextElementSibling; h.classList.toggle('hidden', n.classList.contains('hidden') || (n.classList.contains('menu-list') && !n.querySelector('.ml:not(.hidden)'))); });
   }
 }
 function reloadApp() {
@@ -2538,7 +2530,7 @@ $('menu').onclick = async (e) => {
     case 'find': openCmd(); break;
     case 'piano': setPianoMode(true); break;
     case 'mic': setMic(!pitch.running); break;
-    case 'rec': $('recBtn').click(); break;
+    case 'rec': toggleMidiRec(); break;
     case 'audio': toggleAudioRec(); break;
     case 'fs': toggleFullscreen(); break;
     case 'stop': stopEverything(); break;
@@ -2565,7 +2557,6 @@ async function setMic(on) {
 pitch.on((ev) => {
   if (ev.type === 'state') {
     $('micBtn').classList.toggle('on', ev.running);
-    $('scoreMicBtn').classList.toggle('on', ev.running);
     $('vMic').innerHTML = ev.running ? ico('stop') + ' Mikrofon stoppen' : ico('mic') + ' Mikrofon starten';
     $('vMic').classList.toggle('primary', !ev.running);
     score.singInput = ev.running;
@@ -2586,12 +2577,13 @@ pitch.on((ev) => {
   } else if (ev.type === 'noteoff') { markAll(ev.midi, 'sing', false); if (activeTab === 'edit') editor.noteOff(ev.midi - settings.transpose, 'mic'); }
 });
 $('micBtn').onclick = () => setMic(!pitch.running);
-$('scoreMicBtn').onclick = () => setMic(!pitch.running);
 // phone portrait: the score toolbar keeps only the essentials; this toggle shows the rest
-$('tbXBtn').onclick = () => {
-  const tb = $('tbXBtn').closest('.score-toolbar'), on = tb.classList.toggle('tbx');
-  $('tbXBtn').setAttribute('aria-expanded', on); $('tbXBtn').classList.toggle('on', on);
-};
+// phone portrait: one row with the player, everything else is in the options behind it
+{
+  const mq = matchMedia('(max-width: 700px) and (orientation: portrait)'), els = ['.mode', '.tempo', '#startToneBtn', '#playChipsRow', '#seekRow'].map((q) => document.querySelector('#tab-score ' + q)), home = els.map((e) => { const c = document.createComment(''); e.before(c); return c; });
+  const put = () => { $('optPlay').classList.toggle('hidden', !mq.matches); els.forEach((e, i) => (mq.matches ? $('optPlay').append(e) : home[i].after(e))); };
+  put(); mq.addEventListener('change', put);
+}
 
 // ================= tempo detection (metronome) =================
 const beat = new BeatDetector();
@@ -3965,7 +3957,7 @@ $('startToneBtn').onclick = async () => {
 // ----- audio recording (mic + app) -----
 const audioRec = new AudioRecorder(engine);
 async function toggleAudioRec() {
-  const btns = [$('audioRecBtn'), $('scoreRecBtn')];
+  const btns = [$('audioRecBtn'), $('recBtn')];
   if (!audioRec.recording) {
     try {
       await audioRec.start({ withApp: $('audioWithApp').checked });
@@ -3984,7 +3976,6 @@ async function toggleAudioRec() {
   renderRecordings();
 }
 $('audioRecBtn').onclick = toggleAudioRec;
-$('scoreRecBtn').onclick = toggleAudioRec;
 
 // ----- PWA: install, file handling, share target -----
 let installEvt = null;
@@ -4371,16 +4362,6 @@ async function resumeLast(spot) {
   if (spot) practiceSpot(spot);
   else if (l.bar > 1) score.gotoMeasure(l.bar);
 }
-function renderResume() {
-  const l = lastPiece();
-  const box = $('resumeCard');
-  box.classList.toggle('hidden', !l);
-  if (!l) return;
-  box.innerHTML = `<div class="rc-ic">${ico('music')}</div><div class="tx"><div class="t2">Weiter üben</div><div class="t1">${esc(l.name)}</div><div class="t2">Takt ${l.bar}${l.of ? ' von ' + l.of : ''} · ${new Date(l.t).toLocaleDateString('de-DE')}</div></div><button class="btn primary">${ico('play')} Fortsetzen</button>`;
-  box.querySelector('button').onclick = () => resumeLast();
-}
-$('libBtn').addEventListener('click', renderResume);
-renderResume();
 
 // ----- practice dashboard & coach -----
 const fmtMin = (s) => Math.round(s / 60);
@@ -4876,7 +4857,7 @@ $('popMenu').addEventListener('click', (e) => { const b = e.target.closest('[dat
 document.addEventListener('pointerdown', (e) => { if (popFor && !e.target.closest('#popMenu') && !popFor.contains(e.target)) closePop(); }, true);
 document.addEventListener('keydown', (e) => {
   if (!popFor) return;
-  if (e.key === 'Escape') { const b = popFor; e.preventDefault(); e.stopPropagation(); closePop(); b.focus(); return; }
+  if (e.key === 'Escape') { const b = popFor; e.preventDefault(); e.stopImmediatePropagation(); closePop(); b.focus(); return; }
   if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
   e.preventDefault(); e.stopPropagation();
   const L = [...$('popMenu').querySelectorAll('button')], i = L.indexOf(document.activeElement);
@@ -4937,7 +4918,6 @@ async function editFromXml(xml, name) {
   } catch (e) { toast('Konnte nicht geladen werden: ' + e.message, 4000); }
 }
 $('edFromScore').onclick = () => { if (!curXml) { toast('In „Ansehen & Üben“ ist kein Stück geöffnet.'); return; } editFromXml(curXml, currentPiece && currentPiece.name); };
-$('editScoreBtn').onclick = () => { if (!curXml) { toast('Bitte zuerst ein Stück öffnen.'); return; } showTab('edit'); };
 $('edOpen').onchange = async (e) => {
   const f = e.target.files[0]; e.target.value = '';
   if (!f) return;
@@ -6202,7 +6182,7 @@ $('edGrace').onclick = () => editor.addGrace(true);
 // one search for everything: areas, pieces, settings and – in the editor – all its functions
 document.body.append($('cmdPal'));
 let cmdSel = 0, cmdHits = [], cmdAll = [];
-const SEARCH_AREAS = [['play', 'Klavier', 'Tasten spielen'], ['score', 'Noten', 'Partitur ansehen üben'], ['edit', 'Noten bearbeiten', 'Notensatz schreiben ändern'], ['scan', 'Scannen', 'Noten scannen Kamera Foto PDF Notenerkennung OMR'], ['voice', 'Gesang', 'singen Stimme Tonhöhe einsingen'], ['trainer', 'Üben', 'Gehörbildung Noten lesen Übungsplan'], ['tune', 'Stimmgerät', 'stimmen Kammerton'], ['tools', 'Metronom & Aufnahmen', 'Takt Tempo Aufnahme'], ['guitar', 'Gitarre', 'Griffe Akkorde Griffbrett'], ['settings', 'Einstellungen', '']];
+const SEARCH_AREAS = [['play', 'Klavier', 'Tasten spielen'], ['score', 'Noten', 'Partitur ansehen üben'], ['edit', 'Noten bearbeiten', 'Notensatz schreiben ändern'], ['scan', 'Scannen', 'Noten scannen Kamera Foto PDF Notenerkennung OMR'], ['voice', 'Gesang', 'singen Stimme Tonhöhe einsingen'], ['trainer', 'Training', 'Üben Gehörbildung Noten lesen Übungsplan'], ['tune', 'Stimmgerät', 'stimmen Kammerton'], ['tools', 'Metronom & Aufnahmen', 'Takt Tempo Aufnahme'], ['guitar', 'Gitarre', 'Griffe Akkorde Griffbrett'], ['settings', 'Einstellungen', '']];
 function searchItems(recs) {
   const go = (id, g, label, run, more = '') => ({ id, g, label, run, more });
   const files = () => { navTo('score'); $('library').classList.remove('hidden'); renderLibrary(); };
@@ -8042,7 +8022,7 @@ function tourSteps(which) {
   // the player is explained with a piece in it: without one, a practice piece is opened
   const player = () => { tab('score')(); $('library').classList.add('hidden'); if (!score.steps.length) openScore(simpleToMusicXML(DEMOS[0]), { id: DEMOS[0].id, kind: 'demo', name: DEMOS[0].title }); };
   if (which === 'edit') return [
-    { el: shownEl('#edTabs'), title: 'Fünf Reiter, mehr nicht', text: 'Alle Werkzeuge liegen in <b>Noten · Vortrag · Text · Takt · Bearbeiten</b>. Darunter siehst du nur, was gerade dazugehört.', before: reg('notes') },
+    { el: shownEl('#edTabs'), title: 'Fünf Reiter, mehr nicht', text: 'Alle Werkzeuge liegen in <b>Noten · Vortrag · Text · Takt · Auswahl</b>. Darunter siehst du nur, was gerade dazugehört.', before: reg('notes') },
     { el: shownEl('#edTools'), title: 'Noten', text: `Erst den <b>Notenwert</b> wählen, dann ins Blatt tippen oder unten das <b>Klavier</b> aufklappen und spielen. <b>Mehr</b> am Ende der Reihe zeigt seltene Zeichen. ${touch ? 'Die Reihe lässt sich wischen; <b>lange drücken</b> zeigt den Namen eines Knopfs.' : 'Buchstaben <b>C–H</b> schreiben Töne, <b>1–7</b> wählt den Wert.'}`, before: reg('notes') },
     { el: shownEl('#edSheet'), title: 'Im Blatt', text: `Antippen wählt eine Note, Ziehen verschiebt sie. Mehrere wählst du mit „Mehrfachauswahl“${touch ? '' : ' oder Strg+Klick; Rechtsklick öffnet ein Menü'}.`, before: reg('notes') },
     { el: shownEl('#edTools'), title: 'Vortrag', text: 'Lautstärke von <b>ppp</b> bis <b>fff</b>, Gabeln, Bögen, Artikulation. Alles ist beim Abspielen <b>zu hören</b>.', before: reg('lines') },
@@ -8075,7 +8055,7 @@ function tourSteps(which) {
     { el: shownEl('#dtView', '#bottomNav [data-tab="edit"]'), title: 'Üben oder bearbeiten', text: 'Ein Stück, zwei Ansichten: <b>Ansehen &amp; Üben</b> mit Player, <b>Bearbeiten</b> im Notensatz. Oben bleiben Stücke als <b>Tabs</b> offen.', before: files(false) },
     { el: shownEl('#edTabs'), title: 'Notensatz', text: 'Fünf Reiter führen zu allen Zeichen. Eine eigene Tour dazu findest du dort unter <b>Ansicht</b> (Auge).', before: reg('notes') },
     { el: navEl('scan'), title: 'Noten scannen', text: 'Foto oder PDF rein, <b>spielbare Noten</b> raus.', before: tab('scan') },
-    { el: shownEl('#toolsTabBtn', '#bnTools'), title: 'Tools', text: '<b>Gesang</b>, <b>Üben</b> (Gehör, Noten lesen), <b>Stimmgerät</b>, <b>Metronom &amp; Aufnahmen</b>, <b>Gitarre</b>.', before: tab('play') },
+    { el: shownEl('#toolsTabBtn', '#bnTools'), title: 'Tools', text: '<b>Gesang</b>, <b>Training</b> (Gehör, Noten lesen), <b>Stimmgerät</b>, <b>Metronom &amp; Aufnahmen</b>, <b>Gitarre</b>.', before: tab('play') },
     { el: shownEl('#findBtn', '.top [data-act="find"]'), title: 'Suchen', text: `Findet Stücke, Funktionen und Einstellungen${touch ? '' : ' – auch mit <b>Strg+K</b>'}. Schneller als jedes Menü.`, before: tab('play') },
     { el: shownEl('#dataCard'), title: 'Deine Daten', text: 'Alles bleibt auf deinem Gerät. Hier sicherst du als ZIP und gleichst mehrere Geräte ab.', before: () => { showTab('settings'); const c = $('dataCard'); if (c) c.scrollIntoView({ block: 'start' }); } },
     { title: 'Viel Spaß!', text: `Alle Touren findest du wieder unter <b>${phone ? 'Mehr' : '☰'} → Tour starten</b>.`, before: tab('play') },
@@ -8274,15 +8254,17 @@ $('dtFiles').onclick = () => {
   if (editor.play) editor.stopPlay();
   const lib = $('library');
   lib.classList.toggle('hidden');
-  if (!lib.classList.contains('hidden')) { renderLibrary(); renderResume(); }
+  if (!lib.classList.contains('hidden')) renderLibrary();
 };
-$('libScan').onclick = openScan;
 $('libMore').onclick = (e) => popMenu(e.currentTarget, [
-  'Alle Daten (Stücke, Tabs, Aufnahmen, Einstellungen)',
+  ['folder', 'Neuer Ordner …', '', () => newFolder()], '-', 'Alle Daten (Stücke, Tabs, Aufnahmen, Einstellungen)',
   ['download', 'Sicherung speichern (ZIP)', '', () => $('backupBtn').click()],
   ['upload', 'Sicherung laden …', '', () => $('restoreInput').click()],
 ]);
-$('libNew').onclick = () => { $('library').classList.add('hidden'); openNewDlg(); };
+const libBlank = () => { $('library').classList.add('hidden'); openNewDlg(); };
+$('libNew').onclick = (e) => popMenu(e.currentTarget, [
+  ['pen', 'Leeres Notenblatt …', 'Alt+N', libBlank], ['camera', 'Noten scannen (Foto, PDF)', '', () => openScan()], ['mic', 'Aus einer Aufnahme …', '', () => $('edA2N').click()],
+]);
 $('libClose').onclick = () => $('library').classList.add('hidden');
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && !$('library').classList.contains('hidden') && (activeTab === 'score' || activeTab === 'edit') && score.steps.length) { $('library').classList.add('hidden'); e.stopPropagation(); }
