@@ -98,8 +98,8 @@ export function guessSpaceSoft(img) {
 // ----- the network over the whole page -----
 // without a graphics chip: several processor cores, each with a network of its own
 let pool = null, slowGpu = false, used = false;
-export const how = () => (used || (pool && pool.length) ? 'Prozessor' : 'Grafikchip');
-export const gentle = { on: false }; // after a crash: one core only, slower but with the least memory
+let many = 0; export const how = () => (used || (pool && pool.length) ? 'Prozessor' + (many ? `, ${many} ${many > 1 ? 'Kerne' : 'Kern'}` : '') : 'Grafikchip');
+export const gentle = { on: false, lost: false }; // after a crash: one core only, slower but with the least memory. lost: a core was closed by the system
 async function cores() {
   if (pool) return pool;
   const hc = navigator.hardwareConcurrency || 2, mem = navigator.deviceMemory || (handheld ? 4 : 8);
@@ -110,9 +110,9 @@ async function cores() {
     const end = (e) => { for (const [, q] of wait) q[1](new Error(e)); wait.clear(); };
     w.onmessage = ({ data }) => { const q = wait.get(data.id); wait.delete(data.id); if (q) if (data.e) q[1](new Error(data.e)); else q[0](data); };
     w.onerror = (e) => end(e.message || 'Worker');
-    W.push({ w, ask: (d, tr) => patience(new Promise((a, b) => { d.id = ++no; wait.set(d.id, [a, b]); w.postMessage(d, tr || []); }), 90, 'Rechenkern'), stop: () => { w.terminate(); end('Worker beendet'); } });
+    W.push({ w, ask: (d, tr) => patience(new Promise((a, b) => { d.id = ++no; wait.set(d.id, [a, b]); w.postMessage(d, tr || []); }), d.f ? 45 : 90, 'Rechenkern'), stop: () => { w.terminate(); end('Worker beendet'); } });
   }
-  try { const ok = await Promise.all(W.map((w) => w.ask({}))); if (!ok.every((q) => q.ok)) throw new Error('kein WebAssembly'); pool = W; } catch (e) { console.warn('Prozessorkerne:', e); W.forEach((w) => w.stop()); pool = []; }
+  try { const ok = await Promise.all(W.map((w) => w.ask({}))); if (!ok.every((q) => q.ok)) throw new Error('kein WebAssembly'); pool = W; many = n; } catch (e) { console.warn('Prozessorkerne:', e); W.forEach((w) => w.stop()); pool = []; }
   return pool;
 }
 let rest = 0; // the cores give their memory back after a while
@@ -158,7 +158,7 @@ async function infer(img, progress) {
     await Promise.all(W.length ? W.map((c) => work(c)) : gpu && !handheld ? [work(), work()] : [work()]);
   } catch (e) {
     if (!W.length) throw e;
-    console.warn('Prozessorkerne:', e); W.forEach((c) => c.stop()); if (gentle.on) pool = []; else { gentle.on = true; pool = null; } await G.end(); // once more with a single core
+    console.warn('Prozessorkerne:', e); W.forEach((c) => c.stop()); if (gentle.on) pool = []; else { gentle.on = gentle.lost = true; pool = null; } await G.end(); // once more with a single core
     return infer(img, progress);
   }
   await G.end();

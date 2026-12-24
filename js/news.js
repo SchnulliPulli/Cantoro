@@ -1,6 +1,12 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 103, items: [
+    'Scannen wieder schnell: Wurde die App im Hintergrund geschlossen, lief das Weiterlesen bisher nur noch auf einem Rechenkern. Jetzt wird höchstens die betroffene Seite vorsichtig gelesen',
+    'Tablet oder Handy drehen, während Scannen oder ein anderer Bereich offen ist: Das Notenblatt im Notensatz bleibt danach nicht mehr weiß',
+    'Gescannte Noten: Am Handy ist das Menü ⋯ auch bei langen Titeln erreichbar',
+    'Nach dem ersten Scan verdeckt kein Hinweis mehr die Prüfung, und auf dem Tablet quer sind wieder alle Menüpunkte zu sehen',
+  ] },
   { v: 102, items: [
     'Noten beim Prüfen ändern: Ein Takt darf zwischendurch nicht aufgehen. Er ist dann orange, darunter steht, was fehlt oder zu viel ist, und „Fertig“ geht erst, wenn er wieder stimmt',
     'Einzelne Töne im Akkord verschieben: Der Ton springt über die anderen Töne hinweg und geht nicht mehr verloren',
