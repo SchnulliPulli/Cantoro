@@ -1,6 +1,14 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 100, items: [
+    'Große PDFs scannen: Jede gelesene Seite wird sofort auf dem Gerät gesichert. Nach einem Absturz oder Schließen geht es bei Scannen → Weiterlesen genau dort weiter',
+    'Anhalten während des Lesens: Das bisher Gelesene lässt sich schon öffnen, der Rest später lesen. Dazu die Restzeit',
+    'Deutlich weniger Speicher je Seite, und die App bleibt auch beim Zusammensetzen langer Stücke bedienbar',
+    'Bleibt das Lesen stecken, startet Cantoro diesen Teil von selbst neu',
+    'Kamera: Blitz wird jetzt auch auf Handys mit mehreren Kameras gefunden und eingeschaltet',
+    'Prüfung: Der Ausschnitt vom Blatt bleibt auch nach dem Neuladen der App erhalten',
+  ] },
   { v: 99, items: [
     'Seitenlayout mit Live-Vorschau (Stück → Seite & Druck): Takte je Zeile, Zeilen je Seite, Takte je Seite, Notengröße, Zeilenabstand, Abstand der Stimmen und Ränder frei einstellbar. Was nicht passt, wird von selbst kleiner',
     'Dazu Titel- und Liedtextgröße, Taktzahlen, Stimmennamen, Seitenzahlen, Fußzeile und Vorlagen wie Großdruck und Chorheft A5. Partitur und Einzelstimmen haben eigene Einstellungen',

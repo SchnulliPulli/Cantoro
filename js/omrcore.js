@@ -6,6 +6,9 @@ export const M = 48; // overlap of the tiles in pixels: this much is left out at
 export { isTouchDev as handheld } from './device.js';
 // lets the browser draw and take taps between two pieces of work
 export const breath = () => new Promise((r) => setTimeout(r));
+// A worker that the system closed for lack of memory never answers. After some time without an answer it counts as gone.
+// Counted in steps, so that a phone that was put to sleep in between does not use up the time at once
+export const patience = (q, sec, what) => new Promise((ok, no) => { let n = 0; const t = setInterval(() => { if (++n * 3 >= sec) { clearInterval(t); no(new Error(what + ' antwortet nicht')); } }, 3000); q.then((v) => { clearInterval(t); ok(v); }, (e) => { clearInterval(t); no(e); }); });
 const WASM = new URL('../vendor/tfwasm/', import.meta.url).href;
 function softwareGl() {
   try { const g = document.createElement('canvas').getContext('webgl2') || document.createElement('canvas').getContext('webgl'); if (!g) return true; const x = g.getExtension('WEBGL_debug_renderer_info'); const n = String(g.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : g.RENDERER)); const l = g.getExtension('WEBGL_lose_context'); if (l) l.loseContext(); return /swiftshader|llvmpipe|software|basic render/i.test(n); } catch (e) { return true; }

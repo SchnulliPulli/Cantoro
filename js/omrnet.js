@@ -3,7 +3,7 @@
 // dots, accidentals, rests, clefs, digits) and the lines (staves, barlines, system lines). The code
 // below follows the – possibly bent – staves and puts the symbols on them. Everything stays on the device.
 import { imageToGray } from './omr.js';
-import { load, runTile, M, handheld, breath } from './omrcore.js';
+import { load, runTile, M, handheld, breath, patience } from './omrcore.js';
 
 const P = ['w', 'h', 'q', 'e', 's', 't', 'grace', 'dot', 'up', 'down', 'trip', 'tie', 'sharp', 'flat', 'nat', 'dsharp', 'ksharp', 'kflat', 'G', 'F', 'C', 'G8', 'Rw', 'Rh', 'Rq', 'Re', 'Rs', 'Rt', 'd1', 'd2', 'd3', 'd4', 'd5', 'd6', 'd7', 'd8', 'd9', 'tC', 'tcut', 'repS', 'repE', 'top', 'bot', 'bar', 'sys',
   'dp', 'df', 'dm', 'ds', 'dz', 'dr', 'stac', 'acc', 'ten', 'ferm', 'slL', 'slR', 'hA', 'hO', 'slur', 'hair'];
@@ -99,17 +99,18 @@ export function guessSpaceSoft(img) {
 // without a graphics chip: several processor cores, each with a network of its own
 let pool = null, slowGpu = false, used = false;
 export const how = () => (used || (pool && pool.length) ? 'Prozessor' : 'Grafikchip');
+export const gentle = { on: false }; // after a crash: one core only, slower but with the least memory
 async function cores() {
   if (pool) return pool;
   const hc = navigator.hardwareConcurrency || 2, mem = navigator.deviceMemory || (handheld ? 4 : 8);
-  const n = handheld ? (hc < 2 ? 0 : mem >= 8 && hc >= 8 ? 3 : mem >= 4 && hc >= 4 ? 2 : 1) : mem < 3 || hc < 3 ? 0 : Math.min(4, hc - 1); if (!n || typeof Worker === 'undefined') return (pool = []);
+  const n = gentle.on ? 1 : handheld ? (hc < 2 ? 0 : mem >= 8 && hc >= 8 ? 3 : mem >= 4 && hc >= 4 ? 2 : 1) : mem < 3 || hc < 3 ? 0 : Math.min(4, hc - 1); if (!n || typeof Worker === 'undefined') return (pool = []);
   const W = []; let no = 0;
   for (let i = 0; i < n; i++) {
     const w = new Worker(new URL('./omrworker.js', import.meta.url), { type: 'module' }), wait = new Map();
     const end = (e) => { for (const [, q] of wait) q[1](new Error(e)); wait.clear(); };
     w.onmessage = ({ data }) => { const q = wait.get(data.id); wait.delete(data.id); if (q) if (data.e) q[1](new Error(data.e)); else q[0](data); };
     w.onerror = (e) => end(e.message || 'Worker');
-    W.push({ w, ask: (d, tr) => new Promise((a, b) => { d.id = ++no; wait.set(d.id, [a, b]); w.postMessage(d, tr || []); }), stop: () => { w.terminate(); end('Worker beendet'); } });
+    W.push({ w, ask: (d, tr) => patience(new Promise((a, b) => { d.id = ++no; wait.set(d.id, [a, b]); w.postMessage(d, tr || []); }), 90, 'Rechenkern'), stop: () => { w.terminate(); end('Worker beendet'); } });
   }
   try { const ok = await Promise.all(W.map((w) => w.ask({}))); if (!ok.every((q) => q.ok)) throw new Error('kein WebAssembly'); pool = W; } catch (e) { console.warn('Prozessorkerne:', e); W.forEach((w) => w.stop()); pool = []; }
   return pool;
@@ -157,7 +158,7 @@ async function infer(img, progress) {
     await Promise.all(W.length ? W.map((c) => work(c)) : gpu && !handheld ? [work(), work()] : [work()]);
   } catch (e) {
     if (!W.length) throw e;
-    console.warn('Prozessorkerne:', e); W.forEach((c) => c.stop()); pool = []; await G.end();
+    console.warn('Prozessorkerne:', e); W.forEach((c) => c.stop()); if (gentle.on) pool = []; else { gentle.on = true; pool = null; } await G.end(); // once more with a single core
     return infer(img, progress);
   }
   await G.end();
@@ -230,6 +231,9 @@ const interp = (pts, x, key) => {
   if (x <= pts[0].x) { i = 0; j = Math.min(n - 1, 12); } else if (x >= pts[n - 1].x) { j = n - 1; i = Math.max(0, n - 13); } else { while (j - i > 1) { const m = (i + j) >> 1; if (pts[m].x <= x) i = m; else j = m; } }
   const a = pts[i], b = pts[j]; return b.x === a.x ? a[key] : a[key] + ((b[key] - a[key]) * (x - a.x)) / (b.x - a.x);
 };
+
+// the heights of a staff at every place, from its traced points (they are left out when a page is put away, js/scanstore.js)
+export const staveAt = (st) => { const p = st.pts; st.topAt = (x) => interp(p, x, 't'); st.botAt = (x) => interp(p, x, 'b'); st.posAt = (x, y) => { const t = st.topAt(x), b = st.botAt(x); return ((y - t) / (b - t)) * 8; }; return st; };
 
 // local maxima of a group of classes; overlapping finds keep the strongest
 function peaks(R, names, thr, dx, dy) {
@@ -475,10 +479,9 @@ async function assemble(R, img, traces, S) {
   const heat = (c, x, y) => { x = Math.round(x); y = Math.round(y); return x < 0 || y < 0 || x >= w || y >= R.h ? 0 : hm[c][y * w + x] / 255; };
   let staves = traces.map((pts) => {
     const px = pts.map((p) => ({ x: p.x * 2 + 0.5, t: p.t * 2 + 0.5, b: p.b * 2 + 0.5 })), x0 = px[0].x, x1 = px[px.length - 1].x;
-    const st = { pts: px, left: x0, right: x1, topAt: (x) => interp(px, x, 't'), botAt: (x) => interp(px, x, 'b') };
+    const st = staveAt({ pts: px, left: x0, right: x1 });
     const xm = (x0 + x1) / 2; st.top = st.topAt(xm); st.bottom = st.botAt(xm); st.s = (st.bottom - st.top) / 4;
     st.slope = (st.topAt(x1) - st.topAt(x0)) / Math.max(1, x1 - x0);
-    st.posAt = (x, y) => { const t = st.topAt(x), b = st.botAt(x); return ((y - t) / (b - t)) * 8; };
     return st;
   });
   // are there really five lines? In small steps: dark at the three inner lines, light between them.
