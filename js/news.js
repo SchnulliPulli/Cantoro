@@ -1,8 +1,12 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 101, items: [
+    'Scannen ist jetzt ein eigener Menüpunkt neben Noten, auf dem Handy unten in der Leiste',
+    'Während Seiten gelesen werden, kannst du die App weiter benutzen. Ein Punkt am Menüpunkt zeigt, dass gelesen wird, und wird grün, wenn die Noten fertig sind',
+  ] },
   { v: 100, items: [
-    'Große PDFs scannen: Jede gelesene Seite wird sofort auf dem Gerät gesichert. Nach einem Absturz oder Schließen geht es bei Scannen → Weiterlesen genau dort weiter',
+    'Große PDFs scannen: Jede gelesene Seite wird sofort auf dem Gerät gesichert. Nach einem Absturz oder Schließen geht es unter Scannen → Weiterlesen genau dort weiter',
     'Anhalten während des Lesens: Das bisher Gelesene lässt sich schon öffnen, der Rest später lesen. Dazu die Restzeit',
     'Deutlich weniger Speicher je Seite, und die App bleibt auch beim Zusammensetzen langer Stücke bedienbar',
     'Bleibt das Lesen stecken, startet Cantoro diesen Teil von selbst neu',

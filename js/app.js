@@ -391,8 +391,8 @@ function stopEverything() {
 function shortcut(e) {
   const c = e.code;
   if (e.altKey && !e.ctrlKey && !e.metaKey) {
-    const d = /^Digit([1-9])$/.exec(c);
-    if (d) { navTo(TAB_ORDER[+d[1] - 1]); return true; }
+    const d = /^Digit([0-9])$/.exec(c);
+    if (d) { navTo(+d[1] ? TAB_ORDER[+d[1] - 1] : 'scan'); return true; }
     if (c === 'ArrowUp') { setKeys(currentKeys() - keyStep()); return true; }
     if (c === 'ArrowDown') { setKeys(currentKeys() + keyStep()); return true; }
     if (c === 'KeyW') { if (activeTab !== 'score') showTab('score'); practiceSpot(); return true; }
@@ -439,7 +439,7 @@ function shortcut(e) {
 }
 window.addEventListener('keydown', (e) => {
   if (inField(e) || rollTest) return;
-  if (!$('omr').classList.contains('hidden')) { if (e.code === 'Escape') { if (omr.crop) omrCropEnd(); else omrOpen(false); e.preventDefault(); } else if (e.code === 'Space' && omr.stream) { e.preventDefault(); if (document.activeElement) document.activeElement.blur(); if (!e.repeat) omrShoot(); } return; } // Ctrl+V belongs to the dialog
+  if (activeTab === 'scan' && !(e.altKey && /^Digit/.test(e.code))) { if (e.code === 'Escape') { if (omr.crop) omrCropEnd(); else if (omr.stream) $('omrCamEnd').onclick(); e.preventDefault(); } else if (e.code === 'Space' && omr.stream) { e.preventDefault(); if (document.activeElement) document.activeElement.blur(); if (!e.repeat) omrShoot(); } return; } // Ctrl+V belongs to the dialog
   if (activeTab === 'edit' && edGlobalKey(e)) { e.preventDefault(); return; }
   if (activeTab === 'edit' && !$('edKeyDlg').classList.contains('hidden')) { if (e.code === 'Escape') { closeKeyDlg(); e.preventDefault(); } return; }
   if (activeTab === 'edit' && $('edProps').classList.contains('hidden') && $('edNewDlg').classList.contains('hidden') && $('help').classList.contains('hidden') && (!editor.rec || e.code === 'Escape' || e.code === 'Space')) {
@@ -652,6 +652,7 @@ function showTab(t) {
   if (t !== activeTab && Date.now() - (toast.at || 0) > 400) $('toast').classList.add('hidden');
   const was = activeTab;
   activeTab = t;
+  if (t === 'scan') omrEnter(was); else if (was === 'scan') omrLeave();
   $('app').dataset.tab = t;
   if (t === 'play' && was !== 'play') renderHome();
   plog.area = t === 'trainer' ? trainerMode : t;
@@ -1344,8 +1345,6 @@ const docView = new DocView($('docView'), {
     omr.fromDoc = info;
     docView.close();
     omr.fromDoc = null;
-    $('library').classList.add('hidden');
-    showTab('edit');
     omrOpen(true);
     omr.title = String(info.name).replace(/\.(pdf|png|jpe?g|webp|gif)$/i, '') + (rec ? '' : ` – S. ${info.page}`);
     omrFiles([file]);
@@ -1652,7 +1651,7 @@ let nagT = 0;
 function checkBackupNag() {
   clearTimeout(nagT);
   // never over a window or a check that is being worked on, nor over the keys while music plays
-  if (score.active || editor.play || [...document.querySelectorAll('.ed-props, #plausCard, .nq, dialog[open]')].some((e) => e.getClientRects().length)) { $('backupNag').classList.add('hidden'); nagT = setTimeout(checkBackupNag, 20000); return; }
+  if (score.active || editor.play || [...document.querySelectorAll('.ed-props, .omr.omr-pages, .omr.omr-cam, #plausCard, .nq, dialog[open]')].some((e) => e.getClientRects().length)) { $('backupNag').classList.add('hidden'); nagT = setTimeout(checkBackupNag, 20000); return; }
   if (!backupDue(settings.autoBackup || 'weekly')) { $('backupNag').classList.add('hidden'); return; }
   const last = +(localStorage.getItem('cantoro-lastbackup') || 0);
   $('backupNagTxt').textContent = last ? `Letzte Sicherung ${ago(last)} – jetzt deine Noten sichern?` : 'Deine Noten sind bisher nur in diesem Browser – jetzt sichern?';
@@ -1877,14 +1876,14 @@ $('restoreInput').onchange = async (e) => {
 
 // drag & drop
 let dragDepth = 0;
-window.addEventListener('dragenter', (e) => { e.preventDefault(); dragDepth++; $('dropHint').classList.remove('hidden'); });
+window.addEventListener('dragenter', (e) => { e.preventDefault(); dragDepth++; if (activeTab !== 'scan') $('dropHint').classList.remove('hidden'); });
 window.addEventListener('dragleave', () => { if (--dragDepth <= 0) { dragDepth = 0; $('dropHint').classList.add('hidden'); } });
 window.addEventListener('dragover', (e) => e.preventDefault());
 window.addEventListener('drop', (e) => {
   e.preventDefault();
   dragDepth = 0;
   $('dropHint').classList.add('hidden');
-  if (e.dataTransfer.files.length) importFiles([...e.dataTransfer.files]);
+  if (e.dataTransfer.files.length) { if (activeTab === 'scan') omrFiles(e.dataTransfer.files); else importFiles([...e.dataTransfer.files]); }
 });
 
 // scale generator
@@ -2371,7 +2370,7 @@ window.addEventListener('popstate', () => {
     return;
   }
   if (!$('omr').classList.contains('hidden')) { // one step back: corners, camera, then the window itself
-    if (omr.crop || omr.stream || $('omr').classList.contains('omr-opening')) { if (omr.crop) omrCropEnd(); else $('omrCamEnd').onclick(); history.pushState({ om: 1 }, ''); } else omrOpen(false, false, true);
+    if (omr.crop || omr.stream || $('omr').classList.contains('omr-opening')) { if (omr.crop) omrCropEnd(); else $('omrCamEnd').onclick(); history.pushState({ om: 1 }, ''); } else { omr.byBack = true; omrOpen(false); omr.byBack = false; }
     return;
   }
   if (pianoMode) setPianoMode(false); if (scoreFocus) setScoreFocus(false);
@@ -2494,7 +2493,7 @@ $('fbNext').onclick = () => { $('nextBar').click(); fbWake(); };
 document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && scoreFocus && !pianoMode) setScoreFocus(false); });
 
 // ---------------- menu ----------------
-const TITLES = { edit: 'Noten · Bearbeiten', play: 'Klavier', score: 'Noten', voice: 'Gesang', trainer: 'Üben', tools: 'Metronom', settings: 'Einstellungen', guitar: 'Gitarre', tune: 'Stimmgerät' };
+const TITLES = { edit: 'Noten · Bearbeiten', play: 'Klavier', score: 'Noten', scan: 'Noten scannen', voice: 'Gesang', trainer: 'Üben', tools: 'Metronom', settings: 'Einstellungen', guitar: 'Gitarre', tune: 'Stimmgerät' };
 function openMenu(on) {
   $('menu').classList.toggle('hidden', !on);
   if (on) {
@@ -4169,7 +4168,7 @@ async function restoreSession() {
     st = null;
     if (e.touches.length !== 1) return;
     const t = e.target;
-    if (t.closest('#piano, #resizer, input[type=range], select, .trace, #help, .fretpad')) return;
+    if (t.closest('#piano, #resizer, .omr.omr-pages, .omr.omr-cam, input[type=range], select, .trace, #help, .fretpad')) return;
     const sc = scroller(t);
     if (sc && sc.scrollTop > 0) return;
     st = { y0: e.touches[0].clientY, x0: e.touches[0].clientX, sc, pull: 0, active: false };
@@ -4886,7 +4885,7 @@ $('edInBtn').onclick = (e) => popMenu(e.currentTarget, [
   !isTouchDev && ['keyboard', 'PC-Tastatur als Klavier', 'F2', () => $('edPianoBtn').click(), edPianoOn],
   ['music', 'Akkorde per Name oder Stufe', 'F3', () => $('edChordBarBtn').click(), $('edChordBarBtn').classList.contains('on')],
   'Vorlage übernehmen',
-  ['camera', 'Notenblatt scannen (Kamera, Foto)', '', () => $('edCam').click()],
+  ['camera', 'Notenblatt scannen (Kamera, Foto)', '', openScan],
   ['headphones', 'Aufnahme oder Audiodatei in Noten', '', () => $('edA2N').click()],
   '-', ['gear', 'Raster und Einzählen …', '', () => openProps(true, 'rec')],
 ]);
@@ -6012,7 +6011,7 @@ cmd('playChords', 'Wiedergabe', 'Akkordsymbole mitspielen an/aus', () => { edito
 cmd('rec', 'Eingabe', 'Erkennen: zum Metronom spielen oder singen', () => $('edRec').click());
 cmd('recFree', 'Eingabe', 'Erkennen: frei am Klavier spielen, ohne Metronom', () => freePlay());
 cmd('sing', 'Eingabe', 'Singen (Vor-Eingabe)', () => $('edMicStep').click());
-cmd('scan', 'Eingabe', 'Noten scannen (Kamera)', () => $('edCam').click());
+cmd('scan', 'Eingabe', 'Noten scannen (Kamera)', openScan);
 cmd('a2n', 'Eingabe', 'Aufnahme / Audiodatei in Noten umwandeln', () => $('edA2N').click());
 // piece
 cmd('keyDlg', 'Stück', 'Tonart / Vorzeichen / Tonartwechsel …', () => openKeyDlg('key'), { pal: 'layout', glyph: '<b>♯♭</b>' });
@@ -6186,7 +6185,7 @@ $('edGrace').onclick = () => editor.addGrace(true);
 // one search for everything: areas, pieces, settings and – in the editor – all its functions
 document.body.append($('cmdPal'));
 let cmdSel = 0, cmdHits = [], cmdAll = [];
-const SEARCH_AREAS = [['play', 'Klavier', 'Tasten spielen'], ['score', 'Noten', 'Partitur ansehen üben'], ['voice', 'Gesang', 'singen Stimme Tonhöhe einsingen'], ['trainer', 'Üben', 'Gehörbildung Noten lesen Übungsplan'], ['tune', 'Stimmgerät', 'stimmen Kammerton'], ['tools', 'Metronom & Aufnahmen', 'Takt Tempo Aufnahme'], ['guitar', 'Gitarre', 'Griffe Akkorde Griffbrett'], ['settings', 'Einstellungen', '']];
+const SEARCH_AREAS = [['play', 'Klavier', 'Tasten spielen'], ['score', 'Noten', 'Partitur ansehen üben'], ['scan', 'Scannen', 'Noten scannen Kamera Foto PDF Notenerkennung OMR'], ['voice', 'Gesang', 'singen Stimme Tonhöhe einsingen'], ['trainer', 'Üben', 'Gehörbildung Noten lesen Übungsplan'], ['tune', 'Stimmgerät', 'stimmen Kammerton'], ['tools', 'Metronom & Aufnahmen', 'Takt Tempo Aufnahme'], ['guitar', 'Gitarre', 'Griffe Akkorde Griffbrett'], ['settings', 'Einstellungen', '']];
 function searchItems(recs) {
   const go = (id, g, label, run, more = '') => ({ id, g, label, run, more });
   const files = () => { navTo('score'); $('library').classList.remove('hidden'); renderLibrary(); };
@@ -6980,20 +6979,37 @@ $('eaTrGo').onclick = () => {
 // pages: { get: () => picture or canvas, thumb, turn: quarter turns by hand (null = automatic), res, lazy }
 const omr = { stream: null, results: [], title: '', pages: [], cur: -1, job: null };
 $('omrKey').innerHTML = '<option value="auto">Automatisch</option>' + $('edKey').innerHTML;
-const omrOpen = (on, keep = false, back = false) => {
-  $('omr').classList.toggle('hidden', !on);
-  // the back key of the phone closes the scan, not the app
-  if (on) { $('backupNag').classList.add('hidden'); clearTimeout(nagT); nagT = setTimeout(checkBackupNag, 20000); if (!(history.state && history.state.om)) history.pushState({ om: 1 }, ''); }
-  else if (!back && history.state && history.state.om) ownBack();
-  if (on && !(keep && omr.pages.length && !omr.done)) {
-    omr.pages = []; omr.results = []; omr.cur = -1; omr.done = false; omr.sc = null; omr.scOf = null; omr.job = null; omrPdfs.forEach((q) => q.then((l) => l.close()).catch(() => {})); omrPdfs.clear();
-    $('omrKey').value = 'auto'; $('omrClef').value = 'auto'; $('omrInfo').textContent = '';
-    $('omrCanvas').classList.add('hidden'); $('omrEmpty').classList.remove('hidden');
-  }
+// Scanning is an area of its own. on: a new scan (keep: go on with the pages that are there), off: back to where one came from
+function omrOpen(on, keep = false) {
+  if (!on) { if (activeTab === 'scan') { const lib = omr.lib; showTab(omr.from || 'edit'); if (lib) $('library').classList.remove('hidden'); } return; }
+  if (!keep) omrReset();
+  if (activeTab !== 'scan') omr.lib = !$('library').classList.contains('hidden'); $('library').classList.add('hidden');
+  if (activeTab === 'scan') omrEnter(omr.from); else showTab('scan');
+}
+function omrReset() {
+  if (omr.busy) { omr.run++; omr.busy = false; $('omrBusy').classList.add('hidden'); scanOn = false; applyWakeLock(); if (omr.job) { omr.job.busy = null; omrKeep(); } } // stays on the list of unfinished scans
   if (omr.crop) omrCropEnd();
-  if (on) { omrTray(); if (!omr.pages.length) omrOld(); if (!isTouchDev) setTimeout(async () => { await omrReady(); import('./omrtext.js').then((m) => m.textReady()).catch(() => {}); }, 400); } // the network gets ready while the page is chosen
-  else { omrStopCam(); if (omr.busy) { omr.run++; omr.busy = false; $('omrBusy').classList.add('hidden'); scanOn = false; applyWakeLock(); if (omr.job) { omr.job.busy = null; omrKeep(); } } }
-};
+  omr.title = ''; omr.pages = []; omr.results = []; omr.cur = -1; omr.done = false; omr.sc = null; omr.scOf = null; omr.job = null; omrPdfs.forEach((q) => q.then((l) => l.close()).catch(() => {})); omrPdfs.clear();
+  $('omrKey').value = 'auto'; $('omrClef').value = 'auto'; $('omrInfo').textContent = '';
+  $('omrCanvas').classList.add('hidden'); $('omrEmpty').classList.remove('hidden'); omrMark('');
+}
+function omrEnter(was) {
+  if (was && was !== 'scan') omr.from = was;
+  $('omr').classList.remove('hidden');
+  // the back key of the phone leaves the scan, not the app
+  $('backupNag').classList.add('hidden'); clearTimeout(nagT); nagT = setTimeout(checkBackupNag, 20000); if (!(history.state && history.state.om)) history.pushState({ om: 1 }, '');
+  if (omr.done) omrReset(); if (!omr.busy) omrMark('');
+  omrTray(); if (!omr.pages.length) omrOld();
+  if (!isTouchDev) setTimeout(async () => { await omrReady(); import('./omrtext.js').then((m) => m.textReady()).catch(() => {}); }, 400); // the network gets ready while the page is chosen
+}
+// another area is opened: the camera goes off, reading goes on
+function omrLeave() {
+  $('omr').classList.add('hidden'); if (omr.crop) omrCropEnd(); omrStopCam();
+  if (!omr.byBack && history.state && history.state.om) ownBack();
+}
+// the menu entry shows that pages are being read or that something is ready
+function omrMark(how) { document.querySelectorAll('.tab[data-tab="scan"], .bn[data-tab="scan"]').forEach((b) => { b.dataset.scan = how; }); }
+new ResizeObserver(([e]) => { if (e.contentRect.height) $('tab-scan').style.setProperty('--omr-h', $('tab-scan').clientHeight + 'px'); }).observe($('tab-scan'));
 function omrStopCam() {
   omr.camRun = (omr.camRun || 0) + 1; // a camera that is still being opened is not wanted any more
   $('omrCamBtn').disabled = false; $('omr').classList.remove('omr-opening');
@@ -7004,9 +7020,7 @@ function omrStopCam() {
 const scanLib = () => import('./pagescan.js');
 settings.scan = { auto: false, cam: '', ...(settings.scan || {}) };
 // photos that were not turned into a piece yet are still there when the dialog opens again
-$('edCam').onclick = () => { if (!omr.pages.length || omr.done) omr.title = ''; omrOpen(true, true); };
-$('omrX').onclick = () => omrOpen(false);
-$('omr').addEventListener('click', (e) => { if (e.target === $('omr') && !omr.pages.length && !omr.stream) omrOpen(false); });
+function openScan() { omrOpen(true, true); }
 $('omrCamBtn').onclick = () => { if (!$('omr').classList.contains('omr-opening')) omrStartCam(); };
 async function omrStartCam(id = settings.scan.cam) {
   omrStopCam();
@@ -7440,7 +7454,7 @@ window.addEventListener('paste', (e) => {
   fs = fs.filter((f) => /^image\/|pdf/.test(f.type));
   if (!fs.length) { if (open) toast('In der Zwischenablage ist kein Bild oder PDF.', 2500); return; }
   e.preventDefault();
-  if (!open) { omr.title = ''; $('library').classList.add('hidden'); showTab('edit'); omrOpen(true); }
+  if (!open) { omr.title = ''; omrOpen(true); }
   omrFiles(fs, /^image\.\w+$/.test(fs[0].name || '') ? 'Eingefügte Noten' : null);
 });
 {
@@ -7492,7 +7506,7 @@ $('omrHold').onclick = () => { omr.hold = true; $('omrHold').disabled = true; $(
 async function omrRead() {
   if (omr.busy) return;
   const todo = omr.pages.filter((p) => !p.res); if (!todo.length) { omrChanged(); return; }
-  omr.busy = true; omr.hold = false; scanOn = true; applyWakeLock();
+  omr.busy = true; omr.hold = false; scanOn = true; applyWakeLock(); omrMark('busy');
   const run = (omr.run = (omr.run || 0) + 1), bar = $('omrBusy'), t0 = performance.now(), n = todo.length, N = omr.pages.length, job = omr.job || (omr.job = newJob()), net = await import('./omrnet.js');
   net.gentle.on = !!job.soft; $('omrHold').disabled = false; $('omrHold').textContent = 'Anhalten'; $('omrHold').classList.toggle('hidden', n < 2);
   // notes and words of all pages together; the bar only ever goes forward
@@ -7546,7 +7560,8 @@ async function omrRead() {
   if (omr.run !== run) return;
   omr.busy = false; job.busy = null; scanOn = false; applyWakeLock(); bar.classList.add('hidden'); omr.ms = Math.round(performance.now() - t0); omr.msN = Math.round(tNotes); omr.how = net.how();
   if (omr.hold) { const k = omr.pages.findIndex((p) => !p.res); if (k > 0) omr.cur = k - 1; }
-  await omrChanged();
+  omrMark(''); await omrChanged();
+  if (activeTab !== 'scan' && omr.run === run) { omrMark('ready'); toast(err ? 'Beim Scannen gab es ein Problem. Mehr unter „Scannen“.' : 'Die Noten sind gelesen. Öffne sie unter „Scannen“.', 4500); }
   if (err) $('omrInfo').textContent = (omr.results.length ? 'Nicht jede Seite ließ sich lesen: ' : 'Erkennung fehlgeschlagen: ') + err.message;
 }
 const CLEF_NAME = { G: 'Violin', G8: 'Tenor', G8a: 'Violin 8va', F: 'Bass', C3: 'Alt', C4: 'Tenor (C)' };
@@ -7619,9 +7634,8 @@ async function omrTake(at = null) {
   openInTab(sc); omr.done = true;
   const imgs = omr.results.map((r) => r.img), job = omr.job;
   if (job && omr.pages.every((p) => p.res)) { job.gone = true; omr.job = null; keepQ = keepQ.then(() => dropJob(job.id)).catch(() => {}); } // pages that are still open can be read later on
-  omrOpen(false);
   $('library').classList.add('hidden');
-  if (activeTab !== 'edit') showTab('edit');
+  showTab('edit');
   if (sc.scan) { omrPages[sc.scan.id] = imgs; savePics(sc.scan.id, imgs).catch((e) => console.warn('Blattbilder:', e)); }
   // start reading at the first bar, then what may not be right; or at the note tapped in the picture
   setTimeout(async () => {
@@ -7679,9 +7693,8 @@ $('omrUse').onclick = () => {
     editor.changed();
   }
   editor.preSet(sts[0].ev, 'scan'); omr.done = true;
-  omrOpen(false);
   $('library').classList.add('hidden');
-  if (activeTab !== 'edit') showTab('edit');
+  showTab('edit');
   toast('Scan in der Vor-Eingabe – prüfen, korrigieren und „Übernehmen“.', 3500);
 };
 // ----- recording / audio file -> notes (Basic Pitch on the device) -----
@@ -7885,7 +7898,7 @@ function tourSteps(which) {
     { el: shownEl('#dtView'), title: 'Etwas ändern?', text: 'Der Umschalter öffnet dasselbe Stück im <b>Notensatz</b>.' },
   ];
   if (which === 'scan') return [
-    { el: shownEl('#edCam'), title: 'Scannen starten', text: 'Kamera, Bild, PDF oder Zwischenablage. Auch von der Startseite und aus <b>Dateien</b>.', before: reg('notes') },
+    { el: navEl('scan'), title: 'Scannen starten', text: 'Kamera, Bild, PDF oder Zwischenablage. Während gelesen wird, kannst du die App weiter benutzen.', before: tab('scan') },
     { title: 'Gute Fotos', text: 'Blatt <b>flach</b>, gerade von oben, gleichmäßiges Licht, Notenlinien scharf. Mehrere Seiten kommen nacheinander in die Ablage. Ein PDF oder Scanner-Bild wird am genauesten.' },
     { title: 'Kurz prüfen', text: 'Unsichere Takte zeigt Cantoro mit dem <b>Ausschnitt des Blatts</b>. Du korrigierst direkt daneben; gleiche Stellen werden mit angepasst.' },
     { title: 'Fertig', text: 'Das Ergebnis liegt als normales Stück im Notensatz: anhören, ändern, transponieren, drucken.' },
@@ -7897,7 +7910,7 @@ function tourSteps(which) {
     { el: shownEl('#library', '#libList'), title: 'Deine Dateien', text: 'capella, MusicXML, MIDI, PDF und Fotos – in Ordnern sortiert, mit Suche in <b>IMSLP</b>.', before: files(true) },
     { el: shownEl('#dtView'), title: 'Üben oder bearbeiten', text: 'Ein Stück, zwei Ansichten: <b>Ansehen &amp; Üben</b> mit Player, <b>Bearbeiten</b> im Notensatz. Oben bleiben Stücke als <b>Tabs</b> offen.', before: files(false) },
     { el: shownEl('#edTabs'), title: 'Notensatz', text: 'Fünf Reiter führen zu allen Zeichen. Eine eigene Tour dazu findest du dort unter <b>Ansicht</b> (Auge).', before: reg('notes') },
-    { el: shownEl('#edCam'), title: 'Noten scannen', text: 'Foto oder PDF rein, <b>spielbare Noten</b> raus.', before: reg('notes') },
+    { el: navEl('scan'), title: 'Noten scannen', text: 'Foto oder PDF rein, <b>spielbare Noten</b> raus.', before: tab('scan') },
     { el: shownEl('#toolsTabBtn', '#bnTools'), title: 'Tools', text: '<b>Gesang</b>, <b>Üben</b> (Gehör, Noten lesen), <b>Stimmgerät</b>, <b>Metronom &amp; Aufnahmen</b>, <b>Gitarre</b>.', before: tab('play') },
     { el: shownEl('#findBtn', '.top [data-act="find"]'), title: 'Suchen', text: `Findet Stücke, Funktionen und Einstellungen${touch ? '' : ' – auch mit <b>Strg+K</b>'}. Schneller als jedes Menü.`, before: tab('play') },
     { el: shownEl('#dataCard'), title: 'Deine Daten', text: 'Alles bleibt auf deinem Gerät. Hier sicherst du als ZIP und gleichst mehrere Geräte ab.', before: () => { showTab('settings'); const c = $('dataCard'); if (c) c.scrollIntoView({ block: 'start' }); } },
@@ -8098,7 +8111,7 @@ $('dtFiles').onclick = () => {
   lib.classList.toggle('hidden');
   if (!lib.classList.contains('hidden')) { renderLibrary(); renderResume(); }
 };
-$('libScan').onclick = () => $('edCam').onclick();
+$('libScan').onclick = openScan;
 $('libMore').onclick = (e) => popMenu(e.currentTarget, [
   'Alle Daten (Stücke, Tabs, Aufnahmen, Einstellungen)',
   ['download', 'Sicherung speichern (ZIP)', '', () => $('backupBtn').click()],
