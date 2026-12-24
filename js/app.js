@@ -4703,7 +4703,7 @@ function editorShown() {
   if (!edShownOnce && !(docsReady && isRef(docs.active))) { edShownOnce = true; editor.render(); }
   syncEditorUI();
   if (settings.edPiano && !edPianoOn && !isTouchDev) setEdPiano(true, true);
-  if (!localStorage.getItem('cantoro-ed-hint') && !tourRunning()) { localStorage.setItem('cantoro-ed-hint', '1'); toast(isTouchDev ? 'Notensatz: Notenwert wählen, dann Klaviertasten tippen. Antippen einer Note wählt sie aus. „Erkennen“ setzt Gespieltes oder Gesungenes automatisch.' : 'Notensatz: Notenwert wählen, dann Klaviertasten tippen – oder A–H auf der PC-Tastatur. F2 macht die PC-Tastatur zur Klaviatur (Y–M / Q–P wie im Klavier-Bereich).', 7000); }
+  if (!localStorage.getItem('cantoro-ed-hint') && !tourRunning() && !omr.done) { /* after a scan the check comes first */ localStorage.setItem('cantoro-ed-hint', '1'); toast(isTouchDev ? 'Notensatz: Notenwert wählen, dann Klaviertasten tippen. Antippen einer Note wählt sie aus. „Erkennen“ setzt Gespieltes oder Gesungenes automatisch.' : 'Notensatz: Notenwert wählen, dann Klaviertasten tippen – oder A–H auf der PC-Tastatur. F2 macht die PC-Tastatur zur Klaviatur (Y–M / Q–P wie im Klavier-Bereich).', 7000); }
 }
 $('edUndo').onclick = () => editor.undo();
 $('edRedo').onclick = () => editor.redo();
@@ -7518,7 +7518,9 @@ function omrKeep(pg = null) {
     await saveJob(job, pages, title); if (pg && pg.res) await savePage(pg);
   }).catch((e) => { console.warn('Scan sichern:', e); if (!omr.full && /Quota/i.test(e.name + e.message)) { omr.full = true; toast('Der Speicher ist voll: Die Seiten können nicht zwischengespeichert werden.', 4000); } }));
 }
-window.addEventListener('pagehide', () => { try { if (omr.busy && omr.job) localStorage['cantoro-scan-bye'] = omr.job.id; } catch (e) { /* ignore */ } }); // closed on purpose, no crash
+// closed on purpose, or closed by the system while another app was in front: no crash
+const scanBye = (on) => { try { if (on && omr.busy && omr.job) localStorage['cantoro-scan-bye'] = omr.job.id; else if (!on) delete localStorage['cantoro-scan-bye']; } catch (e) { /* ignore */ } };
+window.addEventListener('pagehide', () => scanBye(true)); document.addEventListener('visibilitychange', () => scanBye(document.visibilityState === 'hidden'));
 const byPurpose = (id) => { try { return localStorage['cantoro-scan-bye'] === id; } catch (e) { return false; } };
 // scans that were not finished: offered as long as the dialog is empty
 async function omrOld() {
@@ -7530,7 +7532,9 @@ async function omrOld() {
     if (b.dataset.del) { await dropJob(j.id).catch(() => {}); omrOld(); return; }
     b.disabled = true; const P = await loadJob(j).catch((er) => { console.warn(er); return []; }); if (omr.pages.length) return;
     if (!P.length) { toast('Dieser Scan lässt sich nicht mehr laden.', 3000); await dropJob(j.id).catch(() => {}); omrOld(); return; }
-    omr.job = { ...newJob(), id: j.id, soft: j.soft || (!!j.busy && !byPurpose(j.id)) }; omr.title = j.title;
+    omr.job = { ...newJob(), id: j.id, soft: +(j.soft || 0) };
+    if (j.busy && !byPurpose(j.id)) { omr.job.soft++; omr.job.hurt = j.busy; } // the page of the crash is read carefully, after a second crash all of them
+    scanBye(false); omr.title = j.title;
     for (const q of P) {
       const p = omrPage(q.page != null ? async () => (await omrPdf(q.blob))[q.page]() : blobPage(q.blob), { photo: q.photo, from: { blob: q.blob, page: q.page } });
       Object.assign(p, { key: q.key, quad: q.quad, half: q.half, turn: q.turn, blur: q.blur, res: q.res });
@@ -7599,7 +7603,7 @@ async function omrRead() {
   const todo = omr.pages.filter((p) => !p.res); if (!todo.length) { omrChanged(); return; }
   omr.busy = true; omr.hold = false; scanOn = true; applyWakeLock(); omrMark('busy');
   const run = (omr.run = (omr.run || 0) + 1), bar = $('omrBusy'), t0 = performance.now(), n = todo.length, N = omr.pages.length, job = omr.job || (omr.job = newJob()), net = await import('./omrnet.js');
-  net.gentle.on = !!job.soft; $('omrHold').disabled = false; $('omrHold').textContent = 'Anhalten'; $('omrHold').classList.toggle('hidden', n < 2);
+  const care = (p) => job.soft > 1 || (!!job.hurt && p.key === job.hurt); net.gentle.lost = false; $('omrHold').disabled = false; $('omrHold').textContent = 'Anhalten'; $('omrHold').classList.toggle('hidden', n < 2);
   // notes and words of all pages together; the bar only ever goes forward
   const part = todo.map(() => [0, 0]); let far = 0, word = 'Noten werden gelesen …';
   const show = (i, k, p) => {
@@ -7626,6 +7630,7 @@ async function omrRead() {
       await new Promise((r) => setTimeout(r, 30));
       const src = await pg.get();
       if (omr.run !== run) return;
+      net.gentle.on = care(pg) || net.gentle.lost;
       if (!pg.thumb) pg.thumb = thumbOf(src);
       omr.cur = no; omrTray(); omrPeek(src);
       const r = await recogniseSmart(src, (p) => show(i, 0, p), pg.turn);
@@ -7641,7 +7646,7 @@ async function omrRead() {
         const img = await picture(r.img); r.img = { w: img.w, h: img.h }; const res = Object.assign(pack(r), { img });
         show(i, 1, 1); if (omr.run === run) { pg.res = res; omrKeep(pg); omrTray(); }
       };
-      if (calm) { late.push(words); if (late.length > (job.soft ? 0 : 1) || i === n - 1 || omr.hold) await rest(); continue; }
+      if (calm) { late.push(words); if (late.length > (net.gentle.on ? 0 : 1) || i === n - 1 || omr.hold) await rest(); continue; }
       texts.push(words());
       if (texts.length > 1) await texts[texts.length - 2]; // not more than two big pictures at a time
     } catch (e) { console.error(e); err = e; if (++bad > 1) break; }

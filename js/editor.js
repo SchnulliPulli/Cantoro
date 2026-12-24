@@ -1766,11 +1766,15 @@ export class Editor {
         this.dirty = false;
         if (!this.osmd) {
           this.osmd = new lib.OpenSheetMusicDisplay(this.el, { percussionOneLineCutoff: 0,
-            autoResize: true, backend: 'svg', drawTitle: true, drawSubtitle: true, drawComposer: true, drawLyricist: true, drawCredits: false,
+            autoResize: false, backend: 'svg', drawTitle: true, drawSubtitle: true, drawComposer: true, drawLyricist: true, drawCredits: false,
             newSystemFromXML: true, newPageFromXML: true, drawMeasureNumbers: true, autoGenerateMultipleRestMeasuresFromRestMeasures: false,
             drawPartNames: true, autoBeam: false, pageBackgroundColor: '#ffffff', coloringMode: 0,
             followCursor: true, cursorsOptions: [{ type: 0, color: '#ff8a3d', alpha: 0.55, follow: true }],
           });
+          // a new width is drawn again, but never while another area is open: that would leave an empty sheet
+          let rt = 0; new ResizeObserver(() => {
+            const w = this.el.offsetWidth; clearTimeout(rt); if (w && Math.abs(w - this.drawnW) >= 8) rt = setTimeout(() => { if (this.el.offsetWidth) this.render(); }, this.drawnW ? 180 : 0);
+          }).observe(this.el);
         }
         const r = this.range();
         // the selection is painted onto the drawn notes afterwards (no new drawing when only the
@@ -1809,7 +1813,7 @@ export class Editor {
         } catch (e) { /* older OSMD */ }
         await this.osmd.load(xml);
         this.osmd.setOptions({ newSystemFromXML: !this.sc.flow, newPageFromXML: !this.sc.flow }); // flow: a scan keeps the lines of the sheet, but they are not forced here
-        this.osmd.zoom = this.zoom;
+        this.osmd.zoom = this.zoom; this.drawnW = this.el.offsetWidth;
         const tr0 = performance.now();
         this.osmd.render();
         const bars = this.win ? this.win.b - this.win.a + 1 : (this.lay ? this.lay.nMeas : 0);
