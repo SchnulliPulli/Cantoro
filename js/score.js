@@ -342,7 +342,7 @@ export class ScorePlayer {
       if (typeof xml === 'string') xml = namedParts(xml);
       this.breaks = ScorePlayer.breaksOf(xml); this.origKey = null;
       const draw = async (x) => {
-        await this.osmd.load(x, title);
+        await this.osmd.load(typeof x === 'string' ? x.replace(/<tremolo type="(start|stop)"/g, '<tremolo type="single"') : x, title); // beams between two notes cannot be drawn, strokes can
         try { this.nav = navFromXML(x); } catch (e) { this.nav = null; }
         this.renderSheet();
       };

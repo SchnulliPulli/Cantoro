@@ -62,7 +62,7 @@ async function paint(lib, sc, { gi, m, marks = [], words }) {
   if (!host) { host = document.createElement('div'); host.setAttribute('aria-hidden', 'true'); host.style.cssText = 'position:absolute;left:-9999px;top:0;width:1500px;height:400px;overflow:hidden;visibility:hidden;contain:strict'; document.body.append(host); }
   if (!osmd) { osmd = new lib.OpenSheetMusicDisplay(host, { backend: 'svg', autoResize: false, drawTitle: false, drawSubtitle: false, drawComposer: false, drawLyricist: false, drawCredits: false, drawPartNames: false, drawMeasureNumbers: false, autoBeam: false, coloringMode: 0, percussionOneLineCutoff: 0 }); osmd.EngravingRules.MetronomeMarksDrawn = false; }
   const mk = marks.filter((q) => q.gi === gi).flatMap((q) => { const i = (B.at[q.v || 0] || []).indexOf(q.ei); return i < 0 ? [] : [{ ...q, gi: 0, ei: i }]; });
-  await osmd.load(toMusicXML(B.sc, { marks: mk })); osmd.zoom = 1; osmd.render();
+  await osmd.load(toMusicXML(B.sc, { view: true, marks: mk })); osmd.zoom = 1; osmd.render();
   const svg = host.querySelector('svg'); if (!svg) return null;
   const L = layout(B.sc), items = [], gr = new Map();
   for (const row of osmd.GraphicSheet.MeasureList || []) for (const gm of row || []) for (const se of (gm && gm.staffEntries) || []) for (const gve of se.graphicalVoiceEntries || []) {
