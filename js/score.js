@@ -6,6 +6,7 @@ import { playOrder, navFromXML } from './navorder.js';
 import { expressionOf, voiced, drumVel } from './express.js';
 import { patchOssia } from './editor.js';
 import { patchSkyline } from './osmdfast.js';
+import { layOut, layReset } from './pagelay.js';
 
 const OSMD_URL = new URL('../vendor/opensheetmusicdisplay.min.js', import.meta.url).href;
 let osmdPromise = null;
@@ -278,11 +279,16 @@ export class ScorePlayer {
     }
     this.origF = f;
   }
+  // own bars per line, lines per page or distances
+  ownLay() { const l = this.lay || {}; return !!(l.mpl || l.lps || (l.sys && l.sys !== 1) || (l.staff && l.staff !== 1)); }
   renderSheet() {
     clearTimeout(this.zoomT);
+    layReset(this.osmd);
     this.layoutView();
     this.previewZoom(1);
-    if (this.view.format === 'Original' && this.breaks && this.breaks.any) this.fitOriginal(); else this.osmd.render();
+    if (this.view.format === 'Original' && this.breaks && this.breaks.any && !this.ownLay()) this.fitOriginal();
+    else if (this.ownLay()) layOut(this.osmd, { nums: '', mx: 13, my: 13, spread: false, ...this.lay }, { page: this.view.format === 'Endless' ? null : { k: this.zoom }, own: this.view.format === 'Original', ms: 5000 });
+    else this.osmd.render();
     this.drawnZoom = this.zoom;
     this.renderedW = this.scroller.clientWidth; this.renderedH = this.scroller.clientHeight;
     // afterwards the pages may flow side by side when there is room (like a PDF reader)

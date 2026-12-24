@@ -300,6 +300,8 @@ try { const p = new URLSearchParams(location.search), s = JSON.parse(localStorag
             <button data-fmt="Original" class="wide"><b>Wie Original</b> <small>gleiche Zeilen und Seiten wie die Vorlage</small></button>
             <button data-fmt="A4_P">A4 hoch</button><button data-fmt="A4_L">A4 quer</button><button data-fmt="Letter_P">Letter hoch</button><button data-fmt="Letter_L">Letter quer</button>
           </div>
+          <div class="vm-h">Aufteilung</div>
+          <div id="vmLay"><label class="pg-r"><span>Takte je Zeile</span><input type="range" id="vmMpl" min="0" max="12" step="1"><output></output></label><label class="pg-r"><span>Zeilen je Seite</span><input type="range" id="vmLps" min="0" max="12" step="1"><output></output></label><label class="pg-r"><span>Zeilenabstand</span><input type="range" id="vmSys" min="30" max="300" step="10"><output></output></label><label class="pg-r"><span>Abstand der Stimmen</span><input type="range" id="vmStaff" min="50" max="200" step="10"><output></output></label></div>
           <label class="sw vm-sw"><input type="checkbox" id="vmScroll" checked><span>Beim Abspielen mitscrollen</span></label>
         </div>
       </div>
@@ -661,6 +663,7 @@ try { const p = new URLSearchParams(location.search), s = JSON.parse(localStorag
           </div>
           <h3>Exportieren</h3>
           <div id="edExports" class="ed-exports"></div>
+          <div class="row-inline wrap"><button class="btn" id="edPgGo"><svg class="i"><use href="#i-file"/></svg> Seitenlayout: Takte je Zeile, Größe, Abstände …</button></div>
           <label class="sw small"><input type="checkbox" id="edExpChords"><span>MIDI: Akkordsymbole als Begleitspur</span></label>
           <h3>Audio und Übe-Dateien</h3>
           <p class="muted small">Als MP3 oder WAV – das ganze Stück oder je Stimme eine Datei zum Üben, z. B. „Alt laut, Rest leise“.</p>
@@ -686,17 +689,45 @@ try { const p = new URLSearchParams(location.search), s = JSON.parse(localStorag
           <p class="muted small">Der Swing gehört zum Stück und wird mitgespeichert. „rit.“, „accel.“, „a tempo“, „cresc.“ und „dim.“ wirken, sobald sie als Text in den Noten stehen.</p>
           </div>
           <div class="pp hidden" data-pp="page">
+          <div class="pg">
+          <div class="pg-set" id="edPg">
+          <div class="pg-pre" id="edPgPre"><button type="button" data-l="normal">Normal</button><button type="button" data-l="big">Großdruck</button><button type="button" data-l="dense">Platz sparen</button><button type="button" data-l="a5">Chorheft A5</button></div>
           <div class="form-grid">
-            <label>Gilt für <select id="edPgFor"><option value="score">Partitur</option><option value="parts">Einzelstimmen</option></select></label>
-            <label>Format <select id="edPgFmt"></select></label>
-            <label>Notengröße <select id="edPgZoom"><option value="0.7">70 %</option><option value="0.8">80 %</option><option value="0.9">90 %</option><option value="1">100 %</option><option value="1.1">110 %</option><option value="1.25">125 %</option><option value="1.4">140 %</option></select></label>
-            <label>Ränder <select id="edPgMargin"><option value="0.5">schmal</option><option value="1">normal</option><option value="1.6">breit</option></select></label>
-            <label>Abstand der Zeilen <select id="edPgSys"><option value="0.6">eng</option><option value="1">normal</option><option value="1.5">weit</option><option value="2.2">sehr weit</option></select></label>
-            <label>Abstand der Systeme <select id="edPgStaff"><option value="0.7">eng</option><option value="1">normal</option><option value="1.4">weit</option></select></label>
-            <label class="sw small"><input type="checkbox" id="edPgMulti"><span>Mehrtaktpausen zusammenfassen</span></label>
-            <label class="sw small hidden" id="edPgBrkL"><input type="checkbox" id="edPgBrk"><span>Zeilen- und Seitenumbrüche der Partitur übernehmen</span></label>
+            <label>Gilt für <select id="edPgFor"><option value="score">Partitur</option><option value="parts">Einzelstimmen, Chorpartitur</option></select></label>
+            <label>Papier <select id="edPgFmt"></select></label>
           </div>
-          <p class="muted small">Partitur und Einzelstimmen haben getrennte Einstellungen für PDF und Druck; beides wird mit dem Stück gespeichert. Zeilenumbrüche setzt du mit „Zeilenumbruch“ am Takt (Takt &amp; Struktur).</p>
+          <h3>Aufteilung</h3>
+          <div class="pg-ns"><div class="pg-n" title="So viele Takte stehen in jeder Zeile"><span id="edPgMplL">Takte je Zeile</span><div><button type="button" data-n="edPgMpl" data-d="-1" aria-label="Takte je Zeile: weniger">−</button><input id="edPgMpl" inputmode="numeric" autocomplete="off" aria-labelledby="edPgMplL"><button type="button" data-n="edPgMpl" data-d="1" aria-label="Takte je Zeile: mehr">+</button></div></div><div class="pg-n" title="So viele Notenzeilen (mit allen Stimmen) stehen auf jeder Seite"><span id="edPgLpsL">Zeilen je Seite</span><div><button type="button" data-n="edPgLps" data-d="-1" aria-label="Zeilen je Seite: weniger">−</button><input id="edPgLps" inputmode="numeric" autocomplete="off" aria-labelledby="edPgLpsL"><button type="button" data-n="edPgLps" data-d="1" aria-label="Zeilen je Seite: mehr">+</button></div></div><div class="pg-n" title="So viele Takte stehen auf jeder Seite"><span id="edPgBppL">Takte je Seite</span><div><button type="button" data-n="edPgBpp" data-d="-1" aria-label="Takte je Seite: weniger">−</button><input id="edPgBpp" inputmode="numeric" autocomplete="off" aria-labelledby="edPgBppL"><button type="button" data-n="edPgBpp" data-d="1" aria-label="Takte je Seite: mehr">+</button></div></div></div>
+          <p class="muted small">Leer = automatisch. Passt es nicht, werden die Noten von selbst kleiner. Eigene Umbrüche setzt du mit „Zeilenumbruch“ am Takt, sie bleiben erhalten.</p>
+          <h3>Größe und Abstände</h3>
+          <label class="pg-r"><span>Notengröße</span><input type="range" id="edPgZoom" min="40" max="200" step="5"><output></output></label>
+          <label class="pg-r"><span>Zeilenabstand</span><input type="range" id="edPgSys" min="30" max="300" step="10"><output></output></label>
+          <label class="pg-r"><span>Abstand der Stimmen</span><input type="range" id="edPgStaff" min="50" max="200" step="10"><output></output></label>
+          <label class="pg-r"><span>Rand links/rechts</span><input type="range" id="edPgMx" min="0" max="40" step="1"><output></output></label>
+          <label class="pg-r"><span>Rand oben/unten</span><input type="range" id="edPgMy" min="0" max="40" step="1"><output></output></label>
+          <label class="sw small" id="edPgSpreadL"><input type="checkbox" id="edPgSpread"><span>Zeilen bis zum unteren Rand verteilen</span></label>
+          <label class="sw small" id="edPgLastL"><input type="checkbox" id="edPgLast"><span>Letzte Zeile auf volle Breite ziehen</span></label>
+          <details class="pg-more"><summary>Titel, Text und Zahlen</summary>
+          <label class="sw small" id="edPgTitleL"><input type="checkbox" id="edPgTitle"><span>Titel und Komponist drucken</span></label>
+          <label class="pg-r"><span>Titelgröße</span><input type="range" id="edPgTs" min="50" max="200" step="10"><output></output></label>
+          <label class="pg-r"><span>Liedtextgröße</span><input type="range" id="edPgLyr" min="60" max="160" step="5"><output></output></label>
+          <div class="form-grid">
+            <label>Taktzahlen <select id="edPgNums"><option value="">üblich</option><option value="sys">am Zeilenanfang</option><option value="all">jeder Takt</option><option value="none">keine</option></select></label>
+            <label>Stimmennamen <select id="edPgNames"><option value="auto">jede Zeile</option><option value="first">nur erste Zeile</option><option value="none">keine</option></select></label>
+          </div>
+          <label class="sw small" id="edPgNoL"><input type="checkbox" id="edPgNo"><span>Seitenzahlen</span></label>
+          <label class="pg-f">Fußzeile <input type="text" id="edPgFoot" maxlength="90" placeholder="z. B. Chor, Quelle, Jahr" autocomplete="off"></label>
+          <label class="sw small" id="edPgMultiL"><input type="checkbox" id="edPgMulti"><span>Mehrtaktpausen zusammenfassen</span></label>
+          <label class="sw small" id="edPgBrkL"><input type="checkbox" id="edPgBrk"><span>Zeilen- und Seitenumbrüche der Partitur übernehmen</span></label>
+          </details>
+          </div>
+          <div class="pg-view">
+            <div class="pg-sheet" id="edPgView" aria-label="Vorschau"></div>
+            <div class="pg-nav"><button class="btn ghost" id="edPgPrev" title="Vorige Seite" aria-label="Vorige Seite"><svg class="i"><use href="#i-left"/></svg></button><span id="edPgPage"></span><button class="btn ghost" id="edPgNext" title="Nächste Seite" aria-label="Nächste Seite"><svg class="i"><use href="#i-right"/></svg></button></div>
+            <p class="small" id="edPgInfo" aria-live="polite"></p>
+            <div class="row-inline wrap"><button class="btn primary" id="edPgPdf"><svg class="i"><use href="#i-download"/></svg> PDF</button><button class="btn" id="edPgPrint">Drucken</button></div>
+          </div>
+          </div>
           </div>
         </div>
       </div>

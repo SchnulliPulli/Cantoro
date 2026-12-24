@@ -5,6 +5,8 @@ import { drumPitch } from './drums.js';
 const toMusicXML = (sc, o) => xmlOf(hasTrans(sc) ? scoreInView(sc, true) : sc, o);
 const concert = (sc) => (hasTrans(sc) ? scoreInView(sc, false) : sc);
 import { loadOSMD } from './score.js';
+import { PAGE_FORMATS, layoutOf, partLayoutOf, layOut } from './pagelay.js';
+export { PAGE_FORMATS, layoutOf, partLayoutOf };
 import { projectObj, readProjectObj } from './schema.js';
 
 // ---------- store-only ZIP writer ----------
@@ -281,42 +283,39 @@ export function abc(sc, naming = 'en') {
 }
 
 // ---------- engraved pages (PDF / print / SVG / PNG) ----------
-// page layout for print / PDF (sc.layout): format, size of the notes, margins, distances
-export const PAGE_FORMATS = { A4_P: ['A4 hoch', 595.28, 841.89], A4_L: ['A4 quer', 841.89, 595.28], A3_P: ['A3 hoch', 841.89, 1190.55], A5_P: ['A5 hoch', 419.53, 595.28], Letter_P: ['Letter', 612, 792], Original: ['wie Original (Zeilen, Seiten)', 595.28, 841.89] };
-// the parts can have their own page layout (sc.layoutP); without one they follow the score
-export const partLayoutOf = (sc) => ({ ...layoutOf(sc), multiRest: true, brk: false, ...(sc.layoutP || {}) });
-export const layoutOf = (sc) => ({ format: 'A4_P', zoom: 1, margin: 1, sys: 1, staff: 1, multiRest: false, ...(sc.layout || {}) });
-async function pages(sc, { format = null, zoom = null, multiRest = null, marks = null, credits = true } = {}) {
-  const lay = layoutOf(sc);
-  format = format || lay.format;
+// page layout for print / PDF (sc.layout): see pagelay.js
+const paperOf = (sc, lay) => { let [, W, H] = PAGE_FORMATS[lay.format]; if (lay.format === 'Original' && sc.page) { if (sc.page[0] > sc.page[1]) W = 841.89; H = (W * sc.page[1]) / sc.page[0]; } return [W, H]; };
+async function pages(sc, { format = null, zoom = null, multiRest = null, marks = null, credits = true, only = null } = {}) {
+  const lay = layoutOf(sc); if (format && format !== 'Endless') lay.format = format;
+  const endless = format === 'Endless', orig = !endless && lay.format === 'Original', [W, H] = paperOf(sc, lay);
   const lib = await loadOSMD();
   const host = document.createElement('div');
-  host.style.cssText = 'position:fixed;left:-10000px;top:0;width:794px;background:#fff';
+  host.style.cssText = `position:fixed;left:-10000px;top:0;width:${endless ? 794 : Math.round((794 * W) / 595.28)}px;background:#fff`;
   document.body.appendChild(host);
   try {
-    const osmd = new lib.OpenSheetMusicDisplay(host, { percussionOneLineCutoff: 0, autoResize: false, backend: 'svg', drawTitle: credits, drawSubtitle: credits, drawComposer: credits, drawPartNames: true, autoBeam: false, pageFormat: format === 'Original' ? 'A4_P' : format, newSystemFromXML: format === 'Original' || !sc.flow, newPageFromXML: format === 'Original' || !sc.flow, pageBackgroundColor: '#ffffff', drawCredits: credits, autoGenerateMultipleRestMeasuresFromRestMeasures: multiRest != null ? multiRest : lay.multiRest });
-    const R = osmd.EngravingRules;
-    if (R) {
-      const m = lay.margin;
-      R.PageLeftMargin *= m; R.PageRightMargin *= m; R.PageTopMargin *= m; R.PageBottomMargin *= m;
-      R.MinimumDistanceBetweenSystems *= lay.sys; R.MinSkyBottomDistBetweenSystems *= lay.sys;
-      R.StaffDistance *= lay.staff; R.BetweenStaffDistance *= lay.staff;
-    }
+    const title = credits && lay.title;
+    const osmd = new lib.OpenSheetMusicDisplay(host, { percussionOneLineCutoff: 0, autoResize: false, backend: 'svg', drawTitle: title, drawSubtitle: title, drawComposer: title, drawLyricist: title, drawPartNames: true, autoBeam: false, pageFormat: endless ? 'Endless' : 'A4_P', drawCredits: title, pageBackgroundColor: '#ffffff', autoGenerateMultipleRestMeasuresFromRestMeasures: multiRest != null ? multiRest : lay.multiRest });
     await osmd.load(marks ? toMusicXML(sc, { marks }) : xmlOf(sc)); // as shown: written or concert view
+    const copy = title && !endless ? String((osmd.Sheet.Copyright || {}).text || '').replace(/\s+/g, ' ').trim() : ''; if (!endless) osmd.EngravingRules.RenderCopyright = false; // stands in the foot line
+    if (!endless) osmd.setCustomPageFormat(Math.round((1000 * W) / H), 1000);
     osmd.zoom = zoom != null ? zoom : lay.zoom;
-    if (format === 'Original') { // smaller until every line takes the bars it had on the sheet
-      if (sc.page) osmd.setCustomPageFormat(Math.round((1000 * sc.page[0]) / sc.page[1]), 1000);
-      const br = Object.entries(sc.meas || {}).filter(([m, x]) => +m > 0 && x && x.brk), lines = br.length + 1, pgs = br.filter(([, x]) => x.brk === 'page').length + 1;
-      for (let f = 1; f > 0.42; f *= 0.92) { osmd.zoom = lay.zoom * f; osmd.render(); const P = osmd.GraphicSheet.MusicPages; if (!br.length || (P.reduce((n, p) => n + p.MusicSystems.length, 0) <= lines && P.length <= pgs)) break; }
-    } else osmd.render();
-    const svgs = [...host.querySelectorAll('svg')].map((s) => {
-      const c = s.cloneNode(true);
+    // a scan keeps the lines of the sheet, but they are only used when wanted ("wie Original")
+    const res = layOut(osmd, lay, { page: endless ? null : {}, own: orig || !sc.flow, keep: orig && !lay.mpl && !lay.lps && !lay.bpp && osmd.Sheet.SourceMeasures.some((m) => m.printNewSystemXml || m.printNewPageXml) });
+    const all = [...host.querySelectorAll('svg')], svgs = all.map((s, i) => {
+      const c = s.cloneNode(true), w = s.width.baseVal.value, h = s.height.baseVal.value;
       c.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
       c.setAttribute('xmlns:xlink', 'http://www.w3.org/1999/xlink');
-      if (!c.getAttribute('viewBox')) c.setAttribute('viewBox', `0 0 ${s.width.baseVal.value} ${s.height.baseVal.value}`);
-      return { svg: new XMLSerializer().serializeToString(c), w: s.width.baseVal.value, h: s.height.baseVal.value };
+      if (!c.getAttribute('viewBox')) c.setAttribute('viewBox', `0 0 ${w} ${h}`);
+      if (!endless) { // page number and foot line stand in the lower margin
+        const vb = c.getAttribute('viewBox').split(/[\s,]+/).map(Number), k = vb[2] / w, y = vb[1] + vb[3] - Math.max(10, Math.min(lay.my, 13) * 0.45 * 3.78) * k;
+        const put = (t, x, an) => { const e = document.createElementNS('http://www.w3.org/2000/svg', 'text'); e.setAttribute('x', x); e.setAttribute('y', y); e.setAttribute('text-anchor', an); e.setAttribute('font-size', 11 * k); e.setAttribute('font-family', 'Times New Roman, Times, serif'); e.setAttribute('fill', '#333'); e.textContent = t; c.append(e); }, mx = lay.mx * 3.78 * k;
+        const l = vb[0] + Math.max(mx, 20 * k), z = vb[0] + vb[2] - Math.max(mx, 20 * k), foot = lay.foot || copy;
+        if (foot) put(foot.slice(0, 110), l, 'start');
+        if (lay.pageNo && all.length > 1) { if (foot || lay.foot) put(`${i + 1} / ${all.length}`, z, 'end'); else put(`– ${i + 1} –`, vb[0] + vb[2] / 2, 'middle'); }
+      }
+      return { svg: only != null && only !== i ? '' : new XMLSerializer().serializeToString(c), w, h };
     });
-    return svgs;
+    svgs.info = res; return svgs;
   } finally { host.remove(); }
 }
 async function svgToCanvas(p, scale = 2) {
@@ -347,8 +346,7 @@ export async function png(sc) {
 export async function pdf(sc, opt = {}) {
   const lay = layoutOf(sc);
   const ps = await pages(sc, opt);
-  let [, W, H] = PAGE_FORMATS[lay.format] || PAGE_FORMATS.A4_P;
-  if (lay.format === 'Original' && sc.page) { if (sc.page[0] > sc.page[1]) W = 841.89; H = (W * sc.page[1]) / sc.page[0]; }
+  const [W, H] = paperOf(sc, lay);
   const imgs = [];
   for (const p of ps) { const c = await svgToCanvas(p, 2.2); imgs.push({ w: c.width, h: c.height, data: await toBytes(c, 'image/jpeg', 0.92) }); }
   return imagesPdf(imgs, { title: sc.title, composer: sc.composer, W, H });
@@ -446,13 +444,13 @@ export async function partsZip(sc, kind = 'pdf', labels = null) {
   return zip(files);
 }
 export async function print(sc) {
-  const ps = await pages(sc);
+  const ps = await pages(sc), [W, H] = paperOf(sc, layoutOf(sc)), w = (W * 25.4) / 72, h = (H * 25.4) / 72;
   const f = document.createElement('iframe');
   f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
   document.body.appendChild(f);
   const d = f.contentDocument;
   d.open();
-  d.write(`<!doctype html><html><head><title>${esc(sc.title || 'Cantoro')}</title><style>@page{size:A4;margin:0}body{margin:0}div{page-break-after:always;width:210mm;height:297mm}div:last-child{page-break-after:auto}svg{width:100%;height:100%}</style></head><body>${ps.map((p) => `<div>${p.svg}</div>`).join('')}</body></html>`);
+  d.write(`<!doctype html><html><head><title>${esc(sc.title || 'Cantoro')}</title><style>@page{size:${w.toFixed(1)}mm ${h.toFixed(1)}mm;margin:0}body{margin:0}div{page-break-after:always;width:${w.toFixed(1)}mm;height:${(h - 0.2).toFixed(1)}mm;overflow:hidden}div:last-child{page-break-after:auto}svg{width:100%;height:100%}</style></head><body>${ps.map((p) => `<div>${p.svg}</div>`).join('')}</body></html>`);
   d.close();
   await new Promise((r) => setTimeout(r, 300));
   f.contentWindow.focus();
@@ -466,7 +464,7 @@ export function project(sc) { return new Blob([JSON.stringify(projectObj(sc), nu
 export function readProject(text) { return readProjectObj(JSON.parse(text)); }
 
 export const FORMATS = [
-  { id: 'pdf', name: 'PDF', ext: 'pdf', desc: 'Druckfertige A4-Seiten' },
+  { id: 'pdf', name: 'PDF', ext: 'pdf', desc: 'Druckfertige Seiten' },
   { id: 'print', name: 'Drucken', ext: '', desc: 'Direkt drucken' },
   { id: 'musicxml', name: 'MusicXML', ext: 'musicxml', desc: 'MuseScore, Finale, Sibelius, Dorico …' },
   { id: 'mxl', name: 'MXL', ext: 'mxl', desc: 'MusicXML komprimiert' },

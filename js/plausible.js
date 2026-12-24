@@ -3,6 +3,7 @@
 // Every finding says where and why, most of them come with a correction to accept. Pure module (no DOM).
 import { layout, measNo, evLen, decompose, keyAlter, STEPS, STEP_PC, VKEY, soundShift, partKeyShift } from './editor.js';
 import { sungLines, LEVELS } from './choir.js';
+import { readings } from './lesart.js';
 import { styleOf, notation, symbolAt, shortBar } from './plausnote.js';
 
 const mod = (a, n) => ((a % n) + n) % n;
@@ -59,7 +60,7 @@ export function plausible(sc, { name = NAME_DE, max = 60 } = {}) {
       continue;
     }
     const evs = (E[0][gi] || []).filter((q) => q.m === m); if (!evs.length) continue;
-    const T = L.mStart[m], len = L.mLen[m], n0 = out.length;
+    const n0 = out.length, other = readings(sc, gi, m).map(({ label, go }) => ({ label, go, pic: true })); // drawn beside the sheet, to choose from
     const rests = []; for (let i = evs.length - 1; i >= 0 && evs[i].e.rest; i--) rests.unshift(evs[i]);
     const gap = rests.reduce((a, q) => a + q.len, 0), notes = evs.slice(0, evs.length - rests.length);
     if (fill > 1 && gap >= fill - 1 && notes.length) {
@@ -69,18 +70,17 @@ export function plausible(sc, { name = NAME_DE, max = 60 } = {}) {
         if (q.e.tup) return null;
         const l = q.len + fill, d = decompose(l); if (d.length !== 1) return null;
         // times of the following notes with this correction: they should meet the other voices and the beats
-        let s = 0, n = 0; for (const z of notes.slice(i + 1)) { const t = z.t + fill; s += (onset.get(t) || 0) * 2 + ((t - T) % 48 === 0 ? 0.6 : (t - T) % 24 === 0 ? 0.2 : 0) - (onset.get(z.t) || 0) * 2; n++; }
+        let s = 0, n = 0; for (const z of notes.slice(i + 1)) { const t = z.t + fill; s += (onset.get(t) || 0) * 2 + ((t - L.mStart[m]) % 48 === 0 ? 0.6 : (t - L.mStart[m]) % 24 === 0 ? 0.2 : 0) - (onset.get(z.t) || 0) * 2; n++; }
         return { q, d: d[0], s: n ? s / n : 0.3 + (onset.size ? 0 : 0.2) };
       }).filter(Boolean).sort((a, b) => b.s - a.s).slice(0, 2);
       const drops = rests.slice(-Math.max(1, decompose(fill).length));
-      add({ type: 'short', level: 2, ...lab(notes[notes.length - 1]), key: fill, msg: `Der Takt war beim Lesen zu kurz (es fehlten ${lenText(fill)}); aufgefüllt mit einer Pause.`,
-        fixes: cand.map((k) => ({ label: `${notes.length > 1 ? ord(notes.indexOf(k.q)) + ' ' : ''}Note als ${valText(k.d)}`, go: (s) => { const ev = at(s, gi)[VKEY[0]]; const e = ev[k.q.ei]; e.d = k.d.d; if (k.d.dots) e.dots = k.d.dots; else e.dots = 0; drops.map((r) => r.ei).sort((a, b) => b - a).forEach((i) => ev.splice(i, 1)); } })) });
-    } else if (drop > 0) add({ type: 'left', level: 2, ...lab(evs[0]), key: drop, speck: drop === 1 && evs.every((q) => q.e.rest), msg: `${drop === 1 ? 'Ein Zeichen passte' : drop + ' Zeichen passten'} nicht in den Takt und ${drop === 1 ? 'wurde' : 'wurden'} weggelassen.`, fixes: [] });
-    else if (gap2) add({ type: 'align', level: 1, ...lab(evs[0]), key: 'g', msg: 'Hier wurde wohl eine Pause übersehen. Sie ist an der wahrscheinlichsten Stelle ergänzt.', fixes: [] });
-    else if (off > 0) add({ type: 'align', level: 1, ...lab(evs[0]), key: off, msg: 'Die Töne stehen auf dem Blatt unter denen der anderen Stimmen, klingen hier aber zu einer anderen Zeit. Notenwerte prüfen.', fixes: [] });
-    else if (c > 2.2) add({ type: 'unsure', level: 1, ...lab(evs[0]), key: 'c', msg: 'Notenwerte waren hier schwer zu lesen.', fixes: [] });
+      add({ type: 'short', level: 2, ...lab(notes[notes.length - 1]), key: fill, msg: `Es fehlte ${lenText(fill)}. Am Ende steht dafür jetzt eine Pause.`,
+        fixes: other.length ? other : cand.map((k) => ({ label: `${notes.length > 1 ? ord(notes.indexOf(k.q)) + ' ' : ''}Note als ${valText(k.d)}`, go: (s) => { const ev = at(s, gi)[VKEY[0]]; const e = ev[k.q.ei]; e.d = k.d.d; if (k.d.dots) e.dots = k.d.dots; else e.dots = 0; drops.map((r) => r.ei).sort((a, b) => b - a).forEach((i) => ev.splice(i, 1)); } })) });
+    } else if (drop > 0) add({ type: 'left', level: 2, ...lab(evs[0]), key: drop, speck: drop === 1 && evs.every((q) => q.e.rest), msg: `${drop === 1 ? 'Ein Zeichen passte' : drop + ' Zeichen passten'} nicht in den Takt und ${drop === 1 ? 'wurde' : 'wurden'} weggelassen.`, fixes: other });
+    else if (gap2) add({ type: 'align', level: 1, ...lab(evs[0]), key: 'g', msg: 'Der Takt ging nicht auf. Ergänzt ist eine Pause, es kann aber auch eine Note länger sein.', fixes: other });
+    else if (off > 0) add({ type: 'align', level: 1, ...lab(evs[0]), key: off, msg: 'Auf dem Blatt stehen Töne genau unter denen einer anderen Stimme, klingen hier aber früher oder später.', fixes: other });
+    else if (c > 2.2) add({ type: 'unsure', level: 1, ...lab(evs[0]), key: 'c', msg: 'Die Notenwerte waren hier schwer zu lesen.', fixes: other });
     if (out.length > n0) out[out.length - 1].c = gap2 ? 9 : c;
-    void len;
   }
 
   // printed bar numbers that do not match the count
@@ -188,3 +188,15 @@ const ord = (i) => ['Erste', 'Zweite', 'Dritte', 'Vierte', 'Fünfte', 'Sechste',
 const VN = { w: 'Ganze', h: 'Halbe', q: 'Viertel', e: 'Achtel', s: 'Sechzehntel', t: '32stel' };
 const valText = (d) => (d.dots ? (d.dots > 1 ? 'doppelt punktierte ' : 'punktierte ') : '') + VN[d.d];
 const lenText = (l) => { const d = decompose(l); return d.length === 1 ? (d[0].dots ? 'eine ' : 'eine ') + valText(d[0]) : `${+(l / 48).toFixed(2)} Viertel`.replace('.', ','); };
+
+// what the question is about in a few words, and what to look at on the sheet (shown in the check)
+const VAL = ['Notenwert unklar', 'Vergleiche Köpfe (hohl oder gefüllt), Fähnchen, Balken und Punkte.'], TON = ['Ton unklar', 'Sitzt der Kopf auf einer Linie oder dazwischen? Steht ein ♯, ♭ oder ♮ davor?'];
+const HELP = {
+  short: ['Takt zu kurz', 'Schau, ob eine Note hohl ist, einen Punkt hat oder ob wirklich eine Pause dasteht.'], left: ['Zeichen weggelassen', 'Zähle die Noten und Pausen oben und unten. Was fehlt, ergänzt du mit „+ Note“, „+ Ton“ oder „+ Pause“.'],
+  align: ['Einsatz unklar', 'Was auf dem Blatt genau untereinander steht, erklingt zusammen. Oft ist die Note davor länger.'], unsure: VAL, tuplet: ['Triole unvollständig', 'Steht eine 3 über oder unter der Gruppe? Gehört noch eine Note oder Pause dazu?'],
+  number: ['Taktzahl passt nicht', 'Sieh dir die Takte davor an: Fehlt ein Taktstrich oder ist einer zu viel?'], metre: ['Taktart', 'Sieh am Anfang der ersten Zeile nach.'], free: ['Freie Taktlängen', ''],
+  harm: TON, cross: ['Vorzeichen?', 'Steht direkt vor der Note oder früher im Takt ein ♯, ♭ oder ♮?'], place: TON, leap: ['Großer Sprung', 'Zähle die Hilfslinien nach.'], range: ['Ungewöhnliche Lage', 'Stimmt der Schlüssel? Steht eine kleine 8 darunter?'], octave: ['Oktavlage', 'Steht unter dem Schlüssel eine kleine 8?'], lead: ['Vorzeichen?', 'Steht vor der Note ein ♯ oder ♮?'],
+  key: ['Tonart', 'Zähle die Vorzeichen am Anfang der Zeile.'], tie: ['Bogen', 'Verbindet er zwei gleiche Töne (Haltebogen) oder verschiedene (Bindebogen)?'], span: ['Bogen oder Gabel', 'Geht das Zeichen in der nächsten Zeile weiter?'], text: ['Liedtext', ''], tiesyl: ['Liedtext', ''], sylend: ['Liedtext', 'Geht das Wort in der nächsten Zeile weiter?'], nosyl: ['Liedtext', 'Steht unter diesen Noten Text?'],
+  rep: ['Wiederholung', 'Suche den Doppelpunkt am Taktstrich.'], volta: ['Klammer 1 / 2', ''], nav: ['Sprungzeichen', ''], swap: ['Stimmen vertauscht', 'Hälse nach oben sind die Oberstimme.'], dyn: ['Dynamik', ''], symbol: ['Akkordsymbol', ''],
+};
+export const helpOf = (x) => { const h = HELP[x.type] || ['', '']; return { head: h[0], tip: h[1] }; };

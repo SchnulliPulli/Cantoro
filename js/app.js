@@ -17,7 +17,8 @@ import { parseChord, chordLabel, harmonize, applyChords, chordsOf, suggestChords
 import { SWINGS } from './express.js';
 import * as versions from './versions.js';
 import { audioExport, voicesOf } from './audiofile.js';
-import { _render, FORMATS, exportAs, readProject, PAGE_FORMATS, layoutOf, partLayoutOf, partUnits } from './export.js';
+import { layWords, cleanLay, LAY0 } from './pagelay.js';
+import { _render, FORMATS, exportAs, readProject, PAGE_FORMATS, layoutOf, partLayoutOf, partUnits, partScore } from './export.js';
 import { DRUMS, GROOVES, drumOf } from './drums.js';
 import { barHits, writeBar, grooveHits } from './drumgrid.js';
 import { analyse, labels as anaLabels, degrees, chordText, keyName as anaKey } from './analysis.js';
@@ -1220,6 +1221,7 @@ function toggleAcc() {
 // ----- view like a PDF reader: size, page format, auto-scroll -----
 score.baseZoom = isPhone ? 0.75 : 1;
 score.view = { format: settings.scoreFmt || 'Endless', fit: settings.scoreFit ?? 'width' };
+score.lay = settings.scoreLay || {};
 score.autoScroll = settings.autoScroll !== false;
 const FMT_NAMES = { Endless: 'Endlos', Original: 'wie Original', A4_P: 'A4 hoch', A4_L: 'A4 quer', Letter_P: 'Letter hoch', Letter_L: 'Letter quer' };
 function syncView() {
@@ -1231,9 +1233,13 @@ function syncView() {
   document.querySelectorAll('#vmFmt [data-fmt]').forEach((b) => b.classList.toggle('on', b.dataset.fmt === score.view.format));
   $('autoScrollBtn').classList.toggle('on', score.autoScroll);
   $('vmScroll').checked = score.autoScroll;
+  for (const [id, [k, m]] of Object.entries(VM_L)) { const v = score.lay[k] ?? (m > 1 ? 1 : 0), e = $(id); e.value = v * m; e.parentElement.querySelector('output').textContent = m > 1 ? Math.round(v * m) + ' %' : v || 'auto'; }
+  $('vmLps').parentElement.classList.toggle('hidden', score.view.format === 'Endless');
   settings.scoreFmt = score.view.format; settings.scoreFit = score.view.fit; settings.autoScroll = score.autoScroll;
   saveSettings();
 }
+const VM_L = { vmMpl: ['mpl', 1], vmLps: ['lps', 1], vmSys: ['sys', 100], vmStaff: ['staff', 100] }; let vmT = 0;
+$('vmLay').addEventListener('input', (e) => { const q = VM_L[e.target.id]; if (!q) return; score.lay = { ...score.lay, [q[0]]: +e.target.value / q[1] }; settings.scoreLay = score.lay; syncView(); clearTimeout(vmT); vmT = setTimeout(() => score.steps.length && score.rerender(true), 300); });
 function setScoreView(patch) {
   // "whole page" needs pages: from the endless view it switches to A4
   if (patch.fit === 'page' && score.view.format === 'Endless' && !patch.format) patch.format = 'A4_P';
@@ -4892,7 +4898,7 @@ function propTab(t) {
   $('edPropTabs').querySelectorAll('[data-pt]').forEach((b) => { b.classList.toggle('on', b.dataset.pt === t); b.setAttribute('aria-selected', b.dataset.pt === t); if (b.dataset.pt === t) b.scrollIntoView({ block: 'nearest', inline: 'nearest' }); });
   $('edProps').querySelectorAll('[data-pp]').forEach((p) => p.classList.toggle('hidden', p.dataset.pp !== t));
   $('edProps').querySelector('h2').innerHTML = PROP_TITLES[t];
-  $('edProps').querySelector('.ed-props-box').scrollTop = 0;
+  $('edProps').querySelector('.ed-props-box').scrollTop = 0; if (t === 'page') pgView();
 }
 $('edPropTabs').onclick = (e) => { const b = e.target.closest('[data-pt]'); if (b) propTab(b.dataset.pt); };
 $('edProps').addEventListener('click', (e) => { if (e.target === $('edProps') || e.target.closest('[data-close-props]')) openProps(false); });
@@ -5047,10 +5053,7 @@ const choirStaves = (sc) => { const g = [...new Set(sungLines(sc).map((l) => l.g
 function renderPartsUi() {
   const sc = editor.sc;
   $('edPartSel').innerHTML = `<option value="">Alle Stimmen (ZIP)</option>` + partUnits(sc, staffLabels()).map((u, i) => `<option value="${i}">${esc(u.name)}</option>`).join('') + (choirStaves(sc) ? '<option value="choir">Chorpartitur (nur Singstimmen)</option>' : '');
-  const forParts = $('edPgFor').value === 'parts', L = forParts ? partLayoutOf(sc) : layoutOf(sc);
-  $('edPgBrkL').classList.toggle('hidden', !forParts); $('edPgBrk').checked = !!L.brk;
-  $('edPgFmt').innerHTML = Object.entries(PAGE_FORMATS).map(([k, v]) => `<option value="${k}">${v[0]}</option>`).join('');
-  $('edPgFmt').value = L.format; $('edPgZoom').value = String(L.zoom); $('edPgMargin').value = String(L.margin); $('edPgSys').value = String(L.sys); $('edPgStaff').value = String(L.staff); $('edPgMulti').checked = !!L.multiRest;
+  pgSync(); pgView();
 }
 const staffLabels = () => editor.staves.map((_, gi) => editor.staffLabel(gi));
 const partExport = async (kind, btn) => {
@@ -5073,14 +5076,65 @@ const partExport = async (kind, btn) => {
 };
 $('edPartPdf').onclick = (e) => partExport('pdf', e.currentTarget);
 $('edPartXml').onclick = (e) => partExport('xml', e.currentTarget);
-['edPgFmt', 'edPgZoom', 'edPgMargin', 'edPgSys', 'edPgStaff', 'edPgMulti', 'edPgBrk'].forEach((id) => {
-  $(id).onchange = () => {
-    editor.snapshot();
-    editor.sc[$('edPgFor').value === 'parts' ? 'layoutP' : 'layout'] = { ...($('edPgFor').value === 'parts' ? { brk: $('edPgBrk').checked } : {}), format: $('edPgFmt').value, zoom: +$('edPgZoom').value, margin: +$('edPgMargin').value, sys: +$('edPgSys').value, staff: +$('edPgStaff').value, multiRest: $('edPgMulti').checked };
-    editor.changed(true);
-  };
+// ----- page layout: every setting is kept with the piece; the preview shows the real page -----
+const PG_R = { edPgZoom: ['zoom', 100, ' %'], edPgSys: ['sys', 100, ' %'], edPgStaff: ['staff', 100, ' %'], edPgMx: ['mx', 1, ' mm'], edPgMy: ['my', 1, ' mm'], edPgTs: ['tsize', 100, ' %'], edPgLyr: ['lyr', 100, ' %'] };
+const PG_C = { edPgSpread: 'spread', edPgLast: 'last', edPgTitle: 'title', edPgNo: 'pageNo', edPgMulti: 'multiRest', edPgBrk: 'brk' }, PG_N = { edPgMpl: ['mpl', 16], edPgLps: ['lps', 20], edPgBpp: ['bpp', 200] }, PG_S = { edPgFmt: 'format', edPgNums: 'nums', edPgNames: 'names' };
+const PG_PRE = { normal: {}, big: { zoom: 1.4, sys: 1.2, lyr: 1.15, mx: 10, my: 10 }, dense: { zoom: 0.8, sys: 0.6, staff: 0.8, mx: 8, my: 8 }, a5: { format: 'A5_P', zoom: 0.75, sys: 0.8, mx: 9, my: 9 } };
+const pgParts = () => $('edPgFor').value === 'parts', pgLay = () => (pgParts() ? partLayoutOf : layoutOf)(editor.sc);
+function pgSync() {
+  const L = pgLay();
+  $('edPgBrkL').classList.toggle('hidden', !pgParts());
+  if (!$('edPgFmt').options.length) $('edPgFmt').innerHTML = Object.entries(PAGE_FORMATS).map(([k, v]) => `<option value="${k}">${v[0]}</option>`).join('');
+  for (const [id, [k, m, u]] of Object.entries(PG_R)) { const e = $(id), v = Math.round(L[k] * m); e.value = v; e.parentElement.querySelector('output').textContent = v + u; }
+  for (const [id, k] of Object.entries(PG_C)) $(id).checked = !!L[k];
+  for (const [id, k] of Object.entries(PG_S)) $(id).value = L[k];
+  // both lines and pages given: the bars of a page follow from them
+  const both = L.mpl && L.lps; for (const [id, [k]] of Object.entries(PG_N)) { const e = $(id); e.value = L[k] || ''; e.placeholder = k === 'bpp' && both ? String(L.mpl * L.lps) : 'auto'; } $('edPgBpp').closest('.pg-n').classList.toggle('off', !!(L.lps && !L.bpp));
+  if (document.activeElement !== $('edPgFoot')) $('edPgFoot').value = L.foot;
+}
+// a drag or quick taps count as one step for "Rückgängig"
+let pgUndo = 0, pgT = 0, pgGen = 0, pgPage = 0, pgShown = [], pgBusy = false;
+function pgSet(p) {
+  if (performance.now() - pgUndo > 1500) editor.snapshot(); pgUndo = performance.now();
+  const k = pgParts() ? 'layoutP' : 'layout', L = { ...pgLay(), ...p }; delete L.margin; if (!pgParts()) delete L.brk; editor.sc[k] = L;
+  editor.changed(true); pgSync(); pgView(350);
+}
+$('edPg').addEventListener('input', (e) => {
+  const id = e.target.id;
+  if (PG_R[id]) pgSet({ [PG_R[id][0]]: +e.target.value / PG_R[id][1] });
+  else if (PG_C[id]) pgSet({ [PG_C[id]]: e.target.checked });
+  else if (PG_S[id]) pgSet({ [PG_S[id]]: e.target.value });
+  else if (id === 'edPgFoot') pgSet({ foot: e.target.value });
 });
-$('edPgFor').onchange = renderPartsUi;
+const pgNum = (id, v) => { const [k, max] = PG_N[id], n = Math.max(0, Math.min(max, Math.round(+v) || 0)); pgSet({ [k]: n, ...(k === 'bpp' && n ? { lps: 0 } : k === 'lps' && n ? { bpp: 0 } : {}) }); };
+$('edPg').addEventListener('change', (e) => { if (PG_N[e.target.id]) pgNum(e.target.id, e.target.value); });
+$('edPg').addEventListener('click', (e) => {
+  const n = e.target.closest('[data-n]'), l = e.target.closest('[data-l]');
+  if (l) { const { mpl, lps, bpp, foot, brk } = pgLay(); const L = cleanLay({ ...LAY0, ...PG_PRE[l.dataset.l], ...(l.dataset.l === 'normal' ? {} : { mpl, lps, bpp }), foot, brk, multiRest: pgParts() }); pgSet(L); }
+  // from "auto" the first step takes the number the page has now
+  if (n) { const id = n.dataset.n, now = +$(id).value || 0, d = +n.dataset.d, k = PG_N[id][0], q = pgInfo && pgInfo.pages, has = !q ? 4 : k === 'mpl' ? Math.max(...q.flat()) : k === 'lps' ? Math.max(...q.map((p) => p.length)) : Math.max(...q.map((p) => p.reduce((a, b) => a + b, 0))); pgNum(id, now ? now + d : Math.max(1, has + (d > 0 ? 0 : -1))); }
+});
+$('edPgFor').onchange = () => { pgPage = 0; pgSync(); pgView(); };
+$('edPgPrev').onclick = () => { pgPage--; pgPaint(); }; $('edPgNext').onclick = () => { pgPage++; pgPaint(); };
+$('edPgGo').onclick = () => openProps(true, 'page');
+let pgInfo = null;
+const pgPart = () => { const u = partUnits(editor.sc, staffLabels()); return partScore(editor.sc, u[Math.min(u.length - 1, +$('edPartSel').value || 0)]); };
+function pgPaint() { pgPage = Math.max(0, Math.min(pgShown.length - 1, pgPage)); $('edPgView').innerHTML = pgShown[pgPage] || '<span>Noch keine Noten</span>'; $('edPgPage').textContent = pgShown.length ? `Seite ${pgPage + 1} von ${pgShown.length}` : ''; $('edPgPrev').disabled = pgPage <= 0; $('edPgNext').disabled = pgPage >= pgShown.length - 1; }
+function pgView(wait = 30) {
+  const g = ++pgGen; clearTimeout(pgT); if ($('edProps').classList.contains('hidden') || $('edPgView').closest('.pp').classList.contains('hidden')) return;
+  $('edPgView').classList.add('busy');
+  pgT = setTimeout(async () => {
+    if (pgBusy) { pgView(150); return; } pgBusy = true; // one drawing at a time
+    try {
+      if (!editor.staves.some((s) => s.ev.length)) { pgShown = []; pgInfo = null; $('edPgInfo').textContent = ''; }
+      else { const ps = await _render.pages(pgParts() ? pgPart() : editor.sc); if (g === pgGen) { pgShown = ps.map((p) => p.svg); pgInfo = ps.info; $('edPgInfo').textContent = layWords(ps.info, pgLay().zoom); } }
+      if (g === pgGen) { pgPaint(); $('edPgView').classList.remove('busy'); }
+    } catch (e) { console.warn('Vorschau:', e); if (g === pgGen) { $('edPgView').classList.remove('busy'); $('edPgInfo').textContent = 'Die Vorschau ging nicht: ' + e.message; } }
+    pgBusy = false;
+  }, wait);
+}
+$('edPgPdf').onclick = (e) => (pgParts() ? partExport('pdf', e.currentTarget) : document.querySelector('[data-exp="pdf"]').click());
+$('edPgPrint').onclick = async (e) => { const b = e.currentTarget; if (!pgParts()) { document.querySelector('[data-exp="print"]').click(); return; } b.classList.add('busy'); try { await exportAs('print', pgPart()); } catch (err) { toast('Drucken ging nicht: ' + err.message, 4000); } b.classList.remove('busy'); };
 async function edPractise() {
   if (!editor.staves.some((s) => s.ev.length)) { toast('Noch keine Noten gesetzt.'); return; }
   if (editor.play) editor.stopPlay();
@@ -6475,6 +6529,8 @@ function plausBox() {
       if (b.dataset.p === 'note') { plausShow(); nqOpen(null, x, true); return; }
       if (b.dataset.p === 'go') { plaus.note = null; plaus.i = (plaus.i + +b.dataset.d + plaus.list.length) % plaus.list.length; plausShow(); return; }
       if (b.dataset.p === 'st') { const q = [x, ...x.peers][+b.dataset.i], all = [x, ...x.peers]; q.peers = all.filter((z) => z !== q); q.order = x.order || all; plaus.list[plaus.i] = q; plausShow(); return; } // another staff of this bar
+      if (b.dataset.p === 'help') { plaus.open = !plaus.open; c.querySelector('.pl-help').classList.toggle('hidden', !plaus.open); b.setAttribute('aria-expanded', plaus.open); return; }
+      if (b.dataset.p === 'hear') { barHear(x.gi, x.m); return; }
       if (b.dataset.p === 'small') { plausOpen({ small: true }); return; }
       if (b.dataset.p === 'big') { plausOpen({ small: false }); return; }
       if (b.dataset.p === 'same') { const n = plaus.note; editor.snapshot(); const d = plaus.G.carry(editor.sc, n.ask); editor.changed(); toast(`${d.length === 1 ? 'Ein Takt' : d.length + ' Takte'} ebenso geändert. Rückgängig geht mit dem Pfeil.`, 3000); plausOpen({ from: plaus.i }); return; }
@@ -6507,7 +6563,7 @@ function plausCarry(old) {
 const plausNote = () => { const n = plaus && plaus.note; if (!n || (!n.done.length && !n.ask.length)) return ''; const l = (a) => a.length > 6 ? a.slice(0, 6).join(', ') + ' …' : a.join(', ');
   return `<div class="pl-eq">${n.done.length ? `<span>${ico('check')} Gleiche Stelle, gleich mitgeändert: Takt ${esc(l(n.done.map((d) => d.bar + (d.gi === n.gi ? '' : ` (${editor.staffLabel(d.gi)})`))))}</span>` : ''}${n.ask.length ? `<span>Dieselbe Stelle steht auch in Takt ${esc(l(n.txt))}.</span><button class="btn" data-p="same">Dort auch ändern</button>` : ''}</div>`; };
 async function plausOpen({ quiet = false, from = 0, keep = false, small = null, note = null } = {}) {
-  const [{ plausible, cards }, { checkText, wordsOf }, G] = await Promise.all([import('./plausible.js'), import('./spell.js'), import('./gleich.js')]), sc0 = editor.sc;
+  const [{ plausible, cards, helpOf }, { checkText, wordsOf }, G] = await Promise.all([import('./plausible.js'), import('./spell.js'), import('./gleich.js')]), sc0 = editor.sc;
   let words = []; try { words = await checkText(sc0); } catch (e) { console.warn('Textprüfung:', e); }
   if (editor.sc !== sc0) return 0; // another piece meanwhile
   // after a scan the bars come first; trifles (single words, heads between two places) wait until they are asked for
@@ -6522,7 +6578,7 @@ async function plausOpen({ quiet = false, from = 0, keep = false, small = null, 
   }
   if (!list.length) { if (c) c.remove(); plaus = null; if (!quiet) toast('Alles stimmig: Takte, Töne, Harmonien und Text passen ✓', 2600); return 0; }
   c = plausBox();
-  plaus = { list, i: Math.min(from, list.length - 1), sc: editor.sc, small, rest: all.small, G, note, words: wordsOf };
+  plaus = { help: helpOf, list, i: Math.min(from, list.length - 1), sc: editor.sc, small, rest: all.small, G, note, words: wordsOf };
   plausShow(keep);
   return list.length;
 }
@@ -6549,16 +6605,27 @@ function plausShow(keep = false) { // keep: the selection stays where it is
   const c = document.getElementById('plausCard'), { list, i } = plaus, x = list[i];
   // several staves of the same bar: one question, the staves to choose from
   const P = [x, ...(x.peers || [])], S = [...new Set(P.map((q) => q.gi))].sort((a, b) => a - b), staves = S.length > 1 ? `<div class="pl-st">${S.map((g) => `<button data-p="st" data-i="${P.findIndex((q) => q.gi === g)}" class="${g === x.gi ? 'on' : ''}">${esc(editor.staffLabel(g))}</button>`).join('')}</div>` : '';
-  c.innerHTML = `<div class="pl-h"><b>Prüfung</b><span class="muted small">${plaus.small ? 'Kleinigkeiten · ' : ''}${i + 1} von ${list.length}</span><button class="btn ghost" data-p="go" data-d="-1" title="Zurück">${ico('left')}</button><button class="btn ghost" data-p="go" data-d="1" title="Weiter">${ico('right')}</button><button class="btn ghost" data-p="x" title="Schließen">${ico('x')}</button></div>`
-    + plausNote() + staves + `<div class="pl-t"><b>Takt ${x.bar} · ${esc(editor.staffLabel(x.gi))}</b><span>${esc(x.msg)}</span></div><canvas class="pl-pic hidden" title="So steht es auf dem Blatt"></canvas><div class="nq-bar" title="So hat Cantoro den Takt gelesen. Tippe eine Note an, um sie zu ändern."></div>${i || x.type === 'text' ? '' : '<div class="muted small pl-tip">Oben das Blatt, darunter der gelesene Takt. Tippe darin eine Note an, um sie zu ändern.</div>'}${i ? '' : plausAuto()}`
-    + `<div class="pl-b">${x.fixes.map((f, k) => `<button class="btn${k ? '' : ' primary'}" data-p="fix" data-i="${k}">${esc(f.label)}</button>`).join('')}${x.type !== 'text' ? `<button class="btn${x.fixes.length ? '' : ' primary'}" data-p="note">Note ändern</button>` : ''}<button class="btn" data-p="ok">Passt so</button>${plausSure(list).length > 1 && x.type === 'text' ? `<button class="btn" data-p="all" title="Wörter, die in anderen Stimmen oder an anderer Stelle schon richtig stehen">Alle ${plausSure(list).length} sicheren Wörter übernehmen</button>` : ''}${x.edit ? '<button class="btn" data-p="own">Selbst schreiben</button>' : ''}</div>`;
+  const H = plaus.help(x), pics = x.fixes.map((f, k) => [f, k]).filter(([f]) => f.pic), txt = x.fixes.map((f, k) => [f, k]).filter(([f]) => !f.pic), text = x.type === 'text', sure = plausSure(list).length;
+  c.innerHTML = `<div class="pl-h"><b>Prüfung</b><span class="muted small">${plaus.small ? 'Kleinigkeiten · ' : ''}${i + 1} von ${list.length}</span><button class="btn ghost" data-p="help" title="So geht die Prüfung" aria-expanded="${!!plaus.open}">${ico('help')}</button><button class="btn ghost" data-p="go" data-d="-1" title="Zurück">${ico('left')}</button><button class="btn ghost" data-p="go" data-d="1" title="Weiter, ohne zu antworten">${ico('right')}</button><button class="btn ghost" data-p="x" title="Schließen">${ico('x')}</button></div><div class="pl-pr"><i style="width:${Math.round(((i + 1) / list.length) * 100)}%"></i></div>`
+    + plausNote() + `<div class="pl-help${plaus.open ? '' : ' hidden'}"><p><b>1.</b> Oben ist das Blatt, darunter das, was Cantoro gelesen hat. Die fragliche Note ist rot.</p><p><b>2.</b> Ist beides gleich? Dann „Passt so“.</p><p><b>3.</b> Sieht eine der anderen Lesarten aus wie das Blatt? Tippe sie an.</p><p><b>4.</b> Sonst tippe im gelesenen Takt die falsche Note an und ändere sie. Gleiche Stellen werden mitgeändert, alles lässt sich rückgängig machen.</p></div>`
+    + staves + `<div class="pl-t"><b>Takt ${x.bar} · ${esc(editor.staffLabel(x.gi))}${H.head ? `<em>${esc(H.head)}</em>` : ''}</b><span>${esc(x.msg)}</span>${H.tip ? `<span class="pl-tip">${ico('eye')}${esc(H.tip)}</span>` : ''}</div><canvas class="pl-pic hidden" title="So steht es auf dem Blatt"></canvas><div class="nq-bar" title="So hat Cantoro den Takt gelesen. Tippe eine Note an, um sie zu ändern."></div>`
+    + (pics.length ? `<div class="pl-alt"><span>Oder sieht es so aus?</span><div>${pics.map(([f, k]) => `<button data-p="fix" data-i="${k}" title="${esc(f.label)} übernehmen"><i class="pl-mini"></i><small>${esc(f.label)}</small></button>`).join('')}</div></div>` : '') + (i ? '' : plausAuto())
+    + `<div class="pl-b">${txt.map(([f, k], j) => `<button class="btn${j ? '' : ' primary'}" data-p="fix" data-i="${k}">${esc(f.label)}</button>`).join('')}<button class="btn${txt.length ? '' : ' primary'}" data-p="ok">Passt so</button>${!text ? '<button class="btn" data-p="note">Note ändern</button>' : ''}${sure > 1 && text ? `<button class="btn" data-p="all" title="Wörter, die in anderen Stimmen oder an anderer Stelle schon richtig stehen">Alle ${sure} sicheren Wörter übernehmen</button>` : ''}${x.edit ? '<button class="btn" data-p="own">Selbst schreiben</button>' : ''}${!text ? `<button class="btn pl-hear" data-p="hear" title="Diesen Takt anhören" aria-label="Diesen Takt anhören">${ico('volume')}</button>` : ''}</div>`;
   const pic = c.querySelector('canvas'); if (plausPic(pic, x)) pic.classList.remove('hidden');
   if (activeTab !== 'edit') return;
   if (!keep) { editor.staff = x.gi; editor.voice = x.v || 0; editor.sel = x.ei; editor.anchor = null; editor.msel = []; editor.selByUser = true; }
   // every doubtful note is orange, the one the card talks about red
   editor.marks = [...list.flatMap((q) => [q, ...(q.peers || [])]).filter((q) => q !== x && q.type !== 'text'), x].map((q) => ({ gi: q.gi, v: q.v || 0, ei: q.ei, ...(q.ni != null ? { ni: q.ni } : {}), color: q === x ? '#e5484d' : '#e58a00' }));
   barDraw(c.querySelector('.nq-bar'), x, editor.marks, x.type === 'text');
+  // the other readings as small pictures
+  c.querySelectorAll('.pl-mini').forEach((box, n) => { const [f] = pics[n], cp = JSON.parse(JSON.stringify(editor.sc)); try { f.go(cp); import('./barview.js').then((B) => B.drawBar(box, cp, { gi: x.gi, m: x.m, marks: [], alt: true })).catch(() => {}); } catch (e) { box.closest('button').remove(); } });
   editor.render(); syncEditorUI();
+}
+// one bar of one staff, as it was read
+let hearT = [];
+function barHear(gi, m) {
+  hearT.forEach(clearTimeout); hearT = []; engine.init(); const L = edLayout(editor.sc), q = 30000 / Math.max(50, Math.min(140, editor.sc.tempo || 90)) / 24;
+  L.pv.forEach((pv) => (pv[gi] || []).filter((z) => z.first && !z.e.rest && !z.e.gr && z.t > L.mStart[m] - 0.5 && z.t < L.mStart[m] + L.mLen[m] - 0.5).forEach((z) => hearT.push(setTimeout(() => editor.audition(z.e.n.map((n) => n.m), Math.max(0.15, (evLen(z.e) * q) / 1000)), (z.t - L.mStart[m]) * q))));
 }
 $('eaPlaus').onclick = () => plausOpen();
 
@@ -6615,7 +6682,7 @@ function nqSync(place = false) {
   let triBase = null; if (!P && e.tup === true) { const g = tupGroups(editor.ev), l = editor.ev; let i = editor.sel, j = i; while (i > 0 && !(g[i] && g[i].start)) i--; while (l[j + 1] && !(g[j] && g[j].stop)) j++; const s = l.slice(i, j + 1).reduce((n, q) => n + (q.gr ? 0 : evLen(q)), 0) / 2; triBase = { 96: 'h', 48: 'q', 24: 'e', 12: 's' }[Math.round(s)] || null; }
   const bow = P || e.rest ? null : editor.bowAt();
   const html = `<div class="nq-h"><button data-q="prev" title="Vorige Note" aria-label="Vorige Note">${ico('left')}</button><b>${e.rest ? 'Pause' : esc((one != null ? [n] : e.n).map(nqName).join(' '))}</b><span class="muted small">${P ? `${nq.pre + 1} von ${editor.pre.ev.length} · Vor-Eingabe` : `Takt ${measNo(L, m)} · ${esc(editor.staffLabel(editor.staff))}`}</span><button data-q="next" title="Nächste Note" aria-label="Nächste Note">${ico('right')}</button><button data-q="x" title="Schließen" aria-label="Schließen">${ico('x')}</button></div>`
-    + (nq.issue ? `<div class="nq-q">${esc(nq.issue.msg)}</div>` : '') + `<canvas class="pl-pic hidden" title="So steht es auf dem Blatt"></canvas>${P ? '' : '<div class="nq-bar" title="Tippe eine Note an"></div>'}`
+    + (nq.issue ? `<div class="nq-q">${esc((plaus && plaus.help && plaus.help(nq.issue).tip) || nq.issue.msg)}</div>` : '') + `<canvas class="pl-pic hidden" title="So steht es auf dem Blatt"></canvas>${P ? '' : '<div class="nq-bar" title="Tippe eine Note an"></div>'}`
     + (!e.rest && e.n.length > 1 ? `<div class="nq-r nq-ch">${b('all', 'Akkord', 'Alle Töne des Akkords', one == null)}${e.n.map((q, i) => b('n:' + i, esc(nqName(q)), 'Nur diesen Ton', one === i)).join('')}</div>` : '')
     + (e.rest ? '' : `<div class="nq-r">${b('down', ico('down'), 'Tiefer')}${b('up', ico('up'), 'Höher')}${b('acc:-1', '♭', 'Mit b', same && alt === -1, 'ac')}${b('acc:0', '♮', 'Ohne Vorzeichen', same && alt === 0, 'ac')}${b('acc:1', '♯', 'Mit Kreuz', same && alt === 1, 'ac')}</div>`)
     + `<div class="nq-r">${NQ_DUR.map((d) => b('d:' + d, noteIcon(d), (DURS.find((x) => x.id === d) || {}).name || d, e.d === d)).join('')}${b('dot', '<i class="nq-dot"></i>', 'Punktiert', !!e.dots)}${P ? '' : b('tri', '3', 'Triole: Notenwert wählen', e.tup === true || !!nq.tri)}</div>`
@@ -7457,7 +7524,7 @@ async function omrTake(at = null) {
   setTimeout(async () => {
     editorAtBar(0); const n = await plausOpen({ quiet: true });
     if (at) { editor.staff = at.gi; editor.voice = at.v; editor.sel = at.ei; editor.anchor = null; editor.msel = []; editor.marks = []; editor.selByUser = true; await editor.render(); editor.scrollToSel(); editor.notify(); nqOpen(); return; }
-    toast(`„${editor.sc.title}“ geöffnet.${auto.length ? ` ${auto.length} Kleinigkeit${auto.length > 1 ? 'en' : ''} selbst berichtigt.` : ''} ${n ? (n === 1 ? 'Eine Stelle' : n + ' Stellen') + ' bitte ansehen.' : plaus && plaus.rest && plaus.rest.length ? 'Alle Takte passen, nur Kleinigkeiten sind noch unsicher.' : 'Die Prüfung hat nichts Auffälliges gefunden.'}`, 4000);
+    if (!n) toast(`„${editor.sc.title}“ geöffnet.${auto.length ? ` ${auto.length} Kleinigkeit${auto.length > 1 ? 'en' : ''} selbst berichtigt.` : ''} ${plaus && plaus.rest && plaus.rest.length ? 'Alle Takte passen, nur Kleinigkeiten sind noch unsicher.' : 'Die Prüfung hat nichts Auffälliges gefunden.'}`, 4000);
   }, 80);
 }
 // the page picture larger: two fingers, double tap or the mouse wheel; one finger moves it then
