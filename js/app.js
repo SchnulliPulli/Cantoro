@@ -6561,7 +6561,7 @@ async function scanBitmap(im, x = 0, y = 0, w = im.w, h = im.h) {
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const v = im.gray[(y + j) * im.w + x + i], q = (j * w + i) * 4; d.data[q] = d.data[q + 1] = d.data[q + 2] = v; d.data[q + 3] = 255; }
   g.putImageData(d, 0, 0); return c;
 }
-function plausClose() { nqClose(false);  const c = document.getElementById('plausCard'); if (!c) return; c.remove(); plaus = null; editor.marks = []; }
+function plausClose() { tmClose(); nqClose(false);  const c = document.getElementById('plausCard'); if (!c) return; c.remove(); plaus = null; editor.marks = []; }
 function plausBox() {
   let c = document.getElementById('plausCard');
   if (!c) {
@@ -6571,6 +6571,8 @@ function plausBox() {
       const b = e.target.closest('button'); if (!b || !plaus) return; const x = plaus.list[plaus.i];
       if (b.dataset.p === 'x') { plausClose(); if (scanChk) chkEnd(); else editor.render(); return; }
       if (b.dataset.p === 'sheet') { chkSheet(plaus.list[plaus.i] && plaus.list[plaus.i].m); return; }
+      if (b.dataset.p === 'time') { tmOpen(x ? x.m : scanCmp ? scanCmp.bar() : 0, x ? x.gi : 0); return; }
+      if (b.dataset.p === 'side') { chkEnd(); plausClose(); if (scanCmp) { scanCmp.side(true); scanCmp.flags(null); } return; }
       if (b.dataset.p === 'pin') { if (scanChk) scanChkOut('edit', plaus.i); else { settings.checkIn = 'scan'; saveSettings(); scanCheck(editor.sc.scan.id, null, plaus.i); } return; }
       if (b.dataset.p === 'out') { scanChkOut(b.dataset.to); return; }
       if (b.dataset.p === 'undo') { editor.undo(); plausOpen({ from: plaus.i }); return; }
@@ -6625,23 +6627,55 @@ async function plausOpen({ quiet = false, from = 0, keep = false, small = null, 
   const list = small ? all.small : all.big;
   let c = document.getElementById('plausCard');
   if (!list.length && sc0.scan && sc0.scan.id) { // a scan: single notes can still be corrected
-    plausBox(); plaus = { list, i: 0, sc: sc0, rest: all.small, G, note }; c = document.getElementById('plausCard'); if (inCheck()) { editor.marks = []; editor.render(); } chkSync(); c.classList.add('pl-done'); chkLook();
-    c.innerHTML = `<div class="pl-h"><b>Prüfung</b><span class="muted small">${all.small.length ? 'Takte fertig ✓' : 'nichts mehr offen ✓'}</span>${plausPin()}<button class="btn ghost" data-p="x" title="Schließen">${ico('x')}</button></div><div class="pl-t"><span>${all.small.length ? 'Keine Fragen zu Takten mehr. ' + plausSmall(all.small) : 'Takte, Töne und Harmonien passen zusammen.'} Ist doch eine Note falsch? Tippe sie an.</span></div>${plausNote()}<canvas class="pl-pic hidden"></canvas><div class="nq-bar hidden"></div>${plausAuto()}<div class="pl-b">${scanChk ? `<button class="btn primary" data-p="out" data-to="score">${ico('play')} Noten üben</button><button class="btn" data-p="out" data-to="edit">${ico('pen')} Bearbeiten</button>` : '<button class="btn primary" data-p="x">Fertig</button>'}${all.small.length ? '<button class="btn" data-p="small">Kleinigkeiten ansehen</button>' : ''}</div>`;
+    plausBox(); plaus = { list, i: 0, sc: sc0, rest: all.small, G, note }; c = document.getElementById('plausCard'); if (inCheck()) { editor.marks = []; editor.render(); } chkSync(); c.classList.add('pl-done'); if (scanChk) scanChk.sheet = false; chkLook(); chkFlags();
+    c.innerHTML = `<div class="pl-h"><b>Prüfung</b><span class="muted small">${all.small.length ? 'Takte fertig ✓' : 'nichts mehr offen ✓'}</span>${plausPin()}<button class="btn ghost" data-p="x" title="Schließen">${ico('x')}</button></div><div class="pl-t"><span>${all.small.length ? 'Keine Fragen zu Takten mehr. ' + plausSmall(all.small) : 'Takte, Töne und Harmonien passen zusammen.'} Ist doch eine Note falsch? Tippe sie an.</span></div>${plausNote()}<canvas class="pl-pic hidden"></canvas><div class="nq-bar hidden"></div>${plausAuto()}<div class="pl-b">${scanChk ? `${tmPill('p', 0)}<button class="btn" data-p="side">${ico('cols')} Mit Original vergleichen</button><button class="btn primary" data-p="out" data-to="score">${ico('play')} Noten üben</button><button class="btn" data-p="out" data-to="edit">${ico('pen')} Bearbeiten</button>` : '<button class="btn primary" data-p="x">Fertig</button>'}${all.small.length ? '<button class="btn" data-p="small">Kleinigkeiten ansehen</button>' : ''}</div>`;
     return 0;
   }
   if (!list.length) { if (c) c.remove(); plaus = null; if (!quiet) toast('Alles stimmig: Takte, Töne, Harmonien und Text passen ✓', 2600); return 0; }
   c = plausBox(); c.classList.remove('pl-done'); chkLook();
   plaus = { help: helpOf, list, i: Math.min(from, list.length - 1), sc: editor.sc, small, rest: all.small, G, note, words: wordsOf };
-  plausShow(keep);
+  plausShow(keep); chkLook(); chkFlags();
   return list.length;
 }
-// phone: the questions fill the screen, this button shows the sheet above them
-const chkSheetBtn = (at) => { const on = !!scanChk && !!scanChk.sheet; return scanChk ? `<button class="btn ghost chk-sheet${on ? ' on' : ''}" data-${at}="sheet" title="Ganzes Blatt zeigen" aria-label="Ganzes Blatt zeigen" aria-pressed="${on}">${ico('image')}</button>` : ''; };
-function chkSheet(m) { scanChk.sheet = !scanChk.sheet; const on = scanChk.sheet; document.querySelectorAll('.chk-sheet').forEach((b) => { b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); chkLook(m); }
+// phone: the questions fill the screen, this button changes to the piece with every open bar marked and back
+const chkSheetBtn = (at) => (scanChk ? `<button class="btn ghost chk-sheet" data-${at}="sheet" title="Zum Stück: offene Takte ansehen und auswählen" aria-label="Zum Stück">${ico('image')}<span>Stück</span></button>` : '');
+function chkSheet(m, on = !scanChk.sheet) { if (!scanChk) return; scanChk.sheet = on; chkLook(m); }
 // without open questions the sheet is there by itself: a note is picked on it
 function chkLook(m = null) {
-  if (!scanChk) return; const T = $('tab-scan').classList, was = T.contains('chk-bl'), on = !!scanChk.sheet || (!nq && !!document.querySelector('#scanChk > .pl-done')); T.toggle('chk-bl', on);
-  if (on && !was && scanCmp && m != null) scanCmp.at(m, true);
+  if (!scanChk) return; const T = $('tab-scan').classList, was = T.contains('chk-bl') || T.contains('chk-piece'), done = !nq && !!document.querySelector('#scanChk > .pl-done'); T.toggle('chk-piece', !!scanChk.sheet && !done); T.toggle('chk-bl', done);
+  if ((scanChk.sheet || done) && !was && scanCmp && m != null) scanCmp.at(m, true);
+  let b = document.querySelector('#scanChk > .chk-bar'); if (!b) { b = document.createElement('div'); b.className = 'chk-bar'; $('scanChk').append(b); b.onclick = (e) => { if (e.target.closest('button')) chkSheet(null, false); }; }
+  const n = plaus ? new Set(plaus.list.map((q) => q.m)).size : 0; b.innerHTML = `<span>${n ? `<b>${n === 1 ? 'Ein Takt' : n + ' Takte'} offen.</b> Tippe einen an.` : 'Tippe einen Takt an, um ihn zu ändern.'}</span><button class="btn primary">${ico('left')} Zur Prüfung</button>`;
+}
+// the open questions are marked on the sheet and in the notes
+const chkFlags = () => { if (scanChk && scanCmp && plaus) scanCmp.flags(plaus.list.flatMap((q) => [q, ...(q.peers || [])]).map((q) => [q.gi, q.m])); };
+// ----- time signature and upbeat right from the check: the bars keep their notes, values are fitted (js/umtakt.js) -----
+const tmPill = (at, m) => { if (!editor.sc.scan) return ''; const L = edLayout(editor.sc), t = L.mTime[Math.max(0, Math.min(m, L.nMeas - 1))]; return `<button class="tm-pill" data-${at}="time" title="Taktart oder Auftakt ändern" aria-label="Taktart ${t.join('/')} ändern">${t.join('/')}</button>`; };
+let tm = null;
+function tmClose() { if (!tm) return; tm.el.remove(); tm = null; document.body.classList.remove('tm-on'); }
+async function tmOpen(m, gi) {
+  tmClose(); if (nq) nqClose(); const U = await import('./umtakt.js'); if (!inCheck()) return;
+  const L = edLayout(editor.sc), el = document.createElement('div'); m = Math.max(0, Math.min(m, L.nMeas - 1)); el.className = 'plaus tm'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Taktart ändern'); checkBox().append(el); document.body.classList.add('tm-on');
+  tm = { el, m, gi, U, time: L.mTime[m].join('/'), scope: 'all', up: editor.sc.pickup || 0 }; el.onclick = tmClick; el.onchange = (e) => { if (e.target.dataset.t === 'up') { tm.up = +e.target.value; tmShow(); } if (e.target.dataset.t === 'own') { const v = [...el.querySelectorAll('[data-t=own]')].map((q) => Math.max(1, Math.min(32, +q.value || 4))); tm.time = v.join('/'); tmShow(); } }; tmShow();
+}
+const tmTry = (sc) => tm.U.retime(sc, { time: tm.time.split('/').map(Number), from: tm.scope === 'all' ? 0 : tm.m, to: tm.scope === 'bar' ? tm.m : null, pickup: tm.scope === 'all' ? tm.up : null });
+function tmShow() {
+  const L = edLayout(editor.sc), list = ['2/4', '3/4', '4/4', '2/2', '3/2', '3/8', '6/8', '9/8', '12/8', '5/4', '6/4', '7/8'], [b, bt] = tm.time.split('/').map(Number), one = (k, t) => `<button data-t="scope" data-v="${k}" class="${tm.scope === k ? 'on' : ''}">${t}</button>`;
+  tm.el.innerHTML = `<div class="pl-h"><b>Taktart</b><span class="muted small">Takt ${measNo(L, tm.m)}</span><button class="btn ghost" data-t="x" title="Schließen" aria-label="Schließen">${ico('x')}</button></div><canvas class="pl-pic hidden" title="So steht es auf dem Blatt"></canvas><div class="nq-bar"></div>
+    <div class="tm-g">${list.map((t) => `<button data-t="time" data-v="${t}" class="${t === tm.time ? 'on' : ''}">${t}</button>`).join('')}</div>
+    <div class="tm-r"><label>Eigene <input type="number" min="1" max="32" value="${b}" data-t="own" inputmode="numeric" aria-label="Zähler"> / <select data-t="own" aria-label="Nenner">${[2, 4, 8, 16].map((q) => `<option${q === bt ? ' selected' : ''}>${q}</option>`).join('')}</select></label>${tm.scope === 'all' ? `<label>Auftakt <select data-t="up">${pickupOpts(b, bt)}</select></label>` : ''}</div>
+    <div class="tm-s" role="group" aria-label="Wo gilt sie">${one('all', 'Ganzes Stück')}${tm.m ? one('here', 'Ab diesem Takt') : ''}${one('bar', 'Nur dieser Takt')}</div>
+    <p class="muted small tm-i"></p><div class="pl-b"><button class="btn primary" data-t="ok">Übernehmen</button><button class="btn" data-t="x">Abbrechen</button></div>`;
+  const up = tm.el.querySelector('[data-t=up]'); if (up) { up.value = String(tm.up); if (up.selectedIndex < 0) { up.insertAdjacentHTML('beforeend', `<option value="${tm.up}" selected>wie jetzt</option>`); up.value = String(tm.up); } }
+  const pic = tm.el.querySelector('canvas'), cp = JSON.parse(JSON.stringify(editor.sc)); if (plausPic(pic, { m: tm.m, gi: tm.gi })) pic.classList.remove('hidden'); let r = null; try { r = tmTry(cp); } catch (e) { console.warn('Taktart:', e); }
+  const box = tm.el.querySelector('.nq-bar'); import('./barview.js').then((B) => B.drawBar(box, r ? cp : editor.sc, { gi: tm.gi, m: tm.m, marks: [] })).catch(() => {});
+  tm.el.querySelector('.tm-i').textContent = !r || !r.changed ? 'Alle Noten bleiben, wie sie sind.' : `In ${r.changed === 1 ? 'einem Takt' : r.changed + ' Takten'} werden die Notenwerte passend gemacht.${r.free ? ` ${r.free === 1 ? 'Ein Takt behält' : r.free + ' Takte behalten'} die alte Länge, weil zu viele Noten darin stehen.` : ''}`;
+}
+function tmClick(e) {
+  const b = e.target.closest('button[data-t]'); if (!b || !tm) return; const { t, v } = b.dataset;
+  if (t === 'x') { tmClose(); return; } if (t === 'time') { tm.time = v; const [n, d] = v.split('/'); if (tm.up >= (n * 192) / d) tm.up = 0; } if (t === 'scope') tm.scope = v;
+  if (t !== 'ok') { tmShow(); return; }
+  const at = plaus ? plaus.i : 0, m = tm.m; editor.snapshot(); const r = tmTry(editor.sc), txt = tm.time; tmClose(); editor.sel = Math.min(editor.sel, editor.ev.length - 1); editor.anchor = null; editor.msel = []; editor.changed(); plausOpen({ from: at }).then(() => chkSync(m)); toast(`${txt}${r.changed ? ` · ${r.changed} ${r.changed === 1 ? 'Takt' : 'Takte'} angepasst` : ''}. Rückgängig geht mit dem Pfeil.`, 3000);
 }
 const plausPin = () => { const S = editor.sc.scan; return chkSheetBtn('p') + (scanChk && editor.undoStack.length ? `<button class="btn ghost" data-p="undo" title="Rückgängig" aria-label="Rückgängig">${ico('undo')}</button>` : '') + (S && S.id && S.bars ? `<button class="btn ghost" data-p="pin" title="${scanChk ? 'Im Notensatz weiter prüfen' : 'Fest auf der Scannen-Seite prüfen, neben dem ganzen Blatt'}" aria-label="${scanChk ? 'Im Notensatz weiter prüfen' : 'Auf der Scannen-Seite prüfen'}">${ico(scanChk ? 'pen' : 'pin')}</button>` : ''); };
 const plausSmall = (l) => { const w = l.filter((q) => q.type === 'text').length, n = l.length - w, a = [w && (w === 1 ? 'ein Wort' : w + ' Wörter'), n && (n === 1 ? 'eine einzelne Note' : n + ' einzelne Noten')].filter(Boolean); return `Schlecht zu lesen war${l.length > 1 ? 'en' : ''} noch ${a.join(' und ')}, vermutlich stimmt das meiste.`; };
@@ -6670,7 +6704,7 @@ function plausShow(keep = false) { // keep: the selection stays where it is
   const H = plaus.help(x), pics = x.fixes.map((f, k) => [f, k]).filter(([f]) => f.pic), txt = x.fixes.map((f, k) => [f, k]).filter(([f]) => !f.pic), text = x.type === 'text', sure = plausSure(list).length;
   c.innerHTML = `<div class="pl-h"><b>Prüfung</b><span class="muted small">${plaus.small ? 'Kleinigkeiten · ' : ''}${i + 1} von ${list.length}</span>${plausPin()}<button class="btn ghost" data-p="help" title="So geht die Prüfung" aria-expanded="${!!plaus.open}">${ico('help')}</button><button class="btn ghost" data-p="go" data-d="-1" title="Zurück">${ico('left')}</button><button class="btn ghost" data-p="go" data-d="1" title="Weiter, ohne zu antworten">${ico('right')}</button><button class="btn ghost" data-p="x" title="Schließen">${ico('x')}</button></div><div class="pl-pr"><i style="width:${Math.round(((i + 1) / list.length) * 100)}%"></i></div>`
     + plausNote() + `<div class="pl-help${plaus.open ? '' : ' hidden'}"><p><b>1.</b> Oben ist das Blatt, darunter das, was Cantoro gelesen hat. Die fragliche Note ist rot.</p><p><b>2.</b> Ist beides gleich? Dann „Passt so“.</p><p><b>3.</b> Sieht eine der anderen Lesarten aus wie das Blatt? Tippe sie an.</p><p><b>4.</b> Sonst tippe im gelesenen Takt die falsche Note an und ändere sie. Gleiche Stellen werden mitgeändert, alles lässt sich rückgängig machen.</p></div>`
-    + staves + `<div class="pl-t"><b>Takt ${x.bar} · ${esc(editor.staffLabel(x.gi))}${H.head ? `<em>${esc(H.head)}</em>` : ''}</b><span>${esc(x.msg)}</span>${H.tip ? `<span class="pl-tip">${ico('eye')}${esc(H.tip)}</span>` : ''}</div><canvas class="pl-pic hidden" title="So steht es auf dem Blatt"></canvas><div class="nq-bar" title="So hat Cantoro den Takt gelesen. Tippe eine Note an, um sie zu ändern."></div>`
+    + staves + `<div class="pl-t"><b>Takt ${x.bar} · ${esc(editor.staffLabel(x.gi))}${tmPill('p', x.m)}${H.head ? `<em>${esc(H.head)}</em>` : ''}</b><span>${esc(x.msg)}</span>${H.tip ? `<span class="pl-tip">${ico('eye')}${esc(H.tip)}</span>` : ''}</div><canvas class="pl-pic hidden" title="So steht es auf dem Blatt"></canvas><div class="nq-bar" title="So hat Cantoro den Takt gelesen. Tippe eine Note an, um sie zu ändern."></div>`
     + (pics.length ? `<div class="pl-alt"><span>Oder sieht es so aus?</span><div>${pics.map(([f, k]) => `<button data-p="fix" data-i="${k}" title="${esc(f.label)} übernehmen"><i class="pl-mini"></i><small>${esc(f.label)}</small></button>`).join('')}</div></div>` : '') + (i ? '' : plausAuto())
     + `<div class="pl-b">${txt.map(([f, k], j) => `<button class="btn${j ? '' : ' primary'}" data-p="fix" data-i="${k}">${esc(f.label)}</button>`).join('')}<button class="btn${txt.length ? '' : ' primary'}" data-p="ok">Passt so</button>${!text ? '<button class="btn" data-p="note">Note ändern</button>' : ''}${sure > 1 && text ? `<button class="btn" data-p="all" title="Wörter, die in anderen Stimmen oder an anderer Stelle schon richtig stehen">Alle ${sure} sicheren Wörter übernehmen</button>` : ''}${x.edit ? '<button class="btn" data-p="own">Selbst schreiben</button>' : ''}${!text ? `<button class="btn pl-hear" data-p="hear" title="Diesen Takt anhören" aria-label="Diesen Takt anhören">${ico('volume')}</button>` : ''}</div>`;
   const pic = c.querySelector('canvas'); if (plausPic(pic, x)) pic.classList.remove('hidden');
@@ -6747,7 +6781,7 @@ function nqSync(place = false) {
   // the value the triplet of this note is made of (a third of the group)
   let triBase = null; if (D) triBase = e.tup ? e.d : null; else if (!P && e.tup === true) { const g = tupGroups(editor.ev), l = editor.ev; let i = editor.sel, j = i; while (i > 0 && !(g[i] && g[i].start)) i--; while (l[j + 1] && !(g[j] && g[j].stop)) j++; const s = l.slice(i, j + 1).reduce((n, q) => n + (q.gr ? 0 : evLen(q)), 0) / 2; triBase = { 96: 'h', 48: 'q', 24: 'e', 12: 's' }[Math.round(s)] || null; }
   const bow = P || D || e.rest ? null : editor.bowAt();
-  const html = `<div class="nq-h"><button data-q="prev" title="Vorige Note" aria-label="Vorige Note">${ico('left')}</button><b>${R ? (many === 1 ? '1 gewählt' : many + ' gewählt') : e.rest ? 'Pause' : esc((one != null ? [n] : e.n).map(nqName).join(' '))}</b><span class="muted small">${P ? `${nq.pre + 1} von ${editor.pre.ev.length} · Vor-Eingabe` : `Takt ${measNo(L, m)} · ${esc(editor.staffLabel(editor.staff))}`}</span>${P ? '' : chkSheetBtn('q')}<button data-q="next" title="Nächste Note" aria-label="Nächste Note">${ico('right')}</button><button data-q="x" title="Schließen" aria-label="Schließen">${ico('x')}</button></div>`
+  const html = `<div class="nq-h"><button data-q="prev" title="Vorige Note" aria-label="Vorige Note">${ico('left')}</button><b>${R ? (many === 1 ? '1 gewählt' : many + ' gewählt') : e.rest ? 'Pause' : esc((one != null ? [n] : e.n).map(nqName).join(' '))}</b><span class="muted small">${P ? `${nq.pre + 1} von ${editor.pre.ev.length} · Vor-Eingabe` : `Takt ${measNo(L || edLayout(editor.sc), m)} · ${esc(editor.staffLabel(editor.staff))}`}</span>${P ? '' : tmPill('q', m) + chkSheetBtn('q')}<button data-q="next" title="Nächste Note" aria-label="Nächste Note">${ico('right')}</button><button data-q="x" title="Schließen" aria-label="Schließen">${ico('x')}</button></div>`
     + (nq.issue ? `<div class="nq-q">${esc((plaus && plaus.help && plaus.help(nq.issue).tip) || nq.issue.msg)}</div>` : '') + `<canvas class="pl-pic hidden" title="So steht es auf dem Blatt"></canvas>${P ? '' : '<div class="nq-bar" title="Tippe eine Note an"></div>'}`
     + (off ? `<div class="nq-fit"><b>${esc(takt.says(off))}</b>${takt.canFit(D) ? b('fit', off < 0 ? 'Mit Pause auffüllen' : 'Pause am Ende kürzen', off < 0 ? 'Eine Pause ans Ende des Taktes' : 'Die Pause am Ende des Taktes gibt den Platz her') : ''}${b('drop', 'Zurücksetzen', 'Den Takt so lassen, wie er war')}</div>` : '')
     + (R ? `<div class="nq-q">${many === 1 ? 'Tippe auf die letzte Note, die dazugehören soll. Auch die Pfeile oben erweitern.' : 'Alles hier gilt für die gewählten Noten zusammen.'}</div>` : '')
@@ -6817,6 +6851,7 @@ function nqPlace() {
 function nqClick(ev) {
   const b = ev.target.closest('[data-q]'); if (!b || !nq) return; let [a, v] = b.dataset.q.split(':'), e = nqEv(); if (!e) return;
   if (nq.pre != null) { nqPre(a, v, e); return; }
+  if (a === 'time') { if (nq.draft && takt.over(nq.draft)) { toast('Erst muss der angefangene Takt aufgehen. Oder mit „Zurücksetzen“ verwerfen.', 2800); return; } const q = nqBar(); tmOpen(q.m, editor.staff); return; }
   if (a === 'sheet') { const L = edLayout(editor.sc); chkSheet(L.measAt(Math.max(0, editor.timeOf(editor.staff, editor.sel - 1, editor.voice)))); return; }
   editor.selByUser = true; engine.init();
   if (nq.draft || NQ_LOOSE.includes(a) || (a === 'tri' && e.tup === true)) { if (plaus) plaus.dirty = true; if (a === 'tri' && !nq.draft) { a = 't3'; v = ''; nq.tri = false; } if (nqDraft(a, v, e)) { nqSync(); return; } }
@@ -7649,11 +7684,11 @@ async function scanView(id, bar = null) {
   if (!imgs || !sc) { toast('Von diesem Stück sind keine Blätter gespeichert.', 3000); scanShut(); return; }
   const n = ((sc.scan || {}).bars || []).length; if (r && edLayout(sc).nMeas !== n) { sc = JSON.parse(r.first); old = true; }
   const { openCompare } = await import('./scancmp.js'); if (scanView.no !== no || activeTab !== 'scan') return;
-  if (scanCmp) scanCmp.close(); scanCmp = openCompare($('scanCmp'), { id, sc: JSON.parse(JSON.stringify(sc)), scan: sc.scan, imgs, bar, old, title: sc.title, bitmap: scanBitmap, onClose: scanShut, onCheck: old || !(sc.scan || {}).bars ? null : () => scanCheck(id), onPick: (m, gi) => { if (!scanChk) return false; chkPick(m, gi); return true; }, onEdit: (m) => scanOpen(r, old ? null : m, id) }); $('omr').classList.add('omr-under');
+  if (scanCmp) scanCmp.close(); scanCmp = openCompare($('scanCmp'), { id, sc: JSON.parse(JSON.stringify(sc)), scan: sc.scan, imgs, bar, old, title: sc.title, side: settings.cmpSide ?? innerWidth > 1100, onSide: (on) => { settings.cmpSide = on; saveSettings(); }, bitmap: scanBitmap, onClose: scanShut, onCheck: old || !(sc.scan || {}).bars ? null : () => scanCheck(id), onPick: (m, gi) => { if (!scanChk) return false; chkPick(m, gi); return true; }, onEdit: (m) => scanOpen(r, old ? null : m, id) }); $('omr').classList.add('omr-under');
 }
 function scanShut() { plausClose(); chkEnd(); scanView.no = (scanView.no || 0) + 1; if (scanCmp) scanCmp.close(); scanCmp = null; $('omr').classList.remove('omr-under'); }
 // ----- the check with its fixed place on the scan page: the whole sheet and the notes read from it, beside them the questions -----
-function chkEnd() { if (!scanChk) return; clearTimeout(scanChk.t); scanChk = null; editor.away = false; $('tab-scan').classList.remove('chk', 'chk-bl'); $('app').classList.remove('chkfull'); $('scanChk').classList.add('hidden'); }
+function chkEnd() { if (!scanChk) return; clearTimeout(scanChk.t); scanChk = null; editor.away = false; $('tab-scan').classList.remove('chk', 'chk-bl', 'chk-piece'); { const b = document.querySelector('#scanChk > .chk-bar'); if (b) b.remove(); } if (scanCmp) scanCmp.flags(null); $('app').classList.remove('chkfull'); $('scanChk').classList.add('hidden'); }
 async function scanCheck(id, at = null, from = 0) {
   const tab = scanTab(id), r = tab ? null : await getScan(id).catch(() => null); if (!tab && !r) { toast('Dieses Stück ist nicht mehr da.', 2500); return; }
   if (activeTab !== 'scan') omrOpen(true, true); plausClose(); editor.away = true;
@@ -7668,6 +7703,10 @@ function chkSel(gi, v, ei) { editor.staff = gi; editor.voice = v; editor.sel = e
 // a bar tapped on the sheet or in the notes: it can be changed right away
 function chkPick(m, gi) {
   if (nq && nq.draft && takt.over(nq.draft)) { toast('Erst muss der angefangene Takt aufgehen. Oder mit „Zurücksetzen“ verwerfen.', 2800); return; }
+  tmClose(); const back = scanChk.sheet; if (back) chkSheet(null, false);
+  if (plaus && plaus.list.length) { // a marked bar: its question; once more: its notes
+    const has = (q, n) => q.m === m && (!n || q.gi === gi || (q.peers || []).some((o) => o.gi === gi)); let k = plaus.list.findIndex((q) => has(q, true)); if (k < 0) k = plaus.list.findIndex((q) => has(q)); if (k >= 0 && (back || nq || k !== plaus.i)) { if (nq) nqClose(false); plaus.i = k; plausShow(); return; }
+  }
   if (nq) nqClose(); const L = edLayout(editor.sc), g = gi ?? editor.staff; let q = null; for (let v = 0; v < 4 && !q; v++) q = ((L.pv[v] || [])[g] || []).find((z) => z.first && L.measAt(z.t + 0.01) === m && (q = { v, ei: z.ei })) && q;
   if (!q) { toast('In diesem Takt beginnt hier keine Note.', 2200); return; }
   engine.init(); chkSel(g, q.v, q.ei); nqOpen(null, null, true);

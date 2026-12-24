@@ -2231,6 +2231,23 @@ body.nq-on .plaus { display: none; }
   .scan-chk .nq button { height: 36px; } .scan-chk .nq .nq-r { margin-top: 5px; } .scan-chk .nq .nq-h { margin-bottom: 0; }
 }
 
+/* the piece full screen with the open bars marked; time signature from the check; sheet and notes side by side */
+.sc-m.ask { background: #f59e0b33; box-shadow: inset 0 0 0 2px #e58a00; } .sc-m.ask.on { background: #7468ff38; box-shadow: inset 0 0 0 3px #7468ff; }
+.sc-m.ask::after { content: '?'; position: absolute; top: 4px; left: 4px; width: 20px; height: 20px; border-radius: 50%; background: #b45f00; color: #fff; font: 700 13px/20px system-ui, sans-serif; text-align: center; }
+.chk-bar { display: none; } .chk-sheet { grid-auto-flow: column; align-items: center; gap: 5px; width: auto !important; white-space: nowrap; } .chk-sheet span { font-size: 13px; }
+.tm-pill { flex: none; height: 28px; padding: 0 10px; margin-left: 8px; border: 1px solid var(--line); border-radius: 99px; background: var(--panel2); color: var(--ink); font: 700 13px/1 inherit; font-family: inherit; cursor: pointer; vertical-align: middle; } .tm-pill:hover { border-color: var(--accent); } .nq-h .tm-pill, .pl-b .tm-pill { margin-left: 0; } .pl-b .tm-pill { height: 40px; padding: 0 14px; font-size: 15px; }
+body.tm-on :is(#plausCard, #nq) { display: none !important; }
+.tm-g { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; margin: 8px 0; } .tm-g button, .tm-s button { height: 40px; padding: 0 4px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel2); color: var(--ink); font: inherit; font-weight: 650; cursor: pointer; } .tm :is(.tm-g, .tm-s) button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.tm-r { display: flex; flex-wrap: wrap; gap: 8px 16px; font-size: 13.5px; } .tm-r label { display: flex; align-items: center; gap: 6px; } .tm-r :is(input, select) { height: 36px; border: 1px solid var(--line); border-radius: 9px; background: var(--panel2); color: var(--ink); font: inherit; padding: 0 8px; } .tm-r input { width: 56px; }
+.tm-s { display: flex; gap: 6px; margin: 10px 0 0; } .tm-s button { flex: 1 1 0; font-size: 13px; } .tm .tm-i { margin: 8px 0; }
+.sc-two .sc-in { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 10px; align-items: start; } .sc-two .sc-new { border-top: 0; border-left: 0; } .sc-two .sc-sys { max-width: none; margin-bottom: 0; } .sc-two .sc-sys > small { display: none; } .sc-two .sc-pair { border-radius: 0; } .sc-sd { white-space: nowrap; }
+@media (max-width: 700px) { .sc-sd span { display: none; } } #tab-scan.chk .sc-top { flex-wrap: wrap; row-gap: 4px; }
+@media (max-width: 700px) and (orientation: portrait), (max-height: 500px) and (orientation: landscape) {
+  #tab-scan.chk.chk-piece .scan-cmp { visibility: visible; bottom: calc(58px + var(--safe-b)); } #tab-scan.chk.chk-piece .scan-chk { top: auto; padding: 8px 12px calc(8px + var(--safe-b)); border-top: 1px solid var(--line); height: calc(58px + var(--safe-b)); } #tab-scan.chk.chk-piece .scan-chk > :not(.chk-bar) { display: none !important; }
+  #tab-scan.chk-piece .chk-bar { display: flex; align-items: center; gap: 10px; font-size: 13.5px; } .chk-bar span { flex: 1; min-width: 0; } .chk-bar .btn { flex: none; min-height: 40px; }
+  #tab-scan.chk .scan-cmp .sc-top { padding-top: 6px; padding-bottom: 6px; }
+}
+
 /* ----- one place for everything: file browser, options, menu ----- */
 #app.lib-open #dtView { display: none; }
 .lib-head { align-items: center; } .lib-head h2 { margin: 0; } .lib-types.hidden, #libSort.hidden { display: none; } .lib-folders:empty { display: none; } .lib-filter:not(:has(> :not(.hidden):not(:empty))) { display: none; }

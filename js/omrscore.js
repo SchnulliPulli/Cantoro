@@ -405,7 +405,9 @@ export function toScoreNet(results, { title = 'Erkannte Noten', spans = null } =
   });
   // ----- metre -----
   const barLen = (t) => (t[0] * 192) / t[1];
-  M.forEach((m) => { m.free = m.ev.map((ev, k) => { if (!ev || !ev.length) return null; const v = voices(ev, m.S), a = solve(v ? v[0] : ev, 0, null, m.S); if (v && v[1].length) { const b = solve(v[1], 0, null, m.S); if (b.len > a.len) return b; } return a; }); m.nat = m.free.filter((f) => f && !f.ev.every((q) => q.e.rest && q.d === 'w')).map((f) => f.len); });
+  const freeOf = (ev, S) => { if (!ev || !ev.length) return null; const v = voices(ev, S), a = solve(v ? v[0] : ev, 0, null, S); if (v && v[1].length) { const b = solve(v[1], 0, null, S); if (b.len > a.len) return b; } return a; };
+  const measure = (m) => { m.free = m.ev.map((ev) => freeOf(ev, m.S)); m.nat = m.free.filter((f) => f && !f.ev.every((q) => q.e.rest && q.d === 'w')).map((f) => f.len); };
+  M.forEach(measure);
   const modeLen = (ms) => { const v = {}; ms.forEach((m) => m.nat.forEach((l) => { if (l > 0) v[l] = (v[l] || 0) + 1; })); const L = [192, 144, 96, 72, 240, 288, 36, 120, 168, 216, 48, 384]; return L.reduce((a, l) => ((v[l] || 0) > a.n ? { l, n: v[l] } : a), { l: 192, n: 0 }); };
   const METRE = { 192: [4, 4], 144: [3, 4], 96: [2, 4], 72: [3, 8], 240: [5, 4], 288: [6, 4], 36: [3, 16], 48: [1, 4], 120: [5, 8], 168: [7, 8], 216: [9, 8], 384: [4, 2] };
   let time = M[0].time;
@@ -423,6 +425,15 @@ export function toScoreNet(results, { title = 'Erkannte Noten', spans = null } =
   }
   const t0 = time;
   M.forEach((m, i) => { if (i && m.time && barLen(m.time)) { const seg = M.slice(i, i + 4), good = seg.reduce((a, q) => a + q.nat.filter((l) => l === barLen(m.time)).length, 0), old = seg.reduce((a, q) => a + q.nat.filter((l) => l === barLen(time)).length, 0); if (good >= old) time = m.time; } m.T = time; m.L = barLen(time); });
+  // ----- breath marks: a comma on or above the topmost line looks like a short rest, and the bar gets too long by just that much -----
+  M.forEach((m) => {
+    let hit = false;
+    m.ev.forEach((ev, k) => {
+      const f = m.free[k]; if (!f || f.len <= m.L) return; const c = ev.filter((e) => e.rest && e.y < 0.6 && e.p.e + e.p.s + e.p.t > 0.5); if (!c.length) return;
+      const less = ev.filter((e) => !c.includes(e)), n = less.length && freeOf(less, m.S); if (n && n.len === m.L) { m.ev[k] = less; hit = true; }
+    });
+    if (hit) measure(m);
+  });
   // ----- barlines that were not seen or that are none -----
   for (let i = 0; i < M.length; i++) {
     const m = M[i], n = M[i + 1], L = m.L;
