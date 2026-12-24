@@ -33,11 +33,11 @@ export function barScore(sc, gi, m, words = false) {
 
 let host = null, osmd = null, busy = null, last = null; const want = new Map();
 export function drawBar(box, sc, o) {
-  if (last && last.of === o.gi + ':' + o.m && !box.firstChild) put(box, last, o); // the old picture until the new one is ready
+  if (!o.alt && last && last.of === o.gi + ':' + o.m && !box.firstChild) put(box, last, o); // the old picture until the new one is ready
   want.set(box, [sc, o]); return busy || (busy = (async () => {
     try {
       const lib = await loadOSMD();
-      while (want.size) { const [b, [s, q]] = want.entries().next().value; want.delete(b); if (!b.isConnected) continue; try { const p = await paint(lib, s, q); if (p) { last = p; put(b, p, q); } b.classList.toggle('hidden', !p); } catch (e) { console.warn('Takt:', e); b.classList.add('hidden'); } }
+      while (want.size) { const [b, [s, q]] = want.entries().next().value; want.delete(b); if (!b.isConnected) continue; try { const p = await paint(lib, s, q); if (p) { if (!q.alt) last = p; put(b, p, q); } b.classList.toggle('hidden', !p); } catch (e) { console.warn('Takt:', e); b.classList.add('hidden'); } }
     } finally { busy = null; }
   })());
 }

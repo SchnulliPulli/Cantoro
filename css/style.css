@@ -2140,3 +2140,29 @@ body.nq-on .plaus { display: none; }
   .ed-row.main > :is(.btn, .pbtn, .tbtn, .ed-mode) { min-width: 0; padding-left: 6px; padding-right: 6px; }
 }
 @media (max-width: 340px) { #edVoiceBtn svg.i, #edCam { display: none; } }
+
+/* page layout: settings beside a live preview */
+.pg { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 300px); gap: 8px 20px; align-items: start; }
+.pg-view { position: sticky; top: 0; display: grid; gap: 6px; justify-items: center; } .pg-view p { margin: 0; text-align: center; color: var(--ink2); min-height: 2.6em; }
+.pg-sheet { width: 100%; height: min(400px, 46vh); display: grid; place-items: center; background: var(--panel2); border-radius: 12px; padding: 8px; box-sizing: border-box; overflow: hidden; transition: opacity .15s; }
+.pg-sheet.busy { opacity: .5; } .pg-sheet svg { max-width: 100%; max-height: 100%; width: auto; height: auto; min-width: 0; min-height: 0; background: #fff; box-shadow: 0 2px 10px #0004; border-radius: 2px; } .pg-sheet span { color: var(--muted); font-size: 13px; }
+.pg-nav { display: flex; align-items: center; gap: 8px; font-size: 13px; } .pg-nav .btn { padding: 6px 10px; min-height: 36px; } .pg-nav span { min-width: 92px; text-align: center; }
+.pg-pre { display: flex; flex-wrap: wrap; gap: 6px; } .pg-pre button { height: 36px; padding: 0 14px; border: 1px solid var(--line); border-radius: 99px; background: var(--panel2); color: var(--ink); font: inherit; font-size: 13px; cursor: pointer; }
+.pg-ns { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.pg-n { font-size: 12px; color: var(--muted); font-weight: 600; } .pg-n > div { display: flex; margin-top: 4px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel2); overflow: hidden; }
+.pg-n button { flex: 0 0 34px; height: 40px; border: 0; background: none; color: var(--ink); font-size: 18px; cursor: pointer; } .pg-n input { flex: 1 1 0; min-width: 0; width: 100%; border: 0; background: none; color: var(--ink); font: inherit; font-size: 15px; text-align: center; padding: 0; } .pg-n input::placeholder { color: var(--muted); font-size: 13px; }
+.pg-n.off { opacity: .55; }
+.pg-r { display: grid; grid-template-columns: minmax(0, 132px) minmax(0, 1fr) 52px; align-items: center; gap: 10px; min-height: 36px; font-size: 13px; } .pg-r input { width: 100%; min-width: 0; } .pg-r output { text-align: right; font-variant-numeric: tabular-nums; color: var(--ink2); }
+.pg-more { margin-top: 8px; } .pg-more summary { cursor: pointer; padding: 8px 0; font-weight: 600; font-size: 14px; } .pg-f { display: grid; gap: 4px; font-size: 12px; color: var(--muted); font-weight: 600; margin: 6px 0; }
+.view-menu .pg-r { grid-template-columns: 104px minmax(0, 1fr) 44px; font-size: 12.5px; }
+@media (max-width: 700px) { .pg { grid-template-columns: minmax(0, 1fr); } .pg-view { display: contents; } .pg-view > * { order: -1; justify-self: center; } .pg-sheet { height: 27vh; position: sticky; top: -18px; z-index: 2; box-shadow: 0 6px 12px -6px #0006; } .pg-view p { min-height: 0; } .pg-r { min-height: 42px; } }
+/* check after a scan: progress, help, other readings as pictures */
+.pl-pr { height: 3px; border-radius: 3px; background: var(--panel2); margin: 6px 0 8px; overflow: hidden; } .pl-pr i { display: block; height: 100%; background: var(--accent); }
+.pl-t b em { font-style: normal; font-size: 11.5px; font-weight: 600; margin-left: 8px; padding: 2px 8px; border-radius: 99px; background: color-mix(in srgb, #e5484d 18%, var(--panel2)); color: var(--ink); white-space: nowrap; }
+.plaus .pl-tip { margin: 2px 0 0; font-size: 13px; } .pl-tip svg.i { width: 15px; height: 15px; vertical-align: -3px; margin-right: 5px; }
+.pl-help { font-size: 13px; background: var(--panel2); border-radius: 10px; padding: 8px 12px; margin: 0 0 8px; } .pl-help.hidden { display: none; } .pl-help p { margin: 4px 0; }
+.pl-alt { margin: 0 0 10px; } .pl-alt > span { font-size: 12.5px; font-weight: 600; color: var(--muted); } .pl-alt > div { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; margin-top: 4px; }
+.pl-alt button { display: grid; gap: 3px; padding: 4px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel2); color: var(--ink); font: inherit; cursor: pointer; align-content: start; } .pl-alt button:hover { border-color: var(--accent); } .pl-alt small { font-size: 11.5px; line-height: 1.25; }
+.pl-mini { display: block; height: 62px; border-radius: 6px; background: #fff; overflow: hidden; pointer-events: none; } .pl-mini svg { display: block; width: 100%; height: 100%; }
+.pl-b .pl-hear { flex: 0 0 auto; }
+.plaus > .pl-b { position: sticky; bottom: -14px; background: var(--panel); padding: 8px 0 14px; margin-bottom: -14px; z-index: 1; }

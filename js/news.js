@@ -1,6 +1,14 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 99, items: [
+    'Seitenlayout mit Live-Vorschau (Stück → Seite & Druck): Takte je Zeile, Zeilen je Seite, Takte je Seite, Notengröße, Zeilenabstand, Abstand der Stimmen und Ränder frei einstellbar. Was nicht passt, wird von selbst kleiner',
+    'Dazu Titel- und Liedtextgröße, Taktzahlen, Stimmennamen, Seitenzahlen, Fußzeile und Vorlagen wie Großdruck und Chorheft A5. Partitur und Einzelstimmen haben eigene Einstellungen',
+    'Ansehen und Üben: Takte je Zeile, Zeilen je Seite und Abstände im Größe-Menü',
+    'Drucken nimmt jetzt das eingestellte Papier (Querformat, A3, A5)',
+    'Prüfung nach dem Scan: andere Lesarten als kleine Notenbilder zum Antippen, ein Hinweis, worauf du auf dem Blatt achten sollst, Hilfe und Anhören',
+    'Scannen: Kurze Takte am Ende einer Phrase (Choräle mit Auftakt) werden erkannt statt aufgefüllt, dicht stehende Akkordtöne gehen nicht mehr verloren. Dadurch weniger Fehler und Rückfragen',
+  ] },
   { v: 98, items: [
     'Notensatz neu geordnet: fünf Reiter Noten, Vortrag, Text, Takt und Bearbeiten. Es sind immer nur die Werkzeuge zu sehen, die dazugehören. Am Handy zeigt langes Drücken den Namen eines Knopfs',
     'Neue Touren: Rundgang, Notensatz, Player und Scannen (Menü → Tour starten)',

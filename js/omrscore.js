@@ -58,6 +58,7 @@ function chordsOf(st, x0, x1, S) {
 // returns {cost, ev:[{e, d, dots, tup, t}|gap]} for a bar of the length L (0 = free length)
 // second try for bars that do not work out: evenly spaced short notes, a multiple of three of them, are
 // triplets whose 3 was not readable (or is printed at the first groups only)
+const JOIN = [1.6, 2.4]; // how near a left out head has to stand to a chord to belong to it (staff spaces; whole notes are wider)
 export const GAP = { from: 2, at: 1.2, free: 1.8, less: 0.8, wide: 0.8 };
 // how much more room than usual there is in front of every event for the length of the one before (-1 … 1.5)
 function wideAt(ev) {
@@ -88,12 +89,12 @@ function solve1(ev, L, anchors, S) {
     }
     if (e.rest && e.p.w > 0.4 && L) o.push({ d: 'w', dots: 0, l: L, whole: true, c: cost(e.p.w) });
     o.forEach((q) => { if (q.dd) q.dots = q.dd; });
-    return o;
+    const B = e.ban; return B && B.d && !B.tup ? o.filter((q) => q.d !== B.d || q.dots !== B.dots) : o;
   });
   // Triplets are read as whole groups (three of a value, also as long + short, with dots and rests): the 3 stands once
   // over the group, so the net often sees it at one of the notes only.
   const top3 = Math.max(0, ...ev.map((e) => (e.rest ? 0 : e.trip))), PART = ev.map((e) => {
-    const o = []; for (const v of ['h', 'q', 'e', 's', 't']) { const c = cost(e.p[v]); if (c > 4) continue; o.push({ d: v, dots: 0, l: LEN[v], c: c + cost(1 - e.dot, 4.5) }); if (v !== 't') o.push({ d: v, dots: 1, l: LEN[v] * 1.5, c: c + cost(e.dot, 4.5) + 0.4 }); } return o;
+    const o = [], B = e.ban && e.ban.tup ? e.ban : null; for (const v of ['h', 'q', 'e', 's', 't']) { const c = cost(e.p[v]); if (c > 4) continue; o.push({ d: v, dots: 0, l: LEN[v], c: c + cost(1 - e.dot, 4.5) }); if (v !== 't') o.push({ d: v, dots: 1, l: LEN[v] * 1.5, c: c + cost(e.dot, 4.5) + 0.4 }); } return B ? o.filter((q) => q.d !== B.d || q.dots !== B.dots) : o;
   });
   const groups = ev.map((_, i) => {
     const out = []; for (const base of ['q', 'e', 's']) {
@@ -131,7 +132,7 @@ function solve1(ev, L, anchors, S) {
         g.l.forEach((o, k) => { const l = (o.l * 2) / 3; c += at(ev[i + k], u); q = { c, b: { p: q, i: i + k, o: { d: o.d, dots: o.dots, tup: true, l }, t: +u.toFixed(2) } }; u += l; });
         put(layers[g.to], Math.round(u), q.c, q.b);
       }
-      put(nx, t, s.c + 1.5 + 5 * e.conf + (e.h ? e.h.length - 1 : 0), { p: s, i, o: null, t }); // left out
+      put(nx, t, s.c + 1.5 + 5 * e.conf + (e.h ? e.h.length - 1 : 0) + (e.ban && e.ban.out ? 40 : 0), { p: s, i, o: null, t }); // left out
     }
     if (nx.size > 260) { const k = [...nx.entries()].sort((a, b) => a[1].c - b[1].c).slice(0, 200); cur = new Map(k); } else cur = nx;
   });
@@ -144,6 +145,17 @@ function solve1(ev, L, anchors, S) {
   const out = [];
   for (let q = best.s; q && q.b; q = q.b.p) if (q.b.o) out.unshift({ e: ev[q.b.i], ...q.b.o, t: q.b.t, ...(q.b.gap ? { gap: true } : {}) });
   return { cost: best.cost, ev: out, len: best.t };
+}
+// Other readings of a doubtful bar, the most likely first: every sign in turn has to be something else than it was read as.
+// They are offered in the check (js/plausible.js)
+const sigOf = (l) => l.map((q) => `${Math.round(q.e.x)}${q.d}${q.dots || 0}${q.tup ? 3 : ''}@${Math.round(q.t)}`).join(' ');
+function others(ev, now, L, anchors, S) {
+  const by = new Map(now.map((q) => [q.e, q])), seen = new Set([sigOf(now)]), out = [];
+  const add = (r) => { const l = r.ev.map((q) => ({ ...q, e: q.e.src || q.e })), k = sigOf(l); if (!l.length || seen.has(k) || l.some((q) => q.whole && l.length > 1)) return; seen.add(k); out.push({ c: r.cost, l }); };
+  const run = (B, g) => { const w = g ? wideAt(ev) : null; add(solve1(ev.map((e, i) => ({ ...e, src: e, ...(B && B.i === i ? { ban: B } : {}), ...(g ? { gapBefore: GAP.at, gapFree: GAP.free - GAP.wide * w[i] } : {}) })), L, anchors, S)); };
+  run(null, false); run(null, true);
+  ev.forEach((e, i) => { const q = by.get(e); for (const g of [false, true]) run(q ? { i, d: q.d, dots: q.dots, tup: !!q.tup } : { i, out: true }, g); });
+  return out.sort((a, b) => a.c - b.c).slice(0, 8);
 }
 // split into voices: by the stems where notes sound together
 function voices(ev, S) {
@@ -434,12 +446,23 @@ export function toScoreNet(results, { title = 'Erkannte Noten', spans = null } =
     const n = {}; f0.forEach((q) => { n[q] = (n[q] || 0) + 1; }); const b = +Object.keys(n).reduce((x, y) => (n[y] > n[x] ? y : x));
     if (!pickup && f0.length > 2 && f0.every((q) => q < M[0].L * 0.6) && n[b] >= f0.length * 0.5 && b % 12 === 0) pickup = b; }
 
+  // ----- short bars inside the piece: a phrase ends, the next one begins with an upbeat. Only if the staves agree -----
+  const shortOf = (m) => {
+    if (!m || m.nat.length < 2) return 0; const l = med(m.nat), eq = m.nat.filter((q) => Math.abs(q - l) < 1).length;
+    if (l % 24 || l < 24 || l > m.L - 23 || eq < m.nat.length * 0.75) return 0;
+    const f = m.free.filter((q) => q && Math.abs(q.len - l) < 1); return f.every((q) => q.cost / Math.sqrt(q.ev.length || 1) < 1.2) ? { l, eq } : 0;
+  };
+  M.forEach((m, i) => {
+    if (!i) return; const a = shortOf(m); if (!a) return; const n = shortOf(M[i + 1]), v = shortOf(M[i - 1]), end = i === M.length - 1;
+    const pair = (n && a.l + n.l === m.L) || (v && a.l + v.l === m.L) || (end && pickup && a.l + pickup === m.L);
+    if (pair || (a.eq >= 3 && a.eq === m.nat.length)) m.short = a.l;
+  });
   // ----- note values of every bar -----
   const last = clefs.map(() => ({})); // ties carry an accidental over the barline
   const twoV = clefs.map(() => false);
   const parts = clefs.map(() => []); // per part, per bar: [voice events, voice events]
   M.forEach((m, mi) => {
-    const L = mi === 0 && pickup ? pickup : m.L, S = m.S;
+    const L = mi === 0 && pickup ? pickup : m.short || m.L, S = m.S;
     const pick = (anchors, gaps) => m.ev.map((ev) => {
       if (!ev || !ev.length) return { cost: 0, v: [[], []] };
       const one = (list, an, gap) => solve(gap ? list.map((e) => ({ ...e, gapBefore: true })) : list, L, an, S);
@@ -473,6 +496,24 @@ export function toScoreNet(results, { title = 'Erkannte Noten', spans = null } =
       const an = []; good.forEach((s) => s.v.flat().forEach((q) => { if (!an.some((a) => Math.abs(a.x - q.e.x) < S * 0.3 && a.t === q.t)) an.push({ x: q.e.x, t: q.t, w: 0.8 }); }));
       sol = pick(an, true).map((s, k) => (good.includes(sol[k]) ? sol[k] : s));
     }
+    // a head that did not fit in as a note of its own, but stands right beside another one: the second note of a chord
+    sol.forEach((s, k) => {
+      const l = s.v.flat(), on = new Set(l.map((q) => q.e)); if (!nEv[k] || on.size === nEv[k]) return;
+      for (const e of m.ev[k]) {
+        if (on.has(e) || e.rest || !(e.h || []).length) continue;
+        const q = l.filter((o) => !o.whole && !o.e.rest && Math.abs(o.e.x - e.x) < S * JOIN[e.p.w > 0.4 ? 1 : 0] && !o.e.h.some((a) => e.h.some((b) => a.pos === b.pos))).sort((a, b) => Math.abs(a.e.x - e.x) - Math.abs(b.e.x - e.x))[0]; if (!q) continue;
+        const neu = { ...q.e, h: [...q.e.h, ...e.h] }; m.ev[k] = m.ev[k].filter((o) => o !== e).map((o) => (o === q.e ? neu : o)); q.e = neu; nEv[k]--; s.cost = Math.max(0, s.cost - 1.5 - 5 * e.conf - e.h.length + 1);
+      }
+    });
+    // doubtful bars of one voice: the other readings
+    if (!spans) sol.forEach((s, k) => {
+      const ev = m.ev[k], l = s.v[0]; if (!nEv[k] || s.v[1].length || nEv[k] > 24 || l.some((q) => q.whole)) return;
+      const last = l[l.length - 1], tail = last ? L - last.t - last.l : L, A = []; sol.forEach((o, j) => { if (j !== k && nEv[j]) o.v.flat().forEach((q) => { if (!q.whole) A.push({ x: q.e.x, t: q.t }); }); });
+      const off = l.some((q) => { const o = A.filter((a) => Math.abs(a.x - q.e.x) < S * 0.45); return o.length && o.every((a) => Math.abs(a.t - q.t) > 1); });
+      if (!(tail > 1 || l.length < nEv[k] || off || l.some((q) => q.gap) || s.cost / Math.sqrt(nEv[k]) > 2.2)) return;
+      const an = []; A.forEach((a) => { if (!an.some((q) => Math.abs(q.x - a.x) < S * 0.3 && q.t === a.t)) an.push({ ...a, w: 0.8 }); });
+      (m.alt || (m.alt = {}))[k] = others(ev, l, L, an, S);
+    });
     sol.forEach((s, k) => { if (s.v[1].length) twoV[k] = true; parts[k].push({ v: s.v, L, m, c: nEv[k] ? s.cost / Math.sqrt(nEv[k]) : 0 }); });
   });
   // ----- events with pitches -----
@@ -518,6 +559,15 @@ export function toScoreNet(results, { title = 'Erkannte Noten', spans = null } =
         if (t < L - 0.5) out.push(...rest(Math.round(L - t)));
         return out;
       };
+      if (m.alt && m.alt[k]) m.alt[k] = m.alt[k].map(({ c, l }) => {
+        const o = []; let t = 0; for (const q of l) {
+          if (q.whole) { o.push(...rest(L)); t = L; continue; } if (q.t > t + 0.5) { o.push(...rest(q.t - t)); t = q.t; }
+          // a head that was left out has no pitch yet
+          const n = q.e.rest ? [] : (q.e.h || []).map((h) => { if (h.m != null) return h; const cl = clefAt(h.x), idx = (TOP[cl] ?? 38) - h.pos, step = STEPS[((idx % 7) + 7) % 7]; return { m: (Math.floor(idx / 7) + 1) * 12 + STEP_PC[step] + ka[step], al: ka[step] }; });
+          o.push({ d: q.d, dots: q.dots || 0, rest: !!q.e.rest, n: note(n), ...(q.tup ? { tup: true } : {}), sx: Math.round(q.e.x) }); t += q.l;
+        }
+        if (t < L - 0.5) o.push(...rest(Math.round(L - t))); return { c: +c.toFixed(1), ev: o };
+      });
       const a = build(v[0], 0);
       const cl = c0; if (st.clef == null) st.clef = cl; else if (cl !== shown && a[0]) a[0].clef = cl;
       let sh = cl;
@@ -541,6 +591,7 @@ export function toScoreNet(results, { title = 'Erkannte Noten', spans = null } =
     if (i && m.first && m.sys !== M[i - 1].sys) MA(i).brk = all[m.sys].r !== all[M[i - 1].sys].r ? 'page' : 'line';
     if (i && m.K !== K) { MA(i).key = m.K; K = m.K; }
     if (i && (m.T[0] !== Tm[0] || m.T[1] !== Tm[1])) { MA(i).time = m.T; Tm = m.T; }
+    if (m.short) MA(i).cad = m.short;
     if (m.repS) MA(i).bar = 'repS';
     if (m.repE) MA(i).bar = m.repS ? 'repB' : 'repE';
     else if (m.dbl && i < M.length - 1 && !(M[i + 1] || {}).repS) MA(i).bar = m.repS ? 'repS' : 'double';
@@ -570,7 +621,7 @@ export function toScoreNet(results, { title = 'Erkannte Noten', spans = null } =
   }
   const f = res[0].full || res[0].img;
   // what did not work out while reading (js/plausible.js): [staff, bar, cost, time filled with rests, signs left out, notes that do not stand under each other]
-  const doubt = [], bars = [];
+  const doubt = [], bars = [], alt = {};
   M.forEach((m, i) => {
     const T = parts.map((p) => (p[i] ? p[i].v.flat().filter((q) => !q.whole).map((q) => ({ x: q.e.x, t: q.t })) : [])), L = parts[0][i] ? parts[0][i].L : 0;
     parts.forEach((p, k) => {
@@ -578,7 +629,7 @@ export function toScoreNet(results, { title = 'Erkannte Noten', spans = null } =
       const v0 = q.v[0], whole = v0.some((e) => e.whole), gap = q.v.flat().some((e) => e.gap), last = v0[v0.length - 1], tail = whole || !last ? 0 : Math.max(0, Math.round(L - last.t - last.l)), end = v0.reduce((a, e) => a + e.l, 0), fill = whole || !v0.length ? 0 : Math.max(0, Math.round(L - end)), drop = n - q.v.flat().length;
       let off = 0; for (const a of T[k]) { const o = T.flatMap((l, j) => (j === k ? [] : l.filter((b) => Math.abs(b.x - a.x) < m.S * 0.45))); if (o.length && o.every((b) => Math.abs(b.t - a.t) > 1)) off++; }
       if (spans && m.at[k]) spans.push({ ...m.at[k], c: q.c, fill, drop: Math.max(0, drop), off });
-      if (tail > 1 || gap || drop > 0 || off > 0 || q.c > 2.2) doubt.push([k, i, +q.c.toFixed(1), tail, Math.max(0, drop), off, ...(gap ? [1] : [])]);
+      if (tail > 1 || gap || drop > 0 || off > 0 || q.c > 2.2) doubt.push([k, i, +q.c.toFixed(1), tail, Math.max(0, drop), off, ...(gap ? [1] : [])]), m.alt && m.alt[k] && m.alt[k].length && (alt[k + ':' + i] = m.alt[k]);
     });
     const sy = all[m.sys], xs = m.ev.flat().filter(Boolean).map((e) => e.x); if (!xs.length) return void bars.push(null);
     const x0 = Math.min(...xs) - m.S * (m.first ? 9 : 3), x1 = Math.min(m.x1 < 1e8 ? m.x1 + m.S : 1e9, Math.max(...xs) + m.S * 9);
@@ -590,5 +641,5 @@ export function toScoreNet(results, { title = 'Erkannte Noten', spans = null } =
   if (tx.tempoText && staves[0].ev.length) { const e = staves[0].ev.find((q) => !q.gr) || staves[0].ev[0]; e.txt = tx.tempoText; }
   const head = {}; for (const q of ['subtitle', 'lyricist', 'copyright']) if (tx[q]) head[q] = tx[q];
   const brk = Object.values(meas).some((a) => a.brk);
-  return { title: tx.title || title, composer: tx.composer || '', ...head, ...(brk || f ? { page: [f.w, f.h] } : {}), ...(brk ? { flow: true } : {}), ...(no0 ? { no0 } : {}), scan: { doubt, bars, heads, ...(odd.length ? { nums: odd } : {}), id: Math.random().toString(36).slice(2, 9) }, tempo: tx.bpm || 90, beats: t0[0], beatType: t0[1], fifths: M[0].K, mode: 'major', ...(pickup ? { pickup } : {}), ...(Object.keys(meas).length ? { meas } : {}), parts: P };
+  return { title: tx.title || title, composer: tx.composer || '', ...head, ...(brk || f ? { page: [f.w, f.h] } : {}), ...(brk ? { flow: true } : {}), ...(no0 ? { no0 } : {}), scan: { doubt, bars, heads, alt, ...(odd.length ? { nums: odd } : {}), id: Math.random().toString(36).slice(2, 9) }, tempo: tx.bpm || 90, beats: t0[0], beatType: t0[1], fifths: M[0].K, mode: 'major', ...(pickup ? { pickup } : {}), ...(Object.keys(meas).length ? { meas } : {}), parts: P };
 }
