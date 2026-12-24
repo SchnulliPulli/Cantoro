@@ -4,8 +4,8 @@
 import { staveAt } from './omrnet.js';
 let dbp = null;
 const db = () => dbp || (dbp = new Promise((ok, no) => {
-  const r = indexedDB.open('cantoro-scan', 1);
-  r.onupgradeneeded = () => ['jobs', 'files', 'pages', 'pics'].forEach((n) => r.result.createObjectStore(n, { keyPath: 'id' }));
+  const r = indexedDB.open('cantoro-scan', 2);
+  r.onupgradeneeded = () => ['jobs', 'files', 'pages', 'pics', 'scans'].forEach((n) => { if (!r.result.objectStoreNames.contains(n)) r.result.createObjectStore(n, { keyPath: 'id' }); });
   r.onsuccess = () => { r.result.onversionchange = () => { r.result.close(); dbp = null; }; ok(r.result); };
   r.onerror = () => { dbp = null; no(r.error); };
 }));
@@ -67,9 +67,21 @@ export async function loadJob(j) {
 // ----- the sheets of finished scans -----
 export async function savePics(id, imgs) {
   await run(['pics'], 'readwrite', (S) => { S.put({ id, at: Date.now(), imgs }); });
-  const L = await run(['pics'], 'readonly', (S) => S.getAll()); L.sort((a, b) => b.at - a.at); if (L.length > PICS) await run(['pics'], 'readwrite', (S) => { L.slice(PICS).forEach((q) => S.delete(q.id)); });
+  // pictures of a scan on the list of scans stay until it is deleted there; of older ones the last few
+  const own = new Set(await run(['scans'], 'readonly', (S) => S.getAllKeys())), L = (await run(['pics'], 'readonly', (S) => S.getAll())).filter((q) => !own.has(q.id)); L.sort((a, b) => b.at - a.at); if (L.length > PICS) await run(['pics'], 'readwrite', (S) => { L.slice(PICS).forEach((q) => S.delete(q.id)); });
 }
 export const loadPics = (id) => run(['pics'], 'readonly', (S) => S.get(id)).then((q) => (q ? q.imgs : null));
+
+// scans that were opened as a piece, with the original files, kept until they are deleted by hand:
+// { id: as in score.scan.id, at, title, pages, size, thumb, files: [Blob], first: score right after the scan, now: the last known state, scan: its bars }
+export const putScan = (r) => run(['scans'], 'readwrite', (S) => { S.put(r); });
+export const getScan = (id) => run(['scans'], 'readonly', (S) => S.get(id));
+export const allScans = () => run(['scans'], 'readonly', (S) => S.getAll()).then((l) => l.sort((a, b) => b.at - a.at));
+export const dropScan = (id) => run(['scans', 'pics'], 'readwrite', (S, P) => { S.delete(id); P.delete(id); });
+// the piece was changed: the comparison shows the last state, also when its tab is closed later on
+export async function noteScan(sc) {
+  const id = sc && sc.scan && sc.scan.id, r = id && (await getScan(id)); if (!r) return; const s = JSON.stringify(sc); if (s !== r.now) await putScan({ ...r, now: s, title: sc.title || r.title });
+}
 
 // ----- the piece from the pages: in a worker, a long score takes a phone up to a minute -----
 let W = null, no = 0, bye = null; const wait = new Map();

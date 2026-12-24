@@ -25,6 +25,7 @@ Anleitung: `tests/scan/README.md`. Kurz:
 | `js/omrscore.js` | aus Zeichen werden Takte: Rhythmus, Triolen, Stimmen, Bögen |
 | `js/omrnach.js`, `js/omrnachnet.js` | zweites kleines Netz für zweifelhafte Takte |
 | `js/scanstore.js`, `js/scanwork.js` | Seiten zwischenspeichern, Weiterlesen, Zusammensetzen im Hintergrund |
+| `js/scancmp.js` | Vergleich: Blatt und gelesene Noten untereinander |
 | `js/omrtext.js`, `js/spell.js` | Titel, Liedtext und Angaben |
 | `js/plausible.js`, `js/plausauto.js`, `js/gleich.js`, `js/lesart.js` | Fragen nach dem Scan, automatische Korrekturen, gleiche Stellen, andere Lesarten |
 | `training/` | Netz nachtrainieren (Python), eigene Anleitung im Ordner |
@@ -39,4 +40,4 @@ Bekannte Schwächen: gemischte Triolen, Quintolen und Sextolen, sehr kurze Böge
 - Tasten, die beim Abspielen gedrückt werden, erzeugen keine Noten.
 
 ## Weitere Tests
-`node tests/schema.test.mjs`, `node tests/syncore.test.mjs`, `node tests/rhythm.test.mjs`, `node tests/singcap.test.mjs`
+`node tests/schema.test.mjs`, `node tests/takt.test.mjs`, `node tests/syncore.test.mjs`, `node tests/rhythm.test.mjs`, `node tests/singcap.test.mjs`
