@@ -41,7 +41,7 @@ export function excerpt(sc, m0, m1) {
 
 let host = null, osmd = null, line = Promise.resolve();
 // one system as a picture: { svg, w, h, staff: height of a staff, bars: [[x0, x1] …] }
-const draw = (sc, m0, m1) => (line = line.catch(() => {}).then(async () => {
+export const draw = (sc, m0, m1) => (line = line.catch(() => {}).then(async () => {
   const lib = await loadOSMD(), part = excerpt(sc, m0, m1); if (!part) return null;
   if (!host) { host = document.createElement('div'); host.setAttribute('aria-hidden', 'true'); host.style.cssText = 'position:absolute;left:-9999px;top:0;width:6000px;height:400px;overflow:hidden;visibility:hidden;contain:strict'; document.body.append(host); }
   if (!osmd) osmd = new lib.OpenSheetMusicDisplay(host, { backend: 'svg', autoResize: false, drawTitle: false, drawSubtitle: false, drawComposer: false, drawLyricist: false, drawCredits: false, drawPartNames: false, drawMeasureNumbers: false, autoBeam: false, coloringMode: 0, renderSingleHorizontalStaffline: true });

@@ -252,7 +252,7 @@ export function suggestChords(sc, gi, ei, naming = 'de') {
 }
 
 // ---------- accompaniment ----------
-function voicing(ch, prev, lo, hi) {
+export function voicing(ch, prev, lo, hi) {
   const pcs = [...chordPcs(ch)].slice(0, 4);
   const three = KINDS[ch.k].iv.length >= 4 ? [ch.r, (ch.r + KINDS[ch.k].iv[1]) % 12, (ch.r + KINDS[ch.k].iv[3]) % 12] : pcs;
   const opts = [];
@@ -270,7 +270,7 @@ function voicing(ch, prev, lo, hi) {
   const cost = (v) => v.reduce((a, m, i) => a + Math.abs(m - (ref[i] ?? ref[ref.length - 1])), 0);
   return opts.sort((a, b) => cost(a) - cost(b))[0];
 }
-const bassOf = (ch, lo = 36) => lo + (((ch.b ?? ch.r) - lo) % 12 + 12) % 12;
+export const bassOf = (ch, lo = 36) => lo + (((ch.b ?? ch.r) - lo) % 12 + 12) % 12;
 export function chordTones(ch) { return [bassOf(ch, 40), ...voicing(ch, null, 55, 70)]; }
 
 export const PATTERNS = {
@@ -371,6 +371,14 @@ export function secondVoice(sc, gi, { interval = 3, dir = -1 } = {}) {
 // -> { alt, tenor, bass } as events; every state is a full spacing, a beam search finds the smoothest
 // way through that avoids parallels, crossings and doubled leading tones
 export function fourPart(sc, gi, chords, { rhythm = 'melody' } = {}) {
+  const [alt, tenor, bass] = lowerVoices(sc, gi, chords, { rhythm });
+  return { alt, tenor, bass };
+}
+// The same for any number of voices (one to three) under the melody. ranges: [lowest, highest, comfortable middle, weight] from
+// top to bottom; bass: the lowest one carries the chord (else it is an equal voice, as in a women's choir)
+const CHOIR = [[54, 74, 64, 0.03], [47, 67, 57, 0.03], [40, 60, 50, 0.02]];
+export function lowerVoices(sc, gi, chords, { rhythm = 'melody', ranges = CHOIR, bass = true } = {}) {
+  const K = ranges.length, few = K === 1;
   const tl = timeline(stavesOf(sc)[gi]);
   const end = endOf(tl), MS = measures(sc, end), minor = modeOf(sc, gi) === 'minor';
   const words = tl.some((x) => x.e.lyr);
@@ -381,65 +389,72 @@ export function fourPart(sc, gi, chords, { rhythm = 'melody' } = {}) {
     if (x.e.rest) { if (!prev || !prev.rest) slots.push({ t: x.t, rest: true }); return; }
     const s = Math.max(...x.e.n.map((n) => n.m)), B = barAt(MS, x.t);
     const onBeat = (x.t - B.start) % B.beat === 0;
-    const own = !held && (rhythm === 'melody' ? !words || x.e.lyr || onBeat : onBeat);
+    const own = !held && (rhythm === 'melody' ? (!words && x.len >= DIV / 4) || x.e.lyr || onBeat : onBeat); // ornaments and fast runs are the melody's own
     if (own || !prev || prev.rest) slots.push({ t: x.t, s, e: x.e, key: B.key });
     // a chord change inside a long note
     for (const c of chords) if (c.t > x.t && c.t < x.t + x.len) slots.push({ t: c.t, s, e: null, key: B.key });
     if (!own && prev && !prev.rest && chords.some((c) => c.t === x.t) && slots[slots.length - 1].t !== x.t) slots.push({ t: x.t, s, e: held ? null : x.e, key: B.key });
   });
   slots.forEach((q, i) => { q.b = i + 1 < slots.length ? slots[i + 1].t : end; q.ch = (chords.filter((c) => c.t <= q.t).pop() || chords[0] || {}).ch; });
-  const R = { a: [54, 74], t: [47, 67], b: [40, 60] };
   const states = (q) => {
     const c = q.ch, iv = KINDS[c.k].iv.map((i) => (c.r + i) % 12), pcs = new Set(iv);
     const lead = (tonicOf(q.key, minor) + 11) % 12, third = iv[1], seventh = iv[3];
     const out = [], sIn = pcs.has(q.s % 12);
-    for (let b = R.b[0]; b <= R.b[1]; b++) {
-      const bp = b % 12;
-      if (c.b != null ? bp !== c.b : !pcs.has(bp)) continue;
-      const inv = c.b != null ? 0 : bp === c.r ? 0 : bp === third ? 1.6 : bp === seventh ? 2.6 : 4;
-      for (let t = Math.max(R.t[0], b); t <= Math.min(R.t[1], q.s); t++) {
-        if (!pcs.has(t % 12) || t - b > 19) continue;
-        for (let a = Math.max(R.a[0], t); a <= Math.min(R.a[1], q.s); a++) {
-          if (!pcs.has(a % 12) || a - t > 12 || q.s - a > 12) continue;
-          const all = [q.s % 12, a % 12, t % 12, bp], cnt = (p) => all.filter((x) => x === p).length;
-          let cost = inv;
-          if (!cnt(third)) cost += 5;
-          if (!cnt(c.r)) cost += 3;
-          if (iv.length < 4 && !cnt(iv[2])) cost += 1.2;
-          if (seventh != null && !cnt(seventh)) cost += 2;
-          if (seventh != null && cnt(seventh) > 1) cost += 4;
-          if (cnt(third) > 1) cost += /maj|dom/.test(c.k) ? 1.6 : 0.5;
-          if (cnt(lead) > 1) cost += 5;
-          if (!sIn && q.s - a < 3) cost += 0.8;
-          if (q.s === a || a === t || t === b) cost += 0.9;
-          if (t - b > 12) cost += 0.4;
-          cost += Math.abs(a - 64) * 0.03 + Math.abs(t - 57) * 0.03 + Math.abs(b - 50) * 0.02;
-          out.push({ v: [q.s, a, t, b], cost });
-        }
+    const v = new Array(K + 1); v[0] = q.s;
+    // from the lowest voice up
+    const put = (i, base) => {
+      if (i === 0) {
+        if (q.s - v[1] > (few ? 16 : 12)) return;
+        const all = v.map((x) => x % 12), cnt = (p) => all.filter((x) => x === p).length;
+        let cost = base;
+        if (!cnt(third)) cost += few ? 1.5 : 5;
+        if (!cnt(c.r)) cost += few ? 0.4 : 3;
+        if (iv.length < 4 && !cnt(iv[2])) cost += few ? 0 : K === 2 ? 0.4 : 1.2;
+        if (seventh != null && !cnt(seventh)) cost += K < 3 ? 0.6 : 2;
+        if (seventh != null && cnt(seventh) > 1) cost += 4;
+        if (cnt(third) > 1) cost += /maj|dom/.test(c.k) ? 1.6 : 0.5;
+        if (cnt(lead) > 1) cost += 5;
+        if (!sIn && q.s - v[1] < 3) cost += 0.8;
+        if (v.some((x, k) => k && x === v[k - 1])) cost += few ? 2 : 0.9;
+        if (few && [1, 2, 5, 6].includes((q.s - v[1]) % 12)) cost += 1.4;
+        if (bass && K > 1 && v[K - 1] - v[K] > 12) cost += 0.4;
+        ranges.forEach(([, , mid, w], k) => { cost += Math.abs(v[k + 1] - mid) * w; });
+        out.push({ v: [...v], cost });
+        return;
       }
-    }
+      const [lo, hi] = ranges[i - 1], low = i === K, gap = low ? 0 : i === K - 1 && bass ? 19 : 12;
+      for (let m = low ? lo : Math.max(lo, v[i + 1]); m <= (low ? hi : Math.min(hi, q.s)); m++) {
+        const pc = m % 12;
+        if (low && bass && c.b != null ? pc !== c.b : !pcs.has(pc)) continue;
+        if (!low && m - v[i + 1] > gap) continue;
+        if (low && m > q.s) break;
+        v[i] = m;
+        put(i - 1, low && bass && !few ? (c.b != null || pc === c.r ? 0 : pc === third ? 1.6 : pc === seventh ? 2.6 : 4) : base);
+      }
+    };
+    put(K, 0);
     return out.sort((x, y) => x.cost - y.cost).slice(0, 140);
   };
   const move = (p, n, P, N) => {
     let c = 0;
     const same = P.ch.r === N.ch.r && P.ch.k === N.ch.k;
-    for (let i = 1; i < 4; i++) {
-      const d = Math.abs(n[i] - p[i]);
-      c += d * (i === 3 ? 0.07 : 0.16) + (d > 7 ? (i === 3 && d === 12 ? 0.4 : 2) : 0) + (d === 6 ? 0.8 : 0);
+    for (let i = 1; i <= K; i++) {
+      const d = Math.abs(n[i] - p[i]), low = bass && i === K && !few;
+      c += d * (low ? 0.07 : 0.16) + (d > 7 ? (low && d === 12 ? 0.4 : 2) : 0) + (d === 6 ? 0.8 : 0);
     }
-    if (same && p[3] !== n[3]) c += 0.3;
-    for (let i = 0; i < 4; i++) for (let j = i + 1; j < 4; j++) {
+    if (same && bass && p[K] !== n[K]) c += 0.3;
+    for (let i = 0; i <= K; i++) for (let j = i + 1; j <= K; j++) {
       const di = n[i] - p[i], dj = n[j] - p[j];
       if (!di || !dj || Math.sign(di) !== Math.sign(dj)) continue;
       const x = (p[i] - p[j]) % 12, y = (n[i] - n[j]) % 12;
       if ((x === 7 && y === 7) || (x === 0 && y === 0)) c += 12;
-      else if (i === 0 && j === 3 && (y === 7 || y === 0) && Math.abs(di) > 2) c += 1;
+      else if (i === 0 && j === K && (y === 7 || y === 0) && Math.abs(di) > 2) c += 1;
     }
-    for (let i = 0; i < 3; i++) if (n[i + 1] > p[i] || n[i] < p[i + 1]) c += 0.8; // overlap
+    for (let i = 0; i < K; i++) if (n[i + 1] > p[i] || n[i] < p[i + 1]) c += 0.8; // overlap
     const T = tonicOf(P.key, minor), lead = (T + 11) % 12;
-    if (!same && N.ch.r === T) for (let i = 1; i < 4; i++) if (p[i] % 12 === lead && n[i] - p[i] !== 1) c += i === 3 ? 2 : 0.9;
+    if (!same && N.ch.r === T) for (let i = 1; i <= K; i++) if (p[i] % 12 === lead && n[i] - p[i] !== 1) c += bass && i === K ? 2 : 0.9;
     const sev = KINDS[P.ch.k].iv[3];
-    if (!same && sev != null) for (let i = 1; i < 4; i++) if (p[i] % 12 === (P.ch.r + sev) % 12 && ![0, -1, -2].includes(n[i] - p[i])) c += 1.2;
+    if (!same && sev != null) for (let i = 1; i <= K; i++) if (p[i] % 12 === (P.ch.r + sev) % 12 && ![0, -1, -2].includes(n[i] - p[i])) c += 1.2;
     return c;
   };
   let beam = null, last = null;
@@ -447,8 +462,9 @@ export function fourPart(sc, gi, chords, { rhythm = 'melody' } = {}) {
   for (const q of slots) {
     if (q.rest) { path.push(null); continue; }
     let st = states(q);
+    if (!st.length && q.ch.b != null) { const { b, bs, ...plainCh } = q.ch; q.ch = plainCh; st = states(q); } // the wanted bass is out of reach
     // a soprano too low for a full setting: the voices share its tone
-    if (!st.length) { const a = Math.min(q.s, 74), t = Math.min(a, 67), b = Math.min(t, 48 + (q.ch.r % 12)); st = [{ v: [q.s, a, t, b > t ? b - 12 : b], cost: 20 }]; }
+    if (!st.length) { const w = [q.s]; ranges.forEach(([lo, hi], k) => { let m = Math.min(w[k], hi); if (bass && k === K - 1) { let b = Math.min(m, 48 + (q.ch.r % 12)); if (b > m) b -= 12; m = b; } w.push(Math.max(m, Math.min(lo, w[k]))); }); st = [{ v: w, cost: 20 }]; }
     beam = st.map((x) => {
       if (!beam) return { ...x, total: x.cost, from: null };
       let best = null;
@@ -474,7 +490,7 @@ export function fourPart(sc, gi, chords, { rhythm = 'melody' } = {}) {
     ev.forEach((e) => { if (e.rest) { tied = false; return; } if (!tied) { i++; const o = src[i]; if (o) for (const key of Object.keys(o)) if (/^(lyr|ly\d|lx\d?|syl)$/.test(key)) e[key] = o[key]; } tied = !!e.tie; });
     return ev;
   };
-  return { alt: line(1), tenor: line(2), bass: line(3) };
+  return ranges.map((_, k) => line(k + 1));
 }
 
 // ---------- melody continuation ----------

@@ -2,7 +2,7 @@
 // bars once more, one by one and in a higher resolution than the first network sees the page. It also looks at
 // places where the first one was nearly sure of a rest (new notes did more harm than good). A bar keeps the new reading only if it then works out better.
 import { toScoreNet } from './omrscore.js';
-import { calculator } from './omrnet.js';
+import { calculator, watch } from './omrnet.js';
 import { nachInfo, nachRun } from './omrnachnet.js';
 import { breath } from './omrcore.js';
 import { inWorker, pack } from './scanstore.js';
@@ -27,10 +27,10 @@ export function cutOut({ gray, w, h }, cx, cy, step, W, H, out, o) {
 }
 async function look(full, list, S, k, progress) {
   const m = await nachInfo(), { w: W, h: H } = m, step = S / k / m.px, B = 16, out = [], NC = m.klassen || 14, G = await calculator();
-  let next = 0, done = 0;
+  let next = 0, done = 0; const live = watch();
   const work = async (core) => {
     while (next < list.length) {
-      if (!core) await breath(); const at = next; next += B; const part = list.slice(at, at + B), N = G.gpu ? B : part.length, f = new Float32Array(N * W * H); // graphics chip: always a full batch, it keeps its programs
+      live(); if (!core) await breath(); const at = next; next += B; const part = list.slice(at, at + B), N = G.gpu ? B : part.length, f = new Float32Array(N * W * H); // graphics chip: always a full batch, it keeps its programs
       part.forEach((q, j) => cutOut(full, (q.x + 0.5) / k - 0.5, (q.y + 0.5) / k - 0.5, step, W, H, f, j * W * H));
       const d = core ? (await core.ask({ f, nach: N }, [f.buffer])).o : await nachRun(G.tf, f, N), n = d.length / N;
       part.forEach((q, j) => { const a = d.subarray(j * n, j * n + n); out[at + j] = { note: NOTE.map((_, c) => a[c]), grace: a[6], rest: REST.map((_, c) => a[7 + c]), none: a[13], dot: a[NC], up: a[NC + 1], down: a[NC + 2], trip: a[NC + 3] }; });

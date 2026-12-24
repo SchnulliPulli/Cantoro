@@ -6,7 +6,7 @@
 // (parts, clefs, key, metre, pickup, up to two voices per staff).
 // Designed for printed music; handwriting and very dense piano music are beyond it.
 import { DIV, STEPS, STEP_PC, keyAlter, decompose } from './editor.js';
-import { readPage, omrReady } from './omrnet.js';
+import { readPage, omrReady, watch } from './omrnet.js';
 export { omrReady };
 import { toScoreNet } from './omrscore.js';
 import { readAgain } from './omrnach.js';
@@ -14,12 +14,13 @@ import { readAgain } from './omrnach.js';
 // The neural network reads the page; the classic method below is only used when it cannot run
 // (no memory, model not loaded offline).
 export async function recogniseSmart(src, progress, turn) {
+  const live = watch();
   try {
     const r = await readPage(src, progress && ((x) => progress(x * 0.93)), turn);
     if (progress) progress(0.93);
-    try { await readAgain(r, progress && ((x) => progress(0.93 + 0.07 * x))); } catch (e) { console.warn('Nachlesen:', e); } // the first reading stays
-    return r;
-  } catch (e) { console.warn('OMR-Netz:', e); const r = recognise(src.gray ? src : imageToGray(src)); r.classic = String(e.message || e); return r; }
+    try { await readAgain(r, progress && ((x) => progress(0.93 + 0.07 * x))); } catch (e) { live(); console.warn('Nachlesen:', e); } // the first reading stays
+    live(); return r;
+  } catch (e) { live(); console.warn('OMR-Netz:', e); const r = recognise(src.gray ? src : imageToGray(src)); r.classic = String(e.message || e); return r; }
 }
 
 // diatonic index (oct*7+step) of the top staff line

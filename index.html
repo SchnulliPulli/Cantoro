@@ -82,6 +82,7 @@
   <symbol id="i-eraser" viewBox="0 0 24 24"><path d="m7 21-4.3-4.3a1 1 0 0 1 0-1.4l10-10a1 1 0 0 1 1.4 0l5.6 5.6a1 1 0 0 1 0 1.4L11 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></symbol>
   <symbol id="i-pdf" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h2a1.5 1.5 0 0 1 0 3H8v-5"/></symbol>
   <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/></symbol>
+  <symbol id="i-arr" viewBox="0 0 24 24"><path d="M3 12h5"/><path d="M8 12c4 0 3-7 8-7h5"/><path d="M8 12h13"/><path d="M8 12c4 0 3 7 8 7h5"/><circle cx="4" cy="12" r="1.6"/></symbol>
   <symbol id="i-rows" viewBox="0 0 24 24"><rect x="3" y="3.5" width="18" height="7" rx="1.5"/><rect x="3" y="13.5" width="18" height="7" rx="1.5"/></symbol>
   <symbol id="i-cols" viewBox="0 0 24 24"><rect x="3" y="4" width="8" height="16" rx="1.5"/><rect x="13" y="4" width="8" height="16" rx="1.5"/></symbol>
   <symbol id="i-pin" viewBox="0 0 24 24"><path d="M9 3h6l-1 7 4 3v2H6v-2l4-3z"/><path d="M12 15v6"/></symbol>
@@ -146,6 +147,7 @@ try { const p = new URLSearchParams(location.search), s = JSON.parse(localStorag
     <button class="tp-i" data-tab="trainer" role="menuitem"><svg class="i"><use href="#i-target"/></svg><span><b>Training</b><small>Gehör, Noten lesen, Übungsplan</small></span><kbd>Alt+4</kbd></button>
     <button class="tp-i" data-tab="tune" role="menuitem"><svg class="i"><use href="#i-fork"/></svg><span><b>Stimmgerät</b><small>Instrument und Stimme stimmen</small></span><kbd>Alt+9</kbd></button>
     <button class="tp-i" data-tab="tools" role="menuitem"><svg class="i"><use href="#i-metro"/></svg><span><b>Metronom &amp; Aufnahmen</b><small>Takt, Tempo, deine Aufnahmen</small></span><kbd>Alt+5</kbd></button>
+    <button class="tp-i" data-tab="arrange" role="menuitem"><svg class="i"><use href="#i-arr"/></svg><span><b>Arrangieren</b><small>Stück für Chor, Klavier, Ensemble</small></span></button>
     <button class="tp-i" data-tab="guitar" role="menuitem"><svg class="i"><use href="#i-guitar"/></svg><span><b>Gitarre</b><small>Griffe, Lehrer, Griffbrett</small></span><kbd>Alt+8</kbd></button>
   </div>
   <nav id="toolsBar" class="tools-bar" aria-label="Tools">
@@ -153,6 +155,7 @@ try { const p = new URLSearchParams(location.search), s = JSON.parse(localStorag
     <button data-tab="trainer"><svg class="i"><use href="#i-target"/></svg><span>Training</span></button>
     <button data-tab="tune"><svg class="i"><use href="#i-fork"/></svg><span>Stimmgerät</span></button>
     <button data-tab="tools" title="Metronom &amp; Aufnahmen"><svg class="i"><use href="#i-metro"/></svg><span class="tb-l">Metronom &amp; Aufnahmen</span><span class="tb-s">Metronom</span></button>
+    <button data-tab="arrange"><svg class="i"><use href="#i-arr"/></svg><span>Arrangieren</span></button>
     <button data-tab="guitar"><svg class="i"><use href="#i-guitar"/></svg><span>Gitarre</span></button>
   </nav>
 
@@ -520,12 +523,9 @@ try { const p = new URLSearchParams(location.search), s = JSON.parse(localStorag
           </div>
           <div data-eap="voices" class="hidden">
             <section class="ea-sec">
-              <h4>Chorsatz (SATB)</h4>
-              <p class="muted small">Macht aus der gewählten Stimme einen vierstimmigen Satz: Sie wird Sopran, Alt, Tenor und Bass kommen dazu – mit Text, ohne Parallelen und in singbarer Lage. Vorhandene Akkordsymbole werden benutzt.</p>
-              <div class="ea-row">
-                <div class="sel-wrap"><select id="ea4Rh" aria-label="Rhythmus der Unterstimmen"><option value="melody">Rhythmus wie Melodie</option><option value="beat">ruhig, auf die Schläge</option></select></div>
-                <button class="btn" id="ea4Go"><svg class="i"><use href="#i-spark"/></svg> Als neues Stück</button>
-              </div>
+              <h4>Arrangieren</h4>
+              <p class="muted small">Chorsatz, Klavier, Streicher, Bläser oder Leadsheet: Das Stück wird für andere Stimmen oder Instrumente gesetzt, mit Vorschau und änderbaren Akkorden.</p>
+              <div class="ea-row"><button class="btn" id="eaArr"><svg class="i"><use href="#i-arr"/></svg> Arrangieren …</button></div>
             </section>
             <section class="ea-sec">
               <h4>Zweite Stimme</h4>
@@ -988,6 +988,7 @@ try { const p = new URLSearchParams(location.search), s = JSON.parse(localStorag
     </section>
 
     <!-- GUITAR -->
+    <section id="tab-arrange" class="panel"></section>
     <section id="tab-guitar" class="panel">
       <div class="g-head">
         <div class="seg" id="gSeg">
@@ -1152,9 +1153,10 @@ try { const p = new URLSearchParams(location.search), s = JSON.parse(localStorag
         <div id="omrHint" class="omr-hint hidden" role="status"></div>
         <button id="omrSwitch" class="omr-chip omr-sw hidden" title="Andere Kamera"><svg class="i"><use href="#i-reload"/></svg></button>
         <button id="omrZoom" class="omr-chip omr-zoom hidden" title="Zoom: antippen oder mit zwei Fingern">1×</button>
+        <button id="omrBin" class="omr-chip hidden" title="Scan verwerfen" aria-label="Scan verwerfen"><svg class="i"><use href="#i-x"/></svg></button>
         <button id="omrBig" class="omr-chip" title="Bild größer oder wieder ganz. Auch mit zwei Fingern"><svg class="i"><use href="#i-search"/></svg></button>
         <div id="omrEmpty" class="omr-empty"><span class="fine">Bild oder PDF hierher ziehen<br>oder mit Strg+V einfügen</span><span class="coarse">Fotografiere das Notenblatt oder<br>wähle ein Foto oder PDF</span><div id="omrOld" class="omr-old hidden"></div></div>
-        <div id="omrBusy" class="omr-busy hidden"><b></b><span class="a2n-bar"><i></i></span><button class="omr-hold hidden" id="omrHold" title="Nach dieser Seite anhalten. Das Gelesene bleibt erhalten">Anhalten</button></div>
+        <div id="omrBusy" class="omr-busy hidden"><b></b><span class="a2n-bar"><i></i></span><button class="omr-hold" id="omrHold" title="Sofort anhalten. Fertig gelesene Seiten bleiben erhalten">Anhalten</button></div>
       </div>
       <div class="omr-pics">
         <div id="omrTray" class="omr-tray hidden"></div>

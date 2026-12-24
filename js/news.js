@@ -1,6 +1,14 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 110, items: [
+    'Neu unter Tools: Arrangieren. Ein Stück wird für Chor, Klavier, Streicher, Bläser, Gesang mit Klavier oder als Leadsheet gesetzt, mit Vorschau, Anhören und änderbaren Akkorden',
+    'Scannen: Auf blassen Scans mit grauen Notenköpfen werden Viertel nicht mehr als Halbe gelesen. Taktart und Auftakt stimmen dort jetzt',
+    'Scannen: „Anhalten“ wirkt sofort und wartet nicht mehr auf das Ende der Seite. Mit dem ✕ oben rechts im Bild verwirfst du den ganzen Scan',
+    'Prüfen: Taktart und Auftakt lassen sich direkt ändern, für das ganze Stück, ab einem Takt oder nur für einen Takt. Die Notenwerte werden passend gemacht',
+    'Prüfen am Handy: Der Knopf „Stück“ zeigt das ganze Blatt. Offene Takte sind markiert und lassen sich antippen',
+    'Vergleichen: Original und gelesene Noten stehen auf Wunsch nebeneinander',
+  ] },
   { v: 109, items: [
     'Scannen: Beide Netze der Notenerkennung neu trainiert. Auf echten Scans sind deutlich mehr Noten mit richtigem Wert gelesen, und es werden weniger Noten erfunden',
     'Scannen: Takte ohne feste Taktart (Rezitative, alte Musik) behalten alle Noten und bekommen ihre wirkliche Länge',

@@ -127,7 +127,7 @@ export function cover(a, b, fixed, most = 704) {
   for (let i = 0; i < n; i++) at.push(x0 + i * step);
   return { at, size };
 }
-async function infer(img, progress) {
+async function infer(img, progress, live) {
   if (warming) await warming;
   const G = await calculator(), { cores: W, gpu, m } = G;
   const { w, h } = img, n = normalise(img);
@@ -142,7 +142,7 @@ async function infer(img, progress) {
   let done = 0, next = 0;
   const work = async (core) => {
     while (next < tiles.length) {
-      const [tx, ty] = tiles[next++], f = new Float32Array(tw * th); let ink = 0;
+      live(); const [tx, ty] = tiles[next++], f = new Float32Array(tw * th); let ink = 0;
       for (let y = Math.max(0, -ty); y < th && ty + y < h; y++) for (let x = Math.max(0, -tx); x < tw && tx + x < w; x++) { const v = n[(ty + y) * w + tx + x]; f[y * tw + x] = v; if (v > 0.5) ink++; }
       if (ink >= 60) {
         const o = core ? (await core.ask({ f, tw, th }, [f.buffer])).o : await runTile(m, f, tw, th);
@@ -159,9 +159,10 @@ async function infer(img, progress) {
     // the graphics chip gets its next tile while the last one is read back
     await Promise.all(W.length ? W.map((c) => work(c)) : gpu && !handheld ? [work(), work()] : [work()]);
   } catch (e) {
+    try { live(); } catch (h) { await G.end(); throw h; }
     if (!W.length) throw e;
     console.warn('Prozessorkerne:', e); W.forEach((c) => c.stop()); if (gentle.on) pool = []; else { gentle.on = gentle.lost = true; pool = null; } await G.end(); // once more with a single core
-    return infer(img, progress);
+    return infer(img, progress, live);
   }
   await G.end();
   return { hm, w: W2, h: H2 };
@@ -337,6 +338,7 @@ function lined(im, p) {
   return all ? good / all : 0;
 }
 export async function readPage(src, progress, hand) {
+  const live = watch(), breath = async () => { await pause(); live(); };
   // the bar only goes forward, however often the page has to be looked at: every step gets a share of what is left
   let far = 0; const leg = (f) => { const a = far, d = (1 - a) * f; return (x) => { const v = a + d * x; if (v > far) { far = v; if (progress) progress(v); } }; };
   let full = src.gray ? src : imageToGray(src, 3200);
@@ -355,7 +357,7 @@ export async function readPage(src, progress, hand) {
   const run = async (k, piece) => {
     if (full.w * k * full.h * k > 9e6) k = Math.sqrt(9e6 / (full.w * full.h));
     await breath(); let im = resizeGray(full, k); if (piece) im = piece(im); await breath();
-    const r = await infer(im, leg(piece ? 0.08 : 0.85));
+    const r = await infer(im, leg(piece ? 0.08 : 0.85), live); live();
     // the space is not known exactly yet: look for staves of several sizes
     let res = null;
     for (const s of [10.5, 8, 13.5]) { const t = traceStaves(r, s), len = t.reduce((a, p) => a + (p[p.length - 1].x - p[0].x) * (lined(im, p) > 0.4 ? 1 : 0.3), 0); if (!res || len > res.len * 1.15) res = { t, len }; }
@@ -780,4 +782,8 @@ export async function calculator() {
   return { cores: w, gpu, tf, m, end: async () => { if (pool && pool.length) free(); if (tf.getBackend() !== before) await tf.setBackend(before); } };
 }
 // all pages are read: give the memory back now
+// reading is given up: whatever is still being calculated stops at the next step and its cores are closed at once
+const pause = breath; let era = 0; export const halt = () => { era++; omrStop(); };
+/** () => throws as soon as halt() was called after this moment */
+export const watch = () => { const my = era; return () => { if (my !== era) throw Object.assign(new Error('Angehalten'), { halted: true }); }; };
 export function omrStop() { clearTimeout(rest); if (pool && pool.length) { used = true; pool.forEach((w) => w.stop()); pool = null; warming = null; } }
