@@ -118,5 +118,5 @@ export function openCompare(box, o) {
   { const s = SY[0], w = Math.min(1500, body.clientWidth - 20); if (s && innerWidth >= 700) z = Math.max(0.5, Math.min(1, (body.clientHeight - 40) / (((s.y1 - s.y0 + s.h * 3.5) * 1.95 * w) / (s.x1 - s.x0 + s.h * 3)))); }
   box.style.setProperty('--sc-z', z);
   if (o.bar != null) to(o.bar); else go(used[0] || 0); body.focus({ preventScroll: true });
-  return { id: o.id, refresh, at: (m) => { if (m === sel) return; const s = SY.find((x) => m >= x.m0 && m <= x.m1); if (s && s.page === page) mark(m, true); else to(m); }, close() { if (gone) return; gone = true; run++; show.disconnect(); box.classList.add('hidden'); box.replaceChildren(); }, bar: () => sel ?? (SY.find((s) => s.page === page) || { m0: 0 }).m0 };
+  return { id: o.id, refresh, at: (m, again) => { if (m === sel && !again) return; const s = SY.find((x) => m >= x.m0 && m <= x.m1); if (s && s.page === page) mark(m, true); else to(m); }, close() { if (gone) return; gone = true; run++; show.disconnect(); box.classList.add('hidden'); box.replaceChildren(); }, bar: () => sel ?? (SY.find((s) => s.page === page) || { m0: 0 }).m0 };
 }

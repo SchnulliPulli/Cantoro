@@ -1,6 +1,10 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 108, items: [
+    'Scannen: Ausgebleichte Drucke und Kopien, bei denen Notenköpfe und Balken innen grau sind, werden vor dem Lesen repariert. Vorher wurden daraus oft Halbe',
+    'Prüfen am Handy: Fragen und Korrektur füllen den ganzen Bildschirm, Blatt und Takt sind viel größer. Das Bild-Symbol zeigt das ganze Blatt',
+  ] },
   { v: 107, items: [
     'Player: Tenuto bekommt eigenes Gewicht, Tenuto mit Punkt (Portato) klingt breit statt kurz, Marcato wird deutlich abgesetzt',
     'Player: Angaben wie „marcato“, „sostenuto“, „portato“ und „ten.“ werden beachtet',
