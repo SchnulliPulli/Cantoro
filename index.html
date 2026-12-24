@@ -96,7 +96,7 @@
 <script>
 // start in the area of the last time at once, not in "Klavier" first (js/app.js takes over)
 try { const p = new URLSearchParams(location.search), s = JSON.parse(localStorage.getItem('webpiano-session') || '{}'), t = p.has('tab') ? p.get('tab') : p.has('shared') || p.has('resume') ? 'score' : s && s.tab;
-  if (/^(score|edit|voice|trainer|tune|guitar|tools|settings)$/.test(t)) { document.documentElement.dataset.boot = t; document.getElementById('app').dataset.tab = t; } } catch (e) { /* first start */ }
+  if (/^(score|edit|scan|voice|trainer|tune|guitar|tools|settings)$/.test(t)) { document.documentElement.dataset.boot = t; document.getElementById('app').dataset.tab = t; } } catch (e) { /* first start */ }
 </script>
   <header class="topbar">
     <div class="brand" title="Cantoro"><svg class="logo"><use href="#i-logo"/></svg><span class="brand-text">Cantoro</span></div>
@@ -104,6 +104,7 @@ try { const p = new URLSearchParams(location.search), s = JSON.parse(localStorag
     <nav class="tabs" role="tablist">
       <button class="tab active" data-tab="play" role="tab" title="Klavier (Alt+1)"><svg class="i"><use href="#i-piano"/></svg><span class="tl">Klavier</span></button>
       <button class="tab" data-tab="score" role="tab" title="Noten: ansehen, üben, bearbeiten (Alt+2 / Alt+7)"><svg class="i"><use href="#i-music"/></svg><span class="tl">Noten</span></button>
+      <button class="tab" data-tab="scan" role="tab" title="Noten scannen: Foto, Kamera oder PDF (Alt+0)"><svg class="i"><use href="#i-camera"/></svg><span class="tl">Scannen</span></button>
       <button class="tab" data-tab="tools" data-group="tools" id="toolsTabBtn" role="tab" aria-haspopup="menu" title="Tools: Gesang, Üben, Stimmgerät, Metronom &amp; Aufnahmen, Gitarre"><svg class="i"><use href="#i-grid"/></svg><span class="tl">Tools</span><svg class="i sm tab-caret"><use href="#i-down"/></svg></button>
       <button class="tab" data-tab="settings" role="tab" title="Einstellungen (Alt+6)"><svg class="i"><use href="#i-gear"/></svg><span class="tl">Einstellungen</span></button>
     </nav>
@@ -318,7 +319,6 @@ try { const p = new URLSearchParams(location.search), s = JSON.parse(localStorag
           <button class="tbtn play" id="edPlay" title="Abspielen ab Auswahl (Leertaste)"><svg class="i"><use href="#i-play"/></svg></button>
           <span class="ed-sep"></span>
           <button class="btn ghost" id="edInBtn" aria-haspopup="menu" title="Eingabe: einspielen, einsingen, Akkorde, PC-Tastatur, Kamera, Audiodatei"><svg class="i"><use href="#i-rec"/></svg><span class="bl">Eingabe</span><svg class="i car"><use href="#i-down"/></svg></button>
-          <button class="btn ghost" id="edCam" title="Noten mit der Kamera scannen (Notenerkennung)"><svg class="i"><use href="#i-camera"/></svg><span class="bl">Scannen</span></button>
           <button class="btn ghost ed-mode ed-rec" id="edRec" title="Noten-Erkennung: zum Metronom spielen oder singen – wird automatisch gesetzt"><svg class="i"><use href="#i-rec"/></svg><span class="bl">Erkennen</span></button>
           <button class="btn ghost ed-mode desk-only" id="edPianoBtn" title="Klavier-Eingabe: die PC-Tastatur wird zur Klaviatur (Y/Z–M und Q–P), gehaltene Tasten = Akkord (F2)"><svg class="i"><use href="#i-keyboard"/></svg><span class="bl">Klavier</span></button>
           <button class="btn ghost ed-mode" id="edChordBarBtn" title="Akkord-Eingabe: Akkorde per Name oder Stufe als Noten setzen (F3)"><b class="chd">Am7</b><span class="bl">Akkorde</span></button>
@@ -1139,6 +1139,74 @@ try { const p = new URLSearchParams(location.search), s = JSON.parse(localStorag
       </div>
     </section>
 
+    <!-- SCAN -->
+    <section id="tab-scan" class="panel">
+<div id="omr" class="omr hidden">
+    <div class="omr-box">
+      <h2><svg class="i"><use href="#i-camera"/></svg> Noten scannen</h2>
+      <p class="muted small">Aus einem Foto, Scan oder PDF gedruckter Noten wird ein spielbares Stück. Schräg, quer oder auf dem Kopf ist in Ordnung, wichtig ist ein scharfes Bild der ganzen Seite. Alles bleibt auf deinem Gerät.</p>
+      <div class="omr-stage">
+        <video id="omrVideo" playsinline muted class="hidden"></video>
+        <canvas id="omrCanvas" class="hidden"></canvas>
+        <svg id="omrGuide" class="omr-guide hidden" preserveAspectRatio="none"><polygon/></svg>
+        <div id="omrRing" class="omr-ring hidden"></div>
+        <canvas id="omrLoupe" class="omr-loupe hidden" width="120" height="120"></canvas>
+        <div id="omrHint" class="omr-hint hidden" role="status"></div>
+        <button id="omrSwitch" class="omr-chip omr-sw hidden" title="Andere Kamera"><svg class="i"><use href="#i-reload"/></svg></button>
+        <button id="omrZoom" class="omr-chip omr-zoom hidden" title="Zoom: antippen oder mit zwei Fingern">1×</button>
+        <button id="omrBig" class="omr-chip" title="Bild größer oder wieder ganz. Auch mit zwei Fingern"><svg class="i"><use href="#i-search"/></svg></button>
+        <div id="omrEmpty" class="omr-empty"><span class="fine">Bild oder PDF hierher ziehen<br>oder mit Strg+V einfügen</span><span class="coarse">Fotografiere das Notenblatt oder<br>wähle ein Foto oder PDF</span><div id="omrOld" class="omr-old hidden"></div></div>
+        <div id="omrBusy" class="omr-busy hidden"><b></b><span class="a2n-bar"><i></i></span><button class="omr-hold hidden" id="omrHold" title="Nach dieser Seite anhalten. Das Gelesene bleibt erhalten">Anhalten</button></div>
+      </div>
+      <div class="omr-pics">
+        <div id="omrTray" class="omr-tray hidden"></div>
+        <div id="omrPgAct" class="omr-pgact hidden"><b id="omrPgNo"></b>
+          <button class="tbtn" id="omrPrev" title="Weiter nach vorn"><svg class="i"><use href="#i-left"/></svg></button>
+          <button class="tbtn" id="omrNext" title="Weiter nach hinten"><svg class="i"><use href="#i-right"/></svg></button>
+          <button class="tbtn" id="omrTurn" title="Um 90° drehen (gedrehte Blätter werden sonst von selbst erkannt)"><svg class="i"><use href="#i-redo"/></svg></button>
+          <button class="tbtn" id="omrCrop" title="Ecken anpassen: Blatt zuschneiden und entzerren"><svg class="i"><use href="#i-crop"/></svg></button>
+          <button class="tbtn" id="omrSplit" title="Doppelseite in linke und rechte Seite teilen"><svg class="i"><use href="#i-book"/></svg></button>
+          <button class="tbtn" id="omrDel" title="Seite löschen"><svg class="i"><use href="#i-trash"/></svg></button>
+        </div>
+      </div>
+      <div class="omr-shoot omr-cam-only">
+        <button class="omr-sb" id="omrLight" aria-pressed="false" title="Licht der Kamera ein- oder ausschalten"><svg class="i"><use href="#i-flash"/></svg> <span>Blitz</span></button>
+        <button class="omr-sb" id="omrAuto" aria-pressed="false" title="Löst von selbst aus, sobald das ganze Blatt ruhig und scharf im Bild liegt"><svg class="i"><use href="#i-autoshot"/></svg> <span>Automatik</span></button>
+        <button class="omr-shutter" id="omrShot" title="Aufnehmen (Leertaste)" aria-label="Aufnehmen"><svg class="i"><use href="#i-camera"/></svg></button>
+        <button class="omr-sb" id="omrFocus" title="In der Bildmitte scharfstellen. Oder tippe im Bild auf die Stelle."><svg class="i"><use href="#i-target"/></svg> <span>Scharf</span></button>
+        <button class="omr-sb" id="omrCamEnd" title="Kamera schließen, Seiten ansehen"><svg class="i"><use href="#i-check"/></svg> <span>Fertig</span></button>
+      </div>
+      <div class="row-inline omr-act omr-crop-only">
+        <button class="btn primary" id="omrCropOk"><svg class="i"><use href="#i-check"/></svg> Übernehmen</button>
+        <button class="btn" id="omrCropAuto">Automatisch</button>
+        <button class="btn" id="omrCropAll">Ganzes Bild</button>
+        <button class="btn" id="omrCropX">Abbrechen</button>
+      </div>
+      <div class="row-inline omr-act omr-main">
+        <button class="btn primary hidden" id="omrRead"><svg class="i"><use href="#i-check"/></svg> <span>Noten lesen</span></button>
+        <button class="btn" id="omrCamBtn"><svg class="i"><use href="#i-camera"/></svg> <span class="one">Kamera</span><span class="more">Weitere Seite</span></button>
+        <label class="btn"><svg class="i"><use href="#i-folder"/></svg> Foto / PDF<input type="file" id="omrFile" accept="image/*,application/pdf,.pdf" multiple hidden></label>
+        <button class="btn" id="omrPaste" title="Bild oder PDF aus der Zwischenablage (Strg+V)"><svg class="i"><use href="#i-paste"/></svg> Einfügen</button>
+        <button class="btn" id="omrPdf" title="Alle Seiten entzerrt und aufgehellt als ein PDF bei den Dateien ablegen"><svg class="i"><use href="#i-pdf"/></svg> Als PDF ablegen</button>
+        <input type="file" id="omrNative" accept="image/*" capture="environment" hidden>
+      </div>
+      <p id="omrInfo" class="muted small"></p>
+      <div class="form-grid omr-res">
+        <label>Schlüssel <select id="omrClef"><option value="auto">Automatisch</option><option value="G">Violinschlüssel</option><option value="F">Bassschlüssel</option><option value="G8">Tenor (G8)</option><option value="C3">Altschlüssel</option><option value="pairs">Klavier (Zeilenpaare G/F)</option></select></label>
+        <label>Tonart <select id="omrKey"></select></label>
+        <label class="sw omr-lyr"><input type="checkbox" id="omrLyr" checked><span>Liedtext übernehmen</span></label>
+      </div>
+      <div class="row-inline omr-res omr-go">
+        <button class="btn primary" id="omrNew" disabled><svg class="i"><use href="#i-check"/></svg> Als neues Stück öffnen</button>
+        <details class="omr-more"><summary>Weitere Möglichkeiten</summary><div class="row-inline">
+          <button class="btn" id="omrUse" disabled title="Erste Notenzeile in das offene Stück übernehmen">In das offene Stück einfügen</button>
+          <button class="btn" id="omrSave" disabled title="Bereinigtes Bild, zum Beispiel für das Programm Audiveris"><svg class="i"><use href="#i-download"/></svg> Bereinigtes Bild speichern</button>
+        </div></details>
+      </div>
+    </div>
+  </div>
+    </section>
+
     <!-- SETTINGS -->
     <section id="tab-settings" class="panel">
       <div class="set-top"><input type="search" id="setFind" class="search" placeholder="Einstellung suchen …" aria-label="Einstellung suchen"><nav class="set-nav" id="setNav" aria-label="Einstellungen: Abschnitte"></nav></div>
@@ -1360,6 +1428,7 @@ try { const p = new URLSearchParams(location.search), s = JSON.parse(localStorag
   <nav id="bottomNav" class="bottom-nav">
     <button class="bn" data-tab="play"><svg class="i"><use href="#i-piano"/></svg>Klavier</button>
     <button class="bn" data-tab="score"><svg class="i"><use href="#i-music"/></svg>Noten</button>
+    <button class="bn" data-tab="scan"><svg class="i"><use href="#i-camera"/></svg>Scannen</button>
     <button class="bn" id="bnTools"><svg class="i"><use href="#i-grid"/></svg>Tools</button>
     <button class="bn" id="bnMore"><svg class="i"><use href="#i-menu"/></svg>Mehr</button>
   </nav>
@@ -1407,72 +1476,6 @@ try { const p = new URLSearchParams(location.search), s = JSON.parse(localStorag
     <button class="menu-close" data-close>Schließen</button>
   </div>
 </div>
-<div id="omr" class="ed-props omr hidden">
-    <div class="ed-props-box omr-box">
-      <button class="help-x" id="omrX"><svg class="i"><use href="#i-x"/></svg></button>
-      <h2><svg class="i"><use href="#i-camera"/></svg> Noten scannen</h2>
-      <p class="muted small">Aus einem Foto, Scan oder PDF gedruckter Noten wird ein spielbares Stück. Schräg, quer oder auf dem Kopf ist in Ordnung, wichtig ist ein scharfes Bild der ganzen Seite. Alles bleibt auf deinem Gerät.</p>
-      <div class="omr-stage">
-        <video id="omrVideo" playsinline muted class="hidden"></video>
-        <canvas id="omrCanvas" class="hidden"></canvas>
-        <svg id="omrGuide" class="omr-guide hidden" preserveAspectRatio="none"><polygon/></svg>
-        <div id="omrRing" class="omr-ring hidden"></div>
-        <canvas id="omrLoupe" class="omr-loupe hidden" width="120" height="120"></canvas>
-        <div id="omrHint" class="omr-hint hidden" role="status"></div>
-        <button id="omrSwitch" class="omr-chip omr-sw hidden" title="Andere Kamera"><svg class="i"><use href="#i-reload"/></svg></button>
-        <button id="omrZoom" class="omr-chip omr-zoom hidden" title="Zoom: antippen oder mit zwei Fingern">1×</button>
-        <button id="omrBig" class="omr-chip" title="Bild größer oder wieder ganz. Auch mit zwei Fingern"><svg class="i"><use href="#i-search"/></svg></button>
-        <div id="omrEmpty" class="omr-empty"><span class="fine">Bild oder PDF hierher ziehen<br>oder mit Strg+V einfügen</span><span class="coarse">Fotografiere das Notenblatt oder<br>wähle ein Foto oder PDF</span><div id="omrOld" class="omr-old hidden"></div></div>
-        <div id="omrBusy" class="omr-busy hidden"><b></b><span class="a2n-bar"><i></i></span><button class="omr-hold hidden" id="omrHold" title="Nach dieser Seite anhalten. Das Gelesene bleibt erhalten">Anhalten</button></div>
-      </div>
-      <div class="omr-pics">
-        <div id="omrTray" class="omr-tray hidden"></div>
-        <div id="omrPgAct" class="omr-pgact hidden"><b id="omrPgNo"></b>
-          <button class="tbtn" id="omrPrev" title="Weiter nach vorn"><svg class="i"><use href="#i-left"/></svg></button>
-          <button class="tbtn" id="omrNext" title="Weiter nach hinten"><svg class="i"><use href="#i-right"/></svg></button>
-          <button class="tbtn" id="omrTurn" title="Um 90° drehen (gedrehte Blätter werden sonst von selbst erkannt)"><svg class="i"><use href="#i-redo"/></svg></button>
-          <button class="tbtn" id="omrCrop" title="Ecken anpassen: Blatt zuschneiden und entzerren"><svg class="i"><use href="#i-crop"/></svg></button>
-          <button class="tbtn" id="omrSplit" title="Doppelseite in linke und rechte Seite teilen"><svg class="i"><use href="#i-book"/></svg></button>
-          <button class="tbtn" id="omrDel" title="Seite löschen"><svg class="i"><use href="#i-trash"/></svg></button>
-        </div>
-      </div>
-      <div class="omr-shoot omr-cam-only">
-        <button class="omr-sb" id="omrLight" aria-pressed="false" title="Licht der Kamera ein- oder ausschalten"><svg class="i"><use href="#i-flash"/></svg> <span>Blitz</span></button>
-        <button class="omr-sb" id="omrAuto" aria-pressed="false" title="Löst von selbst aus, sobald das ganze Blatt ruhig und scharf im Bild liegt"><svg class="i"><use href="#i-autoshot"/></svg> <span>Automatik</span></button>
-        <button class="omr-shutter" id="omrShot" title="Aufnehmen (Leertaste)" aria-label="Aufnehmen"><svg class="i"><use href="#i-camera"/></svg></button>
-        <button class="omr-sb" id="omrFocus" title="In der Bildmitte scharfstellen. Oder tippe im Bild auf die Stelle."><svg class="i"><use href="#i-target"/></svg> <span>Scharf</span></button>
-        <button class="omr-sb" id="omrCamEnd" title="Kamera schließen, Seiten ansehen"><svg class="i"><use href="#i-check"/></svg> <span>Fertig</span></button>
-      </div>
-      <div class="row-inline omr-act omr-crop-only">
-        <button class="btn primary" id="omrCropOk"><svg class="i"><use href="#i-check"/></svg> Übernehmen</button>
-        <button class="btn" id="omrCropAuto">Automatisch</button>
-        <button class="btn" id="omrCropAll">Ganzes Bild</button>
-        <button class="btn" id="omrCropX">Abbrechen</button>
-      </div>
-      <div class="row-inline omr-act omr-main">
-        <button class="btn primary hidden" id="omrRead"><svg class="i"><use href="#i-check"/></svg> <span>Noten lesen</span></button>
-        <button class="btn" id="omrCamBtn"><svg class="i"><use href="#i-camera"/></svg> <span class="one">Kamera</span><span class="more">Weitere Seite</span></button>
-        <label class="btn"><svg class="i"><use href="#i-folder"/></svg> Foto / PDF<input type="file" id="omrFile" accept="image/*,application/pdf,.pdf" multiple hidden></label>
-        <button class="btn" id="omrPaste" title="Bild oder PDF aus der Zwischenablage (Strg+V)"><svg class="i"><use href="#i-paste"/></svg> Einfügen</button>
-        <button class="btn" id="omrPdf" title="Alle Seiten entzerrt und aufgehellt als ein PDF bei den Dateien ablegen"><svg class="i"><use href="#i-pdf"/></svg> Als PDF ablegen</button>
-        <input type="file" id="omrNative" accept="image/*" capture="environment" hidden>
-      </div>
-      <p id="omrInfo" class="muted small"></p>
-      <div class="form-grid omr-res">
-        <label>Schlüssel <select id="omrClef"><option value="auto">Automatisch</option><option value="G">Violinschlüssel</option><option value="F">Bassschlüssel</option><option value="G8">Tenor (G8)</option><option value="C3">Altschlüssel</option><option value="pairs">Klavier (Zeilenpaare G/F)</option></select></label>
-        <label>Tonart <select id="omrKey"></select></label>
-        <label class="sw omr-lyr"><input type="checkbox" id="omrLyr" checked><span>Liedtext übernehmen</span></label>
-      </div>
-      <div class="row-inline omr-res omr-go">
-        <button class="btn primary" id="omrNew" disabled><svg class="i"><use href="#i-check"/></svg> Als neues Stück öffnen</button>
-        <details class="omr-more"><summary>Weitere Möglichkeiten</summary><div class="row-inline">
-          <button class="btn" id="omrUse" disabled title="Erste Notenzeile in das offene Stück übernehmen">In das offene Stück einfügen</button>
-          <button class="btn" id="omrSave" disabled title="Bereinigtes Bild, zum Beispiel für das Programm Audiveris"><svg class="i"><use href="#i-download"/></svg> Bereinigtes Bild speichern</button>
-        </div></details>
-      </div>
-    </div>
-  </div>
-
   <div id="a2n" class="ed-props omr hidden">
     <div class="ed-props-box omr-box a2n-box">
       <button class="help-x" id="a2nX"><svg class="i"><use href="#i-x"/></svg></button>
