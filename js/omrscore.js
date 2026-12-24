@@ -446,6 +446,18 @@ export function toScoreNet(results, { title = 'Erkannte Noten', spans = null } =
       }
     }
   }
+  // ----- bars without a metre (old and free music, recitatives): far more notes than the metre has room for -----
+  // The bar gets the length the voices agree on, otherwise notes would have to be left out
+  M.forEach((m) => {
+    if (m.nat.length && m.nat.every((l) => l === m.L)) return; // whole or already cut
+    const F = m.free.filter((f) => f && f.ev.length && !f.ev.every((q) => q.e.rest && q.d === 'w')), V = F.length; if (!V) return;
+    const cnt = {}; F.forEach((f) => { cnt[f.len] = (cnt[f.len] || 0) + 1; });
+    const [N, n] = Object.entries(cnt).map(([l, c]) => [+l, c]).sort((a, b) => b[1] - a[1] || b[0] - a[0])[0];
+    let len = 0;
+    if (N > m.L + 11 && N % 12 === 0 && (V > 2 ? n >= V * 0.6 : V === 2 && n === 2)) len = N;
+    else if (F.every((f) => f.len > m.L * 1.3)) len = Math.ceil((n > 1 && n >= V * 0.5 ? N : Math.max(...F.map((f) => f.len))) / 48 - 0.01) * 48;
+    if (len && len <= 192 * 12) { m.L = len; m.cad = len; }
+  });
   // ----- upbeat -----
   let pickup = 0;
   const f0 = M[0].nat; if (M.length > 1 && f0.length) { const l = med(f0); if (l < M[0].L - 5 && f0.filter((q) => Math.abs(q - l) < 1).length >= f0.length * 0.6 && l % 6 === 0) pickup = l; 
@@ -455,7 +467,7 @@ export function toScoreNet(results, { title = 'Erkannte Noten', spans = null } =
 
   // ----- short bars inside the piece: a phrase ends, the next one begins with an upbeat. Only if the staves agree -----
   const shortOf = (m) => {
-    if (!m || m.nat.length < 2) return 0; const l = med(m.nat), eq = m.nat.filter((q) => Math.abs(q - l) < 1).length;
+    if (!m || m.cad || m.nat.length < 2) return 0; const l = med(m.nat), eq = m.nat.filter((q) => Math.abs(q - l) < 1).length;
     if (l % 24 || l < 24 || l > m.L - 23 || eq < m.nat.length * 0.75) return 0;
     const f = m.free.filter((q) => q && Math.abs(q.len - l) < 1); return f.every((q) => q.cost / Math.sqrt(q.ev.length || 1) < 1.2) ? { l, eq } : 0;
   };
@@ -604,7 +616,7 @@ export function toScoreNet(results, { title = 'Erkannte Noten', spans = null } =
     if (i && m.first && m.sys !== M[i - 1].sys) MA(i).brk = all[m.sys].r !== all[M[i - 1].sys].r ? 'page' : 'line';
     if (i && m.K !== K) { MA(i).key = m.K; K = m.K; }
     if (i && (m.T[0] !== Tm[0] || m.T[1] !== Tm[1])) { MA(i).time = m.T; Tm = m.T; }
-    if (m.short) MA(i).cad = m.short;
+    if (m.short || m.cad) MA(i).cad = m.short || m.cad;
     if (m.repS) MA(i).bar = 'repS';
     if (m.repE) MA(i).bar = m.repS ? 'repB' : 'repE';
     else if (m.dbl && i < M.length - 1 && !(M[i + 1] || {}).repS) MA(i).bar = m.repS ? 'repS' : 'double';

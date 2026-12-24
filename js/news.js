@@ -1,6 +1,11 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 109, items: [
+    'Scannen: Beide Netze der Notenerkennung neu trainiert. Auf echten Scans sind deutlich mehr Noten mit richtigem Wert gelesen, und es werden weniger Noten erfunden',
+    'Scannen: Takte ohne feste Taktart (Rezitative, alte Musik) behalten alle Noten und bekommen ihre wirkliche Länge',
+    'Scannen: Tonhöhen knapp unter und über den Notenlinien sind sicherer, Solozeilen werden nicht mehr zu einem Chorsatz zusammengefasst',
+  ] },
   { v: 108, items: [
     'Scannen: Ausgebleichte Drucke und Kopien, bei denen Notenköpfe und Balken innen grau sind, werden vor dem Lesen repariert. Vorher wurden daraus oft Halbe',
     'Prüfen am Handy: Fragen und Korrektur füllen den ganzen Bildschirm, Blatt und Takt sind viel größer. Das Bild-Symbol zeigt das ganze Blatt',

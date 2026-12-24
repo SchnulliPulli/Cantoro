@@ -321,6 +321,21 @@ function cropGray({ gray, w, h }, x0, y0, x1, y1) {
   for (let y = 0; y < H; y++) g.set(gray.subarray((y0 + y) * w + x0, (y0 + y) * w + x0 + W), y * W);
   return { gray: g, w: W, h: H };
 }
+// are there really five lines along this trace? Dark lines with light between them, in most stretches (rows of text have none)
+function lined(im, p) {
+  let good = 0, all = 0; const at = (x, y) => { y = Math.round(y); return y < 0 || y >= im.h ? 255 : im.gray[y * im.w + x]; };
+  for (let i = 0; i + 8 <= p.length; i += 8) {
+    const q = p.slice(i, i + 8), L = [0, 0, 0, 0, 0].map(() => [0, 0, 0]), G = [0, 0, 0, 0]; let n = 0;
+    for (const o of q) for (let d = 0; d < 8; d += 2) {
+      const x = Math.min(im.w - 1, o.x * 2 + d), t = o.t * 2 + 0.5, s = ((o.b - o.t) * 2) / 4; n++;
+      for (let k = 0; k < 5; k++) for (let j = 0; j < 3; j++) L[k][j] += at(x, t + k * s + j - 1);
+      for (let k = 0; k < 4; k++) G[k] += at(x, t + (k + 0.5) * s);
+    }
+    const g = G.map((v) => v / n), l = L.map((v) => Math.min(...v) / n); all++;
+    if (l.filter((v, k) => v < Math.min(g[Math.max(0, k - 1)], g[Math.min(3, k)]) - 8).length >= 4) good++;
+  }
+  return all ? good / all : 0;
+}
 export async function readPage(src, progress, hand) {
   // the bar only goes forward, however often the page has to be looked at: every step gets a share of what is left
   let far = 0; const leg = (f) => { const a = far, d = (1 - a) * f; return (x) => { const v = a + d * x; if (v > far) { far = v; if (progress) progress(v); } }; };
@@ -343,7 +358,7 @@ export async function readPage(src, progress, hand) {
     const r = await infer(im, leg(piece ? 0.08 : 0.85));
     // the space is not known exactly yet: look for staves of several sizes
     let res = null;
-    for (const s of [10.5, 8, 13.5]) { const t = traceStaves(r, s), len = t.reduce((a, p) => a + p[p.length - 1].x - p[0].x, 0); if (!res || len > res.len * 1.15) res = { t, len }; }
+    for (const s of [10.5, 8, 13.5]) { const t = traceStaves(r, s), len = t.reduce((a, p) => a + (p[p.length - 1].x - p[0].x) * (lined(im, p) > 0.4 ? 1 : 0.3), 0); if (!res || len > res.len * 1.15) res = { t, len }; }
     const d = res.t.flatMap((p) => p.filter((_, i) => i % 4 === 0).map((q) => (q.b - q.t) / 2)).sort((a, b) => a - b);
     return { k, im, r, t: res.t, len: res.len / im.w, s: d.length ? d[d.length >> 1] : 0 };
   };
@@ -513,9 +528,17 @@ async function assemble(R, img, traces, S) {
   for (const st of staves) {
     await breath();
     const W = S * 4, at = [];
+    // the network is in doubt between two rows for the lowest or topmost line and jumps to and fro: the height of a staff
+    // changes only evenly along the line
+    let P = st.pts, hgt = null;
+    for (let r = 0; r < 3 && P.length > 5; r++) {
+      let n = 0, sx = 0, sy = 0, xx = 0, xy = 0; for (const p of P) { const d = p.b - p.t; n++; sx += p.x; sy += d; xx += p.x * p.x; xy += p.x * d; }
+      const v = n * xx - sx * sx, m = v ? (n * xy - sx * sy) / v : 0, c = (sy - m * sx) / n; hgt = (x) => c + m * x; P = st.pts.filter((p) => Math.abs(p.b - p.t - hgt(p.x)) < S * 0.3);
+    }
+    if (hgt && P.length > st.pts.length * 0.8) P.forEach((p) => { p.b = p.t + hgt(p.x); }); else hgt = null;
     for (let x = st.left; x < st.right - W * 0.5; x += W) {
       const xa = x, xb = Math.min(st.right, x + W), E = [];
-      for (let o = -0.45; o <= 0.46; o += 0.075) for (const k of [-0.05, -0.025, 0, 0.025, 0.05]) E.push({ e: five(st, xa, xb, (o - k * 2) * S, k * S, 0), o, k });
+      for (let o = -0.45; o <= 0.46; o += 0.075) for (const k of [-0.05, -0.025, 0, 0.025, 0.05]) E.push({ e: five(st, xa, xb, (o - k * 2) * S, k * S + (hgt ? hgt((xa + xb) / 2) / 4 - st.s : 0), 0), o, k });
       // the middle of everything that fits nearly as well as the best (lines are thick)
       const top = Math.max(...E.map((q) => q.e)), good = E.filter((q) => q.e > top * 0.93), avg = (f) => good.reduce((a, q) => a + q[f], 0) / good.length, k = avg('k');
       const b = top > 4 ? { o: (avg('o') - k * 2) * S, k: k * S } : { o: 0, k: 0 };
@@ -660,6 +683,9 @@ async function assemble(R, img, traces, S) {
     if (v < 0.9 && b.top - a.bottom < S * 22 && inked(a, b) > 0.95) v = 0.9;
     link.push(v);
   }
+  // the network only suspects a connection and the picture shows none, although the line can be seen clearly elsewhere
+  { const ink = link.map((v, i) => (i ? inked(staves[i - 1], staves[i]) : 0)), on = link.map((v, i) => i).filter((i) => i && link[i] > 0.32);
+    if (on.filter((i) => ink[i] > 0.9).length >= Math.max(2, on.length * 0.25)) on.forEach((i) => { if (link[i] < 0.75 && ink[i] < 0.5) link[i] = 0.1; }); }
   // the left end of a staff was not seen, so there is no line to look for: in a choir the barlines of one system stand exactly
   // below each other, and the staves are no further apart than the others
   { const dist = (i) => { const a = staves[i - 1], b = staves[i], x = (Math.max(a.left, b.left) + Math.min(a.right, b.right)) / 2; return b.topAt(x) - a.botAt(x); }, tied = link.map((v, i) => i).filter((i) => i && link[i] > 0.32), g = tied.map(dist).sort((a, b) => a - b), mg = g[g.length >> 1];
@@ -678,13 +704,15 @@ async function assemble(R, img, traces, S) {
   const kind = (idx) => idx.map((i) => { const c = staves[i].C.filter((q) => q.x < staves[i].left + S * 8)[0]; return c ? c.k : '?'; });
   for (const big of [...sys].sort((a, b) => b.length - a.length)) {
     if (big.length < 2) continue;
+    // where the line of this system can be seen, it has to be there for the others too
+    const seen = big.slice(1).every((q) => inked(staves[q - 1], staves[q]) > 0.9);
     const kb = kind(big), gm = Math.max(...big.slice(1).map(gap));
     for (let i = 0; i + 1 < sys.length; i++) {
       if (sys[i].length >= big.length) continue;
       let j = i, idx = [...sys[i]]; while (idx.length < big.length && sys[j + 1]) idx = idx.concat(sys[++j]);
       if (idx.length !== big.length || kind(idx).some((k, q) => k !== '?' && kb[q] !== '?' && k !== kb[q])) continue;
       const joints = sys.slice(i + 1, j + 1).map((s) => s[0]);
-      if (joints.every((q) => link[q] > 0.12 && gap(q) < gm * 1.5)) { sys.splice(i, j - i + 1, idx); }
+      if (joints.every((q) => link[q] > 0.12 && gap(q) < gm * 1.5 && (!seen || inked(staves[q - 1], staves[q]) > 0.6))) { sys.splice(i, j - i + 1, idx); }
     }
   }
   const systems = sys.map((idx) => ({ staves: idx }));
