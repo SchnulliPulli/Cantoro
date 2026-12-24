@@ -8036,8 +8036,8 @@ function tourSteps(which) {
   ];
   if (which === 'score') return [
     { el: shownEl('.score-toolbar .transport'), title: 'Abspielen', text: 'Start, Stopp und Takt vor oder zurück. <b>Antippen im Blatt</b> springt an eine Stelle.', before: player },
-    { el: shownEl('#modeSel', '#scoreMore', '.score-toolbar'), title: 'Übungsart', text: '<b>Anhören</b>, <b>Mitspielen</b> oder <b>Warte-Modus</b>: Die Noten gehen erst weiter, wenn du den richtigen Ton spielst.', before: player },
-    { el: shownEl('.score-toolbar'), title: 'Hände, Tempo, Schleife', text: 'Stimmen und Hände einzeln an- und ausschalten, langsamer spielen, einen Bereich wiederholen.', before: player },
+    { el: shownEl('#modeSel', '#moreBtn'), title: 'Übungsart', text: '<b>Anhören</b>, <b>Mitspielen</b> oder <b>Warte-Modus</b>: Die Noten gehen erst weiter, wenn du den richtigen Ton spielst.', before: player },
+    { el: shownEl('#moreBtn', '.score-toolbar'), title: 'Hände, Tempo, Schleife', text: 'Stimmen und Hände einzeln an- und ausschalten, langsamer spielen, einen Bereich wiederholen.', before: player },
     { el: shownEl('#osmd', '#sheetWrap', '#tab-score'), title: 'Lebendig statt mechanisch', text: 'Dynamik, Bögen und Betonungen klingen mit. Wie stark, stellst du in den Übe-Optionen (Regler-Symbol) bei <b>Lebendigkeit</b> ein.', before: player },
     { el: shownEl('#dtView', '#bottomNav [data-tab="edit"]'), title: 'Etwas ändern?', text: 'Hier öffnest du dasselbe Stück im <b>Notensatz</b>.' },
   ];
@@ -8052,7 +8052,7 @@ function tourSteps(which) {
     { el: shownEl('.kb-bar'), title: 'Klaviatur-Leiste', text: 'Oktave verschieben, Tasten größer oder kleiner, Metronom und <b>Pedal</b>. Der Streifen darüber ändert die Höhe.', before: tab('play') },
     { el: navEl('score'), title: 'Noten', text: 'Hier liegt alles rund ums Stück: <b>anhören, üben und selbst schreiben</b>.', before: files(true) },
     { el: shownEl('#library', '#libList'), title: 'Deine Dateien', text: 'capella, MusicXML, MIDI, PDF und Fotos – in Ordnern sortiert, mit Suche in <b>IMSLP</b>.', before: files(true) },
-    { el: shownEl('#dtView', '#bottomNav [data-tab="edit"]'), title: 'Üben oder bearbeiten', text: 'Ein Stück, zwei Ansichten: <b>Ansehen &amp; Üben</b> mit Player, <b>Bearbeiten</b> im Notensatz. Oben bleiben Stücke als <b>Tabs</b> offen.', before: files(false) },
+    { el: shownEl('#dtView', '#bottomNav [data-tab="edit"]', '#docTabs'), title: 'Üben oder bearbeiten', text: 'Ein Stück, zwei Ansichten: <b>Ansehen &amp; Üben</b> mit Player, <b>Bearbeiten</b> im Notensatz. Oben bleiben Stücke als <b>Tabs</b> offen.', before: files(false) },
     { el: shownEl('#edTabs'), title: 'Notensatz', text: 'Fünf Reiter führen zu allen Zeichen. Eine eigene Tour dazu findest du dort unter <b>Ansicht</b> (Auge).', before: reg('notes') },
     { el: navEl('scan'), title: 'Noten scannen', text: 'Foto oder PDF rein, <b>spielbare Noten</b> raus.', before: tab('scan') },
     { el: shownEl('#toolsTabBtn', '#bnTools'), title: 'Tools', text: '<b>Gesang</b>, <b>Training</b> (Gehör, Noten lesen), <b>Stimmgerät</b>, <b>Metronom &amp; Aufnahmen</b>, <b>Gitarre</b>.', before: tab('play') },
