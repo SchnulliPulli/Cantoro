@@ -280,6 +280,7 @@ try { const p = new URLSearchParams(location.search), s = JSON.parse(localStorag
           <button id="fbPrev" class="fb-b" title="Takt zurück"><svg class="i"><use href="#i-prev"/></svg></button>
           <button id="fbPlay" class="fb-b play" title="Start/Pause (Leertaste)"><svg class="i"><use href="#i-play"/></svg></button>
           <button id="fbNext" class="fb-b" title="Takt vor"><svg class="i"><use href="#i-next"/></svg></button>
+          <button id="fbKeys" class="fb-b" title="Klaviatur ein-/ausblenden" aria-label="Klaviatur ein-/ausblenden"><svg class="i"><use href="#i-piano"/></svg></button>
           <span id="fbBar" class="fb-bar"></span>
         </div>
         <div id="viewPill" class="view-pill" role="toolbar" aria-label="Ansicht">
@@ -1407,7 +1408,7 @@ try { const p = new URLSearchParams(location.search), s = JSON.parse(localStorag
   <footer id="piano">
     <div class="kb-bar">
       <button class="kb-btn pm-only" id="pmExit" title="Nur-Tasten-Modus beenden"><svg class="i"><use href="#i-x"/></svg></button>
-      <button class="kb-btn pm-hide" id="kbFold" title="Tastatur ein-/ausklappen"><svg class="i"><use href="#i-down"/></svg></button>
+      <button class="kb-btn pm-hide" id="kbFold" title="Klaviatur ein-/ausklappen"><svg class="i"><use href="#i-down"/></svg><span class="kf-t">Klavier</span></button>
       <button class="kb-btn kb-full" id="kbFull" title="Klavier im Vollbild (F)" aria-label="Klavier im Vollbild"><svg class="i"><use href="#i-expand"/></svg></button>
       <span class="kb-grp">
         <button class="kb-btn" id="octDown" title="Oktave tiefer"><svg class="i"><use href="#i-left"/></svg></button>
@@ -1429,7 +1430,8 @@ try { const p = new URLSearchParams(location.search), s = JSON.parse(localStorag
 
   <nav id="bottomNav" class="bottom-nav">
     <button class="bn" data-tab="play"><svg class="i"><use href="#i-piano"/></svg>Klavier</button>
-    <button class="bn" data-tab="score"><svg class="i"><use href="#i-music"/></svg>Noten</button>
+    <button class="bn" data-tab="score"><svg class="i"><use href="#i-music"/></svg>Noten üben</button>
+    <button class="bn" data-tab="edit"><svg class="i"><use href="#i-pen"/></svg>Bearbeiten</button>
     <button class="bn" data-tab="scan"><svg class="i"><use href="#i-camera"/></svg>Scannen</button>
     <button class="bn" id="bnTools"><svg class="i"><use href="#i-grid"/></svg>Tools</button>
     <button class="bn" id="bnMore"><svg class="i"><use href="#i-menu"/></svg>Mehr</button>
