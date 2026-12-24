@@ -567,13 +567,25 @@ window.addEventListener('blur', () => {
   for (const m of [...held.keys()]) userUp(m, true);
 });
 
+const inNotes = (t = activeTab) => t === 'score' || t === 'edit';
+// the sheet comes first: in "Noten üben" and "Bearbeiten" the keyboard is folded until it is opened there
+let handFold = false;
+function foldFor(was) {
+  const app = $('app');
+  if (!inNotes(was)) handFold = app.classList.contains('folded') && !autoFold;
+  if (!inNotes() && !inNotes(was)) return;
+  autoFold = false;
+  app.classList.toggle('folded', inNotes() ? !(settings.kbOpen || {})[activeTab] : handFold); syncFold();
+  if (!app.classList.contains('folded')) setTimeout(() => kbs.forEach((k) => k.clampScroll()), 50);
+}
 const syncFold = () => $('kbFold').classList.toggle('flip', $('app').classList.contains('folded'));
 $('kbFold').onclick = () => {
   const f = $('app').classList.toggle('folded');
   syncFold();
   autoFold = false;
-  // phones held sideways: opened or folded by hand in "Noten" stays that way
-  if (isPhone && !isPortrait() && activeTab !== 'play') { settings.kbOpenL = !f; saveSettings(); }
+  // opened or folded by hand stays that way, for reading and for editing on its own
+  if (inNotes()) { settings.kbOpen = { ...settings.kbOpen, [activeTab]: !f }; saveSettings(); }
+  else if (isPhone && !isPortrait() && activeTab !== 'play') { settings.kbOpenL = !f; saveSettings(); }
   applyKbH();
   if (!f) setTimeout(() => kbs.forEach((k) => k.clampScroll()), 50);
 };
@@ -625,8 +637,9 @@ $('scrollLock').onclick = () => {
 // navigation by the user: "Klavier" opens the keys-only view – on phones in real fullscreen,
 // on tablets and computers it fills the app window (the window itself stays as it is)
 function navTo(t) {
-  // "Noten" opens the view that was used last (Ansehen & Üben or Bearbeiten)
-  if (t === 'score' && activeTab !== 'score' && activeTab !== 'edit' && settings.notenView === 'edit') t = 'edit';
+  // two entries of their own at the bottom of the phone; "Noten" in the top bar opens the view that was used last
+  if (getComputedStyle($('bottomNav')).display !== 'none') { if (inNotes(t) && inNotes() && t !== activeTab) { $('library').classList.add('hidden'); notesView(t); return; } }
+  else if (t === 'score' && activeTab !== 'score' && activeTab !== 'edit' && settings.notenView === 'edit') t = 'edit';
   showTab(t);
   if (t === 'play' && isPhone && settings.playKeys && !pianoMode) setPianoMode(true); // keys-only fullscreen: phones only
 }
@@ -660,7 +673,7 @@ function showTab(t) {
   if (t === 'trainer' && trainerMode === 'dash') renderDash();
   $('pageTitle').textContent = TITLES[t] || '';
   const navT = t === 'edit' ? 'score' : t; // "Noten" = reading/practising and editing
-  document.querySelectorAll('#bottomNav [data-tab]').forEach((b) => b.classList.toggle('active', b.dataset.tab === navT));
+  document.querySelectorAll('#bottomNav [data-tab]').forEach((b) => b.classList.toggle('active', b.dataset.tab === t));
   $('bnTools').classList.toggle('active', TOOL_TABS.includes(t));
   $('bnMore').classList.toggle('active', t === 'settings');
   if (TOOL_TABS.includes(t) && settings.lastTool !== t) { settings.lastTool = t; saveSettings(); }
@@ -669,7 +682,7 @@ function showTab(t) {
   else $('library').classList.add('hidden');
   if (t !== 'tune' && typeof tuner !== 'undefined' && tuner.running) tnStop();
   if (t !== 'guitar' && typeof chordL !== 'undefined') gStopAll();
-  applyKbH();
+  foldFor(was); applyKbH();
   document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b.dataset.group ? TOOL_TABS.includes(navT) : b.dataset.tab === navT));
   document.querySelectorAll('#toolsBar [data-tab]').forEach((b) => b.classList.toggle('on', b.dataset.tab === t));
   document.querySelectorAll('.panel').forEach((p) => p.classList.toggle('active', p.id === 'tab-' + t));
@@ -2263,7 +2276,7 @@ function fitKb() {
   const room = total - bar.offsetHeight - 12, want = Math.max(150, window.innerHeight * 0.36);
   if (room - kb >= want) return;
   const min = isPhone ? 130 : 170;
-  if (isPhone && !isPortrait() && room - min < 100 && !settings.kbOpenL) { app.classList.add('folded'); autoFold = true; syncFold(); return; }
+  if (!inNotes() && isPhone && !isPortrait() && room - min < 100 && !settings.kbOpenL) { app.classList.add('folded'); autoFold = true; syncFold(); return; }
   document.documentElement.style.setProperty('--kb-h', Math.round(Math.min(kb, Math.max(min, room - want))) + 'px');
 }
 function setKbH(v) {
@@ -2439,7 +2452,6 @@ function setScoreFocus(on) {
   $('app').classList.toggle('scorefocus', on);
   if (on) {
     if (activeTab !== 'score') showTab('score');
-    $('app').classList.remove('folded');
     viewMenu(false);
     history.pushState({ sf: 1 }, '');
     toggleFullscreen(true, false);
@@ -2491,6 +2503,7 @@ $('fbExit').onclick = () => setScoreFocus(false);
 $('fbPlay').onclick = () => { $('playBtn').click(); fbWake(); };
 $('fbPrev').onclick = () => { $('prevBar').click(); fbWake(); };
 $('fbNext').onclick = () => { $('nextBar').click(); fbWake(); };
+$('fbKeys').onclick = () => { $('kbFold').click(); placeFocusBar(); fbWake(); };
 ['pointermove', 'pointerdown'].forEach((ev) => $('osmd').addEventListener(ev, () => { if (scoreFocus) fbWake(); }, { passive: true }));
 document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && scoreFocus && !pianoMode) setScoreFocus(false); });
 
@@ -4703,7 +4716,7 @@ function editorShown() {
   if (!edShownOnce && !(docsReady && isRef(docs.active))) { edShownOnce = true; editor.render(); }
   syncEditorUI();
   if (settings.edPiano && !edPianoOn && !isTouchDev) setEdPiano(true, true);
-  if (!localStorage.getItem('cantoro-ed-hint') && !tourRunning() && !omr.done) { /* after a scan the check comes first */ localStorage.setItem('cantoro-ed-hint', '1'); toast(isTouchDev ? 'Notensatz: Notenwert wählen, dann Klaviertasten tippen. Antippen einer Note wählt sie aus. „Erkennen“ setzt Gespieltes oder Gesungenes automatisch.' : 'Notensatz: Notenwert wählen, dann Klaviertasten tippen – oder A–H auf der PC-Tastatur. F2 macht die PC-Tastatur zur Klaviatur (Y–M / Q–P wie im Klavier-Bereich).', 7000); }
+  if (!localStorage.getItem('cantoro-ed-hint') && !tourRunning() && !omr.done) { /* after a scan the check comes first */ localStorage.setItem('cantoro-ed-hint', '1'); toast(isTouchDev ? 'Notensatz: Notenwert wählen, dann ins Blatt tippen oder unten das Klavier aufklappen. Antippen einer Note wählt sie aus. „Erkennen“ setzt Gespieltes oder Gesungenes automatisch.' : 'Notensatz: Notenwert wählen, dann ins Blatt klicken oder A–H auf der PC-Tastatur tippen. „Klavier“ unten klappt die Tasten auf. F2 macht die PC-Tastatur zur Klaviatur (Y–M / Q–P wie im Klavier-Bereich).', 7000); }
 }
 $('edUndo').onclick = () => editor.undo();
 $('edRedo').onclick = () => editor.redo();
@@ -6189,7 +6202,7 @@ $('edGrace').onclick = () => editor.addGrace(true);
 // one search for everything: areas, pieces, settings and – in the editor – all its functions
 document.body.append($('cmdPal'));
 let cmdSel = 0, cmdHits = [], cmdAll = [];
-const SEARCH_AREAS = [['play', 'Klavier', 'Tasten spielen'], ['score', 'Noten', 'Partitur ansehen üben'], ['scan', 'Scannen', 'Noten scannen Kamera Foto PDF Notenerkennung OMR'], ['voice', 'Gesang', 'singen Stimme Tonhöhe einsingen'], ['trainer', 'Üben', 'Gehörbildung Noten lesen Übungsplan'], ['tune', 'Stimmgerät', 'stimmen Kammerton'], ['tools', 'Metronom & Aufnahmen', 'Takt Tempo Aufnahme'], ['guitar', 'Gitarre', 'Griffe Akkorde Griffbrett'], ['settings', 'Einstellungen', '']];
+const SEARCH_AREAS = [['play', 'Klavier', 'Tasten spielen'], ['score', 'Noten', 'Partitur ansehen üben'], ['edit', 'Noten bearbeiten', 'Notensatz schreiben ändern'], ['scan', 'Scannen', 'Noten scannen Kamera Foto PDF Notenerkennung OMR'], ['voice', 'Gesang', 'singen Stimme Tonhöhe einsingen'], ['trainer', 'Üben', 'Gehörbildung Noten lesen Übungsplan'], ['tune', 'Stimmgerät', 'stimmen Kammerton'], ['tools', 'Metronom & Aufnahmen', 'Takt Tempo Aufnahme'], ['guitar', 'Gitarre', 'Griffe Akkorde Griffbrett'], ['settings', 'Einstellungen', '']];
 function searchItems(recs) {
   const go = (id, g, label, run, more = '') => ({ id, g, label, run, more });
   const files = () => { navTo('score'); $('library').classList.remove('hidden'); renderLibrary(); };
@@ -7975,7 +7988,7 @@ function tourSteps(which) {
   const player = () => { tab('score')(); $('library').classList.add('hidden'); if (!score.steps.length) openScore(simpleToMusicXML(DEMOS[0]), { id: DEMOS[0].id, kind: 'demo', name: DEMOS[0].title }); };
   if (which === 'edit') return [
     { el: shownEl('#edTabs'), title: 'Fünf Reiter, mehr nicht', text: 'Alle Werkzeuge liegen in <b>Noten · Vortrag · Text · Takt · Bearbeiten</b>. Darunter siehst du nur, was gerade dazugehört.', before: reg('notes') },
-    { el: shownEl('#edTools'), title: 'Noten', text: `Erst den <b>Notenwert</b> wählen, dann ins Blatt tippen oder auf der Klaviatur spielen. <b>Mehr</b> am Ende der Reihe zeigt seltene Zeichen. ${touch ? 'Die Reihe lässt sich wischen; <b>lange drücken</b> zeigt den Namen eines Knopfs.' : 'Buchstaben <b>C–H</b> schreiben Töne, <b>1–7</b> wählt den Wert.'}`, before: reg('notes') },
+    { el: shownEl('#edTools'), title: 'Noten', text: `Erst den <b>Notenwert</b> wählen, dann ins Blatt tippen oder unten das <b>Klavier</b> aufklappen und spielen. <b>Mehr</b> am Ende der Reihe zeigt seltene Zeichen. ${touch ? 'Die Reihe lässt sich wischen; <b>lange drücken</b> zeigt den Namen eines Knopfs.' : 'Buchstaben <b>C–H</b> schreiben Töne, <b>1–7</b> wählt den Wert.'}`, before: reg('notes') },
     { el: shownEl('#edSheet'), title: 'Im Blatt', text: `Antippen wählt eine Note, Ziehen verschiebt sie. Mehrere wählst du mit „Mehrfachauswahl“${touch ? '' : ' oder Strg+Klick; Rechtsklick öffnet ein Menü'}.`, before: reg('notes') },
     { el: shownEl('#edTools'), title: 'Vortrag', text: 'Lautstärke von <b>ppp</b> bis <b>fff</b>, Gabeln, Bögen, Artikulation. Alles ist beim Abspielen <b>zu hören</b>.', before: reg('lines') },
     { el: shownEl('#edTools'), title: 'Text', text: 'Liedtext Silbe für Silbe (<b>Enter</b> = nächste Note, <b>-</b> = Silbentrennung), Akkordsymbole und Angaben wie <i>rit.</i> oder <i>dolce</i>.', before: reg('text') },
@@ -7991,7 +8004,7 @@ function tourSteps(which) {
     { el: shownEl('#modeSel', '#scoreMore', '.score-toolbar'), title: 'Übungsart', text: '<b>Anhören</b>, <b>Mitspielen</b> oder <b>Warte-Modus</b>: Die Noten gehen erst weiter, wenn du den richtigen Ton spielst.', before: player },
     { el: shownEl('.score-toolbar'), title: 'Hände, Tempo, Schleife', text: 'Stimmen und Hände einzeln an- und ausschalten, langsamer spielen, einen Bereich wiederholen.', before: player },
     { el: shownEl('#osmd', '#sheetWrap', '#tab-score'), title: 'Lebendig statt mechanisch', text: 'Dynamik, Bögen und Betonungen klingen mit. Wie stark, stellst du in den Übe-Optionen (Regler-Symbol) bei <b>Lebendigkeit</b> ein.', before: player },
-    { el: shownEl('#dtView'), title: 'Etwas ändern?', text: 'Der Umschalter öffnet dasselbe Stück im <b>Notensatz</b>.' },
+    { el: shownEl('#dtView', '#bottomNav [data-tab="edit"]'), title: 'Etwas ändern?', text: 'Hier öffnest du dasselbe Stück im <b>Notensatz</b>.' },
   ];
   if (which === 'scan') return [
     { el: navEl('scan'), title: 'Scannen starten', text: 'Kamera, Bild, PDF oder Zwischenablage. Während gelesen wird, kannst du die App weiter benutzen.', before: tab('scan') },
@@ -8004,7 +8017,7 @@ function tourSteps(which) {
     { el: shownEl('.kb-bar'), title: 'Klaviatur-Leiste', text: 'Oktave verschieben, Tasten größer oder kleiner, Metronom und <b>Pedal</b>. Der Streifen darüber ändert die Höhe.', before: tab('play') },
     { el: navEl('score'), title: 'Noten', text: 'Hier liegt alles rund ums Stück: <b>anhören, üben und selbst schreiben</b>.', before: files(true) },
     { el: shownEl('#library', '#libList'), title: 'Deine Dateien', text: 'capella, MusicXML, MIDI, PDF und Fotos – in Ordnern sortiert, mit Suche in <b>IMSLP</b>.', before: files(true) },
-    { el: shownEl('#dtView'), title: 'Üben oder bearbeiten', text: 'Ein Stück, zwei Ansichten: <b>Ansehen &amp; Üben</b> mit Player, <b>Bearbeiten</b> im Notensatz. Oben bleiben Stücke als <b>Tabs</b> offen.', before: files(false) },
+    { el: shownEl('#dtView', '#bottomNav [data-tab="edit"]'), title: 'Üben oder bearbeiten', text: 'Ein Stück, zwei Ansichten: <b>Ansehen &amp; Üben</b> mit Player, <b>Bearbeiten</b> im Notensatz. Oben bleiben Stücke als <b>Tabs</b> offen.', before: files(false) },
     { el: shownEl('#edTabs'), title: 'Notensatz', text: 'Fünf Reiter führen zu allen Zeichen. Eine eigene Tour dazu findest du dort unter <b>Ansicht</b> (Auge).', before: reg('notes') },
     { el: navEl('scan'), title: 'Noten scannen', text: 'Foto oder PDF rein, <b>spielbare Noten</b> raus.', before: tab('scan') },
     { el: shownEl('#toolsTabBtn', '#bnTools'), title: 'Tools', text: '<b>Gesang</b>, <b>Üben</b> (Gehör, Noten lesen), <b>Stimmgerät</b>, <b>Metronom &amp; Aufnahmen</b>, <b>Gitarre</b>.', before: tab('play') },
@@ -8193,12 +8206,13 @@ document.addEventListener('keydown', (e) => {
 }, true);
 
 // shared bar of the "Noten" area: view switch and the common file browser
-document.querySelectorAll('#dtView [data-view]').forEach((b) => b.addEventListener('click', () => {
-  const from = activeTab === 'score' && b.dataset.view === 'edit' && score.steps.length ? score.currentMeasure() - 1 : 0;
-  showTab(b.dataset.view);
+function notesView(t) {
+  const from = activeTab === 'score' && t === 'edit' && score.steps.length ? score.currentMeasure() - 1 : 0;
+  showTab(t);
   // "Bearbeiten" opens at the bar shown in the reader
   if (isRef(docs.active)) editFrom = from; else if (from > 0) editorAtBar(from);
-}));
+}
+document.querySelectorAll('#dtView [data-view]').forEach((b) => b.addEventListener('click', () => notesView(b.dataset.view)));
 
 $('dtFiles').onclick = () => {
   if (score.playing) score.pause();

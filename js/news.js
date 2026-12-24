@@ -2,6 +2,7 @@
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
   { v: 103, items: [
+    'Am Handy unten zwei Menüpunkte: „Noten üben“ und „Bearbeiten“. In beiden ist das Klavier zuerst eingeklappt, „Klavier“ in der Leiste darunter klappt es auf',
     'Scannen wieder schnell: Wurde die App im Hintergrund geschlossen, lief das Weiterlesen bisher nur noch auf einem Rechenkern. Jetzt wird höchstens die betroffene Seite vorsichtig gelesen',
     'Tablet oder Handy drehen, während Scannen oder ein anderer Bereich offen ist: Das Notenblatt im Notensatz bleibt danach nicht mehr weiß',
     'Gescannte Noten: Am Handy ist das Menü ⋯ auch bei langen Titeln erreichbar',
