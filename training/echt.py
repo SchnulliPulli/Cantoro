@@ -12,6 +12,7 @@ def noten(takt):
     o = []
     for q in takt.split(): a, b, c = q.split(':'); o.append((int(a), int(b), int(re.match(r'\d+', c)[0])))
     return o
+hoch = lambda takte: [n[1] for t in takte for n in t] # mit Oktave, eindeutiger beim Suchen der Seitengrenzen
 def lcs(a, b):
     """Länge der längsten gemeinsamen Folge, mit ganzen Zahlen als Bitfeldern"""
     if not a or not b: return 0
@@ -31,7 +32,8 @@ def lesung(ordner, stueck):
     for f in glob.glob(os.path.join(ECHT, 'bild', stueck + '_*.png')):
         n = os.path.basename(f); s = int(re.search(r'_(\d+)\.png', n)[1]); q = os.path.join(ECHT, ordner, n + '.json'); o[s] = [[noten(t) for t in z] for z in lade(q)['lesung']] if os.path.exists(q) else None
     return dict(sorted(o.items()))
-folge = lambda takte, voll=False: [(n[1], n[2]) if voll else n[1] for t in takte for n in t]
+# ohne Oktave: der Tenor steht in vielen Capella-Dateien eine Oktave anders als im Druck
+folge = lambda takte, voll=False: [(n[1] % 12, n[2]) if voll else n[1] % 12 for t in takte for n in t]
 def zuordnung(A, B, voll=False):
     """Notenzeilen der Lesung auf Stimmen der Lösung, Reihenfolge bleibt -> (Treffer, [(Zeile, Stimme)])"""
     P = [[lcs(a, b) for b in B] for a in A]; D = [[(0, [])] * (len(B) + 1) for _ in range(len(A) + 1)]
@@ -50,7 +52,7 @@ def grenzen(ordner='alt'):
         for s in S:
             v = [0.] * N
             for z in L[s] or []:
-                f = folge(z)
+                f = hoch(z)
                 for i in range(len(f) - K):
                     g = G.get(tuple(f[i:i + K]), ())
                     if len(set(f[i:i + K])) > 2 and 0 < len(g) <= 6:
@@ -68,7 +70,7 @@ def grenzen(ordner='alt'):
             best = neu; weg.append(von)
         e = N; R = []
         for von in weg[::-1]: R.append([von[e], e]); e = von[e]
-        R = R[::-1]; A = [[folge(z) for z in L[s] or []] for s in S]; T = lambda i, a, b: zuordnung(A[i], [folge(z[a:b]) for z in Z])[0]
+        R = R[::-1]; A = [[hoch(z) for z in L[s] or []] for s in S]; T = lambda i, a, b: zuordnung(A[i], [hoch(z[a:b]) for z in Z])[0]
         for i in range(len(S) - 1): # Takte ohne eindeutige Folge an der Grenze: Note für Note entscheiden
             j = i + 1
             if R[i][1] == R[i][0] or R[j][1] == R[j][0]: continue
@@ -113,7 +115,7 @@ def messen(*O):
             L = lesung(o, st)
             for s, (a, b) in M.get(st, {}).items():
                 X = L.get(int(s)); B = [z[a:b] for z in w['zeilen']]; n = sum(len(folge(z)) for z in B)
-                if not n: continue
+                if not n or not all(os.path.exists(os.path.join(ECHT, q, f'{st}_{int(s):02d}.png.json')) for q in O): continue # nur Seiten, die alle gelesen haben
                 t, paar = zuordnung([folge(z) for z in X or []], [folge(z) for z in B]); v = sum(lcs(folge(X[i], True), folge(B[j], True)) for i, j in paar); g = sum(len(folge(X[i])) for i, _ in paar)
                 je[st, int(s)][o] = (t / n, v / n); q = alle[st, o]; q[0] += n; q[1] += t; q[2] += v; q[3] += max(0, g - t)
     print(f"{'':10s} {'Lesung':10s} {'Noten':>6s} {'Ton richtig':>12s} {'mit Wert':>9s} {'zu viel':>8s}")
