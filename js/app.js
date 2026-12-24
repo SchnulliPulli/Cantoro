@@ -2012,7 +2012,7 @@ async function toggleMidiRec() {
     await engine.init();
     recorder.start();
     $('recBtn').classList.add('rec');
-    toast('Aufnahme läuft … Zum Beenden erneut ⏺ drücken.');
+    toast('Aufnahme läuft … Zum Beenden auf den roten Knopf tippen.');
   } else {
     const rec = recorder.stop();
     $('recBtn').classList.remove('rec');
@@ -2338,6 +2338,25 @@ let pmPrevTab = 'play';
 // Going back ourselves takes a moment. Whatever was opened meanwhile must not be taken for a press of the back key
 let ownBacks = 0;
 function ownBack() { ownBacks++; history.back(); }
+// The back key closes one thing at a time: menu, window, file browser. Only with nothing open it leaves the app.
+// Topmost first: [element, how to close it]
+const hideEl = (id) => () => $(id).classList.add('hidden');
+const LAYERS = [
+  ['#popMenu', () => closePop()], ['#dtMenu', hideEl('dtMenu')], ['#edCtx', () => closeEdCtx()], ['#toolsPop', () => openToolsPop(false)], ['#cmdPal', () => closeCmd()],
+  ['.lib-dlg', () => { const d = [...document.querySelectorAll('.lib-dlg')].pop(), x = d.querySelector('[data-x]'); if (x) x.click(); else d.remove(); }],
+  ['#menu', () => openMenu(false)], ['#help', () => toggleHelp(false)], ['#verDlg', () => closeVersions()], ['#a2n', () => $('a2nX').click()], ['#edNewDlg', hideEl('edNewDlg')],
+  ['#edKeyDlg', () => closeKeyDlg()], ['#edProps', () => openProps(false)], ['#docView', () => docView.close()], ['#viewMenu', () => viewMenu(false)], ['#moreRow', () => showOpts(false)],
+  ['#library', hideEl('library'), () => score.steps.length > 0],
+];
+const openLayers = () => LAYERS.filter(([q, , on]) => { const e = document.querySelector(q); return e && !e.classList.contains('hidden') && e.getClientRects().length && (!on || on()); });
+const backWant = () => (!$('omr').classList.contains('hidden') ? 'om' : pianoMode ? 'pm' : scoreFocus ? 'sf' : '');
+/** One entry in the history for every open layer, none for closed ones. */
+function layerSync() {
+  if (ownBacks) return;
+  const st = history.state || {}, n = openLayers().length, have = st.ly || 0;
+  if (n > have) { for (let k = have + 1; k <= n; k++) history.pushState({ ly: k }, ''); } else if (have > n) { ownBacks++; history.go(n - have); }
+}
+for (const t of ['click', 'keyup']) document.addEventListener(t, () => { setTimeout(layerSync, 30); setTimeout(layerSync, 500); }, true);
 function setPianoMode(on) {
   if (on === pianoMode) return;
   pianoMode = on;
@@ -2368,10 +2387,13 @@ $('pmExit').onclick = () => { pmPrevTab = 'play'; setPianoMode(false); };
 $('pmDual').onclick = () => { settings.dual = !settings.dual; $('sDual').checked = $('qDual').checked = settings.dual; $('pmDual').classList.toggle('on', settings.dual); saveSettings(); buildKeyboards(); };
 window.addEventListener('popstate', () => {
   if (ownBacks > 0) {
-    ownBacks--; const st = history.state || {}, want = !$('omr').classList.contains('hidden') ? 'om' : pianoMode ? 'pm' : scoreFocus ? 'sf' : '';
-    if (!ownBacks && want && !st[want]) history.pushState({ [want]: 1 }, '');
+    ownBacks--; const st = history.state || {}, want = backWant();
+    if (!ownBacks && want && !st[want] && !st.ly) history.pushState({ [want]: 1 }, '');
+    layerSync();
     return;
   }
+  const top = openLayers()[0];
+  if (top) { top[1](); setTimeout(layerSync, 30); return; }
   if (!$('omr').classList.contains('hidden')) { // one step back: corners, camera, then the window itself
     if (scanCmp) { scanShut(); history.pushState({ om: 1 }, ''); return; }
     if (omr.crop || omr.stream || $('omr').classList.contains('omr-opening')) { if (omr.crop) omrCropEnd(); else $('omrCamEnd').onclick(); history.pushState({ om: 1 }, ''); } else { omr.byBack = true; omrOpen(false); omr.byBack = false; }
@@ -2516,7 +2538,12 @@ function reloadApp() {
   setTimeout(() => location.reload(), 120);
 }
 $('menuBtn').onclick = () => openMenu($('menu').classList.contains('hidden'));
-$('bnMore').onclick = () => openMenu(true);
+$('bnMore').onclick = () => { if ($('recBtn').classList.contains('rec')) $('recBtn').click(); else openMenu(true); };
+// on the phone there is no record button on the screen: while recording, "Mehr" is the stop button
+new MutationObserver(() => {
+  const on = $('recBtn').classList.contains('rec'), b = $('bnMore'); if (b.classList.contains('rec') === on) return;
+  b.classList.toggle('rec', on); b.innerHTML = `<svg class="i"><use href="#i-${on ? 'stop' : 'menu'}"/></svg>${on ? 'Stopp' : 'Mehr'}`;
+}).observe($('recBtn'), { attributes: true, attributeFilter: ['class'] });
 $('bnTools').onclick = () => navTo(TOOL_TABS.includes(activeTab) ? activeTab : (TOOL_TABS.includes(settings.lastTool) ? settings.lastTool : 'voice'));
 $('reloadBtn').onclick = reloadApp;
 $('menu').onclick = async (e) => {
@@ -3962,7 +3989,7 @@ async function toggleAudioRec() {
     try {
       await audioRec.start({ withApp: $('audioWithApp').checked });
       btns.forEach((b) => b.classList.add('rec'));
-      toast('Audio-Aufnahme läuft … zum Beenden erneut 🎙 drücken.');
+      toast('Audio-Aufnahme läuft … Zum Beenden auf den roten Knopf tippen.');
     } catch (e) { toast('Aufnahme nicht möglich: ' + e.message, 5000); }
     return;
   }
@@ -5780,8 +5807,15 @@ function openNewDlg(preset) {
   const [b, bt] = $('nwTime').value.split('/').map(Number);
   fillPickup($('nwPickup'), b, bt);
   $('edNewDlg').classList.remove('hidden');
-  setTimeout(() => $('nwTitle').focus(), 50);
+  $('edNewDlg').querySelector('.ed-props-box').scrollTop = 0;
+  if (!isTouchDev) setTimeout(() => $('nwTitle').focus(), 50); // on a phone the screen keyboard would cover the templates
 }
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  const id = ['a2n', 'edNewDlg'].find((q) => !$(q).classList.contains('hidden')); if (!id) return;
+  if (id === 'a2n') $('a2nX').click(); else $(id).classList.add('hidden');
+  e.preventDefault(); e.stopImmediatePropagation();
+}, true);
 $('nwPresets').onclick = (e) => { const b = e.target.closest('[data-p]'); if (!b) return; nwPreset = b.dataset.p; $('nwPresets').querySelectorAll('[data-p]').forEach((x) => x.classList.toggle('on', x === b)); };
 $('nwPresets').ondblclick = (e) => { if (e.target.closest('[data-p]')) $('nwCreate').click(); };
 $('nwTime').onchange = () => { const [b, bt] = $('nwTime').value.split('/').map(Number); fillPickup($('nwPickup'), b, bt); };
@@ -8256,14 +8290,10 @@ $('dtFiles').onclick = () => {
   lib.classList.toggle('hidden');
   if (!lib.classList.contains('hidden')) renderLibrary();
 };
-$('libMore').onclick = (e) => popMenu(e.currentTarget, [
-  ['folder', 'Neuer Ordner …', '', () => newFolder()], '-', 'Alle Daten (Stücke, Tabs, Aufnahmen, Einstellungen)',
-  ['download', 'Sicherung speichern (ZIP)', '', () => $('backupBtn').click()],
-  ['upload', 'Sicherung laden …', '', () => $('restoreInput').click()],
-]);
 const libBlank = () => { $('library').classList.add('hidden'); openNewDlg(); };
 $('libNew').onclick = (e) => popMenu(e.currentTarget, [
-  ['pen', 'Leeres Notenblatt …', 'Alt+N', libBlank], ['camera', 'Noten scannen (Foto, PDF)', '', () => openScan()], ['mic', 'Aus einer Aufnahme …', '', () => $('edA2N').click()],
+  ['pen', 'Leeres Notenblatt …', 'Alt+N', libBlank], ['camera', 'Noten scannen (Foto, PDF)', '', () => openScan()], ['mic', 'Aus einer Aufnahme …', '', () => $('edA2N').click()], '-',
+  ['folder', 'Neuer Ordner …', '', () => newFolder()],
 ]);
 $('libClose').onclick = () => $('library').classList.add('hidden');
 document.addEventListener('keydown', (e) => {

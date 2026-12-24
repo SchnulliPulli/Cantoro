@@ -1,8 +1,15 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 106, items: [
+    'Zurück-Taste am Handy und Tablet: schließt erst das offene Menü oder Fenster, dann die Dateien, und verlässt nicht mehr gleich die App',
+    'Tablet hochkant: die Suche ist wieder erreichbar, sie lag unter der Klangauswahl',
+    'Aufnahme am Handy: solange sie läuft, wird „Mehr“ zum roten Stopp-Knopf',
+    'Neues Stück: am Handy sind zuerst die Vorlagen zu sehen, die Bildschirmtastatur springt nicht mehr davor',
+    'Dateien: „Neuer Ordner“ steht jetzt unter „Neu“, die Sicherung nur noch in den Einstellungen',
+  ] },
   { v: 105, items: [
-    'Dateien aufgeräumt: jedes Stück steht nur noch einmal in der Liste. Beim zuletzt geübten geht es mit einem Tipp am gemerkten Takt weiter. „Öffnen“, „Neu“ und ein kleines Menü ersetzen die vielen Knöpfe, Ordner und Filter erscheinen erst, wenn du sie brauchst',
+    'Dateien aufgeräumt: jedes Stück steht nur noch einmal in der Liste. Beim zuletzt geübten geht es mit einem Tipp am gemerkten Takt weiter. „Öffnen“ und „Neu“ ersetzen die vielen Knöpfe, Ordner und Filter erscheinen erst, wenn du sie brauchst',
     '⋯ an einem Stück: üben, bearbeiten, umbenennen, Ordner, Original speichern, löschen',
     'Weniger doppelte Knöpfe: „Mehr“ zeigt nur, was nicht schon auf dem Bildschirm ist. Aufnehmen ist ein Knopf mit der Wahl Klavier oder Ton',
     'Handy, Noten üben: ein Knopf für alle Optionen, dort auch Modus, Tempo und Stimmen',
