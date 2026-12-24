@@ -195,8 +195,8 @@ export function midi(sc, { chords = false, chordTones = null } = {}) {
             let len = L, j = i;
             while (list[j] && list[j].tie && list[j + 1] && !list[j + 1].rest && list[j + 1].n.some((x) => x.m === n.m)) { len += evLen(list[j + 1]); j++; }
             const art = e.art || [];
-            const f = art.includes('staccatissimo') ? 0.3 : art.includes('staccato') ? 0.5 : art.includes('tenuto') ? 1 : 0.96;
-            const v = Math.min(127, vel + (art.includes('accent') ? 18 : 0) + (art.includes('strong-accent') ? 26 : 0));
+            const f = art.includes('staccatissimo') ? 0.3 : art.includes('staccato') ? (art.includes('tenuto') ? 0.78 : 0.5) : art.includes('tenuto') ? 1 : art.includes('strong-accent') ? 0.75 : 0.96;
+            const v = Math.min(127, vel + (art.includes('accent') ? 18 : 0) + (art.includes('strong-accent') ? 26 : 0) + (art.includes('tenuto') && !art.includes('accent') && !art.includes('strong-accent') ? 6 : 0));
             unfold(t).forEach((tt) => {
               evs.push({ t: tt, o: 1, b: [0x90 | c, n.m, v] });
               evs.push({ t: tt + Math.max(6, Math.round(len * f)), o: 0, b: [0x80 | c, n.m, 0] });

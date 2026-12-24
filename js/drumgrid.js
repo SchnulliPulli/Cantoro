@@ -2,7 +2,7 @@
 import { VKEY, evLen, layout, notateLine, decomposeAt, measures } from './editor.js';
 import { drumOf, GROOVES } from './drums.js';
 
-const KEEP = ['art', 'dyn', 'hp', 'hpE', 'txt', 'txtBelow', 'lyr', 'ch', 'slS', 'slE', 'clef', 'cue', 'trem'];
+const KEEP = ['art', 'dyn', 'hp', 'hpE', 'txt', 'txtBelow', 'lyr', 'ch', 'slS', 'slE', 'clef', 'cue', 'trem', 'trS', 'trE'];
 export function barHits(sc, gi, m) {
   const L = layout(sc), st = L.staves[gi].s;
   if (m >= L.nMeas) return { hits: [], len: L.mLen[L.nMeas - 1] || L.measLen, L };

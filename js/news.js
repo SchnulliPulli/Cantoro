@@ -1,6 +1,11 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 107, items: [
+    'Player: Tenuto bekommt eigenes Gewicht, Tenuto mit Punkt (Portato) klingt breit statt kurz, Marcato wird deutlich abgesetzt',
+    'Player: Angaben wie „marcato“, „sostenuto“, „portato“ und „ten.“ werden beachtet',
+    'Player und Notensatz: Arpeggio abwärts (im Notensatz noch einmal auf Arpeggio tippen) und Tremolo zwischen zwei Noten',
+  ] },
   { v: 106, items: [
     'Zurück-Taste am Handy und Tablet: schließt erst das offene Menü oder Fenster, dann die Dateien, und verlässt nicht mehr gleich die App',
     'Der Hinweis zur Sicherung legt sich beim Üben, Bearbeiten und Scannen nicht mehr über Noten und Knöpfe',

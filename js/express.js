@@ -292,12 +292,13 @@ function ornament(art, m, sec, fifths) {
   return null;
 }
 
-// words that change the way of playing until the next one: staccato, legato
+// words that change the way of playing until the next one: staccato, legato, marcato, sostenuto …; a plain "ten." means one note
 function mannerOf(L) {
-  const by = L.staves.map(() => []);
-  scan(L).forEach(({ gi, t, e }) => { if (!e.txt) return; const s = e.txt, k = /non legato|portato/i.test(s) ? '' : /\bstacc(\.|ato)?/i.test(s) ? 'stacc' : /\blegato|\bcantabile/i.test(s) ? 'legato' : null; if (k != null) L.staves.forEach((o, g) => { if (o.pi === L.staves[gi].pi) by[g].push([t, k]); }); });
+  const by = L.staves.map(() => []), one = L.staves.map(() => []);
+  scan(L).forEach(({ gi, t, e }) => { if (!e.txt) return; const s = e.txt, k = /non legato|\bord(\.|inario)|\bnormal/i.test(s) ? '' : /\bportato|\bmezzo.?stacc/i.test(s) ? 'port' : /\bstacc(\.|ato)?/i.test(s) ? 'stacc' : /\blegato|\bcantabile/i.test(s) ? 'legato' : /\bmarc(\.|ato|$|\s)/i.test(s) ? 'marc' : /\bsost(\.|enuto)|\b(sempre|simile) ten(\.|uto)?/i.test(s) ? 'ten' : /\bten(\.|uto)?(?=$|[\s,)])/i.test(s) ? 'ten1' : null;
+    if (k != null) L.staves.forEach((o, g) => { if (o.pi === L.staves[gi].pi && (k !== 'ten1' || g === gi)) (k === 'ten1' ? one : by)[g].push([t, k]); }); });
   by.forEach((a) => a.sort((x, y) => x[0] - y[0]));
-  return (gi, t) => { let k = ''; for (const [a, b] of by[gi]) { if (a > t) break; k = b; } return k; };
+  return (gi, t) => { if (one[gi].some(([a]) => a === t)) return 'ten'; let k = ''; for (const [a, b] of by[gi]) { if (a > t) break; k = b; } return k; };
 }
 // pedal: until when a note that ends at t1 goes on sounding
 function pedalOf(L) {
@@ -357,12 +358,14 @@ export function perform(sc, opt = {}) {
       const st = L.staves[gi], sh = soundShift(sc, st.pi), perc = st.s.clef === 'perc';
       events.push({ t: T(t), gi, v, i });
       let vel = loud(gi, t);
-      const art = e.art || [];
+      const art = e.art || [], how = ex.on ? manner(gi, t) : '';
       if (ex.on) {
         if (e.dyn === 'sf' || e.dyn === 'sfz') vel = Math.max(vel + 0.22, 0.85);
         if (e.dyn === 'fp') vel = VEL.f;
         if (art.includes('accent')) vel += 0.13;
         if (art.includes('strong-accent')) vel += 0.2;
+        else if (how === 'marc' && !art.includes('accent')) vel += 0.08;
+        if (!art.includes('accent') && !art.includes('strong-accent') && (art.includes('tenuto') || how === 'ten')) vel += 0.05; // leaned on, softer than an accent
       }
       let jit = 0;
       if (ex.human) {
@@ -394,16 +397,22 @@ export function perform(sc, opt = {}) {
           graces.forEach((ge, k) => ge.n.forEach((n) => { const st0 = long ? t0 + k * each : t0 - (graces.length - k) * each; push(n.m + sh, st0, each * 1.05, vel * (long ? 0.95 : 0.8), ms[0].m + sh, { grace: true }); }));
           if (long) lead = graces.length * each;
         }
-        const last = ev[j], la = last.art || [], way = manner(gi, t), nx0 = ev[j + 1], end = (feel.get(last) || {}).end;
+        const last = ev[j], la = last.art || [], way = how, nx0 = ev[j + 1], end = (feel.get(last) || {}).end;
         const under = slur.has(last) || (way === 'legato' && nx0 && !nx0.rest), again = nx0 && !nx0.rest && nx0.n.some((p) => ms.some((n) => n.m === p.m));
-        const f = art.includes('staccatissimo') ? 0.3 : art.includes('staccato') ? (slur.has(e) ? 0.7 : 0.45) : art.includes('tenuto') ? 1 : la.includes('caesura') ? 0.72 : la.includes('breath-mark') ? 0.8 : way === 'stacc' && L2 <= DIV ? 0.5 : under ? (again ? 0.92 : 1.01) : la.includes('fermata') ? 0.98 : H && end && nx0 && !nx0.rest ? 0.86 : 0.94;
+        const dots = art.includes('staccato'), line = art.includes('tenuto') || (way === 'ten' && !under);
+        const gap = (share, most) => 1 - Math.min(share, most / Math.max(0.05, sec)); // set apart: a share of the note, on long notes never more than a short breath
+        const f = art.includes('staccatissimo') ? 0.3 : dots && art.includes('tenuto') ? 0.78 : dots ? (slur.has(e) ? 0.7 : 0.45) : line ? 1 : art.includes('strong-accent') ? gap(0.3, 0.2) : way === 'port' ? gap(0.22, 0.2) : way === 'marc' && !under ? gap(0.2, 0.14) : la.includes('caesura') ? 0.72 : la.includes('breath-mark') ? 0.8 : way === 'stacc' && L2 <= DIV ? 0.5 : under ? (again ? 0.92 : 1.01) : la.includes('fermata') ? 0.98 : H && end && nx0 && !nx0.rest ? 0.86 : 0.94;
         const over = H && under && !again && nx0 ? Math.min(0.05, sec * 0.12) : 0, leg = !!(prev && !prev.rest && !prev.gr && slur.has(prev)) || (way === 'legato' && prev && !prev.rest);
         const tops = ms.length ? Math.max(...e.n.map((n) => n.m)) : 0, under2 = H && !perc ? -1.4 * H * (gi > 0 && L.staves[gi - 1].pi === st.pi ? 1 : 0) : 0; // the melody stands out from chord and accompaniment
-        const arp = art.includes('arpeggiate') ? Math.min(0.045, sec / (ms.length + 1)) : 0;
+        const arp = art.includes('arpeggiate') ? Math.min(0.045, sec / (ms.length + 1)) : 0, roll = (k) => (e.arD ? ms.length - 1 - k : k) * arp; // a rolled chord goes up, with an arrow down it starts at the top
         const F = normKey(L.mKey[m] + partKeyShift(sc, st.pi));
-        ms.forEach((n, k) => {
-          const mm = n.m + sh, w = t0 + lead + k * arp + (H && !perc && !arp ? 0.006 * H * (1 + rnd(gi * 4 + v, i * 7 + k, si)) * (n.m === tops ? 0 : 1) : 0), [jn, ln] = until(n), sn = jn === j ? sec : T(t + ln) - T(t);
-          let d = (sn - lead - k * arp) * (jn === j ? f : 0.96) + over;
+        const A = e.trS && ev[i + 1] && ev[i + 1].trE ? e : e.trE && prev && prev.trS ? prev : null;
+        if (A && ms.length && !perc) { // tremolo between two notes: both sound in turn through both written lengths
+          const B = ev[ev.indexOf(A) + 1], step = Math.max(0.055, T(t + 24 / 2 ** (A.trS - 1)) - T(t)), cnt = Math.max(2, 2 * Math.round((sec - lead) / step / 2)), each = (sec - lead) / cnt;
+          for (let q = 0; q < cnt; q++) { const X = q % 2 ? B : A; X.n.forEach((n, k) => push(n.m + sh, t0 + lead + q * each, each * 1.02, vel * (q ? 0.86 : 1), (X === e && ms[k] ? ms[k].m : ms[0].m) + sh)); }
+        } else ms.forEach((n, k) => {
+          const mm = n.m + sh, w = t0 + lead + roll(k) + (H && !perc && !arp ? 0.006 * H * (1 + rnd(gi * 4 + v, i * 7 + k, si)) * (n.m === tops ? 0 : 1) : 0), [jn, ln] = until(n), sn = jn === j ? sec : T(t + ln) - T(t);
+          let d = (sn - lead - roll(k)) * (jn === j ? f : 0.96) + over;
           const pe = pedal(st.pi, t, t + ln); if (pe) d = Math.max(d, Math.min(T(t) + 6, T(Math.min(pe, runEnd))) - w);
           const vel1 = under2 || n.m !== tops ? lift(vel, under2 + (H && n.m !== tops && !perc ? -1.6 * H : 0)) : vel, x = { ...(leg ? { leg } : {}), ...(ex.on && !perc ? swell(gi, t, ln, vel1, sn, e, T, nx0) : {}) };
           const orn = ex.on && !perc && k === ms.length - 1 ? ornament(art, n.m, sec - lead, F) : null;

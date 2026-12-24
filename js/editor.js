@@ -756,6 +756,8 @@ function anaPlaces(sc, L) {
   }
   return { at, verse };
 }
+/** Strokes of a tremolo between this note and its neighbour, 0 if there is none (or one of the two is gone). */
+export const pairOf = (list, i) => { const e = list[i], ok = (a, b) => a && b && a.trS && b.trE && !a.rest && !b.rest && !a.gr && !b.gr; return ok(e, list[i + 1]) ? e.trS : ok(list[i - 1], e) ? list[i - 1].trS : 0; };
 export function toMusicXML(sc, opt = {}) {
   const L = layout(sc);
   const { staves, pieces, pieces2, nMeas, mStart, mLen, mTime, mKey } = L;
@@ -954,9 +956,11 @@ export function toMusicXML(sc, opt = {}) {
               if (tStart) b.push('<tie type="start"/>');
               if (nt && x.s.clef === 'perc') b.push(`<instrument id="P${pi + 1}-I${nt.m}"/>`);
               b.push(`<voice>${voiceNo}</voice>`);
-              b.push(`<type${e.cue ? ' size="cue"' : ''}>${e.tup || e.gr ? DUR[e.d].type : TYPE_BY_DIV[DUR[q.d] ? DUR[q.d].div : 48] || 'quarter'}</type>`);
+              const t2 = nt && !opt.view && !e.tup && !e.gr && q.first && q.last && pairOf(list, q.ei); // tremolo between two notes: each is written with the length of both
+              b.push(`<type${e.cue ? ' size="cue"' : ''}>${t2 ? { 384: 'breve', ...TYPE_BY_DIV }[2 * (DUR[q.d] ? DUR[q.d].div : 48)] || 'half' : e.tup || e.gr ? DUR[e.d].type : TYPE_BY_DIV[DUR[q.d] ? DUR[q.d].div : 48] || 'quarter'}</type>`);
               for (let i = 0; i < q.dots; i++) b.push('<dot/>');
               if (nt && nt.ca && q.first) { const al = spell(nt.m, F, nt.p || 0).alter; b.push(`<accidental cautionary="yes"${nt.ca === 'p' ? ' parentheses="yes"' : ''}>${ACC_XML[al] || 'natural'}</accidental>`); }
+              if (t2) b.push('<time-modification><actual-notes>2</actual-notes><normal-notes>1</normal-notes></time-modification>');
               if (e.tup) { const r = tupRatio(e); b.push(`<time-modification><actual-notes>${r[0]}</actual-notes><normal-notes>${r[1]}</normal-notes></time-modification>`); }
               if (nt && e.sl === 'b') b.push('<stem>none</stem>');
               else if (stem && nt) b.push(`<stem>${stem}</stem>`);
@@ -973,8 +977,10 @@ export function toMusicXML(sc, opt = {}) {
               if (ni === 0 && q.last && e.gl && list[q.ei + 1] && !list[q.ei + 1].rest) nots.push(`<slide type="start" number="${v + 5}" line-type="${e.gl === 'w' ? 'wavy' : 'solid'}">gliss.</slide>`);
               if (ni === 0 && tupStart) nots.push(`<tuplet type="start" bracket="yes"${tupRatio(e)[0] === 3 ? '' : ' show-number="actual"'}/>`);
               if (ni === 0 && tupStop) nots.push('<tuplet type="stop"/>');
-              if (nt && ni === 0 && e.trem) nots.push(`<ornaments><tremolo type="single">${e.trem}</tremolo></ornaments>`);
-              if (nt && e.art && e.art.includes('arpeggiate') && e.n.length > 1) nots.push('<arpeggiate/>');
+              const pr = nt && ni === 0 && pairOf(list, q.ei);
+              if (pr) nots.push(`<ornaments><tremolo type="${opt.view ? 'single' : e.trS ? 'start' : 'stop'}">${pr}</tremolo></ornaments>`); // the engraver cannot draw beams between the notes: strokes on both stems
+              else if (nt && ni === 0 && e.trem) nots.push(`<ornaments><tremolo type="single">${e.trem}</tremolo></ornaments>`);
+              if (nt && e.art && e.art.includes('arpeggiate') && e.n.length > 1) nots.push(e.arD ? '<arpeggiate direction="down"/>' : '<arpeggiate/>');
               if (ni === 0 && q.first && !(e.art && e.art.length) && e.fing) nots.push(`<technical><fingering>${esc(e.fing)}</fingering></technical>`);
               if (ni === 0 && q.first && e.art && e.art.length) {
                 const grp = (g) => e.art.filter((x) => ARTS[x] && ARTS[x][0] === g);
@@ -1259,6 +1265,7 @@ export function fromMusicXML(xml) {
         const notations = (ev) => {
           if (el.querySelector('slur[type=start]')) ev.slS = true;
           if (el.querySelector('slur[type=stop]')) ev.slE = true;
+          if (el.querySelector('arpeggiate[direction=down]')) ev.arD = true;
           if (el.querySelector('arpeggiate') && !(ev.art || []).includes('arpeggiate')) (ev.art || (ev.art = [])).push('arpeggiate');
           const gl = el.querySelector('glissando[type=start], slide[type=start]');
           if (gl) ev.gl = gl.getAttribute('line-type') === 'wavy' ? 'w' : true;
@@ -1279,8 +1286,8 @@ export function fromMusicXML(xml) {
         const isTrip = !!tup && (TUP_NORMAL[tA] === tN || (tA === 3 && tN === 2));
         let d = typeToDur[txt(el, 'type')];
         let dots = Math.min(2, el.querySelectorAll('dot').length);
-        const isRest = !pitchEl;
-        if (!isGrace && (!d || el.querySelector('rest[measure=yes]') || (tup && !isTrip) || (isRest && Math.abs(len - (isTrip ? (nomLen({ d, dots }) * tN) / tA : nomLen({ d, dots }))) >= 1))) {
+        const isRest = !pitchEl, trm = el.querySelector('tremolo'), two = trm && !isRest && !isGrace && /^(start|stop)$/.test(trm.getAttribute('type') || '');
+        if (!isGrace && (!d || (two && !isTrip) || el.querySelector('rest[measure=yes]') || (tup && !isTrip) || (isRest && Math.abs(len - (isTrip ? (nomLen({ d, dots }) * tN) / tA : nomLen({ d, dots }))) >= 1))) {
           const parts = decompose(len || 48);
           if (isRest) {
             parts.forEach((pp) => arr.push({ d: pp.d, dots: pp.dots, rest: true, n: [] }));
@@ -1292,7 +1299,8 @@ export function fromMusicXML(xml) {
         }
         const ev = { d: d || 'e', dots, rest: isRest, n: isRest ? [] : [{ m: midi, p: alter > 0 ? 1 : alter < 0 ? -1 : 0, ...cau(), ...nt }] };
         if (el.querySelector('cue')) ev.cue = true;
-        const trm = el.querySelector('tremolo'); if (trm && !isRest && (trm.getAttribute('type') || 'single') === 'single' && +trm.textContent > 0) ev.trem = Math.min(4, +trm.textContent);
+        if (two) { if (trm.getAttribute('type') === 'start') ev.trS = Math.max(1, Math.min(4, +trm.textContent || 3)); else ev.trE = true; }
+        if (trm && !isRest && (trm.getAttribute('type') || 'single') === 'single' && +trm.textContent > 0) ev.trem = Math.min(4, +trm.textContent);
         if (st !== st0 && !isRest) ev.xs = st0 - st;
         if (isGrace) { ev.gr = el.querySelector('grace').getAttribute('slash') === 'yes' ? true : 'app'; ev.dots = 0; }
         if (isTrip) ev.tup = tA === 3 ? true : tA;
@@ -1789,7 +1797,7 @@ export class Editor {
         let y = this.el.scrollTop;
         const win0 = JSON.stringify(this.win);
         this.updateWindow();
-        const xml = toMusicXML(view.sc, { sel, marks: view.marks.concat(mm), chordWords: this.hooks.naming ? this.hooks.naming() : 'de', staffMap, win: this.win });
+        const xml = toMusicXML(view.sc, { view: true, sel, marks: view.marks.concat(mm), chordWords: this.hooks.naming ? this.hooks.naming() : 'de', staffMap, win: this.win });
         this.staffMap = staffMap;
         const key = (this.sc.flow ? '~' : '') + xml + '|' + this.zoom + '|' + JSON.stringify(this.view) + '|' + JSON.stringify(this.win);
         if (this.drawnKey === key && this.osmd.GraphicSheet && this.el.querySelector('svg') && !this.play) {
@@ -2900,8 +2908,10 @@ export class Editor {
     const ts = this.targets();
     if (!ts.length) return;
     this.snapshot();
-    const on = !(ts[0].art || []).includes(a);
+    const down = a === 'arpeggiate' && (ts[0].art || []).includes(a) && !ts[0].arD; // upwards, again = downwards, again = off
+    const on = down || !(ts[0].art || []).includes(a);
     ts.forEach((e) => {
+      if (a === 'arpeggiate') { if (down && !e.rest) e.arD = true; else delete e.arD; }
       e.art = (e.art || []).filter((x) => x !== a);
       if (on && !e.rest) e.art.push(a);
       if (!e.art.length) delete e.art;
@@ -2923,6 +2933,13 @@ export class Editor {
     const ts = this.targets().filter((e) => !e.rest && !e.gr); if (!ts.length) return null;
     this.snapshot(); const on = ts[0].trem !== n;
     ts.forEach((e) => { if (on && n) e.trem = n; else delete e.trem; }); this.changed(); return on ? n : 0;
+  }
+  // tremolo between the selected note and the next one, again = off
+  tremoloPair(n = 3) {
+    const i = this.ev.indexOf(this.targets()[0]), e = this.ev[i], x = this.ev[i + 1]; if (!e || !x || e.rest || x.rest || e.gr || x.gr || evLen(e) !== evLen(x)) return null;
+    this.snapshot(); const on = !(e.trS && x.trE);
+    for (const q of [e, x]) { delete q.trS; delete q.trE; if (on) delete q.trem; }
+    if (on) { e.trS = n; x.trE = true; } this.changed(); return on;
   }
   // ossia: the selected bars of this staff once more, small and silent, on a staff of its own above the part
   addOssia() {
