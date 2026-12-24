@@ -1,2 +1,5 @@
 .testdata/
 tests/scan/node_modules/
+training/paare/*.zip
+training/arbeit*/
+training/ergebnis*/

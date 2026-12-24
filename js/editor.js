@@ -1755,6 +1755,7 @@ export class Editor {
     return { sc, marks: this.marks.concat(marks) };
   }
   async render() {
+    if (this.away && !this.el.offsetWidth) { this.lay = layout(this.viewScore().sc); this.drawnW = 0; return; } // checked on the scan page: drawn when the sheet is shown again
     this.dirty = true;
     if (this.rendering) return;
     this.rendering = true;

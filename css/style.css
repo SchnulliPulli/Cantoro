@@ -2207,3 +2207,15 @@ body.nq-on .plaus { display: none; }
 #app.scorefocus.folded #piano { display: none; }
 @media (max-width: 700px) and (orientation: portrait) { #docTabs .dt-view { display: none; } #bottomNav .bn { white-space: nowrap; min-width: 0; } #bottomNav .bn svg.i { padding: 2px 9px; } }
 #app.scorefocus .skip-rest { bottom: 68px; }
+
+/* ----- the check with its fixed place on the scan page: sheet and notes, beside or below them the questions ----- */
+.scan-chk { position: absolute; z-index: 7; right: 0; top: 0; bottom: 0; width: 400px; box-sizing: border-box; overflow-y: auto; padding: 10px calc(12px + var(--safe-r)) 12px 12px; background: var(--panel); border-left: 1px solid var(--line); } .scan-chk.hidden { display: none; }
+#tab-scan.chk .scan-cmp { right: 400px; } #tab-scan.chk .sc-ck, #tab-scan.chk .sc-foot { display: none; } .sc-ck.hidden { display: none; }
+.scan-chk .plaus, body.nq-dock .scan-chk .nq, .scan-chk .nq { position: static; width: auto; max-width: none; max-height: none; overflow: visible; padding: 0; border: 0; border-radius: 0; box-shadow: none; background: none; } .scan-chk .nq-h { cursor: default; touch-action: auto; }
+.nq .nq-dup button { flex: 1 1 0; display: flex; align-items: center; justify-content: center; gap: 5px; white-space: nowrap; }
+.od-ln { border: 1px solid var(--line); border-radius: 12px; padding: 0 12px; font-size: 14px; } .od-ln summary { padding: 11px 0; cursor: pointer; } .od-ln summary small { color: var(--muted); margin-left: 6px; } .od-ln p { margin: 0 0 8px; color: var(--ink2); font-size: 13px; } .od-ln .row-inline { margin: 10px 0 12px; }
+@media (max-width: 1000px) and (orientation: landscape) { .scan-chk { width: min(348px, 48vw); } #tab-scan.chk .scan-cmp { right: min(348px, 48vw); } }
+@media (max-width: 1000px) and (orientation: portrait) {
+  #tab-scan.chk { display: flex; flex-direction: column; } #tab-scan.chk #omr { display: none; } #tab-scan.chk .scan-cmp { position: relative; inset: auto; flex: 1 1 0; min-height: 130px; }
+  .scan-chk { position: relative; inset: auto; width: auto; flex: 0 1 auto; max-height: 64%; border-left: 0; border-top: 1px solid var(--line); padding-left: calc(12px + var(--safe-l)); }
+}

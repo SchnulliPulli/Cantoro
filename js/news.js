@@ -1,6 +1,11 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 104, items: [
+    'Nach dem Scan prüfst du direkt auf der Scannen-Seite: Blatt und gelesene Noten bleiben stehen, die Fragen haben daneben oder darunter ihren festen Platz. Antippen eines Taktes öffnet ihn. Der Knopf mit dem Stift wechselt in den Notensatz',
+    'Beim Prüfen: „Mehrere“ wählt Noten und Akkorde nebeneinander, „Kopie davor“ und „Kopie danach“ setzen sie noch einmal. Höher, tiefer, Notenwert, verschieben und entfernen gelten dann für alle gewählten',
+    'Berichtigte und bestätigte Takte werden mit ihrem Ausschnitt vom Blatt auf dem Gerät gesammelt. Unter Scannen lassen sie sich als Datei speichern, um die Erkennung am PC weiter zu trainieren',
+  ] },
   { v: 103, items: [
     'Am Handy unten zwei Menüpunkte: „Noten üben“ und „Bearbeiten“. In beiden ist das Klavier zuerst eingeklappt, „Klavier“ in der Leiste darunter klappt es auf',
     'Scannen wieder schnell: Wurde die App im Hintergrund geschlossen, lief das Weiterlesen bisher nur noch auf einem Rechenkern. Jetzt wird höchstens die betroffene Seite vorsichtig gelesen',

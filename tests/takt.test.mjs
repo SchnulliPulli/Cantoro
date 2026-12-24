@@ -20,4 +20,17 @@ assert.deepEqual(seen, ['62+64+67', '64+65+67', '64+67+69', '64+67+71', '64+67+7
 for (let i = 0; i < 6; i++) T.apply(D, 'down', '', H); assert.equal(D.ev[0].n.map((n) => n.m).join('+'), '60+64+67');
 T.apply(D, 'tone', '', H); assert.equal(D.ev[0].n.length, 4);
 assert.ok(T.picture(sc, D).parts[0].staves[0].ev.length === 4);
+// several notes at once, copies in front and behind
+{
+  const V = () => D.ev.map((e) => (e.rest ? 'r' : e.n.map((n) => n.m).join('+')) + e.d + (e.dots ? '.' : '')).join(' ');
+  S.ev = [{ ...N([60, 64], 'e'), sx: 90, lyr: 'la' }, { ...N(62, 'e'), sx: 120 }, N(64), N(65), N(67)]; D = T.draft(sc, 0, 0, S.ev, 0); const v0 = V();
+  T.apply(D, 'dup', '1', H); assert.equal(V(), '60+64e 60+64e 62e 64q 65q 67q'); assert.deepEqual([D.i, D.ev[1].sx, D.ev[1].lyr], [1, undefined, undefined]); assert.equal(T.over(D), 24);
+  T.apply(D, 'undo', '', H); assert.equal(V(), v0); T.reach(D, 0); T.reach(D, 1); assert.deepEqual(T.span(D), [0, 1]);
+  T.apply(D, 'dup', '1', H); assert.equal(V(), '60+64e 62e 60+64e 62e 64q 65q 67q'); assert.deepEqual(T.span(D), [2, 3]);
+  T.apply(D, 'mv', '1', H); assert.equal(V(), '60+64e 62e 64q 60+64e 62e 65q 67q'); assert.deepEqual(T.span(D), [3, 4]);
+  T.apply(D, 'd', 'q', H); T.apply(D, 'd', 'e', H); T.apply(D, 'rest', '', H); assert.equal(V(), '60+64e 62e 64q re re 65q 67q');
+  T.apply(D, 'del', '', H); assert.equal(V(), '60+64e 62e 64q 65q 67q'); assert.equal(T.over(D), 0); assert.ok(!D.r);
+  D.i = 2; T.apply(D, 'dup', '-1', H); assert.deepEqual([V(), D.i], ['60+64e 62e 64q 64q 65q 67q', 2]);
+  D.i = 0; T.reach(D, 5); T.apply(D, 'del', '', H); assert.equal(D.ev.length, 6); // never an empty bar
+}
 console.log('Takt-Entwurf ok');

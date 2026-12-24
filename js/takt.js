@@ -42,13 +42,28 @@ function fit(D) {
   if (!canFit(D)) return; let d = Math.round(over(D)), got = 0; if (d > 0) while (got < d) got += exact(D.ev.pop());
   D.ev.push(...decompose(d > 0 ? got - d : -d).map((p) => ({ d: p.d, dots: p.dots || 0, rest: true, n: [] }))); D.i = Math.min(D.i, D.ev.length - 1);
 }
+// several notes and rests next to each other: D.r = [from, to], D.anc = where the selection began
+export function span(D) { return D.r ? [D.r[0], Math.min(D.r[1], D.ev.length - 1)] : [D.i, D.i]; }
+export function reach(D, i) { D.anc ??= D.i; D.i = Math.max(0, Math.min(D.ev.length - 1, i)); D.r = [Math.min(D.anc, D.i), Math.max(D.anc, D.i)]; D.ni = null; }
+export function single(D) { D.r = null; D.anc = null; }
+// a copy has the notes and values, not the place on the sheet, words or bows of the original
+const twin = (e) => ({ d: e.d, dots: e.dots || 0, ...(e.tup ? { tup: copy(e.tup) } : {}), ...(e.gr ? { gr: copy(e.gr) } : {}), ...(e.tie ? { tie: true } : {}), rest: !!e.rest, n: (e.n || []).map((q) => ({ m: q.m, p: q.p || 0 })) });
 // H: { fifths, move(m, steps), acc(n, a), ref() } – what the editor knows about pitches. Returns a word when it does not work
 export function apply(D, op, val, H) {
   const ev = D.ev, e = ev[D.i], sel = D.ni != null && e.n[D.ni] ? [e.n[D.ni]] : e.n;
-  if (op === 'undo') { const u = D.undo.pop(); if (u) { D.ev = JSON.parse(u.ev); D.i = u.i; D.ni = u.ni; } return ''; }
-  const before = { ev: JSON.stringify(ev), i: D.i, ni: D.ni }, one = D.ni != null ? sel[0] : null; let say = '';
+  if (op === 'undo') { const u = D.undo.pop(); if (u) { D.ev = JSON.parse(u.ev); D.i = u.i; D.ni = u.ni; D.r = u.r; D.anc = u.anc; } return ''; }
+  const before = { ev: JSON.stringify(ev), i: D.i, ni: D.ni, r: D.r, anc: D.anc }, [a0, b0] = span(D), many = b0 > a0, G = ev.slice(a0, b0 + 1), one = D.ni != null ? sel[0] : null; let say = '';
   const sort = () => { e.n.sort((x, y) => x.m - y.m); e.n = e.n.filter((n, i) => !i || n.m !== e.n[i - 1].m || n === one); if (one) D.ni = e.n.indexOf(one); };
-  if (op === 'up' || op === 'down') { const dir = op === 'up' ? 1 : -1; if (one) { stepTone(one, e.n, dir, H.move); one.p = 0; } else e.n.forEach((n) => { n.m = H.move(n.m, dir); n.p = 0; }); sort(); }
+  if (op === 'dup') { // in front of or behind the marked notes; the copy is marked then
+    const c = G.map(twin), z = c[c.length - 1], l = G[G.length - 1], back = +val > 0; if (l.tie) { if (back) delete l.tie; else delete z.tie; }
+    ev.splice(back ? b0 + 1 : a0, 0, ...c); const s = back ? b0 + 1 : a0; D.i = s + c.length - 1; D.ni = null; if (many) { D.anc = s; D.r = [s, D.i]; }
+  } else if (many && (op === 'up' || op === 'down')) { const dir = op === 'up' ? 1 : -1; G.forEach((q) => { q.n.forEach((n) => { n.m = H.move(n.m, dir); n.p = 0; }); q.n = q.n.filter((n, i) => !i || n.m !== q.n[i - 1].m); }); }
+  else if (many && op === 'd') G.forEach((q) => { q.d = val; q.dots = 0; });
+  else if (many && op === 'dot') { const on = G.some((q) => !q.dots && q.d !== 't'); G.forEach((q) => { q.dots = on && q.d !== 't' ? 1 : 0; }); }
+  else if (many && op === 'rest') { const on = G.some((q) => !q.rest); if (!on) return 'Das sind schon Pausen.'; G.forEach((q) => { q.rest = true; q.n = []; delete q.tie; }); }
+  else if (many && op === 'del') { if (G.length >= ev.length) return 'Ein Takt braucht mindestens eine Note oder Pause.'; ev.splice(a0, G.length); D.i = Math.min(a0, ev.length - 1); D.ni = null; single(D); }
+  else if (many && op === 'mv') { const j = a0 + +val; if (j < 0 || b0 + +val >= ev.length) return ''; ev.splice(a0, G.length); ev.splice(j, 0, ...G); D.i += +val; D.anc += +val; D.r = [j, b0 + +val]; }
+  else if (op === 'up' || op === 'down') { const dir = op === 'up' ? 1 : -1; if (one) { stepTone(one, e.n, dir, H.move); one.p = 0; } else e.n.forEach((n) => { n.m = H.move(n.m, dir); n.p = 0; }); sort(); }
   else if (op === 'acc') { const was = sel.map((n) => ({ ...n })); sel.forEach((n) => H.acc(n, +val)); if (one && e.n.some((n) => n !== one && n.m === one.m)) { Object.assign(one, was[0]); say = 'Diesen Ton hat der Akkord schon.'; } sort(); }
   else if (op === 'd') { e.d = val; e.dots = 0; }
   else if (op === 'dot') e.dots = e.dots || e.d === 't' ? 0 : 1;
@@ -63,7 +78,7 @@ export function apply(D, op, val, H) {
   else if (op === 'mv') { const j = D.i + +val; if (!ev[j]) return ''; ev.splice(D.i, 1); ev.splice(j, 0, e); D.i = j; }
   else if (op === 'tie') { const nx = ev[D.i + 1]; if (e.tie) delete e.tie; else if (nx && !nx.rest && e.n.every((n) => nx.n.some((q) => q.m === n.m))) e.tie = true; else return 'Ein Haltebogen braucht danach dieselbe Note.'; }
   else if (op === 'del') { if (one && e.n.length > 1) e.n.splice(D.ni, 1); else if (ev.length > 1) { ev.splice(D.i, 1); D.i = Math.min(D.i, ev.length - 1); } else return 'Das ist die letzte Note im Takt.'; D.ni = null; }
-  else if (op === 'fit') { fit(D); D.ni = null; }
+  else if (op === 'fit') { fit(D); D.ni = null; single(D); }
   else return '';
   D.ev.forEach((q, i) => { delete q.tl; const nx = D.ev[i + 1]; if (q.tie && nx && (nx.rest || !q.n.some((n) => nx.n.some((o) => o.m === n.m)))) delete q.tie; });
   D.undo.push(before); return say;
