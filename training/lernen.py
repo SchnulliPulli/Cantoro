@@ -14,7 +14,7 @@ def geraet(zwang=None):
     return 'cuda' if torch.cuda.is_available() else 'cpu'
 def stapel():
     g = torch.cuda.get_device_properties(0).total_memory / 2**30 if torch.cuda.is_available() else 0
-    return 48 if g > 7 else 32 if g > 5 else 20 if g > 3 else 8
+    return 48 if g > 11 else 32 if g > 7 else 24 if g > 5 else 12 if g > 3 else 8 # 32 brauchen knapp 5 GB, 48 gut 7
 def laden(f, dev='cpu'):
     n = Net(NC); n.load_state_dict({k: v.float() if v.is_floating_point() else v for k, v in torch.load(f, map_location='cpu', weights_only=True)['net'].items()})
     return n.to(dev)
@@ -53,6 +53,8 @@ def training(start, ziel, ordner, stunden, lr0, prozesse, pruef, dev=None, B=Non
     dev = geraet(dev); B = B or stapel(); torch.backends.cudnn.benchmark = True
     if dev == 'cpu': torch.set_num_threads(max(1, (os.cpu_count() or 2) - prozesse)); print('ACHTUNG: keine NVIDIA-Karte gefunden, das Training läuft sehr langsam auf dem Prozessor.')
     else: print('Grafikkarte:', torch.cuda.get_device_name(0), f'· Stapel {B}')
+    # Windows lagert sonst unbemerkt in den Arbeitsspeicher aus und wird viel langsamer; so greift die Verkleinerung des Stapels
+    if dev == 'cuda' and os.name == 'nt': torch.cuda.set_per_process_memory_fraction(.92)
     stand = ziel + '.stand'; net = laden(start, dev).to(memory_format=torch.channels_last); net.train()
     ema = {k: v.clone() for k, v in net.state_dict().items()}; opt = torch.optim.AdamW(net.parameters(), lr0, weight_decay=1e-2); vorher = 0.; i = 0
     if os.path.exists(stand):
@@ -68,11 +70,11 @@ def training(start, ziel, ordner, stunden, lr0, prozesse, pruef, dev=None, B=Non
         mess.load_state_dict(ema); return pruefen(mess, satz, dev)
     if not i: a, f = messen(); print(f'Ausgangswert: Fehler {a:.3f}, Zeichen richtig {f * 100:.2f} %', flush=True)
     t0 = time.time(); zeit = lambda: vorher + time.time() - t0; ls = lm = lp = time.time(); n0 = i
-    mk = lambda: iter(DataLoader(DS(ordner, int(time.time()) % 100000), B, num_workers=prozesse, pin_memory=dev == 'cuda', worker_init_fn=still, prefetch_factor=4 if prozesse else None))
+    mk = lambda: iter(DataLoader(DS(ordner, int(time.time()) % 100000), B, num_workers=prozesse, pin_memory=dev == 'cuda', worker_init_fn=still, prefetch_factor=2 if prozesse else None))
     dl = mk()
     try:
         while zeit() < gesamt:
-            x, y, v = (z.to(dev, non_blocking=True) for z in next(dl)); fr = min(1, zeit() / gesamt)
+            x, y, v = (z.to(dev, non_blocking=True) for z in next(dl)); y = y.float() / 255; v = v.float(); fr = min(1, zeit() / gesamt)
             for g in opt.param_groups: g['lr'] = lr0 * min(1, (i - n0 + 1) / 200) * (.5 + .5 * math.cos(math.pi * fr)) + lr0 * .01
             try:
                 with ac(dev): o = net(x.to(memory_format=torch.channels_last))

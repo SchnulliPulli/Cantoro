@@ -72,7 +72,8 @@ export async function lesen(dateien, soll) {
   }
   try { how = (await import('/js/omrnet.js')).how(); } catch (e) { /* altes Verfahren */ }
   if (!rs.some((r) => r.staves.length)) return { leer: true, seiten: rs.length, zeit };
-  const sc = toScore(rs), auto = await autoFix(sc, checkText), A = takte(sc), K = cards([...plausible(sc, { max: 999 }), ...await checkText(sc)]);
+  const sc = toScore(rs); if (!sc) return { leer: true, seiten: rs.length, zeit }; // nur Text oder Bilder
+  const auto = await autoFix(sc, checkText), A = takte(sc), K = cards([...plausible(sc, { max: 999 }), ...await checkText(sc)]);
   const frage = new Map(); for (const x of K.big) for (const q of [x, ...(x.peers || [])]) frage.set(q.gi + ':' + q.m, q.msg);
   S = { sc, A, bild: rs.map((r) => r.img), gut: null, B: null, Z: null };
   const out = {

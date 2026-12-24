@@ -286,6 +286,8 @@ export function toScoreNet(results, { title = 'Erkannte Noten', spans = null } =
   // ----- parts -----
   const counts = {}; all.forEach((sy) => { counts[sy.staves.length] = (counts[sy.staves.length] || 0) + 1; });
   let nSt = +Object.entries(counts).sort((a, b) => b[1] - a[1] || b[0] - a[0])[0][0];
+  // single lines (a soloist) between systems of a choir: the choir must not get lost
+  if (nSt === 1) { const big = Object.entries(counts).map(([n, c]) => [+n, c]).filter(([n, c]) => n >= 3 || (n === 2 && c * 2 > counts[1])).sort((a, b) => b[1] - a[1] || b[0] - a[0])[0]; if (big) nSt = big[0]; }
   const n0 = all[0].staves.length; if (n0 > nSt && all[0].staves.every((st) => st.clef)) nSt = n0;
   const clefs = [...Array(nSt).keys()].map((k) => { const v = {}; all.forEach((sy, i) => { const c = sy.staves.length === nSt && sy.staves[k].clef; if (c) v[c] = (v[c] || 0) + 1 + (i ? 0 : 0.5); }); return Object.entries(v).sort((a, b) => b[1] - a[1])[0]?.[0] || (nSt === 2 && k === 1 ? 'F' : 'G'); });
   const assign = (sts) => {
