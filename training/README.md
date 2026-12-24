@@ -13,13 +13,21 @@ Dieses Paket trainiert das Netz der Notenerkennung von Cantoro auf einer NVIDIA-
 3. `start.bat` doppelklicken (Linux: `./start.sh`), **1 Einrichten** wählen. Das lädt einmalig mehrere GB.
 4. **3 Kurzer Probelauf**: prüft, ob alles läuft. Das Ergebnis ist noch nicht zu gebrauchen.
 5. **2 Alles**: am besten über Nacht. Das Grundtraining dauert 8 Stunden, das Training mit Scans noch einmal 4, dazu kommen das Erzeugen der Seiten und das Lesen der Scans.
-   Zwischendurch öffnet sich zweimal ein Browserfenster, in dem die App die Seiten liest. Es muss sichtbar offen bleiben.
+   Danach folgt das zweite Netz (gut 2 Stunden). Das Lesen der Seiten macht Chrome unsichtbar, wenn der Scan-Test eingerichtet ist (`tests/scan/README.md`). Sonst öffnet sich ein Browserfenster, das sichtbar offen bleiben muss.
 6. Am Ende steht da, ob das neue Netz besser ist. Netz und Bericht liegen im Ordner `ergebnis`. Zum Einbauen `model.bin` und `model.json` nach `vendor/omr/` kopieren und `VERSION` in `sw.js` erhöhen.
 
 Strg+C hält jederzeit an, beim nächsten Start geht es weiter. Kommen später neue Scans dazu: **5** wählen. Andere Dauer: `start.bat alles --stunden 12`. Meldet die Karte zu wenig Speicher, wird der Stapel von selbst kleiner (`--stapel 16` legt ihn fest).
 
+## Eigene Notensammlung benutzen
+- `scans/ordner.txt`: ein Ordner je Zeile. Alle PDFs und Bilder darin werden mitbenutzt, auch in Unterordnern, nichts wird verändert. Dieselbe Datei zählt nur einmal, höchstens 12 Seiten je Datei (`--jedatei`).
+- `scans/ohne.txt`: Muster für Dateien, die nie gelernt werden, zum Beispiel Stücke aus dem Test.
+- Capella-Dateien (`.capx`): `node echt.mjs xml <Ordner> arbeit/noten` macht daraus MusicXML. Die Stücke werden dann neu gesetzt mitgelernt.
+
+## Mit echten Scans messen
+Gibt es zu einem Scan die richtigen Noten als Capella-Datei, misst `echt.py` Ton für Ton, siehe Anleitung oben in `echt.mjs` und `echt.py`. Diese Stücke gehören in `scans/ohne.txt`.
+
 ## Was dabei passiert
-1. **Künstliche Seiten** (`seiten.py`, `zufall.py`): Verovio setzt freie Werke und Zufallsmusik in fünf Notenschriften. Die Lage jedes Zeichens ist genau bekannt.
+1. **Künstliche Seiten** (`seiten.py`, `zufall.py`): Verovio setzt freie Werke, eigene Stücke, erfundene Chorsätze (`chorsatz.py`) und Zufallsmusik in fünf Notenschriften. Die Lage jedes Zeichens ist genau bekannt.
 2. **Grundtraining** (`lernen.py`, `daten.py`): beginnt beim jetzigen Netz (`start.pt`). Jeder Ausschnitt wird neu verzerrt, verwaschen, beschattet und verrauscht wie ein Foto oder Scan.
 3. **Scans lesen** (`werkstatt.py`, `scans.py`): Die App liest die Scans im Browser. Gelernt wird nur aus Takten, die rechnerisch aufgehen. Zweifelhafte Takte und unsichere Zeichen sind ausgeblendet, Seiten mit weniger als 60 % stimmigen Takten bleiben ganz draußen.
 4. **Training mit Scans:** Dieselben Stellen, stärker verfremdet. Künstliche Seiten bleiben in der Überzahl, damit sich eigene Lesefehler nicht verstärken.
@@ -34,7 +42,7 @@ Strg+C hält jederzeit an, beim nächsten Start geht es weiter. Kommen später n
 
 ## Zweites Netz (Nachlesen)
 
-Kleines Netz für einzelne Zeichen in zweifelhaften Takten, unabhängig vom ersten (Trainingspaket und Oberfläche betreffen nur das erste).
+Kleines Netz für einzelne Zeichen in zweifelhaften Takten. „Alles“ trainiert es am Ende mit, einzeln geht es mit `start.bat nach` oder so:
 
 ```bash
 python nachlesen.py seiten 1600   # Übungsseiten in hoher Auflösung

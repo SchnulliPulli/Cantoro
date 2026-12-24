@@ -105,7 +105,7 @@ def lernen(ordner, pruef, ziel, stunden, B=64, lr0=2e-3, helfer=2, dev='cpu'):
     net = Nach().to(dev); ema = {k: v.clone() for k, v in net.state_dict().items()}; opt = torch.optim.AdamW(net.parameters(), 1e-3, weight_decay=2e-4); i = 0; alt = 0.
     if os.path.exists(ziel + '.stand'): z = torch.load(ziel + '.stand', map_location=dev); net.load_state_dict(z['net']); ema = z['ema']; opt.load_state_dict(z['opt']); i = z['i']; alt = z['t']
     print('Gewichte:', sum(p.numel() for p in net.parameters()), flush=True)
-    it = iter(DataLoader(DS(pruef, 9), 64)); satz = [next(it) for _ in range(24)]; mess = Nach(); t0 = lm = lp = time.time(); dl = iter(DataLoader(DS(ordner, int(t0) % 99991), B, num_workers=helfer, prefetch_factor=6 if helfer else None)); av = None
+    it = iter(DataLoader(DS(pruef, 9), 64)); satz = [next(it) for _ in range(24)]; mess = Nach(); t0 = lm = lp = time.time(); dl = iter(DataLoader(DS(ordner, int(t0) % 99991), B, num_workers=helfer, prefetch_factor=4 if helfer else None, pin_memory=dev == 'cuda')); av = None
     zeit = lambda: alt + time.time() - t0
     def sichern(): torch.save(dict(net=net.state_dict(), ema=ema, opt=opt.state_dict(), i=i, t=zeit()), ziel + '.stand'); torch.save(dict(net=ema), ziel)
     while zeit() < stunden * 3600:
