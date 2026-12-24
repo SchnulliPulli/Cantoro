@@ -4,8 +4,8 @@
 import { staveAt } from './omrnet.js';
 let dbp = null;
 const db = () => dbp || (dbp = new Promise((ok, no) => {
-  const r = indexedDB.open('cantoro-scan', 2);
-  r.onupgradeneeded = () => ['jobs', 'files', 'pages', 'pics', 'scans'].forEach((n) => { if (!r.result.objectStoreNames.contains(n)) r.result.createObjectStore(n, { keyPath: 'id' }); });
+  const r = indexedDB.open('cantoro-scan', 3);
+  r.onupgradeneeded = () => ['jobs', 'files', 'pages', 'pics', 'scans', 'lern'].forEach((n) => { if (!r.result.objectStoreNames.contains(n)) r.result.createObjectStore(n, { keyPath: 'id' }); });
   r.onsuccess = () => { r.result.onversionchange = () => { r.result.close(); dbp = null; }; ok(r.result); };
   r.onerror = () => { dbp = null; no(r.error); };
 }));
@@ -82,6 +82,12 @@ export const dropScan = (id) => run(['scans', 'pics'], 'readwrite', (S, P) => { 
 export async function noteScan(sc) {
   const id = sc && sc.scan && sc.scan.id, r = id && (await getScan(id)); if (!r) return; const s = JSON.stringify(sc); if (s !== r.now) await putScan({ ...r, now: s, title: sc.title || r.title });
 }
+
+// bars that were checked by hand, for training the recognition (js/lern.js)
+export const putLern = (l) => run(['lern'], 'readwrite', (S) => { l.forEach((r) => S.put(r)); });
+export const dropLern = (ids) => run(['lern'], 'readwrite', (S) => { if (ids) ids.forEach((id) => S.delete(id)); else S.clear(); });
+export const allLern = () => run(['lern'], 'readonly', (S) => S.getAll());
+export const countLern = () => run(['lern'], 'readonly', (S) => S.count());
 
 // ----- the piece from the pages: in a worker, a long score takes a phone up to a minute -----
 let W = null, no = 0, bye = null; const wait = new Map();

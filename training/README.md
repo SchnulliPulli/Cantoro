@@ -18,6 +18,15 @@ Dieses Paket trainiert das Netz der Notenerkennung von Cantoro auf einer NVIDIA-
 
 Strg+C hält jederzeit an, beim nächsten Start geht es weiter. Kommen später neue Scans dazu: **5** wählen. Andere Dauer: `start.bat alles --stunden 12`. Meldet die Karte zu wenig Speicher, wird der Stapel von selbst kleiner (`--stapel 16` legt ihn fest).
 
+## Berichtigte Takte aus der App benutzen
+Jeder Takt, den du beim Prüfen eines Scans berichtigst oder bestätigst, wird in der App als Paar gesammelt: der Ausschnitt vom Blatt und die richtigen Noten. Das ist die wertvollste Quelle, weil die Lösung stimmt und genau die schwierigen Stellen vorkommen.
+
+1. App: **Scannen → Berichtigte Takte zum Trainieren → Als Datei speichern**.
+2. Die Datei `cantoro-paare-….zip` in den Ordner `paare` legen, auch mehrere und von mehreren Geräten.
+3. **5** (weiter trainieren) oder **2** (alles) wählen. Ab 30 Takten geht es auch ganz ohne Scans, spürbar wird es eher ab einigen Hundert.
+
+Jeder achte Takt wird zurückgehalten und nie gelernt. An ihnen zeigt der Vergleich, ob das neue Netz mehr Noten richtig sieht. `python paare.py` misst das jetzige Netz an allen gesammelten Takten.
+
 ## Eigene Notensammlung benutzen
 - `scans/ordner.txt`: ein Ordner je Zeile. Alle PDFs und Bilder darin werden mitbenutzt, auch in Unterordnern, nichts wird verändert. Dieselbe Datei zählt nur einmal, höchstens 12 Seiten je Datei (`--jedatei`).
 - `scans/ohne.txt`: Muster für Dateien, die nie gelernt werden, zum Beispiel Stücke aus dem Test.
