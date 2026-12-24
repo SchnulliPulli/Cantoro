@@ -1443,6 +1443,17 @@ export class Editor {
     return out;
   }
   // after pitch changes: keep chords sorted (and free of doubled notes), keep single-note selections on their note
+  // a single tone of a chord that is moved onto another one jumps over it instead of melting into it
+  apart(tn, dir, move) {
+    for (const { e, n, s } of tn) if (s.ni != null && dir) for (let i = 0; i < 40 && e.n.some((q) => q !== n && q.m === n.m); i++) { const m = move(n.m, Math.sign(dir)); if (m === n.m) break; n.m = m; }
+  }
+  // a bar that was worked on as a draft (js/takt.js) goes back into the piece
+  replaceBar(D) {
+    const ev = this.list(D.gi, D.v); if (JSON.stringify(ev.slice(D.a, D.z)) !== D.old) return false;
+    this.snapshot(); ev.splice(D.a, D.z - D.a, ...JSON.parse(JSON.stringify(D.ev))); if (ev[D.a - 1]) fixTie(ev, D.a - 1); fixTie(ev, D.a + D.ev.length - 1); fixSlurs(ev);
+    this.staff = D.gi; this.voice = D.v; this.anchor = null; this.msel = []; this.sel = D.a + D.i; this.selByUser = true; if (D.ni != null) this.msel = [{ gi: D.gi, v: D.v, ei: this.sel, ni: D.ni }];
+    this.changed(); return true;
+  }
   refreshNotes(tn) {
     new Set(tn.map((x) => x.e)).forEach((e) => {
       e.n.sort((a, b) => a.m - b.m);
@@ -2459,7 +2470,7 @@ export class Editor {
   endDrag(dn) {
     const d = dn.drag;
     if (d.group && d.axis === 'x') { if (!d.pos) { this.undoStack.pop(); this.render(); return; } this.changed(); return; }
-    if (d.group) { if (!d.steps) { this.undoStack.pop(); this.render(); return; } this.refreshNotes(d.tn); this.changed(); return; }
+    if (d.group) { if (!d.steps) { this.undoStack.pop(); this.render(); return; } this.apart(d.tn, d.steps, (m, q) => this.shiftM(m, q, d.F)); this.refreshNotes(d.tn); this.changed(); return; }
     const ev = this.list(d.gi, d.v);
     if (d.axis === 'x' && d.to !== d.ei) {
       const [e] = ev.splice(d.ei, 1);
@@ -2837,6 +2848,7 @@ export class Editor {
       n.p = pref != null ? pref : semi > 0 ? 1 : -1;
       const s0 = spell(n.m, F, 0); if (s0.alter === ka[s0.step]) n.p = 0; // keep diatonic notes plain
     });
+    if (!this.isPerc()) this.apart(tn, semi, (m, d) => m + d);
     this.refreshNotes(tn);
     this.changed();
     this.auditionSel(tn);
@@ -2848,6 +2860,7 @@ export class Editor {
     this.snapshot();
     const F = this.fifthsHere();
     tn.forEach(({ n }) => { n.m = this.shiftM(n.m, steps, F); n.p = 0; });
+    this.apart(tn, steps, (m, d) => this.shiftM(m, d, F));
     this.refreshNotes(tn);
     this.changed();
     this.auditionSel(tn, 0.3);
@@ -3021,7 +3034,8 @@ export class Editor {
   // written accidental of the selected notes: -1 flat, 0 natural, 1 sharp; the place on the staff stays
   setAcc(a) {
     const tn = this.targetNotes(); if (!tn.length || this.isPerc()) return;
-    this.snapshot(); tn.forEach(({ n }) => this.accOn(n, a));
+    const was = tn.map(({ n }) => ({ ...n })); this.snapshot(); tn.forEach(({ n }) => this.accOn(n, a));
+    if (tn.length === 1 && tn[0].e.n.some((q) => q !== tn[0].n && q.m === tn[0].n.m)) { Object.assign(tn[0].n, was[0]); this.undoStack.pop(); this.hooks.toast && this.hooks.toast('Diesen Ton hat der Akkord schon.', 2000); return; }
     this.refreshNotes(tn); this.changed(); this.auditionSel(tn);
   }
   // the bar around the selected event: list, index, first index behind the bar (null when something reaches over the bar line)

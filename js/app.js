@@ -23,8 +23,9 @@ import { DRUMS, GROOVES, drumOf } from './drums.js';
 import { barHits, writeBar, grooveHits } from './drumgrid.js';
 import { analyse, labels as anaLabels, degrees, chordText, keyName as anaKey } from './analysis.js';
 import { LEVELS, choirCheck, addBreaths, reduction, sungLines, isKeys } from './choir.js';
+import * as takt from './takt.js';
 import { recogniseSmart, omrReady } from './omr.js';
-import { pack, picture, newJob, saveJob, savePage, dropJob, openJobs, loadJob, savePics, loadPics, inWorker } from './scanstore.js';
+import { pack, picture, newJob, saveJob, savePage, dropJob, openJobs, loadJob, savePics, loadPics, putScan, getScan, allScans, dropScan, noteScan, inWorker } from './scanstore.js';
 import { BeatDetector } from './beat.js';
 import { FretPad } from './fretpad.js';
 import { SONGS, COURSE, parseSong, chordInBar } from './songs.js';
@@ -439,7 +440,7 @@ function shortcut(e) {
 }
 window.addEventListener('keydown', (e) => {
   if (inField(e) || rollTest) return;
-  if (activeTab === 'scan' && !(e.altKey && /^Digit/.test(e.code))) { if (e.code === 'Escape') { if (omr.crop) omrCropEnd(); else if (omr.stream) $('omrCamEnd').onclick(); e.preventDefault(); } else if (e.code === 'Space' && omr.stream) { e.preventDefault(); if (document.activeElement) document.activeElement.blur(); if (!e.repeat) omrShoot(); } return; } // Ctrl+V belongs to the dialog
+  if (activeTab === 'scan' && !(e.altKey && /^Digit/.test(e.code))) { if (e.code === 'Escape') { if (scanCmp) scanShut(); else if (omr.crop) omrCropEnd(); else if (omr.stream) $('omrCamEnd').onclick(); e.preventDefault(); } else if (e.code === 'Space' && omr.stream) { e.preventDefault(); if (document.activeElement) document.activeElement.blur(); if (!e.repeat) omrShoot(); } return; } // Ctrl+V belongs to the dialog
   if (activeTab === 'edit' && edGlobalKey(e)) { e.preventDefault(); return; }
   if (activeTab === 'edit' && !$('edKeyDlg').classList.contains('hidden')) { if (e.code === 'Escape') { closeKeyDlg(); e.preventDefault(); } return; }
   if (activeTab === 'edit' && $('edProps').classList.contains('hidden') && $('edNewDlg').classList.contains('hidden') && $('help').classList.contains('hidden') && (!editor.rec || e.code === 'Escape' || e.code === 'Space')) {
@@ -2370,6 +2371,7 @@ window.addEventListener('popstate', () => {
     return;
   }
   if (!$('omr').classList.contains('hidden')) { // one step back: corners, camera, then the window itself
+    if (scanCmp) { scanShut(); history.pushState({ om: 1 }, ''); return; }
     if (omr.crop || omr.stream || $('omr').classList.contains('omr-opening')) { if (omr.crop) omrCropEnd(); else $('omrCamEnd').onclick(); history.pushState({ om: 1 }, ''); } else { omr.byBack = true; omrOpen(false); omr.byBack = false; }
     return;
   }
@@ -4941,7 +4943,7 @@ $('edSave').onclick = async () => {
   else { editorPieceId = 'e' + Date.now(); rec = { id: editorPieceId, name, file: name.replace(/[^\w\-äöüÄÖÜß ]/g, '') + '.musicxml', data, added: Date.now(), opened: Date.now(), fav: false, settings: {} }; }
   setDocMeta({ piece: editorPieceId, dirty: false });
   await store.put('scores', rec);
-  versions.save(verRef(), editor.sc, 'saved').catch(() => {});
+  versions.save(verRef(), editor.sc, 'saved').catch(() => {}); if (editor.sc.scan) noteScan(editor.sc).catch(() => {});
   renderLibrary();
   toast(`„${name}“ in der Bibliothek gespeichert.`, 2500);
 };
@@ -5550,6 +5552,7 @@ function closeDoc(id = docs.active, force = false) {
   const hasNotes = sc && sc.parts && sc.parts.some((p) => p.staves.some((s) => s.ev.length));
   if (!force && m.dirty && hasNotes && !confirm(`„${(sc && sc.title) || 'Ohne Titel'}“ wurde seit dem letzten Speichern in der Bibliothek geändert.\n\nTab trotzdem schließen? (Über „Geschlossenen Tab wiederherstellen“ bekommst du ihn zurück.)`)) return;
   if (id === docs.active) { editor.flush(); verFlush(); }
+  if (hasNotes && sc.scan) noteScan(sc).catch(() => {});
   if (hasNotes) { docs.closed.unshift({ sc: id === docs.active ? editor.sc : sc, meta: m }); docs.closed = docs.closed.slice(0, 8); }
   const i = docs.order.indexOf(id);
   docs.order.splice(i, 1);
@@ -6031,6 +6034,7 @@ cmd('drums', 'Eingabe', 'Schlagzeug-Raster', () => { const gi = editor.staves.fi
 cmd('analysis', 'Stück', 'Harmonische Analyse: Stufen, Funktionen, Kadenzen', () => { openAssist(true); assistTab('ana'); anaGo(); });
 cmd('reduction', 'Stück', 'Klavierauszug aus den Stimmen erstellen', () => { openAssist(true); assistTab('voices'); $('eaRedGo').closest('.ea-sec').scrollIntoView({ block: 'start' }); });
 cmd('choircheck', 'Stück', 'Stimmumfang und Atemstellen prüfen', () => { openAssist(true); assistTab('check'); choirGo(); $('eaChGo').closest('.ea-sec').scrollIntoView({ block: 'start' }); });
+cmd('scanCmp', 'Stück', 'Mit dem gescannten Original vergleichen', () => scanFromEdit());
 cmd('plaus', 'Stück', 'Plausibilität prüfen (Takte, Töne, Harmonien)', () => plausOpen());
 cmd('assist', 'Stück', 'Assistent (Akkorde, Begleitung, 2. Stimme, Satz-Check)', () => $('edAssistBtn').click());
 for (let s = -6; s <= 6; s++) if (s) cmd('tr' + s, 'Stück', `Ganzes Stück transponieren ${s > 0 ? '+' : ''}${s} Halbtöne`, () => { editor.snapshot(); transposeScore(editor.sc, s); editor.changed(); toast(`Transponiert um ${s > 0 ? '+' : ''}${s}`, 1500); });
@@ -6652,17 +6656,18 @@ function barDraw(box, x, marks, words) {
   } })).catch((e) => { console.warn('Takt:', e); box.classList.add('hidden'); });
 }
 function nqClose(back = true) {
-  if (!nq) return; const was = nq; nq.el.remove(); nq = null; document.body.classList.remove('nq-on', 'nq-dock');
+  if (!nq) return; if (nq.draft) { if (back) { nqDraft('x'); return; } nqLoose(null); toast('Der angefangene Takt wurde nicht übernommen.', 2500); } const was = nq; nq.el.remove(); nq = null; document.body.classList.remove('nq-on', 'nq-dock');
   if (back && was.pre == null && plaus && plaus.dirty) {
     const now = JSON.stringify(editor.sc); if (was.base !== now) { plaus.note = null; if (plausCarry(JSON.parse(was.base)) && plaus.note.done.length) { editor.undoStack.push(JSON.stringify({ sc: JSON.parse(now), staff: editor.staff, sel: editor.sel, voice: editor.voice })); editor.redoStack = []; editor.changed(); } }
     if (was.issue) { plausDone(was.issue); editor.save(); } // looked at and changed by hand: done
     plausOpen({ from: plaus.i, keep: !was.issue, note: plaus.note });
   }
 }
-const nqEv = () => (nq && nq.pre != null ? editor.pre && editor.pre.ev[nq.pre] : editor.selEv()), nqAt = () => (nq.pre != null ? editor.sel + 1 + nq.pre : editor.sel);
+const nqEv = () => (nq && nq.draft ? nq.draft.ev[nq.draft.i] : nq && nq.pre != null ? editor.pre && editor.pre.ev[nq.pre] : editor.selEv()), nqAt = () => (nq.pre != null ? editor.sel + 1 + nq.pre : editor.sel);
 // pre: number of a note in the pre-entry (sung, played or scanned, not taken over yet)
 // docked: stands where the check card was, with the question on top
 function nqOpen(pre = null, issue = null, dock = false) {
+  if (nq && nq.draft) { toast('Erst muss der Takt aufgehen. Oder mit „Zurücksetzen“ verwerfen.', 2800); return; }
   if (activeTab !== 'edit' || editor.play || editor.rec || editor.isPerc() || (pre == null ? editor.sel < 0 || !editor.selEv() : !editor.pre || !editor.pre.ev[pre])) return;
   if (!nq) {
     const el = document.createElement('div'); el.id = 'nq'; el.className = 'nq'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Note ändern'); document.body.append(el); document.body.classList.add('nq-on');
@@ -6681,28 +6686,61 @@ function nqOpen(pre = null, issue = null, dock = false) {
 }
 // shows the selected note; also called when the selection or the note changes in another way
 function nqSync(place = false) {
-  if (!nq) return; const e = nqEv(), P = nq.pre != null;
+  if (!nq) return; const e = nqEv(), P = nq.pre != null, D = nq.draft;
   if (activeTab !== 'edit' || !e || editor.play || editor.isPerc()) { nqClose(false); return; }
-  const { L, m } = P ? { L: null, m: -1 } : nqBar(), one = P ? (e.n[nq.ni] ? nq.ni : null) : editor.msel.length === 1 && editor.msel[0].ei === editor.sel ? editor.msel[0].ni : null, at = `${editor.staff}:${editor.voice}:${nqAt()}`;
+  const { L, m } = P ? { L: null, m: -1 } : D ? { L: edLayout(editor.sc), m: D.m } : nqBar(), one = D ? (e.n[D.ni] ? D.ni : null) : P ? (e.n[nq.ni] ? nq.ni : null) : editor.msel.length === 1 && editor.msel[0].ei === editor.sel ? editor.msel[0].ni : null, at = D ? `${D.gi}:${D.v}:${D.a + D.i}` : `${editor.staff}:${editor.voice}:${nqAt()}`, off = D ? takt.over(D) : 0;
   const n = e.rest ? null : e.n[one ?? 0], F = editor.fifthsHere(), alt = n ? spell(n.m, F, n.p || 0).alter : null, same = one != null || e.rest || e.n.length === 1;
   const b = (a, t, tip, on = false, cls = '') => `<button data-q="${a}" title="${tip}" aria-label="${tip}" class="${on ? 'on ' : ''}${cls}">${t}</button>`;
   // the value the triplet of this note is made of (a third of the group)
-  let triBase = null; if (!P && e.tup === true) { const g = tupGroups(editor.ev), l = editor.ev; let i = editor.sel, j = i; while (i > 0 && !(g[i] && g[i].start)) i--; while (l[j + 1] && !(g[j] && g[j].stop)) j++; const s = l.slice(i, j + 1).reduce((n, q) => n + (q.gr ? 0 : evLen(q)), 0) / 2; triBase = { 96: 'h', 48: 'q', 24: 'e', 12: 's' }[Math.round(s)] || null; }
-  const bow = P || e.rest ? null : editor.bowAt();
+  let triBase = null; if (D) triBase = e.tup ? e.d : null; else if (!P && e.tup === true) { const g = tupGroups(editor.ev), l = editor.ev; let i = editor.sel, j = i; while (i > 0 && !(g[i] && g[i].start)) i--; while (l[j + 1] && !(g[j] && g[j].stop)) j++; const s = l.slice(i, j + 1).reduce((n, q) => n + (q.gr ? 0 : evLen(q)), 0) / 2; triBase = { 96: 'h', 48: 'q', 24: 'e', 12: 's' }[Math.round(s)] || null; }
+  const bow = P || D || e.rest ? null : editor.bowAt();
   const html = `<div class="nq-h"><button data-q="prev" title="Vorige Note" aria-label="Vorige Note">${ico('left')}</button><b>${e.rest ? 'Pause' : esc((one != null ? [n] : e.n).map(nqName).join(' '))}</b><span class="muted small">${P ? `${nq.pre + 1} von ${editor.pre.ev.length} · Vor-Eingabe` : `Takt ${measNo(L, m)} · ${esc(editor.staffLabel(editor.staff))}`}</span><button data-q="next" title="Nächste Note" aria-label="Nächste Note">${ico('right')}</button><button data-q="x" title="Schließen" aria-label="Schließen">${ico('x')}</button></div>`
     + (nq.issue ? `<div class="nq-q">${esc((plaus && plaus.help && plaus.help(nq.issue).tip) || nq.issue.msg)}</div>` : '') + `<canvas class="pl-pic hidden" title="So steht es auf dem Blatt"></canvas>${P ? '' : '<div class="nq-bar" title="Tippe eine Note an"></div>'}`
+    + (D ? `<div class="nq-fit"><b>${esc(takt.says(off))}</b>${takt.canFit(D) ? b('fit', off < 0 ? 'Mit Pause auffüllen' : 'Pause am Ende kürzen', off < 0 ? 'Eine Pause ans Ende des Taktes' : 'Die Pause am Ende des Taktes gibt den Platz her') : ''}${b('drop', 'Zurücksetzen', 'Den Takt so lassen, wie er war')}</div>` : '')
     + (!e.rest && e.n.length > 1 ? `<div class="nq-r nq-ch">${b('all', 'Akkord', 'Alle Töne des Akkords', one == null)}${e.n.map((q, i) => b('n:' + i, esc(nqName(q)), 'Nur diesen Ton', one === i)).join('')}</div>` : '')
     + (e.rest ? '' : `<div class="nq-r">${b('down', ico('down'), 'Tiefer')}${b('up', ico('up'), 'Höher')}${b('acc:-1', '♭', 'Mit b', same && alt === -1, 'ac')}${b('acc:0', '♮', 'Ohne Vorzeichen', same && alt === 0, 'ac')}${b('acc:1', '♯', 'Mit Kreuz', same && alt === 1, 'ac')}</div>`)
     + `<div class="nq-r">${NQ_DUR.map((d) => b('d:' + d, noteIcon(d), (DURS.find((x) => x.id === d) || {}).name || d, e.d === d)).join('')}${b('dot', '<i class="nq-dot"></i>', 'Punktiert', !!e.dots)}${P ? '' : b('tri', '3', 'Triole: Notenwert wählen', e.tup === true || !!nq.tri)}</div>`
     + (!P && (e.tup === true || nq.tri) ? `<div class="nq-r nq-tri"><span>Triole</span>${['h', 'q', 'e', 's'].map((d) => b('t3:' + d, `${noteIcon(d)}<sup>3</sup>`, `${{ h: 'Halbe', q: 'Viertel', e: 'Achtel', s: 'Sechzehntel' }[d]}triole`, triBase === d)).join('')}${b('t3:', 'keine', 'Keine Triole')}</div>` : '')
     + (bow ? `<div class="nq-r nq-tri"><span>Bogen</span>${b('bow:-1', '‹ kürzer', 'Bindebogen eine Note kürzer')}${b('bow:1', 'länger ›', 'Bindebogen eine Note länger')}</div>` : '')
     + `<div class="nq-r nq-mv">${b('mv:-1', `${ico('left')} Nach vorn`, 'Im Takt nach vorn, tauscht mit der Note oder Pause davor')}${b('mv:1', `Nach hinten ${ico('right')}`, 'Im Takt nach hinten, tauscht mit der Note oder Pause danach')}</div>`
-    + `<div class="nq-r nq-t">${b('rest', e.rest ? 'Als Note' : 'Als Pause', e.rest ? 'Pause in eine Note umwandeln' : 'Note in eine Pause umwandeln')}${e.rest || P ? '' : b('tie', 'Haltebogen', 'Haltebogen zur nächsten Note', !!e.tie) + b('bow', 'Bindebogen', bow ? 'Bindebogen entfernen' : 'Bindebogen zur nächsten Note', !!bow)}${e.rest ? '' : b('tone', '+ Ton', 'Einen Ton dazu (Akkord), danach mit den Pfeilen verschieben')}${b('ins', '+ Note', 'Noch eine Note danach')}${b('insr', '+ Pause', 'Eine Pause davor')}${b('del', one != null && e.n.length > 1 ? 'Ton weg' : 'Entfernen', one != null && e.n.length > 1 ? 'Nur diesen Ton löschen' : 'Entfernen, der Rest des Taktes rückt nach', false, 'warn')}${b('undo', ico('undo'), 'Rückgängig')}${P ? '' : b('x', 'Fertig', 'Fertig, weiter mit der Prüfung', true)}</div>`;
+    + `<div class="nq-r nq-t">${b('rest', e.rest ? 'Als Note' : 'Als Pause', e.rest ? 'Pause in eine Note umwandeln' : 'Note in eine Pause umwandeln')}${e.rest || P ? '' : b('tie', 'Haltebogen', 'Haltebogen zur nächsten Note', !!e.tie) + (D ? '' : b('bow', 'Bindebogen', bow ? 'Bindebogen entfernen' : 'Bindebogen zur nächsten Note', !!bow))}${e.rest ? '' : b('tone', '+ Ton', 'Einen Ton dazu (Akkord), danach mit den Pfeilen verschieben')}${b('ins', '+ Note', 'Noch eine Note danach')}${b('insr', '+ Pause', 'Eine Pause davor')}${b('del', one != null && e.n.length > 1 ? 'Ton weg' : 'Entfernen', one != null && e.n.length > 1 ? 'Nur diesen Ton löschen' : 'Entfernen, der Rest des Taktes rückt nach', false, 'warn')}${b('undo', ico('undo'), 'Rückgängig')}${P ? '' : D ? '<button class="nq-wait" disabled title="Erst muss der Takt aufgehen">Fertig</button>' : b('x', 'Fertig', 'Fertig, weiter mit der Prüfung', true)}</div>`;
   if (html !== nq.html || nq.pic !== at + ':' + e.sx) {
-    nq.html = html; nq.pic = at + ':' + e.sx; nq.el.innerHTML = html; const pic = nq.el.querySelector('canvas'); if (!P && plausPic(pic, { m, gi: editor.staff }, e.sx)) pic.classList.remove('hidden');
+    nq.el.classList.toggle('loose', !!D); nq.html = html; nq.pic = at + ':' + e.sx; nq.el.innerHTML = html; const pic = nq.el.querySelector('canvas'); if (!P && plausPic(pic, { m, gi: editor.staff }, e.sx)) pic.classList.remove('hidden');
   }
-  if (!P) { const box = nq.el.querySelector('.nq-bar'), c = '#7468ff'; barDraw(box, { gi: editor.staff, m }, [...editor.marks.filter((q) => q.ei !== editor.sel || q.gi !== editor.staff), { gi: editor.staff, v: editor.voice, ei: editor.sel, ...(one != null && e.n.length > 1 ? { ni: one } : {}), color: c }]); }
+  if (D) nqDraw(D, one); else if (!P) { const box = nq.el.querySelector('.nq-bar'), c = '#7468ff'; barDraw(box, { gi: editor.staff, m }, [...editor.marks.filter((q) => q.ei !== editor.sel || q.gi !== editor.staff), { gi: editor.staff, v: editor.voice, ei: editor.sel, ...(one != null && e.n.length > 1 ? { ni: one } : {}), color: c }]); }
   if (place || nq.at !== at) { nq.at = at; if (!nq.moved) nqPlace(); }
+}
+// a bar that does not add up yet: drawn from the draft, a tap picks another note of it
+function nqDraw(D, one) {
+  const box = nq.el.querySelector('.nq-bar'); if (!box) return;
+  import('./barview.js').then((B) => { if (!nq || nq.draft !== D) return; B.drawBar(box, takt.picture(editor.sc, D), { gi: 0, m: 0, marks: [{ gi: 0, v: 0, ei: D.i, ...(one != null && D.ev[D.i].n.length > 1 ? { ni: one } : {}), color: '#7468ff' }], tap: (q) => { if (!nq || nq.draft !== D || !D.ev[q.ei]) return; D.i = q.ei; D.ni = q.ni; nqHear(); nqSync(); } }); }).catch((e) => console.warn('Takt:', e));
+}
+const nqHear = () => { const q = nqEv(), i = nq.draft ? nq.draft.ni : nq.ni; if (q && !q.rest) editor.audition((i != null && q.n[i] ? [q.n[i]] : q.n).map((n) => n.m), 0.4); };
+// until it adds up the bar is orange in the piece, too
+function nqLoose(D) {
+  nq.draft = D; const keep = nq.marks || (nq.marks = editor.marks);
+  editor.marks = D ? [...keep.filter((q) => q.gi !== D.gi || (q.v || 0) !== D.v || q.ei < D.a || q.ei >= D.z), ...Array.from({ length: D.z - D.a }, (_, i) => ({ gi: D.gi, v: D.v, ei: D.a + i, color: '#e58a00' }))] : keep; if (!D) nq.marks = null;
+}
+const NQ_LOOSE = ['d', 'dot', 't3', 'ins', 'insr', 'del'];
+// changes that can alter the length of the bar. true: done here
+function nqDraft(a, v, e) {
+  let D = nq.draft; const F = editor.fifthsHere(), H = { move: (m, n) => editor.shiftM(m, n, F), acc: (n, k) => editor.accOn(n, k), ref: () => editor.refPitch() };
+  if (!D) {
+    if (!NQ_LOOSE.includes(a) || e.gr || (a === 't3' && !v && !e.tup) || (e.tup && e.tup !== true)) return false; const s = editor.msel.length === 1 && editor.msel[0].ei === editor.sel ? editor.msel[0].ni : null;
+    if (a === 'del' && s != null && e.n.length > 1) return false;
+    D = takt.draft(editor.sc, editor.staff, editor.voice, editor.ev, editor.sel); D.ni = s ?? null;
+  }
+  if (a === 'drop') { nqLoose(null); editor.render(); return true; }
+  if (a === 'x') { toast(`${takt.says(takt.over(D))}. Erst dann ist er fertig, oder mit „Zurücksetzen“ verwerfen.`, 3200); return true; }
+  if (a === 'prev' || a === 'next') { const i = D.i + (a === 'next' ? 1 : -1); if (D.ev[i]) { D.i = i; D.ni = null; nqHear(); } return true; }
+  if (a === 'all' || a === 'n') { D.ni = a === 'n' ? +v : null; nqHear(); return true; }
+  if (a === 'tri') { nq.tri = !(nq.tri || e.tup); if (!e.tup) return true; a = 't3'; v = ''; nq.tri = false; }
+  if (a === 'undo' && !D.undo.length) { nqLoose(null); editor.render(); return true; }
+  const w = takt.apply(D, a, v, H); if (w) toast(w, 2500); if (a === 't3') nq.tri = false;
+  if (!takt.over(D)) { // it adds up: into the piece
+    const same = JSON.stringify(D.ev) === D.old; nqLoose(null); if (same) editor.render(); else if (!editor.replaceBar(D)) { toast('Der Takt wurde inzwischen anders geändert.', 2500); editor.render(); }
+  } else { const neu = nq.draft !== D; nqLoose(D); if (neu) editor.render(); }
+  if (a !== 'del' && a !== 'undo' && a !== 'fit') nqHear(); return true;
 }
 // beside the note on large screens, at the lower edge on phones; the note itself stays visible
 function nqPlace() {
@@ -6717,9 +6755,10 @@ function nqPlace() {
   });
 }
 function nqClick(ev) {
-  const b = ev.target.closest('[data-q]'); if (!b || !nq) return; const [a, v] = b.dataset.q.split(':'), e = nqEv(); if (!e) return;
+  const b = ev.target.closest('[data-q]'); if (!b || !nq) return; let [a, v] = b.dataset.q.split(':'), e = nqEv(); if (!e) return;
   if (nq.pre != null) { nqPre(a, v, e); return; }
   editor.selByUser = true; engine.init();
+  if (nq.draft || NQ_LOOSE.includes(a) || (a === 'tri' && e.tup === true)) { if (plaus) plaus.dirty = true; if (a === 'tri' && !nq.draft) { a = 't3'; v = ''; nq.tri = false; } if (nqDraft(a, v, e)) { nqSync(); return; } }
   if (a === 'x') { nqClose(); return; }
   if (a === 'prev' || a === 'next') { const i = editor.sel + (a === 'next' ? 1 : -1); if (i < 0 || i >= editor.ev.length) return; editor.msel = []; editor.anchor = null; editor.sel = i; editor.marks = []; editor.render(); editor.notify(); const q = editor.selEv(); if (!q.rest) editor.audition(q.n.map((n) => n.m), 0.4); return; }
   if (a === 'all') { editor.msel = []; editor.render(); editor.notify(); editor.audition(e.n.map((n) => n.m), 0.4); return; }
@@ -6751,7 +6790,7 @@ function nqPre(a, v, e) {
   if (a === 'undo') { const u = nq.undo.pop(); if (u) { P.ev.splice(0, P.ev.length, ...u.ev); nq.pre = u.i; nq.ni = null; } }
   else {
     nq.undo.push({ i: nq.pre, ev: JSON.parse(JSON.stringify(P.ev)) }); const ns = nq.ni != null && e.n[nq.ni] ? [e.n[nq.ni]] : e.n, sort = () => { const t = nq.ni != null ? ns[0] : null; e.n.sort((x, y) => x.m - y.m); if (t) nq.ni = e.n.indexOf(t); };
-    if (a === 'up' || a === 'down') { ns.forEach((n) => { n.m = editor.shiftM(n.m, a === 'up' ? 1 : -1, F); n.p = 0; }); sort(); }
+    if (a === 'up' || a === 'down') { const dir = a === 'up' ? 1 : -1; if (ns.length === 1 && e.n.length > 1) { takt.stepTone(ns[0], e.n, dir, (m, d) => editor.shiftM(m, d, F)); ns[0].p = 0; } else ns.forEach((n) => { n.m = editor.shiftM(n.m, dir, F); n.p = 0; }); sort(); }
     else if (a === 'acc') { ns.forEach((n) => editor.accOn(n, +v)); sort(); }
     else if (a === 'd') { e.d = v; e.dots = 0; }
     else if (a === 'dot') e.dots = e.dots || e.d === 't' ? 0 : 1;
@@ -6999,7 +7038,7 @@ function omrEnter(was) {
   // the back key of the phone leaves the scan, not the app
   $('backupNag').classList.add('hidden'); clearTimeout(nagT); nagT = setTimeout(checkBackupNag, 20000); if (!(history.state && history.state.om)) history.pushState({ om: 1 }, '');
   if (omr.done) omrReset(); if (!omr.busy) omrMark('');
-  omrTray(); if (!omr.pages.length) omrOld();
+  omrTray(); if (!omr.pages.length) omrOld(); scanList(); if (scanCmp) scanView(scanCmp.id, scanCmp.bar());
   if (!isTouchDev) setTimeout(async () => { await omrReady(); import('./omrtext.js').then((m) => m.textReady()).catch(() => {}); }, 400); // the network gets ready while the page is chosen
 }
 // another area is opened: the camera goes off, reading goes on
@@ -7501,6 +7540,58 @@ async function omrOld() {
     omr.cur = 0; omrChanged(); if (omr.pages.some((p) => !p.res)) omrRead();
   };
 }
+// ----- finished scans stay on the device with their files and can be compared with the piece (js/scancmp.js) -----
+var scanCmp = null;
+async function scanStay(sc, imgs, pages) {
+  const files = [...new Set(pages.map((p) => p.from && p.from.blob).filter(Boolean))], id = sc.scan.id;
+  const s = JSON.stringify(sc), th = pages.find((p) => p.thumb), thumb = th ? await new Promise((ok) => th.thumb.toBlob(ok, 'image/jpeg', 0.8)).catch(() => null) : null;
+  const size = files.reduce((a, f) => a + f.size, 0) + imgs.reduce((a, q) => a + (q.blob ? q.blob.size : 0), 0);
+  try { await putScan({ id, at: Date.now(), title: sc.title || 'Scan', pages: imgs.length, size, thumb, files, first: s, now: s }); await savePics(id, imgs); }
+  catch (e) { // no room for the originals: at least the pages for the check
+    console.warn('Scan aufheben:', e); await dropScan(id).catch(() => {}); await savePics(id, imgs).catch(() => {});
+    toast('Der Speicher ist voll: Die Originale dieses Scans konnten nicht aufgehoben werden. Unter Scannen kannst du ältere Scans löschen.', 5000);
+  }
+}
+const mbOf = (n) => (n > 1e5 ? (n / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.round(n / 1024) + ' KB');
+async function scanList() {
+  const box = $('omrDocs'), L = await allScans().catch(() => []), open = box.querySelector('details[open]'), was = open && open.dataset.id;
+  if (box.url) box.url.forEach((u) => URL.revokeObjectURL(u)); box.url = []; const url = (b) => { const u = URL.createObjectURL(b); box.url.push(u); return u; };
+  $('omr').classList.toggle('omr-kept', !!L.length); const sum = L.reduce((a, r) => a + r.size, 0);
+  box.innerHTML = L.length ? `<h3>Gescannte Noten <small>${mbOf(sum)} auf diesem Gerät</small></h3>` + L.map((r) => `<div class="od"><button class="od-go" data-go="${r.id}" title="Blatt und gelesene Noten vergleichen">${r.thumb ? `<img src="${url(r.thumb)}" alt="">` : '<span class="od-no"></span>'}<span><b>${esc(r.title)}</b><small>${new Date(r.at).toLocaleDateString('de-DE')} · ${r.pages === 1 ? '1 Seite' : r.pages + ' Seiten'} · ${mbOf(r.size)}</small></span><em>Vergleichen</em></button>
+    <details data-id="${r.id}"${was === r.id ? ' open' : ''}><summary title="Mehr" aria-label="Mehr zu ${esc(r.title)}">⋯</summary><div><button data-ed="${r.id}">Noten öffnen</button><button data-of="${r.id}">Original speichern</button><button data-re="${r.id}">Neu lesen</button><button class="od-x" data-del="${r.id}">Löschen</button></div></details></div>`).join('') : '';
+  box.classList.toggle('hidden', !L.length);
+}
+$('omrDocs').onclick = async (e) => {
+  const b = e.target.closest('button'); if (!b) return; const d = b.dataset, id = d.go || d.ed || d.of || d.re || d.del; b.closest('.od').querySelector('details').open = false;
+  if (d.go) return void scanView(id); const r = await getScan(id); if (!r) return void scanList();
+  if (d.ed) scanOpen(r, null);
+  if (d.of) r.files.forEach((f, i) => setTimeout(() => download(f, f.name || `${r.title.replace(/[\\/:*?"<>|]/g, '')}${r.files.length > 1 ? ' ' + (i + 1) : ''}.${/pdf/.test(f.type) ? 'pdf' : /png/.test(f.type) ? 'png' : 'jpg'}`), i * 400));
+  if (d.re) { if (omr.busy) { toast('Es wird gerade schon gelesen.', 2000); return; } omrReset(); omr.title = r.title; omrFiles(r.files.map((f, i) => (f.name ? f : new File([f], `Seite ${i + 1}.${/pdf/.test(f.type) ? 'pdf' : 'jpg'}`, { type: f.type })))); }
+  if (d.del && confirm(`Die gescannten Blätter von „${r.title}“ löschen?\n\nDas Stück selbst bleibt. Es lässt sich dann aber nicht mehr mit dem Original vergleichen.`)) { await dropScan(id).catch(() => {}); omrPages[id] = null; scanList(); }
+};
+document.addEventListener('pointerdown', (e) => { document.querySelectorAll('#omrDocs details[open]').forEach((q) => { if (!q.contains(e.target)) q.open = false; }); }, true);
+// the open tab with this scan, otherwise null
+const scanTab = (id) => docs.order.find((k) => { if (isRef(k)) return false; const s = k === docs.active ? editor.sc : readDoc(k); return s && s.scan && s.scan.id === id; }) || null;
+async function scanView(id, bar = null) {
+  const no = (scanView.no = (scanView.no || 0) + 1), [r, imgs] = await Promise.all([getScan(id).catch(() => null), omrPages[id] || loadPics(id).catch(() => null)]), tab = scanTab(id); if (scanView.no !== no) return;
+  let sc = tab ? (tab === docs.active ? editor.sc : readDoc(tab)) : r ? JSON.parse(r.now) : null, old = false;
+  if (!imgs || !sc) { toast('Von diesem Stück sind keine Blätter gespeichert.', 3000); scanShut(); return; }
+  const n = ((sc.scan || {}).bars || []).length; if (r && edLayout(sc).nMeas !== n) { sc = JSON.parse(r.first); old = true; }
+  const { openCompare } = await import('./scancmp.js'); if (scanView.no !== no || activeTab !== 'scan') return;
+  if (scanCmp) scanCmp.close(); scanCmp = openCompare($('scanCmp'), { id, sc: JSON.parse(JSON.stringify(sc)), scan: sc.scan, imgs, bar, old, title: sc.title, bitmap: scanBitmap, onClose: scanShut, onEdit: (m) => scanOpen(r, old ? null : m, id) }); $('omr').classList.add('omr-under');
+}
+function scanShut() { scanView.no = (scanView.no || 0) + 1; if (scanCmp) scanCmp.close(); scanCmp = null; $('omr').classList.remove('omr-under'); }
+// the piece in the editor, at a bar
+function scanOpen(r, m, id = r && r.id) {
+  const tab = scanTab(id); if (!tab && !r) return; if (tab) { if (tab !== docs.active) activateDoc(tab); } else openInTab(JSON.parse(r.now), { dirty: true });
+  $('library').classList.add('hidden'); showTab('edit'); if (m != null) setTimeout(() => editorAtBar(m), 120);
+}
+// from the editor: the sheet of the bar at the cursor
+function scanFromEdit() {
+  const S = editor.sc.scan; if (!S || !S.id || !S.bars) { toast('Dieses Stück wurde nicht gescannt.', 2500); return; }
+  const L = edLayout(editor.sc), q = editor.sel >= 0 && L.pv[editor.voice][editor.staff].find((p) => p.ei === editor.sel), m = q ? L.measAt(q.t) : 0; scanShut(); omrOpen(true, true); scanView(S.id, m);
+}
+$('eaCmp').onclick = scanFromEdit;
 $('omrHold').onclick = () => { omr.hold = true; $('omrHold').disabled = true; $('omrHold').textContent = 'Hält an …'; };
 // read all pages that are not read yet, one after the other
 async function omrRead() {
@@ -7636,7 +7727,7 @@ async function omrTake(at = null) {
   if (job && omr.pages.every((p) => p.res)) { job.gone = true; omr.job = null; keepQ = keepQ.then(() => dropJob(job.id)).catch(() => {}); } // pages that are still open can be read later on
   $('library').classList.add('hidden');
   showTab('edit');
-  if (sc.scan) { omrPages[sc.scan.id] = imgs; savePics(sc.scan.id, imgs).catch((e) => console.warn('Blattbilder:', e)); }
+  if (sc.scan) { omrPages[sc.scan.id] = imgs; scanStay(sc, imgs, [...omr.pages]); }
   // start reading at the first bar, then what may not be right; or at the note tapped in the picture
   setTimeout(async () => {
     editorAtBar(0); const n = await plausOpen({ quiet: true });

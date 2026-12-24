@@ -31,6 +31,11 @@ function chordsOf(st, x0, x1, S) {
     const c = out.find((q) => q.dir === h.dir && (Math.abs(q.x - h.x) < S * 0.62 || (Math.abs(q.x - h.x) < S * 1.4 && q.h.some((o) => Math.abs(o.pos - h.pos) === 1 && Math.abs(o.x - h.x) > S * 0.6))));
     if (c) { c.h.push(h); if (h.k === 'grace') continue; } else out.push({ x: h.x, dir: h.dir, h: [h] });
   }
+  // a cluster (a second with more heads on the other side of the stem): every head belongs to the one that shares its column
+  for (let i = 0; i < out.length; i++) for (let j = i + 1; j < out.length; j++) {
+    const a = out[i], b = out[j]; if (!a.dir || a.dir !== b.dir || a.h.some((h) => h.twin) || b.h.some((h) => h.twin)) continue;
+    if (a.h.some((h) => b.h.some((o) => Math.abs(o.x - h.x) < S * 0.4 && o.pos !== h.pos))) { a.h.push(...b.h); out.splice(j, 1); j = i; }
+  }
   // a head read with the wrong stem side: a chord of one doubtful head next to a chord on the same x
   for (let i = 0; i < out.length; i++) for (let j = 0; j < out.length; j++) {
     const a = out[i], b = out[j]; if (i === j || !a || !b || Math.abs(a.x - b.x) > S * 0.5 || !a.dir || !b.dir) continue;
@@ -67,7 +72,9 @@ function wideAt(ev) {
 }
 function solve(ev, L, anchors, S) {
   const a = solve1(ev, L, anchors, S);
-  if (!L || a.cost < 5 || ev.length < 6 || ev.length % 3 || ev.some((e) => e.rest || e.p.e + e.p.s + e.p.t < 0.5)) return a;
+  // with rests among them only if triplets all through fill the bar to the point and a 3 was seen
+  const rests = ev.some((e) => e.rest);
+  if (!L || a.cost < 5 || ev.length < 6 || ev.length % 3 || ev.some((e) => e.p.e + e.p.s + e.p.t < 0.5) || (rests && (ev.length * 16 !== L || ev[0].rest && ev[1].rest || !ev.some((e) => e.trip > 0.25) || ev.some((e) => e.p.e < 0.5)))) return a;
   const dx = ev.slice(1).map((e, i) => e.x - ev[i].x), m = [...dx].sort((x, y) => x - y)[dx.length >> 1];
   if (dx.some((d) => d < m * 0.6 || d > m * 1.6)) return a;
   const b = solve1(ev.map((e) => ({ ...e, trip: 0.9, src: e })), L, anchors, S);
@@ -483,6 +490,12 @@ export function toScoreNet(results, { title = 'Erkannte Noten', spans = null } =
         const full = (r, l) => r.cost / Math.max(1, l.length);
         const lead = full(r0, a) <= full(r1, b) ? 0 : 1, an = (lead ? r1 : r0).ev.map((q) => ({ x: q.e.x, t: q.t, w: 1 })).concat(anchors || []);
         if (lead) r0 = one(a, an, true); else r1 = one(b, an, true);
+        { // triplets all through in both voices with a rest that is printed once for both
+          const l = lead ? r1 : r0, f = lead ? r0 : r1, list = lead ? a : b, R = l.ev.filter((q) => q.e.rest).map((q) => q.e);
+          if (R.length && l.ev.every((q) => q.tup) && (list.length + R.length) * 16 === L && !list.some((e) => e.rest)) {
+            const all = [...list, ...R.map((e) => ({ ...e }))].sort((p, q) => p.x - q.x), g = solve(all, L, an, S); if (g.ev.length === all.length && g.ev.every((q) => q.tup) && g.cost <= f.cost + 3) { if (lead) r0 = g; else r1 = g; }
+          }
+        }
         const c = r0.cost + r1.cost; if (!best || c < best.cost) best = { cost: c, v: [r0.ev, r1.ev] };
       }
       return best;

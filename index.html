@@ -582,7 +582,7 @@ try { const p = new URLSearchParams(location.search), s = JSON.parse(localStorag
             <section class="ea-sec">
               <h4>Plausibilität</h4>
               <p class="muted small">Sucht nach Lesefehlern und Unstimmigkeiten: Taktlängen, Notenwerte, Sprünge, Lagen, Töne ohne passenden Akkord, Vorzeichen, Tonart. Mit Vorschlägen zum Übernehmen.</p>
-              <div class="ea-row"><button class="btn" id="eaPlaus"><svg class="i"><use href="#i-eye"/></svg> Prüfen</button></div>
+              <div class="ea-row"><button class="btn" id="eaPlaus"><svg class="i"><use href="#i-eye"/></svg> Prüfen</button><button class="btn" id="eaCmp" title="Gescanntes Blatt und Noten nebeneinander"><svg class="i"><use href="#i-book"/></svg> Mit Original vergleichen</button></div>
             </section>
             <section class="ea-sec">
               <h4>Satz-Check</h4>
@@ -1203,8 +1203,10 @@ try { const p = new URLSearchParams(location.search), s = JSON.parse(localStorag
           <button class="btn" id="omrSave" disabled title="Bereinigtes Bild, zum Beispiel für das Programm Audiveris"><svg class="i"><use href="#i-download"/></svg> Bereinigtes Bild speichern</button>
         </div></details>
       </div>
+      <div id="omrDocs" class="omr-docs hidden"></div>
     </div>
   </div>
+  <div id="scanCmp" class="scan-cmp hidden"></div>
     </section>
 
     <!-- SETTINGS -->

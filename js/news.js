@@ -1,6 +1,13 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 102, items: [
+    'Noten beim Prüfen ändern: Ein Takt darf zwischendurch nicht aufgehen. Er ist dann orange, darunter steht, was fehlt oder zu viel ist, und „Fertig“ geht erst, wenn er wieder stimmt',
+    'Einzelne Töne im Akkord verschieben: Der Ton springt über die anderen Töne hinweg und geht nicht mehr verloren',
+    'Weniger falsche Triolen beim Scannen: Akkorde mit eng nebeneinander stehenden Köpfen werden nicht mehr in zwei Noten zerlegt',
+    'Triolen mit Pausen und in zwei Stimmen auf einer Zeile werden besser erkannt',
+    'Scans bleiben samt Original auf dem Gerät: Unter Scannen → Gescannte Noten stehen Blatt und gelesene Noten Zeile für Zeile untereinander. Takt antippen markiert ihn in beiden, von dort geht es direkt in den Notensatz',
+  ] },
   { v: 101, items: [
     'Scannen ist jetzt ein eigener Menüpunkt neben Noten, auf dem Handy unten in der Leiste',
     'Während Seiten gelesen werden, kannst du die App weiter benutzen. Ein Punkt am Menüpunkt zeigt, dass gelesen wird, und wird grün, wenn die Noten fertig sind',

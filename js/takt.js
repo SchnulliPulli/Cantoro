@@ -1,0 +1,77 @@
+// A bar that is being corrected by hand may be too long or too short for a while: it is worked on as a draft
+// and only goes back into the piece when its values add up again. No DOM in here.
+import { evLen, layout, tupGroups, tupRatio, decompose, DUR, normKey, partKeyShift } from './editor.js';
+
+const nom = (e) => { const b = DUR[e.d].div; let l = b, add = b; for (let i = 0; i < (e.dots || 0); i++) { add /= 2; l += add; } return l; };
+// not rounded: three eighths of a triplet are exactly a quarter
+export const exact = (e) => { if (e.gr) return 0; const r = tupRatio(e); return r ? (nom(e) * r[1]) / r[0] : nom(e); };
+const sum = (l) => l.reduce((s, e) => s + exact(e), 0), copy = (x) => JSON.parse(JSON.stringify(x));
+const plain = (e) => e.rest && !e.gr && !e.tup;
+
+// a tone that is moved jumps over the other tones of its chord and does not melt into them
+export function stepTone(n, others, dir, move) {
+  const m0 = n.m; for (let i = 0; i < 40; i++) { const m = move(n.m, dir); if (m === n.m) break; n.m = m; if (!others.some((o) => o !== n && o.m === m)) return true; }
+  n.m = m0; return false;
+}
+
+// the bar around event ei of list ev (staff gi, voice v)
+export function draft(sc, gi, v, ev, ei) {
+  const L = layout(sc), T = []; let t = 0; ev.forEach((e, i) => { T[i] = t; t += evLen(e); }); T[ev.length] = t;
+  const m = L.measAt(T[ei] + 0.01), from = L.mStart[m], end = from + L.mLen[m];
+  let a = ei, z = ei + 1; while (a > 0 && T[a - 1] >= from - 0.5) a--; while (z < ev.length && T[z] < end - 0.5) z++;
+  while (z < ev.length && ev[z - 1].gr && !ev[z].gr) z--; // grace notes before the next bar line belong to the note behind it
+  if (z <= ei) z = ei + 1;
+  const open = z >= ev.length && T[z] < end - 0.5; // the voice stops within this bar
+  return { gi, v, m, a, z, need: Math.round(Math.max(end, T[z]) - T[a]), least: open && v ? 0 : null, ev: copy(ev.slice(a, z)), old: JSON.stringify(ev.slice(a, z)), i: ei - a, ni: null, undo: [] };
+}
+// > 0: too long, < 0: too short, 0: fits
+export function over(D) {
+  const d = sum(D.ev) - D.need; if (Math.abs(d) < 0.6) return 0; if (d < 0 && D.least != null) return 0; return d;
+}
+const NAMES = [[192, 'Ganze'], [144, 'punktierte Halbe'], [96, 'Halbe'], [72, 'punktierte Viertel'], [48, 'Viertel'], [36, 'punktierte Achtel'], [32, 'Triolen-Viertel'], [24, 'Achtel'], [18, 'punktierte Sechzehntel'], [16, 'Triolen-Achtel'], [12, 'Sechzehntel'], [8, 'Triolen-Sechzehntel'], [6, 'Zweiunddreißigstel']];
+export function howMuch(d) {
+  const x = Math.abs(d), n = NAMES.find(([l]) => Math.abs(l - x) < 0.6); if (n) return 'eine ' + n[1];
+  for (const [l, w] of [[48, 'Viertel'], [24, 'Achtel'], [16, 'Triolen-Achtel'], [12, 'Sechzehntel'], [8, 'Triolen-Sechzehntel'], [6, 'Zweiunddreißigstel']]) if (Math.abs(x / l - Math.round(x / l)) < 0.03) return `${Math.round(x / l)} ${w}`;
+  return 'ein Stück';
+}
+export const says = (d) => (d > 0 ? `${howMuch(d).replace(/^e/, 'E')} zu viel im Takt` : `Im Takt fehlt noch ${howMuch(d)}`).replace(/fehlt noch (\d)/, 'fehlen noch $1');
+
+// the room at the end of the bar: fill it with rests, or shorten the rests that stand there. false: not possible
+export function canFit(D) { const d = over(D); if (!d) return false; if (Math.abs(d / 3 - Math.round(d / 3)) > 0.03) return false; if (d < 0) return true; let s = 0; for (let i = D.ev.length - 1; i > 0 && plain(D.ev[i]); i--) s += exact(D.ev[i]); return s >= d - 0.6; }
+function fit(D) {
+  if (!canFit(D)) return; let d = Math.round(over(D)), got = 0; if (d > 0) while (got < d) got += exact(D.ev.pop());
+  D.ev.push(...decompose(d > 0 ? got - d : -d).map((p) => ({ d: p.d, dots: p.dots || 0, rest: true, n: [] }))); D.i = Math.min(D.i, D.ev.length - 1);
+}
+// H: { fifths, move(m, steps), acc(n, a), ref() } – what the editor knows about pitches. Returns a word when it does not work
+export function apply(D, op, val, H) {
+  const ev = D.ev, e = ev[D.i], sel = D.ni != null && e.n[D.ni] ? [e.n[D.ni]] : e.n;
+  if (op === 'undo') { const u = D.undo.pop(); if (u) { D.ev = JSON.parse(u.ev); D.i = u.i; D.ni = u.ni; } return ''; }
+  const before = { ev: JSON.stringify(ev), i: D.i, ni: D.ni }, one = D.ni != null ? sel[0] : null; let say = '';
+  const sort = () => { e.n.sort((x, y) => x.m - y.m); e.n = e.n.filter((n, i) => !i || n.m !== e.n[i - 1].m || n === one); if (one) D.ni = e.n.indexOf(one); };
+  if (op === 'up' || op === 'down') { const dir = op === 'up' ? 1 : -1; if (one) { stepTone(one, e.n, dir, H.move); one.p = 0; } else e.n.forEach((n) => { n.m = H.move(n.m, dir); n.p = 0; }); sort(); }
+  else if (op === 'acc') { const was = sel.map((n) => ({ ...n })); sel.forEach((n) => H.acc(n, +val)); if (one && e.n.some((n) => n !== one && n.m === one.m)) { Object.assign(one, was[0]); say = 'Diesen Ton hat der Akkord schon.'; } sort(); }
+  else if (op === 'd') { e.d = val; e.dots = 0; }
+  else if (op === 'dot') e.dots = e.dots || e.d === 't' ? 0 : 1;
+  else if (op === 't3') {
+    if (!val) { const g = tupGroups(ev); let a = D.i, b = D.i; while (a > 0 && !(g[a] && g[a].start) && (ev[a - 1].tup || ev[a - 1].gr)) a--; while (ev[b + 1] && !(g[b] && g[b].stop) && (ev[b + 1].tup || ev[b + 1].gr)) b++; for (let i = a; i <= b; i++) { delete ev[i].tup; delete ev[i].tl; } }
+    else if (e.tup) { e.d = val; e.dots = 0; } // one note of the group: quarter and eighth in one triplet
+    else for (let i = D.i, n = 0; i < ev.length && n < 3; i++) { if (ev[i].gr) continue; if (ev[i].tup) break; ev[i].d = val; ev[i].dots = 0; ev[i].tup = true; n++; }
+  } else if (op === 'rest') { e.rest = !e.rest; e.n = e.rest ? [] : [{ m: H.ref(), p: 0 }]; delete e.tie; D.ni = null; }
+  else if (op === 'tone') { const n = { m: e.n[e.n.length - 1].m, p: 0 }; stepTone(n, e.n, 1, (m) => H.move(m, 2)); e.n.push(n); D.ni = e.n.length - 1; }
+  else if (op === 'ins') { const n = { d: e.d, dots: e.dots || 0, ...(e.tup ? { tup: e.tup } : {}), rest: false, n: e.rest ? [{ m: H.ref(), p: 0 }] : e.n.map((q) => ({ m: q.m, p: q.p || 0 })) }; ev.splice(D.i + 1, 0, n); D.i++; D.ni = null; }
+  else if (op === 'insr') { ev.splice(D.i, 0, { d: e.d, dots: e.dots || 0, ...(e.tup ? { tup: e.tup } : {}), rest: true, n: [] }); D.ni = null; }
+  else if (op === 'mv') { const j = D.i + +val; if (!ev[j]) return ''; ev.splice(D.i, 1); ev.splice(j, 0, e); D.i = j; }
+  else if (op === 'tie') { const nx = ev[D.i + 1]; if (e.tie) delete e.tie; else if (nx && !nx.rest && e.n.every((n) => nx.n.some((q) => q.m === n.m))) e.tie = true; else return 'Ein Haltebogen braucht danach dieselbe Note.'; }
+  else if (op === 'del') { if (one && e.n.length > 1) e.n.splice(D.ni, 1); else if (ev.length > 1) { ev.splice(D.i, 1); D.i = Math.min(D.i, ev.length - 1); } else return 'Das ist die letzte Note im Takt.'; D.ni = null; }
+  else if (op === 'fit') { fit(D); D.ni = null; }
+  else return '';
+  D.ev.forEach((q, i) => { delete q.tl; const nx = D.ev[i + 1]; if (q.tie && nx && (nx.rest || !q.n.some((n) => nx.n.some((o) => o.m === n.m)))) delete q.tie; });
+  D.undo.push(before); return say;
+}
+// a little piece with just this bar, for the picture
+export function picture(sc, D) {
+  const L = layout(sc), own = L.staves[D.gi], [beats, beatType] = L.mTime[D.m], len = Math.max(6, Math.round(sum(D.ev))); let clef = own.s.clef, t = 0;
+  for (const e of own.s.ev || []) { if (e.clef && t <= L.mStart[D.m] + 0.5) clef = e.clef; t += evLen(e); if (t > L.mStart[D.m] + 0.5) break; }
+  const ev = copy(D.ev); ev.forEach((e) => { delete e.clef; delete e.chord; });
+  return { title: '', beats, beatType, fifths: normKey((L.mKey[D.m] || 0) + partKeyShift(sc, own.pi)), tempo: 100, pickup: len, meas: {}, parts: [{ name: '', prog: 0, staves: [{ clef, ev }] }] };
+}
