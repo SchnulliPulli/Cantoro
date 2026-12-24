@@ -4,10 +4,11 @@
 import { DIV, VKEY, evLen, layout, playOrder, soundShift, partKeyShift, normKey, diatonicShift, fromMusicXML } from './editor.js';
 
 // how loud a level sounds against mf, in dB: from p to f about as much as on a real instrument, but still audible on a phone
-const DB = [[0, -22], [0.22, -15], [0.32, -11.5], [0.43, -7.5], [0.55, -3.5], [0.65, 0], [0.8, 3.5], [0.92, 6], [1, 7.5]];
+const DB = [[0, -22], [0.22, -15], [0.32, -11.5], [0.43, -7.5], [0.55, -3.5], [0.65, 0], [0.8, 3], [0.92, 6.4], [1, 8]];
 const dbOf = (v) => { let i = 1; while (i < DB.length - 1 && DB[i][0] < v) i++; const [a, x] = DB[i - 1], [b, y] = DB[i]; return x + ((y - x) * (Math.min(1, Math.max(0, v)) - a)) / (b - a); };
 const lvOf = (d) => { let i = 1; while (i < DB.length - 1 && DB[i][1] < d) i++; const [a, x] = DB[i - 1], [b, y] = DB[i]; return Math.max(0.05, Math.min(1, a + ((b - a) * (d - x)) / (y - x))); };
-const lift = (v, d) => (d ? lvOf(dbOf(v) + d) : v); // louder or softer by d dB, the same step for the ear at every level
+// louder or softer by d dB, the same step for the ear at every level. Near the top it gives way, so f and ff stay apart
+const lift = (v, d) => { if (!d) return v; const x = dbOf(v), room = 8 - x; return lvOf(d > 0 ? x + (room > 0.01 ? room * (1 - Math.exp(-d / room)) : 0) : x + d); };
 const amp = (v) => 0.15 + 0.95 * Math.pow(v, 1.6); // the curve of the sound engine (touch of the keys)
 // what the sound engine needs for a note of the performance: touch, loudness, swelling. base = volume of the voice
 export function voiced(q, base = 0.65, rate = 1) {
@@ -17,6 +18,8 @@ export function voiced(q, base = 0.65, rate = 1) {
   if (q.leg) x.leg = true;
   return [v, x];
 }
+// the same for drums, which know only one loudness
+export const drumVel = (q, base = 0.65) => Math.min(1.15, base * Math.pow(10, dbOf(q.vel) / 20));
 export const VEL = { ppp: 0.22, pp: 0.32, p: 0.43, mp: 0.55, mf: 0.65, f: 0.8, ff: 0.92, fff: 1 };
 export const SWINGS = [[0, 'Gerade'], [0.56, 'Leicht'], [0.6, 'Mittel'], [0.667, 'Triolisch (2:1)'], [0.72, 'Stark']];
 const FULL = { on: true, human: 0 };
@@ -162,7 +165,7 @@ export function loudness(sc, L = layout(sc)) {
     pts.forEach((p) => {
       if (p.lv != null) { base = p.lv; seg.push({ t: p.t, from: base, to: base, end: p.t }); return; }
       const nx = lv.find((k) => k.t >= p.r.b - 1 && k.t <= p.r.b + DIV * 4);
-      let to = base + (p.r.up ? 0.18 : -0.18);
+      let to = base + (p.r.up ? 0.25 : -0.22);
       if (nx && (p.r.up ? nx.v > base : nx.v < base)) to = nx.v;
       to = Math.max(0.2, Math.min(1, to));
       seg.push({ t: p.t, from: base, to, end: p.r.b }); base = to;
@@ -350,7 +353,7 @@ export function perform(sc, opt = {}) {
     const runEnd = Math.min(to0, L.mStart[order[z]] + L.mLen[order[z]]); // ties hold up to the next jump
     for (const { gi, v, ev, e, i, t, len } of byMeas.get(m) || []) {
       if (t < from || t >= to) continue;
-      if (!seen.has(t)) { seen.add(t); pos.push([T(t), t]); }
+      if (!seen.has(t)) { seen.add(t); pos.push([T(t), t, si]); }
       const st = L.staves[gi], sh = soundShift(sc, st.pi), perc = st.s.clef === 'perc';
       events.push({ t: T(t), gi, v, i });
       let vel = loud(gi, t);

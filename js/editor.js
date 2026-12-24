@@ -3,7 +3,7 @@
 import { soundFor } from './sounds.js';
 import { loadOSMD } from './score.js';
 import { playOrder } from './navorder.js';
-import { perform, voiced } from './express.js';
+import { perform, voiced, drumVel } from './express.js';
 import { quantiseTake, takeLatency } from './rhythm.js';
 import { segmentSung } from './singcap.js';
 import { drumOf, drumName, drumHeight, drumAt, drumFrom, drumShift, DRUM_LETTER } from './drums.js';
@@ -3878,7 +3878,13 @@ export class Editor {
   }
   // sound of a staff during playback: null = the sound chosen in the app
   soundOf(gi) { return this.sc.sound === 'auto' ? soundFor(this.staffLabel(gi)) : null; }
-  async startPlay(fromSel = true) {
+  // settings of the playback changed: go on at the same place with the new ones
+  replay() {
+    if (!this.play) return;
+    const { cursorT, si, order, stopT } = this.play;
+    this.stopPlay(); this.startPlay(false, { from: cursorT, to: stopT, order: order.slice(si) });
+  }
+  async startPlay(fromSel = true, go = null) {
     await this.engine.init();
     const snd = this.staves.map((s, gi) => this.soundOf(gi));
     await this.engine.ensure([...snd, this.engine.instrument].filter((x) => x !== 'grand'));
@@ -3887,11 +3893,12 @@ export class Editor {
     const L = layout(this.sc);
     const M = this.sc.meas || {};
     const range = fromSel && this.isRange;
-    const startT = fromSel && this.sel > 0 && !range ? this.timeOf(this.staff, this.sel - 1, this.voice) : range ? this.timeOf(this.staff, this.range()[0] - 1, this.voice) : 0;
-    const stopT = range ? this.timeOf(this.staff, this.range()[1], this.voice) : Infinity;
+    const startT = go ? go.from : fromSel && this.sel > 0 && !range ? this.timeOf(this.staff, this.sel - 1, this.voice) : range ? this.timeOf(this.staff, this.range()[0] - 1, this.voice) : 0;
+    const stopT = go ? go.to : range ? this.timeOf(this.staff, this.range()[1], this.voice) : Infinity;
     // measure order: repeats, voltas, D.C./D.S. (a range plays straight through)
     let order;
-    if (range) order = [...Array(L.nMeas).keys()].filter((m) => L.mStart[m] + L.mLen[m] > startT && L.mStart[m] < stopT);
+    if (go) order = go.order;
+    else if (range) order = [...Array(L.nMeas).keys()].filter((m) => L.mStart[m] + L.mLen[m] > startT && L.mStart[m] < stopT);
     else { order = playOrder(this.sc, L.nMeas); const k = order.indexOf(L.measAt(startT)); order = order.slice(Math.max(0, k)); }
     const perf = perform(this.sc, {
       L, order, from: startT, to: stopT, metro: this.metro, expr: this.hooks.expr ? this.hooks.expr() : undefined,
@@ -3904,16 +3911,16 @@ export class Editor {
     perf.clicks.forEach((c) => this.engine.click(t0 + c.t, c.accent, 0.7, 'auto'));
     perf.notes.forEach((n) => {
       const [v, x] = voiced(n);
-      if (n.perc) this.engine.playDrum(n.m, n.vel, t0 + n.t); else if (!n.chord && snd[n.gi]) this.engine.playNoteAs(snd[n.gi], n.m + (this.hooks.transpose ? this.hooks.transpose() : 0), v, t0 + n.t, n.dur, x);
+      if (n.perc) this.engine.playDrum(n.m, drumVel(n), t0 + n.t); else if (!n.chord && snd[n.gi]) this.engine.playNoteAs(snd[n.gi], n.m + (this.hooks.transpose ? this.hooks.transpose() : 0), v, t0 + n.t, n.dur, x);
       else this.pnRaw(n.m, v, t0 + n.t, n.dur, x);
       if (n.chord || n.grace) return;
       at(t0 + n.t, () => this.hooks.mark && this.hooks.mark(n.m, true));
       at(t0 + n.t + n.dur * 0.95, () => this.hooks.mark && this.hooks.mark(n.m, false));
     });
     perf.events.forEach((x) => { if (x.gi === this.staff && x.v === this.voice) at(t0 + x.t, () => { this.playSel = x.i; this.hooks.onPlayPos && this.hooks.onPlayPos(x.gi, x.i); }); });
-    perf.pos.forEach(([t, tick]) => at(t0 + t, () => { if (this.play) { this.play.cursorT = tick; this.cursorTo(tick); } }));
+    perf.pos.forEach(([t, tick, si]) => at(t0 + t, () => { if (this.play) { this.play.cursorT = tick; this.play.si = si; this.cursorTo(tick); } }));
     at(t0 + perf.total + 0.3, () => this.stopPlay());
-    this.play = { timers, cursorT: startT };
+    this.play = { timers, cursorT: startT, si: 0, order, stopT };
     this.cursorTo(startT);
     this.hooks.onPlay && this.hooks.onPlay(true);
   }

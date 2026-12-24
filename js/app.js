@@ -75,6 +75,9 @@ const saveSettings = () => localStorage.setItem('webpiano-settings', JSON.string
 function toast(msg, ms = 2600) {
   const t = $('toast');
   t.textContent = msg;
+  // in the editor below the tools, never over them
+  const sh = activeTab === 'edit' ? $('edSheet').getBoundingClientRect() : null;
+  t.style.top = sh && sh.height > 60 ? sh.top + 10 + 'px' : '';
   t.classList.remove('hidden');
   toast.at = Date.now();
   clearTimeout(toast.timer);
@@ -93,7 +96,7 @@ engine.onSampleProgress = (done, total, state) => {
   el.title = 'Bis alle Flügel-Samples geladen sind, spielt das Synth-Klavier (einheitlicher Klang).';
   if (state === 'loading') el.textContent = `Flügel lädt ${Math.round((done / total) * 100)} %`;
   else if (state === 'error') el.textContent = 'Flügel-Samples nicht verfügbar – Synth-Klavier wird genutzt.';
-  else { el.textContent = ''; showOffline(); if (state === 'ready' && engine.instrument === 'grand') toast('🎹 Flügel-Klang bereit', 1500); }
+  else { el.textContent = ''; showOffline(); }
 };
 if (settings.instrument === 'grand') engine.prefetchSamples();
 const unlock = () => { engine.init(); };
@@ -268,8 +271,29 @@ function onUserNote(midi) {
 function updateNow() {
   if (activeTab !== 'play') return;
   const ms = [...held.keys()].sort((a, b) => a - b);
+  homeIdle(ms.length > 0);
   $('chordName').textContent = ms.length ? chordName(ms.map((m) => m + settings.transpose), settings.naming) : ' ';
   $('noteNames').textContent = ms.map((m) => noteName(m + settings.transpose, settings.naming)).join('  ');
+}
+
+// start tiles above the keys: visible while nothing is played, gone as soon as you play
+const HOME = [['open', 'folder', 'Datei öffnen', 'capella, MusicXML, MIDI, PDF'], ['scan', 'camera', 'Noten scannen', 'Foto oder PDF wird spielbar'], ['new', 'pen', 'Noten schreiben', 'Neues Stück im Notensatz'], ['train', 'target', 'Üben', 'Gehör, Noten lesen, Plan']];
+async function renderHome() {
+  let recs = [];
+  try { recs = await store.all('scores'); } catch (e) { /* private mode */ }
+  recs = recs.sort((x, y) => (y.opened || 0) - (x.opened || 0)).slice(0, 4);
+  $('home').firstElementChild.innerHTML = `${recs.length ? `<div class="home-rec"><span>Weiter mit</span>${recs.map((x) => `<button data-rec="${esc(x.id)}" title="${esc(x.name)}">${ico('music')}<b>${esc(x.name)}</b></button>`).join('')}</div>` : ''}
+    <div class="home-t">${HOME.map(([id, ic, n, d]) => `<button data-home="${id}">${ico(ic)}<b>${n}</b><small>${d}</small></button>`).join('')}</div>`;
+}
+$('home').addEventListener('click', (e) => {
+  const rec = e.target.closest('[data-rec]'), b = e.target.closest('[data-home]');
+  if (rec) { navTo('score'); openStored(rec.dataset.rec); return; }
+  if (b) ({ open: () => { navTo('score'); $('fileInput').click(); }, scan: () => $('libScan').click(), new: () => $('libNew').click(), train: () => navTo('trainer') })[b.dataset.home]();
+});
+let homeT = 0;
+function homeIdle(playing) {
+  clearTimeout(homeT);
+  if (playing) $('home').classList.add('off'); else if ($('home').classList.contains('off')) homeT = setTimeout(() => $('home').classList.remove('off'), 6000);
 }
 
 // pedal
@@ -624,8 +648,10 @@ function showTab(t) {
   if (t !== 'edit') plausClose();
   // a hint that belongs to the area just left must not cover the next one
   if (t !== activeTab && Date.now() - (toast.at || 0) > 400) $('toast').classList.add('hidden');
+  const was = activeTab;
   activeTab = t;
   $('app').dataset.tab = t;
+  if (t === 'play' && was !== 'play') renderHome();
   plog.area = t === 'trainer' ? trainerMode : t;
   if (t === 'trainer' && trainerMode === 'dash') renderDash();
   $('pageTitle').textContent = TITLES[t] || '';
@@ -4522,9 +4548,9 @@ const editor = new Editor({
     chordTones: (ch) => chordTones(ch),
     figured: (text, bass, fifths, prev) => figuredTones(text, bass, fifths, prev),
     expr: () => ({ on: settings.expr.on, human: settings.expr.human }),
-    focusChord: () => { $('edChordIn').focus(); $('edChordIn').select(); },
-    focusLyric: () => { $('edLyric').focus(); },
-    focusText: () => { setPal(true); setTimeout(() => { const t = $('palText'); if (t) { t.focus(); t.select(); } }, 30); },
+    focusChord: () => { setEdTab('text'); $('edChordIn').focus(); $('edChordIn').select(); },
+    focusLyric: () => { setEdTab('text'); $('edLyric').focus(); },
+    focusText: () => { setEdTab('text'); setTimeout(() => { const t = $('palText'); if (t) { t.focus(); t.select(); } }, 30); },
     onEdit: () => { docEdited(); anaFollow(); },
     onPen: () => syncPenBar(),
     persist: (key, sc) => { if (key) docPut(key.slice('cantoro-doc-'.length), sc); },
@@ -4627,6 +4653,7 @@ function syncEditorUI() {
   }
   $('edAssistBtn').classList.toggle('on', !$('edAssist').classList.contains('hidden'));
   if (!$('edAssist').classList.contains('hidden')) renderChordSugg();
+  $('edVoiceTxt').textContent = `${editor.staves.length > 1 ? editor.staff + 1 + '·' : ''}${editor.voice + 1}`;
   $('edStaves').innerHTML = '';
   editor.staves.forEach((st, gi) => {
     const b = document.createElement('button');
@@ -4672,7 +4699,7 @@ function editorShown() {
   if (!edShownOnce && !(docsReady && isRef(docs.active))) { edShownOnce = true; editor.render(); }
   syncEditorUI();
   if (settings.edPiano && !edPianoOn && !isTouchDev) setEdPiano(true, true);
-  if (!localStorage.getItem('cantoro-ed-hint')) { localStorage.setItem('cantoro-ed-hint', '1'); toast(isTouchDev ? 'Notensatz: Notenwert wählen, dann Klaviertasten tippen. Antippen einer Note wählt sie aus. „Erkennen“ setzt Gespieltes oder Gesungenes automatisch.' : 'Notensatz: Notenwert wählen, dann Klaviertasten tippen – oder A–H auf der PC-Tastatur. F2 macht die PC-Tastatur zur Klaviatur (Y–M / Q–P wie im Klavier-Bereich).', 7000); }
+  if (!localStorage.getItem('cantoro-ed-hint') && !tourRunning()) { localStorage.setItem('cantoro-ed-hint', '1'); toast(isTouchDev ? 'Notensatz: Notenwert wählen, dann Klaviertasten tippen. Antippen einer Note wählt sie aus. „Erkennen“ setzt Gespieltes oder Gesungenes automatisch.' : 'Notensatz: Notenwert wählen, dann Klaviertasten tippen – oder A–H auf der PC-Tastatur. F2 macht die PC-Tastatur zur Klaviatur (Y–M / Q–P wie im Klavier-Bereich).', 7000); }
 }
 $('edUndo').onclick = () => editor.undo();
 $('edRedo').onclick = () => editor.redo();
@@ -4954,15 +4981,16 @@ function setExpr(patch) {
   if (settings.expr.swing == null) delete settings.expr.swing;
   saveSettings(); syncExpr();
   if (score.steps.length) score.setExpression();
+  editor.replay();
 }
 $('exOn').onchange = $('edExprOn').onchange = (e) => setExpr({ on: e.target.checked });
 $('exHuman').onchange = $('edHuman').onchange = (e) => setExpr({ human: +e.target.value });
 $('exSwing').onchange = (e) => setExpr({ swing: e.target.value === '' ? null : +e.target.value });
 $('edSwing').onchange = () => editor.setProps({ swing: +$('edSwing').value || undefined });
-$('edPlMetro').onchange = () => { editor.metro = $('edPlMetro').checked; };
-$('edPlChords').onchange = () => { editor.playChords = $('edPlChords').checked; };
+$('edPlMetro').onchange = () => { editor.metro = $('edPlMetro').checked; editor.replay(); };
+$('edPlChords').onchange = () => { editor.playChords = $('edPlChords').checked; editor.replay(); };
 $('edPlInst').onchange = () => { editor.setProps({ sound: $('edPlInst').checked ? 'auto' : undefined }); };
-$('edPlSolo').onchange = () => { editor.solo = $('edPlSolo').checked ? editor.staff : null; };
+$('edPlSolo').onchange = () => { editor.solo = $('edPlSolo').checked ? editor.staff : null; editor.replay(); };
 syncExpr();
 function audioDialog(sc, labels, opt = {}) {
   if (!sc || !sc.parts.some((p) => p.staves.some((s) => s.ev.some((e) => !e.rest)))) { toast('Noch keine Noten vorhanden.'); return; }
@@ -5878,7 +5906,7 @@ TEXTS.forEach((t) => cmd('txt:' + t, 'Text', 'Text: ' + t, () => editor.setText(
 cmd('txtFocus', 'Text', 'Eigenen Text / Ausdruck eingeben', () => editor.hooks.focusText(), { k: 'X' });
 cmd('lyric', 'Text', 'Liedtext eingeben', () => editor.hooks.focusLyric(), { k: 'L' });
 cmd('chordsym', 'Text', 'Akkordsymbol eingeben', () => editor.hooks.focusChord(), { k: 'K' });
-for (let v = 1; v <= 5; v++) cmd('verse' + v, 'Text', `Liedtext: ${v}. Strophe bearbeiten`, () => { editor.verse = v; syncEditorUI(); $('edLyric').focus(); });
+for (let v = 1; v <= 5; v++) cmd('verse' + v, 'Text', `Liedtext: ${v}. Strophe bearbeiten`, () => { editor.verse = v; syncEditorUI(); setEdTab('text'); $('edLyric').focus(); });
 // measures & structure
 Object.entries(BARS).forEach(([id, name]) => cmd('bar:' + id, 'Takt & Struktur', 'Taktstrich: ' + name, () => editor.setMeas({ bar: id === 'single' ? null : id }), { pal: 'bars', glyph: `<b style="font-family:inherit;font-size:13px">${BAR_GLYPH[id]}</b>`, on: () => (measAttr().bar || 'single') === id }));
 ['1', '2', '3', '1,2'].forEach((v) => cmd('volta:' + v, 'Takt & Struktur', `Volta / ${v}. Klammer`, () => editor.setMeas({ volta: measAttr().volta === v ? null : v }), { pal: 'bars', glyph: `<b style="font-family:inherit;font-size:12px">⌐${v}.</b>`, on: () => measAttr().volta === v }));
@@ -5976,42 +6004,79 @@ cmd('viewLine', 'Ansicht', 'Endlos-Ansicht (eine Zeile)', () => setView({ mode: 
 [0, 2, 3, 4, 5, 6, 8].forEach((n) => cmd('mpl' + n, 'Ansicht', n ? `${n} Takte pro Zeile` : 'Takte pro Zeile automatisch', () => setView({ mpl: n })));
 cmd('zoomIn', 'Ansicht', 'Größer', () => editor.setZoom(1.15), { k: '=' });
 cmd('zoomOut', 'Ansicht', 'Kleiner', () => editor.setZoom(1 / 1.15));
-cmd('palettes', 'Ansicht', 'Paletten ein/aus', () => setPal(), { k: 'P' });
+cmd('palettes', 'Ansicht', 'Werkzeuge: Noten / zuletzt benutzter Reiter', () => setPal(), { k: 'P' });
 function cycleDoc(d) { const i = docs.order.indexOf(docs.active); activateDoc(docs.order[(i + d + docs.order.length) % docs.order.length]); }
 try { Object.assign(editor.view, JSON.parse(localStorage.getItem('cantoro-ed-view') || '{}')); } catch (e) { /* ignore */ }
 function setView(p) { Object.assign(editor.view, p); localStorage.setItem('cantoro-ed-view', JSON.stringify(editor.view)); editor.render(); syncPal(); }
 
-// palette drawer
-const PAL_GROUPS = [['notes', 'Noten'], ['lines', 'Bögen & Dynamik'], ['edit', 'Bearbeiten'], ['text', 'Text & Ausdruck'], ['bars', 'Taktstriche & Wiederholung'], ['art', 'Artikulation & Verzierung', 1], ['jumps', 'Sprünge & Marken', 1], ['layout', 'Takte & Umbruch', 1]];
+// tools of the editor in five tabs: only what belongs together is on the screen at a time.
+// [caption, which commands, word on the button when they sit in a menu]
+const by = (g, rx = /./) => (c) => c.pal === g && rx.test(c.id);
+const ED_TOOLS = {
+  notes: [['Punkt & Gruppe', by('notes', /^(dot2|tup)/)], ['Balken', by('notes', /^beam/)], ['Vorschlag', by('notes', /^grace/)], ['Besonderes', by('notes', /^(slashes|trem|cue|xstaff|ossia|caution|gliss|gl)/)], ['Ton dazu (Intervall)', by('notes', /^(int|iv)/)]],
+  lines: [['Dynamik', by('lines', /^dyn:/)], ['Gabeln & Bögen', by('lines', /^(?!dyn:)/)], ['Artikulation & Verzierung', by('art')]],
+  text: [['Ausdruck', by('text'), 'dolce, rit. …']],
+  bars: [['Taktstrich', by('bars', /^bar:/)], ['Klammern', by('bars', /^volta:/)], ['Sprünge', by('jumps'), 'D.C. …'], ['Einfügen', (c) => c.pal === 'layout' && !/Dlg$/.test(c.id), 'Takte …']],
+  edit: [['Auswählen', by('edit', /^(range|multi|sel)/)], ['Ablage', by('edit', /^(copy|cut|paste|dupl)/)], ['Umformen', by('edit', /^(dur|retro|invert|enh)/)]],
+};
+// short words beside signs that do not explain themselves
+const ED_WORD = { range: 'Bereich', multi: 'Mehrere', selTop: 'Oberste', selBottom: 'Unterste', selSame: 'Gleicher Ton', selMeas: 'Takt', selAll: 'Alles', copy: 'Kopieren', cut: 'Ausschneiden', paste: 'Einfügen', dupl: 'Doppeln', durDouble: 'Doppelt so lang', durHalf: 'Halb so lang', retro: 'Rückwärts', invert: 'Spiegeln', brk: 'Zeile', pbrk: 'Seite', mIns: 'Takt davor', mAdd: 'Takt ans Ende', mDel: 'Takt löschen', mSel: 'Takt wählen' };
+let edMoreNotes = false;
+// touch screens have no tooltips: holding a button shows its name, without using it
+{
+  let t = 0, held = null;
+  const stop = () => clearTimeout(t);
+  const bar = document.querySelector('#tab-edit .ed-bar');
+  bar.addEventListener('pointerdown', (e) => {
+    held = null; stop();
+    const b = e.pointerType !== 'mouse' && e.target.closest('button[title]'); if (!b) return;
+    t = setTimeout(() => { held = b; toast(b.title, 2600); }, 480);
+  });
+  ['pointerup', 'pointercancel', 'pointermove'].forEach((n) => bar.addEventListener(n, (e) => { if (n !== 'pointermove' || Math.hypot(e.movementX, e.movementY) > 6) stop(); }));
+  bar.addEventListener('click', (e) => { if (held && held.contains(e.target)) { e.preventDefault(); e.stopPropagation(); } held = null; }, true);
+  bar.addEventListener('contextmenu', (e) => { if (!e.target.closest('input')) e.preventDefault(); });
+}
+const edTab = () => (ED_TOOLS[settings.edTab] ? settings.edTab : 'notes');
 function renderPal() {
-  const keyOpts = $('edKey').innerHTML;
-  const times = ['2/4', '3/4', '4/4', '5/4', '6/4', '2/2', '3/2', '3/8', '5/8', '6/8', '7/8', '9/8', '12/8'];
-  let h = PAL_GROUPS.map(([g, name, pro]) => {
-    const its = CMDS.filter((c) => c.pal === g);
-    let extra = '';
-    if (g === 'text') extra = '<div class="pal-row"><input id="palText" type="text" placeholder="Eigener Text (X) …"><button class="btn" id="palTextOk">Setzen</button></div>';
-    if (g === 'layout') extra = `<div class="pal-row"><button class="btn small" data-view="page">Seite</button><button class="btn small" data-view="line">Endlos</button><div class="sel-wrap mini"><select id="palMpl" title="Takte pro Zeile"><option value="0">Takte/Zeile: auto</option>${[2, 3, 4, 5, 6, 8].map((n) => `<option value="${n}">${n} Takte/Zeile</option>`).join('')}</select></div></div>`;
-    return `<div class="pal-card" data-pg="${g}"><h4>${name}</h4><div class="pal-items">${its.map((c) => `<button class="pbtn${c.txt ? ' txt' : ''}" data-cmd="${c.id}" title="${esc(c.label)}${c.k ? ' (' + c.k + ')' : ''}">${c.glyph}</button>`).join('')}</div>${extra}</div>`;
+  const known = new Set();
+  const btn = (c) => { known.add(c.id); const w = ED_WORD[c.id]; return `<button class="pbtn${c.txt || w ? ' txt' : ''}" data-cmd="${c.id}" title="${esc(c.label)}${c.k ? ' (' + c.k + ')' : ''}">${w ? `<span class="w">${w}</span>` : c.glyph}</button>`; };
+  $('edPal').innerHTML = Object.entries(ED_TOOLS).map(([t, secs]) => {
+    let h = secs.map(([name, f, menu], k) => { const its = CMDS.filter(f); if (menu) return `<div class="pal-sec" data-l="${esc(name)}"><button class="pbtn txt" data-palmenu="${t}:${k}" aria-haspopup="menu" title="${esc(name)}"><span class="w">${menu}</span> <svg class="i car"><use href="#i-down"/></svg></button></div>`; return its.length ? `<div class="pal-sec" data-l="${esc(name)}">${its.map(btn).join('')}</div>` : ''; }).join('');
+    const rest = t === 'notes' ? CMDS.filter((c) => c.pal === 'notes' && !known.has(c.id) && !['dot', 'tup', 'enh'].includes(c.id)) : [];
+    if (rest.length) h += `<div class="pal-sec" data-l="Weitere">${rest.map(btn).join('')}</div>`;
+    if (t === 'text') h += '<div class="pal-sec pad" data-l="Eigener Text"><input id="palText" type="text" placeholder="z. B. dolce (X)"><button class="btn small" id="palTextOk">Setzen</button></div>';
+    return `<div class="pal-card" data-pg="${t}">${h}</div>`;
   }).join('');
-  h += `<div class="pal-card" data-pg="here"><h4>Ab dieser Stelle</h4>
-    <div class="pal-row"><label class="small">Schlüssel <div class="sel-wrap mini"><select id="palClef">${Object.entries(CLEFS).map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select></div></label></div>
-    <div class="pal-row"><label class="small">Tonart <div class="sel-wrap mini"><select id="palKey">${keyOpts}</select></div></label></div>
-    <div class="pal-row"><label class="small">Taktart <div class="sel-wrap mini"><select id="palTime">${times.map((t) => `<option>${t}</option>`).join('')}</select></div></label></div>
-    <div class="pal-row"><label class="small">Tempo ♩= <input id="palTempo" type="number" min="20" max="300"></label><div class="sel-wrap mini"><select id="palTempoTxt"><option value="">Bezeichnung</option>${TEMPI.map(([n, b]) => `<option value="${n}|${b}">${n} (${b})</option>`).join('')}<option value="a tempo|0">a tempo</option></select></div></div>
-    <div class="pal-note">Gilt ab dem Takt der Auswahl. Schlüssel ab der gewählten Note.</div></div>`;
-const tabs = [...PAL_GROUPS, ['here', 'Tonart, Takt, Tempo', 1]];
-  h = `<div class="pal-tabs" role="tablist">${tabs.map(([g, name, pro]) => `<button data-pg="${g}" role="tab">${name}</button>`).join('')}<button class="pal-x" data-palx title="Paletten schließen (P)"><svg class="i"><use href="#i-x"/></svg></button></div>` + h;
-  $('edPal').innerHTML = h;
-  palTab();
+  $('palClef').innerHTML = Object.entries(CLEFS).map(([k, n]) => `<option value="${k}">${n}</option>`).join('');
+  $('palTempoTxt').innerHTML = `<option value="">Bezeichnung</option>${TEMPI.map(([n, b]) => `<option value="${n}|${b}">${n} (${b})</option>`).join('')}<option value="a tempo|0">a tempo</option>`;
 }
-// one palette at a time, chosen by tab: the sheet keeps its room
-function palTab(g = settings.palTab || 'notes') {
-  const P = $('edPal');
-  let b = P.querySelector(`.pal-tabs [data-pg="${g}"]`);
-  if (!b) b = P.querySelector('.pal-tabs [data-pg]');
-  P.querySelectorAll('[data-pg]').forEach((x) => { x.classList.toggle('cur', x.dataset.pg === b.dataset.pg); if (x.parentElement.classList.contains('pal-tabs')) x.setAttribute('aria-selected', x === b); });
-  b.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+function setEdTab(t = edTab(), more = false) {
+  if (!$('edPal').innerHTML) renderPal();
+  const was = edTab();
+  settings.edTab = t; if (t !== 'notes') settings.edTabLast = t;
+  if (t !== was) saveSettings();
+  edMoreNotes = t === 'notes' && more;
+  const T = $('edTools'); T.dataset.et = t; T.scrollLeft = 0;
+  $('edTabs').querySelectorAll('[data-et]').forEach((b) => { const on = b.dataset.et === t; b.classList.toggle('cur', on); b.setAttribute('aria-selected', on); });
+  T.querySelector('.ed-row.pal').classList.toggle('hidden', t !== 'notes');
+  T.querySelectorAll('.ed-row.et').forEach((x) => x.classList.toggle('hidden', x.dataset.for !== t));
+  $('edPal').classList.toggle('hidden', t === 'notes' && !edMoreNotes);
+  $('edPal').querySelectorAll('.pal-card').forEach((x) => { x.classList.toggle('cur', x.dataset.pg === t); x.scrollLeft = 0; });
+  $('edPalBtn').classList.toggle('on', edMoreNotes);
+  syncPal();
 }
+$('edTabs').addEventListener('click', (e) => { const b = e.target.closest('[data-et]'); if (b) setEdTab(b.dataset.et); });
+// narrow windows: the mouse wheel moves the row of tools sideways
+$('edTools').addEventListener('wheel', (e) => { const T = $('edTools'); if (T.scrollWidth > T.clientWidth + 2 && Math.abs(e.deltaY) > Math.abs(e.deltaX)) { T.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
+$('edTabs').addEventListener('keydown', (e) => {
+  if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+  e.preventDefault(); e.stopPropagation();
+  const k = Object.keys(ED_TOOLS), t = k[(k.indexOf(edTab()) + (e.key === 'ArrowRight' ? 1 : -1) + k.length) % k.length]; setEdTab(t); $('edTabs').querySelector(`[data-et="${t}"]`).focus();
+});
+// phones: system and voice are behind one button, the sheet keeps the room
+const showVoices = (on) => { $('tab-edit').classList.toggle('show-voices', on); $('edVoiceBtn').classList.toggle('on', on); };
+$('edVoiceBtn').onclick = () => { settings.edVoices = !settings.edVoices; saveSettings(); showVoices(settings.edVoices); };
+showVoices(!!settings.edVoices);
 function syncPal() {
   if ($('edPal').classList.contains('hidden')) return;
   const e = editor.selEv();
@@ -6021,37 +6086,34 @@ function syncPal() {
   const { L, m } = measHere();
   const fe = document.activeElement;
   if (fe !== $('palClef')) $('palClef').value = editor.clefAt(editor.staff, Math.max(0, editor.sel));
-  if (fe !== $('palKey')) $('palKey').value = L.mKey[m];
-  if (fe !== $('palTime')) $('palTime').value = L.mTime[m].join('/');
   if (fe !== $('palTempo')) { let t = editor.sc.tempo; for (let k = 0; k <= m; k++) { const a = (editor.sc.meas || {})[k]; if (a && a.tempo) t = a.tempo; } $('palTempo').value = t; }
 }
+// P: between the notes and the tab used last
 function setPal(on) {
-  const show = on == null ? $('edPal').classList.contains('hidden') : on;
-  if (show && !$('edPal').innerHTML) renderPal();
-  $('edPal').classList.toggle('hidden', !show);
-  $('edPalBtn').classList.toggle('on', show);
-  if (show) palTab();
-  syncPal();
+  const t = edTab();
+  if (on == null) on = t === 'notes';
+  setEdTab(on ? (t !== 'notes' ? t : settings.edTabLast || 'lines') : 'notes');
 }
-$('edPalBtn').onclick = () => setPal();
+$('edPalBtn').onclick = () => setEdTab('notes', !edMoreNotes);
 $('edPal').addEventListener('click', (e) => {
   const b = e.target.closest('[data-cmd]');
   if (b) { edAction(b.dataset.cmd); return; }
-  if (e.target.closest('[data-palx]')) { setPal(false); return; }
-  const pt = e.target.closest('.pal-tabs [data-pg]');
-  if (pt) { settings.palTab = pt.dataset.pg; saveSettings(); palTab(); return; }
-  const v = e.target.closest('[data-view]');
-  if (v) setView({ mode: v.dataset.view });
+  const pm = e.target.closest('[data-palmenu]');
+  if (pm) {
+    const [t, k] = pm.dataset.palmenu.split(':'), ev = editor.selEv();
+    popMenu(pm, CMDS.filter(ED_TOOLS[t][k][1]).map((c) => [t === 'text' ? 'text' : 'music', c.label.replace(/^(Text|Sprungzeichen): /, ''), c.k || '', () => edAction(c.id), !!(c.on && c.on(ev))]).concat(ED_TOOLS[t][k][0] === 'Einfügen' ? ['Takte je Zeile', ...[0, 2, 3, 4, 5, 6].map((n) => ['music', n ? n + ' Takte' : 'Automatisch', '', () => setView({ mpl: n }), (editor.view.mpl || 0) === n])] : []));
+    return;
+  }
   if (e.target.id === 'palTextOk') applyPalText();
 });
 function applyPalText() { const t = $('palText').value.trim(); if (!editor.setText(t)) toast('Zuerst eine Note auswählen.'); $('palText').value = ''; $('palText').blur(); }
-$('edPal').addEventListener('keydown', (e) => { if (e.target.id === 'palText') { if (e.key === 'Enter') { e.preventDefault(); applyPalText(); } if (e.key === 'Escape') e.target.blur(); } if (e.target.id === 'palTempo' && e.key === 'Enter') e.target.blur(); });
-$('edPal').addEventListener('change', (e) => {
+$('edPal').addEventListener('keydown', (e) => { if (e.target.id === 'palText') { if (e.key === 'Enter') { e.preventDefault(); applyPalText(); } if (e.key === 'Escape') e.target.blur(); } });
+$('palTempo').addEventListener('keydown', (e) => { if (e.key === 'Enter') e.target.blur(); });
+setEdTab();
+$('edTools').addEventListener('change', (e) => {
   const id = e.target.id;
   if (id === 'palMpl') setView({ mpl: +e.target.value });
   if (id === 'palClef') editor.setClef(e.target.value);
-  if (id === 'palKey') setKeyHere(+e.target.value);
-  if (id === 'palTime') setTimeHere(e.target.value);
   if (id === 'palTempo') setTempoHere(Math.max(20, Math.min(300, +e.target.value || 90)));
   if (id === 'palTempoTxt' && e.target.value) {
     const [n, b] = e.target.value.split('|');
@@ -6187,6 +6249,7 @@ $('edUiBtn').onclick = (e) => {
     ['zoomin', 'Größer', '=', () => editor.setZoom(1.15)], ['zoomout', 'Kleiner', '', () => editor.setZoom(1 / 1.15)],
     '-', ['spark', 'Vorschläge beim Eingeben', '', () => { settings.edHints = settings.edHints === false; saveSettings(); $('sEdHints').checked = settings.edHints; renderHints(); }, settings.edHints !== false],
     ['search', 'Funktion suchen …', 'Strg+K', () => openCmd()],
+    ['spark', 'Notensatz erklären (Tour)', '', () => runTour('edit')],
   ]);
 };
 
@@ -7590,7 +7653,8 @@ buildKeyboards();
 renderRecordings();
 renderLibrary();
 updateNow();
-$('chordName').textContent = 'Spiel ein paar Töne …';
+$('chordName').textContent = '';
+renderHome();
 
 $('app').dataset.sub = trainerMode;
 showTab(document.documentElement.dataset.boot || activeTab); // the area of the last time, see index.html
@@ -7617,22 +7681,74 @@ applyScale();
 // ----- guided tour: once at the first start, again from the menu or Einstellungen → App -----
 const shownEl = (...sels) => () => { for (const q of sels) { const e = document.querySelector(q); if (e) { const r = e.getBoundingClientRect(); if (r.width > 2 && r.height > 2) return e; } } return null; };
 const navEl = (t) => shownEl(`#bottomNav [data-tab="${t}"]`, `.tabs .tab[data-tab="${t}"]`);
-function runTour() {
+// tours: a round trip through the app, and three that explain one thing in detail
+const TOURS = {
+  app: ['spark', 'Rundgang', 'Die ganze App in Kürze'],
+  edit: ['pen', 'Notensatz', 'Schreiben, gestalten, abspielen'],
+  score: ['play', 'Player', 'Anhören, mitspielen, üben'],
+  scan: ['camera', 'Scannen', 'Aus Papier werden Noten'],
+};
+function tourSteps(which) {
+  const phone = matchMedia('(max-width: 700px)').matches || isPhone, touch = matchMedia('(pointer: coarse)').matches;
+  const tab = (t) => () => { if (activeTab !== t) showTab(t); };
+  const files = (on) => () => { tab('score')(); if (score.steps.length || on) $('library').classList.toggle('hidden', !on); };
+  const reg = (t) => () => { tab('edit')(); $('library').classList.add('hidden'); setEdTab(t); };
+  // the player is explained with a piece in it: without one, a practice piece is opened
+  const player = () => { tab('score')(); $('library').classList.add('hidden'); if (!score.steps.length) openScore(simpleToMusicXML(DEMOS[0]), { id: DEMOS[0].id, kind: 'demo', name: DEMOS[0].title }); };
+  if (which === 'edit') return [
+    { el: shownEl('#edTabs'), title: 'Fünf Reiter, mehr nicht', text: 'Alle Werkzeuge liegen in <b>Noten · Vortrag · Text · Takt · Bearbeiten</b>. Darunter siehst du nur, was gerade dazugehört.', before: reg('notes') },
+    { el: shownEl('#edTools'), title: 'Noten', text: `Erst den <b>Notenwert</b> wählen, dann ins Blatt tippen oder auf der Klaviatur spielen. <b>Mehr</b> am Ende der Reihe zeigt seltene Zeichen. ${touch ? 'Die Reihe lässt sich wischen; <b>lange drücken</b> zeigt den Namen eines Knopfs.' : 'Buchstaben <b>C–H</b> schreiben Töne, <b>1–7</b> wählt den Wert.'}`, before: reg('notes') },
+    { el: shownEl('#edSheet'), title: 'Im Blatt', text: `Antippen wählt eine Note, Ziehen verschiebt sie. Mehrere wählst du mit „Mehrfachauswahl“${touch ? '' : ' oder Strg+Klick; Rechtsklick öffnet ein Menü'}.`, before: reg('notes') },
+    { el: shownEl('#edTools'), title: 'Vortrag', text: 'Lautstärke von <b>ppp</b> bis <b>fff</b>, Gabeln, Bögen, Artikulation. Alles ist beim Abspielen <b>zu hören</b>.', before: reg('lines') },
+    { el: shownEl('#edTools'), title: 'Text', text: 'Liedtext Silbe für Silbe (<b>Enter</b> = nächste Note, <b>-</b> = Silbentrennung), Akkordsymbole und Angaben wie <i>rit.</i> oder <i>dolce</i>.', before: reg('text') },
+    { el: shownEl('#edTools'), title: 'Takt', text: 'Tonart, Taktart, Schlüssel und Tempo gelten <b>ab der gewählten Note</b>. Dazu Wiederholungen, Klammern, Sprünge und neue Takte.', before: reg('bars') },
+    { el: shownEl('#edInBtn'), title: 'Eingabe', text: 'Hier spielst, singst oder nimmst du auf – Cantoro schreibt mit. Daneben: <b>Scannen</b>.', before: reg('notes') },
+    { el: shownEl('#edPlay'), title: 'Anhören', text: 'Spielt ab der gewählten Note. Tasten, die du dabei drückst, schreiben <b>keine</b> Noten.' },
+    { el: shownEl('#edVoiceBtn', '#tab-edit .ed-row.sub'), title: 'Systeme und Stimmen', text: 'Wähle, in welches System und welche <b>Stimme</b> du schreibst. Das Lautsprecher-Zeichen schaltet stumm.' },
+    { el: shownEl('#edAssistBtn'), title: 'Assistent', text: 'Begleitung, Akkorde, Chorsatz, Prüfung: Vorschläge hörst du erst an und übernimmst sie dann.' },
+    { title: 'Leg los', text: `Jeder Schritt lässt sich mit ↶ zurücknehmen, gespeichert wird von selbst.${touch ? '' : ' <b>Strg+K</b> findet jede Funktion.'}` },
+  ];
+  if (which === 'score') return [
+    { el: shownEl('.score-toolbar .transport'), title: 'Abspielen', text: 'Start, Stopp und Takt vor oder zurück. <b>Antippen im Blatt</b> springt an eine Stelle.', before: player },
+    { el: shownEl('#modeSel', '#scoreMore', '.score-toolbar'), title: 'Übungsart', text: '<b>Anhören</b>, <b>Mitspielen</b> oder <b>Warte-Modus</b>: Die Noten gehen erst weiter, wenn du den richtigen Ton spielst.', before: player },
+    { el: shownEl('.score-toolbar'), title: 'Hände, Tempo, Schleife', text: 'Stimmen und Hände einzeln an- und ausschalten, langsamer spielen, einen Bereich wiederholen.', before: player },
+    { el: shownEl('#osmd', '#sheetWrap', '#tab-score'), title: 'Lebendig statt mechanisch', text: 'Dynamik, Bögen und Betonungen klingen mit. Wie stark, stellst du in den Übe-Optionen (Regler-Symbol) bei <b>Lebendigkeit</b> ein.', before: player },
+    { el: shownEl('#dtView'), title: 'Etwas ändern?', text: 'Der Umschalter öffnet dasselbe Stück im <b>Notensatz</b>.' },
+  ];
+  if (which === 'scan') return [
+    { el: shownEl('#edCam'), title: 'Scannen starten', text: 'Kamera, Bild, PDF oder Zwischenablage. Auch von der Startseite und aus <b>Dateien</b>.', before: reg('notes') },
+    { title: 'Gute Fotos', text: 'Blatt <b>flach</b>, gerade von oben, gleichmäßiges Licht, Notenlinien scharf. Mehrere Seiten kommen nacheinander in die Ablage. Ein PDF oder Scanner-Bild wird am genauesten.' },
+    { title: 'Kurz prüfen', text: 'Unsichere Takte zeigt Cantoro mit dem <b>Ausschnitt des Blatts</b>. Du korrigierst direkt daneben; gleiche Stellen werden mit angepasst.' },
+    { title: 'Fertig', text: 'Das Ergebnis liegt als normales Stück im Notensatz: anhören, ändern, transponieren, drucken.' },
+  ];
+  return [
+    { el: navEl('play'), title: 'Klavier', text: `${isPhone ? 'Öffnet die <b>Tasten im Vollbild</b>. Hochkant siehst du zwei Reihen, quer eine breite Klaviatur; ✕ führt zurück.' : 'Spielen mit Maus, Fingern, Computer-Tastatur oder USB-Klavier.'} Über den Tasten: dein <b>Schnellstart</b>.`, before: tab('play') },
+    { el: shownEl('.kb-bar'), title: 'Klaviatur-Leiste', text: 'Oktave verschieben, Tasten größer oder kleiner, Metronom und <b>Pedal</b>. Der Streifen darüber ändert die Höhe.', before: tab('play') },
+    { el: navEl('score'), title: 'Noten', text: 'Hier liegt alles rund ums Stück: <b>anhören, üben und selbst schreiben</b>.', before: files(true) },
+    { el: shownEl('#library', '#libList'), title: 'Deine Dateien', text: 'capella, MusicXML, MIDI, PDF und Fotos – in Ordnern sortiert, mit Suche in <b>IMSLP</b>.', before: files(true) },
+    { el: shownEl('#dtView'), title: 'Üben oder bearbeiten', text: 'Ein Stück, zwei Ansichten: <b>Ansehen &amp; Üben</b> mit Player, <b>Bearbeiten</b> im Notensatz. Oben bleiben Stücke als <b>Tabs</b> offen.', before: files(false) },
+    { el: shownEl('#edTabs'), title: 'Notensatz', text: 'Fünf Reiter führen zu allen Zeichen. Eine eigene Tour dazu findest du dort unter <b>Ansicht</b> (Auge).', before: reg('notes') },
+    { el: shownEl('#edCam'), title: 'Noten scannen', text: 'Foto oder PDF rein, <b>spielbare Noten</b> raus.', before: reg('notes') },
+    { el: shownEl('#toolsTabBtn', '#bnTools'), title: 'Tools', text: '<b>Gesang</b>, <b>Üben</b> (Gehör, Noten lesen), <b>Stimmgerät</b>, <b>Metronom &amp; Aufnahmen</b>, <b>Gitarre</b>.', before: tab('play') },
+    { el: shownEl('#findBtn', '.top [data-act="find"]'), title: 'Suchen', text: `Findet Stücke, Funktionen und Einstellungen${touch ? '' : ' – auch mit <b>Strg+K</b>'}. Schneller als jedes Menü.`, before: tab('play') },
+    { el: shownEl('#dataCard'), title: 'Deine Daten', text: 'Alles bleibt auf deinem Gerät. Hier sicherst du als ZIP und gleichst mehrere Geräte ab.', before: () => { showTab('settings'); const c = $('dataCard'); if (c) c.scrollIntoView({ block: 'start' }); } },
+    { title: 'Viel Spaß!', text: `Alle Touren findest du wieder unter <b>${phone ? 'Mehr' : '☰'} → Tour starten</b>.`, before: tab('play') },
+  ];
+}
+function runTour(which) {
   if (tourRunning()) return;
   if (pianoMode) setPianoMode(false);
-  openMenu(false);
-  const phone = matchMedia('(max-width: 700px) and (orientation: portrait)').matches;
-  startTour([
-    { title: 'Willkommen bei Cantoro', text: 'Die Übe-App für <b>Pianisten und Sänger</b>: Klavier spielen, Noten lesen und üben, Noten setzen, singen, stimmen. Diese kurze Tour zeigt dir, wo was ist – mit <b>Weiter</b> geht es Schritt für Schritt.', before: () => showTab('play') },
-    { el: navEl('play'), title: 'Klavier', text: `Antippen öffnet die <b>Tasten im Vollbild</b>. ${phone || isPhone ? 'Hältst du das Handy <b>hochkant</b>, siehst du <b>zwei Klaviaturen übereinander</b>; drehst du es <b>quer</b>, eine breite Klaviatur – Cantoro wechselt automatisch.' : 'Mit ✕ oben links kommst du zur normalen Klavier-Seite mit Klängen und Einstellungen.'}` },
-    { el: shownEl('.kb-bar'), title: 'Klaviatur-Leiste', text: 'Oktave verschieben (‹ ›), Tasten größer oder kleiner, Schiebe-Modus zum Verschieben per Wischen, Metronom und <b>Pedal</b>. Mehr Tasten zeigst du auch mit zwei Fingern (Zoom).' },
-    { el: navEl('score'), title: 'Noten', text: '<b>capella</b>, <b>MusicXML</b> und MIDI öffnen, anhören und mitspielen oder mitsingen – mit Warte-Modus, Schleife und Tempo. Über <b>Dateien</b> erreichst du deine Bibliothek; der Umschalter oben wechselt zwischen <b>Ansehen &amp; Üben</b> und <b>Bearbeiten</b> im Notensatz.' },
-    { el: shownEl('#toolsTabBtn', '#bnTools'), title: 'Tools', text: 'Unter <b>Tools</b> findest du <b>Gesang</b> (Tonhöhe live, Stimmumfang, Singen nach Noten), <b>Üben</b> (Gehörbildung, Noten lesen, Tagesziel), das <b>Stimmgerät</b>, <b>Metronom &amp; Aufnahmen</b> und die <b>Gitarre</b>. Oben wechselst du dann zwischen den Tools.' },
-    { el: shownEl('#dataCard'), title: 'Deine Daten', text: 'Alles bleibt auf deinem Gerät. Hier sicherst du als ZIP, legst am PC einen <b>lokalen Ordner</b> fest (mit Anleitung) und darunter den <b>Abgleich zwischen Geräten</b> über Google Drive oder dein NAS.', before: () => { showTab('settings'); const c = $('dataCard'); if (c) c.scrollIntoView({ block: 'start' }); } },
-    { title: 'Viel Spaß!', text: 'Die Tour findest du jederzeit wieder im <b>Menü</b> (☰ bzw. „Mehr“) unter <b>„Tour starten“</b> und in den Einstellungen. Tastenkürzel zeigt <b>F1</b>.', before: () => showTab('play') },
-  ], { onEnd: () => { localStorage.setItem('cantoro-tour', '1'); showTab('play'); } });
+  openMenu(false); closePop();
+  const from = activeTab, et = edTab(), lib = $('library').classList.contains('hidden');
+  const back = (t) => { $('library').classList.toggle('hidden', lib); setEdTab(et); showTab(t); };
+  const end = (w) => () => { localStorage.setItem('cantoro-tour', '1'); if (w === 'edit' || w === 'scan') setEdTab('notes'); else back(w === 'app' ? 'play' : from === 'edit' ? 'edit' : 'score'); };
+  if (TOURS[which]) { startTour(tourSteps(which), { onEnd: end(which) }); return; }
+  startTour([{
+    title: 'Willkommen bei Cantoro', text: 'Klavier spielen, Noten lesen und schreiben, singen, üben. <b>Was möchtest du kennenlernen?</b>',
+    choices: Object.entries(TOURS).map(([id, [ic, n, d]]) => ({ html: `${ico(ic)}<b>${n}</b><small>${d}</small>`, run: () => runTour(id) })),
+  }], { onEnd: () => localStorage.setItem('cantoro-tour', '1') });
 }
-$('tourBtn').onclick = runTour;
+$('tourBtn').onclick = () => runTour();
 if (!localStorage.getItem('cantoro-tour') && !params.has('tab') && !params.has('shared') && !params.has('resume')) {
   setTimeout(() => { if (!localStorage.getItem('cantoro-tour')) runTour(); }, 1400);
 }
