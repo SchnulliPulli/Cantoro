@@ -1422,8 +1422,8 @@ try { const p = new URLSearchParams(location.search), s = JSON.parse(localStorag
         <button id="omrSwitch" class="omr-chip omr-sw hidden" title="Andere Kamera"><svg class="i"><use href="#i-reload"/></svg></button>
         <button id="omrZoom" class="omr-chip omr-zoom hidden" title="Zoom: antippen oder mit zwei Fingern">1×</button>
         <button id="omrBig" class="omr-chip" title="Bild größer oder wieder ganz. Auch mit zwei Fingern"><svg class="i"><use href="#i-search"/></svg></button>
-        <div id="omrEmpty" class="omr-empty"><span class="fine">Bild oder PDF hierher ziehen<br>oder mit Strg+V einfügen</span><span class="coarse">Fotografiere das Notenblatt oder<br>wähle ein Foto oder PDF</span></div>
-        <div id="omrBusy" class="omr-busy hidden"><b></b><span class="a2n-bar"><i></i></span></div>
+        <div id="omrEmpty" class="omr-empty"><span class="fine">Bild oder PDF hierher ziehen<br>oder mit Strg+V einfügen</span><span class="coarse">Fotografiere das Notenblatt oder<br>wähle ein Foto oder PDF</span><div id="omrOld" class="omr-old hidden"></div></div>
+        <div id="omrBusy" class="omr-busy hidden"><b></b><span class="a2n-bar"><i></i></span><button class="omr-hold hidden" id="omrHold" title="Nach dieser Seite anhalten. Das Gelesene bleibt erhalten">Anhalten</button></div>
       </div>
       <div class="omr-pics">
         <div id="omrTray" class="omr-tray hidden"></div>

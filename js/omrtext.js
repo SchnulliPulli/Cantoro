@@ -1,9 +1,10 @@
 // Text on a sheet of music: title, composer, lyricist, names of the voices, tempo words and "cresc." & co.
 // Tesseract (vendor/tesseract, runs on the device) reads the words; where they stand says what they are.
-import { handheld, breath } from './omrcore.js';
+import { handheld, breath, patience } from './omrcore.js';
+import { gentle } from './omrnet.js';
 const BASE = new URL('../vendor/tesseract/', import.meta.url).href;
 // several readers side by side: the rows of a page do not depend on each other
-const most = () => (handheld ? ((navigator.deviceMemory || 4) >= 8 && navigator.hardwareConcurrency >= 6 ? 2 : 1) : Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 2) - 1, (navigator.deviceMemory || 8) < 4 ? 1 : 3)));
+const most = () => (gentle.on ? 1 : handheld ? ((navigator.deviceMemory || 4) >= 8 && navigator.hardwareConcurrency >= 6 ? 2 : 1) : Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 2) - 1, (navigator.deviceMemory || 8) < 4 ? 1 : 3)));
 let team = []; const queue = [];
 function hire() {
   const m = { busy: false, w: (async () => {
@@ -54,10 +55,12 @@ export async function words(canvas, psm, list = '') {
   if (!canvas) return [];
   const m = await take(); let r;
   try {
-    const w = await m.w;
-    await w.setParameters({ tessedit_pageseg_mode: String(psm), user_defined_dpi: '300', tessedit_char_whitelist: list });
-    r = await w.recognize(canvas, {}, { blocks: true, text: false });
-  } finally { give(m); }
+    const w = await patience(m.w, 90, 'Texterkennung');
+    r = await patience((async () => { await w.setParameters({ tessedit_pageseg_mode: String(psm), user_defined_dpi: '300', tessedit_char_whitelist: list }); return w.recognize(canvas, {}, { blocks: true, text: false }); })(), 60, 'Texterkennung');
+  } catch (e) { // this reader is gone: the next one starts afresh
+    team = team.filter((q) => q !== m); m.w.then((w) => w.terminate()).catch(() => {}); m.busy = false; if (queue.length) { const q = queue.shift(); take().then(q); } throw e;
+  }
+  give(m); canvas.width = canvas.height = 0;
   const out = [];
   (r.data.blocks || []).forEach((b, bi) => b.paragraphs.forEach((p) => p.lines.forEach((l, li) => l.words.forEach((q) => out.push({ t: q.text.trim(), c: q.confidence, ...canvas.back(q.bbox), line: bi * 100 + li, lh: (l.bbox.y1 - l.bbox.y0), sy: (q.symbols || []).map((s) => { const b = canvas.back(s.bbox); return { t: s.text, x0: b.x0, x1: b.x1, h: b.y1 - b.y0 }; }) })))));
   rest();

@@ -4,6 +4,8 @@
 import { toScoreNet } from './omrscore.js';
 import { calculator } from './omrnet.js';
 import { nachInfo, nachRun } from './omrnachnet.js';
+import { breath } from './omrcore.js';
+import { inWorker, pack } from './scanstore.js';
 
 const NOTE = ['w', 'h', 'q', 'e', 's', 't'], REST = ['Rw', 'Rh', 'Rq', 'Re', 'Rs', 'Rt'];
 // the picture around a sign: paper 0, ink 1 (the same as norm() in training/nachlesen.py)
@@ -28,7 +30,7 @@ async function look(full, list, S, k, progress) {
   let next = 0, done = 0;
   const work = async (core) => {
     while (next < list.length) {
-      const at = next; next += B; const part = list.slice(at, at + B), N = G.gpu ? B : part.length, f = new Float32Array(N * W * H); // graphics chip: always a full batch, it keeps its programs
+      if (!core) await breath(); const at = next; next += B; const part = list.slice(at, at + B), N = G.gpu ? B : part.length, f = new Float32Array(N * W * H); // graphics chip: always a full batch, it keeps its programs
       part.forEach((q, j) => cutOut(full, (q.x + 0.5) / k - 0.5, (q.y + 0.5) / k - 0.5, step, W, H, f, j * W * H));
       const d = core ? (await core.ask({ f, nach: N }, [f.buffer])).o : await nachRun(G.tf, f, N), n = d.length / N;
       part.forEach((q, j) => { const a = d.subarray(j * n, j * n + n); out[at + j] = { note: NOTE.map((_, c) => a[c]), grace: a[6], rest: REST.map((_, c) => a[7 + c]), none: a[13], dot: a[NC], up: a[NC + 1], down: a[NC + 2], trip: a[NC + 3] }; });
@@ -47,8 +49,13 @@ const mix = (a, b, t) => a * (1 - t) + b * t;
 // res: one page from readPage() with res.full; changes the notes and rests of its staves
 export async function readAgain(res, progress) {
   if (!res || !res.net || !res.full || !res.staves.length) return null;
-  const find = () => { const z = []; toScoreNet([res], { spans: z }); return z; };
-  const Z = find().filter((z) => z.st && (bad(z) > OPT.min || z.fill > 1 || z.drop > 0 || z.off > 0));
+  // how well every bar works out: in the worker, a page with twenty staves takes a phone many seconds
+  const here = () => { const z = []; toScoreNet([res], { spans: z }); return z; };
+  const find = async () => {
+    try { const z = await inWorker('spans', pack({ ...res, full: null, img: { w: res.img.w, h: res.img.h } })); if (z.every((q) => q.st >= 0)) return z.map((q) => ({ ...q, st: res.staves[q.st] })); } catch (e) { console.warn('Nachlesen im Hintergrund:', e); }
+    return here();
+  };
+  const Z = (await find()).filter((z) => z.st && (bad(z) > OPT.min || z.fill > 1 || z.drop > 0 || z.off > 0));
   if (!Z.length) return { bars: 0, signs: 0, kept: 0 };
   const inside = (z) => (q) => z.at.some(([a, b]) => q.x >= a && q.x < b);
   const jobs = [];
@@ -83,7 +90,7 @@ export async function readAgain(res, progress) {
   let kept = Z.length;
   const undo = (z) => { const st = z.st, o = old.get(st), f = inside(z); st.H = st.H.filter((q) => !f(q)).concat(o.H.filter(f)); st.R = st.R.filter((q) => !f(q)).concat(o.R.filter(f)); z.neu = null; kept--; };
   for (let i = 0; i < 2; i++) {
-    const N = find();
+    const N = await find();
     for (const z of Z) { if (!z.neu) continue; const n = N.filter((q) => q.st === z.st && q.at.some(([a, b]) => z.at.some(([c, d]) => Math.min(b, d) - Math.max(a, c) > res.S))); const v = n.length ? Math.max(...n.map(bad)) : 99; if (v > bad(z) - (i ? 0 : 0.05)) undo(z); }
     if (kept === Z.length) break;
   }
