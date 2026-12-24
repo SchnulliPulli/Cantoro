@@ -39,6 +39,23 @@ def stick(d,R):
             for _ in range(R.randint(1,6)): cv2.circle(img,(int((x+S*R.uniform(-1,4))*16),int((y0+S*R.uniform(-4,9))*16)),int(S*R.uniform(.05,.16)*16),0,-1,cv2.LINE_AA,4)
         x+=S*R.uniform(2,12)
     e=dict(d); e['img']=img; e['pts']=np.float32(pts+new); e['lines']=np.float32(lines); return e,foc
+def notizen(f,R,s):
+    """Eintragungen von Hand, wie sie in benutzten Chornoten stehen: Kringel, Haken, Striche, Marker. s: Linienabstand. Sie sind keine Zeichen."""
+    z=len(f); ort=lambda: (R.uniform(0,z),R.uniform(0,z)); strich=lambda P,w,t: cv2.polylines(g,[np.int32(np.array(P)*16)],False,w,t,cv2.LINE_AA,4)
+    if R.random()<.35: # Marker oder Graustufen-Streifen über einer Zeile
+        y=R.uniform(0,z); h=s*R.uniform(3,7); a,b=int(max(0,y-h/2)),int(min(z,y+h/2)); x0=0 if R.random()<.6 else R.randrange(z//2); f[a:b,x0:]*=R.uniform(.72,.95)
+    for _ in range(R.choice([0,1,1,2,3])):
+        g=np.ones_like(f); w=R.uniform(0,.65); t=max(1,round(s*R.uniform(.08,.22))); x,y=ort(); u=R.random()
+        if u<.35: # Kringel um eine Note
+            a=np.linspace(R.uniform(0,6),R.uniform(6.2,7.5),26)+R.uniform(0,6); r=s*R.uniform(.8,2.2); q=R.uniform(.7,1.3); strich([(x+r*q*np.cos(k)*(1+.06*np.sin(3*k)),y+r*np.sin(k)*(1+.05*np.cos(2*k))) for k in a],w,t)
+        elif u<.55: h=s*R.uniform(1,3); strich([(x,y),(x+h*.35,y+h*.6),(x+h*R.uniform(.9,1.4),y-h)],w,t) # Haken, Atemzeichen
+        elif u<.7: h=s*R.uniform(1,4); strich([(x,y),(x+h*R.uniform(-.4,.4),y+h)],w,t)
+        else: # Gekritzel
+            P=[(x,y)]
+            for _ in range(R.randint(5,16)): P.append((P[-1][0]+s*R.uniform(-.2,.8),y+s*R.uniform(-.7,.7)))
+            strich(P,w,t)
+        f=np.minimum(f,cv2.GaussianBlur(g,(0,0),R.uniform(.3,.8)))
+    return f
 def crop(d,R,nr,hard=1.0,z=Z):
     img,pts,lines,S=d['img'],d['pts'],d['lines'],float(d['s']); h,w=img.shape
     # aim at a random symbol or staff piece
@@ -75,6 +92,7 @@ def crop(d,R,nr,hard=1.0,z=Z):
     if not easy:
         f=cv2.GaussianBlur(f,(0,0),R.uniform(.15,1.35))
         if R.random()<.2: n=R.choice([3,4,5]); K=np.zeros((n,n),np.float32); (K.__setitem__((n//2,slice(None)),1/n) if R.random()<.5 else K.__setitem__((slice(None),n//2),1/n)); f=cv2.filter2D(f,-1,K)
+        if R.random()<.2: f=notizen(f,R,S*sc)
         ink=R.uniform(0,.45); pap=R.uniform(max(.55,ink+.22),1); f=ink+(pap-ink)*f
         a=R.uniform(0,6.3); gr=1-R.uniform(0,.5)*np.clip(((xx-c)*math.cos(a)+(yy-c)*math.sin(a))/z+.5,0,1); f=f*gr
         if R.random()<.3: a=R.uniform(0,6.3); e=R.uniform(1,40); s=1/(1+np.exp(np.clip(((xx-c)*math.cos(a)+(yy-c)*math.sin(a)-R.uniform(-.4,.4)*z)/e,-30,30))); f=f*(1-R.uniform(.1,.45)*s)
@@ -112,15 +130,19 @@ class DS(IterableDataset):
     """dirs: [(Ordner, Anteil)]"""
     def __init__(s,dirs,seed=0): s.dirs=dirs; s.seed=seed
     def __iter__(s):
-        cv2.setNumThreads(1); wi=get_worker_info(); k=(wi.id if wi else 0)+s.seed*101; R=random.Random(k); nr=np.random.RandomState(k); c={}; n=0
+        cv2.setNumThreads(1); wi=get_worker_info(); k=(wi.id if wi else 0)+s.seed*101; R=random.Random(k); nr=np.random.RandomState(k)
         fs=[[f for f in sorted(glob.glob(os.path.join(d,'*.npz'))) if '.tmp' not in f] for d,_ in s.dirs]; g=[w if f else 0 for f,(_,w) in zip(fs,s.dirs)]
         if not sum(g): raise RuntimeError('Keine Trainingsseiten gefunden')
+        # Entpacken kostet mehr als Ausschneiden: ein Vorrat an Seiten je Quelle, aus jeder kommen im Mittel 8 Ausschnitte
+        c=[[] for _ in fs]; voll=[max(4,round(28*w/sum(g))) for w in g]
         while True:
-            f=R.choice(fs[R.choices(range(len(fs)),g)[0]])
+            q=R.choices(range(len(fs)),g)[0]; L=c[q]
             try:
-                if f not in c:
-                    if len(c)>120: c.pop(next(iter(c)))
-                    c[f]=dict(np.load(f))
-                r=crop(c[f],R,nr,hard=.6 if 'maske' in c[f] else 1.0)
+                if len(L)<voll[q] or R.random()<.125:
+                    d=dict(np.load(R.choice(fs[q])))
+                    if len(L)>=voll[q]: L[R.randrange(len(L))]=d
+                    else: L.append(d)
+                d=R.choice(L); r=crop(d,R,nr,hard=.6 if 'maske' in d else 1.0)
             except Exception: continue
-            if r is not None: yield r
+            # als ganze Zahlen 0 bis 255: ein Viertel des Speichers, lernen.py rechnet auf der Karte zurück
+            if r is not None: yield r[0],np.round(r[1]*255).astype(np.uint8),r[2].astype(np.uint8)

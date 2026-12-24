@@ -4,8 +4,8 @@ import argparse, base64, glob, json, os, random, shutil, subprocess, sys, time
 HIER = os.path.dirname(os.path.abspath(__file__)); START = os.path.join(HIER, 'start.pt')
 def ordner(name):
     """der Probelauf bekommt eigene Ordner, damit er das richtige Training nicht stört"""
-    global A, GRUND, FEIN, ERG
-    A = os.path.join(HIER, 'arbeit' + name); GRUND, FEIN = P('grund.pt'), P('fein.pt'); ERG = os.path.join(HIER, 'ergebnis' + name)
+    global A, GRUND, FEIN, NACH, ERG
+    A = os.path.join(HIER, 'arbeit' + name); GRUND, FEIN, NACH = P('grund.pt'), P('fein.pt'), P('nach.pt'); ERG = os.path.join(HIER, 'ergebnis' + name)
 def P(*x): return os.path.join(A, *x)
 ordner('')
 def zahl(d): return sum(1 for f in os.listdir(d) if f.endswith('.npz') and '.tmp' not in f) if os.path.isdir(d) else 0
@@ -40,7 +40,9 @@ def scans(a):
     from scans import lehren
     S = w.seiten(A)
     if not S: sys.exit(f'Im Ordner {w.SCANS} liegen noch keine PDFs oder Bilder.')
-    S = [s for s in S if not s[3]]; random.Random(1).shuffle(S); S = S[:a.scanseiten]; quelle = GRUND if os.path.exists(GRUND) else START
+    S = [s for s in S if not s[3]]; random.Random(1).shuffle(S); je = {}
+    S = [s for s in S if je.setdefault(s[1], []).append(1) or len(je[s[1]]) <= a.jedatei][:a.scanseiten] # dicke Bände sollen nicht alles bestimmen
+    quelle = GRUND if os.path.exists(GRUND) else START
     if quelle == GRUND and not os.path.exists(P('neu', 'model.bin')): from lernen import export; export(GRUND, P('neu'))
     neu = P('neu') if quelle == GRUND else None; m = 'neu' if neu else 'alt'; os.makedirs(P('gelesen'), exist_ok=True); os.makedirs(P('scans'), exist_ok=True)
     auf = [dict(id=i, seiten=[(p, n)], modelle=[m], bild=True) for i, p, n, _ in S if not os.path.exists(P('gelesen', i + '.json'))]
@@ -60,6 +62,12 @@ def fein(a):
     from lernen import training, export
     # künstliche Seiten bleiben in der Überzahl, damit das Netz eigene Lesefehler nicht verstärkt
     training(GRUND if os.path.exists(GRUND) else START, FEIN, [(P('seiten'), 1), (P('scans'), min(.5, n / 200))], a.stunden, a.lr * .4, prozesse(), P('pruef'), a.geraet, a.stapel); export(FEIN, P('neu'))
+def nach(a):
+    """das zweite, kleine Netz: beginnt von vorn, deshalb erst nach dem ersten und nur, wenn genug Zeit ist"""
+    import nachlesen as z
+    from seiten import erzeugen
+    erzeugen(P('pruef2'), 60, min(4, prozesse()), 990500000, gross=True); erzeugen(P('seiten2'), a.seiten // 3, prozesse(), gross=True)
+    z.lernen(P('seiten2'), P('pruef2'), NACH, a.stunden * .3, B=128, helfer=prozesse(), dev=a.geraet or 'cuda'); z.export(NACH, P('neu')); open(NACH + '.fertig', 'w').close()
 def vergleich(a):
     import werkstatt as w
     q = FEIN if os.path.exists(FEIN) else GRUND
@@ -93,24 +101,25 @@ def vergleich(a):
     for q in T: sag(f"  {os.path.basename(q['seiten'][0][0]):24s} Töne {100 * R.get((q['id'], 'alt'), {}).get('ton', 0):5.1f} -> {100 * R.get((q['id'], 'neu'), {}).get('ton', 0):5.1f} · mit Wert {100 * R.get((q['id'], 'alt'), {}).get('wert', 0):5.1f} -> {100 * R.get((q['id'], 'neu'), {}).get('wert', 0):5.1f} · Takte gehen auf {R.get((q['id'], 'alt'), {}).get('geht', 0)} -> {R.get((q['id'], 'neu'), {}).get('geht', 0)}")
     if not plus: sys.exit('Zu wenige Testseiten für einen Vergleich.')
     gut = min(plus) > -.5 and max(plus) > .5; sag('Ergebnis: ' + ('Das neue Netz ist besser.' if gut else 'Noch keine klare Verbesserung. Das alte Netz behalten oder länger trainieren.'))
-    os.makedirs(ERG, exist_ok=True); [shutil.copy(P('neu', f), ERG) for f in ('model.bin', 'model.json')]
+    os.makedirs(ERG, exist_ok=True); [shutil.copy(P('neu', f), ERG) for f in ('model.bin', 'model.json', 'nach.bin', 'nach.json') if os.path.exists(P('neu', f))]
     with open(os.path.join(ERG, 'bericht.txt'), 'a', encoding='utf-8') as f: f.write('\n'.join(Z) + '\n')
     print(f'\nNetz und Bericht liegen in {ERG}')
 def alles(a):
     """macht dort weiter, wo etwas fehlt"""
-    import werkstatt as w
+    import werkstatt as w; std = a.stunden
     if zahl(P('seiten')) < a.seiten or not zahl(P('pruef')): seiten(a)
     if not os.path.exists(GRUND) or os.path.exists(GRUND + '.stand'): grund(a)
     if w.seiten(A):
         scans(a)
         if zahl(P('scans')) >= 10 and (not os.path.exists(FEIN) or os.path.exists(FEIN + '.stand')): a.stunden = a.stunden / 2; fein(a)
     else: print('Ordner „scans“ ist leer, das Training mit eigenen Scans entfällt.')
+    if not os.path.exists(NACH + '.fertig'): a.stunden = std; nach(a)
     vergleich(a)
 
-BEF = dict(einrichten=einrichten, seiten=seiten, grund=grund, scans=scans, fein=fein, vergleich=vergleich, alles=alles)
+BEF = dict(einrichten=einrichten, seiten=seiten, grund=grund, scans=scans, fein=fein, nach=nach, vergleich=vergleich, alles=alles)
 def main():
     p = argparse.ArgumentParser(description=__doc__); p.add_argument('befehl', nargs='?', choices=BEF); f = p.add_argument
-    f('--stunden', type=float, default=8, help='Dauer des Grundtrainings, das Feintraining dauert halb so lang'); f('--seiten', type=int, default=8000, help='künstliche Seiten'); f('--scanseiten', type=int, default=800, help='höchstens so viele Scanseiten lesen')
+    f('--stunden', type=float, default=8, help='Dauer des Grundtrainings, das Feintraining dauert halb so lang'); f('--seiten', type=int, default=8000, help='künstliche Seiten'); f('--scanseiten', type=int, default=1600, help='höchstens so viele Scanseiten lesen'); f('--jedatei', type=int, default=12, help='höchstens so viele Seiten aus einer Datei')
     f('--pruefseiten', type=int, default=60); f('--lr', type=float, default=6e-4); f('--stapel', type=int, help='Ausschnitte je Schritt, sonst nach Speicher der Karte'); f('--geraet', help='cuda oder cpu'); f('--kein-browser', action='store_true'); a = p.parse_args()
     if not a.befehl:
         print(f"""

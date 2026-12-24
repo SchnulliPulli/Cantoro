@@ -151,18 +151,25 @@ W=dict(palestrina=1.5,bach=4,monteverdi=2,beethoven=4,mozart=3,haydn=2,schumann_
 BAD=re.compile(r'bwv(26\.6|40\.8|281|101\.7)\b|k155.movement2|opus17.movement3|dichterliebe_no2|lindenbaum|opus1no1.movement2|opus18no1.movement1|prayer_of|maple_leaf|opus41no1.movement3|k545|fosterBrown|laDonna|trecento|ciconia|luca|theoryEx|demos|license',re.I)
 def stuecke():
     try: import music21; c=os.path.join(os.path.dirname(music21.__file__),'corpus')
-    except Exception: return {}
-    o={}
+    except Exception: c=None
+    o={}; e=glob.glob(os.path.join(EIGENE,'*.musicxml'))
+    if e: o['']=e
+    if not c: return o
     for f in glob.glob(os.path.join(c,'**','*.*'),recursive=True):
         r=os.path.relpath(f,c).replace('\\','/')
         if f.endswith(('.mxl','.xml','.musicxml','.krn','.mei')) and not BAD.search(r): o.setdefault(r.split('/')[0],[]).append(f)
     return o
+EIGENE=os.path.join(os.path.dirname(os.path.abspath(__file__)),'arbeit','noten')   # eigene Stücke als MusicXML, siehe echt.mjs xml
 def seite(R,t,files,gross=False):
-    f=R.choice(files[R.choices(list(files),[W.get(k,1.2) for k in files])[0]]) if files and R.random()<.5 else None
+    # Quellen: eigene Stücke, freie Werke, zufälliger Chorsatz, Zufallsmusik
+    eigene=files.get(''); frei={k:v for k,v in files.items() if k}; q=R.choices(('eigen','frei','chor','zufall'),(25 if eigene else 0,25 if frei else 0,30,20))[0]
+    f=R.choice(eigene) if q=='eigen' else R.choice(frei[R.choices(list(frei),[W.get(k,1.2) for k in frei])[0]]) if q=='frei' else None
     o=opts(R); o['pageHeight']=R.choice([2000,2970,2970]); o['adjustPageHeight']=False; o['condense']='none'
     if f and R.random()<.55: o['transpose']=R.choice(['m2','-m2','M2','-M2','m3','-m3','M3','P4','-P4','a4'])
     t.resetOptions(); t.setOptions(o)
-    if f: ok=t.loadFile(f)
+    if f and f.endswith('.musicxml'): ok=t.loadData(open(f,encoding='utf-8').read())   # loadFile kann keine Umlaute im Dateinamen
+    elif f: ok=t.loadFile(f)
+    elif q=='chor': import chorsatz; ok=t.loadData(chorsatz.satz(R))
     else: import zufall; ok=t.loadData(zufall.piece(R))
     n=t.getPageCount() if ok else 0
     for pg in R.sample(range(1,n+1),min(n,2 if f else 1)):
