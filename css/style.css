@@ -2382,3 +2382,14 @@ body:has(#app:is([data-tab="edit"], [data-tab="scan"])) .backup-nag, body:has(#a
 .pbtn.ed-more:is(.on, .active) { color: #fff; }
 #app.side:not(.scorefocus) #edPal { scroll-margin-top: 130px; }
 #app.side:not(.scorefocus) .ed-bar:has(.ed-selbar:not(.hidden)) .ed-row.sub { display: none; }
+/* tempo: percent and beats per minute */
+.tempo-b { flex: none; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; min-width: 62px !important; min-height: 34px; padding: 2px 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel2); color: var(--ink); font: inherit; line-height: 1.15; cursor: pointer; }
+.tempo-b:hover { border-color: var(--accent); } .tempo-b b { font-size: 13px; } .tempo-b small { font-size: 10.5px; color: var(--muted); font-weight: 600; }
+.tempo-pop { position: fixed; z-index: 400; width: min(330px, calc(100vw - 16px)); box-sizing: border-box; padding: 12px; display: flex; flex-direction: column; gap: 10px; border-radius: 16px; border: 1px solid var(--line2); background: var(--panel); box-shadow: 0 14px 44px #000a; }
+.tp-r { display: flex; align-items: center; justify-content: center; gap: 6px; } .tp-r .btn { min-width: 40px; min-height: 40px; justify-content: center; padding: 6px 8px; }
+.tp-r label { display: inline-flex; align-items: center; gap: 5px; } .tp-r label small { color: var(--muted); } .tp-r input { width: 66px; height: 40px; box-sizing: border-box; text-align: center; font-size: 17px; font-weight: 700; } #tpPct { width: 58px; font-size: 15px; }
+.tp-q { gap: 4px; } .tp-q button { flex: 1 1 0; min-width: 0; height: 36px; padding: 0; border: 1px solid var(--line); border-radius: 9px; background: var(--panel2); color: var(--ink); font: inherit; font-size: 12.5px; font-weight: 650; cursor: pointer; white-space: nowrap; } .tp-q button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.fb-tempo { width: auto !important; min-width: 44px; padding: 0 8px; font-size: 13px; font-weight: 700; white-space: nowrap; }
+.tp-r input[type=number] { appearance: textfield; -moz-appearance: textfield; padding: 0; } .tp-r input::-webkit-inner-spin-button, .tp-r input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.pl-run { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; } .pl-run .spinner { width: 16px; height: 16px; border-width: 2px; flex: none; }
+.scan-run .run-chk { background: var(--accent); color: #fff; border-color: transparent; } .run-chk.hidden { display: none; }

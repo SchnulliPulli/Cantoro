@@ -207,6 +207,8 @@ Bibliothek/   Deine Stücke als Originaldateien (MusicXML, capella, MIDI …) in
 Notensatz/    Deine Notensatz-Tabs: .cantoro.json = verlustfreies Projekt, .musicxml = für andere Programme.
 Aufnahmen/    Aufnahmen (Audio bzw. Tastenfolgen als JSON).
 Scans/        Gescannte Noten: je Scan ein Ordner mit Original, Seiten und gelesenen Noten (scan.json).
+              Bilder enden auf .jpg.scan, damit sie nicht in der Galerie des Handys auftauchen.
+              Zum Ansehen am PC das .scan am Ende entfernen.
 App/          Einstellungen, Übe-Statistik usw.
 manifest.json Formatversion dieser Daten – neuere Cantoro-Versionen lesen ältere Formate immer weiter.
 
@@ -390,6 +392,11 @@ export async function syncNow() {
         }
         state.paths[path] = s;
       }
+    }
+    // an empty .nomedia keeps the galleries of Android away from these folders (not every browser may write such a name)
+    if (/Android/.test(navigator.userAgent) && !state.nomedia) {
+      for (const p of ['Bibliothek', 'Scans']) try { await (await (await fileAt(dir, p + '/.nomedia', true)).createWritable()).close(); } catch (e) { /* the endings of the scans do it, too */ }
+      state.nomedia = 1;
     }
     // ---- write: everything that differs from the last write
     const files = await collectFiles();

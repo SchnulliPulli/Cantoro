@@ -202,7 +202,7 @@ try { const p = new URLSearchParams(location.search), s = JSON.parse(localStorag
             <option value="along">Mitspielen</option>
             <option value="wait">Warte-Modus</option>
           </select></div>
-          <label class="tempo" title="Tempo"><svg class="i"><use href="#i-clock"/></svg><input type="range" id="tempo" min="25" max="150" value="100" step="5"><span id="tempoVal">100%</span></label>
+          <div class="tempo" title="Tempo"><svg class="i"><use href="#i-clock"/></svg><input type="range" id="tempo" min="25" max="200" value="100" step="any" aria-label="Tempo in Prozent"><button id="tempoVal" class="tempo-b" aria-haspopup="dialog" title="Tempo genau einstellen: BPM oder Prozent"><b id="tempoBpm">♩ = –</b><small id="tempoPct">100 %</small></button></div>
           <button id="startToneBtn" class="btn icon ghost" title="Anfangston: Tonika-Akkord + erster Ton deiner Stimme (Enter)"><svg class="i"><use href="#i-fork"/></svg></button>
           <button id="focusBtn" class="btn icon ghost" title="Vollbild zum Üben: nur Noten und Klavier (F)"><svg class="i"><use href="#i-expand"/></svg></button>
           <button id="moreBtn" class="btn icon ghost" title="Übe-Optionen"><svg class="i"><use href="#i-sliders"/></svg></button>
@@ -284,6 +284,7 @@ try { const p = new URLSearchParams(location.search), s = JSON.parse(localStorag
           <button id="fbPlay" class="fb-b play" title="Start/Pause (Leertaste)"><svg class="i"><use href="#i-play"/></svg></button>
           <button id="fbNext" class="fb-b" title="Takt vor"><svg class="i"><use href="#i-next"/></svg></button>
           <button id="fbKeys" class="fb-b" title="Klaviatur ein-/ausblenden" aria-label="Klaviatur ein-/ausblenden"><svg class="i"><use href="#i-piano"/></svg></button>
+          <button id="fbTempo" class="fb-b fb-tempo" title="Tempo einstellen" aria-label="Tempo einstellen">♩</button>
           <span id="fbBar" class="fb-bar"></span>
         </div>
         <div id="viewPill" class="view-pill" role="toolbar" aria-label="Ansicht">
@@ -1189,7 +1190,7 @@ try { const p = new URLSearchParams(location.search), s = JSON.parse(localStorag
         <button class="btn" id="omrCropX">Abbrechen</button>
       </div>
       <div class="row-inline omr-act omr-main">
-        <button class="btn primary hidden" id="omrLive" title="Schon gelesene Seiten ansehen und berichtigen. Weitere Seiten kommen von selbst dazu"><svg class="i"><use href="#i-check"/></svg> <span>Fertige Seiten prüfen</span></button>
+        <button class="btn primary hidden" id="omrLive" title="Schon gelesene Seiten ansehen und berichtigen. Weitere Seiten kommen von selbst dazu"><svg class="i"><use href="#i-check"/></svg> <span>Erkannte Seiten jetzt schon prüfen</span></button>
         <button class="btn primary hidden" id="omrRead"><svg class="i"><use href="#i-check"/></svg> <span>Noten lesen</span></button>
         <button class="btn" id="omrCamBtn"><svg class="i"><use href="#i-camera"/></svg> <span class="one">Kamera</span><span class="more">Weitere Seite</span></button>
         <label class="btn"><svg class="i"><use href="#i-folder"/></svg> Foto / PDF<input type="file" id="omrFile" accept="image/*,application/pdf,.pdf" multiple hidden></label>
@@ -1214,7 +1215,7 @@ try { const p = new URLSearchParams(location.search), s = JSON.parse(localStorag
       <div id="omrDocs" class="omr-docs hidden"></div>
     </div>
   </div>
-  <div id="scanRun" class="scan-run hidden" role="status"><b></b><span class="a2n-bar"><i></i></span><button class="omr-hold">Anhalten</button></div>
+  <div id="scanRun" class="scan-run hidden" role="status"><b></b><span class="a2n-bar"><i></i></span><button class="omr-hold" data-go>Anhalten</button><button class="omr-hold run-chk hidden" id="runChk" title="Gelesene Seiten jetzt schon prüfen">Prüfen</button></div>
   <div id="scanCmp" class="scan-cmp hidden"></div>
   <div id="scanChk" class="scan-chk hidden" aria-label="Prüfung"></div>
     </section>

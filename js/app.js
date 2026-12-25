@@ -428,7 +428,7 @@ function shortcut(e) {
   const scoreTab = activeTab === 'score' && score.steps.length;
   if (c === 'ArrowUp' || c === 'ArrowDown') {
     const d = c === 'ArrowUp' ? 1 : -1;
-    if (scoreTab) { $('tempo').value = +$('tempo').value + 5 * d; applyTempo(); savePieceSettings({ tempo: +$('tempo').value }); toast('Tempo ' + $('tempo').value + ' %', 900); }
+    if (scoreTab) { setTempo(Math.round(+$('tempo').value) + 5 * d); toast(`Tempo ${$('tempoPct').textContent} · ${$('tempoBpm').textContent}`, 900); }
     else { setTranspose(settings.transpose + d); toast('Transponieren ' + (settings.transpose > 0 ? '+' : '') + settings.transpose, 900); }
     return true;
   }
@@ -835,11 +835,11 @@ const score = new ScorePlayer({
     flashOk: (m) => kbs.forEach((k) => k.flash(m, 'good', 250)),
     onState: () => { updateScoreUI(); syncMediaSession(); },
     onStats: () => updateScoreStats(),
-    onStep: () => { $('barNum').textContent = score.currentMeasure(); markCurrentMeasure(); updateSeek(); if (scoreFocus) $('fbBar').textContent = `Takt ${score.currentMeasure()} / ${score.measureCount}`; syncSkipRest(); if (score.playing && mediaEl && lastMsBar !== score.currentMeasure()) { lastMsBar = score.currentMeasure(); syncMediaSession(); } },
+    onStep: () => { $('barNum').textContent = score.currentMeasure(); showTempo(); markCurrentMeasure(); updateSeek(); if (scoreFocus) $('fbBar').textContent = `Takt ${score.currentMeasure()} / ${score.measureCount}`; syncSkipRest(); if (score.playing && mediaEl && lastMsBar !== score.currentMeasure()) { lastMsBar = score.currentMeasure(); syncMediaSession(); } },
     onTarget: (t) => onScoreTarget(t),
     currentSung: () => (pitch.running && pitch.stableMidi != null ? pitch.stableMidi - settings.transpose : null),
     onRate: (r, acc) => {
-      $('tempo').value = Math.round(r * 100); $('tempoVal').textContent = Math.round(r * 100) + '%';
+      $('tempo').value = Math.round(r * 100); showTempo();
       toast(acc != null ? `Durchlauf ${Math.round(acc * 100)} % richtig → Tempo ${Math.round(r * 100)} %` : 'Tempo ' + Math.round(r * 100) + ' %', 1800);
       savePieceSettings({ tempo: Math.round(r * 100) });
     },
@@ -1077,11 +1077,29 @@ $('modeSel').onchange = () => {
   if (was) score.play();
 };
 function applyTempo() {
-  const v = +$('tempo').value;
-  $('tempoVal').textContent = v + '%';
-  score.setRate(v / 100);
+  score.setRate(+$('tempo').value / 100); showTempo();
 }
-$('tempo').oninput = () => { applyTempo(); savePieceSettings({ tempo: +$('tempo').value }); };
+// the tempo as percent of the written one and as beats per minute, which can change within a piece
+const bpmHere = () => { const s = score.steps[Math.max(0, Math.min(score.steps.length - 1, score.pos || 0))]; return (s && s.bpm) || 0; };
+function showTempo() {
+  const v = +$('tempo').value, b = bpmHere(), t = b ? '♩ = ' + Math.round((b * v) / 100) : '♩'; if ($('tempoBpm').textContent !== t) { $('tempoBpm').textContent = t; $('fbTempo').textContent = t.replace(/ /g, ''); } $('tempoPct').textContent = Math.round(v) + ' %';
+  const P = $('tempoPop'); if (!P) return; const i = P.querySelector('#tpBpm'), p = P.querySelector('#tpPct'); if (document.activeElement !== i) i.value = b ? Math.round((b * v) / 100) : ''; if (document.activeElement !== p) p.value = Math.round(v); P.querySelector('#tpOrg').textContent = b ? `Notiert: ♩ = ${Math.round(b)}` : ''; P.querySelectorAll('[data-pc]').forEach((q) => q.classList.toggle('on', Math.abs(+q.dataset.pc - v) < 0.5));
+}
+function setTempo(v) { $('tempo').value = Math.max(25, Math.min(200, v)); applyTempo(); savePieceSettings({ tempo: Math.round(+$('tempo').value * 100) / 100 }); }
+$('tempo').oninput = () => setTempo(Math.round(+$('tempo').value));
+function tempoPop(btn) {
+  let P = $('tempoPop'); if (P) { P.remove(); return; } P = document.createElement('div'); P.id = 'tempoPop'; P.className = 'tempo-pop'; P.setAttribute('role', 'dialog'); P.setAttribute('aria-label', 'Tempo');
+  P.innerHTML = `<div class="tp-r"><button class="btn" data-s="-5">−5</button><button class="btn" data-s="-1">−1</button><label><input id="tpBpm" type="number" inputmode="numeric" min="5" max="500" aria-label="Viertel pro Minute"><small>BPM</small></label><button class="btn" data-s="1">+1</button><button class="btn" data-s="5">+5</button></div><div class="tp-r tp-q">${[50, 60, 70, 80, 90, 100].map((q) => `<button data-pc="${q}">${q} %</button>`).join('')}</div><div class="tp-r"><label><input id="tpPct" type="number" inputmode="numeric" min="25" max="200" aria-label="Prozent"><small>%</small></label><button class="btn ghost" data-tap title="Im gewünschten Tempo mehrmals tippen">Tippen</button><span id="tpOrg" class="muted small"></span></div>`;
+  document.body.append(P); showTempo(); const r = btn.getBoundingClientRect(), w = P.offsetWidth, h = P.offsetHeight; P.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + 'px'; P.style.top = (r.bottom + 6 + h > innerHeight - 8 ? Math.max(8, r.top - h - 6) : r.bottom + 6) + 'px';
+  const bpm = (x) => { const b = bpmHere(); if (b && x > 0) setTempo((x / b) * 100); }; let taps = [];
+  P.onclick = (e) => { const q = e.target.closest('button'); if (!q) return; if (q.dataset.s) { const b = bpmHere(); if (b) bpm(Math.round((b * +$('tempo').value) / 100) + +q.dataset.s); } else if (q.dataset.pc) setTempo(+q.dataset.pc); };
+  P.querySelector('[data-tap]').addEventListener('pointerdown', () => { const t = performance.now(); if (taps.length && t - taps[taps.length - 1] > 2500) taps = []; taps.push(t); taps = taps.slice(-6); if (taps.length > 2) bpm(Math.round((60000 * (taps.length - 1)) / (t - taps[0]))); });
+  P.querySelector('#tpBpm').onchange = (e) => { bpm(+e.target.value); e.target.blur(); showTempo(); }; P.querySelector('#tpPct').onchange = (e) => { if (+e.target.value) setTempo(+e.target.value); e.target.blur(); showTempo(); };
+  P.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') e.target.blur(); if (e.key === 'Escape') { P.remove(); btn.focus(); } });
+}
+$('tempoVal').onclick = (e) => tempoPop(e.currentTarget); $('fbTempo').onclick = (e) => tempoPop(e.currentTarget);
+document.addEventListener('pointerdown', (e) => { const P = $('tempoPop'); if (P && !e.target.closest('#tempoPop, #tempoVal, #fbTempo')) P.remove(); }, true);
+addEventListener('resize', () => { const P = $('tempoPop'); if (P && !P.contains(document.activeElement)) P.remove(); });
 // practice options: a panel over the score that scrolls on its own (nothing is cut off by the keyboard)
 function showOpts(on = $('moreRow').classList.contains('hidden')) {
   const box = $('moreRow');
@@ -2467,7 +2485,7 @@ function syncMediaSession() {
     try {
       ms.metadata = new MediaMetadata({
         title: (currentPiece && currentPiece.name) || score.title || 'Cantoro',
-        artist: `Takt ${score.currentMeasure()} / ${score.measureCount} · ${$('tempo').value} %`,
+        artist: `Takt ${score.currentMeasure()} / ${score.measureCount} · ${$('tempoPct').textContent}`,
         album: 'Cantoro – Üben',
         artwork: [{ src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' }, { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png' }],
       });
@@ -6725,7 +6743,7 @@ async function plausOpen({ quiet = false, from = 0, keep = false, small = null, 
   let c = document.getElementById('plausCard');
   if (!list.length && sc0.scan && sc0.scan.id) { // a scan: single notes can still be corrected
     plausBox(); plaus = { list, i: 0, sc: sc0, rest: all.small, G, note }; c = document.getElementById('plausCard'); if (inCheck()) { editor.marks = []; editor.render(); } chkSync(); c.classList.add('pl-done'); if (scanChk) scanChk.sheet = false; chkLook(); chkFlags();
-    c.innerHTML = `<div class="pl-h"><b>Prüfung</b><span class="muted small">${all.small.length ? 'Takte fertig ✓' : 'nichts mehr offen ✓'}</span>${plausPin()}<button class="btn ghost" data-p="x" title="Schließen">${ico('x')}</button></div><div class="pl-t"><span>${all.small.length ? 'Keine Fragen zu Takten mehr. ' + plausSmall(all.small) : 'Takte, Töne und Harmonien passen zusammen.'} Ist doch eine Note falsch? Tippe sie an.</span></div>${plausNote()}<canvas class="pl-pic hidden"></canvas><div class="nq-bar hidden"></div>${plausAuto()}<div class="pl-b">${scanChk ? `${tmPill('p', 0)}<button class="btn" data-p="side">${ico('cols')} Mit Original vergleichen</button><button class="btn primary" data-p="out" data-to="score">${ico('play')} Noten üben</button><button class="btn" data-p="out" data-to="edit">${ico('pen')} Bearbeiten</button>` : '<button class="btn primary" data-p="x">Fertig</button>'}${all.small.length ? '<button class="btn" data-p="small">Kleinigkeiten ansehen</button>' : ''}</div>`;
+    c.innerHTML = `<div class="pl-h"><b>Prüfung</b><span class="muted small">${liveMore() ? 'bis hierher fertig ✓' : all.small.length ? 'Takte fertig ✓' : 'nichts mehr offen ✓'}</span>${plausPin()}<button class="btn ghost" data-p="x" title="Schließen">${ico('x')}</button></div><div class="pl-t"><span data-run="${liveMore() ? 1 : 0}">${liveMore() ? '<b class="pl-run"><i class="spinner"></i> Die nächsten Seiten werden noch gelesen.</b> Neue Fragen erscheinen hier von selbst. ' : ''}${all.small.length ? 'Keine Fragen zu Takten mehr. ' + plausSmall(all.small) : 'Takte, Töne und Harmonien passen zusammen.'} Ist doch eine Note falsch? Tippe sie an.</span></div>${plausNote()}<canvas class="pl-pic hidden"></canvas><div class="nq-bar hidden"></div>${plausAuto()}<div class="pl-b">${scanChk ? `${tmPill('p', 0)}<button class="btn" data-p="side">${ico('cols')} Mit Original vergleichen</button><button class="btn primary" data-p="out" data-to="score">${ico('play')} Noten üben</button><button class="btn" data-p="out" data-to="edit">${ico('pen')} Bearbeiten</button>` : '<button class="btn primary" data-p="x">Fertig</button>'}${all.small.length ? '<button class="btn" data-p="small">Kleinigkeiten ansehen</button>' : ''}</div>`;
     return 0;
   }
   if (!list.length) { if (c) c.remove(); plaus = null; if (!quiet) toast('Alles stimmig: Takte, Töne, Harmonien und Text passen ✓', 2600); return 0; }
@@ -7958,6 +7976,7 @@ async function omrRead() {
 let liveT = null, liveGrow = null; const liveOld = {}; // scan id -> { full, base: { pages: piece as it was read } }, for undo
 const liveWide = () => matchMedia('(pointer: coarse) and (min-aspect-ratio: 1/1) and (min-width: 900px), (min-width: 1000px) and (min-aspect-ratio: 1/1)').matches;
 const liveHead = () => { const out = []; for (const p of omr.pages) { if (!p.res) break; out.push(p.res); } return out; };
+let liveWait = false, lastTouch = 0; for (const t of ['pointerdown', 'keydown', 'wheel']) addEventListener(t, () => { lastTouch = performance.now(); }, { capture: true, passive: true });
 const liveSoon = (ms = 80) => { clearTimeout(liveT); liveT = setTimeout(() => liveStep().catch((e) => { console.warn('Seite anfügen:', e); if (omr.live) omr.live.at = false; }), ms); };
 // a page is ready. With room beside the sheet the check opens by itself, otherwise there is a button for it
 function liveTry() {
@@ -7988,7 +8007,8 @@ async function liveStep() {
   if (R.length > l.res.length) {
     l.at = true; try {
       const q = omrScore(R), o = omr.scOf, raw = await q, full = raw && (await omrFix(raw, o)).sc; if (omr.live !== l || !full) return;
-      while (nq || tm || (editor.play && scanTab(l.id) === docs.active)) { await new Promise((ok) => setTimeout(ok, 500)); if (omr.live !== l) return; } // not while something is being changed
+      // not while something is being changed; tools that are only left open give way
+      while (nq || tm || (editor.play && scanTab(l.id) === docs.active)) { liveWait = true; liveBar(); if (!editor.play && !(nq && nq.draft) && performance.now() - lastTouch > 6000) { tmClose(); nqClose(); await new Promise((ok) => setTimeout(ok, 700)); if (!nq && !tm) break; } await new Promise((ok) => setTimeout(ok, 500)); if (omr.live !== l) { liveWait = false; return; } } liveWait = false;
       await l.kept; const tab = scanTab(l.id), g = liveOld[l.id] || (liveOld[l.id] = { full, base: {} }), rec = await getScan(l.id).catch(() => null), here = tab && tab === docs.active, cur = here ? editor.sc : tab ? readDoc(tab) : rec && JSON.parse(rec.now);
       if (!cur || !cur.scan) { omr.live = null; liveBar(); return; }
       const k = (cur.scan.from || []).length, sc = liveGrow(cur, full, g.base[k] ? JSON.parse(g.base[k]) : null); if (!sc) { omr.live = null; liveBar(); toast('Die neuen Seiten haben andere Notenzeilen. Du findest sie danach unter „Scannen“ als eigenes Stück.', 5000); return; }
@@ -7996,7 +8016,11 @@ async function liveStep() {
       if (here) { editor.sc = sc; editor.changed(); } else if (tab) docPut(tab, sc);
       await liveSave(l.id, sc, imgs);
       if (scanCmp && scanCmp.id === l.id) {
-        scanCmp.more(JSON.parse(JSON.stringify(sc)), sc.scan, imgs); if (scanChk && !nq && !tm) { const x = plaus && plaus.list[plaus.i]; await plausOpen({ quiet: true, at: x && x.id, from: x ? plaus.i : 0 }); }
+        scanCmp.more(JSON.parse(JSON.stringify(sc)), sc.scan, imgs);
+      }
+      // the open check goes on with the new pages, beside the sheet as well as in the editor
+      if (here && scanTab(l.id) === docs.active && (scanChk ? scanChk.id === l.id : plaus && activeTab === 'edit') && !nq && !tm) {
+        const x = plaus && plaus.list[plaus.i], idle = !x, n = await plausOpen({ quiet: true, at: x && x.id, from: x ? plaus.i : 0 }); if (n && idle) toast(`Seite ${R.length} ist gelesen: ${n === 1 ? 'eine neue Frage' : n + ' neue Fragen'}.`, 2600);
       }
       liveBar();
     } finally { l.at = false; }
@@ -8013,13 +8037,16 @@ async function liveSave(id, sc, imgs) {
   await putScan({ ...r, title: sc.title || r.title, pages: imgs.length, size, first: s, now: s }).catch((e) => console.warn('Scan aufheben:', e)); await savePics(id, imgs).catch(() => {});
 }
 // how far the reading is, above the check; and on the scan page the way there
+const liveMore = () => !!(omr.live && omr.live.id && editor.sc.scan && omr.live.id === editor.sc.scan.id && omr.busy && !omr.hold && (omr.live.at || omr.pages.some((p) => !p.res && !p.skip) || omr.live.res.length < liveHead().length));
 function liveBar() {
   const b = $('scanRun'), todo = omr.pages.filter((p) => !p.res && !p.skip).length, on = !!(scanCmp && omr.live && omr.live.id === scanCmp.id && omr.pages.length && (omr.busy || todo)), go = omr.busy && !omr.hold;
   b.classList.toggle('hidden', !on); $('tab-scan').classList.toggle('run', on);
-  if (on) { b.querySelector('b').textContent = go ? $('omrBusy').querySelector('b').textContent : `${omr.pages.length - todo} von ${omr.pages.length} Seiten gelesen`; b.querySelector('i').style.width = go ? $('omrBusy').querySelector('i').style.width : Math.round((1 - todo / omr.pages.length) * 100) + '%'; const w = go ? 'Anhalten' : 'Weiterlesen', q = b.querySelector('button'); if (q.textContent !== w) q.textContent = w; }
+  if (on) { b.querySelector('b').textContent = liveWait && liveHead().length > omr.live.res.length ? 'Neue Seite wartet, bis du hier fertig bist' : go ? $('omrBusy').querySelector('b').textContent : `${omr.pages.length - todo} von ${omr.pages.length} Seiten gelesen`; b.querySelector('i').style.width = go ? $('omrBusy').querySelector('i').style.width : Math.round((1 - todo / omr.pages.length) * 100) + '%'; const w = go ? 'Anhalten' : 'Weiterlesen', q = b.querySelector('[data-go]'); if (q.textContent !== w) q.textContent = w; $('runChk').classList.toggle('hidden', !!scanChk); }
+  const c = $('plausCard'), T = c && c.querySelector('.pl-t > span'); if (T && c.classList.contains('pl-done') && (T.dataset.run === '1') !== liveMore() && !nq && !tm && !liveBar.on) { liveBar.on = true; plausOpen({ quiet: true }).finally(() => { liveBar.on = false; }); } // the card says whether more is coming
   $('omrLive').classList.toggle('hidden', !(omr.busy && omr.pages.length > 1 && !scanCmp && liveHead().some((r) => r.staves.length)));
 }
-$('scanRun').querySelector('button').onclick = () => { if (omr.busy) omrHalt(); else omrRead(); };
+$('runChk').onclick = () => { if (scanCmp) scanCheck(scanCmp.id); };
+$('scanRun').querySelector('[data-go]').onclick = () => { if (omr.busy) omrHalt(); else omrRead(); };
 $('omrLive').onclick = () => { if (omr.live && omr.live.id) { omr.live.seen = true; scanCheck(omr.live.id); } else if (!omr.live) { $('omrLive').disabled = true; liveStart().catch((e) => { console.warn(e); omr.live = null; }).finally(() => { $('omrLive').disabled = false; }); } };
 const CLEF_NAME = { G: 'Violin', G8: 'Tenor (8 darunter)', G8a: 'Violin (8 darüber)', F: 'Bass', C3: 'Alt', C4: 'Tenor (C)' };
 // the score from all recognised pages with the choices of the dialog; put together in a worker and kept until something changes
