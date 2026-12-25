@@ -195,7 +195,11 @@ export function setupStage({ view: V, engine, store, settings, save, pop, dialog
   async function addAudio(f) { const id = 'a' + Date.now(), name = f.name.replace(/\.[^.]+$/, ''), rec = V.rec; try { await store.put('recordings', { id, kind: 'audio', name, blob: f, mime: f.type || 'audio/mpeg', created: Date.now() }); } catch (e) { toast('Speichern fehlgeschlagen: ' + e.message, 4000); return; } if (V.rec !== rec) return; await setTrack(id, name); }
   async function setTrack(id, name) { const l = (V.view.tracks || (V.view.audio ? [{ id: V.view.audio, name: V.view.audioName || 'Aufnahme' }] : [])).slice(); if (!l.some((x) => x.id === id)) l.push({ id, name }); stop(); V.saveView({ audio: id, audioName: name, tracks: l }); R.t = 0; await loadAudio(); draw(); }
   async function playTrack(id) { if (V.view.audio === id && R.audio && !R.made) { toggle(); return; } const r = await store.get('recordings', id).catch(() => null); if (!r) { toast('Diese Aufnahme gibt es nicht mehr.'); return; } await setTrack(id, r.name); begin(); playUi(); }
-  async function pickRec(b) { const l = (await store.all('recordings')).filter((r) => r.kind === 'audio' && r.blob).sort((x, y) => y.created - x.created).slice(0, 30); if (!l.length) { toast('Noch keine Tonaufnahmen vorhanden.'); return; } pop(b, l.map((r) => ['wave', esc(r.name), '', () => setTrack(r.id, r.name)])); }
+  async function pickRec(b) { const l = (await store.all('recordings')).filter((r) => (r.kind === 'audio' && r.blob)).sort((x, y) => y.created - x.created).slice(0, 30); if (!l.length) { toast('Noch keine Tonaufnahmen vorhanden.'); return; } pop(b, [...l.map((r) => ['wave', esc(r.name), '', () => setTrack(r.id, r.name)]), '-', ['trash', 'Aufräumen …', '', () => tidy()]]); }
+  // recordings of earlier versions and sound files that nobody needs any more
+  async function tidy() {
+    const l = (await store.all('recordings')).sort((x, y) => y.created - x.created), used = new Set((await sing.recs()).flatMap((r) => (r.view ? [r.view.audio, ...(r.view.tracks || []).map((x) => x.id)] : []))), d = dialog('Tonspuren und Aufnahmen aufräumen', `<p class="muted small">Angekreuztes wird gelöscht.</p><div class="dp-l">${l.map((r) => `<label><input type="checkbox" value="${esc(String(r.id))}"><span><b>${esc(r.name)}</b><small class="muted">${[new Date(r.created).toLocaleDateString('de-DE'), used.has(r.id) && 'gehört zu einem Stück'].filter(Boolean).join(' · ')}</small></span></label>`).join('')}</div>`, async (x) => { const k = [...x.querySelectorAll('input:checked')].map((q) => q.value); for (const r of l) if (k.includes(String(r.id))) await store.del('recordings', r.id); if (k.length) toast(`${k.length} gelöscht.`, 1800); }); d.querySelector('[data-ok]').textContent = 'Löschen';
+  }
   // ---------- pedal and keys ----------
   const keys = () => settings.pedal || (settings.pedal = {});
   function pedalDialog() {
@@ -225,7 +229,7 @@ export function setupStage({ view: V, engine, store, settings, save, pop, dialog
   }
   function drawTones() {
     toneList(); const S = sheet();
-    tb.innerHTML = `<div class="dt-h"><b title="Anfangstöne">${S ? `Ab Takt <button class="mini" data-t="bar" title="Anderer Takt">${tm + (S.sc.pickup ? 0 : 1) || 'Auftakt'}</button>` : 'Anfangstöne'}</b><span style="flex:1"></span>${tl.length > 1 ? '<button class="mini go" data-t="run">Nacheinander</button><button class="mini" data-t="all">Akkord</button>' : ''}<button class="opts-x" data-t="x" title="Schließen">${ico('x')}</button></div>
+    tb.innerHTML = `<div class="tn-h"><b title="Anfangstöne">${S ? `Ab Takt <button class="mini" data-t="bar" title="Anderer Takt">${tm + (S.sc.pickup ? 0 : 1) || 'Auftakt'}</button>` : 'Anfangstöne'}</b><span style="flex:1"></span>${tl.length > 1 ? '<button class="mini go" data-t="run">Nacheinander</button><button class="mini" data-t="all">Akkord</button>' : ''}<button class="opts-x" data-t="x" title="Schließen">${ico('x')}</button></div>
       <div class="dt-l">${tl.map((q, i) => `<button data-t="${i}"><b>${esc(nameOf(q.midi))}</b><small>${esc(q.name)}${q.late ? ' · T. ' + (q.late + (S && S.sc.pickup ? 0 : 1)) : ''}</small></button>`).join('')}${S ? '' : `<button class="add" data-t="set">${ico(tl.length ? 'pen' : 'plus')}<small>${tl.length ? 'Ändern' : 'Töne eintragen'}</small></button>`}</div>`;
   }
   function toneDialog() {

@@ -1,6 +1,16 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 129, items: [
+    'Dateien → Neu: Einen ganzen Ordner einlesen. Unterordner werden auf Wunsch zu Ordner, Komponist oder Sammlung, Doppelte werden übersprungen.',
+    'Dateien: Doppelte Stücke suchen und aufräumen. Setlisten nehmen dann das Stück, das bleibt.',
+    'Dateien → Neu: Platzhalter für Stücke, deren Noten noch fehlen. Der Platz in der Setliste bleibt, wenn die Datei dazukommt.',
+    'Singen → ☰ → Geräte verbinden: Ein Gerät öffnet Stücke und blättert, die anderen folgen. Zwei Tablets zeigen auf Wunsch zwei Seiten wie ein Buch.',
+    'Dateien → ⋯ am Stück: Ein Knopf am MIDI-Keyboard kann ein bestimmtes Stück öffnen.',
+    'Dateien: „Anzeige der Namen“ legt fest, wie ein Stück in der Liste steht, zum Beispiel Titel – Komponist (Tonart).',
+    'Die Aufnahme ist aus Singen und Tools entfernt. Am Handy liegen die Tools jetzt unter „Mehr“.',
+    'Das Fenster mit den Anfangstönen verdeckt seine Töne nicht mehr und zeigt bei Liedern mit Klavier nur die Singstimme.',
+  ] },
   { v: 128, items: [
     'Setlisten: Oben steht jetzt der Name des Lieds, auch wenn es aus einem Buch kommt. Der Tab trägt den Namen der Setliste.',
     'Kleines Handy: In Setlisten ist kein Knopf mehr abgeschnitten, und vom Titel ist mehr zu lesen.',

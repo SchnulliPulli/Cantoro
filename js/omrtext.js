@@ -338,7 +338,7 @@ function heading(L, res, S, out) {
   // the title: the biggest letters, rather in the middle than at the right edge
   const cx = (l) => (l.x0 + l.x1) / 2, right = (l) => l.x1 > r0 - W * 0.12 && cx(l) > l0 + W * 0.6;
   const cap = (l) => { const h = l.w.filter((q) => letters(q.t) > 1).map((q) => q.y1 - q.y0).sort((a, b) => a - b); return h[h.length >> 1] || l.h; };
-  const cand = rest.filter((l) => letters(l.t) >= 3 && !/©|copyright|verlag|verlag|www\.|isbn/i.test(l.t));
+  const cand = rest.filter((l) => letters(l.t) >= 3 && !/©|copyright|verlag|verlag|www\.|isbn/i.test(l.t) && !(out.composer && famous(l.t) && letters(l.t) < famous(l.t).length + 8)); // the name once more is no title
   cand.forEach((l) => { l.s = cap(l) * (1 + 0.35 * (1 - Math.min(1, Math.abs(cx(l) - mid) / (W * 0.5)))) * (right(l) ? 0.6 : 1); });
   const ti = cand.sort((a, b) => b.s - a.s)[0];
   if (ti && (ti.s > S * 1.1 || cand.length === 1 || !right(ti))) { out.title = ti.t; rest = rest.filter((l) => l !== ti); }
