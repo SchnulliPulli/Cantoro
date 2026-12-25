@@ -11,6 +11,7 @@ export class Metronome {
     this.subdiv = 1;
     this.accents = [2, 1, 1, 1];
     this.running = false;
+    this.silent = false; // beats are only shown
     this.taps = [];
     this.trainer = { on: false, step: 2, every: 4, target: 140 };
     this.gap = { on: false, play: 2, mute: 2 };
@@ -58,7 +59,7 @@ export class Metronome {
       const { beat, sub, bar, bpm } = this;
       const muted = this.gap.on && (bar % (this.gap.play + this.gap.mute)) >= this.gap.play;
       const acc = this.accents[beat] ?? 1;
-      if (!muted && acc > 0) {
+      if (!muted && acc > 0 && !this.silent) {
         if (sub === 0) this.engine.click(this.next, acc === 2 && this.beats > 1);
         else this.engine.click(this.next, false, 0.35);
       }
