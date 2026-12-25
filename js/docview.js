@@ -3,6 +3,9 @@
 // (0..1), so they stay in place at every zoom level and on every device.
 //   ann = { [pageIndex]: [ { t: 'pen'|'hl', c: '#rrggbb', w: width (per 1000 of page width), p: [x, y, x, y, …] },
 //                          { t: 'stamp', s: 'mf', x, y, z: size (per 1000) } ] }
+//   view = { pages: [{ p: page of the file, r: turned by 0|90|180|270, c: [l, t, r, b] cut to this part, off }],
+//            links: [{ a: [page, x, y], b: [page, x, y] }], marks: [{ n: name, p, y }], … (stage.js) }
+// Annotations, marks and links always belong to the page of the file and its uncut, unturned picture.
 
 const PDFJS = new URL('../vendor/pdfjs/pdf.min.mjs', import.meta.url).href;
 const PDFJS_WORKER = new URL('../vendor/pdfjs/pdf.worker.min.mjs', import.meta.url).href;
@@ -48,9 +51,12 @@ const ico = (n) => `<svg class="i"><use href="#i-${n}"/></svg>`;
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 export class DocView {
-  constructor(root, { onSave, toast, onClose, onOmr } = {}) {
+  constructor(root, { onSave, toast, onClose, onOmr, onEnd } = {}) {
     this.root = root;
-    this.onSave = onSave; this.toast = toast || (() => {}); this.onClose = onClose; this.onOmr = onOmr;
+    this.onSave = onSave; this.toast = toast || (() => {}); this.onClose = onClose; this.onOmr = onOmr; this.onEnd = onEnd;
+    this.mode = localStorage.getItem('cantoro-dv-mode') || 'scroll'; // scroll | page | half (the next page comes in halves) | two
+    this.pos = 0; this.half = false; this.stage = false; this.view = {};
+    this.extra = null; // stage.js: { menu(btn), marks(btn), run(), key(e) }
     this.rec = null; this.pdf = null; this.img = null;
     this.pages = []; // [{ el, cv, an, w, h, rendered, ratio }]
     this.ann = {};
@@ -76,6 +82,9 @@ export class DocView {
         <button class="dv-b" data-a="zout" title="Kleiner">−</button>
         <button class="dv-b dv-fit" data-a="fit" title="Ganze Seite / Seitenbreite">↔</button>
         <button class="dv-b" data-a="zin" title="Größer">+</button>
+        <button class="dv-b" data-a="run" title="Mitlaufen: Tonspur, Metronom, von selbst blättern">${ico('play')}</button>
+        <button class="dv-b" data-a="marks" title="Stellen und Sprünge">${ico('pin')}</button>
+        <button class="dv-b" data-a="view" title="Ansicht und Seiten">${ico('eye')}</button>
         <button class="dv-b dv-omr" data-a="omr" title="Diese Seite in bearbeitbare Noten umwandeln (Noten-Erkennung)">${ico('music')}<span>Noten erkennen</span></button>
       </div>
       <div class="dv-tools">
@@ -94,12 +103,14 @@ export class DocView {
       </div>
       <div class="dv-stamps hidden">${STAMPS.map(([s, t]) => `<button data-s="${esc(s)}" title="${esc(t)}">${s === 'fermata' ? '<span class="dv-ferm">𝄐</span>' : esc(s)}</button>`).join('')}</div>
       <div class="dv-scroll"><div class="dv-pages"></div></div>
+      <button class="dv-out" data-a="stage" title="Bedienung zeigen (Esc)">${ico('x')}</button>
       <div class="dv-busy hidden">Lädt …</div>`;
+    r.querySelector('.dv-out').onclick = () => this.setStage(false);
     this.scroller = r.querySelector('.dv-scroll');
     this.pagesEl = r.querySelector('.dv-pages');
     r.querySelector('.dv-top').addEventListener('click', (e) => {
       const a = e.target.closest('[data-a]'); if (!a) return;
-      this.action(a.dataset.a);
+      this.action(a.dataset.a, a);
     });
     r.querySelector('.dv-tools').addEventListener('click', (e) => {
       const t = e.target.closest('[data-t]');
@@ -117,100 +128,155 @@ export class DocView {
       this.setTool('stamp');
     });
     this.scroller.addEventListener('scroll', () => { this.updatePageNo(); this.lazyRender(); }, { passive: true });
-    new ResizeObserver(() => { if (this.rec && Math.abs(this.scroller.clientWidth - (this.lastW || 0)) > 20) this.layout(); }).observe(this.scroller);
+    new ResizeObserver(() => { const s = this.scroller; if (this.rec && s.clientWidth && (Math.abs(s.clientWidth - (this.lastW || 0)) > 20 || (this.fit === 'page' && Math.abs(s.clientHeight - (this.lastH || 0)) > 20))) { const at = this.cur || 0; this.layout(); if (this.fit === 'page' || this.paged) this.goTo(at, 0, true); } }).observe(this.scroller);
     this.keyH = (e) => this.onKey(e);
+    this.bindTaps();
   }
 
   async open(rec) {
+    if (this.rec) this.close(true);
     this.rec = rec;
     this.ann = rec.ann && typeof rec.ann === 'object' ? JSON.parse(JSON.stringify(rec.ann)) : {};
+    this.view = rec.view && typeof rec.view === 'object' ? JSON.parse(JSON.stringify(rec.view)) : {};
     this.undo = [];
     this.root.querySelector('.dv-title').textContent = rec.name || 'Dokument';
     this.root.classList.remove('hidden');
     this.root.querySelector('.dv-busy').classList.remove('hidden');
     document.addEventListener('keydown', this.keyH, true);
     this.pagesEl.innerHTML = '';
-    this.pages = []; this.pdf = null; this.img = null; this.zoom = 1; this.cur = 0;
+    this.pages = []; this.src = []; this.pdf = null; this.img = null; this.zoom = 1; this.cur = 0; this.pos = 0; this.half = false;
     this.setTool('none');
+    const src = [], mine = () => this.rec === rec;
     try {
       const kind = docKind(rec);
       const buf = rec.data instanceof ArrayBuffer ? rec.data : rec.data && rec.data.buffer ? rec.data.buffer : rec.data;
       if (kind === 'pdf') {
         const pdfjs = await loadPdfjs();
-        this.pdf = await pdfjs.getDocument({ data: new Uint8Array(buf.slice(0)), isEvalSupported: false }).promise;
-        for (let i = 1; i <= this.pdf.numPages; i++) {
-          const pg = await this.pdf.getPage(i);
+        const pdf = await pdfjs.getDocument({ data: new Uint8Array(buf.slice(0)), isEvalSupported: false }).promise;
+        if (!mine()) { pdf.destroy(); return; }
+        this.pdf = pdf;
+        for (let i = 1; i <= pdf.numPages; i++) {
+          const pg = await pdf.getPage(i); if (!mine()) return;
           const vp = pg.getViewport({ scale: 1 });
-          this.addPage(vp.width / vp.height, pg);
+          src.push({ ratio: vp.width / vp.height, pg });
         }
       } else {
         const url = URL.createObjectURL(new Blob([buf], { type: rec.mime || 'image/*' }));
         const img = new Image();
         img.decoding = 'async';
         await new Promise((ok, no) => { img.onload = ok; img.onerror = () => no(new Error('Bild konnte nicht gelesen werden')); img.src = url; });
+        if (!mine()) { URL.revokeObjectURL(url); return; }
         this.img = img;
-        this.addPage(img.naturalWidth / img.naturalHeight, null);
+        src.push({ ratio: img.naturalWidth / img.naturalHeight, img });
       }
-      const last = rec.dvPage || 0;
-      this.restoring = true;
-      this.layout();
-      this.restoring = false;
-      if (last && this.pages[last]) { this.scroller.scrollTop = this.pages[last].el.offsetTop - 8; this.updatePageNo(); this.lazyRender(); }
+      this.src = src;
+      this.buildPages(rec.dvPage || 0);
+      this.extra && this.extra.opened && this.extra.opened();
     } catch (e) {
+      if (!mine()) return;
       this.toast('Dokument konnte nicht geöffnet werden: ' + e.message, 5000);
       this.close();
     } finally {
-      this.root.querySelector('.dv-busy').classList.add('hidden');
+      if (mine() || !this.rec) this.root.querySelector('.dv-busy').classList.add('hidden');
     }
   }
-  close() {
+  // the pages in the order, turned and cut as the user wants them; without own order all pages of the file
+  pageList() { const n = this.src.length, l = (this.view.pages || []).filter((q) => q.p >= 0 && q.p < n); return l.some((q) => !q.off) ? l : this.src.map((_, p) => ({ p })); }
+  buildPages(at = this.cur || 0) {
+    this.pagesEl.innerHTML = ''; this.pages = [];
+    for (const q of this.pageList()) if (!q.off) this.addPage(q);
+    this.placePins();
+    const i = Math.max(0, Math.min(this.pages.length - 1, at));
+    this.restoring = true; this.pos = this.mode === 'two' ? i - (i % 2) : i; this.half = false; this.layout(); this.restoring = false;
+    if (i) this.goTo(i, 0, true); else this.scroller.scrollTop = 0;
+  }
+  saveView(patch) { Object.assign(this.view, patch); for (const k in this.view) if (this.view[k] == null) delete this.view[k]; this.dirtyView = true; this.save(); }
+  close(next = false) {
+    this.extra && this.extra.closing && this.extra.closing();
     this.flush();
     document.removeEventListener('keydown', this.keyH, true);
-    this.root.classList.add('hidden');
+    if (!next) { this.root.classList.add('hidden'); this.setStage(false); }
     this.pagesEl.innerHTML = '';
     if (this.img && this.img.src.startsWith('blob:')) URL.revokeObjectURL(this.img.src);
     if (this.pdf) { try { this.pdf.destroy(); } catch (e) { /* ignore */ } }
     this.pdf = null; this.img = null; this.pages = [];
     const rec = this.rec; this.rec = null;
-    this.onClose && this.onClose(rec);
+    if (!next && this.onClose) this.onClose(rec);
   }
   get open_() { return !!this.rec; }
 
-  addPage(ratio, pg) {
-    const i = this.pages.length;
+  get paged() { return this.mode !== 'scroll'; }
+  addPage(q) {
+    const i = this.pages.length, S = this.src[q.p], rot = ((q.r || 0) % 360 + 360) % 360, c = q.c || [0, 0, 1, 1];
     const el = document.createElement('div');
     el.className = 'dv-page-el';
     const cv = document.createElement('canvas'); cv.className = 'dv-cv';
     const an = document.createElement('canvas'); an.className = 'dv-an';
     el.append(cv, an);
     this.pagesEl.appendChild(el);
-    const P = { i, el, cv, an, ratio, pg, rendered: 0 };
+    const cw = Math.max(0.05, c[2] - c[0]), ch = Math.max(0.05, c[3] - c[1]);
+    const P = { i, src: q.p, rot, c, cw, ch, el, cv, an, own: S.ratio, ratio: ((rot % 180 ? 1 / S.ratio : S.ratio) * cw) / ch, S, rendered: 0 };
     this.pages.push(P);
     this.bindDraw(P);
   }
+  // a point of the file's page → where it stands on the shown page (0..1), and back
+  fwd(P, x, y) { const [a, b] = P.rot === 90 ? [1 - y, x] : P.rot === 180 ? [1 - x, 1 - y] : P.rot === 270 ? [y, 1 - x] : [x, y]; return [(a - P.c[0]) / P.cw, (b - P.c[1]) / P.ch]; }
+  inv(P, u, v) { const a = u * P.cw + P.c[0], b = v * P.ch + P.c[1]; return P.rot === 90 ? [b, 1 - a] : P.rot === 180 ? [1 - a, 1 - b] : P.rot === 270 ? [1 - b, a] : [a, b]; }
   layout() {
     const W = this.scroller.clientWidth;
     if (!W) return;
     this.lastW = W;
-    const H = this.scroller.clientHeight;
+    const H = this.scroller.clientHeight, paged = this.paged; this.lastH = H;
+    this.root.classList.toggle('paged', paged); this.root.dataset.mode = this.mode;
     this.root.querySelector('.dv-fit').textContent = this.fit === 'page' ? '↔' : '↕';
     this.root.querySelector('.dv-fit').title = this.fit === 'page' ? 'Seitenbreite' : 'Ganze Seite';
+    this.cols = this.mode === 'two' && W > H ? 2 : 1;
+    const room = (W - 16 - (this.cols - 1) * 4) / this.cols;
     for (const P of this.pages) {
-      const full = this.fit === 'page' && H ? Math.min(W - 16, (H - 20) * P.ratio) : Math.min(W - 16, 1400);
+      const full = this.fit === 'page' && H ? Math.min(room, (H - (paged ? 8 : 20)) * P.ratio) : Math.min(room, 1400);
       const w = Math.round(full * this.zoom);
       P.w = w; P.h = Math.round(w / P.ratio);
       P.el.style.width = w + 'px'; P.el.style.height = P.h + 'px';
       P.rendered = 0;
     }
+    this.show();
     this.lazyRender();
     this.updatePageNo();
   }
+  // page by page: only the current page (or two, or the next one coming in from the top) is on the screen
+  show() {
+    for (const P of this.pages) {
+      const on = !this.paged || (P.i >= this.pos && P.i < this.pos + this.cols), over = this.paged && this.half && P.i === this.pos + 1;
+      P.el.classList.toggle('dv-off', !on && !over); P.el.classList.toggle('dv-over', over);
+    }
+  }
   visiblePages() {
+    if (this.paged) return this.pages.filter((P) => P.i >= this.pos - this.cols && P.i < this.pos + 2 * this.cols).sort((a, b) => Math.abs(a.i - this.pos) - Math.abs(b.i - this.pos));
     const top = this.scroller.scrollTop, bot = top + this.scroller.clientHeight;
     return this.pages.filter((P) => P.el.offsetTop + P.h > top - 400 && P.el.offsetTop < bot + 400);
   }
   lazyRender() {
-    for (const P of this.visiblePages()) if (P.rendered !== P.w) this.renderPage(P);
+    const vis = this.visiblePages();
+    for (const P of vis) if (P.rendered !== P.w) this.renderPage(P);
+    // pages far away give their memory back
+    for (const P of this.pages) if (P.rendered && !vis.includes(P) && Math.abs(P.i - this.cur) > 6) { P.rendered = 0; P.cv.width = P.cv.height = P.an.width = P.an.height = 0; }
+  }
+  // paints a page of the file, turned and cut, into a canvas of pw × ph
+  async paint(cv, S, rot, c, pw, ph, P = null) {
+    const cw = c[2] - c[0], ch = c[3] - c[1];
+    cv.width = pw; cv.height = ph;
+    const g = cv.getContext('2d');
+    if (S.pg) {
+      const rotation = (S.pg.rotate + rot) % 360, v1 = S.pg.getViewport({ scale: 1, rotation }), scale = pw / (v1.width * cw);
+      const task = S.pg.render({ canvasContext: g, viewport: S.pg.getViewport({ scale, rotation, offsetX: -c[0] * v1.width * scale, offsetY: -c[1] * v1.height * scale }), background: '#ffffff' });
+      if (P) P.task = task;
+      await task.promise;
+    } else {
+      const RW = pw / cw, RH = ph / ch, side = rot % 180;
+      g.fillStyle = '#fff'; g.fillRect(0, 0, pw, ph);
+      g.translate(-c[0] * RW + RW / 2, -c[1] * RH + RH / 2); g.rotate((rot * Math.PI) / 180);
+      const w = side ? RH : RW, h = side ? RW : RH; g.drawImage(S.img, -w / 2, -h / 2, w, h); g.setTransform(1, 0, 0, 1, 0, 0);
+    }
   }
   async renderPage(P) {
     const w = P.w, h = P.h;
@@ -218,39 +284,29 @@ export class DocView {
     const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
     const pw = Math.round(w * dpr), ph = Math.round(h * dpr);
     try {
-      if (P.pg) {
-        const vp1 = P.pg.getViewport({ scale: 1 });
-        const vp = P.pg.getViewport({ scale: pw / vp1.width });
-        const tmp = document.createElement('canvas'); tmp.width = pw; tmp.height = ph;
-        if (P.task) { try { P.task.cancel(); } catch (e) { /* ignore */ } }
-        P.task = P.pg.render({ canvasContext: tmp.getContext('2d'), viewport: vp, background: '#ffffff' });
-        await P.task.promise;
-        P.task = null;
-        if (P.rendered !== w) return; // re-laid out meanwhile
-        P.cv.width = pw; P.cv.height = ph;
-        P.cv.getContext('2d').drawImage(tmp, 0, 0);
-      } else if (this.img) {
-        P.cv.width = pw; P.cv.height = ph;
-        const c = P.cv.getContext('2d');
-        c.fillStyle = '#fff'; c.fillRect(0, 0, pw, ph);
-        c.drawImage(this.img, 0, 0, pw, ph);
-      }
+      if (P.task) { try { P.task.cancel(); } catch (e) { /* ignore */ } }
+      const tmp = document.createElement('canvas');
+      await this.paint(tmp, P.S, P.rot, P.c, pw, ph, P);
+      P.task = null;
+      if (P.rendered !== w) return; // re-laid out meanwhile
+      P.cv.width = pw; P.cv.height = ph;
+      P.cv.getContext('2d').drawImage(tmp, 0, 0);
     } catch (e) { if (e && e.name !== 'RenderingCancelledException') console.warn(e); return; }
     P.an.width = pw; P.an.height = ph;
     this.drawAnn(P);
   }
   // the current page as a sharp picture for the note recognition (about 1800 px wide, white background)
-  async pageImage(i = this.cur || 0) {
-    const P = this.pages[i];
-    if (!P) return null;
+  async pageImage(i = this.srcNow()) {
+    const S = this.src[i];
+    if (!S) return null;
     const c = document.createElement('canvas');
     const W = 1800;
     try {
-      if (P.pg) {
-        const vp1 = P.pg.getViewport({ scale: 1 });
-        const vp = P.pg.getViewport({ scale: W / vp1.width });
+      if (S.pg) {
+        const vp1 = S.pg.getViewport({ scale: 1 });
+        const vp = S.pg.getViewport({ scale: W / vp1.width });
         c.width = Math.round(vp.width); c.height = Math.round(vp.height);
-        await P.pg.render({ canvasContext: c.getContext('2d'), viewport: vp, background: '#ffffff' }).promise;
+        await S.pg.render({ canvasContext: c.getContext('2d'), viewport: vp, background: '#ffffff' }).promise;
       } else if (this.img) {
         const sc = Math.min(1, 2400 / this.img.naturalWidth);
         c.width = Math.round(this.img.naturalWidth * sc); c.height = Math.round(this.img.naturalHeight * sc);
@@ -260,31 +316,87 @@ export class DocView {
     } catch (e) { this.toast('Seite konnte nicht gelesen werden: ' + e.message, 3000); return null; }
     return c;
   }
+  srcNow() { const P = this.pages[this.cur || 0]; return P ? P.src : 0; }
   updatePageNo() {
     if (!this.pages.length) return;
-    const mid = this.scroller.scrollTop + this.scroller.clientHeight * 0.35;
     let cur = 0;
-    for (const P of this.pages) if (P.el.offsetTop <= mid) cur = P.i;
-    this.cur = cur;
-    this.root.querySelector('.dv-page').textContent = `${cur + 1} / ${this.pages.length}`;
+    if (this.paged) cur = Math.min(this.pos + (this.half ? 1 : 0), this.pages.length - 1);
+    else { const mid = this.scroller.scrollTop + this.scroller.clientHeight * 0.35; for (const P of this.pages) if (P.el.offsetTop <= mid) cur = P.i; }
+    const was = this.cur; this.cur = cur;
+    this.root.querySelector('.dv-page').textContent = `${cur + 1}${this.paged && this.cols === 2 && cur + 1 < this.pages.length ? '–' + (cur + 2) : ''} / ${this.pages.length}`;
     if (this.rec && !this.restoring && this.rec.dvPage !== cur) { this.rec.dvPage = cur; this.dirtyMeta = true; }
+    if (was !== cur && !this.restoring && this.extra && this.extra.turned) this.extra.turned(cur);
   }
-  goPage(d) {
-    const i = Math.max(0, Math.min(this.pages.length - 1, (this.cur || 0) + d));
-    const P = this.pages[i];
-    // within a tall page: scroll a screen first, then to the next page
-    if (d > 0 && P && this.pages[this.cur] && i === this.cur) return;
-    if (P) this.scroller.scrollTo({ top: P.el.offsetTop - 8, behavior: 'smooth' });
+  // shows page i; y (0..1) is the place on it that has to be seen
+  goTo(i, y = 0, now = false) {
+    const P = this.pages[Math.max(0, Math.min(this.pages.length - 1, i))]; if (!P) return;
+    if (this.paged) { this.pos = this.cols === 2 ? P.i - (P.i % 2) : P.i; this.half = false; this.show(); this.scroller.scrollTop = Math.max(0, P.el.offsetTop + y * P.h - this.scroller.clientHeight * 0.3); }
+    else this.scroller.scrollTo({ top: Math.max(0, P.el.offsetTop - 8 + (y ? y * P.h - this.scroller.clientHeight * 0.25 : 0)), behavior: now ? 'auto' : 'smooth' });
+    this.updatePageNo(); this.lazyRender();
+  }
+  // one step on or back. Returns false at the end of the piece
+  step(d) {
+    const n = this.pages.length;
+    if (this.mode === 'half' && this.cols === 1) {
+      if (d > 0) { if (this.half) { this.half = false; this.pos++; } else if (this.pos + 1 < n) this.half = true; else return false; }
+      else if (this.half) this.half = false; else if (this.pos > 0) { this.pos--; this.half = true; } else return false;
+    } else { const p = this.pos + d * this.cols; if (p < 0 || p >= n) return false; this.pos = p; }
+    this.show(); this.scroller.scrollTop = d > 0 || this.scroller.scrollHeight <= this.scroller.clientHeight + 2 ? 0 : this.scroller.scrollHeight;
+    this.updatePageNo(); this.lazyRender(); return true;
   }
   turn(d) {
     const sc = this.scroller, P = this.pages[this.cur || 0];
     if (!P) return;
-    const pageBottom = P.el.offsetTop + P.h, viewBottom = sc.scrollTop + sc.clientHeight;
-    if (d > 0 && pageBottom > viewBottom + 30) { sc.scrollBy({ top: sc.clientHeight * 0.85, behavior: 'smooth' }); return; }
-    if (d < 0 && P.el.offsetTop < sc.scrollTop - 30) { sc.scrollBy({ top: -sc.clientHeight * 0.85, behavior: 'smooth' }); return; }
-    this.goPage(d);
+    const viewBottom = sc.scrollTop + sc.clientHeight, H = sc.clientHeight * 0.85;
+    if (this.paged) {
+      if (d > 0 && viewBottom < sc.scrollHeight - 30) { sc.scrollBy({ top: H, behavior: 'smooth' }); return; }
+      if (d < 0 && sc.scrollTop > 30) { sc.scrollBy({ top: -H, behavior: 'smooth' }); return; }
+      if (!this.step(d)) this.atEnd(d);
+      return;
+    }
+    if (d > 0 && P.el.offsetTop + P.h > viewBottom + 30) { sc.scrollBy({ top: H, behavior: 'smooth' }); return; }
+    if (d < 0 && P.el.offsetTop < sc.scrollTop - 30) { sc.scrollBy({ top: -H, behavior: 'smooth' }); return; }
+    const i = P.i + d; if (i < 0 || i >= this.pages.length) this.atEnd(d); else this.goTo(i);
   }
-  action(a) {
+  atEnd(d) { if (this.onEnd) this.onEnd(d); }
+  setMode(m) { const at = this.cur || 0; this.mode = m; localStorage.setItem('cantoro-dv-mode', m); this.half = false; this.pos = m === 'two' ? at - (at % 2) : at; this.layout(); this.goTo(at, 0, true); }
+  // stage: nothing but the sheet. A tap in the middle brings the controls back
+  setStage(on) { if (this.stage === on) return; this.stage = on; this.root.classList.toggle('stage', on); if (on) { this.setTool('none'); this.toast('Rand antippen: blättern · Mitte antippen: Bedienung zeigen', 2600); } if (this.extra && this.extra.staged) this.extra.staged(on); }
+  // taps at the left and right edge turn the page, a tap in the middle hides or shows the controls; swiping turns, too
+  bindTaps() {
+    const sc = this.scroller; let d = null, drawn = 0;
+    sc.addEventListener('pointerdown', (e) => { if (e.pointerType === 'pen') drawn = e.timeStamp; d = d && d.id !== e.pointerId && e.timeStamp - d.at < 600 ? { many: true, id: e.pointerId, at: e.timeStamp } : { id: e.pointerId, x: e.clientX, y: e.clientY, at: e.timeStamp, touch: e.pointerType === 'touch' }; }, true);
+    sc.addEventListener('pointerup', (e) => {
+      const q = d; d = null; if (!q || q.many || q.id !== e.pointerId || this.tool !== 'none' || !this.paged || !q.touch) return;
+      const dx = e.clientX - q.x, dy = e.clientY - q.y;
+      if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5 && sc.scrollWidth <= sc.clientWidth + 2) { this.swiped = e.timeStamp; this.turn(dx < 0 ? 1 : -1); }
+    }, true);
+    sc.addEventListener('click', (e) => {
+      if (e.target.closest('.dv-pin') || e.timeStamp - drawn < 700 || e.pointerType === 'pen' || e.timeStamp - (this.swiped || -1e4) < 400) return;
+      if (this.tool === 'link') { const P = this.pages.find((x) => x.an === e.target); if (P && this.onPick) { const r = P.an.getBoundingClientRect(); this.onPick(P, this.inv(P, (e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height)); } return; }
+      if (this.tool !== 'none' || (!this.paged && !this.stage && e.pointerType === 'mouse')) return;
+      const r = sc.getBoundingClientRect(), u = (e.clientX - r.left) / r.width;
+      if ((this.paged || this.stage) && (u < 0.25 || u > 0.75)) this.turn(u < 0.5 ? -1 : 1); else this.setStage(!this.stage);
+    });
+  }
+  // jump marks on the pages: a tap on the first of a pair leads to the second
+  placePins() {
+    this.pagesEl.querySelectorAll('.dv-pin').forEach((x) => x.remove());
+    (this.view.links || []).forEach((L, k) => ['a', 'b'].forEach((end) => {
+      for (const P of this.pages) if (P.src === L[end][0]) {
+        const [u, v] = this.fwd(P, L[end][1], L[end][2]); if (u < -0.02 || v < -0.02 || u > 1.02 || v > 1.02) continue;
+        const b = document.createElement('button'); b.className = `dv-pin ${end}`; b.dataset.k = k; b.style.cssText = `left:${u * 100}%;top:${v * 100}%;--h:${(k * 67 + 210) % 360}`; b.textContent = end === 'a' ? k + 1 : '●';
+        b.title = end === 'a' ? `Sprung ${k + 1}` : `Ziel von Sprung ${k + 1}`; b.onclick = () => (end === 'a' ? this.jump(k) : 0); P.el.appendChild(b);
+      }
+    }));
+  }
+  jump(k) {
+    const L = (this.view.links || [])[k]; if (!L) return false; this.goSrc(L.b[0], L.b[1], L.b[2]);
+    this.pagesEl.querySelectorAll(`.dv-pin.b[data-k="${k}"]`).forEach((b) => { b.classList.remove('hit'); void b.offsetWidth; b.classList.add('hit'); }); return true;
+  }
+  // a place of the file: the page that shows it, preferably the next one from here
+  goSrc(p, x, y) { const L = this.pages.filter((P) => P.src === p), P = L.find((q) => q.i >= (this.cur || 0)) || L[0]; if (!P) { this.toast('Diese Seite ist gerade ausgeblendet.'); return; } this.goTo(P.i, Math.max(0, Math.min(1, this.fwd(P, x, y)[1]))); }
+  action(a, btn) {
     if (a === 'close') this.close();
     else if (a === 'prev') this.turn(-1);
     else if (a === 'next') this.turn(1);
@@ -292,13 +404,15 @@ export class DocView {
     else if (a === 'zout') this.setZoom(this.zoom / 1.2);
     else if (a === 'fit') { if (this.zoom === 1) { this.fit = this.fit === 'page' ? 'width' : 'page'; localStorage.setItem('cantoro-dv-fit', this.fit); } this.setZoom(1); }
     else if (a === 'undo') this.doUndo();
-    else if (a === 'omr') this.pageImage().then((c) => { if (c && this.onOmr) this.onOmr(c, { name: this.rec.name || 'Dokument', page: (this.cur || 0) + 1, id: this.rec.id, count: this.pages.length, pageImage: (i) => this.pageImage(i) }); });
+    else if (a === 'omr') this.pageImage().then((c) => { if (c && this.onOmr) this.onOmr(c, { name: this.rec.name || 'Dokument', page: this.srcNow() + 1, id: this.rec.id, count: this.src.length, pageImage: (i) => this.pageImage(i) }); });
+    else if (a === 'stage') this.setStage(!this.stage);
+    else if ((a === 'view' || a === 'marks' || a === 'run') && this.extra) this.extra[a](btn);
     else if (a === 'clear') {
-      const i = this.cur || 0;
+      const i = this.srcNow();
       if (!(this.ann[i] || []).length) return;
       this.pushUndo();
       delete this.ann[i];
-      const P = this.pages[i]; if (P) this.drawAnn(P);
+      this.pages.forEach((P) => P.src === i && this.drawAnn(P));
       this.save();
     }
   }
@@ -311,20 +425,21 @@ export class DocView {
   setTool(t) {
     this.tool = t;
     this.root.querySelectorAll('.dv-t').forEach((b) => b.classList.toggle('on', b.dataset.t === t));
-    this.root.classList.toggle('drawing', t !== 'none');
+    this.root.classList.toggle('drawing', t !== 'none' && t !== 'link'); this.root.classList.toggle('picking', t === 'link');
     if (t !== 'stamp') this.stampPicker(false);
   }
   stampPicker(on) { this.root.querySelector('.dv-stamps').classList.toggle('hidden', !on); }
   onKey(e) {
     if (!this.rec) return;
-    if (e.target.closest && e.target.closest('input, textarea, select')) return;
+    if (e.defaultPrevented || (e.target.closest && e.target.closest('input, textarea, select')) || document.querySelector('.lib-dlg, #popMenu:not(.hidden)')) return;
+    if (this.extra && this.extra.key && this.extra.key(e)) { e.preventDefault(); e.stopPropagation(); return; }
     const k = e.key;
     let used = true;
-    if (k === 'Escape') { if (!this.root.querySelector('.dv-stamps').classList.contains('hidden')) this.stampPicker(false); else if (this.tool !== 'none') this.setTool('none'); else this.close(); }
+    if (k === 'Escape') { if (!this.root.querySelector('.dv-stamps').classList.contains('hidden')) this.stampPicker(false); else if (this.tool !== 'none') this.setTool('none'); else if (this.extra && this.extra.esc && this.extra.esc()) { /* a panel */ } else if (this.stage) this.setStage(false); else this.close(); }
     else if (k === 'PageDown' || k === 'ArrowRight' || k === ' ' || k === 'ArrowDown' && e.altKey) this.turn(1);
     else if (k === 'PageUp' || k === 'ArrowLeft' || k === 'ArrowUp' && e.altKey) this.turn(-1);
-    else if (k === 'Home') this.scroller.scrollTo({ top: 0 });
-    else if (k === 'End') this.scroller.scrollTo({ top: this.scroller.scrollHeight });
+    else if (k === 'Home') this.goTo(0);
+    else if (k === 'End') this.goTo(this.pages.length - 1);
     else if ((e.ctrlKey || e.metaKey) && (k === 'z' || k === 'Z')) this.doUndo();
     else if ((e.ctrlKey || e.metaKey) && (k === '+' || k === '=')) this.setZoom(this.zoom * 1.2);
     else if ((e.ctrlKey || e.metaKey) && k === '-') this.setZoom(this.zoom / 1.2);
@@ -349,9 +464,10 @@ export class DocView {
     clearTimeout(this.saveT);
     if (!this.rec) return;
     const now = JSON.stringify(this.ann);
-    if (now === JSON.stringify(this.rec.ann || {}) && !this.dirtyMeta) return;
+    if (now === JSON.stringify(this.rec.ann || {}) && !this.dirtyMeta && !this.dirtyView) return;
     this.rec.ann = JSON.parse(now);
-    this.dirtyMeta = false;
+    if (this.dirtyView) this.rec.view = JSON.parse(JSON.stringify(this.view));
+    this.dirtyMeta = this.dirtyView = false;
     this.onSave && this.onSave(this.rec);
   }
   drawAnn(P, live = null) {
@@ -359,31 +475,32 @@ export class DocView {
     const W = P.an.width, H = P.an.height;
     if (!W) return;
     c.clearRect(0, 0, W, H);
-    const list = (this.ann[P.i] || []).concat(live ? [live] : []);
+    const list = (this.ann[P.src] || []).concat(live ? [live] : []);
+    const U = P.rot % 180 ? H / P.ch : W / P.cw, at = (x, y) => { const q = this.fwd(P, x, y); return [q[0] * W, q[1] * H]; }; // U = width of the whole, unturned page
     for (const a of list) {
       if (a.t === 'pen' || a.t === 'hl') {
         c.save();
         c.globalAlpha = a.t === 'hl' ? 0.35 : 1;
         c.globalCompositeOperation = a.t === 'hl' ? 'multiply' : 'source-over';
-        c.strokeStyle = a.c; c.lineWidth = Math.max(1, (a.w / 1000) * W);
+        c.strokeStyle = a.c; c.lineWidth = Math.max(1, (a.w / 1000) * U);
         c.lineCap = a.t === 'hl' ? 'butt' : 'round'; c.lineJoin = 'round';
         c.beginPath();
-        const p = a.p;
-        c.moveTo(p[0] * W, p[1] * H);
-        if (p.length === 2) c.lineTo(p[0] * W + 0.1, p[1] * H);
+        const p = []; for (let k = 0; k < a.p.length; k += 2) p.push(...at(a.p[k], a.p[k + 1]));
+        c.moveTo(p[0], p[1]);
+        if (p.length === 2) c.lineTo(p[0] + 0.1, p[1]);
         for (let k = 2; k < p.length; k += 2) {
           // smooth: quadratic curves through the midpoints
-          if (k + 2 < p.length) { const mx = (p[k] + p[k + 2]) / 2, my = (p[k + 1] + p[k + 3]) / 2; c.quadraticCurveTo(p[k] * W, p[k + 1] * H, mx * W, my * H); }
-          else c.lineTo(p[k] * W, p[k + 1] * H);
+          if (k + 2 < p.length) { const mx = (p[k] + p[k + 2]) / 2, my = (p[k + 1] + p[k + 3]) / 2; c.quadraticCurveTo(p[k], p[k + 1], mx, my); }
+          else c.lineTo(p[k], p[k + 1]);
         }
         c.stroke();
         c.restore();
       } else if (a.t === 'stamp') {
-        const size = (a.z / 1000) * W;
+        const size = (a.z / 1000) * U;
         c.save();
         c.fillStyle = a.c || '#e5383b'; c.strokeStyle = a.c || '#e5383b';
         c.textAlign = 'center'; c.textBaseline = 'middle';
-        const x = a.x * W, y = a.y * H;
+        const [x, y] = at(a.x, a.y);
         if (a.s === 'fermata') {
           c.lineWidth = size * 0.09; c.beginPath(); c.arc(x, y + size * 0.15, size * 0.45, Math.PI, 0); c.stroke();
           c.beginPath(); c.arc(x, y + size * 0.05, size * 0.08, 0, Math.PI * 2); c.fill();
@@ -396,12 +513,12 @@ export class DocView {
       }
     }
   }
-  // point on page P in 0..1
-  rel(P, e) { const r = P.an.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]; }
+  // point on the page of the file in 0..1
+  rel(P, e) { const r = P.an.getBoundingClientRect(); return this.inv(P, (e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height); }
   eraseAt(P, x, y) {
-    const list = this.ann[P.i];
+    const list = this.ann[P.src];
     if (!list || !list.length) return false;
-    const rx = 0.018, ry = rx * P.ratio;
+    const rx = 0.018, ry = rx * P.own;
     const hit = (a) => {
       if (a.t === 'stamp') return Math.abs(a.x - x) < rx * 1.6 && Math.abs(a.y - y) < ry * 1.6;
       for (let k = 0; k < a.p.length; k += 2) if (Math.abs(a.p[k] - x) < rx && Math.abs(a.p[k + 1] - y) < ry) return true;
@@ -410,7 +527,7 @@ export class DocView {
     const keep = list.filter((a) => !hit(a));
     if (keep.length === list.length) return false;
     if (!this.erasing) { this.pushUndo(); this.erasing = true; }
-    this.ann[P.i] = keep;
+    this.ann[P.src] = keep;
     this.drawAnn(P);
     return true;
   }
@@ -423,7 +540,7 @@ export class DocView {
       let tool = penBtn ? 'erase' : this.tool;
       // the pen draws even in "Ansehen" (a pen is for writing); with a pen around, fingers only scroll
       if (tool === 'none' && e.pointerType === 'pen') tool = 'pen';
-      if (tool === 'none') return;
+      if (tool === 'none' || tool === 'link') return;
       if (e.pointerType === 'touch' && this.penSeen) return;
       e.preventDefault();
       try { an.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
@@ -434,7 +551,7 @@ export class DocView {
         let s = this.stamp;
         if (tool === 'text') { s = prompt('Text für die Anmerkung:', ''); if (!s) { pid = null; return; } s = s.slice(0, 60); }
         this.pushUndo();
-        (this.ann[P.i] = this.ann[P.i] || []).push({ t: 'stamp', s, x: +x.toFixed(4), y: +y.toFixed(4), z: tool === 'text' ? 22 : 34, c: this.color });
+        (this.ann[P.src] = this.ann[P.src] || []).push({ t: 'stamp', s, x: +x.toFixed(4), y: +y.toFixed(4), z: tool === 'text' ? 22 : 34, c: this.color });
         this.drawAnn(P); this.save();
         pid = null;
         return;
@@ -463,11 +580,11 @@ export class DocView {
       if (cur && cur.erase) { if (this.erasing) this.save(); this.erasing = false; cur = null; return; }
       if (cur && cur.p.length >= 2) {
         this.pushUndo();
-        (this.ann[P.i] = this.ann[P.i] || []).push(cur);
+        (this.ann[P.src] = this.ann[P.src] || []).push(cur);
         this.save();
       }
       cur = null;
-      this.drawAnn(P);
+      this.pages.forEach((q) => q.src === P.src && q.rendered && this.drawAnn(q));
     };
     an.addEventListener('pointerup', end);
     an.addEventListener('pointercancel', end);

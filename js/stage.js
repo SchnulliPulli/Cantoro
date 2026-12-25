@@ -1,0 +1,187 @@
+// Playing from PDFs and pictures: pages in any order, turned and cut · places and jumps · running along by time,
+// with a recording or the metronome · pedal and key assignment. The viewer itself is docview.js.
+import { Metronome } from './tools.js';
+
+export const MODES = [['scroll', 'Untereinander (rollen)', 'rows'], ['page', 'Seite für Seite', 'file'], ['half', 'Halbe Seiten umblättern', 'layers'], ['two', 'Zwei Seiten nebeneinander', 'cols']];
+export const LOOKS = [['', 'Weißes Papier'], ['sepia', 'Warmes Papier'], ['night', 'Nacht (dunkel)']];
+export const ACTIONS = [['next', 'Weiter blättern'], ['prev', 'Zurück blättern'], ['play', 'Start / Pause'], ['link', 'Nächster Sprung'], ['song', 'Nächstes Stück der Setliste'], ['back', 'Voriges Stück der Setliste'], ['stage', 'Bedienung aus / an']];
+const mmss = (s) => `${Math.floor(Math.max(0, s) / 60)}:${String(Math.floor(Math.max(0, s) % 60)).padStart(2, '0')}`;
+const secs = (t) => { const m = /^\s*(\d+)(?:[:.](\d{1,2}))?\s*$/.exec(t); return m ? (m[2] != null ? +m[1] * 60 + +m[2] : +m[1] * 60) : 0; };
+export const keyName = (k) => ({ ' ': 'Leertaste', ArrowRight: '→', ArrowLeft: '←', ArrowUp: '↑', ArrowDown: '↓', PageUp: 'Bild ↑', PageDown: 'Bild ↓', Enter: 'Eingabe' }[k] || k.replace(/^cc(\d+)$/, 'MIDI-Regler $1').replace(/^pc(\d+)$/, (_, n) => 'MIDI-Programm ' + (+n + 1)));
+
+/** the printed part of a picture: [l, t, r, b] with a small margin, or null when nothing is worth cutting */
+export function inkBox(cv) {
+  const w = cv.width, h = cv.height, d = cv.getContext('2d').getImageData(0, 0, w, h).data, col = new Uint16Array(w), row = new Uint16Array(h), mx = Math.round(w * 0.015), my = Math.round(h * 0.015);
+  for (let y = my; y < h - my; y++) for (let x = mx; x < w - mx; x++) { const i = (y * w + x) * 4; if (d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11 < 140) { col[x]++; row[y]++; } }
+  const first = (a, n) => { for (let i = 0; i < a.length; i++) if (a[i] >= n) return i; return -1; }, last = (a, n) => { for (let i = a.length - 1; i >= 0; i--) if (a[i] >= n) return i; return -1; };
+  const l = first(col, 2), r = last(col, 2), t = first(row, 2), b = last(row, 2); if (l < 0 || t < 0 || r - l < w * 0.2 || b - t < h * 0.05) return null;
+  const c = [Math.max(0, l / w - 0.015), Math.max(0, t / h - 0.012), Math.min(1, (r + 1) / w + 0.015), Math.min(1, (b + 1) / h + 0.012)].map((v) => +v.toFixed(4)); return (c[2] - c[0]) * (c[3] - c[1]) > 0.97 ? null : c;
+}
+
+export function setupStage({ view: V, engine, store, settings, save, pop, dialog, toast, esc, ico, look, song }) {
+  const root = V.root, own = () => (V.view.pages && V.pageList() === V.view.pages ? V.view.pages : V.src.map((_, p) => ({ p })));
+  // ---------- order, turn, cut ----------
+  const small = async (q, w = 300) => { const S = V.src[q.p], rot = q.r || 0, c = q.c || [0, 0, 1, 1], ratio = ((rot % 180 ? 1 / S.ratio : S.ratio) * (c[2] - c[0])) / (c[3] - c[1]), cv = document.createElement('canvas'); await V.paint(cv, S, rot, c, w, Math.max(1, Math.round(w / ratio))); return cv; };
+  const plain = (l) => l.every((q, i) => q.p === i && !q.r && !q.c && !q.off) && l.length === V.src.length;
+  const setPages = (l) => { const at = V.srcNow(); V.saveView({ pages: plain(l) ? null : l }); V.buildPages(0); const P = V.pages.find((x) => x.src === at); if (P) V.goTo(P.i, 0, true); };
+  async function trim(on) {
+    const l = own().map((q) => { const n = { ...q }; delete n.c; return n; });
+    if (on) { toast('Ränder werden gesucht …', 1200); for (const q of l) { const c = inkBox(await small(q)); if (c) q.c = c; } if (!V.rec) return; }
+    setPages(l); if (on) toast(l.some((q) => q.c) ? 'Ränder abgeschnitten. Die Datei selbst bleibt unverändert.' : 'Hier gibt es keine breiten Ränder.', 2600);
+  }
+  function pagesDialog() {
+    const l = own().map((q) => ({ ...q })), d = document.createElement('div'), rec = V.rec; d.className = 'modal lib-dlg pg-dlg';
+    d.innerHTML = `<div class="modal-card"><h3>Seiten ordnen</h3><p class="muted small">Reihenfolge ändern, für Wiederholungen verdoppeln, drehen, zuschneiden oder ausblenden. Die Datei selbst bleibt unverändert.</p><div class="pg-grid"></div><div class="row-inline end"><button class="btn" data-reset>Wie in der Datei</button><span style="flex:1"></span><button class="btn" data-x>Abbrechen</button><button class="btn primary" data-ok>Fertig</button></div></div>`;
+    document.body.appendChild(d); const G = d.querySelector('.pg-grid'), done = new Map(); let run = 0;
+    const key = (q) => [q.p, q.r || 0, q.c || ''].join('|');
+    const draw = async () => {
+      const id = ++run, top = G.scrollTop; let n = 0;
+      G.innerHTML = l.map((q, i) => `<div class="pg-i${q.off ? ' off' : ''}" data-i="${i}"><div class="pg-pic"></div><button class="pg-n" data-a="to" title="An eine andere Stelle setzen">${q.off ? 'aus' : ++n}</button><div class="pg-b"><button data-a="l" title="Nach vorn"${i ? '' : ' disabled'}>${ico('left')}</button><button data-a="r" title="Nach hinten"${i < l.length - 1 ? '' : ' disabled'}>${ico('right')}</button><button data-a="turn" title="Drehen">${ico('redo')}</button><button data-a="cut" title="Zuschneiden">${ico('crop')}</button><button data-a="copy" title="Verdoppeln">${ico('copy')}</button><button data-a="off" title="${q.off ? 'Wieder zeigen' : 'Ausblenden'}">${ico(q.off ? 'eye' : 'x')}</button></div></div>`).join(''); G.scrollTop = top;
+      for (let i = 0; i < l.length; i++) { const q = l[i], k = key(q); try { if (!done.has(k)) done.set(k, (await small(q, 220)).toDataURL('image/jpeg', 0.7)); } catch (e) { continue; } if (id !== run || !d.isConnected) return; const im = new Image(); im.src = done.get(k); im.alt = ''; G.children[i].firstChild.replaceChildren(im); }
+    };
+    d.onclick = (e) => {
+      if (e.target === d || e.target.closest('[data-x]')) { d.remove(); return; }
+      if (e.target.closest('[data-reset]')) { l.splice(0, l.length, ...V.src.map((_, p) => ({ p }))); draw(); return; }
+      if (e.target.closest('[data-ok]')) { if (!l.some((q) => !q.off)) { toast('Mindestens eine Seite muss sichtbar bleiben.'); return; } d.remove(); if (V.rec === rec) setPages(l); return; }
+      const b = e.target.closest('[data-a]'); if (!b) return; const i = +b.closest('[data-i]').dataset.i, q = l[i], a = b.dataset.a;
+      if (a === 'l' || a === 'r') { const j = i + (a === 'l' ? -1 : 1); [l[i], l[j]] = [l[j], l[i]]; }
+      else if (a === 'turn') { q.r = ((q.r || 0) + 90) % 360; if (q.c) q.c = [1 - q.c[3], q.c[0], 1 - q.c[1], q.c[2]]; if (!q.r) delete q.r; }
+      else if (a === 'copy') l.splice(i + 1, 0, { ...q });
+      else if (a === 'off') { if (l.some((x, j) => j !== i && x.p === q.p) && !q.off) l.splice(i, 1); else if (q.off) delete q.off; else q.off = 1; }
+      else if (a === 'to') { const n = parseInt(prompt(`An welche Stelle? (1–${l.length})`, i + 1), 10); if (!n) return; l.splice(Math.max(0, Math.min(l.length - 1, n - 1)), 0, l.splice(i, 1)[0]); }
+      else if (a === 'cut') { cutDialog(q, (c, all) => { for (const x of all ? l : [q]) if (c) x.c = c.slice(); else delete x.c; draw(); }); return; }
+      draw();
+    };
+    draw();
+  }
+  async function cutDialog(q, ok) {
+    const full = await small({ p: q.p, r: q.r }, 900), d = document.createElement('div'); let c = (q.c || [0, 0, 1, 1]).slice(), g = null; d.className = 'modal lib-dlg cut-dlg';
+    d.innerHTML = `<div class="modal-card"><h3>Zuschneiden</h3><p class="muted small">Ziehe die Ränder oder Ecken des Rahmens.</p><div class="cut-box"><div class="cut-fr"><i></i><i></i><i></i><i></i></div></div><label class="sw"><input type="checkbox" data-all> <span>Für alle Seiten übernehmen</span></label><div class="row-inline end"><button class="btn" data-auto>Automatisch</button><button class="btn" data-full>Ganze Seite</button><span style="flex:1"></span><button class="btn" data-x>Abbrechen</button><button class="btn primary" data-ok>Übernehmen</button></div></div>`;
+    document.body.appendChild(d); const B = d.querySelector('.cut-box'), F = d.querySelector('.cut-fr'); B.prepend(full); const show = () => { F.style.cssText = `left:${c[0] * 100}%;top:${c[1] * 100}%;width:${(c[2] - c[0]) * 100}%;height:${(c[3] - c[1]) * 100}%`; }; show();
+    const at = (e) => { const r = B.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height, r]; };
+    B.onpointerdown = (e) => { const [x, y, r] = at(e), nx = 34 / r.width, ny = 34 / r.height, dl = Math.abs(x - c[0]), dr = Math.abs(x - c[2]), dt = Math.abs(y - c[1]), db = Math.abs(y - c[3]); g = { h: Math.min(dl, dr) < nx ? (dl < dr ? 0 : 2) : null, v: Math.min(dt, db) < ny ? (dt < db ? 1 : 3) : null, x, y, c: c.slice() }; B.setPointerCapture(e.pointerId); e.preventDefault(); };
+    B.onpointermove = (e) => {
+      if (!g) return; const [x, y] = at(e), dx = x - g.x, dy = y - g.y, lim = (v) => Math.max(0, Math.min(1, v)); c = g.c.slice();
+      if (g.h == null && g.v == null) { const mx = Math.max(-c[0], Math.min(1 - c[2], dx)), my = Math.max(-c[1], Math.min(1 - c[3], dy)); c = [c[0] + mx, c[1] + my, c[2] + mx, c[3] + my]; }
+      if (g.h === 0) c[0] = Math.min(lim(c[0] + dx), c[2] - 0.1); if (g.h === 2) c[2] = Math.max(lim(c[2] + dx), c[0] + 0.1); if (g.v === 1) c[1] = Math.min(lim(c[1] + dy), c[3] - 0.08); if (g.v === 3) c[3] = Math.max(lim(c[3] + dy), c[1] + 0.08); show();
+    };
+    B.onpointerup = B.onpointercancel = () => { g = null; };
+    d.onclick = (e) => {
+      if (e.target.closest('[data-x]')) d.remove(); else if (e.target.closest('[data-full]')) { c = [0, 0, 1, 1]; show(); } else if (e.target.closest('[data-auto]')) { c = inkBox(full) || [0, 0, 1, 1]; show(); }
+      else if (e.target.closest('[data-ok]')) { const n = c.map((v) => +v.toFixed(4)); d.remove(); ok(n[0] < 0.004 && n[1] < 0.004 && n[2] > 0.996 && n[3] > 0.996 ? null : n, d.querySelector('[data-all]').checked); }
+    };
+  }
+  // ---------- places and jumps ----------
+  const nowPlace = () => { const P = V.pages[V.cur || 0], y = V.paged ? 0 : Math.max(0, Math.min(1, (V.scroller.scrollTop + V.scroller.clientHeight * 0.25 - P.el.offsetTop) / P.h)); return { p: P.src, y: V.inv(P, 0.5, y < 0.02 ? 0 : y)[1], x: V.inv(P, 0.5, y)[0] }; };
+  let pick = null;
+  function setJump() {
+    let a = null; V.setStage(false); V.setTool('link'); pick = true; toast('Tippe auf die Stelle, an der gesprungen wird.', 4000);
+    V.onPick = (P, [x, y]) => {
+      const q = [P.src, +x.toFixed(4), +y.toFixed(4)]; if (!a) { a = q; toast('Und jetzt auf das Ziel. Du kannst dorthin blättern.', 4500); return; }
+      V.saveView({ links: [...(V.view.links || []), { a, b: q }] }); V.placePins(); V.setTool('none'); V.onPick = null; pick = null; toast('Sprung gesetzt. Antippen springt zum Ziel.', 2600);
+    };
+  }
+  function marks(btn) {
+    const M = V.view.marks || [], L = V.view.links || [], place = (m) => { const P = V.pages.find((x) => x.src === m.p); return P ? 'S. ' + (P.i + 1) : 'ausgeblendet'; };
+    pop(btn, [...(M.length ? ['Stellen', ...M.map((m) => ['pin', esc(m.n), place(m), () => V.goSrc(m.p, m.x ?? 0.5, m.y || 0)])] : []), ...(L.length ? ['Sprünge', ...L.map((q, k) => ['right', `Sprung ${k + 1}`, `${place({ p: q.a[0] })} → ${place({ p: q.b[0] })}`, () => V.jump(k)])] : []), M.length || L.length ? '-' : null,
+      ['plus', 'Diese Stelle merken …', '', () => { const n = prompt('Name der Stelle:', `Seite ${(V.cur || 0) + 1}`); if (n && n.trim()) { V.saveView({ marks: [...M, { n: n.trim().slice(0, 60), ...nowPlace() }] }); toast('Gemerkt.', 1200); } }], ['plus', 'Sprung setzen (z. B. D. S., Coda)', '', setJump],
+      ...(M.length || L.length ? [['trash', 'Stellen und Sprünge löschen …', '', dropMarks]] : [])]);
+  }
+  function dropMarks() {
+    const M = V.view.marks || [], L = V.view.links || [];
+    dialog('Was soll weg?', [...M.map((m, i) => `<label class="sw"><input type="checkbox" data-m="${i}"> <span>${esc(m.n)}</span></label>`), ...L.map((_, i) => `<label class="sw"><input type="checkbox" data-l="${i}"> <span>Sprung ${i + 1}</span></label>`)].join(''), (d) => {
+      const on = (k, i) => d.querySelector(`[data-${k}="${i}"]`).checked, m = M.filter((_, i) => !on('m', i)), l = L.filter((_, i) => !on('l', i)); V.saveView({ marks: m.length ? m : null, links: l.length ? l : null }); V.placePins();
+    });
+  }
+  // ---------- view menu ----------
+  function view(btn) {
+    const cur = settings.paper || '';
+    pop(btn, ['Blättern', ...MODES.map(([k, t, i]) => [i, t, '', () => V.setMode(k), V.mode === k]), 'Papier', ...LOOKS.map(([k, t]) => ['file', t, '', () => look(k), cur === k]), '-',
+      ['expand', 'Nur das Blatt zeigen', '', () => V.setStage(true)], ['layers', 'Seiten ordnen …', '', pagesDialog], own().some((q) => q.c) ? ['crop', 'Ränder wieder zeigen', '', () => trim(false)] : ['crop', 'Ränder abschneiden', '', () => trim(true)], ['hand', 'Fußpedal und Tasten …', '', pedalDialog]]);
+  }
+  // ---------- running along ----------
+  const box = document.createElement('div'); box.className = 'dv-run hidden'; root.appendChild(box); const beat = document.createElement('div'); beat.className = 'dv-beat hidden'; root.appendChild(beat);
+  const R = { on: false, t: 0, audio: null, url: '', learn: null, last: 0, a: null, b: null, wait: false }; let raf = 0;
+  const metro = new Metronome(engine, (b, bar) => { beat.className = 'dv-beat' + (b ? '' : ' one'); beat.innerHTML = Array.from({ length: metro.beats }, (_, i) => `<i class="${i === b ? 'on' : ''}"></i>`).join(''); if (R.wait && bar >= 1) { R.wait = false; begin(); if (R.audio) hush(); } });
+  const hush = () => { metro.stop(); beat.classList.add('hidden'); };
+  const dur = () => (R.audio && isFinite(R.audio.duration) ? R.audio.duration : V.view.dur || 180), now = () => (R.audio ? R.audio.currentTime : R.t);
+  const q = (s) => box.querySelector(s);
+  function draw() {
+    const v = V.view, has = !!v.audio, h = has && R.audio;
+    box.innerHTML = `<div class="dr-h"><button class="btn primary" data-r="play" title="Start / Pause">${ico(R.on ? 'pause' : 'play')}</button><input type="range" data-r="pos" min="0" max="1000" value="0" aria-label="Stelle"><span class="dr-t"></span><button class="opts-x" data-r="x" title="Schließen">${ico('x')}</button></div>
+      <div class="dr-r"><span>Tonspur</span>${has ? `<b class="dr-n">${esc(v.audioName || 'Aufnahme')}</b><button class="mini" data-r="aoff">Entfernen</button>` : `<button class="mini" data-r="file">Datei wählen</button><button class="mini" data-r="rec">Aus Aufnahmen</button><input type="file" accept="audio/*" hidden>`}</div>
+      ${h ? `<div class="dr-r"><span>Tempo</span><input type="range" data-r="rate" min="50" max="125" step="1" value="${Math.round((v.rate || 1) * 100)}" aria-label="Tempo"><output>${Math.round((v.rate || 1) * 100)} %</output><button class="mini${R.a != null ? ' active' : ''}" data-r="a" title="Anfang der Schleife">A</button><button class="mini${R.b != null ? ' active' : ''}" data-r="b" title="Ende der Schleife">B</button></div>` : `<label class="dr-r"><span>Dauer</span><input type="text" inputmode="numeric" data-r="dur" value="${mmss(v.dur || 180)}" aria-label="Dauer in Minuten und Sekunden"><small class="muted">Min:Sek</small></label>`}
+      <div class="dr-r"><span>Blättern</span><label class="sw"><input type="checkbox" data-r="follow"${v.follow === false ? '' : ' checked'}> <span>von selbst</span></label>${v.turns ? '<button class="mini" data-r="forget">Zeiten vergessen</button>' : ''}<button class="mini${R.learn ? ' active' : ''}" data-r="learn" title="Einmal mitlaufen lassen und selbst blättern. Cantoro merkt sich die Zeiten.">${R.learn ? 'Fertig gelernt' : 'Zeiten lernen'}</button></div>
+      <div class="dr-r"><span>Metronom</span><input type="number" data-r="bpm" min="20" max="300" value="${v.bpm || 90}" aria-label="Schläge pro Minute"><select data-r="beats" aria-label="Schläge je Takt">${[1, 2, 3, 4, 5, 6, 7].map((n) => `<option${n === (v.beats || 4) ? ' selected' : ''}>${n}</option>`).join('')}</select><select data-r="click" aria-label="Metronom">${[['', 'aus'], ['in', 'nur einzählen'], ['on', 'ganz durch']].map(([k, t]) => `<option value="${k}"${(v.click || '') === k ? ' selected' : ''}>${t}</option>`).join('')}</select></div>`;
+    tickUi();
+  }
+  const tickUi = () => { if (box.classList.contains('hidden')) return; const d = dur(), t = now(); q('.dr-t').textContent = `${mmss(t)} / ${mmss(d)}`; if (document.activeElement !== q('[data-r=pos]')) q('[data-r=pos]').value = d ? (t / d) * 1000 : 0; };
+  async function loadAudio() {
+    dropAudio(); const id = V.view.audio, rec = V.rec; if (!id) return; const r = await store.get('recordings', id).catch(() => null); if (V.rec !== rec) return; if (!r || !r.blob) { V.saveView({ audio: null, audioName: null }); return; }
+    R.url = URL.createObjectURL(r.blob); R.audio = new Audio(R.url); R.audio.preservesPitch = true; R.audio.playbackRate = V.view.rate || 1; R.audio.onloadedmetadata = draw; R.audio.onended = () => stop(true);
+  }
+  function dropAudio() { if (R.audio) { R.audio.pause(); R.audio.src = ''; } if (R.url) URL.revokeObjectURL(R.url); R.audio = null; R.url = ''; R.a = R.b = null; }
+  // where the pages have to be at time t: learned turns, or spread evenly over the whole time
+  function follow(t, dt) {
+    if (R.learn || V.view.follow === false) return; const T = V.view.turns;
+    if (T) { let e = T[0]; for (const x of T) if (x.t <= t + 0.02) e = x; if (R.pg !== e) { R.pg = e; if (e.pg !== V.cur || !!e.h !== V.half) { V.goTo(e.h ? e.pg - 1 : e.pg); if (e.h && V.mode === 'half') V.step(1); } } return; }
+    const f = t / dur();
+    if (V.paged) { const n = V.pages.length, per = V.cols, k = V.mode === 'half' && per === 1 ? Math.min(2 * n - 2, Math.floor(f * (2 * n - 1))) : Math.min(Math.ceil(n / per) - 1, Math.floor(f * Math.ceil(n / per))); if (R.pg !== k) { const first = R.pg == null; R.pg = k; if (V.mode === 'half' && per === 1) { V.goTo(k >> 1); if (k % 2) V.step(1); } else if (!first || t < 1) V.goTo(k * per); } return; }
+    const L = V.pages[V.pages.length - 1], all = L.el.offsetTop + L.h, sc = V.scroller, a = sc.clientHeight * 0.4; if (f * all < a || (1 - f) * all < sc.clientHeight - a - 10) return; // the first and the last lines are on the screen anyway
+    R.px = (R.px || 0) + (dt / dur()) * all; const px = Math.floor(R.px); if (px) { R.px -= px; sc.scrollTop += px; }
+  }
+  function loop() {
+    if (!R.on) return; const n = performance.now(), dt = Math.min(1, (n - R.last) / 1000); R.last = n; if (!R.audio) R.t += dt;
+    let t = now(); if (R.b != null && t >= R.b) { seek(R.a || 0); t = now(); } follow(t, dt * (R.audio ? R.audio.playbackRate : 1)); tickUi(); if (!R.audio && t >= dur()) { stop(true); return; } raf = requestAnimationFrame(loop);
+  }
+  const seek = (t) => { R.pg = null; if (R.audio) R.audio.currentTime = t; else R.t = t; };
+  function begin() { if (now() < 0.05 && !R.learn && V.view.follow !== false) V.goTo(0, 0, true); R.on = true; R.pg = null; R.last = performance.now(); if (R.audio) R.audio.play().catch((e) => { stop(); toast('Tonspur: ' + e.message, 3000); }); cancelAnimationFrame(raf); raf = requestAnimationFrame(loop); draw(); }
+  function start() { const c = V.view.click; if (c && !metro.running) { metro.bpm = V.view.bpm || 90; metro.setBeats(V.view.beats || 4); metro.accents[0] = 2; R.wait = true; metro.start(); return; } begin(); }
+  function stop(end = false) { const was = R.on || R.wait; R.on = R.wait = false; cancelAnimationFrame(raf); if (R.audio) R.audio.pause(); hush(); if (end) { seek(0); if (R.learn) learnt(); } if (was && V.rec) draw(); }
+  const toggle = () => { if (R.on || R.wait) stop(); else start(); };
+  function learnt() { const l = R.learn; R.learn = null; if (l && l.length > 1) { V.saveView({ turns: l }); toast(`${l.length - 1} Umblätter-Stellen gemerkt.`, 2400); } }
+  box.addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-r]'), a = b && b.dataset.r; if (!a) return;
+    if (a === 'play') toggle(); else if (a === 'x') box.classList.add('hidden'); else if (a === 'file') q('input[type=file]').click(); else if (a === 'rec') pickRec(b);
+    else if (a === 'aoff') { stop(); dropAudio(); V.saveView({ audio: null, audioName: null, rate: null }); draw(); }
+    else if (a === 'a' || a === 'b') { R[a] = R[a] != null ? null : now(); if (R.a != null && R.b != null && R.b <= R.a) R[a === 'a' ? 'b' : 'a'] = null; draw(); }
+    else if (a === 'forget') { V.saveView({ turns: null }); draw(); }
+    else if (a === 'learn') { if (R.learn) { stop(); learnt(); draw(); } else { stop(); seek(0); V.goTo(0, 0, true); R.learn = [{ t: 0, pg: 0 }]; start(); draw(); toast('Blättere jetzt selbst, passend zur Musik.', 3000); } }
+  });
+  box.addEventListener('input', (e) => { const a = e.target.dataset.r; if (a === 'pos') { seek((e.target.value / 1000) * dur()); q('.dr-t').textContent = `${mmss(now())} / ${mmss(dur())}`; } if (a === 'rate') { const v = e.target.value / 100; if (R.audio) R.audio.playbackRate = v; e.target.nextElementSibling.textContent = e.target.value + ' %'; V.saveView({ rate: v }); } });
+  box.addEventListener('change', (e) => {
+    const x = e.target, a = x.dataset.r; if (x.type === 'file') { const f = x.files[0]; if (f) addAudio(f); return; }
+    if (a === 'dur') { const s = secs(x.value); if (s >= 5) V.saveView({ dur: s }); draw(); } if (a === 'follow') V.saveView({ follow: x.checked ? null : false }); if (a === 'bpm') { V.saveView({ bpm: Math.max(20, Math.min(300, +x.value || 90)) }); metro.setBpm(V.view.bpm); } if (a === 'beats') { V.saveView({ beats: +x.value }); metro.setBeats(+x.value); } if (a === 'click') { V.saveView({ click: x.value || null }); if (x.value !== 'on' && !R.wait) hush(); }
+  });
+  async function addAudio(f) { const id = 'a' + Date.now(), name = f.name.replace(/\.[^.]+$/, ''), rec = V.rec; try { await store.put('recordings', { id, kind: 'audio', name, blob: f, mime: f.type || 'audio/mpeg', created: Date.now() }); } catch (e) { toast('Speichern fehlgeschlagen: ' + e.message, 4000); return; } if (V.rec !== rec) return; V.saveView({ audio: id, audioName: name }); await loadAudio(); draw(); }
+  async function pickRec(b) { const l = (await store.all('recordings')).filter((r) => r.kind === 'audio' && r.blob).sort((x, y) => y.created - x.created).slice(0, 30); if (!l.length) { toast('Noch keine Tonaufnahmen vorhanden.'); return; } pop(b, l.map((r) => ['wave', esc(r.name), '', async () => { V.saveView({ audio: r.id, audioName: r.name }); await loadAudio(); draw(); }])); }
+  // ---------- pedal and keys ----------
+  const keys = () => settings.pedal || (settings.pedal = {});
+  function pedalDialog() {
+    let wait = null; const row = () => ACTIONS.map(([a, t]) => { const l = Object.keys(keys()).filter((k) => keys()[k] === a); return `<div class="pd-r"><span>${t}</span><span class="pd-k">${l.map((k) => `<button class="mini" data-del="${esc(k)}" title="Entfernen">${esc(keyName(k))} ×</button>`).join('')}<button class="mini${wait === a ? ' active' : ''}" data-set="${a}">${wait === a ? 'Jetzt drücken …' : 'Belegen'}</button></span></div>`; }).join('');
+    const d = dialog('Fußpedal und Tasten', `<p class="muted small">Tippe auf „Belegen“ und drücke dann das Pedal oder die Taste. Auch Schalter an einem MIDI-Klavier gehen. Ohne Belegung blättern Pfeiltasten, Bild ↑/↓ und Leertaste.</p><div class="pd-l">${row()}</div>`, () => { off(); }), L = d.querySelector('.pd-l');
+    d.querySelector('[data-x]').remove(); d.querySelector('[data-ok]').textContent = 'Fertig';
+    const redraw = () => { L.innerHTML = row(); }, take = (k) => { if (!d.isConnected) { off(); return false; } if (!wait) return false; keys()[k] = wait; wait = null; save(); redraw(); return true; };
+    const kd = (e) => { if (!d.isConnected) { off(); return; } if (!wait || /^(Shift|Control|Alt|Meta|AltGraph)$/.test(e.key)) return; e.preventDefault(); e.stopImmediatePropagation(); if (e.key === 'Escape') { wait = null; redraw(); } else take(e.key); }, off = () => { removeEventListener('keydown', kd, true); taking = null; };
+    addEventListener('keydown', kd, true); taking = take;
+    L.onclick = (e) => { const s = e.target.closest('[data-set]'), x = e.target.closest('[data-del]'); if (s) { wait = wait === s.dataset.set ? null : s.dataset.set; s.blur(); redraw(); } if (x) { delete keys()[x.dataset.del]; save(); redraw(); } };
+  }
+  let taking = null;
+  // an action in the viewer; true = done
+  function act(a) {
+    if (a === 'next') V.turn(1); else if (a === 'prev') V.turn(-1); else if (a === 'play') toggle(); else if (a === 'stage') V.setStage(!V.stage); else if (a === 'song') song(1); else if (a === 'back') song(-1);
+    else if (a === 'link') { const L = V.view.links || [], c = V.srcNow(), k = L.findIndex((x) => x.a[0] === c); if (k < 0) toast('Auf dieser Seite ist kein Sprung.', 1500); else V.jump(L.length > 1 && L.filter((x) => x.a[0] === c).length > 1 ? nextLink(L, c) : k); }
+    return true;
+  }
+  let lastLink = -1; const nextLink = (L, c) => { const l = L.map((x, i) => i).filter((i) => L[i].a[0] === c); lastLink = l.find((i) => i > lastLink) ?? l[0]; return lastLink; };
+  V.extra = {
+    view, marks, run: () => { if (box.classList.toggle('hidden')) return; draw(); },
+    key: (e) => { const a = !e.ctrlKey && !e.metaKey && !e.altKey && keys()[e.key]; return a ? e.repeat || act(a) : false; },
+    esc: () => { if (pick) { pick = null; V.onPick = null; } if (box.classList.contains('hidden')) return false; box.classList.add('hidden'); return true; },
+    opened: () => { R.t = 0; R.pg = null; R.learn = null; loadAudio().then(() => { if (!box.classList.contains('hidden')) draw(); }); },
+    closing: () => { stop(); R.learn = null; dropAudio(); pick = null; V.onPick = null; },
+    staged: (on) => { if (on) box.classList.add('hidden'); },
+    turned: (cur) => { if (R.learn && R.on) R.learn.push({ t: +now().toFixed(2), pg: cur, ...(V.half ? { h: 1 } : {}) }); },
+  };
+  return { act, pedalDialog, midi: (k) => (taking ? taking(k) : false), actionOf: (k) => keys()[k], run: R };
+}

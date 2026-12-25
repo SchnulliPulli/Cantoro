@@ -44,6 +44,8 @@ import { Recorder, recordingToMidi, Metronome, AudioRecorder, connectMidi, midi,
 import { cloud, cloudInit, cloudState, cloudSync, scheduleCloud, configureCloud, finishRedirect, googleConnect, cloudApp, webdavConnect, dsmLogin, cloudDisconnect, setAuto, renameDevice, redirectUri, modeName } from './cloudsync.js';
 import { startTour, tourRunning } from './tour.js';
 import { pdfPages, DocView, docKind } from './docview.js';
+import { setupStage, LOOKS } from './stage.js';
+import { setupSetlists } from './setlist.js';
 import { initData, configureData, docGet, docPut, docDel, docsIndexGet, docsIndexSet, flushData, storageInfo, requestPersist, backupBlob, backupName, restoreBackup, isCantoroBackup, folderSupported, folderInit, folderChoose, folderReconnect, folderForget, folderState, scheduleSync, syncNow, markChanged, backupDue, backupDone, backupSnooze } from './data.js';
 import { SCHEMA, migrateRecord } from './schema.js';
 // data first: editor tabs live in IndexedDB (older data is moved there once, see data.js)
@@ -1382,8 +1384,9 @@ function savePieceSettings(patch) {
 // ----- PDF / image viewer with annotations (docview.js) -----
 const docView = new DocView($('docView'), {
   toast: (m, ms) => toast(m, ms),
-  onSave: (rec) => { store.get('scores', rec.id).then((r) => { if (!r) return; r.ann = rec.ann; r.dvPage = rec.dvPage; return store.put('scores', r); }).catch((e) => toast('Speichern fehlgeschlagen: ' + e.message, 4000)); },
-  onClose: () => { $('app').classList.remove('dv-open'); if (omr.fromDoc) return; renderLibrary(); if (activeTab === 'score' || activeTab === 'edit') $('library').classList.remove('hidden'); },
+  onSave: (rec) => { store.get('scores', rec.id).then((r) => { if (!r) return; r.ann = rec.ann; r.dvPage = rec.dvPage; if (rec.view && Object.keys(rec.view).length) r.view = rec.view; else delete r.view; return store.put('scores', r); }).catch((e) => toast('Speichern fehlgeschlagen: ' + e.message, 4000)); },
+  onEnd: (d) => { if (!sets.running()) toast(d > 0 ? 'Letzte Seite' : 'Erste Seite', 900); else sets.step(d); },
+  onClose: () => { $('app').classList.remove('dv-open'); placeSet(); if (omr.fromDoc) return; renderLibrary(); if (activeTab === 'score' || activeTab === 'edit') $('library').classList.remove('hidden'); },
   // "Noten erkennen" in the PDF / picture viewer: a new piece in the editor, the page goes to the recognition
   onOmr: async (canvas, info) => {
     // a PDF with several pages is handed on as a whole; which pages are read is chosen there
@@ -1400,8 +1403,35 @@ const docView = new DocView($('docView'), {
 function openDocView(rec) {
   $('library').classList.add('hidden');
   $('app').classList.add('dv-open');
-  docView.open(rec);
+  placeSet();
+  return docView.open(rec);
 }
+// paper: white, warm or dark, for the viewer and the notes alike
+function setPaper(k) { settings.paper = k; saveSettings(); syncPaper(); }
+function syncPaper() { const k = settings.paper || ''; $('app').dataset.paper = k; $('docView').dataset.paper = k; $('vmPaper').value = k; }
+$('vmPaper').innerHTML = LOOKS.map(([k, t]) => `<option value="${k}">${t}</option>`).join(''); $('vmPaper').onchange = () => setPaper($('vmPaper').value); syncPaper();
+const stage = setupStage({ view: docView, engine, store, settings, save: saveSettings, pop: (b, l) => popMenu(b, l), dialog: libDialog, toast: (m, ms) => toast(m, ms), esc, ico, look: setPaper, song: (d) => sets.running() ? sets.step(d) : toast('Gerade läuft keine Setliste.', 1500) });
+$('pedalBtn').onclick = () => stage.pedalDialog();
+// pedal and assigned keys in the notes; the viewer listens for itself
+function pedalAct(a) {
+  if (docView.open_) return stage.act(a);
+  if (activeTab !== 'score' || !score.steps.length || !$('library').classList.contains('hidden')) return false; const sh = $('osmd');
+  if (a === 'next' || a === 'prev') { const d = a === 'next' ? 1 : -1, end = d > 0 ? sh.scrollTop + sh.clientHeight >= sh.scrollHeight - 12 : sh.scrollTop < 12; if (end && sets.running()) sets.step(d); else sh.scrollBy({ top: d * sh.clientHeight * 0.85, behavior: 'smooth' }); }
+  else if (a === 'play') $('playBtn').click(); else if (a === 'stage') setScoreFocus(!scoreFocus); else if (a === 'song' || a === 'back') { if (!sets.running()) return false; sets.step(a === 'song' ? 1 : -1); } else return false;
+  return true;
+}
+addEventListener('keydown', (e) => { if (docView.open_ || inField(e) || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('.lib-dlg, #popMenu:not(.hidden)')) return; const a = stage.actionOf(e.key); if (a && (e.repeat ? activeTab === 'score' : pedalAct(a))) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+const midiSwitch = (k) => { if (stage.midi(k)) return; const a = stage.actionOf(k); if (a) pedalAct(a); };
+// the set list that is being played: its buttons stand on the sheet, in the notes and in the viewer
+const placeSet = () => { const home = docView.open_ || $('app').classList.contains('dv-open') ? $('docView') : document.querySelector('#tab-score .score-area'); if ($('setPill').parentElement !== home) home.appendChild($('setPill')); };
+const sets = setupSetlists({
+  box: $('setBox'), pill: $('setPill'), recs: () => store.all('scores').catch(() => []), pop: (b, l) => popMenu(b, l), dialog: libDialog, toast: (m, ms) => toast(m, ms), esc, ico, line: (r) => metaLine(r),
+  open: async (id) => {
+    const r = await store.get('scores', id); if (!r) return; if (score.playing) stopEverything();
+    if (docKind(r) === 'score') { if (docView.open_) { docView.close(true); docView.root.classList.add('hidden'); $('app').classList.remove('dv-open'); } if (activeTab !== 'score') showTab('score'); }
+    await openStored(id); placeSet();
+  },
+});
 // ----- library -----
 let importing = 0;
 async function importFiles(files) {
@@ -1453,7 +1483,7 @@ $('fileInput').onchange = (e) => { importFiles([...e.target.files]); e.target.va
 async function openStored(id, extra = {}) {
   const rec = await store.get('scores', id);
   if (!rec) return;
-  if (docKind(rec) !== 'score') { rec.opened = Date.now(); store.put('scores', rec); openDocView(rec); return; }
+  if (docKind(rec) !== 'score') { rec.opened = Date.now(); store.put('scores', rec); await openDocView(rec); return; }
   $('library').classList.add('hidden');
   await scoreBusy(true, rec.name);
   try {
@@ -1602,7 +1632,7 @@ function libRow(r) {
       if (a === 'fav') { r.fav = !r.fav; store.put('scores', r).then(renderLibrary); return; }
       if (a === 'more') {
         popMenu(at, [...(kind === 'score' ? [['play', 'Üben', '', () => openStored(r.id)], ['pen', 'Bearbeiten', '', async () => { await openStored(r.id); notesView('edit'); }]] : [['eye', 'Ansehen', '', () => openStored(r.id)]]),
-          '-', ['pen', 'Name, Ordner, Angaben …', '', () => pieceDialog(r)], ['download', 'Originaldatei speichern', '', () => download(new Blob([r.data]), r.file, 'application/octet-stream')], ['trash', 'Löschen', '', () => pieceDrop(r)]]);
+          '-', ['rows', 'In Setliste aufnehmen …', '', () => sets.addTo(r, at)], ['pen', 'Name, Ordner, Angaben …', '', () => pieceDialog(r)], ['download', 'Originaldatei speichern', '', () => download(new Blob([r.data]), r.file, 'application/octet-stream')], ['trash', 'Löschen', '', () => pieceDrop(r)]]);
         return;
       }
       openStored(r.id);
@@ -1620,6 +1650,7 @@ function libSection(sec) {
   document.querySelectorAll('#libTabs [data-sec]').forEach((b) => b.classList.toggle('on', b.dataset.sec === sec));
   $('libSecMine').classList.toggle('hidden', sec !== 'mine');
   $('libSecDemos').classList.toggle('hidden', sec !== 'demos');
+  $('libSecSets').classList.toggle('hidden', sec !== 'sets'); if (sec === 'sets') sets.draw();
   $('libSecImslp').classList.toggle('hidden', sec !== 'imslp');
   localStorage.setItem('cantoro-libsec', sec);
 }
@@ -2255,6 +2286,7 @@ midi.cb = {
   note: (m, v, on) => (on ? userDown(m, midiSoft ? v * 0.6 : v, true) : userUp(m, true)),
   pedal: (on) => { setPedal(on); $('midiPedalLed').classList.toggle('on', on); },
   soft: (on) => { midiSoft = on; },
+  sw: (k) => midiSwitch(k),
   allOff: () => { for (const m of [...held.keys()]) userUp(m, true); },
   status: (txt, inputs) => {
     $('midiStatus').textContent = txt;
