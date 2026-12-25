@@ -1,6 +1,12 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 118, items: [
+    'PDF und Bilder: Zoom mit zwei Fingern, genau an der Stelle, an der du ziehst.',
+    'PDF und Bilder: Die Seite, die du ansiehst, wird zuerst aufgebaut. Schnelles Blättern bleibt dadurch flüssig.',
+    'Handy: mehr Platz fürs Blatt, Farben und Strichstärke erscheinen erst beim Schreiben. Fenster passen auch im Querformat.',
+    'Die Zurück-Taste holt zuerst die Bedienung wieder, statt das PDF zu schließen.',
+  ] },
   { v: 117, items: [
     'Dateien › Setlisten: Stücke für Konzert, Probe oder Gottesdienst in eine Reihenfolge bringen, mit Notizen und Pausen. Am Ende eines Stücks geht es gleich mit dem nächsten weiter.',
     'PDF und Bilder: Seite für Seite, halbe Seiten oder zwei Seiten nebeneinander. Rand antippen oder wischen blättert, die Mitte blendet die Bedienung aus.',

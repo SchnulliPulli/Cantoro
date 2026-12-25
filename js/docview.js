@@ -130,7 +130,7 @@ export class DocView {
     this.scroller.addEventListener('scroll', () => { this.updatePageNo(); this.lazyRender(); }, { passive: true });
     new ResizeObserver(() => { const s = this.scroller; if (this.rec && s.clientWidth && (Math.abs(s.clientWidth - (this.lastW || 0)) > 20 || (this.fit === 'page' && Math.abs(s.clientHeight - (this.lastH || 0)) > 20))) { const at = this.cur || 0; this.layout(); if (this.fit === 'page' || this.paged) this.goTo(at, 0, true); } }).observe(this.scroller);
     this.keyH = (e) => this.onKey(e);
-    this.bindTaps();
+    this.bindTaps(); this.bindPinch();
   }
 
   async open(rec) {
@@ -209,7 +209,7 @@ export class DocView {
   addPage(q) {
     const i = this.pages.length, S = this.src[q.p], rot = ((q.r || 0) % 360 + 360) % 360, c = q.c || [0, 0, 1, 1];
     const el = document.createElement('div');
-    el.className = 'dv-page-el';
+    el.className = 'dv-page-el dv-wait';
     const cv = document.createElement('canvas'); cv.className = 'dv-cv';
     const an = document.createElement('canvas'); an.className = 'dv-an';
     el.append(cv, an);
@@ -227,7 +227,7 @@ export class DocView {
     if (!W) return;
     this.lastW = W;
     const H = this.scroller.clientHeight, paged = this.paged; this.lastH = H;
-    this.root.classList.toggle('paged', paged); this.root.dataset.mode = this.mode;
+    this.root.classList.toggle('paged', paged); this.root.classList.toggle('zoomed', this.zoom > 1.01); this.root.dataset.mode = this.mode;
     this.root.querySelector('.dv-fit').textContent = this.fit === 'page' ? '↔' : '↕';
     this.root.querySelector('.dv-fit').title = this.fit === 'page' ? 'Seitenbreite' : 'Ganze Seite';
     this.cols = this.mode === 'two' && W > H ? 2 : 1;
@@ -237,9 +237,10 @@ export class DocView {
       const w = Math.round(full * this.zoom);
       P.w = w; P.h = Math.round(w / P.ratio);
       P.el.style.width = w + 'px'; P.el.style.height = P.h + 'px';
-      P.rendered = 0;
+      if (!this.live && P.rendered !== w) P.rendered = 0;
     }
     this.show();
+    if (this.live) return;
     this.lazyRender();
     this.updatePageNo();
   }
@@ -252,14 +253,26 @@ export class DocView {
   }
   visiblePages() {
     if (this.paged) return this.pages.filter((P) => P.i >= this.pos - this.cols && P.i < this.pos + 2 * this.cols).sort((a, b) => Math.abs(a.i - this.pos) - Math.abs(b.i - this.pos));
-    const top = this.scroller.scrollTop, bot = top + this.scroller.clientHeight;
-    return this.pages.filter((P) => P.el.offsetTop + P.h > top - 400 && P.el.offsetTop < bot + 400);
+    const top = this.scroller.scrollTop, bot = top + this.scroller.clientHeight, mid = (top + bot) / 2, far = (P) => Math.abs(P.el.offsetTop + P.h / 2 - mid);
+    return this.pages.filter((P) => P.el.offsetTop + P.h > top - 400 && P.el.offsetTop < bot + 400).sort((a, b) => far(a) - far(b));
   }
   lazyRender() {
     const vis = this.visiblePages();
-    for (const P of vis) if (P.rendered !== P.w) this.renderPage(P);
+    // one page after the other, the one being looked at first; a page nobody looks at any more is dropped halfway
+    const top = vis.find((P) => P.rendered !== P.w && this.onScreen(P)); if (this.painting && top && this.painting !== top && !this.onScreen(this.painting) && this.painting.task) { try { this.painting.task.cancel(); } catch (e) { /* done */ } }
+    this.pump();
     // pages far away give their memory back
-    for (const P of this.pages) if (P.rendered && !vis.includes(P) && Math.abs(P.i - this.cur) > 6) { P.rendered = 0; P.cv.width = P.cv.height = P.an.width = P.an.height = 0; }
+    for (const P of this.pages) if (P.rendered && !vis.includes(P) && Math.abs(P.i - this.cur) > 6) { P.rendered = 0; P.el.classList.add('dv-wait'); P.cv.width = P.cv.height = P.an.width = P.an.height = 0; }
+  }
+  onScreen(P) { if (this.paged) return P.i >= this.pos && P.i < this.pos + Math.max(this.cols, this.half ? 2 : 1); const a = this.scroller.scrollTop; return P.el.offsetTop + P.h > a && P.el.offsetTop < a + this.scroller.clientHeight; }
+  async pump() {
+    if (this.painting) return;
+    for (;;) {
+      const P = this.live ? null : this.visiblePages().filter((q) => q.rendered !== q.w && q.bad !== q.w).sort((a, b) => this.onScreen(b) - this.onScreen(a))[0];
+      if (!P) return;
+      this.painting = P; try { await this.renderPage(P); } finally { this.painting = null; }
+      await new Promise((r) => setTimeout(r)); // taps in between are answered at once
+    }
   }
   // paints a page of the file, turned and cut, into a canvas of pw × ph
   async paint(cv, S, rot, c, pw, ph, P = null) {
@@ -290,8 +303,8 @@ export class DocView {
       P.task = null;
       if (P.rendered !== w) return; // re-laid out meanwhile
       P.cv.width = pw; P.cv.height = ph;
-      P.cv.getContext('2d').drawImage(tmp, 0, 0);
-    } catch (e) { if (e && e.name !== 'RenderingCancelledException') console.warn(e); return; }
+      P.cv.getContext('2d').drawImage(tmp, 0, 0); P.el.classList.remove('dv-wait');
+    } catch (e) { if (P.rendered === w) P.rendered = 0; if (e && e.name !== 'RenderingCancelledException') { P.bad = w; console.warn(e); } return; }
     P.an.width = pw; P.an.height = ph;
     this.drawAnn(P);
   }
@@ -365,19 +378,31 @@ export class DocView {
   // taps at the left and right edge turn the page, a tap in the middle hides or shows the controls; swiping turns, too
   bindTaps() {
     const sc = this.scroller; let d = null, drawn = 0;
+    const at = (x) => { const r = sc.getBoundingClientRect(), u = (x - r.left) / r.width; if ((this.paged || this.stage) && (u < 0.25 || u > 0.75)) this.turn(u < 0.5 ? -1 : 1); else this.setStage(!this.stage); };
     sc.addEventListener('pointerdown', (e) => { if (e.pointerType === 'pen') drawn = e.timeStamp; d = d && d.id !== e.pointerId && e.timeStamp - d.at < 600 ? { many: true, id: e.pointerId, at: e.timeStamp } : { id: e.pointerId, x: e.clientX, y: e.clientY, at: e.timeStamp, touch: e.pointerType === 'touch' }; }, true);
     sc.addEventListener('pointerup', (e) => {
-      const q = d; d = null; if (!q || q.many || q.id !== e.pointerId || this.tool !== 'none' || !this.paged || !q.touch) return;
+      const q = d; d = null; if (!q || q.many || this.live || q.id !== e.pointerId || this.tool !== 'none' || !q.touch) return;
       const dx = e.clientX - q.x, dy = e.clientY - q.y;
-      if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5 && sc.scrollWidth <= sc.clientWidth + 2) { this.swiped = e.timeStamp; this.turn(dx < 0 ? 1 : -1); }
+      // a finger counts when it lifts: the click that follows gets lost when the page under it has just been turned
+      if (Math.hypot(dx, dy) < 12 && e.timeStamp - q.at < 500 && !e.target.closest('.dv-pin') && performance.now() - (this.pinched || -1e4) > 350) { this.tapped = performance.now(); at(e.clientX); return; }
+      if (this.paged && Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5 && sc.scrollWidth <= sc.clientWidth + 2) { this.swiped = e.timeStamp; this.turn(dx < 0 ? 1 : -1); }
     }, true);
     sc.addEventListener('click', (e) => {
-      if (e.target.closest('.dv-pin') || e.timeStamp - drawn < 700 || e.pointerType === 'pen' || e.timeStamp - (this.swiped || -1e4) < 400) return;
+      if (e.target.closest('.dv-pin') || e.timeStamp - drawn < 700 || e.pointerType === 'pen' || e.timeStamp - (this.swiped || -1e4) < 60 || performance.now() - (this.pinched || -1e4) < 350) return;
       if (this.tool === 'link') { const P = this.pages.find((x) => x.an === e.target); if (P && this.onPick) { const r = P.an.getBoundingClientRect(); this.onPick(P, this.inv(P, (e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height)); } return; }
-      if (this.tool !== 'none' || (!this.paged && !this.stage && e.pointerType === 'mouse')) return;
-      const r = sc.getBoundingClientRect(), u = (e.clientX - r.left) / r.width;
-      if ((this.paged || this.stage) && (u < 0.25 || u > 0.75)) this.turn(u < 0.5 ? -1 : 1); else this.setStage(!this.stage);
+      if (this.tool !== 'none' || performance.now() - (this.tapped || -1e4) < 700 || (!this.paged && !this.stage)) return;
+      at(e.clientX);
     });
+  }
+  bindPinch() {
+    const sc = this.scroller, two = (e) => { const [a, b] = e.touches; return { d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2 }; }; let g = null, raf = 0;
+    sc.addEventListener('touchstart', (e) => { if (e.touches.length !== 2) return; e.preventDefault(); g = { ...two(e), z: this.zoom }; this.live = true; }, { passive: false });
+    sc.addEventListener('touchmove', (e) => {
+      if (!g || e.touches.length < 2) return; e.preventDefault(); const n = two(e);
+      if (!raf) raf = requestAnimationFrame(() => { raf = 0; if (!g) return; sc.scrollLeft -= n.x - g.x; sc.scrollTop -= n.y - g.y; g.x = n.x; g.y = n.y; this.setZoom((g.z * n.d) / g.d, n.x, n.y); });
+    }, { passive: false });
+    const end = (e) => { if (!g || e.touches.length > 1) return; g = null; cancelAnimationFrame(raf); raf = 0; this.live = false; this.pinched = performance.now(); this.layout(); };
+    sc.addEventListener('touchend', end); sc.addEventListener('touchcancel', end);
   }
   // jump marks on the pages: a tap on the first of a pair leads to the second
   placePins() {
@@ -416,11 +441,14 @@ export class DocView {
       this.save();
     }
   }
-  setZoom(z) {
-    const sc = this.scroller, rel = sc.scrollHeight ? sc.scrollTop / sc.scrollHeight : 0;
-    this.zoom = Math.max(0.4, Math.min(4, z));
-    this.layout();
-    sc.scrollTop = rel * sc.scrollHeight;
+  // zooms so that the point (x, y) of the window stays where it is
+  setZoom(z, x, y) {
+    const sc = this.scroller, r = sc.getBoundingClientRect(); if (x == null) { x = r.left + r.width / 2; y = r.top + r.height / 2; }
+    z = Math.max(this.paged ? 1 : 0.4, Math.min(4, z)); if (Math.abs(z - 1) < 0.03) z = 1;
+    let P = null, d = 1e9; for (const q of this.pages) { if (q.el.classList.contains('dv-off')) continue; const e = q.el.getBoundingClientRect(), k = Math.max(e.top - y, y - e.bottom, 0) + Math.max(e.left - x, x - e.right, 0); if (k < d) { d = k; P = q; } }
+    if (!P) return; const e = P.el.getBoundingClientRect(), u = (x - e.left) / e.width, v = (y - e.top) / e.height;
+    this.zoom = z; this.layout(); const n = P.el.getBoundingClientRect(); sc.scrollLeft += n.left + u * n.width - x; sc.scrollTop += n.top + v * n.height - y;
+    if (!this.live) this.lazyRender();
   }
   setTool(t) {
     this.tool = t;
@@ -535,7 +563,7 @@ export class DocView {
     const an = P.an;
     let cur = null, pid = null;
     an.addEventListener('pointerdown', (e) => {
-      if (e.pointerType === 'pen') this.penSeen = true;
+      if (e.pointerType === 'pen' && !this.penSeen) { this.penSeen = true; this.root.classList.add('penned'); }
       const penBtn = e.pointerType === 'pen' && ((e.buttons & 32) || (e.buttons & 2));
       let tool = penBtn ? 'erase' : this.tool;
       // the pen draws even in "Ansehen" (a pen is for writing); with a pen around, fingers only scroll
@@ -561,6 +589,7 @@ export class DocView {
     });
     an.addEventListener('pointermove', (e) => {
       if (pid !== e.pointerId || !cur) return;
+      if (this.live && !cur.erase) { cur = null; pid = null; this.drawAnn(P); return; } // a second finger: zooming, not writing
       e.preventDefault();
       const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
       for (const ev of evs.length ? evs : [e]) {
