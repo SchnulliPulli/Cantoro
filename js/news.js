@@ -1,6 +1,12 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 114, items: [
+    'Tablet und PC im Querformat: Die Bedienung steht jetzt neben den Noten. Mit dem Knopf rechts neben „Bearbeiten“ wählst du oben, rechts, links, beide Seiten oder automatisch.',
+    'Scannen: Nach dem Öffnen einer Datei wählst du erst die Seiten aus und startest dann selbst. Ausgelassene Seiten bleiben für das nächste Stück liegen.',
+    'Noten: Neben den Tabs steht „Speichern“, solange ein Stück noch nicht in den Dateien liegt. Titel und Ordner wählst du dabei aus.',
+    'Dateien: Umschalten zwischen allen Stücken auf einmal und einem Baum mit Ordnern und Unterordnern. Stücke und Ordner lassen sich hineinziehen.',
+  ] },
   { v: 113, items: [
     'Arrangieren gründlich überarbeitet: fertige Stile (Klassisch, Festlich, Romantisch, Andächtig, Pop-Ballade, Jazz), bewegte Stimmen mit Durchgängen und Vorhalten, reichere Akkorde und ein fließender Bass',
     'Aufbau über das ganze Stück: Steigerung, Strophe und Refrain, mehrere Strophen mit Rückung, Vorspiel und Schluss. Jeder Abschnitt lässt sich einzeln wählen, zum Beispiel mit der Melodie im Tenor',

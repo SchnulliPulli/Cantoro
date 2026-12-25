@@ -26,6 +26,7 @@ import { LEVELS, choirCheck, addBreaths, reduction, sungLines, isKeys } from './
 import * as takt from './takt.js';
 import { recogniseSmart, omrReady } from './omr.js';
 import { initKontext } from './kontext.js';
+import { setupTree } from './filetree.js';
 import { pack, picture, newJob, saveJob, savePage, dropJob, openJobs, loadJob, savePics, loadPics, putScan, getScan, allScans, dropScan, noteScan, inWorker, countLern, dropLern } from './scanstore.js';
 import { BeatDetector } from './beat.js';
 import { FretPad } from './fretpad.js';
@@ -1351,15 +1352,15 @@ const docView = new DocView($('docView'), {
   onClose: () => { $('app').classList.remove('dv-open'); if (omr.fromDoc) return; renderLibrary(); if (activeTab === 'score' || activeTab === 'edit') $('library').classList.remove('hidden'); },
   // "Noten erkennen" in the PDF / picture viewer: a new piece in the editor, the page goes to the recognition
   onOmr: async (canvas, info) => {
-    // a PDF with several pages: all of them or only the open one. The file itself is handed on: page after page is drawn while reading
-    const all = info.count > 1 && confirm(`Alle ${info.count} Seiten erkennen?\n\nOK = alle Seiten als ein Stück, Abbrechen = nur Seite ${info.page}.`), rec = all ? await store.get('scores', info.id) : null;
+    // a PDF with several pages is handed on as a whole; which pages are read is chosen there
+    const all = info.count > 1, rec = all ? await store.get('scores', info.id) : null;
     const file = rec && rec.data ? new File([rec.data], 'Seiten.pdf', { type: 'application/pdf' }) : new File([await new Promise((r) => canvas.toBlob(r, 'image/png'))], 'Seite.png', { type: 'image/png' });
     omr.fromDoc = info;
     docView.close();
     omr.fromDoc = null;
     omrOpen(true);
     omr.title = String(info.name).replace(/\.(pdf|png|jpe?g|webp|gif)$/i, '') + (rec ? '' : ` – S. ${info.page}`);
-    omrFiles([file]);
+    omr.at = rec ? info.page - 1 : 0; omrFiles([file]);
   },
 });
 function openDocView(rec) {
@@ -1456,10 +1457,11 @@ function renderFolders(recs) {
   $('library').classList.toggle('lib-none', !recs.length);
   const chips = [...(nFav || libFolders.length || libSel === 'fav' ? [['all', 'Alle Ordner', recs.length], ['fav', '★ Favoriten', nFav]] : [['all', 'Alle Ordner', recs.length]]), ...libFolders.map((f) => ({ f, p: folderPath(f.id) })).sort((a, b) => a.p.localeCompare(b.p, 'de')).map(({ f, p }) => [f.id, '📁 ' + p, n(f.id)])];
   if (!chips.some((c) => c[0] === libSel)) libSel = 'all';
-  $('libFolders').innerHTML = (chips.length > 1 ? chips : []).map(([id, nm, c]) => `<button class="${id === libSel ? 'on' : ''}" data-f="${id}">${esc(nm)} <small>${c}</small></button>`).join('') +
-    (libFolders.some((f) => f.id === libSel) ? '<button data-f="edit" title="Ordner umbenennen/löschen">✎</button>' : '');
+  $('libFolders').innerHTML = (libHow === 'tree' ? [] : chips.length > 1 ? chips : []).map(([id, nm, c]) => `<button class="${id === libSel ? 'on' : ''}" data-f="${id}">${esc(nm)} <small>${c}</small></button>`).join('') +
+    (libHow !== 'tree' && libFolders.some((f) => f.id === libSel) ? '<button data-f="edit" title="Ordner umbenennen/löschen">✎</button>' : '');
 }
 function newFolder() {
+  if (libHow === 'tree') { libTree.add(); return; }
   const inside = libFolders.some((f) => f.id === libSel) ? libSel : '';
   libDialog('Neuer Ordner', `<label class="srow">Name <input id="fdName" maxlength="80" placeholder="z. B. Weihnachten"></label><label class="srow">In Ordner <select id="fdParent">${folderOptions(inside)}</select></label>`, (d) => {
     const name = d.querySelector('#fdName').value.trim();
@@ -1496,6 +1498,15 @@ function pieceDialog(r) {
   });
 }
 async function pieceDrop(r) { if (confirm(`„${r.name}“ aus den Dateien löschen?`)) { await store.del('scores', r.id); renderLibrary(); } }
+// all pieces at once or a tree with folders in folders
+let libHow = localStorage.getItem('cantoro-libhow') || 'list';
+const libTree = setupTree({
+  box: $('libList'), ico, esc, toast, folders: () => libFolders, setFolders: (l) => { libFolders = l; }, save: saveFolders, dialog: libDialog, options: folderOptions, pop: popAt,
+  row: (r) => libRow(r), put: (r) => store.put('scores', r), all: () => store.all('scores'), redraw: () => renderLibrary(),
+});
+const syncHow = () => document.querySelectorAll('#libHow [data-how]').forEach((b) => { b.classList.toggle('on', b.dataset.how === libHow); b.setAttribute('aria-checked', b.dataset.how === libHow); });
+$('libHow').onclick = (e) => { const b = e.target.closest('[data-how]'); if (!b) return; libHow = b.dataset.how; localStorage.setItem('cantoro-libhow', libHow); syncHow(); renderLibrary(); };
+syncHow();
 async function renderLibrary() {
   let recs = [];
   try { recs = await store.all('scores'); } catch (e) { /* private mode */ }
@@ -1503,25 +1514,27 @@ async function renderLibrary() {
   const q = $('libSearch').value.trim().toLowerCase();
   recs = recs.filter((r) => !q || r.name.toLowerCase().includes(q) || folderPath(r.folder).toLowerCase().includes(q));
   { const nd = recs.filter((r) => docKind(r) !== 'score').length, two = nd > 0 && nd < recs.length; if (!q) { $('libTypes').classList.toggle('hidden', !two); if (!two && libType !== 'all') { libType = 'all'; syncTypes(); } $('libSort').classList.toggle('hidden', recs.length < 6); } }
-  const lp = lastPiece();
   if (libType !== 'all') recs = recs.filter((r) => (docKind(r) === 'score') === (libType === 'score'));
-  if (libSel === 'fav') recs = recs.filter((r) => r.fav);
+  const tree = libHow === 'tree'; if (tree) { /* every folder is shown */ } else if (libSel === 'fav') recs = recs.filter((r) => r.fav);
   else if (libSel !== 'all') recs = recs.filter((r) => r.folder && isUnder(r.folder, libSel));
   const sort = $('libSort').value;
   recs.sort((a, b) => sort === 'az' ? a.name.localeCompare(b.name, 'de') : sort === 'new' ? b.added - a.added : (b.fav - a.fav) || (b.opened - a.opened));
-  const box = $('libList');
+  const box = $('libList'); box.classList.toggle('ft', tree && !$('library').classList.contains('lib-none'));
   if (!recs.length && $('library').classList.contains('lib-none')) {
     const c = (id, ic, t, d) => `<button data-start="${id}">${ico(ic)}<b>${t}</b><small>${d}</small></button>`;
     box.innerHTML = `<div class="lib-start">${c('open', 'folder', 'Datei öffnen', 'capella, MusicXML, MIDI, PDF, Foto')}${c('scan', 'camera', 'Noten scannen', 'Notenblatt fotografieren und abspielen')}${c('new', 'pen', 'Selbst schreiben', 'Neues Stück im Notensatz')}${c('demos', 'piano', 'Übungsstück spielen', 'Lieder und Chorsätze zum Ausprobieren')}</div>`;
     return;
   }
+  if (tree) { libTree.draw(recs, q); return; }
   if (!recs.length) { box.innerHTML = `<p class="muted small">${q ? 'Nichts gefunden.' : libType === 'doc' && libSel === 'all' ? 'Noch keine PDFs oder Fotos – über „Datei öffnen“ hinzufügen.' : libSel === 'all' ? 'Noch keine eigenen Stücke – öffne eine Datei.' : 'In dieser Ansicht sind noch keine Stücke. Über ⋯ an einem Stück kannst du es in einen Ordner legen.'}</p>`; return; }
   box.innerHTML = '';
-  for (const r of recs) {
-    const el = document.createElement('div');
+  for (const r of recs) box.appendChild(libRow(r));
+}
+function libRow(r) {
+    const el = document.createElement('div'), lp = lastPiece();
     el.className = 'item';
     const ext = (r.file.split('.').pop() || '').toUpperCase();
-    const fp = r.folder ? folderPath(r.folder) : '';
+    const fp = r.folder && libHow !== 'tree' ? folderPath(r.folder) : '';
     const kind = docKind(r), nAnn = kind !== 'score' && r.ann ? Object.values(r.ann).reduce((a, l) => a + (l ? l.length : 0), 0) : 0;
     const badge = kind === 'pdf' ? '<span class="ic pdf">PDF</span>' : kind === 'img' ? `<span class="ic img">${ico('image')}</span>` : `<span class="ic ${ext === 'CAPX' ? 'cap' : 'xml'}">${ext === 'CAPX' ? 'CAP' : 'XML'}</span>`;
     el.innerHTML = `${badge}<div class="tx"><div class="t1">${esc(r.name)}</div><div class="t2">${ext} · ${new Date(r.added).toLocaleDateString('de-DE')}${nAnn ? ` · ✎ ${nAnn} Anmerkung${nAnn > 1 ? 'en' : ''}` : ''}${fp ? ' · 📁 ' + esc(fp) : ''}</div></div>
@@ -1537,8 +1550,7 @@ async function renderLibrary() {
       }
       openStored(r.id);
     };
-    box.appendChild(el);
-  }
+    return el;
 }
 $('libSearch').oninput = renderLibrary;
 $('libList').addEventListener('click', (e) => {
@@ -4925,7 +4937,7 @@ addEventListener('resize', closePop);
 $('edFileBtn').onclick = (e) => popMenu(e.currentTarget, [
   ['text', 'Titel, Tonart, Taktart …', '', () => openProps(true, 'piece')],
   ['sliders', 'Instrumente &amp; Systeme …', '', () => openProps(true, 'parts')],
-  '-', ['plus', 'Neues Stück …', 'Alt+N', () => openNewDlg()], ['folder', 'Datei öffnen …', '', () => $('edOpen').click()], ['book', 'In Bibliothek speichern', 'Strg+S', () => $('edSave').click()], ['clock', 'Versionen …', '', () => openVersions()],
+  '-', ['plus', 'Neues Stück …', 'Alt+N', () => openNewDlg()], ['folder', 'Datei öffnen …', '', () => $('edOpen').click()], ['book', 'In Dateien speichern', 'Strg+S', () => $('edSave').click()], ['clock', 'Versionen …', '', () => openVersions()],
   ['volume', 'Wiedergabe (Swing, Ausdruck) …', '', () => openProps(true, 'play')],
   '-', ['download', 'Exportieren (PDF, MusicXML, MIDI …)', '', () => openProps(true, 'file')], ['headphones', 'Als Audio speichern …', '', () => audioDialog(editor.sc, staffLabels())], ['pdf', 'Seite &amp; Druck …', '', () => openProps(true, 'page')],
   '-', ['target', 'Dieses Stück üben', 'Alt+2', () => edPractise()],
@@ -4984,18 +4996,46 @@ $('edOpen').onchange = async (e) => {
   } catch (err) { toast(err.message, 4000); }
 };
 let editorPieceId = null; // library id of the piece in the active tab (set by the tab manager)
+// the first time: name and folder are asked, after that saving is one press
+async function askSave(name) {
+  const all = await store.all('scores').catch(() => []), last = localStorage.getItem('cantoro-savein') || '';
+  return new Promise((ok) => {
+    let done = false; const d = libDialog('In Dateien speichern', `<label class="srow">Titel <input id="svName" maxlength="200" value="${esc(name)}"></label><label class="srow">Ordner <select id="svFolder">${folderOptions(last)}<option value="+">Neuer Ordner …</option></select></label><label class="srow hidden" id="svNew">Name des Ordners <input id="svFolderNew" maxlength="80" placeholder="z. B. Weihnachten"></label><p class="muted small" id="svHint"></p>`, (x) => {
+      const t = x.querySelector('#svName').value.trim(); let f = x.querySelector('#svFolder').value; if (!t) return false;
+      if (f === '+') { const n = x.querySelector('#svFolderNew').value.trim(); if (!n) { x.querySelector('#svFolderNew').focus(); return false; } const q = { id: 'f' + Date.now().toString(36), name: n, parent: null }; libFolders.push(q); saveFolders(); f = q.id; }
+      localStorage.setItem('cantoro-savein', f); done = true; ok({ name: t, folder: f });
+    });
+    d.querySelector('[data-ok]').textContent = 'Speichern'; const hint = () => { const t = d.querySelector('#svName').value.trim(); d.querySelector('#svHint').textContent = all.some((r) => r.name === t) ? 'Ein Stück mit diesem Titel gibt es schon. Es bleibt erhalten.' : ''; }; hint(); d.querySelector('#svName').oninput = hint;
+    d.querySelector('#svFolder').onchange = (e) => { const n = e.target.value === '+'; d.querySelector('#svNew').classList.toggle('hidden', !n); if (n) d.querySelector('#svFolderNew').focus(); };
+    d.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter' && e.target.matches('input')) d.querySelector('[data-ok]').click(); if (e.key === 'Escape') d.remove(); });
+    new MutationObserver((_, o) => { if (!d.isConnected) { o.disconnect(); if (!done) ok(null); } }).observe(document.body, { childList: true });
+  });
+}
+const pieceRec = (xml, { name, folder }) => ({ id: 'e' + Date.now(), name, folder, file: (name.replace(/[^\w\-äöüÄÖÜß ]/g, '') || 'Stück') + '.musicxml', data: new TextEncoder().encode(xml).buffer, added: Date.now(), opened: Date.now(), fav: false, settings: {} });
+const savedToast = (r) => toast(`„${r.name}“ liegt jetzt in den Dateien${r.folder ? ` im Ordner „${folderPath(r.folder)}“` : ''}.`, 2800);
+// a tab that only shows an exercise or a file from elsewhere
+async function saveRef(id) {
+  const m = docs.meta[id], r = m.ref; if (r.kind === 'file' && (await store.get('scores', r.id).catch(() => null))) { toast('Dieses Stück liegt schon in den Dateien.'); return; }
+  const d = r.kind === 'demo' && DEMOS.find((x) => x.id === r.id), xml = d ? simpleToMusicXML(d) : r.xml || (currentPiece && currentPiece.tab === id ? origXml : null); if (!xml) { toast('Öffne das Stück zuerst.'); return; }
+  const w = await askSave(m.name || 'Stück'); if (!w) return; const rec = pieceRec(xml, w); await store.put('scores', rec);
+  setDocMeta({ ref: { kind: 'file', id: rec.id }, name: rec.name }, id); if (currentPiece && currentPiece.tab === id) Object.assign(currentPiece, { id: rec.id, kind: 'file', name: rec.name }); renderLibrary(); savedToast(rec);
+}
+$('dtSave').onclick = () => { if (isRef(docs.active)) saveRef(docs.active); else $('edSave').click(); };
 $('edSave').onclick = async () => {
+  if (isRef(docs.active)) { saveRef(docs.active); return; }
+  const had = editorPieceId && (await store.get('scores', editorPieceId).catch(() => null)); let where = null;
+  if (!had) { const at = docs.active; where = await askSave(editor.sc.title || 'Neues Stück'); if (!where || docs.active !== at) return; if (where.name !== editor.sc.title) editor.setProps({ title: where.name }); }
   const xml = editor.xml();
   const name = editor.sc.title || 'Neues Stück';
   const data = new TextEncoder().encode(xml).buffer;
   let rec = editorPieceId ? await store.get('scores', editorPieceId).catch(() => null) : null;
   if (rec) { rec.data = data; rec.name = name; rec.opened = Date.now(); }
-  else { editorPieceId = 'e' + Date.now(); rec = { id: editorPieceId, name, file: name.replace(/[^\w\-äöüÄÖÜß ]/g, '') + '.musicxml', data, added: Date.now(), opened: Date.now(), fav: false, settings: {} }; }
+  else { rec = pieceRec(xml, where); editorPieceId = rec.id; }
   setDocMeta({ piece: editorPieceId, dirty: false });
   await store.put('scores', rec);
   versions.save(verRef(), editor.sc, 'saved').catch(() => {}); if (editor.sc.scan) noteScan(editor.sc).catch(() => {});
   renderLibrary();
-  toast(`„${name}“ in der Bibliothek gespeichert.`, 2500);
+  if (where) savedToast(rec); else toast(`„${name}“ gespeichert.`, 2000);
 };
 // export in all formats
 $('edExports').innerHTML = FORMATS.map((f) => `<button class="exp" data-exp="${f.id}"><b>${f.name}</b><small>${f.desc}</small></button>`).join('');
@@ -5603,7 +5643,7 @@ function closeDoc(id = docs.active, force = false) {
   }
   const sc = id === docs.active ? editor.sc : readDoc(id);
   const hasNotes = sc && sc.parts && sc.parts.some((p) => p.staves.some((s) => s.ev.length));
-  if (!force && m.dirty && hasNotes && !confirm(`„${(sc && sc.title) || 'Ohne Titel'}“ wurde seit dem letzten Speichern in der Bibliothek geändert.\n\nTab trotzdem schließen? (Über „Geschlossenen Tab wiederherstellen“ bekommst du ihn zurück.)`)) return;
+  if (!force && m.dirty && hasNotes && !confirm(`„${(sc && sc.title) || 'Ohne Titel'}“ wurde seit dem letzten Speichern in den Dateien geändert.\n\nTab trotzdem schließen? (Über „Geschlossenen Tab wiederherstellen“ bekommst du ihn zurück.)`)) return;
   if (id === docs.active) { editor.flush(); verFlush(); }
   if (hasNotes && sc.scan) noteScan(sc).catch(() => {});
   if (hasNotes) { docs.closed.unshift({ sc: id === docs.active ? editor.sc : sc, meta: m }); docs.closed = docs.closed.slice(0, 8); }
@@ -5646,13 +5686,18 @@ function renameDoc(id = docs.active) {
   inp.addEventListener('blur', () => done(true));
   inp.addEventListener('pointerdown', (e) => e.stopPropagation());
 }
+// the button beside the tabs: only while there is something to save
+function syncSave() {
+  const m = docs.meta[docs.active] || {}, on = m.ref ? m.ref.kind !== 'file' : (!m.piece || !!m.dirty) && !docBlank(); $('dtSave').classList.toggle('hidden', !on);
+}
 function renderDocTabs() {
+  syncSave();
   const list = $('dtList');
   if (list.querySelector('input')) return;
   list.innerHTML = docs.order.map((id) => {
     const m = docs.meta[id] || {};
     const t = esc(docTitle(id));
-    return `<div class="dt${id === docs.active ? ' on' : ''}${m.ref ? ' ref' : ''}" data-id="${id}" draggable="true" role="tab" aria-selected="${id === docs.active}" title="${t}${m.ref ? ' – Datei (zum Ändern „Bearbeiten“)' : m.dirty ? ' – nicht in der Bibliothek gespeichert' : ''}\nDoppelklick: umbenennen · Mittelklick: schließen · Rechtsklick: Menü"><span class="dt-t">${t}</span>${m.dirty ? '<i class="dt-dot"></i>' : ''}<button class="dt-x" data-close="${id}" title="Tab schließen (Alt+W)"><svg class="i"><use href="#i-x"/></svg></button></div>`;
+    return `<div class="dt${id === docs.active ? ' on' : ''}${m.ref ? ' ref' : ''}" data-id="${id}" draggable="true" role="tab" aria-selected="${id === docs.active}" title="${t}${m.ref ? ' – Datei (zum Ändern „Bearbeiten“)' : m.dirty ? ' – Änderungen nicht in den Dateien gespeichert' : ''}\nDoppelklick: umbenennen · Mittelklick: schließen · Rechtsklick: Menü"><span class="dt-t">${t}</span>${m.dirty ? '<i class="dt-dot"></i>' : ''}<button class="dt-x" data-close="${id}" title="Tab schließen (Alt+W)"><svg class="i"><use href="#i-x"/></svg></button></div>`;
   }).join('');
 }
 $('dtList').addEventListener('click', (e) => {
@@ -5694,7 +5739,7 @@ $('dtAdd').onclick = () => openNewDlg();
 function openDtMenu(x, y) {
   const M = $('dtMenu');
   const items = [
-    ['new', 'Neues Stück …', 'Alt+N'], ['dup', 'Tab duplizieren', ''], ['rename', 'Umbenennen', 'Doppelklick'], ['save', 'In Bibliothek speichern', ''],
+    ['new', 'Neues Stück …', 'Alt+N'], ['dup', 'Tab duplizieren', ''], ['rename', 'Umbenennen', 'Doppelklick'], ['save', 'In Dateien speichern …', 'Strg+S'],
     '-', ['close', 'Tab schließen', 'Alt+W'], ['others', 'Andere Tabs schließen', ''], ['reopen', `Geschlossenen Tab wiederherstellen${docs.closed.length ? ` (${docs.closed.length})` : ''}`, 'Alt+Shift+T'],
     '-', ...docs.order.map((id, i) => ['go:' + id, `${id === docs.active ? '● ' : ''}${docTitle(id)}`, i < 9 ? '' : '']),
   ];
@@ -5704,6 +5749,21 @@ function openDtMenu(x, y) {
   M.style.left = Math.max(6, Math.min(innerWidth - w - 6, x)) + 'px';
   M.style.top = Math.max(6, Math.min(innerHeight - h - 6, y)) + 'px';
 }
+// ----- where the controls are: above the sheet or beside it (tablet and PC); without a choice beside it when the screen is wide -----
+const SIDES = [['auto', 'Automatisch (im Querformat daneben)'], ['top', 'Oben'], ['right', 'Rechts'], ['left', 'Links'], ['both', 'Links und rechts']];
+const sideOk = () => innerWidth >= 760 && innerHeight >= 500;
+const sideNow = () => { const w = settings.side || 'auto'; return !sideOk() ? 'top' : w === 'auto' ? (innerWidth >= 1000 && innerWidth > innerHeight * 1.15 ? 'right' : 'top') : w === 'both' && innerWidth < 1000 ? 'right' : w; };
+const edTabsHome = document.createComment('edTabs'); $('edTabs').before(edTabsHome);
+function applySide() {
+  const w = sideNow(), A = $('app').classList, on = w !== 'top'; A.toggle('side', on); for (const k of ['right', 'left', 'both']) A.toggle('side-' + k, w === k);
+  if (on !== ($('edTabs').parentElement !== edTabsHome.parentElement)) { if (on) $('edTools').prepend($('edTabs')); else edTabsHome.after($('edTabs')); }
+  $('dtSide').classList.toggle('hidden', !sideOk());
+}
+function setSide(w) { settings.side = w; saveSettings(); applySide(); closePop(); }
+$('dtSide').onclick = (e) => popMenu(e.currentTarget, ['Bedienung', ...SIDES.map(([k, t]) => [{ auto: 'reload', top: 'up', right: 'right', left: 'left', both: 'cols' }[k], t, '', () => setSide(k), (settings.side || 'auto') === k])]);
+addEventListener('resize', applySide); applySide();
+// what opens further down in the column beside the sheet is brought into view
+for (const [b, t] of [['mixerBtn', 'mixerRow'], ['edPalBtn', 'edPal']]) $(b).addEventListener('click', () => { if ($('app').classList.contains('side')) setTimeout(() => { if ($(t).offsetHeight) $(t).scrollIntoView({ block: 'start', behavior: 'smooth' }); }, 60); });
 $('dtMore').onclick = (e) => { const r = $('dtMore').getBoundingClientRect(); openDtMenu(r.right - 250, r.bottom + 4); e.stopPropagation(); };
 $('dtMenu').addEventListener('click', (e) => {
   const b = e.target.closest('[data-m]'); if (!b) return;
@@ -5712,7 +5772,7 @@ $('dtMenu').addEventListener('click', (e) => {
   if (m === 'new') openNewDlg();
   else if (m === 'dup') dupDoc();
   else if (m === 'rename') renameDoc();
-  else if (m === 'save') { if (isRef(docs.active)) toast('Dieses Stück liegt schon in den Dateien.'); else $('edSave').click(); }
+  else if (m === 'save') $('dtSave').onclick();
   else if (m === 'close') closeDoc();
   else if (m === 'others') { if (confirm('Alle anderen Tabs schließen?')) docs.order.filter((id) => id !== docs.active).forEach((id) => closeDoc(id, true)); }
   else if (m === 'reopen') reopenDoc();
@@ -6100,7 +6160,8 @@ cmd('scanCmp', 'Stück', 'Mit dem gescannten Original vergleichen', () => scanFr
 cmd('plaus', 'Stück', 'Plausibilität prüfen (Takte, Töne, Harmonien)', () => plausOpen());
 cmd('assist', 'Stück', 'Assistent (Akkorde, Begleitung, 2. Stimme, Satz-Check)', () => $('edAssistBtn').click());
 for (let s = -6; s <= 6; s++) if (s) cmd('tr' + s, 'Stück', `Ganzes Stück transponieren ${s > 0 ? '+' : ''}${s} Halbtöne`, () => { editor.snapshot(); transposeScore(editor.sc, s); editor.changed(); toast(`Transponiert um ${s > 0 ? '+' : ''}${s}`, 1500); });
-cmd('save', 'Datei', 'In Bibliothek speichern', () => $('edSave').click(), { k: 'Strg+S' });
+cmd('side', 'Ansicht', 'Bedienung oben oder neben den Noten', () => $('dtSide').click());
+cmd('save', 'Datei', 'In Dateien speichern', () => $('edSave').click(), { k: 'Strg+S' });
 cmd('versions', 'Datei', 'Versionen: frühere Stände ansehen, vergleichen, zurückholen', () => openVersions());
 cmd('versionSave', 'Datei', 'Jetzigen Stand als Version sichern', () => nameVersion());
 cmd('practice', 'Datei', 'Im Noten-Bereich üben', () => edPractise());
@@ -7163,7 +7224,7 @@ function omrOpen(on, keep = false) {
 function omrReset() {
   if (omr.busy) { omrHalt(); omr.run++; omr.busy = false; $('omrBusy').classList.add('hidden'); scanOn = false; applyWakeLock(); if (omr.job) { omr.job.busy = null; omrKeep(); } } // stays on the list of unfinished scans
   if (omr.crop) omrCropEnd();
-  $('omrNew').disabled = true; omr.title = ''; omr.pages = []; omr.results = []; omr.cur = -1; omr.done = false; omr.sc = null; omr.scOf = null; omr.job = null; omr.live = null; omr.look = false; clearTimeout(liveT); liveBar(); omrPdfs.forEach((q) => q.then((l) => l.close()).catch(() => {})); omrPdfs.clear();
+  $('omrNew').disabled = true; omr.title = ''; omr.pages = []; omr.rest = []; omr.results = []; omr.cur = -1; omr.done = false; omr.sc = null; omr.scOf = null; omr.job = null; omr.live = null; omr.look = false; clearTimeout(liveT); liveBar(); omrPdfs.forEach((q) => q.then((l) => l.close()).catch(() => {})); omrPdfs.clear();
   $('omrKey').value = 'auto'; $('omrClef').value = 'auto'; $('omrInfo').textContent = '';
   $('omrCanvas').classList.add('hidden'); $('omrEmpty').classList.remove('hidden'); omrMark('');
 }
@@ -7172,7 +7233,7 @@ function omrEnter(was) {
   $('omr').classList.remove('hidden');
   // the back key of the phone leaves the scan, not the app
   $('backupNag').classList.add('hidden'); clearTimeout(nagT); nagT = setTimeout(checkBackupNag, 20000); if (!(history.state && history.state.om)) history.pushState({ om: 1 }, '');
-  if (omr.done) omrReset(); if (!omr.busy) omrMark('');
+  if (omr.done) omrNext(); if (!omr.busy) omrMark('');
   omrTray(); if (!omr.pages.length) omrOld(); scanList(); if (scanCmp) scanView(scanCmp.id, scanCmp.bar()); liveTry();
   if (!isTouchDev) setTimeout(async () => { await omrReady(); import('./omrtext.js').then((m) => m.textReady()).catch(() => {}); }, 400); // the network gets ready while the page is chosen
 }
@@ -7431,24 +7492,27 @@ $('omrRead').onclick = () => { omrStopCam(); omrRead(); };
 
 // ----- overview of the pages: order, turn, delete -----
 const omrTurn = (p) => (p.turn != null ? p.turn : p.res ? p.res.turn || 0 : 0);
+function omrThDraw(el, p) { const t = omrTurn(p), c = document.createElement('canvas'), q = t % 2, w = p.thumb.width, h = p.thumb.height; c.width = q ? h : w; c.height = q ? w : h; const g = c.getContext('2d'); g.translate(c.width / 2, c.height / 2); g.rotate((t * Math.PI) / 2); g.drawImage(p.thumb, -w / 2, -h / 2); el.replaceChildren(c); }
 function omrTray() {
-  const P = omr.pages, box = $('omrTray'), todo = P.filter((p) => !p.res).length;
+  const P = omr.pages, box = $('omrTray'), todo = omrTodo().length, open = P.filter((p) => !p.res && !p.pend).length, tick = P.length > 1 && !omr.busy && !omr.stream;
   if (omr.cur >= P.length) omr.cur = P.length - 1;
-  box.classList.toggle('hidden', !P.length);
+  const left = box.scrollLeft; box.classList.toggle('hidden', !P.length);
   box.innerHTML = '';
   P.forEach((p, i) => {
-    const d = document.createElement('div'); d.className = 'omr-pg' + (p.blur ? ' blur' : '') + (i === omr.cur ? ' cur' : '') + (p.res ? '' : ' new'); d.dataset.i = i;
-    d.innerHTML = `<button class="omr-th" title="Seite ${i + 1} ansehen" aria-label="Seite ${i + 1}"></button><b>${i + 1}</b><button class="omr-del" title="Seite ${i + 1} löschen" aria-label="Seite ${i + 1} löschen"><svg class="i"><use href="#i-x"/></svg></button>`;
-    if (p.thumb) { const t = omrTurn(p), c = document.createElement('canvas'), q = t % 2, w = p.thumb.width, h = p.thumb.height; c.width = q ? h : w; c.height = q ? w : h; const g = c.getContext('2d'); g.translate(c.width / 2, c.height / 2); g.rotate((t * Math.PI) / 2); g.drawImage(p.thumb, -w / 2, -h / 2); d.firstChild.appendChild(c); }
+    const d = document.createElement('div'); d.className = 'omr-pg' + (p.blur ? ' blur' : '') + (i === omr.cur ? ' cur' : '') + (p.res ? '' : ' new') + (p.skip && !p.res ? ' skip' : ''); d.dataset.i = i;
+    d.innerHTML = `<button class="omr-th" title="Seite ${i + 1} ansehen" aria-label="Seite ${i + 1}"></button><b>${i + 1}</b>${tick && !p.res && !p.pend ? `<button class="omr-tick" role="checkbox" aria-checked="${!p.skip}" title="Seite ${i + 1} ${p.skip ? 'mitlesen' : 'auslassen'}" aria-label="Seite ${i + 1} lesen"><svg class="i"><use href="#i-check"/></svg></button>` : ''}<button class="omr-del" title="Seite ${i + 1} löschen" aria-label="Seite ${i + 1} löschen"><svg class="i"><use href="#i-x"/></svg></button>`;
+    if (p.thumb) omrThDraw(d.firstChild, p);
     box.appendChild(d);
   });
+  if (omr.rest && omr.rest.length && !omr.busy && P.length) { const b = document.createElement('button'); b.className = 'omr-rest'; b.textContent = `+ ${omr.rest.length} ausgelassene`; b.title = 'Ausgelassene Seiten wieder dazunehmen'; b.onclick = () => { omr.rest.forEach((p) => omr.pages.splice(Math.min(p.was ?? 1e9, omr.pages.length), 0, p)); omr.rest = []; omrChanged(); omrThumbs(); }; box.appendChild(b); }
+  box.scrollLeft = left; omrPickBar();
   $('omrPgAct').classList.toggle('hidden', !P.length || omr.cur < 0);
   { const g = $('omrPager'), n = P.length; g.classList.toggle('hidden', n < 2 || !!omr.stream || omr.cur < 0); g.querySelector('span').textContent = `${omr.cur + 1} / ${n}`; g.children[0].disabled = omr.cur <= 0; g.children[2].disabled = omr.cur >= n - 1; }
   $('omrPgNo').textContent = omr.cur >= 0 ? `Seite ${omr.cur + 1}` : '';
   $('omrSplit').classList.toggle('active', !!(P[omr.cur] && P[omr.cur].half != null));
   $('omrPrev').disabled = omr.cur <= 0; $('omrNext').disabled = omr.cur < 0 || omr.cur >= P.length - 1;
-  $('omrRead').classList.toggle('hidden', !todo || !!omr.busy);
-  $('omrRead').querySelector('span').textContent = todo < P.length ? `Weiterlesen (${todo} ${todo > 1 ? 'Seiten' : 'Seite'})` : todo > 1 ? `${todo} Seiten lesen` : 'Noten lesen';
+  $('omrRead').classList.toggle('hidden', !open || !!omr.busy); $('omrRead').disabled = !todo;
+  $('omrRead').querySelector('span').textContent = !todo ? 'Keine Seite gewählt' : P.some((p) => p.res) ? `Weiterlesen (${todo} ${todo > 1 ? 'Seiten' : 'Seite'})` : todo < P.length ? `${todo} von ${P.length} Seiten lesen` : todo > 1 ? `${todo} Seiten lesen` : 'Noten lesen';
   $('omr').classList.toggle('omr-has', P.length > 0 && !omr.busy && !omr.stream && omr.results.length > 0);
   $('omr').classList.toggle('omr-pages', P.length > 0); $('omrBin').classList.toggle('hidden', !P.length || !!omr.stream);
   if (!omr.stream) { const tip = $('omr').classList.contains('omr-has') && !omr.busy; $('omrHint').textContent = tip ? 'Falsche Note? Im Bild antippen' : ''; $('omrHint').classList.toggle('hidden', !tip); }
@@ -7481,12 +7545,13 @@ $('omrTray').addEventListener('click', (e) => {
   const d = e.target.closest('.omr-pg'); if (!d || omr.dragged) return;
   const i = +d.dataset.i;
   if (e.target.closest('.omr-del')) { omrDelete(i); return; }
+  if (e.target.closest('.omr-tick')) { const p = omr.pages[i]; p.skip = !p.skip; omrTray(); omrKeep(); return; }
   if (omr.stream) omrStopCam();
   omr.cur = i; omrChanged(); if (omr.pages[i].res) omrPeek();
 });
 // drag a page to another place: with the mouse at once, with the finger after holding it for a moment
 $('omrTray').addEventListener('pointerdown', (e) => {
-  const d = e.target.closest('.omr-pg'); if (!d || e.target.closest('.omr-del') || omr.pages.length < 2 || e.button) return;
+  const d = e.target.closest('.omr-pg'); if (!d || e.target.closest('.omr-del, .omr-tick') || omr.pages.length < 2 || e.button) return;
   const from = +d.dataset.i, x0 = e.clientX, y0 = e.clientY, touch = e.pointerType !== 'mouse'; let on = false, to = from;
   const start = () => { on = true; omr.dragged = true; d.classList.add('drag'); if (touch && navigator.vibrate) navigator.vibrate(15); };
   const hold = touch ? setTimeout(start, 320) : 0;
@@ -7599,7 +7664,7 @@ async function omrFiles(files, name) {
   try {
     for (const f of files.sort((a, b) => (a.name || '').localeCompare(b.name || '', undefined, { numeric: true }))) {
       if (/pdf/.test(f.type) || /\.pdf$/i.test(f.name || '')) {
-        srcs.push(...(await omrPdf(f)).map((_, page) => Object.assign(async () => (await omrPdf(f))[page](), { from: { blob: f, page } })));
+        srcs.push(...(await omrPdf(f)).map((_, page) => Object.assign(async (w) => (await omrPdf(f))[page](w), { from: { blob: f, page } })));
       } else {
         srcs.push(Object.assign(async () => { const img = new Image(), u = URL.createObjectURL(f); img.src = u; try { await img.decode(); } catch (e) { throw new Error(`„${f.name || 'Bild'}“ lässt sich nicht öffnen (Format)`); } finally { setTimeout(() => URL.revokeObjectURL(u), 20000); } return img; }, { photo: /jpe?g|hei[cf]|webp|avif/i.test(f.type || f.name), from: { blob: f } }));
       }
@@ -7644,14 +7709,48 @@ window.addEventListener('paste', (e) => {
 $('omrClef').onchange = $('omrKey').onchange = $('omrLyr').onchange = () => omr.results.length && omrShow();
 // srcs: pictures / canvases or functions that deliver one; they become the next pages and are read
 function omrRun(srcs) {
-  for (const q of srcs) omr.pages.push(omrPage(q, { photo: !!q.photo, from: q.from }));
-  return omrRead();
+  const n = omr.pages.length; for (const q of srcs) omr.pages.push(omrPage(q, { photo: !!q.photo, from: q.from }));
+  if (n && omr.pages.some((p) => p.skip)) omr.pages.slice(n).forEach((p) => { p.skip = false; });
+  omr.cur = Math.min(omr.pages.length - 1, n + (omr.at || 0)); omr.at = 0; omrChanged(); omrThumbs();
+}
+// ----- which pages belong to the piece: every page that is not read yet has a tick -----
+const omrTodo = () => omr.pages.filter((p) => !p.res && !p.pend && !p.skip);
+// small pictures of all pages, one after the other while nothing else runs
+async function omrThumbs() {
+  const no = (omr.th = (omr.th || 0) + 1);
+  for (const p of [...omr.pages]) {
+    if (omr.th !== no || omr.busy) return; if (p.thumb || !omr.pages.includes(p)) continue;
+    try { const c = await p.raw(260); if (omr.th !== no) { letGo(c); return; } p.thumb = thumbOf(c); letGo(c); } catch (e) { console.warn('Vorschau der Seite:', e); p.bad = true; continue; }
+    const d = $('omrTray').querySelector(`[data-i="${omr.pages.indexOf(p)}"] .omr-th`); if (d) omrThDraw(d, p); await new Promise((r) => setTimeout(r));
+  }
+  if (omr.pages.length && !omr.busy) omrKeep();
+}
+// "1-3, 7" -> set of page numbers; null when it makes no sense
+function pageSet(s, n) {
+  const out = new Set(); for (const q of String(s).split(/[,;\s]+(?![-–])/).map((x) => x.trim()).filter(Boolean)) { const m = /^(\d+)?\s*([-–])?\s*(\d+)?$/.exec(q); if (!m || (!m[1] && !m[3])) return null; const a = m[1] ? +m[1] : 1, b = m[2] ? (m[3] ? +m[3] : n) : a; for (let i = Math.min(a, b); i <= Math.max(a, b) && i <= n; i++) if (i > 0) out.add(i); }
+  return out;
+}
+const pageText = (L) => { const out = []; for (let i = 0; i < L.length;) { let j = i; while (L[j + 1] === L[j] + 1) j++; out.push(j > i ? `${L[i]}–${L[j]}` : `${L[i]}`); i = j + 1; } return out.join(', '); };
+function omrPickBar() {
+  const P = omr.pages, open = P.filter((p) => !p.res && !p.pend), on = !omr.busy && !omr.stream && !omr.crop && P.length > 1 && open.length > 0, b = $('omrPick'); b.classList.toggle('hidden', !on); if (!on) return;
+  const i = b.querySelector('input'); if (document.activeElement !== i) { i.value = pageText(P.map((p, k) => (p.res || p.skip ? 0 : k + 1)).filter(Boolean)); i.classList.remove('bad'); }
+}
+const omrPickSet = (f) => { omr.pages.forEach((p, i) => { if (!p.res) p.skip = !f(p, i); }); omrTray(); omrKeep(); };
+$('omrPick').onclick = (e) => { const k = e.target.closest('button'); if (!k) return; const w = k.dataset.p; omrPickSet((p, i) => (w === 'all' ? true : w === 'none' ? false : i === omr.cur)); };
+$('omrPick').querySelector('input').oninput = (e) => { const s = pageSet(e.target.value, omr.pages.length); e.target.classList.toggle('bad', !s); if (s) omrPickSet((p, i) => s.has(i + 1)); };
+$('omrPick').querySelector('input').onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Enter') { e.target.blur(); omrPickBar(); } };
+// pages without a tick wait aside: for another piece, or until they are taken in after all
+function omrAside() { const r = omr.pages.filter((p) => p.skip && !p.res); if (!r.length) return; const c = omr.pages[omr.cur]; r.forEach((p) => { p.was = omr.pages.indexOf(p); }); omr.rest = [...(omr.rest || []), ...r]; omr.pages = omr.pages.filter((p) => !r.includes(p)); omr.cur = Math.max(0, omr.pages.indexOf(c)); }
+// the piece is done: what is left over is offered for the next one
+function omrNext() {
+  if (omr.pages.some((p) => p.skip && !p.res)) omrAside(); const r = omr.rest || [], t = omr.title; omrReset(); if (!r.length) return;
+  r.forEach((p) => { p.skip = false; p.key = null; }); omr.pages = r; omr.title = t; omr.cur = 0; omrChanged(); omrThumbs();
 }
 // ----- the scan is kept on the device while it grows (js/scanstore.js) -----
 let keepQ = Promise.resolve();
 function omrKeep(pg = null) {
   const job = omr.job || (omr.pages.length ? (omr.job = newJob()) : null); if (!job) return keepQ;
-  const pages = [...omr.pages], title = omr.title;
+  (omr.rest || []).forEach((p) => { p.skip = true; }); const pages = [...omr.pages, ...(omr.rest || [])], title = omr.title;
   return (keepQ = keepQ.then(async () => {
     if (job.gone) return; if (!pages.length) { job.gone = true; if (omr.job === job) omr.job = null; await dropJob(job.id); return; }
     await saveJob(job, pages, title); if (pg && pg.res) await savePage(pg);
@@ -7664,10 +7763,10 @@ const byPurpose = (id) => { try { return localStorage['cantoro-scan-bye'] === id
 // scans that were not finished: offered as long as the dialog is empty
 async function omrOld() {
   const box = $('omrOld'), L = await openJobs(omr.job && omr.job.id).catch(() => []); if (omr.pages.length) return;
-  box.innerHTML = L.map((j, i) => { const d = j.pages.filter((p) => p.done).length, n = j.pages.length; return `<div><span><b>${esc(j.title || 'Scan')}</b><small>${d < n ? `${d} von ${n} Seiten gelesen` : n > 1 ? `${n} Seiten gelesen` : 'gelesen, noch nicht geöffnet'}</small></span><button class="btn primary" data-go="${i}">${d < n ? 'Weiterlesen' : 'Öffnen'}</button><button class="btn ghost" data-del="${i}" title="Verwerfen" aria-label="Verwerfen"><svg class="i"><use href="#i-trash"/></svg></button></div>`; }).join('');
+  box.innerHTML = L.map((j, i) => { const d = j.pages.filter((p) => p.done).length, n = j.pages.filter((p) => !p.skip || p.done).length || j.pages.length; return `<div><span><b>${esc(j.title || 'Scan')}</b><small>${!d ? `${j.pages.length} ${j.pages.length > 1 ? 'Seiten' : 'Seite'}, noch nicht gelesen` : d < n ? `${d} von ${n} Seiten gelesen` : n > 1 ? `${n} Seiten gelesen` : 'gelesen, noch nicht geöffnet'}</small></span><button class="btn primary" data-go="${i}">${!d ? 'Ansehen' : d < n ? 'Weiterlesen' : 'Öffnen'}</button><button class="btn ghost" data-del="${i}" title="Verwerfen" aria-label="Verwerfen"><svg class="i"><use href="#i-trash"/></svg></button></div>`; }).join('');
   box.classList.toggle('hidden', !L.length);
   box.onclick = async (e) => {
-    const b = e.target.closest('button'); if (!b) return; const j = L[+(b.dataset.go || b.dataset.del)];
+    const b = e.target.closest('button'); if (!b) return; const j = L[+(b.dataset.go || b.dataset.del)], d0 = j.pages.some((p) => p.done) || j.busy;
     if (b.dataset.del) { await dropJob(j.id).catch(() => {}); omrOld(); return; }
     b.disabled = true; const P = await loadJob(j).catch((er) => { console.warn(er); return []; }); if (omr.pages.length) return;
     if (!P.length) { toast('Dieser Scan lässt sich nicht mehr laden.', 3000); await dropJob(j.id).catch(() => {}); omrOld(); return; }
@@ -7675,13 +7774,13 @@ async function omrOld() {
     if (j.busy && !byPurpose(j.id)) { omr.job.soft++; omr.job.hurt = j.busy; } // the page of the crash is read carefully, after a second crash all of them
     scanBye(false); omr.title = j.title;
     for (const q of P) {
-      const p = omrPage(q.page != null ? async () => (await omrPdf(q.blob))[q.page]() : blobPage(q.blob), { photo: q.photo, from: { blob: q.blob, page: q.page } });
-      Object.assign(p, { key: q.key, quad: q.quad, half: q.half, turn: q.turn, blur: q.blur, res: q.res });
+      const p = omrPage(q.page != null ? async (w) => (await omrPdf(q.blob))[q.page](w) : blobPage(q.blob), { photo: q.photo, from: { blob: q.blob, page: q.page } });
+      Object.assign(p, { key: q.key, quad: q.quad, half: q.half, turn: q.turn, blur: q.blur, skip: !!q.skip && !q.res, res: q.res });
       if (q.thumb) try { const m = await createImageBitmap(q.thumb); p.thumb = thumbOf(m); m.close(); } catch (er) { /* drawn again while reading */ }
       omr.pages.push(p);
     }
     if (j.live) await liveAgain(j.live);
-    omr.cur = 0; omrChanged(); if (omr.pages.some((p) => !p.res)) omrRead();
+    omr.cur = 0; omrChanged(); omrThumbs(); if (d0 && omr.pages.some((p) => !p.res)) omrRead(); // a scan that has not begun yet: the pages can be chosen
   };
 }
 // ----- finished scans stay on the device with their files and can be compared with the piece (js/scancmp.js) -----
@@ -7702,7 +7801,7 @@ async function scanList() {
   if (box.url) box.url.forEach((u) => URL.revokeObjectURL(u)); box.url = []; const url = (b) => { const u = URL.createObjectURL(b); box.url.push(u); return u; };
   $('omr').classList.toggle('omr-kept', !!L.length); const sum = L.reduce((a, r) => a + r.size, 0);
   box.innerHTML = L.length ? `<h3>Gescannte Noten <small>${mbOf(sum)} auf diesem Gerät</small></h3>` + L.map((r) => `<div class="od"><button class="od-go" data-go="${r.id}" title="Blatt und gelesene Noten vergleichen">${r.thumb ? `<img src="${url(r.thumb)}" alt="">` : '<span class="od-no"></span>'}<span><b>${esc(r.title)}</b><small>${new Date(r.at).toLocaleDateString('de-DE')} · ${r.pages === 1 ? '1 Seite' : r.pages + ' Seiten'} · ${mbOf(r.size)}</small></span><em>Vergleichen</em></button>
-    <details data-id="${r.id}"${was === r.id ? ' open' : ''}><summary title="Mehr" aria-label="Mehr zu ${esc(r.title)}">⋯</summary><div><button data-ck="${r.id}">Prüfen</button><button data-ed="${r.id}">Noten öffnen</button><button data-of="${r.id}">Original speichern</button><button data-re="${r.id}">Neu lesen</button><button class="od-x" data-del="${r.id}">Löschen</button></div></details></div>`).join('') : '';
+    <details data-id="${r.id}"${was === r.id ? ' open' : ''}><summary title="Mehr" aria-label="Mehr zu ${esc(r.title)}">⋯</summary><div><button data-ck="${r.id}">Prüfen</button><button data-ed="${r.id}">Noten öffnen</button><button data-sv="${r.id}">In Dateien speichern</button><button data-of="${r.id}">Original speichern</button><button data-re="${r.id}">Neu lesen</button><button class="od-x" data-del="${r.id}">Löschen</button></div></details></div>`).join('') : '';
   const n = await countLern().catch(() => 0); if (L.length || n) box.insertAdjacentHTML('beforeend', `<details class="od-ln"><summary>Berichtigte Takte zum Trainieren <small>${n}</small></summary><p>Jeder Takt, den du beim Prüfen berichtigst oder bestätigst, wird mit seinem Ausschnitt vom Blatt gesammelt. Damit lässt sich die Erkennung am PC weiter trainieren. Alles bleibt auf diesem Gerät, bis du es speicherst.</p><label class="sw"><input type="checkbox" data-lern${settings.lern === false ? '' : ' checked'}><span>Sammeln</span></label><div class="row-inline"><button class="btn" data-ln="zip"${n ? '' : ' disabled'}>${ico('download')} Als Datei speichern</button><button class="btn ghost" data-ln="del"${n ? '' : ' disabled'}>Löschen</button></div></details>`);
   box.classList.toggle('hidden', !L.length && !n);
 }
@@ -7710,9 +7809,10 @@ $('omrDocs').onclick = async (e) => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.ln === 'zip') { b.disabled = true; try { const [M, X] = await Promise.all([import('./lern.js'), import('./export.js')]), z = await M.lernZip(X.zip); download(z.blob, `cantoro-paare-${new Date().toISOString().slice(0, 10)}.zip`); toast(`${z.n} Takte gespeichert. Am PC in den Ordner training/paare legen.`, 4500); } finally { b.disabled = false; } return; }
   if (b.dataset.ln === 'del') { if (confirm('Alle gesammelten Takte löschen? Deine Stücke und Scans bleiben.')) { await dropLern().catch(() => {}); scanList(); } return; }
-  const d = b.dataset, id = d.go || d.ck || d.ed || d.of || d.re || d.del; b.closest('.od').querySelector('details').open = false;
+  const d = b.dataset, id = d.go || d.ck || d.ed || d.of || d.sv || d.re || d.del; b.closest('.od').querySelector('details').open = false;
   if (d.go) return void scanView(id); if (d.ck) return void scanCheck(id); const r = await getScan(id); if (!r) return void scanList();
   if (d.ed) scanOpen(r, null);
+  if (d.sv) { scanOpen(r, null); $('edSave').click(); }
   if (d.of) r.files.forEach((f, i) => setTimeout(() => download(f, f.name || `${r.title.replace(/[\\/:*?"<>|]/g, '')}${r.files.length > 1 ? ' ' + (i + 1) : ''}.${/pdf/.test(f.type) ? 'pdf' : /png/.test(f.type) ? 'png' : 'jpg'}`), i * 400));
   if (d.re) { if (omr.busy) { toast('Es wird gerade schon gelesen.', 2000); return; } omrReset(); omr.title = r.title; omrFiles(r.files.map((f, i) => (f.name ? f : new File([f], `Seite ${i + 1}.${/pdf/.test(f.type) ? 'pdf' : 'jpg'}`, { type: f.type })))); }
   if (d.del && confirm(`Die gescannten Blätter von „${r.title}“ löschen?\n\nDas Stück selbst bleibt. Es lässt sich dann aber nicht mehr mit dem Original vergleichen.`)) { await dropScan(id).catch(() => {}); omrPages[id] = null; scanList(); }
@@ -7786,7 +7886,8 @@ $('omrBin').onclick = async () => {
 // read all pages that are not read yet, one after the other
 async function omrRead() {
   if (omr.busy) return;
-  const todo = omr.pages.filter((p) => !p.res && !p.pend); if (!todo.length) { omrChanged(); return; }
+  const todo = omrTodo(); if (!todo.length) { if (omr.pages.some((p) => p.skip)) toast('Wähle mindestens eine Seite aus.', 2500); omrChanged(); return; }
+  omrAside(); omr.th = (omr.th || 0) + 1;
   omr.busy = true; omr.hold = false; omr.look = false; scanOn = true; applyWakeLock(); omrMark('busy');
   const run = (omr.run = (omr.run || 0) + 1), bar = $('omrBusy'), t0 = performance.now(), n = todo.length, N = omr.pages.length, job = omr.job || (omr.job = newJob()), net = await import('./omrnet.js');
   const care = (p) => job.soft > 1 || (!!job.hurt && p.key === job.hurt); net.gentle.lost = false; const held = new Promise((_, no) => { omrHeld = () => { net.halt(); no(new Error('Angehalten')); }; }); held.catch(() => {});
@@ -7901,9 +8002,9 @@ async function liveStep() {
     } finally { l.at = false; }
     if (omr.live === l) liveSoon(); return;
   }
-  if (!omr.busy && omr.pages.length && omr.pages.every((p) => p.res)) { // the last page
+  if (!omr.busy && omr.results.length && omr.pages.every((p) => p.res || p.skip)) { // the last page
     const job = omr.job, n = R.length, open = !!scanCmp && scanCmp.id === l.id; if (job) { job.gone = true; omr.job = null; keepQ = keepQ.then(() => dropJob(job.id)).catch(() => {}); }
-    omrReset(); omrTray(); scanList(); const cur = scanTab(l.id), t = cur && (cur === docs.active ? editor.sc : readDoc(cur)); toast(`Alle ${n} Seiten sind gelesen.${open ? '' : ` „${(t && t.title) || 'Scan'}“ steht unten in der Liste.`}`, 3500);
+    omrNext(); omrTray(); scanList(); const cur = scanTab(l.id), t = cur && (cur === docs.active ? editor.sc : readDoc(cur)); toast(`Alle ${n} Seiten sind gelesen.${open ? '' : ` „${(t && t.title) || 'Scan'}“ steht unten in der Liste.`}`, 3500);
   }
 }
 async function liveSave(id, sc, imgs) {
@@ -7913,7 +8014,7 @@ async function liveSave(id, sc, imgs) {
 }
 // how far the reading is, above the check; and on the scan page the way there
 function liveBar() {
-  const b = $('scanRun'), todo = omr.pages.filter((p) => !p.res).length, on = !!(scanCmp && omr.live && omr.live.id === scanCmp.id && omr.pages.length && (omr.busy || todo)), go = omr.busy && !omr.hold;
+  const b = $('scanRun'), todo = omr.pages.filter((p) => !p.res && !p.skip).length, on = !!(scanCmp && omr.live && omr.live.id === scanCmp.id && omr.pages.length && (omr.busy || todo)), go = omr.busy && !omr.hold;
   b.classList.toggle('hidden', !on); $('tab-scan').classList.toggle('run', on);
   if (on) { b.querySelector('b').textContent = go ? $('omrBusy').querySelector('b').textContent : `${omr.pages.length - todo} von ${omr.pages.length} Seiten gelesen`; b.querySelector('i').style.width = go ? $('omrBusy').querySelector('i').style.width : Math.round((1 - todo / omr.pages.length) * 100) + '%'; const w = go ? 'Anhalten' : 'Weiterlesen', q = b.querySelector('button'); if (q.textContent !== w) q.textContent = w; }
   $('omrLive').classList.toggle('hidden', !(omr.busy && omr.pages.length > 1 && !scanCmp && liveHead().some((r) => r.staves.length)));
@@ -7968,7 +8069,7 @@ async function omrShow() {
     try { sc = await q; } finally { clearTimeout(slow); }
     if (omr.scOf !== o || omr.busy || !omr.results.length) return; if (sc) omrFix(sc);
   }
-  omr.sc = sc; const open = omr.pages.length - omr.results.length;
+  omr.sc = sc; const open = omrTodo().length;
   $('omrNew').classList.toggle('primary', !open); $('omrNew').lastChild.textContent = open ? ' Bisherige Seiten öffnen' : ' Als neues Stück öffnen'; // reading on comes first
   const sts = sc ? sc.parts.flatMap((p) => p.staves) : [];
   const n = sts.reduce((a, st) => a + st.ev.filter((e) => !e.rest).length + (st.v2 || []).filter((e) => !e.rest).length, 0);
@@ -7990,10 +8091,10 @@ async function omrTake(at = null) {
   if (omr.sc !== sc0 || $('omr').classList.contains('hidden')) return;
   const here = settings.checkIn !== 'edit' && !!(sc.scan && sc.scan.id && sc.scan.bars); if (here) editor.away = true;
   openInTab(sc); omr.done = true;
-  const imgs = omr.results.map((r) => r.img), job = omr.job;
+  omrAside(); const imgs = omr.results.map((r) => r.img), job = omr.job;
   if (job && omr.pages.every((p) => p.res)) { job.gone = true; omr.job = null; keepQ = keepQ.then(() => dropJob(job.id)).catch(() => {}); } // pages that are still open can be read later on
   $('library').classList.add('hidden');
-  if (sc.scan) { omrPages[sc.scan.id] = imgs; const kept = scanStay(sc, imgs, [...omr.pages]); if (here) { omrReset(); omrTray(); kept.then(scanList); } }
+  if (sc.scan) { omrPages[sc.scan.id] = imgs; const kept = scanStay(sc, imgs, [...omr.pages]); if (here) { omrNext(); omrTray(); kept.then(scanList); } }
   if (here) { await scanCheck(sc.scan.id, at); if (!at) toast(`„${sc.title || 'Scan'}“ ist gespeichert.${auto.length ? ` ${auto.length} Kleinigkeit${auto.length > 1 ? 'en' : ''} selbst berichtigt.` : ''}`, 3000); return; }
   showTab('edit');
   // start reading at the first bar, then what may not be right; or at the note tapped in the picture
@@ -8503,6 +8604,6 @@ window.__editor = editor; window.__score = score; // used by the checks in tests
 
 // ----- right-click menus everywhere (js/kontext.js) -----
 initKontext({
-  pop: popAt, toast, score, touch: isTouchDev, noteBar: (m) => m + 1, edit: () => notesView('edit'), find: () => openCmd(),
+  folder: (id) => libTree.menuOf(id), pop: popAt, toast, score, touch: isTouchDev, noteBar: (m) => m + 1, edit: () => notesView('edit'), find: () => openCmd(),
   playing: () => !!(score.playing || editor.play || editor.rec), full: () => toggleFullscreen(), reload: reloadApp, tab: (t) => showTab(t),
 });

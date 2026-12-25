@@ -13,8 +13,8 @@ export async function pdfPages(buf, { max = 150, width = 2000, onCount } = {}) {
   const pdf = await pdfjs.getDocument({ data: new Uint8Array(buf.slice(0)), isEvalSupported: false }).promise;
   const n = Math.min(max, pdf.numPages);
   if (onCount) onCount(n, pdf.numPages);
-  const pages = [...Array(n).keys()].map((i) => async () => {
-    const pg = await pdf.getPage(i + 1), v1 = pg.getViewport({ scale: 1 }), v = pg.getViewport({ scale: width / Math.min(v1.width, v1.height) });
+  const pages = [...Array(n).keys()].map((i) => async (w = width) => {
+    const pg = await pdf.getPage(i + 1), v1 = pg.getViewport({ scale: 1 }), v = pg.getViewport({ scale: w / Math.min(v1.width, v1.height) });
     const c = document.createElement('canvas'); c.width = Math.round(v.width); c.height = Math.round(v.height);
     const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
     await pg.render({ canvasContext: g, viewport: v }).promise; pg.cleanup();
