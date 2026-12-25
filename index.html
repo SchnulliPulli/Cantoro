@@ -267,11 +267,9 @@ try { const p = new URLSearchParams(location.search), s = JSON.parse(localStorag
             <div class="oc-h">Tonart &amp; Stimmen</div>
             <div class="oc-row">Transponieren <select id="scoreTranspose"></select></div>
             <div class="oc-row"><span id="scoreKey" class="key-pill"></span></div>
-            <div class="oc-row"><button class="mini" id="mixerBtn"><svg class="i sm"><use href="#i-sliders"/></svg> Stimmen-Mixer</button></div>
             <div class="oc-row"><button class="mini" id="spotReset" title="Fehlerstatistik dieses Stücks löschen">Fehlerkarte löschen</button></div>
           </div>
         </div>
-        <div class="row hidden" id="mixerRow"></div>
       </div>
       <div class="score-area">
         <div id="osmd" class="sheet"></div>
@@ -285,6 +283,7 @@ try { const p = new URLSearchParams(location.search), s = JSON.parse(localStorag
           <button id="fbNext" class="fb-b" title="Takt vor"><svg class="i"><use href="#i-next"/></svg></button>
           <button id="fbKeys" class="fb-b" title="Klaviatur ein-/ausblenden" aria-label="Klaviatur ein-/ausblenden"><svg class="i"><use href="#i-piano"/></svg></button>
           <button id="fbTempo" class="fb-b fb-tempo" title="Tempo einstellen" aria-label="Tempo einstellen">♩</button>
+          <button id="fbMix" class="fb-b" title="Lautstärke der Stimmen" aria-label="Lautstärke der Stimmen"><svg class="i"><use href="#i-sliders"/></svg></button>
           <span id="fbBar" class="fb-bar"></span>
         </div>
         <div id="viewPill" class="view-pill" role="toolbar" aria-label="Ansicht">
@@ -309,6 +308,8 @@ try { const p = new URLSearchParams(location.search), s = JSON.parse(localStorag
           <div class="vm-h">Aufteilung</div>
           <div id="vmLay"><label class="pg-r"><span>Takte je Zeile</span><input type="range" id="vmMpl" min="0" max="12" step="1"><output></output></label><label class="pg-r"><span>Zeilen je Seite</span><input type="range" id="vmLps" min="0" max="12" step="1"><output></output></label><label class="pg-r"><span>Zeilenabstand</span><input type="range" id="vmSys" min="30" max="300" step="10"><output></output></label><label class="pg-r"><span>Abstand der Stimmen</span><input type="range" id="vmStaff" min="50" max="200" step="10"><output></output></label></div>
           <label class="sw vm-sw"><input type="checkbox" id="vmScroll" checked><span>Beim Abspielen mitscrollen</span></label>
+          <label class="sw vm-sw"><input type="checkbox" id="vmNames"><span>Notennamen in den Köpfen</span></label>
+          <label class="sw vm-sw"><input type="checkbox" id="vmColors"><span>Notenköpfe färben</span></label>
         </div>
       </div>
     </section>
@@ -641,6 +642,7 @@ try { const p = new URLSearchParams(location.search), s = JSON.parse(localStorag
           </div>
           <label class="ed-verses">Weitere Strophen <small class="muted">stehen als Text unter den Noten, Leerzeile = neue Strophe</small><textarea id="edVerses" rows="4" spellcheck="false" placeholder="3. Seht ihr den Mond dort stehen? …"></textarea></label>
           <div id="edVersesDo" class="row-inline"></div>
+          <div class="ed-meta" id="edMeta"></div>
           </div>
           <div class="pp hidden" data-pp="parts">
           <div id="edParts" class="ed-parts"></div>
@@ -1372,7 +1374,7 @@ try { const p = new URLSearchParams(location.search), s = JSON.parse(localStorag
               <button data-sec="imslp" role="tab"><svg class="i"><use href="#i-search"/></svg> IMSLP</button>
             </nav>
             <section class="lib-sec" id="libSecMine">
-              <div class="lib-bar"><input type="search" id="libSearch" placeholder="Stücke durchsuchen …" class="search"><select id="libSort" aria-label="Sortierung"><option value="recent">Zuletzt geöffnet</option><option value="az">Titel A–Z</option><option value="new">Neu hinzugefügt</option></select><div class="lib-how" id="libHow" role="radiogroup" aria-label="Darstellung"><button data-how="list" role="radio" title="Alle Stücke auf einmal" aria-label="Alle Stücke auf einmal"><svg class="i"><use href="#i-grid"/></svg></button><button data-how="tree" role="radio" title="Als Baum mit Ordnern und Unterordnern" aria-label="Als Baum mit Ordnern"><svg class="i"><use href="#i-folder"/></svg></button></div></div>
+              <div class="lib-bar"><input type="search" id="libSearch" placeholder="Stücke durchsuchen …" class="search"><select id="libSort" aria-label="Sortierung"><option value="recent">Zuletzt geöffnet</option><option value="az">Titel A–Z</option><option value="who">Komponist A–Z</option><option value="new">Neu hinzugefügt</option></select><div class="lib-how" id="libHow" role="radiogroup" aria-label="Darstellung"><button data-how="list" role="radio" title="Alle Stücke auf einmal" aria-label="Alle Stücke auf einmal"><svg class="i"><use href="#i-grid"/></svg></button><button data-how="tree" role="radio" title="Als Baum mit Ordnern und Unterordnern" aria-label="Als Baum mit Ordnern"><svg class="i"><use href="#i-folder"/></svg></button></div></div>
               <div class="lib-filter" id="libFilter"><div class="lib-types" id="libTypes"><button data-ty="all" class="on">Alle</button><button data-ty="score">Noten</button><button data-ty="doc">PDF &amp; Bilder</button></div>
               <div id="libFolders" class="lib-folders"></div></div>
               <div id="libList" class="lib-list"><p class="muted small">Noch keine eigenen Stücke – öffne eine Datei.</p></div>
@@ -1565,5 +1567,6 @@ try { const p = new URLSearchParams(location.search), s = JSON.parse(localStorag
 <div id="backupNag" class="backup-nag hidden" role="status"><svg class="i"><use href="#i-download"/></svg><span id="backupNagTxt">Zeit für eine Sicherung deiner Noten.</span><button class="btn primary" id="backupNagGo">Sichern</button><button class="btn ghost" id="backupNagLater">Später</button></div>
 <div id="dropHint" class="drop-hint hidden">Datei hier ablegen</div>
 <script type="module" src="js/app.js"></script>
+<div class="mix-pop hidden" id="mixerRow" role="dialog" aria-label="Lautstärke der Stimmen"></div>
 </body>
 </html>
