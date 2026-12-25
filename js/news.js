@@ -1,6 +1,11 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 119, items: [
+    'Vierundsechzigstel: als neuer Notenwert im Notensatz (Taste 1), im Fenster „Note ändern“, beim Prüfen, beim Abspielen und in allen Dateien.',
+    'Noten scannen: Vierundsechzigstel werden erkannt, auch wenn die vier Balken in alten Drucken zu einem schwarzen Block verlaufen.',
+    'Punktierte Zweiunddreißigstel lassen sich jetzt schreiben.',
+  ] },
   { v: 118, items: [
     'Noten scannen: Tremolos zwischen zwei Noten (dicke Balken zwischen zwei Halben) werden erkannt, auch kleine Schlüsselwechsel mitten in der Zeile. Geht eine Linie von einer Hand in die andere, wird nicht mehr nachgefragt.',
     'Noten scannen: Komponist und Textdichter werden auch bei alten Ausgaben gefunden („componirt von“, „Gedicht von“).',

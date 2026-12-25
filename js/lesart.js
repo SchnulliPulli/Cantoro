@@ -4,7 +4,7 @@
 import { layout, evLen, decompose, VKEY } from './editor.js';
 import { barOf } from './gleich.js';
 
-const OWN = ['d', 'dots', 'tup', 'tl', 'rest', 'n', 'gr', 'tie'], VN = { w: 'Ganze', h: 'Halbe', q: 'Viertel', e: 'Achtel', s: 'Sechzehntel', t: '32stel' };
+const OWN = ['d', 'dots', 'tup', 'tl', 'rest', 'n', 'gr', 'tie'], VN = { w: 'Ganze', h: 'Halbe', q: 'Viertel', e: 'Achtel', s: 'Sechzehntel', t: '32stel', x: '64stel' };
 const cp = (x) => JSON.parse(JSON.stringify(x)), sig = (l) => l.map((e) => (e.rest ? 'r' : e.n.map((n) => n.m).sort().join('+')) + '/' + Math.round(evLen(e) * 10)).join(' ');
 const val = (e) => (e.dots ? (e.dots > 1 ? 'doppelt punktierte ' : 'punktierte ') : '') + VN[e.d] + (e.tup ? (/[lb]e?$/.test(VN[e.d]) && e.d === 'h' ? 'ntriole' : 'triole') : '');
 // puts a reading into the bar; words, dynamics and slurs stay with the sign they belong to

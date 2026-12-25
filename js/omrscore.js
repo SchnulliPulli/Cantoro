@@ -6,8 +6,9 @@ import { clefOf } from './omrnet.js';
 import { parseChord } from './compose.js';
 
 const TOP = { G: 38, G8: 31, G8a: 45, F: 26, C3: 32, C4: 30 };
-const LEN = { w: 192, h: 96, q: 48, e: 24, s: 12, t: 6 };
-const VAL = ['w', 'h', 'q', 'e', 's', 't'];
+const LEN = { w: 192, h: 96, q: 48, e: 24, s: 12, t: 6, x: 3 };
+const VAL = ['w', 'h', 'q', 'e', 's', 't', 'x'];
+const pOf = (q, v, r) => (v === 'x' ? q.p[r ? 'Rt' : 't'] * (q.x4 || 0) : v === 't' ? q.p[r ? 'Rt' : 't'] * (1 - (q.x4 || 0)) : q.p[r ? RV[v] : v]); // 64ths: js/omrbalken.js
 const RV = { w: 'Rw', h: 'Rh', q: 'Rq', e: 'Re', s: 'Rs', t: 'Rt' };
 const SHARPS = 'FCGDAEB', FLATS = 'BEADGCF';
 const med = (a) => [...a].sort((x, y) => x - y)[a.length >> 1];
@@ -28,7 +29,7 @@ function chordsOf(st, x0, x1, S) {
     const whole = h.k === 'w' && h.attr.up < 0.4 && h.attr.down < 0.4;
     h.dir = whole ? 0 : h.attr.up >= h.attr.down ? -1 : 1; h.dirP = Math.abs(h.attr.up - h.attr.down);
     // the same chord: same stem side and (nearly) the same place; seconds stand side by side
-    const c = out.find((q) => q.dir === h.dir && (Math.abs(q.x - h.x) < S * 0.62 || (Math.abs(q.x - h.x) < S * 1.4 && q.h.some((o) => Math.abs(o.pos - h.pos) === 1 && Math.abs(o.x - h.x) > S * 0.6))));
+    const c = out.find((q) => q.dir === h.dir && (Math.abs(q.x - h.x) < S * 0.62 || (Math.abs(q.x - h.x) < S * 1.4 && !(h.sx && q.h.some((o) => o.sx && Math.abs(o.sx - h.sx) > S * 0.7)) && q.h.some((o) => Math.abs(o.pos - h.pos) === 1 && Math.abs(o.x - h.x) > S * 0.6))));
     if (c) { c.h.push(h); if (h.k === 'grace') continue; } else out.push({ x: h.x, dir: h.dir, h: [h] });
   }
   // a cluster (a second with more heads on the other side of the stem): every head belongs to the one that shares its column
@@ -47,12 +48,12 @@ function chordsOf(st, x0, x1, S) {
   }
   const ev = out.map((c) => {
     const n = c.h.length, avg = (f) => c.h.reduce((a, h) => a + f(h), 0) / n;
-    const p = {}; let s = 0; for (const v of VAL) { p[v] = avg((h) => h.p[v]); s += p[v]; }
+    const p = {}; let s = 0; for (const v of VAL) { p[v] = avg((h) => pOf(h, v)); s += p[v]; }
     for (const v of VAL) p[v] /= s || 1;
     return { x: c.x, dir: c.dir, h: c.h, p, dot: Math.max(avg((h) => h.attr.dot), 0), trip: avg((h) => h.attr.trip), tie: Math.max(...c.h.map((h) => h.attr.tie)), y: avg((h) => h.pos), conf: Math.max(...c.h.map((h) => h.v)) };
   });
   for (const r of st.R.filter((q) => q.x >= x0 && q.x < x1)) {
-    const p = {}; let s = 0; for (const v of VAL) { p[v] = r.p[RV[v]]; s += p[v]; } for (const v of VAL) p[v] /= s || 1;
+    const p = {}; let s = 0; for (const v of VAL) { p[v] = pOf(r, v, true); s += p[v]; } for (const v of VAL) p[v] /= s || 1;
     ev.push({ x: r.x, rest: true, p, dot: r.attr.dot, trip: 0, tie: 0, y: r.pos, dir: 0, conf: r.v });
   }
   ev.sort((a, b) => a.x - b.x);
@@ -70,7 +71,7 @@ function tremolos(ev, S) {
     for (let i = 0; i + 1 < l.length; i++) {
       const a = see(l[i]), z = a && see(l[i + 1]); if (!z || a.d !== z.d || Math.min(a.b, z.b) < 0.15 || a.b + z.b < 0.5 || l[i + 1].x - l[i].x < S * 2.5) continue;
       const B = [0, 1, 2].map((k) => a.B[k] + z.B[k]), n = B.indexOf(Math.max(...B)) + 1;
-      [l[i], l[i + 1]].forEach((e, k) => { e.p0 = e.p; e.p = Object.fromEntries(VAL.map((v) => [v, v === HALF[a.d] ? 0.97 : 0.005])); e.trP = k ? -n : n; e.trip = 0; }); i++;
+      [l[i], l[i + 1]].forEach((e, k) => { e.p0 = e.p; e.p = Object.fromEntries(VAL.map((v) => [v, v === HALF[a.d] ? 0.97 : v === 'x' ? 0 : 0.005])); e.trP = k ? -n : n; e.trip = 0; }); i++;
     }
   }
   return ev;
@@ -83,14 +84,14 @@ const JOIN = [1.6, 2.4]; // how near a left out head has to stand to a chord to 
 export const GAP = { from: 2, at: 1.2, free: 1.8, less: 0.8, wide: 0.8 };
 // how much more room than usual there is in front of every event for the length of the one before (-1 … 1.5)
 function wideAt(ev) {
-  const room = { w: 2.4, h: 1.7, q: 1.25, e: 0.9, s: 0.72, t: 0.62 }, r = ev.map((e, i) => { if (!i) return 0; const p = ev[i - 1].p, v = VAL.reduce((a, b) => ((p[b] || 0) > (p[a] || 0) ? b : a)); return (e.x - ev[i - 1].x) / room[v]; });
+  const room = { w: 2.4, h: 1.7, q: 1.25, e: 0.9, s: 0.72, t: 0.62, x: 0.56 }, r = ev.map((e, i) => { if (!i) return 0; const p = ev[i - 1].p, v = VAL.reduce((a, b) => ((p[b] || 0) > (p[a] || 0) ? b : a)); return (e.x - ev[i - 1].x) / room[v]; });
   const s = r.slice(1).sort((a, b) => a - b), m = s[(s.length - 1) >> 1] || 1; return r.map((x, i) => (i && s.length > 1 ? Math.max(-1, Math.min(1.5, (x / m - 1.25) * 1.5)) : 0));
 }
 function solve(ev, L, anchors, S) {
   const a = solve1(ev, L, anchors, S);
   // with rests among them only if triplets all through fill the bar to the point and a 3 was seen
   const rests = ev.some((e) => e.rest);
-  if (!L || a.cost < 5 || ev.length < 6 || ev.length % 3 || ev.some((e) => e.p.e + e.p.s + e.p.t < 0.5) || (rests && (ev.length * 16 !== L || ev[0].rest && ev[1].rest || !ev.some((e) => e.trip > 0.25) || ev.some((e) => e.p.e < 0.5)))) return a;
+  if (!L || a.cost < 5 || ev.length < 6 || ev.length % 3 || ev.some((e) => e.p.e + e.p.s + e.p.t + e.p.x < 0.5) || (rests && (ev.length * 16 !== L || ev[0].rest && ev[1].rest || !ev.some((e) => e.trip > 0.25) || ev.some((e) => e.p.e < 0.5)))) return a;
   const dx = ev.slice(1).map((e, i) => e.x - ev[i].x), m = [...dx].sort((x, y) => x - y)[dx.length >> 1];
   if (dx.some((d) => d < m * 0.6 || d > m * 1.6)) return a;
   const b = solve1(ev.map((e) => ({ ...e, trip: 0.9, src: e })), L, anchors, S);
@@ -99,6 +100,7 @@ function solve(ev, L, anchors, S) {
   return b;
 }
 function solve1(ev, L, anchors, S) {
+  const fine = ev.some((e) => e.p.x > 0.1), least = fine ? 'x' : 't'; // the shortest value: a dotted 32nd only where 64ths stand
   const opts = ev.map((e) => {
     const o = [];
     for (const v of VAL) {
@@ -106,9 +108,9 @@ function solve1(ev, L, anchors, S) {
       const cd = cost(e.dot, 4.5), c0 = cost(1 - e.dot, 4.5);
       const t0 = e.rest ? 0 : cost(1 - e.trip, 4);
       o.push({ d: v, dots: 0, l: LEN[v], c: c + c0 + t0 });
-      if (v !== 't') o.push({ d: v, dots: 1, l: LEN[v] * 1.5, c: c + cd + t0 });
-      if (v !== 't' && v !== 'h' && v !== 'w' && v !== 'q') o.push({ d: v, dots: 1, l: LEN[v] * 1.75, c: c + cd + t0 + 3.2, dd: 2 });
-      else if (v !== 't') o.push({ d: v, dots: 2, l: LEN[v] * 1.75, c: c + cd + t0 + 3.2 });
+      if (v !== least && v !== 'x') o.push({ d: v, dots: 1, l: LEN[v] * 1.5, c: c + cd + t0 });
+      if (v !== 't' && v !== 'x' && v !== 'h' && v !== 'w' && v !== 'q') o.push({ d: v, dots: 1, l: LEN[v] * 1.75, c: c + cd + t0 + 3.2, dd: 2 });
+      else if (v !== 't' && v !== 'x') o.push({ d: v, dots: 2, l: LEN[v] * 1.75, c: c + cd + t0 + 3.2 });
     }
     if (e.rest && e.p.w > 0.4 && L) o.push({ d: 'w', dots: 0, l: L, whole: true, c: cost(e.p.w) });
     o.forEach((q) => { if (q.dd) q.dots = q.dd; });
@@ -117,7 +119,7 @@ function solve1(ev, L, anchors, S) {
   // Triplets are read as whole groups (three of a value, also as long + short, with dots and rests): the 3 stands once
   // over the group, so the net often sees it at one of the notes only.
   const top3 = Math.max(0, ...ev.map((e) => (e.rest ? 0 : e.trip))), PART = ev.map((e) => {
-    const o = [], B = e.ban && e.ban.tup ? e.ban : null; for (const v of ['h', 'q', 'e', 's', 't']) { const c = cost(e.p[v]); if (c > 4) continue; o.push({ d: v, dots: 0, l: LEN[v], c: c + cost(1 - e.dot, 4.5) }); if (v !== 't') o.push({ d: v, dots: 1, l: LEN[v] * 1.5, c: c + cost(e.dot, 4.5) + 0.4 }); } return B ? o.filter((q) => q.d !== B.d || q.dots !== B.dots) : o;
+    const o = [], B = e.ban && e.ban.tup ? e.ban : null; for (const v of ['h', 'q', 'e', 's', 't', 'x']) { const c = cost(e.p[v]); if (c > 4) continue; o.push({ d: v, dots: 0, l: LEN[v], c: c + cost(1 - e.dot, 4.5) }); if (v !== 't' && v !== 'x') o.push({ d: v, dots: 1, l: LEN[v] * 1.5, c: c + cost(e.dot, 4.5) + 0.4 }); } return B ? o.filter((q) => q.d !== B.d || q.dots !== B.dots) : o;
   });
   const groups = ev.map((_, i) => {
     const out = []; for (const base of ['q', 'e', 's']) {
@@ -162,7 +164,7 @@ function solve1(ev, L, anchors, S) {
   let best = null;
   for (const [t, s] of cur) {
     let c = s.c;
-    if (L) { const d = L - t; if (d > 0.5) c += 2.5 + d / 40; } else if (Math.abs(t / 6 - Math.round(t / 6)) > 0.01) c += 4;
+    if (L) { const d = L - t; if (d > 0.5) c += 2.5 + d / 40 + (fine && d % 12 ? 2.5 : 0); } else if (Math.abs(t / LEN[least] - Math.round(t / LEN[least])) > 0.01) c += 4;
     if (!best || c < best.cost) best = { cost: c, s, t };
   }
   const out = [];
@@ -471,7 +473,7 @@ export function toScoreNet(results, { title = 'Erkannte Noten', spans = null } =
   M.forEach((m) => {
     let hit = false;
     m.ev.forEach((ev, k) => {
-      const f = m.free[k]; if (!f || f.len <= m.L) return; const c = ev.filter((e) => e.rest && e.y < 0.6 && e.p.e + e.p.s + e.p.t > 0.5); if (!c.length) return;
+      const f = m.free[k]; if (!f || f.len <= m.L) return; const c = ev.filter((e) => e.rest && e.y < 0.6 && e.p.e + e.p.s + e.p.t + e.p.x > 0.5); if (!c.length) return;
       const less = ev.filter((e) => !c.includes(e)), n = less.length && freeOf(less, m.S); if (n && n.len === m.L) { m.ev[k] = less; hit = true; }
     });
     if (hit) measure(m);

@@ -88,7 +88,7 @@ export function trimEnd(sc) {
 /** rehearsal marks in order again: letters, numbers or the number of the bar */
 export function renumber(sc, how = 'abc') { const L = layout(sc), M = Object.keys(sc.meas || {}).map(Number).filter((k) => sc.meas[k].reh).sort((a, b) => a - b); M.forEach((m, i) => { sc.meas[m] = { ...sc.meas[m], reh: how === '123' ? String(i + 1) : how === 'bar' ? String(measNo(L, m)) : (i > 25 ? String.fromCharCode(64 + Math.floor(i / 26)) : '') + String.fromCharCode(65 + (i % 26)) }; }); return M.length; }
 /** notes of the clipboard twice or half as long */
-export function stretch(rows, f) { const D = 'whqest', out = copy(rows); for (const r of out) for (const e of r.ev) { const k = D.indexOf(e.d) - (f > 1 ? 1 : -1); if (k < 0 || k >= D.length) return null; e.d = D[k]; } return out; }
+export function stretch(rows, f) { const D = 'whqestx', out = copy(rows); for (const r of out) for (const e of r.ev) { const k = D.indexOf(e.d) - (f > 1 ? 1 : -1); if (k < 0 || k >= D.length) return null; e.d = D[k]; } return out; }
 
 /** which staff plays in which bar, with the marks above: the overview of a piece */
 export function overview(sc) {

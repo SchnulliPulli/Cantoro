@@ -23,6 +23,7 @@ Anleitung: `tests/scan/README.md`. Kurz:
 | `js/omr.js` | Einstieg (`recogniseSmart`, `toScore`), altes Verfahren als Ersatz |
 | `js/omrcore.js`, `js/omrnet.js`, `js/omrworker.js` | neuronales Netz: Notenlinien, Zeichen, Bögen |
 | `js/omrbild.js` | Bild vor dem Lesen reparieren (ausgebleichte Köpfe und Balken) |
+| `js/omrclef.js`, `js/omrbalken.js` | im Bild nachsehen: kleine Schlüsselwechsel, vier Balken (Vierundsechzigstel) |
 | `js/omrscore.js` | aus Zeichen werden Takte: Rhythmus, Triolen, Stimmen, Bögen |
 | `js/omrnach.js`, `js/omrnachnet.js` | zweites kleines Netz für zweifelhafte Takte |
 | `js/scanstore.js`, `js/scanwork.js` | Seiten zwischenspeichern, Weiterlesen, Zusammensetzen im Hintergrund |

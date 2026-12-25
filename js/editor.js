@@ -19,10 +19,11 @@ export const DURS = [
   { id: 'e', name: 'Achtel', div: 24, type: 'eighth', key: '4' },
   { id: 's', name: 'Sechzehntel', div: 12, type: '16th', key: '3' },
   { id: 't', name: 'Zweiunddreißigstel', div: 6, type: '32nd', key: '2' },
+  { id: 'x', name: 'Vierundsechzigstel', div: 3, type: '64th', key: '1' },
 ];
 export const DUR = Object.fromEntries(DURS.map((d) => [d.id, d]));
 // representable values for splitting / quantising: [div, durId, dots]
-const VALUES = [[192, 'w', 0], [144, 'h', 1], [96, 'h', 0], [72, 'q', 1], [48, 'q', 0], [36, 'e', 1], [24, 'e', 0], [18, 's', 1], [12, 's', 0], [9, 't', 1], [6, 't', 0], [3, 't', 0]];
+const VALUES = [[192, 'w', 0], [144, 'h', 1], [96, 'h', 0], [72, 'q', 1], [48, 'q', 0], [36, 'e', 1], [24, 'e', 0], [18, 's', 1], [12, 's', 0], [9, 't', 1], [6, 't', 0], [3, 'x', 0]];
 const TYPE_BY_DIV = { 192: 'whole', 96: 'half', 48: 'quarter', 24: 'eighth', 12: '16th', 6: '32nd', 3: '64th' };
 
 export const PRESETS = {
@@ -691,11 +692,11 @@ const tabDetails = (kind, clef, num) => {
 };
 const ACC_XML = { '-2': 'flat-flat', '-1': 'flat', 0: 'natural', 1: 'sharp', 2: 'double-sharp' };
 // explicit beams for one measure of one voice (drawn with OSMD's auto-beaming off, so hand beams win: e.bm = 'break' | 'join'):
-// groups by beat as usual, then cut or joined where the user said so; secondary beams for 16ths/32nds
+// groups by beat as usual, then cut or joined where the user said so; secondary beams for 16ths to 64ths
 function beamPlan(ps, tgs, t0, ts) {
   const [b, bt] = ts || [4, 4];
   const beat = bt === 8 && b % 3 === 0 ? 72 : bt >= 4 ? (4 * DIV) / bt : DIV;
-  const LEV = { e: 1, s: 2, t: 3 };
+  const LEV = { e: 1, s: 2, t: 3, x: 4 };
   const lev = (q) => (q.e.rest || q.e.gr ? 0 : LEV[q.e.tup ? q.e.d : q.d] || 0);
   const groups = [];
   let cur = [], prev = null;
@@ -723,7 +724,7 @@ function beamPlan(ps, tgs, t0, ts) {
     const ls = g.map(lev);
     g.forEach((q, i) => {
       const parts = [];
-      for (let L = 1; L <= 3; L++) {
+      for (let L = 1; L <= 4; L++) {
         if (ls[i] < L) break;
         const pIn = i > 0 && ls[i - 1] >= L, nIn = i < g.length - 1 && ls[i + 1] >= L;
         const v = L === 1 ? (i === 0 ? 'begin' : i === g.length - 1 ? 'end' : 'continue')
@@ -812,7 +813,7 @@ export function toMusicXML(sc, opt = {}) {
     });
   }));
   const has = (e, f) => e[f] || (force.size && force.has(e) && force.get(e)[f]);
-  const freeTime = (len) => { const u = len % 48 === 0 ? 4 : len % 24 === 0 ? 8 : len % 12 === 0 ? 16 : 32; return `<time print-object="no"><beats>${Math.max(1, Math.round((len * u) / 192))}</beats><beat-type>${u}</beat-type></time>`; };
+  const freeTime = (len) => { const u = len % 48 === 0 ? 4 : len % 24 === 0 ? 8 : len % 12 === 0 ? 16 : len % 6 === 0 ? 32 : 64; return `<time print-object="no"><beats>${Math.max(1, Math.round((len * u) / 192))}</beats><beat-type>${u}</beat-type></time>`; };
   const timeXml = (t) => `<time><beats>${t[0]}</beats><beat-type>${t[1]}</beat-type></time>`;
   sc.parts.forEach((p, pi) => {
     o.push(`<part id="P${pi + 1}">`);
@@ -1110,7 +1111,7 @@ export function fromMusicXML(xml) {
   const names = {};
   const drumNo = {}; // instrument id -> drum number
   doc.querySelectorAll('score-part').forEach((sp) => { names[sp.id] = txt(sp, 'part-name'); sp.querySelectorAll('midi-instrument').forEach((mi) => { const u = +txt(mi, 'midi-unpitched'); if (u) drumNo[mi.getAttribute('id')] = u - 1; }); });
-  const typeToDur = { whole: 'w', half: 'h', quarter: 'q', eighth: 'e', '16th': 's', '32nd': 't', '64th': 't', breve: 'w' };
+  const typeToDur = { whole: 'w', half: 'h', quarter: 'q', eighth: 'e', '16th': 's', '32nd': 't', '64th': 'x', breve: 'w' };
   const MA = (m) => sc.meas[m] || (sc.meas[m] = {});
   let first = true, nMeasImported = 0;
   doc.querySelectorAll('part').forEach((part) => {
@@ -1608,7 +1609,7 @@ export class Editor {
     let clipped = false;
     this.refit(ts, (e) => {
       const i = DURS.findIndex((d) => d.id === e.d) - dir;
-      if (i < 0 || i >= DURS.length || nomLen({ ...e, d: DURS[i].id }) % 6) { clipped = true; return; }
+      if (i < 0 || i >= DURS.length || nomLen({ ...e, d: DURS[i].id }) % 3) { clipped = true; return; }
       e.d = DURS[i].id;
     });
     this.commit(x0);
@@ -2830,7 +2831,7 @@ export class Editor {
   toggleDot(dbl = false) {
     this.cur.dots = dbl ? (this.cur.dots === 2 ? 0 : 2) : this.cur.dots ? 0 : 1;
     const ts = this.selByUser ? this.targets() : [];
-    if (ts.length) { const x0 = crossingTuplets(this.sc); this.snapshot(); this.refit(ts, (e) => { const o = e.dots; e.dots = this.cur.dots; if (nomLen(e) % 6) e.dots = o; }); this.commit(x0); } else this.notify();
+    if (ts.length) { const x0 = crossingTuplets(this.sc); this.snapshot(); this.refit(ts, (e) => { const o = e.dots; e.dots = this.cur.dots; if (nomLen(e) % 3) e.dots = o; }); this.commit(x0); } else this.notify();
   }
   // n = 3 triplet, 2 duplet, 5 quintuplet, 6 sextuplet, 7 septuplet …; the same again switches it off.
   // One selected note is divided (note + rests to fill in), several notes become the group.
@@ -2854,7 +2855,7 @@ export class Editor {
       const e = ev[i];
       if (!plain.has(e) || plain.has(ev[i - 1]) || plain.has(ev[i + 1])) continue;
       plain.delete(e);
-      const r = tupRatio({ tup: want }), v = VALUES.find(([l]) => l >= 6 && l === nomLen(e) / r[1]);
+      const r = tupRatio({ tup: want }), v = VALUES.find(([l]) => l ===  nomLen(e) / r[1]);
       if (!v) { small = true; continue; }
       e.d = v[1]; e.dots = v[2]; e.tup = want; delete e.tie;
       ev.splice(i + 1, 0, ...Array.from({ length: r[0] - 1 }, () => ({ d: v[1], dots: v[2], tup: want, rest: true, n: [] })));
@@ -3120,7 +3121,7 @@ export class Editor {
       const g = tupGroups(ev); a = groupStart(ev, r.i, g); b = groupEnd(ev, r.i, g); if (b >= r.z) return 'Hier geht das nicht.';
       part = copy(ev.slice(a, b + 1)); const n = part.filter((q) => !q.gr), base = Math.round(n.reduce((s, q) => s + nomLen(q), 0) / 3);
       if (!d) part.forEach((q) => { delete q.tup; delete q.tl; });
-      else for (const q of n) { const v = VALUES.find(([l]) => l >= 6 && l === (nomLen(q) * DUR[d].div) / base); if (!v) return 'So kurz geht es hier nicht.'; q.d = v[1]; q.dots = v[2]; delete q.tl; }
+      else for (const q of n) { const v = VALUES.find(([l]) => l ===  (nomLen(q) * DUR[d].div) / base); if (!v) return 'So kurz geht es hier nicht.'; q.d = v[1]; q.dots = v[2]; delete q.tl; }
     } else {
       if (!d) return ''; if (e.tup) return 'Die Note gehört schon zu einer anderen X-tole.';
       let n = 1; while (n < 3 && b + 1 < r.z && !ev[b + 1].tup) if (!ev[++b].gr) n++; while (ev[b].gr) b--;
@@ -4057,7 +4058,7 @@ export class Editor {
     if (/^Key[A-H]$/.test(c)) { this.letter(c[3], e.shiftKey); return true; }
     const iv = /^(Digit|Numpad)([2-9])$/.exec(c);
     if (iv && e.shiftKey) { this.addInterval(+iv[2]); return true; }
-    const dm = /^(Digit|Numpad)([2-7])$/.exec(c);
+    const dm = /^(Digit|Numpad)([1-7])$/.exec(c);
     if (dm) { const d = DURS.find((x) => x.key === dm[2]); if (d) this.setDur(d.id); return true; }
     if (c === 'Digit0' || c === 'Numpad0' || c === 'KeyR') { this.rest(); return true; }
     if (c === 'Period' || c === 'NumpadDecimal') { this.toggleDot(e.shiftKey); return true; }

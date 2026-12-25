@@ -18,7 +18,7 @@ export const FORMATS = { project: 'cantoro-project', backup: 'cantoro-backup', l
 
 const isObj = (o) => o && typeof o === 'object' && !Array.isArray(o);
 const num = (x, d) => (typeof x === 'number' && isFinite(x) ? x : d);
-const DURS = new Set(['w', 'h', 'q', 'e', 's', 't']);
+const DURS = new Set(['w', 'h', 'q', 'e', 's', 't', 'x']);
 
 // ----- score (editor model) -----
 const SCORE_STEPS = [

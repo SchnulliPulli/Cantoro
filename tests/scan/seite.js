@@ -6,7 +6,7 @@ import { autoFix } from '/js/plausauto.js';
 import { checkText } from '/js/spell.js';
 import { drawBar } from '/js/barview.js';
 
-const NAME = ['C', 'Cis', 'D', 'Es', 'E', 'F', 'Fis', 'G', 'As', 'A', 'B', 'H'], WERT = { w: 'Ganze', h: 'Halbe', q: 'Viertel', e: 'Achtel', s: '16tel', t: '32tel' };
+const NAME = ['C', 'Cis', 'D', 'Es', 'E', 'F', 'Fis', 'G', 'As', 'A', 'B', 'H'], WERT = { w: 'Ganze', h: 'Halbe', q: 'Viertel', e: 'Achtel', s: '16tel', t: '32tel', x: '64tel' };
 const ton = (m) => NAME[((m % 12) + 12) % 12] + (Math.floor(m / 12) - 1);
 const wert = (e) => (WERT[e.d] || e.d) + '.'.repeat(e.dots || 0) + (e.tup ? ' (Triole)' : '');
 

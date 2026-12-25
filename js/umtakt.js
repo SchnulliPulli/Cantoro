@@ -3,8 +3,8 @@
 // retime(sc, { time: [4, 4], from: 0, to: null, pickup: 48 }) changes sc and returns what happened
 import { layout, evLen, decompose, VKEY, measLenOf } from './editor.js';
 
-const VAL = [['w', 0, 192], ['h', 1, 144], ['h', 0, 96], ['q', 1, 72], ['q', 0, 48], ['e', 1, 36], ['e', 0, 24], ['s', 1, 18], ['s', 0, 12], ['t', 0, 6]];
-const ORDER = 'whqest';
+const VAL = [['w', 0, 192], ['h', 1, 144], ['h', 0, 96], ['q', 1, 72], ['q', 0, 48], ['e', 1, 36], ['e', 0, 24], ['s', 1, 18], ['s', 0, 12], ['t', 1, 9], ['t', 0, 6], ['x', 0, 3]];
+const ORDER = 'whqestx';
 // how unlikely it is that a note written as `a` really is `b`
 function swap(a, b) {
   if (a.d === b[0] && (a.dots || 0) === b[1]) return 0;
