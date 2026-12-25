@@ -639,6 +639,8 @@ try { const p = new URLSearchParams(location.search), s = JSON.parse(localStorag
             <label>Auftakt <select id="edPickup"><option value="0">kein Auftakt</option></select></label>
             <label>Copyright <input id="edCopyright" type="text"></label>
           </div>
+          <label class="ed-verses">Weitere Strophen <small class="muted">stehen als Text unter den Noten, Leerzeile = neue Strophe</small><textarea id="edVerses" rows="4" spellcheck="false" placeholder="3. Seht ihr den Mond dort stehen? …"></textarea></label>
+          <div id="edVersesDo" class="row-inline"></div>
           </div>
           <div class="pp hidden" data-pp="parts">
           <div id="edParts" class="ed-parts"></div>

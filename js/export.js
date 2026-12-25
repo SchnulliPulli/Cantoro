@@ -315,8 +315,19 @@ async function pages(sc, { format = null, zoom = null, multiRest = null, marks =
       }
       return { svg: only != null && only !== i ? '' : new XMLSerializer().serializeToString(c), w, h };
     });
+    if (sc.verses && title && only == null) { const V = await import('./verses.js'); versePage(V, sc.verses, svgs, host, all, lay, endless); }
     svgs.info = res; return svgs;
   } finally { host.remove(); }
+}
+// further verses as text: below the last notes if there is room, otherwise on a page of their own
+function versePage(V, text, svgs, host, all, lay, endless) {
+  const n = all.length - 1, s = all[n], p = svgs[n], vb = (s.getAttribute('viewBox') || `0 0 ${p.w} ${p.h}`).split(/[\s,]+/).map(Number), k = vb[2] / p.w, fs = 14.5 * k, lh = fs * 1.36, mx = Math.max(lay.mx * 3.78, 46) * k, W = vb[2] - 2 * mx, C = V.columns(text, W / fs); if (!C) return;
+  let b = vb[1]; try { const q = s.getBBox(); b = q.y + q.height; } catch (e) { b = vb[1] + vb[3]; }
+  const h = C.rows * lh, foot = vb[1] + vb[3] - 52 * k, draw = (y0, L) => L.map((l) => `<text x="${(vb[0] + mx + l.x * fs).toFixed(1)}" y="${(y0 + fs + l.y * lh).toFixed(1)}" font-size="${fs.toFixed(1)}" font-family="'Times New Roman', Times, 'Liberation Serif', serif" fill="#000" xml:space="preserve">${l.t.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</text>`).join('');
+  const add = (svg, x) => svg.replace(/<\/svg>\s*$/, x + '</svg>');
+  if (endless) { const H = b + 30 * k + h + 30 * k; p.svg = add(p.svg, draw(b + 24 * k, C.lines)).replace(/viewBox="[^"]*"/, `viewBox="${vb[0]} ${vb[1]} ${vb[2]} ${H - vb[1]}"`).replace(/(<svg[^>]*?)\sheight="[^"]*"/, `$1 height="${(H - vb[1]) / k}"`); p.h = (H - vb[1]) / k; return; }
+  if (b + 24 * k + h < foot) { p.svg = add(p.svg, draw(b + 24 * k, C.lines)); return; }
+  const per = Math.floor((vb[3] - 110 * k) / lh); for (let a = 0; a < C.rows; a += per) svgs.push({ svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${p.w}" height="${p.h}" viewBox="${vb.join(' ')}">${draw(vb[1] + 50 * k, C.lines.filter((l) => l.y >= a && l.y < a + per).map((l) => ({ ...l, y: l.y - a })))}</svg>`, w: p.w, h: p.h });
 }
 async function svgToCanvas(p, scale = 2) {
   const img = new Image();

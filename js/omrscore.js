@@ -291,6 +291,7 @@ function attach(all, placed, staves, piano) {
       for (let i = 1; i <= m; i++) { C[i][0] = i * 3; B[i][0] = 1; }
       for (let i = 1; i <= m; i++) for (let j = 1; j <= n; j++) { const d = far(W[i - 1], N[j - 1].x) + pen[j - 1]; const o = [C[i - 1][j - 1] + (d > 5 ? 9 : d), C[i - 1][j] + 3, C[i][j - 1]]; const k = o.indexOf(Math.min(...o)); C[i][j] = o[k]; B[i][j] = k; }
       const key = row.verse === 1 ? 'lyr' : 'ly' + row.verse;
+      if (row.lab) W[0] = { ...W[0], t: row.lab + '.\u00a0' + W[0].t }; // the number of the verse, once at the beginning
       for (let i = m, j = n; i > 0 && j >= 0;) { if (j === 0) { i--; continue; } const k = B[i][j]; if (k === 0) { N[j - 1].e[key] = W[i - 1].t + (W[i - 1].hy ? '-' : ''); i--; j--; } else if (k === 1) i--; else j--; }
     }
   });
@@ -686,6 +687,8 @@ export function toScoreNet(results, { title = 'Erkannte Noten', spans = null } =
   for (const p of placed) for (const h of p.hs) { const d = h.posF - h.pos; if (Math.abs(d) < 0.33) continue; const i = (staves[p.k][p.v ? 'v2' : 'ev'] || []).indexOf(p.e); if (i >= 0) heads.push([p.k, p.v, i, h.m, d < 0 ? 1 : -1]); }
   if (tx.tempoText && staves[0].ev.length) { const e = staves[0].ev.find((q) => !q.gr) || staves[0].ev[0]; e.txt = tx.tempoText; }
   const head = {}; for (const q of ['subtitle', 'lyricist', 'copyright']) if (tx[q]) head[q] = tx[q];
+  // verses that are printed as text only
+  const vs = []; for (const r of RS) for (const q of (r.text && r.text.stanzas) || []) { const o = q.no && vs.find((p) => p.no === q.no); if (o && RS.length > 1 && !o.t.includes(q.t)) o.t += '\n' + q.t; else if (!o) vs.push({ no: q.no || 0, t: q.t }); } if (vs.length) head.verses = vs.map((q) => (q.no ? q.no + '. ' : '') + q.t).join('\n\n');
   const brk = Object.values(meas).some((a) => a.brk);
   return { title: tx.title || title, composer: tx.composer || '', ...head, ...(brk || f ? { page: [f.w, f.h] } : {}), ...(brk ? { flow: true } : {}), ...(no0 ? { no0 } : {}), scan: { doubt, bars, from, heads, alt, ...(odd.length ? { nums: odd } : {}), id: Math.random().toString(36).slice(2, 9) }, tempo: tx.bpm || 90, beats: t0[0], beatType: t0[1], fifths: M[0].K, mode: 'major', ...(pickup ? { pickup } : {}), ...(Object.keys(meas).length ? { meas } : {}), parts: P };
 }

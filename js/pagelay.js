@@ -49,6 +49,12 @@ const firstBar = (s) => s.GraphicalMeasures[0][0].parentSourceMeasure.measureLis
 // lays the loaded sheet out and draws it. page: { k } paper (null: endless view); own: the breaks of the piece count,
 // keep: exactly these lines and pages, as on the original
 // says how it came out: { f: size actually used / wanted size, pages: [[bars per line]], fits }
+// a system with many staves can be higher than the page, its lower staves would be cut off: how much smaller it has to be
+export function tooTall(osmd) {
+  const R = osmd.EngravingRules, H = osmd.sheet && R.PageFormat && !R.PageFormat.IsUndefined ? osmd.sheet.pageWidth / R.PageFormat.aspectRatio : R.PageHeight; let k = 1; if (!(H < 100000)) return 1;
+  for (const p of (osmd.GraphicSheet || osmd.graphic).MusicPages) { const q = p.MusicSystems[p.MusicSystems.length - 1]; if (!q) continue; const y = q.PositionAndShape.RelativePosition.y + q.PositionAndShape.BorderBottom; if (y > H - 0.8) k = Math.min(k, (H - Math.min(R.PageBottomMargin, 3)) / y); }
+  return k;
+}
 export function layOut(osmd, lay, { page = null, own = true, keep = false, ms = 9000 } = {}) {
   const L = cleanLay(lay), S = osmd.Sheet.SourceMeasures, zoom = osmd.zoom, t0 = performance.now();
   if (!S.length || !S[0]) { osmd.render(); return null; }
@@ -57,7 +63,7 @@ export function layOut(osmd, lay, { page = null, own = true, keep = false, ms = 
   const mine = own ? osmd.layBrk.b : S.map(() => 0), forced = !!(keep || L.mpl || (page && (L.lps || L.bpp)));
   const put = (b) => { S.forEach((m, i) => { m.printNewSystemXml = b[i] > 0; m.printNewPageXml = b[i] === 2 && !!page; }); const R = osmd.EngravingRules; R.NewSystemAtXMLNewSystemAttribute = R.NewSystemAtXMLNewPageAttribute = true; R.NewPageAtXMLNewPageAttribute = !!page; };
   let f = 1, s = 1, P, fits = true;
-  const go = (b) => { osmd.zoom = zoom * f; rules(osmd, L, f, s, page); put(b); P = calc(osmd); };
+  let b0 = mine; const go = (b) => { b0 = b; osmd.zoom = zoom * f; rules(osmd, L, f, s, page); put(b); P = calc(osmd); };
   // how much smaller the lines have to be to take their bars, and the pages to take their lines
   const wide = (b) => {
     const M = osmd.graphic.MeasureList, room = osmd.sheet.pageWidth - osmd.EngravingRules.PageLeftMargin - osmd.EngravingRules.PageRightMargin; let k = 1, w = 0;
@@ -94,6 +100,7 @@ export function layOut(osmd, lay, { page = null, own = true, keep = false, ms = 
     const k = okS ? tall(b) : wide(lines ? base : b); if (!okS) s = 1;
     f *= Math.max(0.6, Math.min(0.96, k * 1.02));
   }
+  if (page) for (let q = 0; q < 5; q++) { const k = tooTall(osmd); if (k >= 1 || f < 0.2) break; f *= k * 0.985; go(b0); }
   if (page && L.spread) spread(osmd, P, keep || L.lps || L.bpp);
   draw(osmd);
   const res = { f, fits, zoom: osmd.zoom, pages: P.map((p) => p.MusicSystems.map((q) => { const a = firstBar(q), z = q.GraphicalMeasures[q.GraphicalMeasures.length - 1][0].parentSourceMeasure.measureListIndex; let n = 0; for (let i = a; i <= z; i++) if (!(i === 0 && up)) n++; return n; })) };

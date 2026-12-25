@@ -7,7 +7,7 @@ import { expressionOf, voiced, drumVel } from './express.js';
 import { patchOssia } from './editor.js';
 import { patchSkyline } from './osmdfast.js';
 import { tenorClef } from './musicxml.js';
-import { layOut, layReset } from './pagelay.js';
+import { layOut, layReset, tooTall } from './pagelay.js';
 
 const OSMD_URL = new URL('../vendor/opensheetmusicdisplay.min.js', import.meta.url).href;
 let osmdPromise = null;
@@ -291,6 +291,8 @@ export class ScorePlayer {
     if (this.view.format === 'Original' && this.breaks && this.breaks.any && !this.ownLay()) this.fitOriginal();
     else if (this.ownLay()) layOut(this.osmd, { nums: '', mx: 13, my: 13, spread: false, ...this.lay }, { page: this.view.format === 'Endless' ? null : { k: this.zoom }, own: this.view.format === 'Original', ms: 5000 });
     else this.osmd.render();
+    // no staff may be cut off at the bottom of a page
+    if (this.view.format !== 'Endless') for (let i = 0; i < 5; i++) { const k = tooTall(this.osmd); if (k >= 1 || this.osmd.zoom < 0.08) break; this.osmd.zoom *= k * 0.985; this.osmd.render(); if (this.view.format === 'Original') this.origF = this.osmd.zoom / this.zoom; }
     this.drawnZoom = this.zoom;
     this.renderedW = this.scroller.clientWidth; this.renderedH = this.scroller.clientHeight;
     // afterwards the pages may flow side by side when there is room (like a PDF reader)

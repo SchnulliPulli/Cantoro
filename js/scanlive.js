@@ -53,7 +53,7 @@ export function grow(cur, full, base = null) {
   const Lc = layout(cur), Lf = layout(full), Lb = base ? layout(base) : null, nF = full.scan.from[k];
   let c = touched(cur, base, Lc, Lb), cF = nF;
   if (c && c < Lc.nMeas) { if (nF === Lc.nMeas && form(cur) === form(full)) cF = c; else c = Lc.nMeas; }
-  if (!c || !k) { for (const q of ['title', 'composer', 'subtitle', 'lyricist', 'copyright', 'tempo']) if (base && !same(cur[q], base[q])) full[q] = cur[q]; return full; }
+  if (!c || !k) { for (const q of ['title', 'composer', 'subtitle', 'lyricist', 'copyright', 'tempo', 'verses']) if (base && !same(cur[q], base[q])) full[q] = cur[q]; return full; }
   const CS = cur.parts.flatMap((p) => p.staves), map = staffMap(cur, full, k);
   // staves of the piece that the new reading no longer has are kept, with rests on the new pages
   if (map.some((q) => q < 0)) { let i = 0; for (const p of cur.parts) for (const st of p.staves) { if (!map.includes(i)) { full.parts.push({ ...copy({ ...p, staves: [] }), staves: [{ clef: st.clef, ev: Lf.mLen.flatMap((n) => rests(n)) }] }); map.push(i); } i++; } }
@@ -61,6 +61,7 @@ export function grow(cur, full, base = null) {
   // the piece keeps its parts; more staves on the new pages: the parts of the new reading
   const own = map.every((q) => q >= 0);
   const out = own ? { ...full, ...copy(cur) } : { ...full, ...Object.fromEntries(Object.entries(copy(cur)).filter(([q]) => q !== 'parts')) }, OS = out.parts.flatMap((p) => p.staves), to = own ? map : FS.map((_, i) => i);
+  if (full.verses && same(cur.verses, base ? base.verses : cur.verses)) out.verses = full.verses; // text on the new page, nothing changed by hand
   const end = c < Lc.nMeas ? Lc.mStart[c] : Lc.mStart[c - 1] + Lc.mLen[c - 1], fEnd = cF < Lf.nMeas ? Lf.mStart[cF] : Infinity, d = c - cF, off = {};
   OS.forEach((st, g) => {
     const f = to.indexOf(g), from = own ? CS[g] : map[g] >= 0 ? CS[map[g]] : null, F = f >= 0 ? FS[f] : null, src = from || { clef: F.clef }, F0 = F ? { ...F } : null;
