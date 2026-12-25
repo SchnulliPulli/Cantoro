@@ -2381,3 +2381,4 @@ body:has(#app:is([data-tab="edit"], [data-tab="scan"])) .backup-nag, body:has(#a
 #instrument { width: 100%; }
 .pbtn.ed-more:is(.on, .active) { color: #fff; }
 #app.side:not(.scorefocus) #edPal { scroll-margin-top: 130px; }
+#app.side:not(.scorefocus) .ed-bar:has(.ed-selbar:not(.hidden)) .ed-row.sub { display: none; }
