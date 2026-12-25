@@ -51,9 +51,9 @@ const ico = (n) => `<svg class="i"><use href="#i-${n}"/></svg>`;
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 export class DocView {
-  constructor(root, { onSave, toast, onClose, onOmr, onEnd } = {}) {
+  constructor(root, { onSave, toast, onClose, onOmr, onEnd, onEsc } = {}) {
     this.root = root;
-    this.onSave = onSave; this.toast = toast || (() => {}); this.onClose = onClose; this.onOmr = onOmr; this.onEnd = onEnd;
+    this.onSave = onSave; this.toast = toast || (() => {}); this.onClose = onClose; this.onOmr = onOmr; this.onEnd = onEnd; this.onEsc = onEsc;
     this.mode = localStorage.getItem('cantoro-dv-mode') || 'scroll'; // scroll | page | half (the next page comes in halves) | two
     this.pos = 0; this.half = false; this.stage = false; this.view = {};
     this.extra = null; // stage.js: { menu(btn), marks(btn), run(), key(e) }
@@ -74,18 +74,20 @@ export class DocView {
     r.className = 'docview hidden';
     r.innerHTML = `
       <div class="dv-top">
-        <button class="dv-b" data-a="close" title="Zurück (Esc)">${ico('x')}</button>
-        <div class="dv-title"></div>
-        <span class="dv-page"></span>
+        <button class="dv-b dv-go" data-a="show" title="Nur das Blatt, im Vollbild (Mitte antippen zeigt die Bedienung wieder)">${ico('expand')}<span>Aufführen</span></button>
         <button class="dv-b" data-a="prev" title="Vorherige Seite (←, Bild↑)">‹</button>
+        <span class="dv-page"></span>
         <button class="dv-b" data-a="next" title="Nächste Seite (→, Bild↓, Leertaste, Fußpedal)">›</button>
         <button class="dv-b" data-a="zout" title="Kleiner">−</button>
         <button class="dv-b dv-fit" data-a="fit" title="Ganze Seite / Seitenbreite">↔</button>
         <button class="dv-b" data-a="zin" title="Größer">+</button>
-        <button class="dv-b" data-a="run" title="Mitlaufen: Tonspur, Metronom, von selbst blättern">${ico('play')}</button>
-        <button class="dv-b" data-a="marks" title="Stellen und Sprünge">${ico('pin')}</button>
-        <button class="dv-b" data-a="view" title="Ansicht und Seiten">${ico('eye')}</button>
+        <button class="dv-b" data-a="run" title="Mitlaufen: Begleitung, Tonspur, Metronom, von selbst blättern">${ico('play')}<span>Mitlaufen</span></button>
+        <button class="dv-b" data-a="tones" title="Anfangstöne angeben">${ico('fork')}<span>Anfangstöne</span></button>
+        <button class="dv-b dv-voice" data-a="voice" title="Meine Stimme hervorheben, transponieren">${ico('mic')}<span>Meine Stimme</span></button>
+        <button class="dv-b" data-a="marks" title="Stellen und Sprünge">${ico('pin')}<span>Stellen</span></button>
+        <button class="dv-b" data-a="view" title="Ansicht und Seiten">${ico('eye')}<span>Ansicht</span></button>
         <button class="dv-b dv-omr" data-a="omr" title="Diese Seite in bearbeitbare Noten umwandeln (Noten-Erkennung)">${ico('music')}<span>Noten erkennen</span></button>
+        <span class="dv-clock" aria-hidden="true"></span>
       </div>
       <div class="dv-tools">
         <button class="dv-t on" data-t="none" title="Blättern / ansehen">${ico('hand')}<span>Ansehen</span></button>
@@ -139,7 +141,7 @@ export class DocView {
     this.ann = rec.ann && typeof rec.ann === 'object' ? JSON.parse(JSON.stringify(rec.ann)) : {};
     this.view = rec.view && typeof rec.view === 'object' ? JSON.parse(JSON.stringify(rec.view)) : {};
     this.undo = [];
-    this.root.querySelector('.dv-title').textContent = rec.name || 'Dokument';
+    this.root.classList.toggle('sheet', !!rec.sheet);
     this.root.classList.remove('hidden');
     this.root.querySelector('.dv-busy').classList.remove('hidden');
     document.addEventListener('keydown', this.keyH, true);
@@ -148,9 +150,12 @@ export class DocView {
     this.setTool('none');
     const src = [], mine = () => this.rec === rec;
     try {
-      const kind = docKind(rec);
+      const kind = rec.sheet ? 'sheet' : docKind(rec);
       const buf = rec.data instanceof ArrayBuffer ? rec.data : rec.data && rec.data.buffer ? rec.data.buffer : rec.data;
-      if (kind === 'pdf') {
+      if (kind === 'sheet') { // notes: engraved into pages (sing.js)
+        src.push(...await rec.sheet()); if (!mine()) return;
+        if (rec.placed) rec.placed(this);
+      } else if (kind === 'pdf') {
         const pdfjs = await loadPdfjs();
         const pdf = await pdfjs.getDocument({ data: new Uint8Array(buf.slice(0)), isEvalSupported: false }).promise;
         if (!mine()) { pdf.destroy(); return; }
@@ -288,7 +293,9 @@ export class DocView {
       const RW = pw / cw, RH = ph / ch, side = rot % 180;
       g.fillStyle = '#fff'; g.fillRect(0, 0, pw, ph);
       g.translate(-c[0] * RW + RW / 2, -c[1] * RH + RH / 2); g.rotate((rot * Math.PI) / 180);
-      const w = side ? RH : RW, h = side ? RW : RH; g.drawImage(S.img, -w / 2, -h / 2, w, h); g.setTransform(1, 0, 0, 1, 0, 0);
+      const w = side ? RH : RW, h = side ? RW : RH; g.drawImage(S.img, -w / 2, -h / 2, w, h);
+      if (S.hi) { g.globalCompositeOperation = 'multiply'; g.fillStyle = '#ffe27a'; for (const [x, y, a, b] of S.hi) g.fillRect((x - 0.5) * w, (y - 0.5) * h, a * w, b * h); g.globalCompositeOperation = 'source-over'; } // the own voice
+      g.setTransform(1, 0, 0, 1, 0, 0);
     }
   }
   async renderPage(P) {
@@ -431,7 +438,8 @@ export class DocView {
     else if (a === 'undo') this.doUndo();
     else if (a === 'omr') this.pageImage().then((c) => { if (c && this.onOmr) this.onOmr(c, { name: this.rec.name || 'Dokument', page: this.srcNow() + 1, id: this.rec.id, count: this.src.length, pageImage: (i) => this.pageImage(i) }); });
     else if (a === 'stage') this.setStage(!this.stage);
-    else if ((a === 'view' || a === 'marks' || a === 'run') && this.extra) this.extra[a](btn);
+    else if (a === 'show') { this.setStage(true); if (this.onShow) this.onShow(); }
+    else if (this.extra && typeof this.extra[a] === 'function' && /^(view|marks|run|tones|voice)$/.test(a)) this.extra[a](btn);
     else if (a === 'clear') {
       const i = this.srcNow();
       if (!(this.ann[i] || []).length) return;
@@ -458,12 +466,12 @@ export class DocView {
   }
   stampPicker(on) { this.root.querySelector('.dv-stamps').classList.toggle('hidden', !on); }
   onKey(e) {
-    if (!this.rec) return;
+    if (!this.rec || !this.root.offsetWidth || e.altKey && /^Digit/.test(e.code)) return;
     if (e.defaultPrevented || (e.target.closest && e.target.closest('input, textarea, select')) || document.querySelector('.lib-dlg, #popMenu:not(.hidden)')) return;
     if (this.extra && this.extra.key && this.extra.key(e)) { e.preventDefault(); e.stopPropagation(); return; }
     const k = e.key;
     let used = true;
-    if (k === 'Escape') { if (!this.root.querySelector('.dv-stamps').classList.contains('hidden')) this.stampPicker(false); else if (this.tool !== 'none') this.setTool('none'); else if (this.extra && this.extra.esc && this.extra.esc()) { /* a panel */ } else if (this.stage) this.setStage(false); else this.close(); }
+    if (k === 'Escape') { if (!this.root.querySelector('.dv-stamps').classList.contains('hidden')) this.stampPicker(false); else if (this.tool !== 'none') this.setTool('none'); else if (this.extra && this.extra.esc && this.extra.esc()) { /* a panel */ } else if (this.stage) this.setStage(false); else if (this.onEsc) this.onEsc(); else this.close(); }
     else if (k === 'PageDown' || k === 'ArrowRight' || k === ' ' || k === 'ArrowDown' && e.altKey) this.turn(1);
     else if (k === 'PageUp' || k === 'ArrowLeft' || k === 'ArrowUp' && e.altKey) this.turn(-1);
     else if (k === 'Home') this.goTo(0);
@@ -493,8 +501,9 @@ export class DocView {
     if (!this.rec) return;
     const now = JSON.stringify(this.ann);
     if (now === JSON.stringify(this.rec.ann || {}) && !this.dirtyMeta && !this.dirtyView) return;
-    this.rec.ann = JSON.parse(now);
-    if (this.dirtyView) this.rec.view = JSON.parse(JSON.stringify(this.view));
+    if (this.rec.anchor) this.rec.anchor(this);
+    this.rec.ann = JSON.parse(JSON.stringify(this.ann));
+    if (this.dirtyView || this.rec.anchor) this.rec.view = JSON.parse(JSON.stringify(this.view));
     this.dirtyMeta = this.dirtyView = false;
     this.onSave && this.onSave(this.rec);
   }

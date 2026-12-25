@@ -1,6 +1,15 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 121, items: [
+    'Neu links neben Üben: „Singen & Aufführen“. Jedes Stück als Blatt zum Singen, Proben und Aufführen: Noten, PDF und Bilder, alle in Tabs.',
+    'Anfangstöne auf Knopfdruck für jede Stimme, nacheinander oder als Akkord, ab jedem Takt.',
+    'Meine Stimme: farbig hinterlegt oder allein auf dem Blatt, höher oder tiefer gesetzt.',
+    'Mitlaufen: Der klingende Takt wird markiert, die Seiten blättern von selbst. Die Begleitung kommt aus den Noten, auch ohne deine Stimme.',
+    'Stift, Marker, Zeichen, Stellen und Sprünge gehen jetzt auch auf Noten und bleiben am Takt, wenn sich das Blatt ändert.',
+    'Dateien, ⋯ am Stück: „Singen & Aufführen“ öffnet es direkt dort. Setlisten spielen in dieser Ansicht.',
+    'Export: Ziel wählen, auf das Gerät, in die Dateien von Cantoro oder beides.',
+  ] },
   { v: 120, items: [
     'Tabs: Sind die Dateien offen, ist nur „Dateien“ markiert. Ein Tipp auf den Tab führt zurück zum Stück.',
     'Tabs: Ein Punkt zeigt, dass ein Stück noch nicht gespeicherte Änderungen hat.',

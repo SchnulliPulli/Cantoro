@@ -285,9 +285,9 @@ export function abc(sc, naming = 'en') {
 // ---------- engraved pages (PDF / print / SVG / PNG) ----------
 // page layout for print / PDF (sc.layout): see pagelay.js
 const paperOf = (sc, lay) => { let [, W, H] = PAGE_FORMATS[lay.format]; if (lay.format === 'Original' && sc.page) { if (sc.page[0] > sc.page[1]) W = 841.89; H = (W * sc.page[1]) / sc.page[0]; } return [W, H]; };
-async function pages(sc, { format = null, zoom = null, multiRest = null, marks = null, credits = true, only = null } = {}) {
-  const lay = layoutOf(sc); if (format && format !== 'Endless') lay.format = format;
-  const endless = format === 'Endless', orig = !endless && lay.format === 'Original', [W, H] = paperOf(sc, lay);
+async function pages(sc, { format = null, zoom = null, multiRest = null, marks = null, credits = true, only = null, paper = null, lay: more = null, geo = false } = {}) {
+  const lay = { ...layoutOf(sc), ...more }; if (format && format !== 'Endless') lay.format = format;
+  const endless = format === 'Endless', orig = !endless && lay.format === 'Original', [W, H] = paper || paperOf(sc, lay);
   const lib = await loadOSMD();
   const host = document.createElement('div');
   host.style.cssText = `position:fixed;left:-10000px;top:0;width:${endless ? 794 : Math.round((794 * W) / 595.28)}px;background:#fff`;
@@ -316,8 +316,19 @@ async function pages(sc, { format = null, zoom = null, multiRest = null, marks =
       return { svg: only != null && only !== i ? '' : new XMLSerializer().serializeToString(c), w, h };
     });
     if (sc.verses && title && only == null) { const V = await import('./verses.js'); versePage(V, sc.verses, svgs, host, all, lay, endless); }
-    svgs.info = res; return svgs;
+    svgs.info = res; if (geo) svgs.geo = places(osmd, svgs); return svgs;
   } finally { host.remove(); }
+}
+// where the bars and their staves stand: bars[m] = { p: page, x, w, st: { staff: [top line, height] } }, all as a part of the page (0..1)
+function places(osmd, svgs) {
+  const G = osmd.GraphicSheet, z = osmd.zoom * 10, out = [], P = G.MusicPages, at = new Map(); P.forEach((q, p) => q.MusicSystems.forEach((s) => at.set(s, p)));
+  G.MeasureList.forEach((row, m) => {
+    for (const gm of row || []) {
+      if (!gm || !gm.PositionAndShape || !gm.ParentStaff || !gm.ParentMusicSystem) continue; const p = at.get(gm.ParentMusicSystem); if (p == null) continue;
+      const a = gm.PositionAndShape.AbsolutePosition, { w, h } = svgs[p], b = out[m] || (out[m] = { p, x: (a.x * z) / w, w: (gm.PositionAndShape.Size.width * z) / w, st: {} }); b.st[gm.ParentStaff.idInMusicSheet] = [(a.y * z) / h, (4 * z) / h];
+    }
+  });
+  return out;
 }
 // further verses as text: below the last notes if there is room, otherwise on a page of their own
 function versePage(V, text, svgs, host, all, lay, endless) {

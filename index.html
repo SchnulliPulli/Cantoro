@@ -129,6 +129,7 @@ try { const p = new URLSearchParams(location.search), s = JSON.parse(localStorag
     <button id="dtAdd" class="dt-add" title="Neues Stück in neuem Tab (Alt+N)"><svg class="i"><use href="#i-plus"/></svg></button>
     <button id="dtMore" class="dt-add" title="Tab-Menü: duplizieren, umbenennen, schließen, alle Tabs"><svg class="i"><use href="#i-down"/></svg></button>
     <div id="dtView" class="dt-view" role="radiogroup" aria-label="Ansicht">
+      <button data-view="sing" title="Singen, proben und aufführen: nur das Blatt, mit Anfangstönen, Begleitung und Blättern"><svg class="i"><use href="#i-mic"/></svg><span>Singen<i class="dt-w"> &amp; Aufführen</i></span></button>
       <button data-view="score" title="Ansehen, anhören und üben (Alt+2)"><svg class="i"><use href="#i-music"/></svg><span>Ansehen &amp; Üben</span></button>
       <button data-view="edit" title="Bearbeiten im Notensatz (Alt+7)"><svg class="i"><use href="#i-pen"/></svg><span>Bearbeiten</span></button>
     </div>
@@ -187,6 +188,7 @@ try { const p = new URLSearchParams(location.search), s = JSON.parse(localStorag
     </section>
 
     <!-- SCORE -->
+    <section id="tab-sing" class="panel"><div id="docView" class="docview hidden"></div></section>
     <section id="tab-score" class="panel">
       <div class="score-toolbar">
         <div class="row main">
@@ -670,6 +672,7 @@ try { const p = new URLSearchParams(location.search), s = JSON.parse(localStorag
             <button class="btn primary" id="edSave"><svg class="i"><use href="#i-book"/></svg> In Dateien speichern</button>
           </div>
           <h3>Exportieren</h3>
+          <label class="srow">Ziel <select class="exp-to" aria-label="Ziel des Exports"></select></label>
           <div class="row-inline wrap"><button class="btn" id="edPgGo"><svg class="i"><use href="#i-file"/></svg> PDF einrichten: Takte je Zeile, Zeilen je Seite …</button></div>
           <div id="edExports" class="ed-exports"></div>
           <label class="sw small"><input type="checkbox" id="edExpChords"><span>MIDI: Akkordsymbole als Begleitspur</span></label>
@@ -734,6 +737,7 @@ try { const p = new URLSearchParams(location.search), s = JSON.parse(localStorag
             <div class="pg-sheet" id="edPgView" aria-label="Vorschau"></div>
             <div class="pg-nav"><button class="btn ghost" id="edPgPrev" title="Vorige Seite" aria-label="Vorige Seite"><svg class="i"><use href="#i-left"/></svg></button><span id="edPgPage"></span><button class="btn ghost" id="edPgNext" title="Nächste Seite" aria-label="Nächste Seite"><svg class="i"><use href="#i-right"/></svg></button></div>
             <p class="small" id="edPgInfo" aria-live="polite"></p>
+            <label class="srow">Ziel <select class="exp-to" aria-label="Ziel des Exports"></select></label>
             <div class="row-inline wrap"><button class="btn primary" id="edPgPdf"><svg class="i"><use href="#i-download"/></svg> PDF</button><button class="btn" id="edPgPrint">Drucken</button></div>
           </div>
           </div>
@@ -1441,14 +1445,14 @@ try { const p = new URLSearchParams(location.search), s = JSON.parse(localStorag
 
   <nav id="bottomNav" class="bottom-nav">
     <button class="bn" data-tab="play"><svg class="i"><use href="#i-piano"/></svg>Klavier</button>
-    <button class="bn" data-tab="score"><svg class="i"><use href="#i-music"/></svg>Noten üben</button>
+    <button class="bn" data-tab="sing"><svg class="i"><use href="#i-mic"/></svg>Singen</button>
+    <button class="bn" data-tab="score"><svg class="i"><use href="#i-music"/></svg>Üben</button>
     <button class="bn" data-tab="edit"><svg class="i"><use href="#i-pen"/></svg>Bearbeiten</button>
     <button class="bn" data-tab="scan"><svg class="i"><use href="#i-camera"/></svg>Scannen</button>
     <button class="bn" id="bnTools"><svg class="i"><use href="#i-grid"/></svg>Tools</button>
     <button class="bn" id="bnMore"><svg class="i"><use href="#i-menu"/></svg>Mehr</button>
   </nav>
 </div>
-<div id="docView" class="docview hidden"></div>
 <div id="toast" class="toast hidden"></div>
 <div id="ptr" class="ptr"><svg class="i"><use href="#i-reload"/></svg></div>
 <div id="menu" class="menu hidden">
