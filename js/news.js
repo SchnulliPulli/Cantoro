@@ -1,6 +1,15 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 125, items: [
+    'Singen beginnt jetzt im Dateibrowser. Ein Tipp auf ein Stück zeigt nur das Blatt, ein Tipp in die Mitte holt die Bedienung. Zurück führt wieder zu den Dateien.',
+    'Dateien nach Registern: Sammlungen, Komponisten, Art, Tonarten, Besetzung, Stichwörter, Lesezeichen und mehr. Buchstabenleiste am Rand, „?“ wählt ein zufälliges Stück.',
+    'Filter, auch zum Merken: zum Beispiel „ohne Setliste“, „mit Tonspur“, „ab ★★★“. Dazu Bewertung und Schwierigkeit je Stück.',
+    'Viele Stücke auf einmal: auswählen, in Setliste oder Sammlung legen, Angaben ändern, teilen, nacheinander öffnen, löschen.',
+    'Liederbücher: Inhaltsverzeichnis eintippen, danach steht jedes Lied als Lesezeichen in den Dateien und kann in Setlisten.',
+    'Einzeichnen: Favoriten, eigene Farbe, eigene und viele neue Zeichen, Abdecken, farbig hinterlegen, Notenlinien, Ausschnitt kopieren, Kopieren und Einfügen, feines Verschieben.',
+    'Setlisten: Dauer, Sortieren, Mischen, als Text teilen. Stücke: Datei austauschen, Verdoppeln. Neu: Notenpapier. MIDI-Klang beim Öffnen senden.',
+  ] },
   { v: 124, items: [
     'Kopfleiste: Das Mikrofon erscheint nur noch, solange es zuhört. Einschalten: in Gesang, Einsingen, Stimmgerät oder im Menü.',
     'Tablet hochkant: mehr Platz für die offenen Tabs.',

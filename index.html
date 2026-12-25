@@ -1375,6 +1375,7 @@ try { const p = new URLSearchParams(location.search), s = JSON.parse(localStorag
             <div class="lib-head">
               <h2>Dateien</h2>
               <div class="lib-actions">
+                <button class="btn hidden" id="libGo" title="Zurück zum offenen Stück"><svg class="i"><use href="#i-play"/></svg><span></span></button>
                 <label class="btn primary" title="capella, MusicXML, MIDI, PDF oder Bild vom Gerät"><svg class="i"><use href="#i-folder"/></svg> Öffnen<input type="file" id="fileInput" accept=".musicxml,.xml,.mxl,.capx,.cap,.mid,.midi,audio/midi,.json,.cantoro,.sf2,.sf3,.pdf,application/pdf,image/*,.cho,.crd,.pro,.chopro,.chordpro,.txt" multiple hidden></label>
                 <button class="btn" id="libNew" aria-haspopup="menu"><svg class="i"><use href="#i-plus"/></svg> Neu</button>
                 <button class="hidden" id="backupBtn"></button>
@@ -1389,10 +1390,13 @@ try { const p = new URLSearchParams(location.search), s = JSON.parse(localStorag
               <button data-sec="imslp" role="tab"><svg class="i"><use href="#i-search"/></svg> IMSLP</button>
             </nav>
             <section class="lib-sec" id="libSecMine">
-              <div class="lib-bar"><input type="search" id="libSearch" placeholder="Stücke durchsuchen …" class="search"><select id="libSort" aria-label="Sortierung"><option value="recent">Zuletzt geöffnet</option><option value="az">Titel A–Z</option><option value="who">Komponist A–Z</option><option value="new">Neu hinzugefügt</option></select><div class="lib-how" id="libHow" role="radiogroup" aria-label="Darstellung"><button data-how="list" role="radio" title="Alle Stücke auf einmal" aria-label="Alle Stücke auf einmal"><svg class="i"><use href="#i-grid"/></svg></button><button data-how="tree" role="radio" title="Als Baum mit Ordnern und Unterordnern" aria-label="Als Baum mit Ordnern"><svg class="i"><use href="#i-folder"/></svg></button></div></div>
+              <div class="lib-bar"><input type="search" id="libSearch" placeholder="Stücke durchsuchen …" class="search"><select id="libSort" aria-label="Sortierung"><option value="recent">Zuletzt geöffnet</option><option value="az">Titel A–Z</option><option value="who">Komponist A–Z</option><option value="new">Neu hinzugefügt</option></select><button class="btn lib-ib" id="libFilterBtn" title="Filter" aria-label="Filter"><svg class="i"><use href="#i-sliders"/></svg></button><button class="btn lib-ib" id="libPick" title="Mehrere Stücke auswählen" aria-label="Mehrere Stücke auswählen"><svg class="i"><use href="#i-check"/></svg></button><div class="lib-how" id="libHow" role="radiogroup" aria-label="Darstellung"><button data-how="list" role="radio" title="Alle Stücke auf einmal" aria-label="Alle Stücke auf einmal"><svg class="i"><use href="#i-grid"/></svg></button><button data-how="tree" role="radio" title="Als Baum mit Ordnern und Unterordnern" aria-label="Als Baum mit Ordnern"><svg class="i"><use href="#i-folder"/></svg></button></div></div>
+              <div class="lib-reg hidden" id="libReg" role="tablist" aria-label="Register"></div>
+              <div class="lib-chips hidden" id="libChips"></div>
               <div class="lib-filter" id="libFilter"><div class="lib-types" id="libTypes"><button data-ty="all" class="on">Alle</button><button data-ty="score">Noten</button><button data-ty="doc">PDF &amp; Bilder</button></div>
               <div id="libFolders" class="lib-folders"></div></div>
-              <div id="libList" class="lib-list"><p class="muted small">Noch keine eigenen Stücke – öffne eine Datei.</p></div>
+              <div class="lib-wrap"><div id="libList" class="lib-list"><p class="muted small">Noch keine eigenen Stücke – öffne eine Datei.</p></div><nav id="libAz" class="lib-az hidden" aria-label="Buchstaben"></nav></div>
+              <div class="lib-selbar hidden" id="libSel" role="toolbar" aria-label="Ausgewählte Stücke"></div>
             </section>
             <section class="lib-sec hidden" id="libSecDemos">
               <h3>Tonleiter oder Arpeggio</h3>

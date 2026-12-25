@@ -48,9 +48,15 @@ const COLORS = ['#e5383b', '#2563eb', '#16a34a', '#111111', '#f59e0b'];
 const STAMPS = [
   ['’', 'Atemzeichen'], ['fermata', 'Fermate'], ['p', 'piano'], ['mp', 'mezzopiano'], ['mf', 'mezzoforte'], ['f', 'forte'], ['ff', 'fortissimo'],
   ['cresc.', 'crescendo'], ['dim.', 'diminuendo'], ['rit.', 'ritardando'], ['a tempo', 'a tempo'], ['♯', 'Kreuz'], ['♭', 'B'], ['♮', 'Auflösung'],
+  ['pp', 'pianissimo'], ['ppp', ''], ['fff', ''], ['sfz', 'sforzato'], ['fp', 'fortepiano'], ['>', 'Akzent'], ['–', 'Tenuto'], ['•', 'Staccato'], ['bowd', 'Abstrich'], ['bowu', 'Aufstrich'], ['segno', 'Segno'], ['coda', 'Coda'], ['Ped.', 'Pedal'], ['↑', 'höher singen'], ['↓', 'tiefer singen'], ['‿', 'verbinden'], ['✕', 'nicht atmen, weglassen'], ['✓', 'erledigt'], ['solo', 'solo'], ['tutti', 'tutti'], ['div.', 'geteilt'], ['unis.', 'zusammen'],
   ['1', 'Finger 1'], ['2', 'Finger 2'], ['3', 'Finger 3'], ['4', 'Finger 4'], ['5', 'Finger 5'], ['👓', 'Aufpassen!'], ['!', 'Achtung'], ['?', 'Frage'],
 ];
-const SHAPES = [['line', 'Linie', '<path d="M4 20 20 4"/>'], ['arrow', 'Pfeil', '<path d="M4 20 19 5M10 5h9v9"/>'], ['box', 'Kasten', '<rect x="4" y="6" width="16" height="12"/>'], ['ring', 'Kreis', '<ellipse cx="12" cy="12" rx="8" ry="6"/>'], ['cresc', 'Lauter werden (Gabel)', '<path d="M21 6 3 12l18 6"/>'], ['dim', 'Leiser werden (Gabel)', '<path d="m3 6 18 6-18 6"/>']];
+// signs no font can be trusted with, as lines in a square of 24
+const DRAWN = { bowd: 'M5 19V6h14v13', bowu: 'M6 5l6 15 6-15', segno: 'M17 7c-2-4-9-3-9 1 0 5 9 3 9 8 0 4-8 5-10 1M19 4 5 20M6 11.5h.1M18 12.5h.1', coda: 'M12 5a5 7 0 1 0 .1 0M12 2v20M3 12h18' };
+const stampFace = (s) => (s === 'fermata' ? '<span class="dv-ferm">𝄐</span>' : DRAWN[s] ? shapeIco(`<path d="${DRAWN[s]}"/>`) : esc(s));
+const ownStamps = () => { try { return JSON.parse(localStorage.getItem('cantoro-dv-stamps') || '[]'); } catch (e) { return []; } };
+const SHAPES = [['line', 'Linie', '<path d="M4 20 20 4"/>'], ['arrow', 'Pfeil', '<path d="M4 20 19 5M10 5h9v9"/>'], ['box', 'Kasten', '<rect x="4" y="6" width="16" height="12"/>'], ['ring', 'Kreis', '<ellipse cx="12" cy="12" rx="8" ry="6"/>'], ['cresc', 'Lauter werden (Gabel)', '<path d="M21 6 3 12l18 6"/>'], ['dim', 'Leiser werden (Gabel)', '<path d="m3 6 18 6-18 6"/>'],
+  ['fill', 'Farbig hinterlegen', '<rect x="3" y="6" width="18" height="12" fill="currentColor" opacity=".45"/>'], ['cover', 'Abdecken (weiß)', '<rect x="3" y="6" width="18" height="12" fill="#fff" stroke-dasharray="3 3"/>'], ['staff', 'Notenlinien', '<path d="M3 5h18M3 8.5h18M3 12h18M3 15.5h18M3 19h18"/>'], ['grand', 'Klaviersystem', '<path d="M3 4v16M21 4v16M3 4h18M3 6.5h18M3 9h18M3 15h18M3 17.5h18M3 20h18"/>'], ['clip', 'Ausschnitt kopieren: Rahmen ziehen, dann verschieben', '<path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4"/><rect x="8" y="9" width="8" height="6"/>']];
 const shapeIco = (d) => `<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const ico = (n) => `<svg class="i"><use href="#i-${n}"/></svg>`;
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -106,17 +112,19 @@ export class DocView {
         <button class="dv-t" data-t="erase" title="Radierer (auch: Stift-Taste / Stift-Rückseite)">${ico('eraser')}<span>Radierer</span></button>
         <button class="dv-t" data-t="pick" title="Eingezeichnetes antippen: verschieben, ändern, löschen">${ico('pointer')}<span>Auswählen</span></button>
         <button class="dv-b dv-lay" data-a="layers" title="Ebenen: Eingezeichnetes ein- und ausblenden">${ico('layers')}<span>Ebenen</span></button>
+        <span class="dv-favs"></span><button class="dv-b dv-star" data-a="keep" title="Dieses Werkzeug mit Farbe und Stärke als Favorit merken">☆</button>
         <span class="dv-sep"></span>
-        <span class="dv-colors">${COLORS.map((c, i) => `<button class="dv-c${i ? '' : ' on'}" data-c="${c}" style="--c:${c}" title="Farbe"></button>`).join('')}</span>
+        <span class="dv-colors">${COLORS.map((c, i) => `<button class="dv-c${i ? '' : ' on'}" data-c="${c}" style="--c:${c}" title="Farbe"></button>`).join('')}<label class="dv-c dv-own" title="Eigene Farbe"><input type="color" value="#8b5cf6" aria-label="Eigene Farbe"></label></span>
         <select class="dv-w" title="Strichstärke, Größe von Zeichen und Text"><option value="1.2">fein</option><option value="2.2" selected>mittel</option><option value="4">dick</option></select>
         <span class="dv-sep"></span>
+        <button class="dv-b dv-paste hidden" data-a="paste" title="Einfügen (Strg+V)">${ico('paste')}</button>
         <button class="dv-b" data-a="undo" title="Rückgängig (Strg+Z)">${ico('undo')}</button>
         <button class="dv-b" data-a="redo" title="Wiederholen (Strg+Y)">${ico('redo')}</button>
         <button class="dv-b" data-a="clear" title="Diese Ebene auf dieser Seite leeren">${ico('trash')}</button>
       </div>
-      <div class="dv-stamps hidden">${STAMPS.map(([s, t]) => `<button data-s="${esc(s)}" title="${esc(t)}">${s === 'fermata' ? '<span class="dv-ferm">𝄐</span>' : esc(s)}</button>`).join('')}</div>
+      <div class="dv-stamps hidden"></div>
       <div class="dv-stamps dv-shapes hidden">${SHAPES.map(([s, t, d]) => `<button data-s="${s}" title="${t}">${shapeIco(d)}</button>`).join('')}</div>
-      <div class="dv-pick hidden"><button data-p="less" title="Kleiner">−</button><button data-p="more" title="Größer">+</button><button data-p="text" title="Text ändern">${ico('text')}</button><button data-p="copy" title="Verdoppeln">${ico('copy')}</button><button data-p="del" title="Löschen">${ico('trash')}</button></div>
+      <div class="dv-pick hidden"><button data-p="less" title="Kleiner">−</button><button data-p="more" title="Größer">+</button><button data-p="text" title="Text ändern">${ico('text')}</button><button data-p="copy" title="Verdoppeln">2×</button><button data-p="clip" title="Kopieren, auch für eine andere Seite (Strg+C)">${ico('copy')}</button><button data-p="cut" title="Ausschneiden (Strg+X)">${ico('cut')}</button><button data-p="left" title="Ein wenig nach links">${ico('left')}</button><button data-p="up" title="Ein wenig nach oben">${ico('up')}</button><button data-p="down" title="Ein wenig nach unten">${ico('down')}</button><button data-p="right" title="Ein wenig nach rechts">${ico('right')}</button><button data-p="del" title="Löschen">${ico('trash')}</button></div>
       <div class="dv-scroll"><div class="dv-pages"></div></div>
       <button class="dv-out" data-a="stage" title="Bedienung zeigen (Esc)">${ico('x')}</button>
       <div class="dv-busy hidden">Lädt …</div>`;
@@ -131,25 +139,31 @@ export class DocView {
       const t = e.target.closest('[data-t]');
       if (t) { this.setTool(t.dataset.t === this.tool && t.dataset.t !== 'none' && !/^(stamp|shape)$/.test(t.dataset.t) ? 'none' : t.dataset.t); if (t.dataset.t === 'stamp') this.stampPicker(true); if (t.dataset.t === 'shape') this.shapePicker(true); return; }
       const c = e.target.closest('[data-c]');
-      if (c) { this.color = c.dataset.c; r.querySelectorAll('.dv-c').forEach((b) => b.classList.toggle('on', b === c)); if (this.sel) this.change((a) => { a.c = this.color; }); else if (this.tool === 'none' || this.tool === 'erase') this.setTool('pen'); return; }
+      if (c) { this.color = c.dataset.c; this.colorOn(); if (this.sel) this.change((a) => { a.c = this.color; }); else if (this.tool === 'none' || this.tool === 'erase') this.setTool('pen'); return; }
       const a = e.target.closest('[data-a]'); if (a) this.action(a.dataset.a);
     });
     r.querySelector('.dv-w').onchange = (e) => { this.width = +e.target.value; };
+    this.stampDraw(); this.favDraw();
+    r.querySelector('.dv-own input').oninput = (e) => { this.color = e.target.value; const l = e.target.parentElement; l.style.setProperty('--c', this.color); this.colorOn(); if (this.sel) this.change((a) => { a.c = this.color; }); else if (this.tool === 'none' || this.tool === 'erase') this.setTool('pen'); };
     r.querySelector('.dv-stamps').addEventListener('click', (e) => {
-      const b = e.target.closest('[data-s]'); if (!b) return;
-      this.stamp = b.dataset.s;
-      r.querySelector('.dv-stamp-l').textContent = this.stamp === 'fermata' ? '𝄐' : this.stamp;
-      this.stampPicker(false);
-      this.setTool('stamp');
+      const b = e.target.closest('[data-s]'); if (!b) return; let s = b.dataset.s;
+      if (s === '+') { s = (prompt('Eigenes Zeichen (kurzer Text):', '') || '').trim().slice(0, 24); if (!s) return; if (!STAMPS.some((x) => x[0] === s)) localStorage.setItem('cantoro-dv-stamps', JSON.stringify([...ownStamps().filter((x) => x !== s), s].slice(-24))); this.stampDraw(); }
+      this.stamp = s; this.stampPicker(false); this.setTool('stamp');
     });
-    r.querySelector('.dv-shapes').addEventListener('click', (e) => { const b = e.target.closest('[data-s]'); if (!b) return; this.shape = b.dataset.s; r.querySelector('.dv-shape-l').innerHTML = shapeIco(SHAPES.find((q) => q[0] === this.shape)[2]); this.shapePicker(false); this.setTool('shape'); });
+    r.querySelector('.dv-stamps').addEventListener('contextmenu', (e) => { const b = e.target.closest('.own'); if (!b) return; e.preventDefault(); e.stopPropagation(); if (confirm(`Eigenes Zeichen „${b.dataset.s}“ entfernen?`)) { localStorage.setItem('cantoro-dv-stamps', JSON.stringify(ownStamps().filter((x) => x !== b.dataset.s))); this.stampDraw(); } });
+    r.querySelector('.dv-favs').addEventListener('click', (e) => { const b = e.target.closest('[data-i]'); if (b) this.useTool(this.favs()[+b.dataset.i]); });
+    r.querySelector('.dv-favs').addEventListener('contextmenu', (e) => { const b = e.target.closest('[data-i]'); if (!b) return; e.preventDefault(); e.stopPropagation(); if (confirm('Diesen Favoriten entfernen?')) { localStorage.setItem('cantoro-dv-favs', JSON.stringify(this.favs().filter((_, i) => i !== +b.dataset.i))); this.favDraw(); } });
+    r.querySelector('.dv-shapes').addEventListener('click', (e) => { const b = e.target.closest('[data-s]'); if (!b) return; this.shape = b.dataset.s; this.shapePicker(false); this.setTool('shape'); if (this.shape === 'clip') this.toast('Ziehe einen Rahmen um die Stelle. Die Kopie kannst du dann verschieben oder auf einer anderen Seite einfügen.', 4000); });
     r.querySelector('.dv-pick').addEventListener('click', (e) => {
       const b = e.target.closest('[data-p]'), k = b && b.dataset.p; if (!k || !this.sel) return; const [p, a] = this.sel;
       if (k === 'del') { this.pushUndo(); this.ann[p] = this.ann[p].filter((x) => x !== a); this.select(null); this.redraw(p); this.save(); }
       else if (k === 'copy') { this.pushUndo(); const n = JSON.parse(JSON.stringify(a)); this.move(n, 0.02, 0.02); this.ann[p].push(n); this.select([p, n]); this.redraw(p); this.save(); }
+      else if (k === 'clip' || k === 'cut') this.toClip(k === 'cut');
+      else if (/^(left|right|up|down)$/.test(k)) this.nudge(k);
       else if (k === 'text') { const t = prompt('Text:', a.s); if (t && t.trim()) this.change((q) => { q.s = t.trim().slice(0, 200); }); }
       else { const f = k === 'more' ? 1.2 : 1 / 1.2; this.change((q) => { if (q.z) q.z = Math.max(8, Math.min(160, q.z * f)); else { const [x0, y0, x1, y1] = this.box(q), cx = (x0 + x1) / 2, cy = (y0 + y1) / 2; q.p = q.p.map((v, i) => +(i % 2 ? cy + (v - cy) * f : cx + (v - cx) * f).toFixed(4)); } }); }
     });
+    { let t = 0; const stop = () => clearInterval(t); r.querySelector('.dv-pick').addEventListener('pointerdown', (e) => { const b = e.target.closest('[data-p]'), k = b && b.dataset.p; stop(); if (/^(left|right|up|down)$/.test(k || '')) { let n = 0; t = setInterval(() => { if (++n > 4) this.nudge(k, true); }, 90); } }); for (const n of ['pointerup', 'pointercancel', 'pointerleave']) r.querySelector('.dv-pick').addEventListener(n, stop); }
     this.scroller.addEventListener('scroll', () => { this.updatePageNo(); this.lazyRender(); }, { passive: true });
     new ResizeObserver(() => { const s = this.scroller; if (this.rec && s.clientWidth && (Math.abs(s.clientWidth - (this.lastW || 0)) > 20 || (this.fit === 'page' && Math.abs(s.clientHeight - (this.lastH || 0)) > 20))) { const at = this.cur || 0; this.layout(); if (this.fit === 'page' || this.paged) this.goTo(at, 0, true); } }).observe(this.scroller);
     this.keyH = (e) => this.onKey(e);
@@ -161,7 +175,7 @@ export class DocView {
     this.rec = rec;
     this.ann = rec.ann && typeof rec.ann === 'object' ? JSON.parse(JSON.stringify(rec.ann)) : {};
     this.view = rec.view && typeof rec.view === 'object' ? JSON.parse(JSON.stringify(rec.view)) : {};
-    this.undo = []; this.redo = []; this.sel = null;
+    this.undo = []; this.redo = []; this.sel = null; this.clips = new Map();
     this.root.classList.toggle('sheet', !!rec.sheet); this.root.classList.toggle('songtext', !!rec.words);
     this.root.classList.remove('hidden');
     this.root.querySelector('.dv-busy').classList.remove('hidden');
@@ -453,7 +467,7 @@ export class DocView {
     this.pagesEl.querySelectorAll(`.dv-pin.b[data-k="${k}"]`).forEach((b) => { b.classList.remove('hit'); void b.offsetWidth; b.classList.add('hit'); }); return true;
   }
   // a place of the file: the page that shows it, preferably the next one from here
-  goSrc(p, x, y) { const L = this.pages.filter((P) => P.src === p), P = L.find((q) => q.i >= (this.cur || 0)) || L[0]; if (!P) { this.toast('Diese Seite ist gerade ausgeblendet.'); return; } this.goTo(P.i, Math.max(0, Math.min(1, this.fwd(P, x, y)[1]))); }
+  goSrc(p, x, y, now = false) { const L = this.pages.filter((P) => P.src === p), P = L.find((q) => q.i >= (this.cur || 0)) || L[0]; if (!P) { this.toast('Diese Seite ist gerade ausgeblendet.'); return; } this.goTo(P.i, Math.max(0, Math.min(1, this.fwd(P, x, y)[1])), now); }
   action(a, btn) {
     if (a === 'close') this.close();
     else if (a === 'prev') this.turn(-1);
@@ -463,6 +477,8 @@ export class DocView {
     else if (a === 'fit') { if (this.zoom === 1) { this.fit = this.fit === 'page' ? 'width' : 'page'; localStorage.setItem('cantoro-dv-fit', this.fit); } this.setZoom(1); }
     else if (a === 'undo') this.doUndo();
     else if (a === 'redo') this.doUndo(true);
+    else if (a === 'paste') this.paste();
+    else if (a === 'keep') this.keepTool();
     else if (a === 'omr') this.pageImage().then((c) => { if (c && this.onOmr) this.onOmr(c, { name: this.rec.name || 'Dokument', page: this.srcNow() + 1, id: this.rec.id, count: this.src.length, pageImage: (i) => this.pageImage(i) }); });
     else if (a === 'stage') this.setStage(!this.stage);
     else if (a === 'show') { this.setStage(!this.stage); if (this.stage && this.onShow) this.onShow(); }
@@ -487,11 +503,39 @@ export class DocView {
     if (!this.live) this.lazyRender();
   }
   setTool(t) {
-    this.tool = t;
+    this.tool = t; this.root.querySelector('.dv-stamp-l').innerHTML = stampFace(this.stamp); this.root.querySelector('.dv-shape-l').innerHTML = shapeIco(SHAPES.find((q) => q[0] === this.shape)[2]);
     this.root.querySelectorAll('.dv-t').forEach((b) => b.classList.toggle('on', b.dataset.t === t));
     this.root.classList.toggle('drawing', t !== 'none' && t !== 'link'); this.root.classList.toggle('picking', t === 'link');
     if (t !== 'stamp') this.stampPicker(false); if (t !== 'shape') this.shapePicker(false); if (t !== 'pick') this.select(null);
   }
+  colorOn() { this.root.querySelectorAll('.dv-c').forEach((b) => b.classList.toggle('on', b.dataset.c ? b.dataset.c === this.color : !COLORS.includes(this.color))); }
+  stampDraw() { this.root.querySelector('.dv-stamps').innerHTML = STAMPS.map(([s, t]) => `<button data-s="${esc(s)}" title="${esc(t || s)}">${stampFace(s)}</button>`).join('') + ownStamps().map((s) => `<button class="own" data-s="${esc(s)}" title="${esc(s)} (lange drücken: entfernen)">${esc(s)}</button>`).join('') + '<button data-s="+" title="Eigenes Zeichen">+</button>'; }
+  // favourites: a tool with its colour, width and sign
+  favs() { try { return JSON.parse(localStorage.getItem('cantoro-dv-favs') || '[]'); } catch (e) { return []; } }
+  favDraw() { const I = { pen: ico('pen'), hl: ico('marker'), text: ico('text') }; this.root.querySelector('.dv-favs').innerHTML = this.favs().map((f, i) => `<button class="dv-f" data-i="${i}" style="--c:${esc(f.c)}" title="Favorit (lange drücken: entfernen)">${f.t === 'stamp' ? stampFace(f.s) : f.t === 'shape' ? shapeIco((SHAPES.find((q) => q[0] === f.s) || SHAPES[0])[2]) : I[f.t] || ''}</button>`).join(''); }
+  keepTool() {
+    const t = this.tool; if (!/^(pen|hl|stamp|shape|text)$/.test(t)) { this.toast('Wähle zuerst ein Werkzeug, eine Farbe und die Stärke. Der Stern merkt sie sich.', 3000); return; }
+    const f = { t, c: this.color, w: this.width, ...(t === 'stamp' ? { s: this.stamp } : t === 'shape' ? { s: this.shape } : {}) }, l = this.favs(), k = JSON.stringify(f); if (l.some((x) => JSON.stringify(x) === k)) { this.toast('Das ist schon ein Favorit.', 1500); return; }
+    localStorage.setItem('cantoro-dv-favs', JSON.stringify([...l, f].slice(-10))); this.favDraw(); this.toast('Als Favorit gemerkt. Lange drücken entfernt ihn wieder.', 2200);
+  }
+  useTool(f) { if (!f) return; this.color = f.c; this.width = f.w; const w = this.root.querySelector('.dv-w'); w.value = String(f.w); if (f.t === 'stamp') this.stamp = f.s; if (f.t === 'shape') this.shape = f.s; if (!COLORS.includes(f.c)) this.root.querySelector('.dv-own').style.setProperty('--c', f.c); this.colorOn(); this.setTool(f.t); }
+  // copying a mark to another page or another piece
+  toClip(cut) {
+    if (!this.sel) return; const [p, a] = this.sel; this.clip = { a: JSON.parse(JSON.stringify(a)), rec: this.rec.id }; delete this.clip.a.l; this.root.querySelector('.dv-paste').classList.remove('hidden');
+    if (cut) { this.pushUndo(); this.ann[p] = this.ann[p].filter((x) => x !== a); this.select(null); this.redraw(p); this.save(); } this.toast(`${cut ? 'Ausgeschnitten' : 'Kopiert'}. Gehe zur Seite und tippe auf „Einfügen“.`, 2400);
+  }
+  paste() {
+    if (!this.clip) return; const P = this.pages[this.cur || 0]; if (!P) return; if (this.clip.a.s === 'clip' && this.clip.rec !== this.rec.id) { this.toast('Ein Ausschnitt geht nur innerhalb desselben Stücks.', 2600); return; }
+    const a = JSON.parse(JSON.stringify(this.clip.a)), [x0, y0, x1, y1] = this.box(a, P.own), v = this.scroller.getBoundingClientRect(), r = P.an.getBoundingClientRect(), my = (Math.max(v.top, r.top) + Math.min(v.bottom, r.bottom)) / 2, [cx, cy] = this.inv(P, 0.5, Math.max(0.05, Math.min(0.95, (my - r.top) / r.height)));
+    this.pushUndo(); this.move(a, cx - (x0 + x1) / 2, cy - (y0 + y1) / 2); this.add(P.src, a); this.setTool('pick'); this.select([P.src, a]); this.redraw(P.src); this.save();
+  }
+  nudge(k, more = false) { if (!this.sel) return; const [p, a] = this.sel, P = this.pages.find((q) => q.src === p) || { own: 0.7, rot: 0 }, d = 0.0016, v = { left: [-d, 0], right: [d, 0], up: [0, -d * P.own], down: [0, d * P.own] }[k]; if (!more && !(this.nudged && performance.now() - this.nudged < 900)) this.pushUndo(); this.nudged = performance.now(); this.move(a, v[0], v[1]); this.redraw(p); this.save(); }
+  // a part of a page of the file as a picture; true when it is there
+  clipPic(a) {
+    const k = a.q + '|' + a.r.join(), c = this.clips.get(k); if (c) return c; const S = this.src[a.q], [x0, y0, x1, y1] = a.r, w = Math.max(40, Math.round(1700 * (x1 - x0))), h = Math.max(10, Math.round((w * (y1 - y0)) / (x1 - x0) / S.ratio)), cv = document.createElement('canvas'), o = { cv, ok: false }; this.clips.set(k, o);
+    o.wait = this.paint(cv, S, 0, a.r, w, h).then(() => { o.ok = true; if (this.clips.get(k) === o) this.pages.forEach((P) => P.rendered && (this.ann[P.src] || []).some((x) => x.s === 'clip') && this.drawAnn(P)); }).catch(() => { this.clips.delete(k); }); return o;
+  }
+  clipsReady(p) { return Promise.all((this.ann[p] || []).filter((a) => a.s === 'clip').map((a) => this.clipPic(a).wait)); }
   shapePicker(on) { this.root.querySelector('.dv-shapes').classList.toggle('hidden', !on); if (on) this.stampPicker(false); }
   stampPicker(on) { if (on) this.shapePicker(false); this.root.querySelector('.dv-stamps').classList.toggle('hidden', !on); }
   onKey(e) {
@@ -507,6 +551,9 @@ export class DocView {
     else if (k === 'End') this.goTo(this.pages.length - 1);
     else if ((e.ctrlKey || e.metaKey) && (k === 'z' || k === 'Z')) this.doUndo(e.shiftKey);
     else if ((e.ctrlKey || e.metaKey) && (k === 'y' || k === 'Y')) this.doUndo(true);
+    else if (this.sel && /^Arrow/.test(k)) this.nudge(k.slice(5).toLowerCase());
+    else if ((e.ctrlKey || e.metaKey) && /^[cx]$/i.test(k) && this.sel) this.toClip(/x/i.test(k));
+    else if ((e.ctrlKey || e.metaKey) && /^v$/i.test(k) && this.clip) this.paste();
     else if ((k === 'Delete' || k === 'Backspace') && this.sel) this.root.querySelector('[data-p=del]').click();
     else if ((e.ctrlKey || e.metaKey) && (k === '+' || k === '=')) this.setZoom(this.zoom * 1.2);
     else if ((e.ctrlKey || e.metaKey) && k === '-') this.setZoom(this.zoom / 1.2);
@@ -532,7 +579,7 @@ export class DocView {
     const rx = 0.014, ry = rx * P.own; let best = null, bd = 1;
     for (const a of (this.ann[P.src] || []).slice().reverse()) {
       if (this.hidden(a)) continue; let d = 9;
-      if (a.t === 'stamp') { const b = this.box(a, P.own); d = Math.max(b[0] - x, x - b[2], 0) / rx + Math.max(b[1] - y, y - b[3], 0) / ry; }
+      if (a.t === 'stamp' || /^(fill|cover|clip|staff|grand)$/.test(a.s)) { const b = this.box(a, P.own); d = Math.max(b[0] - x, x - b[2], 0) / rx + Math.max(b[1] - y, y - b[3], 0) / ry; }
       else for (const l of this.lines(a)) for (let k = 0; k < l.length - 2 || k === 0; k += 2) { const ax = l[k] / rx, ay = l[k + 1] / ry, bx = (l[k + 2] ?? l[k]) / rx, by = (l[k + 3] ?? l[k + 1]) / ry, L = (bx - ax) ** 2 + (by - ay) ** 2, t = L ? Math.max(0, Math.min(1, ((x / rx - ax) * (bx - ax) + (y / ry - ay) * (by - ay)) / L)) : 0; d = Math.min(d, Math.hypot(x / rx - ax - t * (bx - ax), y / ry - ay - t * (by - ay))); }
       if (d < bd) { bd = d; best = a; }
     }
@@ -541,7 +588,8 @@ export class DocView {
   // a mark as lines, on the page of the file
   lines(a) {
     if (a.t !== 'shape') return [a.p]; const [x, y, u, v] = a.p, X = Math.min(x, u), Y = Math.min(y, v), W = Math.abs(u - x), H = Math.abs(v - y), m = (y + v) / 2, g = Math.max(H, 0.012) / 2;
-    if (a.s === 'box') return [[X, Y, X + W, Y, X + W, Y + H, X, Y + H, X, Y]];
+    if (a.s === 'staff' || a.s === 'grand') { const L = []; for (const [t, k] of a.s === 'staff' ? [[Y, H]] : [[Y, H * 0.36], [Y + H * 0.64, H * 0.36]]) for (let i = 0; i < 5; i++) L.push([X, t + (k * i) / 4, X + W, t + (k * i) / 4]); return a.s === 'staff' ? L : [...L, [X, Y, X, Y + H], [X + W, Y, X + W, Y + H]]; }
+    if (/^(box|fill|cover|clip)$/.test(a.s)) return [[X, Y, X + W, Y, X + W, Y + H, X, Y + H, X, Y]];
     if (a.s === 'ring') return [Array.from({ length: 41 }, (_, i) => { const t = (i / 40) * Math.PI * 2; return [X + W / 2 + (Math.cos(t) * W) / 2, Y + H / 2 + (Math.sin(t) * H) / 2]; }).flat()];
     if (a.s === 'cresc') return [[X + W, m - g, X, m, X + W, m + g]]; if (a.s === 'dim') return [[X, m - g, X + W, m, X, m + g]];
     return [[x, y, u, v]];
@@ -597,6 +645,13 @@ export class DocView {
         c.restore();
       } else if (a.t === 'shape') {
         c.save(); c.strokeStyle = c.fillStyle = a.c; c.lineWidth = Math.max(1, (a.w / 1000) * U); c.lineCap = c.lineJoin = 'round';
+        if (/^(fill|cover|clip)$/.test(a.s)) {
+          const [x, y, u, v] = this.box(a), A = at(x, y), B = at(u, y), D = at(x, v), C = at(u, v), way = () => { c.beginPath(); [A, B, C, D].forEach((q, i) => c[i ? 'lineTo' : 'moveTo'](...q)); c.closePath(); };
+          if (a.s === 'clip' && a.r) { const o = this.clipPic(a); if (o.ok) { const n = o.cv; c.setTransform((B[0] - A[0]) / n.width, (B[1] - A[1]) / n.width, (D[0] - A[0]) / n.height, (D[1] - A[1]) / n.height, A[0], A[1]); c.drawImage(n, 0, 0); c.setTransform(1, 0, 0, 1, 0, 0); } }
+          else if (a.s === 'clip') { way(); c.setLineDash([U * 0.008, U * 0.005]); c.stroke(); } else { way(); if (a.s === 'fill') { c.globalAlpha = 0.3; c.globalCompositeOperation = 'multiply'; } else c.fillStyle = '#fff'; c.fill(); }
+          c.restore(); continue;
+        }
+        if (/^(staff|grand)$/.test(a.s)) c.lineWidth = Math.max(1, U * 0.0011);
         for (const l of this.lines(a)) { c.beginPath(); for (let k = 0; k < l.length; k += 2) c.lineTo(...at(l[k], l[k + 1])); c.stroke(); }
         if (a.s === 'arrow') { const [x, y] = at(a.p[2], a.p[3]), [x0, y0] = at(a.p[0], a.p[1]), t = Math.atan2(y - y0, x - x0), h = (0.006 + a.w / 250) * U; c.beginPath(); c.moveTo(x + h * 0.2 * Math.cos(t), y + h * 0.2 * Math.sin(t)); for (const s of [-1, 1]) c.lineTo(x - h * Math.cos(t + s * 0.45), y - h * Math.sin(t + s * 0.45)); c.closePath(); c.fill(); }
         c.restore();
@@ -609,8 +664,10 @@ export class DocView {
         if (a.s === 'fermata') {
           c.lineWidth = size * 0.09; c.beginPath(); c.arc(x, y + size * 0.15, size * 0.45, Math.PI, 0); c.stroke();
           c.beginPath(); c.arc(x, y + size * 0.05, size * 0.08, 0, Math.PI * 2); c.fill();
+        } else if (DRAWN[a.s]) {
+          const k = size / 26; c.translate(x - 12 * k, y - 12 * k); c.scale(k, k); c.lineWidth = 2.2; c.lineCap = c.lineJoin = 'round'; c.stroke(new Path2D(DRAWN[a.s]));
         } else {
-          const dyn = /^(p|mp|mf|f|ff)$/.test(a.s);
+          const dyn = /^(p{1,3}|mp|mf|f{1,3}|sfz|fp)$/.test(a.s);
           c.font = `${dyn ? 'italic bold ' : a.s.length > 2 ? 'italic ' : 'bold '}${Math.round(size * (a.s.length > 3 ? 0.6 : 1))}px ${dyn || a.s.length > 2 ? 'Georgia, "Times New Roman", serif' : 'system-ui, sans-serif'}`;
           const T = String(a.s).split('\n'), lh = size * (a.s.length > 3 ? 0.6 : 1) * 1.2; T.forEach((s, i) => c.fillText(s, x, y + (i - (T.length - 1) / 2) * lh));
         }
@@ -656,7 +713,7 @@ export class DocView {
         pid = null;
         return;
       }
-      if (tool === 'shape') { const v = [+x.toFixed(4), +y.toFixed(4)]; cur = { t: 'shape', s: this.shape, c: this.color, w: this.width, p: [...v, ...v] }; return; }
+      if (tool === 'shape') { if (this.shape === 'clip' && this.rec.sheet) { this.toast('Ausschnitte gehen in PDFs und Bildern. Noten kopierst du unter „Bearbeiten“.', 3200); pid = null; return; } const v = [+x.toFixed(4), +y.toFixed(4)]; cur = { t: 'shape', s: this.shape, c: this.color, w: this.width, p: [...v, ...v] }; return; }
       cur = { t: tool, c: tool === 'hl' ? (this.color === '#111111' ? '#f59e0b' : this.color) : this.color, w: tool === 'hl' ? 14 : this.width * (e.pointerType === 'pen' && e.pressure ? 0.6 + e.pressure * 0.8 : 1), p: [+x.toFixed(4), +y.toFixed(4)] };
       this.drawAnn(P, cur);
     });
@@ -688,8 +745,9 @@ export class DocView {
       if (cur && cur.t === 'shape' && Math.hypot(cur.p[2] - cur.p[0], (cur.p[3] - cur.p[1]) / P.own) < 0.012) { cur = null; this.drawAnn(P); return; }
       if (cur && cur.p.length >= 2) {
         this.pushUndo();
+        if (cur.s === 'clip') { const b = this.box(cur); if (b[2] - b[0] < 0.01 || b[3] - b[1] < 0.005) { cur = null; this.redraw(P.src); return; } cur.p = b.slice(); cur.r = b.slice(); cur.q = P.src; }
         this.add(P.src, cur);
-        this.save();
+        this.save(); if (cur.s === 'clip') { const a = cur; this.move(a, 0.012, 0.012); this.setTool('pick'); this.select([P.src, a]); this.toast('Kopie liegt oben auf: ziehen, oder „Kopieren“ und auf einer anderen Seite einfügen.', 3600); }
       }
       cur = null;
       this.pages.forEach((q) => q.src === P.src && q.rendered && this.drawAnn(q));
