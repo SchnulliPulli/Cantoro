@@ -1,6 +1,12 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 126, items: [
+    'Singen, neu geordnet: oben der Name, unten blättern und die wichtigsten Knöpfe, alles andere übersichtlich unter „Mehr“.',
+    'Zwei Ebenen über dem Blatt: Ein Tipp in die Mitte zeigt die Übersicht zum Blättern und Springen. Der Stift oder ein Tipp mit zwei Fingern öffnet das Einzeichnen, „Fertig“ schließt es.',
+    'Dateien aufgeräumt: links Register und Ordner, darüber eine Zeile zum Suchen, Filtern und Sortieren.',
+    'Neu unter „Daten & Speicherort“: Ablage „Ein Ordner je Lied“. Original, MusicXML, erstelltes PDF, Scan und Tonspuren liegen dann zusammen.',
+  ] },
   { v: 125, items: [
     'Singen beginnt jetzt im Dateibrowser. Ein Tipp auf ein Stück zeigt nur das Blatt, ein Tipp in die Mitte holt die Bedienung. Zurück führt wieder zu den Dateien.',
     'Dateien nach Registern: Sammlungen, Komponisten, Art, Tonarten, Besetzung, Stichwörter, Lesezeichen und mehr. Buchstabenleiste am Rand, „?“ wählt ein zufälliges Stück.',

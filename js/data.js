@@ -140,6 +140,42 @@ const unique = (used, path) => {
   const m = /^(.*?)(\.[^./]+(?:\.json)?)?$/.exec(path);
   for (let i = 2; ; i++) { const p = `${m[1]} (${i})${m[2] || ''}`; if (!used.has(p)) { used.add(p); return p; } }
 };
+// ---------- one folder per song (Einstellungen → Daten & Speicherort) ----------
+// Lieder/<Ordner>/<Titel>/  the original file · "<Titel> (Notensatz)".cantoro.json, .musicxml and .pdf (when one was made) ·
+//                           Scan/ with original, pages and scan.json · the sound tracks of the piece
+// Everything that carries the same title belongs together. The lists (bibliothek.json, tabs.json …) stay where they are and
+// name the paths, so both layouts are read in the same way. The choice is synced: all devices use the same layout.
+const LS_SONGS = 'cantoro-songdirs';
+export const songDirs = () => localStorage.getItem(LS_SONGS) === '1';
+export function setSongDirs(on) { localStorage.setItem(LS_SONGS, on ? '1' : '0'); }
+const plainName = (t) => String(t || '').replace(/ \((PDF|Notensatz)\)$/, '').trim();
+const GENERATED = /\/Scan( \d+)?\/|\(Notensatz\)( \(\d+\))?\.(musicxml|pdf|cantoro\.json)$/i;
+function songPlan(recs, folders) {
+  if (!songDirs()) return null;
+  const byName = new Map(), rec = new Map(), snd = new Map(), used = new Set(), scan = new Map(), low = (t) => t.toLowerCase();
+  const dirFor = (title, folder = '') => { const n = safeName(plainName(title) || 'Ohne Titel', 60), f = folderPath(folders, folder); return 'Lieder/' + (f ? f + '/' : '') + n; };
+  const known = new Map(), same = (d) => { const k = low(d); if (!known.has(k)) known.set(k, d); return known.get(k); }; // no "Ave Maria" beside "ave maria"
+  for (const r of recs) {
+    const d = same(dirFor(r.song || r.name, r.folder)), n = low(plainName(r.name)); rec.set(r.id, d); if (!byName.has(n)) byName.set(n, d);
+    for (const a of [r.view && r.view.audio, ...((r.view && r.view.tracks) || []).map((t) => t && t.id)]) if (a && !snd.has(a)) snd.set(a, d);
+  }
+  const byTitle = (t) => byName.get(low(plainName(t))) || same(dirFor(t));
+  const P = {
+    used, put: (path) => { const m = /^(.*?)(\.[^./]+(?:\.json)?)?$/.exec(path); let p = path; for (let i = 2; used.has(low(p)); i++) p = `${m[1]} (${i})${m[2] || ''}`; used.add(low(p)); return p; },
+    rec: (r) => P.put(rec.get(r.id) + '/' + safeName(r.file || r.name)),
+    dirOf: (id) => rec.get(id),
+    doc: (id, sc) => { const m = (docsIndex && docsIndex.meta && docsIndex.meta[id]) || {}, d = (m.piece && rec.get(m.piece)) || byTitle(sc.title), s = sc.scan && sc.scan.id; if (s && !scan.has(s)) scan.set(s, d); return d; },
+    sound: (id) => snd.get(id),
+    scan: (path) => { const m = /^Scans\/(.*) \[([^\]]+)\]\/([^/]+)$/.exec(path); if (!m) return path; const id = m[2]; let e = scan.get(id); if (!e || !e.dir) { const d = e || byTitle(m[1]); let n = 'Scan'; for (let i = 2; used.has(low(d + '/' + n + '/')); i++) n = 'Scan ' + i; used.add(low(d + '/' + n + '/')); e = { dir: d + '/' + n }; scan.set(id, e); } return P.put(e.dir + '/' + m[3]); },
+  };
+  return P;
+}
+// ---------- PDFs made from a tab or a piece: kept so that they can lie in the folder of the song ----------
+const pdfIx = async () => ((await store.get('kv', 'xpdfs').catch(() => null)) || { val: {} }).val || {};
+export async function keepPdf(id, title, blob) {
+  if (!songDirs() || !id || !blob) return; const ix = await pdfIx(); await store.put('kv', { k: 'xpdf:' + id, val: await blob.arrayBuffer() }); ix[id] = { title, at: Date.now() };
+  await store.put('kv', { k: 'xpdfs', val: ix }); window.dispatchEvent(new CustomEvent('cantoro-data', { detail: { store: 'docs', id } }));
+}
 export async function collectFiles({ musicxml = true, scans = ctx.scans() } = {}) {
   flushData();
   const files = [];
@@ -147,11 +183,11 @@ export async function collectFiles({ musicxml = true, scans = ctx.scans() } = {}
   const folders = ctx.getFolders() || [];
   // library
   const recs = await store.all('scores');
-  const pieces = [];
+  const plan = songPlan(recs, folders), pieces = [];
   for (const r0 of recs) {
     const r = migrateRecord(r0);
     const dir = folderPath(folders, r.folder);
-    const path = unique(used, 'Bibliothek/' + (dir ? dir + '/' : '') + safeName(r.file || r.name));
+    const path = plan ? plan.rec(r) : unique(used, 'Bibliothek/' + (dir ? dir + '/' : '') + safeName(r.file || r.name));
     const { data, ...meta } = r;
     pieces.push({ ...meta, path });
     if (data) files.push({ name: path, data: new Uint8Array(data), kind: 'piece', id: r.id });
@@ -164,19 +200,24 @@ export async function collectFiles({ musicxml = true, scans = ctx.scans() } = {}
   for (const id of ids) {
     const sc = docCache.get(id);
     if (!sc) continue;
-    const base = unique(used, `Notensatz/${safeName(sc.title, 60)} [${id}]`);
-    tabs.push({ id, file: base.slice(10) + '.cantoro.json' });
+    const song = plan && !blankDoc(sc) ? plan.doc(id, sc) + `/${safeName(plainName(sc.title), 60)} (Notensatz)` : '';
+    const base = song ? plan.put(song + '.cantoro.json').slice(0, -13) : unique(used, `Notensatz/${safeName(sc.title, 60)} [${id}]`);
+    tabs.push(song ? { id, path: base + '.cantoro.json' } : { id, file: base.slice(10) + '.cantoro.json' });
     files.push({ name: base + '.cantoro.json', data: JSON.stringify(projectObj(sc, ctx.appVersion), null, 1), kind: 'doc', id });
     if (musicxml) try { files.push({ name: base + '.musicxml', data: toMusicXML(hasTrans(sc) ? scoreInView(sc, true) : sc) }); } catch (e) { /* the project file has it all */ }
   }
-  files.push({ name: 'Notensatz/tabs.json', data: JSON.stringify({ v: SCHEMA, order: ix.order || [], active: ix.active || null, meta: ix.meta || {}, closed: (ix.closed || []).map((c) => ({ ...c, sc: c.sc ? migrateScore(c.sc) : c.sc })), tabs }, null, 1) });
+  const pdfs = []; if (plan) for (const [id, x] of Object.entries(await pdfIx())) {
+    const sc = docCache.get(id), d = sc ? plan.doc(id, sc) : plan.dirOf(id), q = d && (await store.get('kv', 'xpdf:' + id)); if (!q) { if (!d && Date.now() - x.at > 2592e6) { const l = await pdfIx(); delete l[id]; await store.del('kv', 'xpdf:' + id); await store.put('kv', { k: 'xpdfs', val: l }); } continue; } // its piece is gone
+    const path = plan.put(`${d}/${safeName(plainName(x.title), 60)} (Notensatz).pdf`); pdfs.push({ id, ...x, path }); files.push({ name: path, data: new Uint8Array(q.val) });
+  }
+  files.push({ name: 'Notensatz/tabs.json', data: JSON.stringify({ v: SCHEMA, order: ix.order || [], active: ix.active || null, meta: ix.meta || {}, closed: (ix.closed || []).map((c) => ({ ...c, sc: c.sc ? migrateScore(c.sc) : c.sc })), tabs, ...(pdfs.length ? { pdfs } : {}) }, null, 1) });
   // recordings
   const recMeta = [];
   for (const r0 of await store.all('recordings')) {
     const r = migrateRecording(r0);
     if (r.kind === 'audio' && r.blob) {
       const ext = AUDIO_EXT[(r.mime || '').split(';')[0]] || 'webm';
-      const path = unique(used, `Aufnahmen/${safeName(r.name)}.${ext}`);
+      const own = plan && plan.sound(r.id), path = own ? plan.put(`${own}/${safeName(r.name)}.${ext}`) : unique(used, `Aufnahmen/${safeName(r.name)}.${ext}`);
       const { blob, ...meta } = r;
       recMeta.push({ ...meta, path });
       files.push({ name: path, data: new Uint8Array(await blob.arrayBuffer()) });
@@ -189,7 +230,7 @@ export async function collectFiles({ musicxml = true, scans = ctx.scans() } = {}
   files.push({ name: 'Aufnahmen/aufnahmen.json', data: JSON.stringify({ v: SCHEMA, recordings: recMeta }, null, 1) });
   // scans: the originals, the pages and what was read
   const S = scans ? await scanParts(safeName).catch((e) => { console.warn('Scans', e); return []; }) : [], P = [];
-  for (const p of S) { const path = unique(used, p.path); P.push({ key: p.key, meta: p.meta, path }); files.push({ name: path, data: p.blob || p.text, sig: p.sig }); }
+  for (const p of S) { const path = plan ? plan.scan(p.path) : unique(used, p.path); P.push({ key: p.key, meta: p.meta, path }); files.push({ name: path, data: p.blob || p.text, sig: p.sig }); }
   if (P.length) files.push({ name: 'Scans/scans.json', data: JSON.stringify({ v: 1, parts: P }, null, 1) });
   // app data
   const app = {};
@@ -206,6 +247,8 @@ Bibliothek/   Deine Stücke als Originaldateien (MusicXML, capella, MIDI …) in
               Diese Dateien öffnen auch MuseScore, Finale, Sibelius, capella usw.
               bibliothek.json: Ordner, Favoriten, Tempo, Mixer je Stück.
 Notensatz/    Deine Notensatz-Tabs: .cantoro.json = verlustfreies Projekt, .musicxml = für andere Programme.
+Lieder/       Nur mit der Einstellung „Ein Ordner je Lied“ (statt Bibliothek/, Scans/ und Notensatz/):
+              je Lied ein Ordner mit Originaldatei, Notensatz, erstelltem PDF, Scan und Tonspuren.
 Aufnahmen/    Aufnahmen (Audio bzw. Tastenfolgen als JSON).
 Scans/        Gescannte Noten: je Scan ein Ordner mit Original, Seiten und gelesenen Noten (scan.json).
               Bilder enden auf .jpg.scan, damit sie nicht in der Galerie des Handys auftauchen.
@@ -251,7 +294,7 @@ export async function restoreBackup(buf) {
     const ix = docsIndex || { order: [], active: null, meta: {}, closed: [] };
     ix.meta = ix.meta || {}; ix.closed = ix.closed || [];
     for (const tab of t.tabs || []) {
-      const f = 'Notensatz/' + tab.file;
+      const f = tab.path || 'Notensatz/' + tab.file;
       if (!has(f)) continue;
       try {
         const sc = readProjectObj(JSON.parse(await text(f)));
@@ -262,6 +305,7 @@ export async function restoreBackup(buf) {
         out.tabs++;
       } catch (e) { console.warn('Tab nicht lesbar', f, e); }
     }
+    { const ix2 = await pdfIx(); let n = 0; for (const x of t.pdfs || []) if (has(x.path)) { await store.put('kv', { k: 'xpdf:' + x.id, val: (await read(x.path)).slice().buffer }); ix2[x.id] = { title: x.title, at: x.at }; n++; } if (n) await store.put('kv', { k: 'xpdfs', val: ix2 }); }
     // tabs that only point to a library file / exercise
     for (const id of t.order || []) {
       const m = (t.meta || {})[id];
@@ -393,16 +437,18 @@ export async function syncNow() {
     const stRec = await store.get('kv', STATE);
     const state = (stRec && stRec.val) || { paths: {}, time: 0 };
     state.paths = state.paths || {};
-    // ---- read: new or changed files in Bibliothek/
-    let lib = null;
-    try { lib = await dir.getDirectoryHandle('Bibliothek'); } catch (e) { lib = null; }
-    if (lib) {
-      const before = await collectFiles({ musicxml: false, scans: false });
-      const byPath = new Map(before.filter((f) => f.kind === 'piece').map((f) => [f.name, f]));
-      for await (const { path, h } of walk(lib, 'Bibliothek/')) {
-        if (!KNOWN.test(path)) continue;
+    // ---- read: new or changed files in Bibliothek/ and Lieder/
+    let before = null, sums = null; const mine = songDirs() ? 'Lieder' : 'Bibliothek'; state.twins = state.twins || {};
+    for (const top of ['Bibliothek', 'Lieder']) {
+      let lib = null;
+      try { lib = await dir.getDirectoryHandle(top); } catch (e) { continue; }
+      before = before || (await collectFiles({ musicxml: false, scans: false })).filter((f) => f.kind === 'piece');
+      const byPath = new Map(before.map((f) => [f.name, f]));
+      for await (const { path, h } of walk(lib, top + '/')) {
+        if (!KNOWN.test(path) || (top === 'Lieder' && GENERATED.test(path))) continue;
+        const known = byPath.get(path); if (top !== mine && state.paths[path]) continue; // written before the layout was changed: removed below
         const file = await h.getFile();
-        const known = byPath.get(path);
+        if (state.twins[path] === file.lastModified) continue;
         if (known && state.paths[path] && file.lastModified <= (state.time || 0)) continue;
         const u8 = new Uint8Array(await file.arrayBuffer());
         const s = sig(u8);
@@ -412,20 +458,22 @@ export async function syncNow() {
           const r = await store.get('scores', known.id);
           if (r) { r.data = u8.buffer; r.opened = Date.now(); await store.put('scores', migrateRecord(r)); res.updated++; }
         } else if (!state.paths[path]) {
-          // a new file: into the library, in the folder of the same name
-          const segs = path.split('/').slice(1, -1);
+          // left over from the other layout: the library has it already
+          if (top !== mine) { sums = sums || new Set(before.map((f) => sig(f.data))); if (sums.has(s)) { state.twins[path] = file.lastModified; continue; } }
+          // a new file: into the library, in the folder of the same name; below Lieder/ the last folder is the song
+          const segs = path.split('/').slice(1, -1), name = path.split('/').pop(); let song = '';
+          if (top === 'Lieder' && segs.length && !isFolder(segs)) song = segs.pop();
           const folder = ensureFolders(segs);
-          const name = path.split('/').pop();
-          await store.put('scores', migrateRecord({ id: 'f' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: name.replace(/\.[^.]+$/, ''), file: name, data: u8.buffer, folder, added: Date.now(), opened: 0 }));
+          await store.put('scores', migrateRecord({ id: 'f' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: name.replace(/\.[^.]+$/, ''), ...(song && song !== name.replace(/\.[^.]+$/, '') ? { song } : {}), file: name, data: u8.buffer, folder, added: Date.now(), opened: 0 }));
           res.imported++;
         }
         state.paths[path] = s;
       }
     }
     // an empty .nomedia keeps the galleries of Android away from these folders (not every browser may write such a name)
-    if (/Android/.test(navigator.userAgent) && !state.nomedia) {
-      for (const p of ['Bibliothek', 'Scans']) try { await (await (await fileAt(dir, p + '/.nomedia', true)).createWritable()).close(); } catch (e) { /* the endings of the scans do it, too */ }
-      state.nomedia = 1;
+    if (/Android/.test(navigator.userAgent) && state.nomedia !== mine) {
+      for (const p of mine === 'Lieder' ? ['Lieder'] : ['Bibliothek', 'Scans']) try { await (await (await fileAt(dir, p + '/.nomedia', true)).createWritable()).close(); } catch (e) { /* the endings of the scans do it, too */ }
+      state.nomedia = mine;
     }
     // ---- write: everything that differs from the last write
     const files = await collectFiles();
@@ -441,7 +489,7 @@ export async function syncNow() {
     }
     // ---- files Cantoro wrote before that are gone now (deleted piece / tab): remove them if unchanged
     for (const p of Object.keys(state.paths)) {
-      if (now.has(p) || (!ctx.scans() && p.startsWith('Scans/'))) continue; // switched off: what is there stays
+      if (now.has(p) || (!ctx.scans() && /^Scans\/|^Lieder\/.*\/Scan( \d+)?\//.test(p))) continue; // switched off: what is there stays
       try {
         const fh = await fileAt(dir, p, false);
         const old = await fh.getFile();
@@ -449,7 +497,8 @@ export async function syncNow() {
           const parts = p.split('/');
           let d = dir; for (const x of parts.slice(0, -1)) d = await d.getDirectoryHandle(x);
           await d.removeEntry(parts[parts.length - 1]); res.removed++;
-          if (parts[0] === 'Scans' && parts.length === 3) try { await (await dir.getDirectoryHandle('Scans')).removeEntry(parts[1]); } catch (e) { /* not empty yet */ }
+          // folders that are empty now go, too (a folder with something in it refuses)
+          if (parts[0] === 'Scans' || parts[0] === 'Lieder' || mine === 'Lieder') try { for (let n = parts.length - 2; n > 0; n--) { let q = dir; for (const x of parts.slice(0, n)) q = await q.getDirectoryHandle(x); let any = false; for await (const e of q.entries ? (await q.getDirectoryHandle(parts[n])).entries() : []) { any = !!e; break; } if (any) break; await q.removeEntry(parts[n]); } } catch (e) { /* not empty yet */ }
         }
       } catch (e) { /* already gone */ }
       delete state.paths[p];
@@ -470,6 +519,7 @@ export async function syncNow() {
   if (res.imported || res.updated) ctx.onImported && ctx.onImported(res);
   return res;
 }
+const isFolder = (segs) => { const F = ctx.getFolders() || []; let parent = null; for (const name of segs) { const f = F.find((x) => (x.parent || null) === parent && safeName(x.name, 60) === name); if (!f) return false; parent = f.id; } return true; };
 function ensureFolders(segs) {
   const folders = ctx.getFolders() || [];
   let parent = null, changed = false;
@@ -517,16 +567,17 @@ export const syncLocal = {
     };
     const folders = ctx.getFolders() || [];
     add('folders', folders);
-    for (const r0 of await store.all('scores')) {
+    const recs = await store.all('scores'), plan = songPlan(recs, folders);
+    for (const r0 of recs) {
       const r = migrateRecord(r0);
       const { data, ...meta } = r;
       const dir = folderPath(folders, r.folder);
-      add('p:' + r.id, meta, data ? new Uint8Array(data) : null, data ? 'Bibliothek/' + (dir ? dir + '/' : '') + safeName(r.file || r.name) : undefined);
+      add('p:' + r.id, meta, data ? new Uint8Array(data) : null, data ? plan ? plan.rec(r) : 'Bibliothek/' + (dir ? dir + '/' : '') + safeName(r.file || r.name) : undefined);
     }
     for (const [id, sc] of docCache) {
       if (blankDoc(sc)) continue;
       const json = canon(sc);
-      add('d:' + id, null, enc.encode(JSON.stringify(projectObj(sc, ctx.appVersion), null, 1)), `Notensatz/${safeName(sc.title, 60)} [${id}].cantoro.json`, sig(enc.encode(json)));
+      add('d:' + id, null, enc.encode(JSON.stringify(projectObj(sc, ctx.appVersion), null, 1)), plan ? plan.put(`${plan.doc(id, sc)}/${safeName(plainName(sc.title), 60)} (Notensatz).cantoro.json`) : `Notensatz/${safeName(sc.title, 60)} [${id}].cantoro.json`, sig(enc.encode(json)));
     }
     if (docsIndex) {
       const keep = (id) => docCache.has(id) ? !blankDoc(docCache.get(id)) : !!(docsIndex.meta && docsIndex.meta[id] && docsIndex.meta[id].ref);
@@ -541,11 +592,12 @@ export const syncLocal = {
         let c = recSig.get(r.id), bytes = null;
         if (!c || c[0] !== blob.size) { bytes = new Uint8Array(await blob.arrayBuffer()); c = [blob.size, sig(bytes)]; recSig.set(r.id, c); }
         const ext = AUDIO_EXT[(r.mime || '').split(';')[0]] || 'webm';
-        const it = { meta, dh: c[1], h: hashItem(meta, c[1]), path: `Aufnahmen/${safeName(r.name)} [${r.id}].${ext}`, type: r.mime || 'audio/webm', getData: async () => bytes || new Uint8Array(await blob.arrayBuffer()) };
+        const it = { meta, dh: c[1], h: hashItem(meta, c[1]), path: plan && plan.sound(r.id) ? plan.put(`${plan.sound(r.id)}/${safeName(r.name)}.${ext}`) : `Aufnahmen/${safeName(r.name)} [${r.id}].${ext}`, type: r.mime || 'audio/webm', getData: async () => bytes || new Uint8Array(await blob.arrayBuffer()) };
         m.set('r:' + r.id, it);
       } else add('r:' + r.id, r);
     }
     if (ctx.scans()) for (const p of await scanParts(safeName)) {
+      if (plan) p.path = plan.scan(p.path);
       if (p.text != null) add(p.key, p.meta, enc.encode(p.text), p.path);
       else m.set(p.key, { meta: p.meta, dh: p.sig, h: hashItem(p.meta, p.sig), path: p.path, type: p.type, getData: async () => new Uint8Array(await p.blob.arrayBuffer()) });
     }
