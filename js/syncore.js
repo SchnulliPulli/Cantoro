@@ -21,7 +21,7 @@ export function canon(v) {
   return JSON.stringify(v === undefined ? null : v);
 }
 export const hashItem = (meta, dh) => sig(enc.encode(canon(meta === undefined ? null : meta))) + '|' + (dh || '');
-export const kindOf = (k) => (k.startsWith('p:') ? 'piece' : k.startsWith('d:') ? 'doc' : k.startsWith('r:') ? 'rec' : k.startsWith('ls:') ? 'ls' : k);
+export const kindOf = (k) => (k.startsWith('p:') ? 'piece' : k.startsWith('d:') ? 'doc' : k.startsWith('r:') ? 'rec' : k.startsWith('ls:') ? 'ls' : /^s[op]?:/.test(k) ? 'scan' : k);
 
 export async function readIndex(B) {
   const b = await B.get(INDEX);
@@ -45,6 +45,7 @@ function freePath(want, k, used) {
  * @param o.local    { items() → Map(key → { h, meta, dh?, path?, type?, getData?() }),
  *                     apply(key, remoteEntry, bytes|null, localItem), remove(key), merge?(key, localItem, remoteEntry) → meta|null }
  * @param o.base     { items: { key: { l, r } } } of the last sync with this storage, or null (first time)
+ * @param o.skip     key → true: neither sent nor fetched nor deleted
  * @param o.device   { id, name }
  * @param o.localChangedAt  time of the last change on this device (wins against an older remote change)
  */
@@ -97,6 +98,7 @@ export async function syncRun(o) {
 
   for (const k of keys) {
     const l = loc.get(k), R = remote.items[k], b = bItems[k];
+    if (o.skip && o.skip(k)) { if (b) nb[k] = b; continue; } // this device leaves these alone
     const Lh = l ? l.h : null, Rh = R ? R.h : null;
     if (Lh === Rh) { if (Lh) nb[k] = { l: Lh, r: Rh }; continue; }
     let act;

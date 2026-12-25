@@ -91,6 +91,11 @@ export function timeline(sc, L = layout(sc), { on = true, swing = null, relative
       const beat = (4 * DIV) / (L.mTime[L.measAt(p.t0)] || [4, 4])[1], len = p.t1 - p.t0; if (len < beat * 3) continue;
       for (let t = p.t0; t < p.t1 && t < total; t++) { const x = (t - p.t0) / len, z = p.close ? Math.max(0, 1 - (p.t1 - t) / beat) : 0; speed[t] *= 1 + rub * (0.045 * Math.sin(Math.PI * x) - 0.027 - 0.07 * z); }
     }
+    // the first beat of a bar is given a little more time, and no two bars are exactly alike
+    for (let m = 0; m < n; m++) {
+      const beat = (4 * DIV) / L.mTime[m][1], one = Math.min(L.mLen[m], beat), free = 1 + rub * 0.022 * rnd(m, 5, 3), rest = L.mLen[m] - one; if (rest < one) continue;
+      for (let o = 0; o < L.mLen[m]; o++) speed[L.mStart[m] + o] *= free * (o < one ? 1 - rub * 0.05 : 1 + (rub * 0.05 * one) / rest);
+    }
     const last = n - 1, a = n > 5 ? L.mStart[last - 1] + L.mLen[last - 1] / 2 : total; let own = false; // unless the end already has its own instructions
     for (let t = Math.floor(a); t < total; t++) if (hold[t] > 1 || Math.abs(speed[t] - 1) > 0.12) own = true;
     if (!own) for (let t = Math.floor(a); t < total; t++) speed[t] *= 1 - rub * 0.2 * ((t - a) / (total - a));
@@ -216,7 +221,7 @@ function shaping(L) {
         const m = L.measAt(q.t), beat = (4 * DIV) / L.mTime[m][1], o = q.t - L.mStart[m], a = K[i - 1], b = K[i + 1], last = i === K.length - 1;
         const x0 = (q.t - p.t0) / len, arc = x0 < pk ? x0 / pk : 1 - (x0 - pk) / (1 - pk);
         let d = 0;
-        if (K.length > 2) d += 4.6 * (Math.sin((arc * Math.PI) / 2) - 0.6) + 1.2 * lim((q.m - mid) / 7, 1);
+        if (K.length > 2) d += 4.6 * (0.6 * Math.sin((arc * Math.PI) / 2) - 0.28) + 1.2 * lim((q.m - mid) / 7, 1);
         // the figure: the notes within two beats around
         let n = 0, sum = 0; for (let j = i; j >= 0 && q.t - K[j].t <= 2 * beat; j--) { n++; sum += K[j].m; } for (let j = i + 1; j < K.length && K[j].t - q.t <= 2 * beat; j++) { n++; sum += K[j].m; }
         if (n > 2) d += 1.4 * lim((q.m - sum / n) / 4, 1);
@@ -232,13 +237,18 @@ function shaping(L) {
   });
   return S;
 }
-// weight of the beats (dB): 4/4 strong - light - half strong - light, 3/4 strong - light - light, 6/8 in two
-function stress([num, den], o, len) {
-  const beat = (4 * DIV) / den, big = den >= 8 && num % 3 === 0 && num > 3 ? 3 * beat : beat;
-  if (o === 0) return 2.6;
-  if (o % big) return o % beat ? -2.5 : big > beat ? -1.7 : o % (beat / 2) ? -2.5 : -2;
-  const n = Math.round(len / big), k = o / big;
-  return n % 2 === 0 && n > 2 && k * 2 === n ? 1.1 : n === 2 ? 0 : k === n - 1 ? -0.8 : -1.1;
+// weight of the beats (dB): 4/4 strong - light - half strong - light, 3/4 strong - light - light, 6/8 in two.
+// how: 'auto' by the metre, '24' backbeat (pop, jazz), 'one' only the first beat, 'none'
+export const BEATS = [['auto', 'Nach Taktart (1 und 3, im 3/4 die 1)'], ['24', 'Auf 2 und 4 (Pop, Jazz)'], ['one', 'Nur auf der 1'], ['none', 'Keine']];
+function stress([num, den], o, len, how = 'auto') {
+  if (how === 'none') return 0;
+  const beat = (4 * DIV) / den, big = den >= 8 && num % 3 === 0 && num > 3 ? 3 * beat : beat, n = Math.round(len / big), k = o / big;
+  const back = how === '24' && n % 2 === 0 && n >= 2;
+  if (o % big) return o % beat ? -3.4 : big > beat ? -2.8 : o % (beat / 2) ? -3.6 : -3.2;
+  if (back) return k % 2 ? 3.6 : k ? -1.6 : -0.6;
+  if (o === 0) return 4.4;
+  if (how === 'one') return -1.8;
+  return n % 2 === 0 && n > 2 && k * 2 === n ? 2.2 : n === 2 ? 0.4 : k === n - 1 ? -1.8 : -2.2;
 }
 // the plan of the whole piece (dB per tick): high, full and lively phrases are louder, a repeated one is an echo,
 // it builds up towards a louder phrase. Written dynamics come first: near them the plan steps back.
@@ -367,11 +377,11 @@ export function perform(sc, opt = {}) {
         else if (how === 'marc' && !art.includes('accent')) vel += 0.08;
         if (!art.includes('accent') && !art.includes('strong-accent') && (art.includes('tenuto') || how === 'ten')) vel += 0.05; // leaned on, softer than an accent
       }
-      let jit = 0;
+      let jit = 0, weak = false;
       if (ex.human) {
-        const o = t - L.mStart[m] + (m === 0 && L.pickup ? (4 * DIV * L.mTime[0][0]) / L.mTime[0][1] - L.mLen[0] : 0), sh0 = feel.get(e);
-        vel = lift(vel, H * (stress(L.mTime[m], o, (4 * DIV * L.mTime[m][0]) / L.mTime[m][1]) + (sh0 ? sh0.d : 0) + 0.6 * rnd(gi * 4 + v, i, si)));
-        jit = ex.human * 0.008 * rnd(gi * 4 + v, i, si + 99);
+        const o = t - L.mStart[m] + (m === 0 && L.pickup ? (4 * DIV * L.mTime[0][0]) / L.mTime[0][1] - L.mLen[0] : 0), sh0 = feel.get(e), st0 = stress(L.mTime[m], o, (4 * DIV * L.mTime[m][0]) / L.mTime[m][1], ex.beat); weak = st0 < 0;
+        vel = lift(vel, H * (st0 + (sh0 ? sh0.d : 0) + 0.6 * rnd(gi * 4 + v, i, si)));
+        jit = ex.human * 0.014 * rnd(gi * 4 + v, i, si + 99);
       }
       vel = Math.max(0.12, Math.min(1, vel));
       const push = (mm, tt, dur, ve, main, extra) => notes.push({ t: Math.max(0, tt), dur: Math.max(0.03, dur), m: mm, vel: Math.max(0.08, Math.min(1, ve)), gi, v, ei: i, src: t, meas: m, main, ...(perc ? { perc: true } : {}), ...(extra || {}) });
@@ -403,7 +413,8 @@ export function perform(sc, opt = {}) {
         const gap = (share, most) => 1 - Math.min(share, most / Math.max(0.05, sec)); // set apart: a share of the note, on long notes never more than a short breath
         const f = art.includes('staccatissimo') ? 0.3 : dots && art.includes('tenuto') ? 0.78 : dots ? (slur.has(e) ? 0.7 : 0.45) : line ? 1 : art.includes('strong-accent') ? gap(0.3, 0.2) : way === 'port' ? gap(0.22, 0.2) : way === 'marc' && !under ? gap(0.2, 0.14) : la.includes('caesura') ? 0.72 : la.includes('breath-mark') ? 0.8 : way === 'stacc' && L2 <= DIV ? 0.5 : under ? (again ? 0.92 : 1.01) : la.includes('fermata') ? 0.98 : H && end && nx0 && !nx0.rest ? 0.86 : 0.94;
         const over = H && under && !again && nx0 ? Math.min(0.05, sec * 0.12) : 0, leg = !!(prev && !prev.rest && !prev.gr && slur.has(prev)) || (way === 'legato' && prev && !prev.rest);
-        const tops = ms.length ? Math.max(...e.n.map((n) => n.m)) : 0, under2 = H && !perc ? -1.4 * H * (gi > 0 && L.staves[gi - 1].pi === st.pi ? 1 : 0) : 0; // the melody stands out from chord and accompaniment
+        const tops = ms.length ? Math.max(...e.n.map((n) => n.m)) : 0, low = H && !perc && gi > 0 && L.staves[gi - 1].pi === st.pi, under2 = low ? -1.4 * H - (ms.length > 1 && weak ? 1.2 * H * Math.min(2, ms.length - 1) : 0) : 0; // chords after the beat stay light
+        // the melody stands out from chord and accompaniment
         const arp = art.includes('arpeggiate') ? Math.min(0.045, sec / (ms.length + 1)) : 0, roll = (k) => (e.arD ? ms.length - 1 - k : k) * arp; // a rolled chord goes up, with an arrow down it starts at the top
         const F = normKey(L.mKey[m] + partKeyShift(sc, st.pi));
         const A = e.trS && ev[i + 1] && ev[i + 1].trE ? e : e.trE && prev && prev.trS ? prev : null;
@@ -411,7 +422,7 @@ export function perform(sc, opt = {}) {
           const B = ev[ev.indexOf(A) + 1], step = Math.max(0.055, T(t + 24 / 2 ** (A.trS - 1)) - T(t)), cnt = Math.max(2, 2 * Math.round((sec - lead) / step / 2)), each = (sec - lead) / cnt;
           for (let q = 0; q < cnt; q++) { const X = q % 2 ? B : A; X.n.forEach((n, k) => push(n.m + sh, t0 + lead + q * each, each * 1.02, vel * (q ? 0.86 : 1), (X === e && ms[k] ? ms[k].m : ms[0].m) + sh)); }
         } else ms.forEach((n, k) => {
-          const mm = n.m + sh, w = t0 + lead + roll(k) + (H && !perc && !arp ? 0.006 * H * (1 + rnd(gi * 4 + v, i * 7 + k, si)) * (n.m === tops ? 0 : 1) : 0), [jn, ln] = until(n), sn = jn === j ? sec : T(t + ln) - T(t);
+          const mm = n.m + sh, w = t0 + lead + roll(k) + (H && !perc && !arp ? 0.009 * H * (1 + rnd(gi * 4 + v, i * 7 + k, si)) * (n.m === tops ? 0 : 1) : 0), [jn, ln] = until(n), sn = jn === j ? sec : T(t + ln) - T(t);
           let d = (sn - lead - roll(k)) * (jn === j ? f : 0.96) + over;
           const pe = pedal(st.pi, t, t + ln); if (pe) d = Math.max(d, Math.min(T(t) + 6, T(Math.min(pe, runEnd))) - w);
           const vel1 = under2 || n.m !== tops ? lift(vel, under2 + (H && n.m !== tops && !perc ? -1.6 * H : 0)) : vel, x = { ...(leg ? { leg } : {}), ...(ex.on && !perc ? swell(gi, t, ln, vel1, sn, e, T, nx0) : {}) };
