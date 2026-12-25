@@ -1684,7 +1684,7 @@ const syncTypes = () => document.querySelectorAll('#libTypes [data-ty]').forEach
 syncTypes();
 $('libTypes').onclick = (e) => { const b = e.target.closest('[data-ty]'); if (!b) return; libType = b.dataset.ty; localStorage.setItem('cantoro-libtype', libType); syncTypes(); renderLibrary(); };
 // while the file browser is open the keyboard steps aside (more room for the list)
-new MutationObserver(() => $('app').classList.toggle('lib-open', !$('library').classList.contains('hidden'))).observe($('library'), { attributes: true, attributeFilter: ['class'] });
+new MutationObserver(() => { const on = !$('library').classList.contains('hidden'); $('app').classList.toggle('lib-open', on); $('dtFiles').setAttribute('aria-pressed', on); $('dtList').querySelectorAll('.dt.on').forEach((t) => t.setAttribute('aria-selected', !on)); }).observe($('library'), { attributes: true, attributeFilter: ['class'] });
 
 $('demoList').innerHTML = '';
 for (const d of DEMOS) {
@@ -5804,6 +5804,7 @@ function renameDoc(id = docs.active) {
 function syncSave() {
   const m = docs.meta[docs.active] || {}, on = m.ref ? m.ref.kind !== 'file' : (!m.piece || !!m.dirty) && !docBlank(); $('dtSave').classList.toggle('hidden', !on);
 }
+const unsaved = (m) => (m.ref ? m.ref.kind === 'gen' : !!m.dirty); // the dot on the tab
 function renderDocTabs() {
   syncSave();
   const list = $('dtList');
@@ -5811,14 +5812,15 @@ function renderDocTabs() {
   list.innerHTML = docs.order.map((id) => {
     const m = docs.meta[id] || {};
     const t = esc(docTitle(id));
-    return `<div class="dt${id === docs.active ? ' on' : ''}${m.ref ? ' ref' : ''}" data-id="${id}" draggable="true" role="tab" aria-selected="${id === docs.active}" title="${t}${m.ref ? ' – Datei (zum Ändern „Bearbeiten“)' : m.dirty ? ' – Änderungen nicht in den Dateien gespeichert' : ''}\nDoppelklick: umbenennen · Mittelklick: schließen · Rechtsklick: Menü"><span class="dt-t">${t}</span>${m.dirty ? '<i class="dt-dot"></i>' : ''}<button class="dt-x" data-close="${id}" title="Tab schließen (Alt+W)"><svg class="i"><use href="#i-x"/></svg></button></div>`;
+    return `<div class="dt${id === docs.active ? ' on' : ''}${m.ref ? ' ref' : ''}" data-id="${id}" draggable="true" role="tab" aria-selected="${id === docs.active && !$('app').classList.contains('lib-open')}" title="${t}${m.ref ? ' – Datei (zum Ändern „Bearbeiten“)' : m.dirty ? ' – Änderungen nicht in den Dateien gespeichert' : ''}\nDoppelklick: umbenennen · Mittelklick: schließen · Rechtsklick: Menü"><span class="dt-t">${t}</span>${unsaved(m) ? '<i class="dt-dot" title="Noch nicht gespeichert"></i>' : ''}<button class="dt-x" data-close="${id}" title="Tab schließen (Alt+W)"><svg class="i"><use href="#i-x"/></svg></button></div>`;
   }).join('');
 }
 $('dtList').addEventListener('click', (e) => {
   const x = e.target.closest('[data-close]');
   if (x) { e.stopPropagation(); closeDoc(x.dataset.close); return; }
   const t = e.target.closest('.dt');
-  if (t && t.dataset.id !== docs.active) activateDoc(t.dataset.id);
+  if (!t) return; $('library').classList.add('hidden'); // from the files back to the piece
+  if (t.dataset.id !== docs.active) activateDoc(t.dataset.id);
 });
 $('dtList').addEventListener('auxclick', (e) => { const t = e.target.closest('.dt'); if (t && e.button === 1) { e.preventDefault(); closeDoc(t.dataset.id); } });
 $('dtList').addEventListener('dblclick', (e) => { const t = e.target.closest('.dt'); if (t && !e.target.closest('[data-close]')) renameDoc(t.dataset.id); });
@@ -8226,7 +8228,7 @@ async function omrTake(at = null) {
   const sc0 = omr.sc, btn = $('omrNew'); omr.taking = true; btn.disabled = true; const { sc, auto } = await omrFix(sc0); omr.taking = false; btn.disabled = false;
   if (omr.sc !== sc0 || $('omr').classList.contains('hidden')) return;
   const here = settings.checkIn !== 'edit' && !!(sc.scan && sc.scan.id && sc.scan.bars); if (here) editor.away = true;
-  openInTab(sc); omr.done = true;
+  openInTab(sc, { dirty: true }); omr.done = true;
   omrAside(); const imgs = omr.results.map((r) => r.img), job = omr.job;
   if (job && omr.pages.every((p) => p.res)) { job.gone = true; omr.job = null; keepQ = keepQ.then(() => dropJob(job.id)).catch(() => {}); } // pages that are still open can be read later on
   $('library').classList.add('hidden');
@@ -8417,7 +8419,7 @@ $('a2nOpen').onclick = () => {
   a2nOpen(false);
   $('library').classList.add('hidden');
   showTab('edit');
-  newDoc(a2n.res.sc);
+  newDoc(a2n.res.sc, { dirty: true });
   toast(`„${a2n.res.sc.title}“ als Noten geöffnet – anhören (Leertaste) und korrigieren.`, 3500);
 };
 $('omrSave').onclick = async () => {
