@@ -459,6 +459,8 @@ export async function readTexts(res, { first = true, onProgress = null } = {}) {
       let t = g.join(' ').replace(/(?<=\p{L}\s)[|l1!](?=\s|$)/gu, 'I').replace(/(?<=\p{L}\s)(ll|Il|lI|\|\||1l|l1|I1|1I|N|H|U)(?=\s|$)/gu, 'II').replace(/[|\[\]{}_~“”"]/g, '').replace(/\s{2,}/g, ' ').trim();
       if (letters(t) >= 1 && t.length <= 28 && (letters(t) >= 2 || /^[SATB]\.?$/.test(t))) out.names[i] = t;
     }
+    // "Soprano TI" and "Soprano IT": the strokes of I and II have serifs that look like T or L. Two neighbours of the same name are I and II.
+    { const K = Object.keys(out.names).map(Number).sort((a, b) => a - b), q = (i) => /^(\p{L}{3,})\.? ([ITLJl1|]{1,3})$/u.exec(out.names[i] || ''); for (const i of K) { const a = q(i), b = q(i + 1); if (a && b && a[1] === b[1] && !q(i + 2) && (a[2] === b[2] || /[TLJl1|]/.test(a[2] + b[2]))) { out.names[i] = a[1] + ' I'; out.names[i + 1] = a[1] + ' II'; } else if (a && !(q(i - 1) && q(i - 1)[1] === a[1]) && /[TLJl1|]/.test(a[2])) out.names[i] = a[1] + (a[2].length > 1 ? ' II' : ' I'); } }
     // "Basso I I": one stroke too many, or a II torn apart – the other names tell
     for (const i of Object.keys(out.names)) { const m = /^(.*\p{L}) I I$/u.exec(out.names[i]); if (m) out.names[i] = m[1] + (Object.values(out.names).includes(m[1] + ' II') ? ' I' : ' II'); }
   }
