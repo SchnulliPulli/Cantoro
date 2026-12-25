@@ -51,12 +51,12 @@ function cut(full, x0, y0, x1, y1, k, wipe = null) {
   o.back = (b) => ({ x0: (b.x0 - m) / k + x0, y0: (b.y0 - m) / k + y0, x1: (b.x1 - m) / k + x0, y1: (b.y1 - m) / k + y0 });
   return o;
 }
-export async function words(canvas, psm, list = '') {
+export async function words(canvas, psm, list = '', wait = 60) {
   if (!canvas) return [];
   const m = await take(); let r;
   try {
     const w = await patience(m.w, 90, 'Texterkennung');
-    r = await patience((async () => { await w.setParameters({ tessedit_pageseg_mode: String(psm), user_defined_dpi: '300', tessedit_char_whitelist: list }); return w.recognize(canvas, {}, { blocks: true, text: false }); })(), 60, 'Texterkennung');
+    r = await patience((async () => { await w.setParameters({ tessedit_pageseg_mode: String(psm), user_defined_dpi: '300', tessedit_char_whitelist: list }); return w.recognize(canvas, {}, { blocks: true, text: false }); })(), wait, 'Texterkennung');
   } catch (e) { // this reader is gone: the next one starts afresh
     team = team.filter((q) => q !== m); m.w.then((w) => w.terminate()).catch(() => {}); m.busy = false; if (queue.length) { const q = queue.shift(); take().then(q); } throw e;
   }
@@ -117,6 +117,8 @@ function lyricRow(full, s, staves, k, d, half, S, z, again = false) {
   const med = (l) => l.sort((a, b) => a - b)[l.length >> 1], base = med(big.map((o) => o.y1)), xh = med(big.map((o) => o.h));
   const off = (base - xh * 0.5 - mid) / U; if (!again && Math.abs(off) > 0.18) return lyricRow(full, s, staves, k, d + off, half, S, z, true);
   C.forEach((o) => { if (o.bad) return; const cy = (o.y0 + o.y1) / 2; if (cy < base - U * 2.4 || o.y0 > base + U * 0.6) o.bad = true;
+    // halves of the row above or below, a brace over two rows
+    if ((o.y1 >= h - m - 2 && (o.y0 > base - xh * 0.5 || o.y1 > base + U * 0.8)) || (o.y0 <= m + 1 && o.y1 < base - xh * 0.35 && o.h > U * 0.3) || (o.edge && (o.h > xh * 2.1 || (o.h > xh * 1.7 && o.w < o.h * 0.5)))) o.bad = true; if (o.bad) return;
     o.hy = (o.h < U * 0.42 || (o.h < U * 0.52 && o.w > o.h * 1.25 && o.w > U * 0.45)) && o.w > U * 0.22 && o.w < U * 1.4 && o.w > o.h * 1.2 && cy < base - xh * 0.18 && cy > base - xh * 0.85 && !C.some((q) => q !== o && !q.bad && q.x0 < o.x1 - 1 && q.x1 > o.x0 + 1); });
   const keep = new Uint8Array(C.length + 1); C.forEach((o, i) => { if (!o.bad && !o.hy) keep[i + 1] = 1; });
   for (let i = 0; i < W * h; i++) if (lab[i] && !keep[lab[i]]) px[i * 4] = px[i * 4 + 1] = px[i * 4 + 2] = 255;
@@ -130,10 +132,10 @@ function lyricRow(full, s, staves, k, d, half, S, z, again = false) {
   }
   const back = (x) => ((x - m) / z + x0) * k;
   // the same letter several times in a row (uuuu, oooh, mmm): the reader makes nonsense of it, the shape of the signs tells it
-  for (const q of out) { const L = q.p.filter((o) => o.h > xh * 0.4); q.k = L.length; if (L.length < 2) continue;
+  for (const q of out) { const L = q.p.filter((o) => o.h > xh * 0.4); q.k = L.length; if (q.p.length === 1 && L.length && L[0].h < xh * 1.3 && L[0].h > xh * 0.7) q.one = shapeOf(lab, W, L[0], C.indexOf(L[0]) + 1); if (L.length < 2) continue;
     const id = L.map((o) => C.indexOf(o) + 1), T = L.map((o, i) => shapeOf(lab, W, o, id[i])), size = (a, b) => Math.abs(a.h - b.h) <= b.h * 0.18 && Math.abs(a.y0 - b.y0) <= b.h * 0.25;
     for (let i = 0; i < L.length; i++) {
-      if (!T[i]) continue; const like = (j) => (size(L[j], L[i]) && (T[j] === T[i] ? Math.abs(L[j].w - L[i].w) <= L[i].w * 0.25 : !T[j] && twins(lab, W, L[i], id[i], L[j], id[j])) ? 1 : !T[j] && size(L[j], L[i]) && Math.abs(L[j].w / L[i].w - 2.05) < 0.22 ? 2 : 0); // 2: two of them touch
+      if (!T[i] || T[i] === 'n') continue; const like = (j) => (size(L[j], L[i]) && (T[j] === T[i] ? Math.abs(L[j].w - L[i].w) <= L[i].w * 0.25 : !T[j] && twins(lab, W, L[i], id[i], L[j], id[j])) ? 1 : !T[j] && size(L[j], L[i]) && Math.abs(L[j].w / L[i].w - 2.05) < 0.22 ? 2 : 0); // 2: two of them touch
       let a = i, b = i, n = 1, sure = 1; while (a > 0 && like(a - 1)) { a--; n += like(a); } while (b + 1 < L.length && like(b + 1)) { b++; n += like(b); if (T[b]) sure++; }
       if (n >= 3 && sure >= 2) (q.runs = q.runs || []).push({ x0: L[a].x0, x1: L[b].x1, t: T[i].repeat(n) }); i = b;
     }
@@ -238,13 +240,15 @@ async function lyricWords(R) {
   });
   // I and l without serifs are read as a stroke or left out: they stand there as a sign of the height of a letter
   R.chunks.forEach((q, i) => {
-    if (q.same) return; if (q.thin) { if (!/^[Iil]$/.test(bare(t[i]))) { t[i] = q.thin; cf[i] = 85; } else if (q.thin === 'I') t[i] = 'I'; return; }
+    if (q.same) return; if (/^[oae]$/.test(q.one || '') && !letters(bare(t[i]))) { t[i] = q.one; cf[i] = 80; return; } if (q.thin) { if (!/^[Iil]$/.test(bare(t[i]))) { t[i] = q.thin; cf[i] = 85; } else if (q.thin === 'I') t[i] = 'I'; return; }
     if (!q.bar || !q.bar.length) return; const S = A.w.filter((w) => at(A, (w.x0 + w.x1) / 2) === i).flatMap((w) => w.sy || []).sort((a, b) => a.x0 - b.x0), first = q.bar[0], v = /^[aeiouyäöü]/i;
     if (/^[|\[\]!](?=\p{L})/u.test(t[i])) { t[i] = (v.test(t[i].slice(1)) || (i && R.chunks[i - 1].hy) ? 'l' : 'I') + t[i].slice(1); return; }
     t[i] = t[i].replace(/(\p{Ll})\|(?=\p{Ll}|$)/gu, '$1l'); if (first.x0 > q.x0 + 2 || !S.length || S.map((y) => y.t).join('') !== t[i] || first.dot) return;
     if (S[0].x0 > A.pos[i] + first.x1 - q.x0 - 1 && /^\p{Ll}/u.test(t[i])) t[i] = (v.test(t[i]) || (i && R.chunks[i - 1].hy) ? 'l' : 'I') + t[i];
   });
   t.forEach((x, i) => { t[i] = x.replace(/^I(['’])[IlL|1]{2}(?=$|[^\p{L}])/u, 'I$1ll'); });
+  // inside a word stands no capital B: it is an ß
+  t.forEach((x, i) => { t[i] = x.replace(/(?<=\p{Ll})B(?=\p{Ll}|$)/gu, 'ß'); if (i && R.chunks[i - 1].hy && /^B\p{Ll}/u.test(t[i])) t[i] = 'ß' + t[i].slice(1); });
   // a held vowel read as a mixture of letters that look like it
   R.chunks.forEach((q, i) => { if (q.same) return; const m = /^([uULWwJ]{3,}|[adA]{4,}|[0oOQ]{3,}|[mM]{3,})([,.!?-]*)$/.exec(t[i]); if (!m) return; const c = /[uU]/.test(m[1]) ? 'u' : /[mM]/.test(m[1]) ? 'm' : /a/i.test(m[1]) ? 'a' : /[0oO]/.test(m[1]) ? 'o' : ''; if (!c || !q.p.length) return; t[i] = (q.p[0].h > R.xh * 1.25 && c !== 'a' ? c.toUpperCase() : c) + c.repeat(m[1].length - 1) + m[2]; q.same = true; });
   // the whole words: a language knows them better than single syllables
@@ -434,12 +438,12 @@ export async function readTexts(res, { first = true, onProgress = null } = {}) {
   let part = 0; const step = (p) => { P(0.05 + 0.09 * ++part); return p; };
   const above = signsAbove(full, res, k, S, z).then(step, (e) => { console.warn('Taktzahlen:', e); return {}; });
   const [A, T, B0, N0] = await Promise.all([
-    words(cut(full, Math.min(...st.map((s) => s.left)) / k - S, yT - S * 7, full.w, full.h, z, wipe), 11),
+    words(cut(full, Math.min(...st.map((s) => s.left)) / k - S, yT - S * 7, full.w, full.h, z, wipe), 11, '', 150),
     ...(first ? [words(cut(full, 0, 0, full.w, yT - S * 0.6, z), 3),
       // the line right above the first staff (tempo) once more, the big title next to it disturbs
       words(cut(full, 0, yT - S * 6, full.w * 0.75, yT - S * 0.4, z * 1.2), 11),
       words(cut(full, 0, a0.pts[0].t / k - S * 2, lf - S * 0.5, e0.pts[0].b / k + S * 2, z), 11)] : []),
-  ].map((p) => p.then(scale).then(step)));
+  ].map((p) => p.then(scale).catch((e) => { console.warn('Text auf dem Blatt:', e); return []; }).then(step))); // one part that fails does not take the others with it
   if (first) {
     const B = B0.filter((q) => q.y0 > (yT - S * 5.6) * k);
     for (const q of [...A, ...B]) if (q.c > 70 && q.y1 < yT * k && !T.some((o) => o.c > 40 && o.x0 < q.x1 && o.x1 > q.x0 && o.y0 < q.y1 && o.y1 > q.y0)) T.push(q);
@@ -473,8 +477,8 @@ export async function readTexts(res, { first = true, onProgress = null } = {}) {
   res.systems.forEach((sy) => sy.staves.forEach((i, j) => {
     const s = st[i];
     const big = A.filter((q) => !used.has(q) && letters(q.t) >= 2 && q.c > 60 && (() => { const x = (q.x0 + q.x1) / 2, y = (q.y0 + q.y1) / 2; return x > s.left && x < s.right + S0 * 2 && y > s.botAt(x) + S0 * 0.6 && y < Math.min(s.botAt(x) + S0 * 24, ...st.filter((t) => t !== s && t.topAt(x) > s.botAt(x)).map((t) => t.topAt(x) - S0 * 0.4)); })())
-      .map((q) => ((q.y0 + q.y1) / 2 - s.botAt((q.x0 + q.x1) / 2)) / S0).sort((a, b) => a - b);
-    let c = null; for (const d of big) { if (c && d - c.d < 0.75) { c.n++; c.v.push(d); c.d = c.v[c.v.length >> 1]; } else { c = { i, j, d, n: 1, v: [d] }; at.push(c); } }
+      .map((q) => ({ d: ((q.y0 + q.y1) / 2 - s.botAt((q.x0 + q.x1) / 2)) / S0, x: [q.x0, q.x1] })).sort((a, b) => a.d - b.d);
+    let c = null; for (const { d, x } of big) { if (c && d - c.d < 0.75) { c.n++; c.v.push(d); c.xs.push(x); c.d = c.v[c.v.length >> 1]; } else { c = { i, j, d, n: 1, v: [d], xs: [x] }; at.push(c); } }
   }));
   // often only one voice of several has words: compared with the notes of the same place in every system
   const onsets = (s) => { let n = 0, l = -1e9; for (const x of s.H.map((h) => h.x).sort((a, b) => a - b)) if (x - l > S0) { n++; l = x; } return n; };
@@ -483,35 +487,46 @@ export async function readTexts(res, { first = true, onProgress = null } = {}) {
     const sib = at.filter((o) => o.j === c.j && Math.abs(o.d - c.d) < 1.6), n = sib.reduce((a, o) => a + o.n, 0), N = [...new Set(sib.map((o) => o.i))].reduce((a, i) => a + onsets(st[i]), 0);
     return n >= 4 && n > N * 0.16 && (c.n >= 3 || sib.some((o) => o !== c && o.n >= 4));
   });
+  const span = (c) => [Math.min(...c.xs.map((x) => x[0])), Math.max(...c.xs.map((x) => x[1]))], apart = (a, b) => { const [p, q] = [span(a), span(b)]; return p[1] < q[0] + S0 || q[1] < p[0] + S0; }; // side by side, not above each other
   const ok = [...good, ...at.filter((c) => !good.includes(c) && c.n >= 2)];
   // a stray word a little higher or lower belongs to the row, it is no row of its own
-  for (const c of [...ok].sort((a, b) => a.n - b.n)) { const o = ok.find((q) => q !== c && q.i === c.i && Math.abs(q.d - c.d) < 1.35 && (q.n > c.n * 2.2 || Math.abs(q.d - c.d) < 1.05)); if (o) ok.splice(ok.indexOf(c), 1); }
+  for (const c of [...ok].sort((a, b) => a.n - b.n)) { const o = ok.find((q) => q !== c && q.i === c.i && Math.abs(q.d - c.d) < 1.35 && (q.n > c.n * 2.2 || Math.abs(q.d - c.d) < 1.05) && !(c.n >= 2 && Math.abs(q.d - c.d) > 0.9 && apart(q, c))); if (o) ok.splice(ok.indexOf(c), 1); }
   // a footer or a remark is no verse: with several sung lines on the page the distance comes up more than once
   if (new Set(good.map((c) => c.i)).size >= 4) for (const c of [...good]) if (!good.some((o) => o.i !== c.i && Math.abs(o.d - c.d) < 0.9)) good.splice(good.indexOf(c), 1);
   // the verses lie close together: what follows after a wide gap is something else
   for (const i of new Set(ok.map((c) => c.i))) { const l = ok.filter((c) => c.i === i).sort((a, b) => a.d - b.d), g = l.slice(1).map((c, n) => c.d - l[n].d), m = [...g].sort((a, b) => a - b)[(g.length - 1) >> 1]; const e = g.findIndex((x, n) => n && x > Math.max(3.1, m * 1.5)); if (e > 0) for (const c of l.slice(e + 1)) { ok.splice(ok.indexOf(c), 1); if (good.includes(c)) good.splice(good.indexOf(c), 1); } }
   // rows the first look missed (sung syllables that are no words, one verse of several): looked for where the other systems and voices have theirs
+  // the look at the whole page gave nothing (too big for a small device): the rows are found by their ink alone
+  if (A.length < 4) for (const sy of res.systems) for (const [j, i] of sy.staves.entries()) {
+    const s = st[i], lo = st[sy.staves[j + 1]], x = (s.left + s.right) / 2, room = lo ? (lo.topAt(x) - s.botAt(x)) / S0 : 9;
+    for (const d of [2.6, 4.2, 5.4]) {
+      if (d > room - 0.8) break; await breath(); const R = lyricRow(full, s, st, k, d, 1.3, S, Math.max(z, Math.min(3.4, 36 / S))); if (!R || R.d < 0.9 || ok.some((c) => c.i === i && Math.abs(c.d - R.d) < 1.2)) continue;
+      const q = R.chunks.filter((c) => c.k > 1), on = onsets(s); if (q.length < 3 || q.length < R.chunks.length * 0.4 || R.chunks.length > on * 1.5 + 2) continue;
+      const c = { i, j, d: R.d, n: q.length, v: [R.d], xs: q.map((c) => [R.back(c.x0), R.back(c.x1)]) }; ok.push(c); good.push(c);
+    }
+  }
   if (good.length) {
     const per = {}; for (const c of good) { const k = c.j + ':' + c.i; (per[k] = per[k] || []).push(c.d); } const ref = {}; for (const [k, l] of Object.entries(per)) { const j = +k.split(':')[0]; l.sort((a, b) => a - b); if (!ref[j] || l.length > ref[j].length) ref[j] = l; }
     for (const sy of res.systems) for (const [j, i] of sy.staves.entries()) {
       const s = st[i], lo = st[sy.staves[j + 1]], x = (s.left + s.right) / 2, room = lo ? (lo.topAt(x) - s.botAt(x)) / S0 : 26, mine = ok.filter((c) => c.i === i);
       const want = ref[j] || (sy.staves.length > 2 && !mine.length ? [2.6, 4.4] : []);
       for (const d of want) {
-        if (d > room - 0.8 || ok.some((c) => c.i === i && Math.abs(c.d - d) < 1.35)) continue; await breath();
-        const R = lyricRow(full, s, st, k, d, 1.45, S, Math.max(z, Math.min(3.4, 36 / S))); if (!R || R.d < 0.9 || ok.some((c) => c.i === i && Math.abs(c.d - R.d) < 1.2)) continue;
-        const n = R.chunks.filter((q) => q.k > 1).length, few = ref[j] && onsets(s) < 5; if (few ? !n || R.chunks.length > onsets(s) + 2 : n < 3 || n < R.chunks.length * 0.4) continue;
-        const c = { i, j, d: R.d, n, v: [R.d], few }; ok.push(c); if (ref[j]) good.push(c);
+        const over = ref[j] && ref[j].length > 1 ? 0.95 : 1.35; if (d > room - 0.8 || ok.some((c) => c.i === i && Math.abs(c.d - d) < over)) continue; await breath();
+        const R = lyricRow(full, s, st, k, d, over < 1 ? 0.95 : 1.45, S, Math.max(z, Math.min(3.4, 36 / S))); if (!R || R.d < 0.9 || !R.chunks.length || ok.some((c) => c.i === i && Math.abs(c.d - R.d) < over - 0.15)) continue;
+        for (const o of ok) if (o.i === i && Math.abs(o.d - R.d) < 1.75) { const [a, b] = span(o); R.chunks = R.chunks.filter((q) => R.back(q.x1) < a - S0 * 0.5 || R.back(q.x0) > b + S0 * 0.5); } // the common line beside it
+        const n = R.chunks.filter((q) => q.k > 1).length, few = ref[j] && (onsets(s) < 5 || over < 1); if (few ? !n || R.chunks.length > onsets(s) + 2 : n < 3 || n < R.chunks.length * 0.4) continue;
+        const c = { i, j, d: R.d, n, v: [R.d], few, xs: R.chunks.filter((q) => q.k > 1).map((q) => [R.back(q.x0), R.back(q.x1)]) }; ok.push(c); if (ref[j]) good.push(c);
       }
     }
   }
   if (ok.length) {
     let done = 0;
     // two rows closer together than lines of text can be: probably one, whose words were seen at different heights. Read once more in the middle
-    for (const c of [...ok]) { const o = ok.find((q) => q.i === c.i && !q.of && q.d > c.d && q.d - c.d < 1.7); if (o && !c.of) ok.push({ ...c, d: (c.d * c.n + o.d * o.n) / (c.n + o.n), n: c.n + o.n, of: [c, o] }); }
+    for (const c of [...ok]) { const o = ok.find((q) => q.i === c.i && !q.of && q.d > c.d && q.d - c.d < 1.7 && !apart(q, c)); if (o && !c.of) ok.push({ ...c, d: (c.d * c.n + o.d * o.n) / (c.n + o.n), n: c.n + o.n, of: [c, o] }); }
     const read = await Promise.all(ok.map(async (c, no) => { for (let i = 0; i <= no; i++) await breath(); // every row on its own, bigger: far fewer slips
-      const s = st[c.i], gap = Math.min(...ok.filter((o) => o.i === c.i && o !== c && !o.of && !(c.of && c.of.includes(o))).map((o) => Math.abs(o.d - c.d)), 9);
-      const look = async (pic) => { const R = lyricRow(pic, s, st, k, c.d, Math.min(1.45, gap * 0.62), S, Math.max(z, Math.min(3.4, 36 / S))); if (!R) return []; const l = await lyricWords(R), w = l.filter((q) => q.x > s.left + S0 * 2.4); w.no = l.no; return w; };
-      let w = await look(full); const mean = (l) => l.reduce((a, q) => a + q.c * q.t.length, 0) / (l.reduce((a, q) => a + q.t.length, 0) + 4);
+      const s = st[c.i], side = ok.filter((o) => o !== c && o.i === c.i && !o.of && !c.of && Math.abs(o.d - c.d) < 1.75 && apart(o, c)).map(span), gap = Math.min(...ok.filter((o) => o.i === c.i && o !== c && !o.of && !(c.of && c.of.includes(o)) && !apart(o, c)).map((o) => Math.abs(o.d - c.d)), 9);
+      const look = async (pic) => { const R = lyricRow(pic, s, st, k, c.d, Math.min(1.45, gap * 0.62), S, Math.max(z, Math.min(3.4, 36 / S))); if (!R) return []; const l = await lyricWords(R), w = l.filter((q) => q.x > s.left + S0 * 2.4 && !side.some(([a, b]) => q.x1 > a - S0 * 0.5 && q.x0 < b + S0 * 0.5)); w.no = l.no; return w; };
+      let w = []; try { w = await look(full); } catch (e) { try { w = await look(full); } catch (er) { console.warn('Zeile mit Text:', er); } } const mean = (l) => l.reduce((a, q) => a + q.c * q.t.length, 0) / (l.reduce((a, q) => a + q.t.length, 0) + 4);
       if (fixed !== full && mean(w) < 80) { const o = await look(fixed); if (mean(o) > mean(w) + 3) { if (!o.no) o.no = w.no; w = o; } } // letters without ink inside: the repaired picture can be the better one
       P(0.5 + (0.4 * ++done) / ok.length);
       return { c, w };
@@ -532,6 +547,16 @@ export async function readTexts(res, { first = true, onProgress = null } = {}) {
       if (near) { const a = sure(near.w, i), b = sure(w, i); if (b < a * 0.8) continue; if (a < b * 0.8) { Object.assign(near, { d, w }); continue; } }
       if (twin) { if (sure(w, i) > sure(twin.w, i)) Object.assign(twin, { d, w }); continue; }
       out.lyr.push({ staff: i, d, verse: 1, w });
+    }
+    // two verses go on as one common line, printed between them: it belongs to the first
+    for (const i of new Set(out.lyr.map((l) => l.staff))) for (;;) {
+      const L = out.lyr.filter((l) => l.staff === i).sort((a, b) => a.d - b.d); let hit = false;
+      for (let n = 0; n + 1 < L.length && !hit; n++) {
+        const a = L[n], b = L[n + 1]; if (b.d - a.d > (L.length > 2 ? 1.75 : 1.45)) continue; const over = (p, q) => p.w.filter((x) => q.w.some((y) => y.x0 < x.x1 + S0 * 0.3 && y.x1 > x.x0 - S0 * 0.3)), oa = over(a, b), ob = over(b, a), c = (l) => l.reduce((t, q) => t + q.c * letters(q.t), 0) / (l.reduce((t, q) => t + letters(q.t), 0) + 2);
+        if (oa.length && ob.length) { if (oa.length < a.w.length * 0.7 && c(oa) < c(ob) - 15) a.w = a.w.filter((q) => !oa.includes(q)); else if (ob.length < b.w.length * 0.7 && c(ob) < c(oa) - 15) b.w = b.w.filter((q) => !ob.includes(q)); else continue; }
+        const no = a.w.no || b.w.no; a.w = [...a.w, ...b.w].sort((p, q) => p.x - q.x); a.w.no = no; out.lyr.splice(out.lyr.indexOf(b), 1); hit = true;
+      }
+      if (!hit) break;
     }
     verses(out, res, st, first);
   }

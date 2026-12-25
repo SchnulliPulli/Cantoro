@@ -5,6 +5,7 @@ export const NEWS = [
     'Üben: Bei vielen Stimmen wird unten auf der Seite keine Zeile mehr abgeschnitten.',
     'Scannen: Schon gelesene Seiten kannst du jederzeit über „Prüfen“ kontrollieren. Die Prüfung bleibt offen, solange gelesen wird, und bekommt neue Fragen von selbst.',
     'Liedtext: Mehrere Strophen untereinander, Strophen neben oder unter den Noten und Klangsilben wie „dub dub“ oder „uuuu“ werden besser gelesen. Weitere Strophen stehen unter dem Blatt, im PDF und in „Stück“.',
+    'Liedtext: Zwei Strophenzeilen, die in eine gemeinsame Zeile übergehen, werden richtig getrennt. Schmale Buchstaben wie I und l gehen nicht mehr verloren.',
     'Player: natürlichere Betonung – lange Noten, Vorhalte und betonte Silben bekommen Gewicht, Läufe fließen durch.',
     'Player: Tempo stufenlos und in Schlägen pro Minute (BPM) einstellen – Tempo antippen.',
     'Gescannte Bilder erscheinen nicht mehr in der Galerie.',
