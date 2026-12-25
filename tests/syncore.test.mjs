@@ -117,6 +117,13 @@ await test('same file name for two items gets a unique path', async () => {
   assert.deepEqual([...S.files.keys()].filter((p) => p.startsWith('Bibliothek')).sort(), ['Bibliothek/Ave [2].xml', 'Bibliothek/Ave.xml']);
 });
 
+await test('pictures from an older version get their new name, the old file goes', async () => {
+  const B = memStore(), A = device('A'), C = device('C'), named = (d, end) => { const f = d.local.items; d.local.items = async () => { const m = await f(); for (const x of m.values()) if (x.path) x.path = x.path.replace(/\.txt.*$/, end); return m; }; return () => { d.local.items = f; }; };
+  const back = named(A, '.jpg'); A.set('s:1', { t: 1 }, 'bild'); await A.sync(B); assert.ok(B.files.has('files/s_1.jpg')); back();
+  named(A, '.jpg.scan'); named(C, '.jpg.scan'); A.set('p:x', { t: 2 }, 'x'); await A.sync(B);
+  assert.ok(B.files.has('files/s_1.jpg.scan')); assert.ok(!B.files.has('files/s_1.jpg')); assert.equal(B.files.get('files/s_1.jpg.scan'), 'bild');
+  await C.sync(B); assert.equal(C.db.get('s:1').data, 'bild');
+});
 await test('a concurrent write by another device makes the run retry', async () => {
   const S = memStore(), A = device('A'), Bd = device('B');
   A.set('ls:a', 1); await A.sync(S);
