@@ -319,6 +319,8 @@ export function toScoreNet(results, { title = 'Erkannte Noten', spans = null } =
   // reading. It counts for the third staff of an open choir score and for staves that are called tenor.
   const low = new Set(nSt === 4 && clefs[0] === 'G' && clefs[1] === 'G' && clefs[2] === 'G' && clefs[3] === 'F' ? [2] : []);
   if (nSt > 1 && all[0].r === res[0]) { const at = assign(all[0].staves), nm = (res[0].text || {}).names || {}; all[0].idx.forEach((i, j) => { if (at[j] >= 0 && /^\W*(\d\W*)?tenor(?!sax|horn|posaun|tromb)/i.test(nm[i] || '')) low.add(at[j]); }); }
+  // … but not when the notes hang far below the staff: then it is written as it sounds
+  if (low.size) { const P = {}; for (const sy of all) { const at = assign(sy.staves); sy.staves.forEach((st, j) => { if (low.has(at[j])) (P[at[j]] = P[at[j]] || []).push(...st.H.map((h) => h.pos)); }); } for (const k of [...low]) { const p = (P[k] || []).sort((x, y) => x - y); if (p.length && p[p.length >> 1] > 8) low.delete(k); } }
   for (const k of low) if (clefs[k] === 'G') clefs[k] = 'G8';
   // ----- bars: per system, for every part the symbols between two lines -----
   const hint = { 2: 0, 3: 0, 4: 0, 6: 0, 8: 0 }; // single digits of the first metre
