@@ -2471,7 +2471,7 @@ const LAYERS = [
   ['#popMenu', () => closePop()], ['#dtMenu', hideEl('dtMenu')], ['#edCtx', () => closeEdCtx()], ['#toolsPop', () => openToolsPop(false)], ['#cmdPal', () => closeCmd()],
   ['.lib-dlg', () => { const d = [...document.querySelectorAll('.lib-dlg')].pop(), x = d.querySelector('[data-x]'); if (x) x.click(); else d.remove(); }],
   ['#menu', () => openMenu(false)], ['#help', () => toggleHelp(false)], ['#verDlg', () => closeVersions()], ['#a2n', () => $('a2nX').click()], ['#edNewDlg', hideEl('edNewDlg')],
-  ['#edKeyDlg', () => closeKeyDlg()], ['#edProps', () => openProps(false)], ['#docView', () => docView.close()], ['#viewMenu', () => viewMenu(false)], ['#moreRow', () => showOpts(false)],
+  ['#edKeyDlg', () => closeKeyDlg()], ['#edProps', () => openProps(false)], ['#docView.stage', () => docView.setStage(false)], ['#docView', () => docView.close()], ['#viewMenu', () => viewMenu(false)], ['#moreRow', () => showOpts(false)],
   ['#library', hideEl('library'), () => score.steps.length > 0],
 ];
 const openLayers = () => LAYERS.filter(([q, , on]) => { const e = document.querySelector(q); return e && !e.classList.contains('hidden') && e.getClientRects().length && (!on || on()); });
