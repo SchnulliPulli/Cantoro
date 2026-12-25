@@ -142,7 +142,6 @@ export class DocView {
           <button data-a="run" title="Mitlaufen: Begleitung, Tonspur, von selbst blättern">${ico('play')}<span>Mitlaufen</span></button>
           <button data-a="tones" title="Anfangstöne angeben">${ico('fork')}<span>Töne</span></button>
           <button data-a="metro" title="Metronom an / aus">${ico('metro')}<span>Metronom</span></button>
-          <button data-a="rec" title="Aufnehmen an / aus">${ico('mic')}<span>Aufnahme</span></button>
           <button data-a="sets" title="Setliste">${ico('rows')}<span>Setliste</span></button>
           <button class="df-go" data-a="perf" title="Aufführmodus: nur das Blatt. Tippen blättert, alles andere ist gesperrt">${ico('lock')}<span>Aufführen</span></button>
         </div>
@@ -227,7 +226,7 @@ export class DocView {
       }
       this.src = src;
       this.buildPages(rec.dvPage || 0);
-      this.extra && this.extra.opened && this.extra.opened();
+      this.extra && this.extra.opened && this.extra.opened(); if (this.onMove) this.onMove();
     } catch (e) {
       if (!mine()) return;
       this.toast('Dokument konnte nicht geöffnet werden: ' + e.message, 5000);
@@ -398,6 +397,7 @@ export class DocView {
     if (this.extra && this.extra.pageNo) this.extra.pageNo(cur);
     if (this.rec && !this.restoring && this.rec.dvPage !== cur) { this.rec.dvPage = cur; this.dirtyMeta = true; }
     if (was !== cur && !this.restoring && this.extra && this.extra.turned) this.extra.turned(cur);
+    if (this.onMove && !this.restoring) this.onMove();
   }
   // shows page i; y (0..1) is the place on it that has to be seen
   goTo(i, y = 0, now = false) {
@@ -408,15 +408,16 @@ export class DocView {
   }
   // one step on or back. Returns false at the end of the piece
   step(d) {
-    const n = this.pages.length;
-    if (this.mode === 'half' && this.cols === 1) {
+    const n = this.pages.length, by = this.bookStep ? this.bookStep() : 1; // two devices as a book: two pages at once
+    if (this.mode === 'half' && this.cols === 1 && by === 1) {
       if (d > 0) { if (this.half) { this.half = false; this.pos++; } else if (this.pos + 1 < n) this.half = true; else return false; }
       else if (this.half) this.half = false; else if (this.pos > 0) { this.pos--; this.half = true; } else return false;
-    } else { const p = this.pos + d * this.cols; if (p < 0 || p >= n) return false; this.pos = p; }
+    } else { const p = d < 0 && this.pos > 0 ? Math.max(0, this.pos - this.cols * by) : this.pos + d * this.cols * by; if (p < 0 || p >= n) return false; this.pos = p; }
     this.show(); this.scroller.scrollTop = d > 0 || this.scroller.scrollHeight <= this.scroller.clientHeight + 2 ? 0 : this.scroller.scrollHeight;
     this.updatePageNo(); this.lazyRender(); return true;
   }
   turn(d) {
+    if (this.remote && this.remote(d)) return; // follows another device, which turns the page
     const sc = this.scroller, P = this.pages[this.cur || 0];
     if (!P) return;
     const viewBottom = sc.scrollTop + sc.clientHeight, H = sc.clientHeight * 0.85;
@@ -428,7 +429,7 @@ export class DocView {
     }
     if (d > 0 && P.el.offsetTop + P.h > viewBottom + 30) { sc.scrollBy({ top: H, behavior: 'smooth' }); return; }
     if (d < 0 && P.el.offsetTop < sc.scrollTop - 30) { sc.scrollBy({ top: -H, behavior: 'smooth' }); return; }
-    const i = P.i + d; if (i < 0 || i >= this.pages.length) this.atEnd(d); else this.goTo(i);
+    const i = P.i + d * (this.bookStep ? this.bookStep() : 1); if (i < 0 || i >= this.pages.length) this.atEnd(d); else this.goTo(i);
   }
   atEnd(d) { if (this.onEnd) this.onEnd(d); }
   setMode(m) { const at = this.cur || 0; this.mode = m; localStorage.setItem('cantoro-dv-mode', m); this.half = false; this.pos = m === 'two' ? at - (at % 2) : at; this.layout(); this.goTo(at, 0, true); }

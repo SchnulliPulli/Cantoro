@@ -74,8 +74,8 @@ export function untie(V, s) {
 // ---------- first tones, times ----------
 /** the tone every voice starts with at bar m: [{ name, midi }] */
 export function tones(sc, m = 0) {
-  const L = layout(sc), t0 = L.mStart[m] || 0, sung = sungLines(sc), use = sung.length ? sung : lines(sc), names = voices(sc), R = use.map((l) => l.role).filter(Boolean), uniq = new Set(R).size === R.length;
-  return use.map((l) => { const n = l.ns.filter((q) => q.t >= t0).sort((a, b) => a.t - b.t || b.m - a.m)[0], many = use.filter((x) => x.gi === l.gi).length > 1; if (!n) return null; const u = names.find((x) => x.gis.includes(l.gi)); return { name: (l.role && uniq ? l.role : u ? u.name + (many ? ` ${l.v + 1}` : '') : l.name), midi: n.m, late: L.measAt(n.t) > m + 1 ? L.measAt(n.t) : 0, gi: l.gi }; }).filter(Boolean);
+  const L = layout(sc), t0 = L.mStart[m] || 0, song = sungLines(sc), txt = new Set(song.filter((l) => l.staff.ev.some((e) => e.lyr)).map((l) => l.gi)), sung = txt.size === 1 && L.staves.length > 2 ? song.filter((l) => txt.has(l.gi)) : song, /* a song with piano: only the voice */ use = sung.length ? sung : lines(sc), names = voices(sc), R = use.map((l) => l.role).filter(Boolean), uniq = new Set(R).size === R.length;
+  return use.map((l) => { const n = l.ns.filter((q) => q.t >= t0).sort((a, b) => a.t - b.t || b.m - a.m)[0], many = use.filter((x) => x.gi === l.gi).length > 1; if (!n) return null; const u = names.find((x) => x.gis.includes(l.gi)); return { name: (l.role && uniq ? l.role : u ? u.name + (many ? ` ${l.v + 1}` : '') : l.name), midi: n.m, late: L.measAt(n.t) > m + 1 ? L.measAt(n.t) : 0, gi: l.gi }; }).filter(Boolean).map((x, i, A) => { const two = A.filter((y) => y.name === x.name); return two.length === 2 ? { ...x, name: `${x.name} ${two[0].gi === x.gi && two.indexOf(x) === 0 ? 'oben' : 'unten'}` } : x; }); // both staves of a piano
 }
 /** when which bar sounds: { total, at: [[seconds, bar]] } */
 export function times(sc, expr) {

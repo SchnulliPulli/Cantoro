@@ -1,52 +1,4 @@
-// Recorder (with MIDI export), metronome, Web MIDI input, IndexedDB library.
-
-// ---------------- Recorder ----------------
-export class Recorder {
-  constructor() { this.recording = false; this.events = []; this.t0 = 0; }
-  start() { this.recording = true; this.events = []; this.t0 = performance.now(); }
-  stop() {
-    this.recording = false;
-    // close hanging notes
-    const open = new Map();
-    for (const e of this.events) { if (e.on) open.set(e.midi, e); else open.delete(e.midi); }
-    const end = (performance.now() - this.t0) / 1000;
-    for (const m of open.keys()) this.events.push({ t: end, midi: m, on: false, vel: 0 });
-    return { events: this.events, duration: end, created: Date.now() };
-  }
-  note(midi, vel, on) {
-    if (!this.recording) return;
-    this.events.push({ t: (performance.now() - this.t0) / 1000, midi, vel, on });
-  }
-  pedal(on) { if (this.recording) this.events.push({ t: (performance.now() - this.t0) / 1000, pedal: on }); }
-}
-
-export function recordingToMidi(rec) {
-  const tpq = 480, bpm = 120;
-  const tps = (tpq * bpm) / 60;
-  const ev = [];
-  for (const e of rec.events) {
-    const tick = Math.round(e.t * tps);
-    if (e.pedal != null) ev.push([tick, [0xb0, 64, e.pedal ? 127 : 0]]);
-    else ev.push([tick, [e.on ? 0x90 : 0x80, e.midi, e.on ? Math.max(1, Math.round(e.vel * 127)) : 0]]);
-  }
-  ev.sort((a, b) => a[0] - b[0]);
-  const bytes = [];
-  const vlq = (n) => {
-    const out = [n & 0x7f];
-    while ((n >>= 7)) out.unshift((n & 0x7f) | 0x80);
-    bytes.push(...out);
-  };
-  // tempo
-  bytes.push(0, 0xff, 0x51, 3, 0x07, 0xa1, 0x20);
-  bytes.push(0, 0xc0, 0);
-  let last = 0;
-  for (const [tick, data] of ev) { vlq(tick - last); last = tick; bytes.push(...data); }
-  bytes.push(0, 0xff, 0x2f, 0);
-  const head = [0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 0, 0, 1, (tpq >> 8) & 0xff, tpq & 0xff];
-  const len = bytes.length;
-  const trk = [0x4d, 0x54, 0x72, 0x6b, (len >>> 24) & 0xff, (len >>> 16) & 0xff, (len >>> 8) & 0xff, len & 0xff];
-  return new Uint8Array([...head, ...trk, ...bytes]);
-}
+// Metronome, Web MIDI input, IndexedDB library.
 
 // ---------------- Metronome ----------------
 // accents: per beat 2 = accent, 1 = normal, 0 = silent. Subdivision clicks are quieter.
@@ -131,46 +83,6 @@ export class Metronome {
     this.taps = this.taps.slice(-9);
     if (this.taps.length >= 2) this.setBpm(60000 / ((t - this.taps[0]) / (this.taps.length - 1)));
     return this.bpm;
-  }
-}
-
-// ---------------- Audio recorder (microphone + app sound) ----------------
-export class AudioRecorder {
-  constructor(engine) { this.engine = engine; this.rec = null; }
-  get recording() { return !!this.rec; }
-  async start({ withApp = true } = {}) {
-    await this.engine.init();
-    const ctx = this.engine.ctx;
-    const mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
-    const mixDest = ctx.createMediaStreamDestination();
-    const micSrc = ctx.createMediaStreamSource(mic);
-    micSrc.connect(mixDest);
-    let appSrc = null;
-    if (withApp) {
-      const out = this.engine.outputStream();
-      appSrc = ctx.createMediaStreamSource(out.stream);
-      appSrc.connect(mixDest);
-    }
-    const mime = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm', 'audio/ogg'].find((m) => window.MediaRecorder && MediaRecorder.isTypeSupported(m)) || '';
-    const mr = new MediaRecorder(mixDest.stream, mime ? { mimeType: mime } : undefined);
-    const chunks = [];
-    mr.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
-    this.rec = { mr, mic, micSrc, appSrc, chunks, t0: performance.now(), mime: mr.mimeType || mime };
-    mr.start(500);
-  }
-  stop() {
-    const r = this.rec;
-    if (!r) return Promise.resolve(null);
-    this.rec = null;
-    return new Promise((res) => {
-      r.mr.onstop = () => {
-        r.mic.getTracks().forEach((t) => t.stop());
-        try { r.micSrc.disconnect(); r.appSrc?.disconnect(); } catch (e) { /* ignore */ }
-        const blob = new Blob(r.chunks, { type: r.mime || 'audio/webm' });
-        res({ blob, duration: (performance.now() - r.t0) / 1000, mime: blob.type });
-      };
-      r.mr.stop();
-    });
   }
 }
 
