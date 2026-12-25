@@ -1336,6 +1336,7 @@ try { const p = new URLSearchParams(location.search), s = JSON.parse(localStorag
             <label class="srow sw"><span>Scans mitsichern <small class="muted">Originale, Seiten und gelesene Noten: im Ordner, beim Abgleich (z. B. Google Drive) und in der ZIP-Datei</small></span><input type="checkbox" id="sScans"></label>
             <div class="srow"><span>Sicherung <small class="muted">Bibliothek, Notensatz-Tabs, Scans, Aufnahmen, Einstellungen</small></span>
               <span class="data-btns"><button class="btn primary" id="dataBackup"><svg class="i"><use href="#i-download"/></svg> ZIP sichern</button><button class="btn hidden" id="dataShare">Teilen …</button><label class="btn"><svg class="i"><use href="#i-upload"/></svg> Laden<input type="file" id="dataRestore" accept=".zip,.json" hidden></label></span></div>
+            <div class="srow"><span>Aus MobileSheets übernehmen <small class="muted">Sicherung (.msb) oder geteilte Stücke (.msf): Noten, Angaben, Setlisten und Tonspuren</small></span><button class="btn" id="msBtn"><svg class="i"><use href="#i-upload"/></svg> Auswählen</button></div>
           </div>
           <p class="muted small hidden" id="dataNoFolder">Auf diesem Gerät darf der Browser keinen Ordner freigeben (das geht nur in Chrome/Edge am PC). Nutze den <b>Abgleich zwischen Geräten</b> (weiter unten) oder die automatische Sicherung: die ZIP-Datei in „Downloads“ speichern oder z. B. an Google Drive teilen.</p>
           <details class="cl-help" id="folderHelp"><summary>So richtest du einen lokalen Ordner ein</summary>

@@ -1538,6 +1538,7 @@ async function importFiles(files) {
 }
 const niceName = (n) => (/IMSLP\d+-/i.test(n) && ofFileName(n).title) || n.replace(/\.[^.]+$/, '').replace(/_/g, ' ');
 async function importFilesNow(files) {
+  if (files.some(isMs)) { msImport(files); return; }
   const sf = files.filter((f) => /\.sf[23]$/i.test(f.name));
   if (sf.length) { importFonts(sf); files = files.filter((f) => !sf.includes(f)); if (!files.length) return; }
   let last = null;
@@ -1718,7 +1719,7 @@ async function renderLibrary() {
   const box = $('libList'); box.classList.toggle('ft', tree && !$('library').classList.contains('lib-none'));
   if (!recs.length && $('library').classList.contains('lib-none')) {
     const c = (id, ic, t, d) => `<button data-start="${id}">${ico(ic)}<b>${t}</b><small>${d}</small></button>`;
-    box.innerHTML = `<div class="lib-start">${c('open', 'folder', 'Datei öffnen', 'capella, MusicXML, MIDI, PDF, Foto')}${c('scan', 'camera', 'Noten scannen', 'Notenblatt fotografieren und abspielen')}${c('new', 'pen', 'Selbst schreiben', 'Neues Stück im Notensatz')}${c('demos', 'piano', 'Übungsstück spielen', 'Lieder und Chorsätze zum Ausprobieren')}</div>`;
+    box.innerHTML = `<div class="lib-start">${c('open', 'folder', 'Datei öffnen', 'capella, MusicXML, MIDI, PDF, Foto')}${c('scan', 'camera', 'Noten scannen', 'Notenblatt fotografieren und abspielen')}${c('new', 'pen', 'Selbst schreiben', 'Neues Stück im Notensatz')}${c('demos', 'piano', 'Übungsstück spielen', 'Lieder und Chorsätze zum Ausprobieren')}${c('ms', 'upload', 'Umzug von MobileSheets', 'Sicherung mit Noten und Setlisten')}</div>`;
     return;
   }
   if (tree) { libTree.draw(recs, q); library.after(recs, q, null); library.ticks(); return; }
@@ -1772,7 +1773,7 @@ function libRow(r) {
 $('libSearch').oninput = renderLibrary;
 $('libList').addEventListener('click', (e) => {
   const b = e.target.closest('[data-start]'); if (!b) return;
-  ({ open: () => $('fileInput').click(), scan: () => openScan(), new: () => libBlank(), demos: () => libSection('demos') })[b.dataset.start]();
+  ({ open: () => $('fileInput').click(), scan: () => openScan(), new: () => libBlank(), demos: () => libSection('demos'), ms: () => msPick() })[b.dataset.start]();
 });
 // sections of the file browser and the kind of files shown
 function libSection(sec) {
@@ -2114,8 +2115,35 @@ async function importChorfolio(buf) {
   toast(`${n} ${n === 1 ? 'Stück' : 'Stücke'} und ${(d.folders || []).length} Ordner aus Chorfolio übernommen.`, 3500);
   renderLibrary();
 }
+// backups of MobileSheets (js/msb.js): look inside first, say what is there, take it over then
+const isMs = (f) => /\.(msb|msf|mss|db)$/i.test(f.name);
+function msPick() { const i = document.createElement('input'); i.type = 'file'; i.multiple = true; i.onchange = () => i.files.length && msImport([...i.files]); i.click(); } // without "accept": phones hide endings they do not know
+async function msImport(files) {
+  const stop = new AbortController(), wait = document.createElement('div'); wait.className = 'ms-run'; wait.innerHTML = '<b></b><small></small><progress max="1" value="0"></progress>'; const say = (a, b, x) => { wait.children[0].textContent = a; wait.children[1].textContent = b; wait.children[2].value = x || 0; };
+  const D = libDialog('MobileSheets-Sicherung', '<div class="ms-box"></div>', () => { stop.abort(); return true; }), box = D.querySelector('.ms-box'), okB = D.querySelector('[data-ok]'); okB.classList.add('hidden'); box.append(wait); const gone = new MutationObserver(() => { if (!D.isConnected) { stop.abort(); gone.disconnect(); } }); gone.observe(document.body, { childList: true });
+  try {
+    say('Sicherung wird gelesen …', files[0].name, 0); const M = await import('./msb.js'), P = await M.openBackup(files, { signal: stop.signal, tell: (x) => { wait.children[2].value = x; } });
+    const n = P.songs.length - P.missing.length; if (!n) throw new Error('Darin sind keine Noten zu finden.' + (P.db ? ' Die Liste der Stücke ist da, aber nicht ihre Dateien. Wähle die Datenbank und die Notendateien zusammen aus.' : ''));
+    box.innerHTML = `<p><b>${n} ${n === 1 ? 'Stück' : 'Stücke'}</b>${P.sets.length ? `, ${P.sets.length} Setliste${P.sets.length > 1 ? 'n' : ''}` : ''}${P.sounds ? `, ${P.sounds} Tonspur${P.sounds > 1 ? 'en' : ''}` : ''} gefunden.</p>${P.missing.length ? `<details class="muted small"><summary>${P.missing.length} ohne lesbare Datei</summary>${P.missing.slice(0, 200).map(esc).join('<br>')}</details>` : ''}
+      <label class="srow">In Ordner <input data-o maxlength="60" value="MobileSheets"></label>${P.sets.length ? '<label class="srow sw"><span>Setlisten übernehmen</span><input type="checkbox" data-s checked></label>' : ''}${P.sounds ? '<label class="srow sw"><span>Tonspuren übernehmen</span><input type="checkbox" data-t checked></label>' : ''}
+      <p class="muted small">Mit dabei: Titel, Komponist, Sammlungen, Stichwörter, Sterne, Notizen, Tempo, Lesezeichen und Seitenauswahl. Eingezeichnetes kommt nicht mit. Was schon da ist, wird übersprungen.</p>`;
+    const go = document.createElement('button'); go.className = 'btn primary'; go.textContent = 'Übernehmen'; okB.after(go);
+    go.onclick = async () => {
+      const q = (s) => box.querySelector(s), name = q('[data-o]').value.trim(), sets = !!(q('[data-s]') || {}).checked, snd = !!(q('[data-t]') || {}).checked; go.remove(); box.replaceChildren(wait); say('Stücke werden übernommen …', '', 0);
+      try {
+        let fo = ''; if (name) { let f = libFolders.find((x) => !x.parent && x.name === name); if (!f) { f = { id: 'fo' + Date.now().toString(36), name, parent: null }; libFolders.push(f); saveFolders(); } fo = f.id; }
+        const { imagesPdf } = await import('./export.js'), L = await import('./setlist.js');
+        const picture = async (b) => { const m = await createImageBitmap(b), k = Math.min(1, 3000 / Math.max(m.width, m.height)), c = document.createElement('canvas'); c.width = Math.round(m.width * k); c.height = Math.round(m.height * k); const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(m, 0, 0, c.width, c.height); m.close(); return { w: c.width, h: c.height, data: new Uint8Array(await (await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.9))).arrayBuffer()) }; };
+        const r = await M.takeOver(P, { store, folder: fo, metaRead, imagesPdf, picture, lists: L.lists, saveLists: L.saveLists, sounds: snd, setlists: sets, signal: stop.signal, tell: (x, t) => say('Stücke werden übernommen …', t, x) });
+        box.innerHTML = `<p><b>${r.pieces} ${r.pieces === 1 ? 'Stück' : 'Stücke'} übernommen</b>${r.sets ? `, ${r.sets} Setliste${r.sets > 1 ? 'n' : ''}` : ''}${r.sounds ? `, ${r.sounds} Tonspur${r.sounds > 1 ? 'en' : ''}` : ''}.</p>${r.had ? `<p>${r.had} waren schon da.</p>` : ''}${r.books ? `<p class="muted small">${r.books === 1 ? 'Ein PDF enthält' : r.books + ' PDFs enthalten'} mehrere Lieder. Sie liegen einmal in den Dateien, jedes Lied ist dort ein Lesezeichen.</p>` : ''}${r.failed.length ? `<details class="muted small"><summary>${r.failed.length} nicht übernommen</summary>${r.failed.slice(0, 200).map(esc).join('<br>')}</details>` : ''}`; okB.classList.remove('hidden'); okB.textContent = 'Fertig'; D.querySelector('[data-x]').classList.add('hidden'); markChanged(); renderLibrary();
+      } catch (e) { renderLibrary(); if (e.name === 'AbortError') toast('Angehalten. Was schon übernommen ist, bleibt.', 3000); else box.innerHTML = `<p>${esc(/quota/i.test(e.name + e.message) ? 'Der Speicher ist voll. Was schon übernommen ist, bleibt.' : 'Fehler: ' + e.message)}</p>`; }
+    };
+  } catch (e) { if (e.name !== 'AbortError') { console.warn('MobileSheets', e); box.innerHTML = `<p>${esc(e.message)}</p>`; } }
+}
+$('msBtn').onclick = msPick;
 $('restoreInput').onchange = async (e) => {
-  const f = e.target.files[0];
+  const f = e.target.files[0], ms = [...e.target.files].filter(isMs);
+  if (ms.length) { const l = [...e.target.files]; e.target.value = ''; msImport(l); return; }
   e.target.value = '';
   if (!f) return;
   try {
@@ -6601,7 +6629,7 @@ function searchItems(recs) {
   const it = SEARCH_AREAS.map(([t, l, m]) => go('go-' + t, 'Bereich', l, () => navTo(t), m));
   it.push(go('x-files', 'Noten', 'Dateien und Bibliothek', files, 'Ordner PDF'), go('x-open', 'Noten', 'Datei öffnen …', () => { files(); $('fileInput').click(); }, 'capella MusicXML MIDI PDF Foto'), go('x-scan', 'Noten', 'Noten scannen (Foto, PDF)', () => { omr.title = ''; omrOpen(true); }, 'Kamera Erkennung Bild'), go('x-new', 'Noten', 'Neues Stück schreiben', () => openNewDlg(), 'Notensatz'));
   for (const b of document.querySelectorAll('#menu [data-act]:not(.hidden)')) if (b.dataset.act !== 'find') it.push(go('m-' + b.dataset.act, 'Aktion', b.textContent.trim(), () => b.click()));
-  it.push(go('x-backup', 'Daten', 'Sicherung speichern (ZIP)', () => $('backupBtn').click(), 'Backup'), go('x-restore', 'Daten', 'Sicherung laden …', () => $('restoreInput').click(), 'Backup wiederherstellen'));
+  it.push(go('x-backup', 'Daten', 'Sicherung speichern (ZIP)', () => $('backupBtn').click(), 'Backup'), go('x-restore', 'Daten', 'Sicherung laden …', () => $('restoreInput').click(), 'Backup wiederherstellen'), go('x-ms', 'Daten', 'MobileSheets-Sicherung übernehmen …', msPick, 'msb msf Import Umzug'));
   recs.sort((a, b) => b.opened - a.opened).forEach((r) => it.push(go('p-' + r.id, 'Stück', r.name, () => { navTo('score'); openStored(r.id); }, folderPath(r.folder))));
   DEMOS.forEach((d) => it.push(go('d-' + d.id, 'Übungsstück', d.title, () => { navTo('score'); openScore(simpleToMusicXML(d), { id: d.id, kind: 'demo', name: d.title }); }, d.composer)));
   setRows().forEach((r, i) => it.push(go('s-' + i, 'Einstellung', r.label, () => { navTo('settings'); showSetting(r.el); }, r.group + ' ' + r.text)));
@@ -8877,7 +8905,7 @@ $('dtFiles').onclick = () => {
 const libBlank = () => { $('library').classList.add('hidden'); openNewDlg(); };
 $('libNew').onclick = (e) => popMenu(e.currentTarget, [
   ['pen', 'Leeres Notenblatt …', 'Alt+N', libBlank], ['camera', 'Noten scannen (Foto, PDF)', '', () => openScan()], ['mic', 'Aus einer Aufnahme …', '', () => $('edA2N').click()], '-',
-  ['text', 'Liedtext mit Akkorden …', '', () => textDialog()], ['rows', 'Notenpapier …', '', () => paperDialog()], ['folder', 'Neuer Ordner …', '', () => newFolder()],
+  ['text', 'Liedtext mit Akkorden …', '', () => textDialog()], ['rows', 'Notenpapier …', '', () => paperDialog()], ['folder', 'Neuer Ordner …', '', () => newFolder()], '-', ['upload', 'Aus MobileSheets übernehmen …', '', msPick],
 ]);
 $('libClose').onclick = () => $('library').classList.add('hidden');
 document.addEventListener('keydown', (e) => {

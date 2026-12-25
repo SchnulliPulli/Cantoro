@@ -2579,3 +2579,11 @@ body.tm-on :is(#plausCard, #nq) { display: none !important; }
 }
 .lib-ib { height: 42px; } .lib-ib.on { background: var(--accent); }
 @media (max-width: 420px) { .dt-h .dv-b:not(.dv-done) { flex: 0 1 42px; min-width: 30px; padding: 0; } .dv-done { padding-inline: 11px; } }
+
+.ms-run { display: grid; gap: 6px; }
+.ms-run small { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-height: 1.3em; }
+.ms-run progress { width: 100%; }
+.ms-box { width: 100%; min-width: 0; }
+.ms-box input:not([type=checkbox]) { width: 100%; box-sizing: border-box; }
+.ms-box .srow.sw { display: flex; flex-direction: row; align-items: center; justify-content: space-between; margin: 10px 0; }
+.ms-box details { max-height: 30vh; overflow: auto; margin: 8px 0; }

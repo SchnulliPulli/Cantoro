@@ -1,6 +1,9 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 127, items: [
+    'Umzug von MobileSheets: Sicherung (.msb) oder geteilte Stücke (.msf) auswählen, und Noten, Angaben, Sammlungen, Lesezeichen, Setlisten und Tonspuren kommen in deine Dateien. Zu finden unter Dateien → Neu und in den Einstellungen unter „Daten & Speicherort“.',
+  ] },
   { v: 126, items: [
     'Singen, neu geordnet: oben der Name, unten blättern und die wichtigsten Knöpfe, alles andere übersichtlich unter „Mehr“.',
     'Zwei Ebenen über dem Blatt: Ein Tipp in die Mitte zeigt die Übersicht zum Blättern und Springen. Der Stift oder ein Tipp mit zwei Fingern öffnet das Einzeichnen, „Fertig“ schließt es.',
