@@ -1,0 +1,42 @@
+# Startet die zuletzt gebaute App auf einem virtuellen Android mit Chrome und prüft den Ordner-Zugriff
+# gegen die veröffentlichte Website (android/test/test.mjs).
+name: Android-App testen
+on:
+  push:
+    paths: ['android/test/**', '.github/workflows/android-test.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: android-test
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: App holen
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          gh run download "$(gh run list -w android.yml -s success -L 1 --json databaseId -q '.[0].databaseId')" -n apk
+          ls -l Cantoro.apk
+      - name: KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: node android/test/test.mjs
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: bilder, path: bilder, retention-days: 7 }

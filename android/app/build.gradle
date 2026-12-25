@@ -4,7 +4,7 @@ def key = System.getenv('CANTORO_KEYSTORE')
 
 android {
     namespace 'eu.daeubler.cantoro'
-    compileSdk 35
+    compileSdk 36
     defaultConfig {
         applicationId 'eu.daeubler.cantoro'
         minSdk 24
@@ -34,4 +34,7 @@ android {
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }
 
-dependencies { implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.5.0' }
+dependencies {
+    implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.5.0'
+    implementation 'androidx.browser:browser:1.9.0' // requestPostMessageChannel with the page it is meant for
+}
