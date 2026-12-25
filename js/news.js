@@ -1,6 +1,13 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 130, items: [
+    'Singen: Es ist immer nur ein Stück offen, ohne Tabs. Der Ordner oben links führt zu den Dateien, „Mehr“ zurück zum vorigen Stück.',
+    'Notenheft: Eine Setliste oder mehrere ausgewählte Stücke werden ein PDF, mit Inhaltsverzeichnis und Seitenzahlen.',
+    'Dateien: „Zuletzt gesungen“ zeigt die Stücke, die du unter Singen geöffnet hast.',
+    'Metronom beim Singen: auch stumm, nur zum Sehen oder mit leuchtendem Rand. Es kann nach einigen Takten von selbst aufhören.',
+    'Bearbeiten, Werkzeuge: Notenköpfe und Farben, Pausen unsichtbar machen, Rhythmus zusammenfassen, Takte teilen und verbinden, neues Stück mit gleicher Besetzung.',
+  ] },
   { v: 129, items: [
     'Dateien → Neu: Einen ganzen Ordner einlesen. Unterordner werden auf Wunsch zu Ordner, Komponist oder Sammlung, Doppelte werden übersprungen.',
     'Dateien: Doppelte Stücke suchen und aufräumen. Setlisten nehmen dann das Stück, das bleibt.',

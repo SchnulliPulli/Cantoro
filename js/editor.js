@@ -495,6 +495,8 @@ export function newScore(preset = 'piano') {
 
 // ---------- notation vocabulary ----------
 // articulations / ornaments / technique: id -> [MusicXML group, label]
+/** shapes of noteheads besides the ordinary one (MusicXML names) */
+export const HEADS = [['x', 'Kreuz'], ['diamond', 'Raute'], ['triangle', 'Dreieck'], ['square', 'Quadrat'], ['circle-x', 'Kreis mit Kreuz']];
 export const ARTS = {
   staccato: ['a', 'Staccato'], staccatissimo: ['a', 'Staccatissimo'], tenuto: ['a', 'Tenuto'], accent: ['a', 'Akzent'],
   'strong-accent': ['a', 'Marcato'], 'breath-mark': ['a', 'Atemzeichen'], caesura: ['a', 'Zäsur'], fermata: ['f', 'Fermate'],
@@ -825,6 +827,7 @@ export function toMusicXML(sc, opt = {}) {
     const multi = myStaves.length > 1;
     const ks = partKeyShift(sc, pi), trx = isWritten(sc) && p.trans && p.trans.chr ? p.trans : null;
     const mEnd = opt.win ? Math.min(nMeas, opt.win.b + 4) : nMeas; // nothing after the section is needed
+    let shown = false; const cut = (m) => opt.view && A(m).cad && A(m + 1).cad && A(m).cad + A(m + 1).cad === measLenOf(mTime[m][0], mTime[m][1]); // one bar in two parts still shows its metre
     for (let m = 0; m < mEnd; m++) {
       const a = A(m);
       const t0 = mStart[m], ml = mLen[m], t1 = t0 + ml;
@@ -832,7 +835,7 @@ export function toMusicXML(sc, opt = {}) {
       o.push(`<measure number="${measNo(L, m)}"${L.pickup && m === 0 ? ' implicit="yes"' : ''}>`);
       if (m > 0 && a.brk) o.push(a.brk === 'page' ? '<print new-page="yes"/>' : '<print new-system="yes"/>');
       if (m === 0) {
-        o.push(`<attributes><divisions>${DIV}</divisions><key><fifths>${F}</fifths><mode>${sc.mode || 'major'}</mode></key>${a.cad ? freeTime(a.cad) : timeXml(mTime[0])}`);
+        o.push(`<attributes><divisions>${DIV}</divisions><key><fifths>${F}</fifths><mode>${sc.mode || 'major'}</mode></key>${a.cad && !cut(0) ? freeTime(a.cad) : timeXml(mTime[0])}`); shown = !a.cad || !!cut(0);
         if (multi) o.push(`<staves>${myStaves.length}</staves>`);
         myStaves.forEach((x, k) => { if (!x.tab) o.push(clefXml(x.s.clef, multi ? ` number="${k + 1}"` : '')); });
         myStaves.forEach((x, k) => { if (x.tab) o.push(tabDetails(p.tab, x.s.clef, ` number="${k + 1}"`)); });
@@ -841,7 +844,7 @@ export function toMusicXML(sc, opt = {}) {
       } else {
         const kc = mKey[m] !== mKey[m - 1] && !percPart[pi], tc = mTime[m] !== mTime[m - 1] && (mTime[m][0] !== mTime[m - 1][0] || mTime[m][1] !== mTime[m - 1][1]);
         const free = a.cad, back = !free && A(m - 1).cad; // after a free bar the metre goes on without a new sign
-        if (kc || tc || free || back) o.push(`<attributes>${kc ? `<key><fifths>${F}</fifths></key>` : ''}${free ? freeTime(a.cad) : tc || (back && m === 1) ? timeXml(mTime[m]) : back ? timeXml(mTime[m]).replace('<time>', '<time print-object="no">') : ''}</attributes>`);
+        if (kc || tc || free || back) o.push(`<attributes>${kc ? `<key><fifths>${F}</fifths></key>` : ''}${free ? (tc && cut(m) ? timeXml(mTime[m]) : freeTime(a.cad)) : tc || (back && !shown) ? timeXml(mTime[m]) : back ? timeXml(mTime[m]).replace('<time>', '<time print-object="no">') : ''}</attributes>`); if (!free) shown = true;
       }
       // left barline: repeat start / volta start
       const repS = a.bar === 'repS' || a.bar === 'repB' || A(m - 1).bar === 'repSE';
@@ -938,7 +941,7 @@ export function toMusicXML(sc, opt = {}) {
             const notes = e.rest ? [null] : e.n;
             notes.forEach((nt, ni) => {
               const b = [];
-              const nc = nt ? colorOf(q.gi, q.ei, v, ni) : cc;
+              const nc = (nt ? colorOf(q.gi, q.ei, v, ni) : cc) || (nt && e.col) || '';
               b.push(`<note${e.rest && e.hid ? ' print-object="no"' : ''}${nc ? ` color="${nc}"` : ''}>`);
               if (e.gr) b.push(`<grace${e.gr === 'app' ? '' : ' slash="yes"'}/>`);
               else if (e.cue) b.push('<cue/>');
@@ -967,7 +970,7 @@ export function toMusicXML(sc, opt = {}) {
               if (e.tup) { const r = tupRatio(e); b.push(`<time-modification><actual-notes>${r[0]}</actual-notes><normal-notes>${r[1]}</normal-notes></time-modification>`); }
               if (nt && e.sl === 'b') b.push('<stem>none</stem>');
               else if (stem && nt) b.push(`<stem>${stem}</stem>`);
-              const hd = nt && x.s.clef === 'perc' && drumOf(nt.m) ? drumOf(nt.m).head : 'normal';
+              const hd = nt && x.s.clef === 'perc' && drumOf(nt.m) ? drumOf(nt.m).head : (nt && e.hd) || 'normal';
               if ((nc || e.sl || hd !== 'normal') && nt) b.push(`<notehead${nc ? ` color="${nc}"` : ''}>${e.sl ? 'slash' : hd}</notehead>`);
               b.push(nt && e.xs && multi && myStaves[k + e.xs] && !myStaves[k + e.xs].tab ? `<staff>${k + 1 + e.xs}</staff>` : staffTag);
               if (beams && ni === 0 && beams.has(q)) b.push(beams.get(q));
@@ -1274,6 +1277,9 @@ export function fromMusicXML(xml) {
           if (el.querySelector('arpeggiate') && !(ev.art || []).includes('arpeggiate')) (ev.art || (ev.art = [])).push('arpeggiate');
           const gl = el.querySelector('glissando[type=start], slide[type=start]');
           if (gl) ev.gl = gl.getAttribute('line-type') === 'wavy' ? 'w' : true;
+          const nh = el.querySelector('notehead'), hc = (nh && nh.getAttribute('color')) || el.getAttribute('color') || '';
+          if (nh && HEADS.some((h) => h[0] === nh.textContent.trim()) && !el.querySelector('unpitched')) ev.hd = nh.textContent.trim();
+          if (/^#[0-9a-f]{6}$/i.test(hc) && !/^#0[0-9a-f]0[0-9a-f]0[0-9a-f]$/i.test(hc)) ev.col = hc.toLowerCase();
           if (txt(el, 'notehead') === 'slash') ev.sl = txt(el, 'stem') === 'none' ? 'b' : true;
         };
         if (isChord && prevEv && midi != null && !prevEv.rest) { if (!prevEv.n.some((n) => n.m === midi)) prevEv.n.push({ m: midi, p: alter > 0 ? 1 : alter < 0 ? -1 : 0, ...cau(), ...nt }); notations(prevEv); if (tieS) prevEv.tie = true; continue; }

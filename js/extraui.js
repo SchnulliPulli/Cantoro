@@ -1,6 +1,6 @@
 // Dialogs and commands for the operations in extra.js. H: { editor, dialog, toast, esc, cmd, popMenu, settings, save, noteName, download, openCmd }
 import * as X from './extra.js';
-import { layout, measNo, VKEY, evLen } from './editor.js';
+import { layout, measNo, VKEY, evLen, HEADS, measLenOf } from './editor.js';
 export function setupExtra(H) {
   const { editor, dialog, toast, esc, cmd } = H;
   // the bars and staves that are chosen; without a selection the bar at the cursor
@@ -88,7 +88,32 @@ export function setupExtra(H) {
     if (x1 <= x0) return c; const p = 24, o = document.createElement('canvas'); x0 = Math.max(0, x0 - p); y0 = Math.max(0, y0 - p); o.width = Math.min(w, x1 + p) - x0; o.height = Math.min(h, y1 + p) - y0; const q = o.getContext('2d'); q.fillStyle = '#fff'; q.fillRect(0, 0, o.width, o.height); q.drawImage(c, -x0, -y0); return o;
   }
 
+  // shape and colour of the chosen notes, e.g. crosses for spoken words, a diamond for a harmonic, one colour for a voice
+  function look() {
+    const l = editor.targets().filter((e) => !e.rest); if (!l.length) { toast('Erst Noten auswählen.'); return; } const e0 = l[0], C = [['', 'Schwarz', '#111'], ['#d32f2f', 'Rot'], ['#1565c0', 'Blau'], ['#2e7d32', 'Grün'], ['#ef6c00', 'Orange'], ['#7b1fa2', 'Violett'], ['#8a8a8a', 'Grau']];
+    const P = { '': '<ellipse cx="12" cy="12" rx="6.5" ry="4.6" fill="currentColor" transform="rotate(-20 12 12)"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>', diamond: '<path d="M12 5l7 7-7 7-7-7z" fill="currentColor"/>', triangle: '<path d="M12 5l8 13H4z" fill="currentColor"/>', square: '<path d="M6 6h12v12H6z" fill="currentColor"/>', 'circle-x': '<circle cx="12" cy="12" r="7.5"/><path d="M7 7l10 10M17 7L7 17"/>' };
+    const d = dialog('Notenkopf und Farbe', `<p class="muted small">Für ${l.length === 1 ? 'die gewählte Note' : l.length + ' gewählte Noten'}.</p><div class="xt-hd" role="group" aria-label="Notenkopf">${[['', 'Normal'], ...HEADS].map(([k, n]) => `<button type="button" data-h="${k}" class="${(e0.hd || '') === k ? 'on' : ''}"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.2">${P[k]}</svg><small>${n}</small></button>`).join('')}</div><div class="xt-cl" role="group" aria-label="Farbe">${C.map(([k, n, c]) => `<button type="button" data-c="${k}" class="${(e0.col || '') === k ? 'on' : ''}" title="${n}" aria-label="${n}" style="--c:${c || k}"></button>`).join('')}<label title="Eigene Farbe"><input type="color" value="${e0.col || '#00838f'}"></label></div>`, () => {
+      const h = d.querySelector('[data-h].on').dataset.h, c = col; const n = change(() => { let k = 0; for (const e of l) { if ((e.hd || '') !== h) { if (h) e.hd = h; else delete e.hd; k++; } if ((e.col || '') !== c) { if (c) e.col = c; else delete e.col; k++; } } return k || false; }); if (n && h) toast('Der neue Kopf ändert nur das Aussehen, nicht den Klang.', 2200);
+    }); let col = e0.col || ''; const mark = () => d.querySelectorAll('[data-c]').forEach((b) => b.classList.toggle('on', b.dataset.c === col)); if (editor.isPerc()) d.querySelector('.xt-hd').remove();
+    d.addEventListener('click', (e) => { const h = e.target.closest('[data-h]'), c = e.target.closest('[data-c]'); if (h) d.querySelectorAll('[data-h]').forEach((b) => b.classList.toggle('on', b === h)); if (c) { col = c.dataset.c; mark(); } }); d.querySelector('[type=color]').oninput = (e) => { col = e.target.value; mark(); }; d.querySelector('[data-ok]').textContent = 'Übernehmen';
+  }
+  // rests that need not be seen, e.g. in the second voice of a choir
+  function hideRests() {
+    const s = span(); let on = null; const L = s.L, hit = []; X.lists(editor.sc).forEach(({ gi, v, ev }) => { if (gi < s.g0 || gi > s.g1) return; let t = 0; for (const e of ev) { const m = L.measAt(t); t += evLen(e); if (e.rest && !e.gr && m >= s.a && m <= s.b) hit.push(e); } });
+    const own = editor.targets().filter((e) => e.rest), l = own.length ? own : hit; if (!l.length) { toast('Hier stehen keine Pausen.'); return; } const any = hit.some((e) => e.hid);
+    change(() => { on = own.length ? !l[0].hid : !any; for (const e of on ? l : hit) { if (on) e.hid = true; else delete e.hid; } }); toast(on ? `${l.length === 1 ? 'Die Pause ist' : l.length + ' Pausen sind'} jetzt unsichtbar. Derselbe Befehl zeigt sie wieder.` : `${s.txt}: Alle Pausen sind wieder zu sehen.`, 2800);
+  }
+  function regroup() { const s = span(), r = change((sc) => X.regroup(sc, s.one ? undefined : (g, v, m) => g >= s.g0 && g <= s.g1 && m >= s.a && m <= s.b) || false); toast(r ? `${s.one ? 'Ganzes Stück' : s.txt}: ${r} ${r === 1 ? 'Zeichen' : 'Zeichen'} weniger, der Klang ist gleich.` : 'Hier lässt sich nichts zusammenfassen.', 2600); }
+  function splitBar() {
+    const s = span(), e = editor.selEv(); if (!e) { toast('Wähle die Note, mit der der neue Takt beginnen soll.'); return; } const t = editor.timeOf(editor.staff, editor.sel - 1, editor.voice), m = s.L.measAt(t), at = t - s.L.mStart[m];
+    const r = change((sc) => X.splitBar(sc, m, at)); toast(r ? 'Takt geteilt. „Takte verbinden“ macht es rückgängig.' : 'Wähle eine Note mitten im Takt. Mit ihr beginnt dann der neue Takt.', 2800);
+  }
+  function joinBars() {
+    const s = span(), L = s.L, a = s.a, b = s.b > a ? s.b : a + 1; if (b >= L.nMeas) { toast('Danach kommt kein Takt mehr.'); return; } if (a === 0 && L.pickup) { toast('Der Auftakt lässt sich nicht verbinden.'); return; } if (b - a > 3) { toast('Bitte höchstens vier Takte markieren.'); return; }
+    let sum = 0; for (let m = a; m <= b; m++) sum += L.mLen[m]; editor.cadenza(a, b, sum); const M = editor.sc.meas[a]; if (M && M.cad === measLenOf(L.mTime[a][0], L.mTime[a][1])) { delete M.cad; if (!Object.keys(M).length) delete editor.sc.meas[a]; editor.changed(); } toast('Takte verbunden.', 1600);
+  }
   const G = 'Werkzeuge';
+  cmd('look', G, 'Notenkopf und Farbe …', look); cmd('hideRest', G, 'Pausen unsichtbar machen oder wieder zeigen', hideRests); cmd('regroup', G, 'Rhythmus zusammenfassen (übergebundene Noten und Pausen)', regroup); cmd('splitBar', G, 'Takt vor der gewählten Note teilen', splitBar); cmd('joinBar', G, 'Takte verbinden', joinBars); cmd('blankLike', G, 'Neues Stück mit gleicher Besetzung', () => H.fresh(X.blankLike(editor.sc)));
   cmd('repitch', G, 'Töne neu eingeben, Rhythmus behalten', () => { editor.setRepitch(); toast(editor.repitch ? 'Spiele oder tippe die neuen Töne ab der gewählten Note. Der Rhythmus bleibt.' : 'Normale Eingabe', 3000); }, { on: () => !!editor.repitch });
   cmd('explode', G, 'Akkorde auf mehrere Zeilen verteilen', explode); cmd('implode', G, 'Mehrere Zeilen in eine zusammenfassen', implode);
   cmd('vSwap', G, 'Stimme 1 und 2 tauschen', swap); [0, 1, 2, 3].forEach((v) => cmd('toV' + (v + 1), G, `Auswahl in Stimme ${v + 1} verschieben`, () => toVoice(v)));
@@ -100,4 +125,4 @@ export function setupExtra(H) {
   return { headSet };
 }
 /** what the menu "Werkzeuge" shows, in groups */
-export const MENU = ['Eingabe', 'repitch', 'lyrText', 'Stimmen', 'explode', 'implode', 'vSwap', 'toV1', 'toV2', 'Auswahl', 'similar', 'pasteDbl', 'pasteHalf', 'copyImg', 'Aufräumen', 'strip', 'trimEnd', 'rehNum', 'Ansicht', 'overview', 'hdNames', 'hdColors'];
+export const MENU = ['Eingabe', 'repitch', 'lyrText', 'blankLike', 'Noten', 'look', 'hideRest', 'regroup', 'Takte', 'splitBar', 'joinBar', 'Stimmen', 'explode', 'implode', 'vSwap', 'toV1', 'toV2', 'Auswahl', 'similar', 'pasteDbl', 'pasteHalf', 'copyImg', 'Aufräumen', 'strip', 'trimEnd', 'rehNum', 'Ansicht', 'overview', 'hdNames', 'hdColors'];

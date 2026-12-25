@@ -1,9 +1,9 @@
 // The files by registers (collections, composers, keys, places …), with filters, many pieces at once and an A–Z strip.
 // A piece carries col: [names of collections], stars: 1–5, lvl: 1–5 (difficulty) beside its details (meta.js).
 const LS = 'cantoro-reg';
-export const REGS = [['all', 'Alle Stücke', 'music'], ['col', 'Sammlungen', 'layers'], ['composer', 'Komponisten', 'pen'], ['genre', 'Art', 'book'], ['key', 'Tonarten', 'key'], ['cast', 'Besetzung', 'mic'], ['tags', 'Stichwörter', 'note'], ['marks', 'Lesezeichen', 'pin'],
+export const REGS = [['all', 'Alle Stücke', 'music'], ['recent', 'Zuletzt gesungen', 'clock'], ['col', 'Sammlungen', 'layers'], ['composer', 'Komponisten', 'pen'], ['genre', 'Art', 'book'], ['key', 'Tonarten', 'key'], ['cast', 'Besetzung', 'mic'], ['tags', 'Stichwörter', 'note'], ['marks', 'Lesezeichen', 'pin'],
   ['arranger', 'Bearbeiter', 'pen'], ['lang', 'Sprachen', 'text'], ['year', 'Jahre', 'clock'], ['stars', 'Bewertung', 'spark'], ['lvl', 'Schwierigkeit', 'chart']];
-const FIRST = ['all', 'col', 'composer', 'genre', 'key', 'cast', 'tags', 'marks'], LVL = ['', 'sehr leicht', 'leicht', 'mittel', 'schwer', 'sehr schwer'];
+const FIRST = ['all', 'recent', 'col', 'composer', 'genre', 'key', 'cast', 'tags', 'marks'], LVL = ['', 'sehr leicht', 'leicht', 'mittel', 'schwer', 'sehr schwer'];
 const F_GROUPS = ['col', 'composer', 'genre', 'key', 'cast', 'tags', 'lang'], F_YES = [['audio', 'Tonspur'], ['ann', 'Eingezeichnetes'], ['set', 'In einer Setliste'], ['bpm', 'Tempo für das Metronom']];
 
 /** what a piece has in a register */
@@ -35,8 +35,8 @@ export function readToc(text, shift = 1, pages = 1e9) {
 
 export function setupRegister(H) {
   const { box, reg, bar, az, fbtn, chips, esc, ico, pop, dialog, toast, store, shown, sets, docKind } = H, $ = (d, s) => d.querySelector(s);
-  let S = {}; try { S = JSON.parse(localStorage.getItem(LS) || '{}'); } catch (e) { S = {}; } if (!Array.isArray(S.on) || !S.on.length) S.on = FIRST; let cur = S.on.includes(S.cur) ? S.cur : 'all', grp = null, F = S.f || {}, sel = null, all = [], view = [];
-  const keep = () => { localStorage.setItem(LS, JSON.stringify({ on: S.on, cur, f: F, saved: S.saved })); }, saved = () => S.saved || (S.saved = []);
+  let S = {}; try { S = JSON.parse(localStorage.getItem(LS) || '{}'); } catch (e) { S = {}; } if (!Array.isArray(S.on) || !S.on.length) S.on = FIRST; if (!S.r130) { S.r130 = 1; if (!S.on.includes('recent')) S.on = ['all', 'recent', ...S.on.filter((k) => k !== 'all')]; } let cur = S.on.includes(S.cur) ? S.cur : 'all', grp = null, F = S.f || {}, sel = null, all = [], view = [];
+  const keep = () => { localStorage.setItem(LS, JSON.stringify({ r130: 1, on: S.on, cur, f: F, saved: S.saved })); }, saved = () => S.saved || (S.saved = []);
   const setIds = () => new Set(sets.lists().flatMap((l) => l.items.map((x) => x.id))); let inSet = new Set();
   const has = (r, k) => k === 'kind' ? docKind(r) === 'score' : k === 'audio' ? !!(r.view && r.view.audio) : k === 'bpm' ? !!(r.view && r.view.bpm) : k === 'ann' ? Object.values(r.ann || {}).some((l) => l && l.length) : inSet.has(r.id);
   const nameOf = (k) => (REGS.find((x) => x[0] === k) || F_YES.find((x) => x[0] === k) || ['', k])[1], cmp = (a, b) => a.localeCompare(b, 'de', { numeric: true, sensitivity: 'base' });
@@ -88,6 +88,7 @@ export function setupRegister(H) {
   function draw(l, q, sort, row) {
     view = l; if (cur === 'all') return false; box.replaceChildren();
     if (cur === 'marks') { const L = places(l).sort((a, b) => cmp(a.m.n, b.m.n)); L.forEach((x) => box.append(place(x))); if (!L.length) box.innerHTML = '<p class="muted small">Noch keine Lesezeichen. Beim Singen unter „Stellen und Sprünge“ merkst du dir Stellen, z. B. die Lieder in einem Liederbuch. Hier öffnest du sie direkt.</p>'; strip(true); return true; }
+    if (cur === 'recent') { const L = l.filter((r) => r.sung).sort((a, b) => b.sung - a.sung).slice(0, 60), day = (t) => { const d = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(t).setHours(0, 0, 0, 0)) / 864e5); return d < 1 ? 'Heute' : d === 1 ? 'Gestern' : d < 7 ? 'Diese Woche' : d < 31 ? 'Letzte Wochen' : 'Früher'; }; let h = ''; for (const r of L) { const t = day(r.sung); if (t !== h) { h = t; const p = document.createElement('p'); p.className = 'rg-t'; p.textContent = t; box.append(p); } box.append(row(r)); } if (!L.length) box.innerHTML = '<p class="muted small">Hier stehen die Stücke, die du unter „Singen“ geöffnet hast, das letzte zuerst.</p>'; strip(false); return true; }
     const G = new Map(); for (const r of l) for (const v of valuesOf(r, cur, shown)) { if (!G.has(v)) G.set(v, []); G.get(v).push(r); }
     const by = (n) => (cur === 'composer' || cur === 'arranger' ? n.split(' ').pop() + ' ' + n : cur === 'lvl' ? String(LVL.indexOf(n)) : n);
     if (grp != null && !G.has(grp)) grp = null;
@@ -117,13 +118,13 @@ export function setupRegister(H) {
   function ticks() { const root = box.closest('.library'); root.classList.toggle('seling', !!sel); bar.classList.toggle('hidden', !sel); box.querySelectorAll('.item[data-rec]').forEach((x) => { const on = !!sel && sel.has(x.dataset.rec); x.classList.toggle('sel', on); if (sel) x.setAttribute('aria-selected', on); else x.removeAttribute('aria-selected'); }); if (!sel) return; const n = sel.size; bar.classList.toggle('none', !n); $(bar, '[data-n]').textContent = n ? `${n} ausgewählt` : 'Tippe Stücke an'; }
   function start(l = []) { sel = new Set(l.map((r) => r.id)); if (cur !== 'all' && grp == null) { cur = 'all'; H.plain('all'); keep(); } H.redraw(); }
   const stop = () => { sel = null; ticks(); };
-  bar.innerHTML = `<b data-n></b><button data-s="all">${ico('check')}<span>Alle</span></button><i></i><button data-s="play">${ico('play')}<span>Öffnen</span></button><button data-s="set">${ico('rows')}<span>Setliste</span></button><button data-s="col">${ico('layers')}<span>Sammlung</span></button><button data-s="edit">${ico('pen')}<span>Angaben</span></button><button data-s="share">${ico('share')}<span>Teilen</span></button><button data-s="del">${ico('trash')}<span>Löschen</span></button><button data-s="x" title="Auswahl beenden">${ico('x')}</button>`;
+  bar.innerHTML = `<b data-n></b><button data-s="all">${ico('check')}<span>Alle</span></button><i></i><button data-s="play">${ico('play')}<span>Öffnen</span></button><button data-s="set">${ico('rows')}<span>Setliste</span></button><button data-s="col">${ico('layers')}<span>Sammlung</span></button><button data-s="edit">${ico('pen')}<span>Angaben</span></button><button data-s="book">${ico('book')}<span>Notenheft</span></button><button data-s="share">${ico('share')}<span>Teilen</span></button><button data-s="del">${ico('trash')}<span>Löschen</span></button><button data-s="x" title="Auswahl beenden">${ico('x')}</button>`;
   box.addEventListener('click', (e) => { if (!sel) return; const x = e.target.closest('.item[data-rec]'); if (!x) return; e.preventDefault(); e.stopPropagation(); const id = x.dataset.rec; if (sel.has(id)) sel.delete(id); else sel.add(id); ticks(); }, true);
   bar.onclick = async (e) => {
     const b = e.target.closest('[data-s]'), a = b && b.dataset.s; if (!a) return; if (a === 'x') { stop(); return; }
     if (a === 'all') { const ids = [...box.querySelectorAll('.item[data-rec]')].map((x) => x.dataset.rec), every = ids.every((i) => sel.has(i)); for (const i of ids) if (every) sel.delete(i); else sel.add(i); ticks(); return; }
     const L = picked(); if (!L.length) { toast('Erst Stücke antippen.', 1500); return; }
-    if (a === 'play') { stop(); sets.startItems(count(L.length), L); } else if (a === 'set') sets.addTo(L, b); else if (a === 'col') colMenu(L, b); else if (a === 'edit') batch(L); else if (a === 'share') share(L);
+    if (a === 'play') { stop(); sets.startItems(count(L.length), L); } else if (a === 'set') sets.addTo(L, b); else if (a === 'col') colMenu(L, b); else if (a === 'edit') batch(L); else if (a === 'share') share(L); else if (a === 'book') H.book(L.map((r) => ({ id: r.id })), 'Notenheft');
     else if (a === 'del') { if (!confirm(`${count(L.length)} aus den Dateien löschen?`)) return; for (const r of L) await store.del('scores', r.id); stop(); H.redraw(); toast(`${count(L.length)} gelöscht.`, 1800); }
   };
   function colMenu(L, b) {
