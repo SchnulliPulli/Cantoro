@@ -64,10 +64,15 @@ export function setupSetlists({ box, pill, recs, open, pop, dialog, toast, esc, 
   }
   function end() { run = null; show(); }
   pill.addEventListener('click', (e) => {
-    const b = e.target.closest('[data-s]'); if (!b) return; const d = +b.dataset.s; if (d) { step(d); return; } const s = at(); if (!s) return; let n = 0;
-    pop(b, [esc(s.name), ...s.items.map((x, i) => (x.brk ? esc(x.brk) : ['music', `${++n}. ${esc(title(x))}`, esc(x.note || ''), () => { if (R.has(x.id)) { run.i = i; go(); } }, i === run.i])), '-', ['x', 'Setliste beenden', '', end]]);
+    const b = e.target.closest('[data-s]'); if (!b) return; const d = +b.dataset.s; if (d) step(d); else list(b);
   });
+  const list = (b) => {
+    const s = at(); if (!s) return; let n = 0;
+    pop(b, [esc(s.name), ...s.items.map((x, i) => (x.brk ? esc(x.brk) : ['music', `${++n}. ${esc(title(x))}`, esc(x.note || ''), () => { if (R.has(x.id)) { run.i = i; go(); } }, i === run.i])), '-', ['x', 'Setliste beenden', '', end]]);
+  };
   // from the menu of a piece
   const addTo = (r, btn) => { const L = lists(), it = { id: r.id, name: r.name }; if (!L.length) { newList([it]); return; } pop(btn, ['In Setliste aufnehmen', ...L.map((s) => ['rows', esc(s.name), '', () => { s.items.push(it); put(s); toast(`In „${esc(s.name)}“ aufgenommen.`, 1800); draw(); }]), '-', ['plus', 'Neue Setliste …', '', () => newList([it])]]); };
-  return { draw, step, end, addTo, start, running: () => !!at(), piece: () => { const s = at(); return s ? s.items[run.i].id : null; } };
+  const next = () => { const s = at(); if (!s) return null; const x = s.items.slice(run.i + 1).find((q) => !q.brk && R.has(q.id)); return x ? title(x) : ''; };
+  const menu = (b) => { if (at()) { show(); list(b); return; } const L = lists(); if (!L.length) { toast('Noch keine Setliste. Du legst sie in den Dateien unter „Setlisten“ an.', 2600); return; } pop(b, ['Setliste starten', ...L.map((s) => ['rows', esc(s.name), count(songs(s)), () => start(s.id)])]); };
+  return { next, menu, draw, step, end, addTo, start, running: () => !!at(), piece: () => { const s = at(); return s ? s.items[run.i].id : null; } };
 }

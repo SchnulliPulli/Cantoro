@@ -52,6 +52,7 @@ export function tie(V, s) {
   for (const p in V.ann) if (p !== 'x') for (const a of V.ann[p] || []) { const k = anchor(s.geo, +p, ...first(a)); if (k) { a.k = k; a.q = [cut(s.geo[k[0]].st[k[1]][1]), cut(s.src[+p].ratio)]; } else delete a.k; }
   for (const m of V.view.marks || []) m.k = anchor(s.geo, m.p, m.x ?? 0.5, m.y || 0) || undefined;
   for (const L of V.view.links || []) L.k = [anchor(s.geo, ...L.a), anchor(s.geo, ...L.b)];
+  for (const B of V.view.btns || []) B.k = anchor(s.geo, ...B.b) || undefined;
   V.view.sig = s.sig;
 }
 /** after opening: when the lines break elsewhere, everything moves along. What has no staff here waits in ann.x */
@@ -66,6 +67,7 @@ export function untie(V, s) {
   }
   for (const m of v.marks || []) { const q = m.k && place(s.geo, m.k); if (q) { m.p = q[0]; m.x = cut(q[1]); m.y = cut(q[2]); } else m.p = Math.min(m.p, n - 1); }
   for (const L of v.links || []) ['a', 'b'].forEach((e, i) => { const q = L.k && L.k[i] && place(s.geo, L.k[i]); if (q) L[e] = [q[0], cut(q[1]), cut(q[2])]; else L[e][0] = Math.min(L[e][0], n - 1); });
+  for (const B of v.btns || []) { const q = B.k && place(s.geo, B.k); if (q) B.b = [q[0], cut(q[1]), cut(q[2])]; else B.b[0] = Math.min(B.b[0], n - 1); }
   delete v.turns; if ((v.pages || []).length) delete v.pages; v.sig = s.sig;
 }
 

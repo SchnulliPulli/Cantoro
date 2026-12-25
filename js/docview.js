@@ -2,7 +2,8 @@
 // musical stamps and text). Annotations are vectors per page in page-relative coordinates
 // (0..1), so they stay in place at every zoom level and on every device.
 //   ann = { [pageIndex]: [ { t: 'pen'|'hl', c: '#rrggbb', w: width (per 1000 of page width), p: [x, y, x, y, …] },
-//                          { t: 'stamp', s: 'mf', x, y, z: size (per 1000) } ] }
+//                          { t: 'stamp', s: 'mf', x, y, z: size (per 1000) },
+//                          { t: 'shape', s: 'line'|'arrow'|'box'|'ring'|'cresc'|'dim', p: [x1, y1, x2, y2], c, w } ] }   each with l: number of its layer (none = the first)
 //   view = { pages: [{ p: page of the file, r: turned by 0|90|180|270, c: [l, t, r, b] cut to this part, off }],
 //            links: [{ a: [page, x, y], b: [page, x, y] }], marks: [{ n: name, p, y }], … (stage.js) }
 // Annotations, marks and links always belong to the page of the file and its uncut, unturned picture.
@@ -38,8 +39,10 @@ export const docKind = (rec) => {
   const f = String((rec && (rec.file || rec.name)) || '');
   if (/\.pdf$/i.test(f) || (rec && rec.mime === 'application/pdf')) return 'pdf';
   if (/\.(png|jpe?g|webp|gif|bmp|heic|avif)$/i.test(f) || (rec && /^image\//.test(rec.mime || ''))) return 'img';
+  if (isText(f)) return 'text';
   return 'score';
 };
+export const isText = (f) => /\.(cho|crd|chopro|chordpro|pro|txt)$/i.test(f); // words with chords (songtext.js)
 
 const COLORS = ['#e5383b', '#2563eb', '#16a34a', '#111111', '#f59e0b'];
 const STAMPS = [
@@ -47,6 +50,8 @@ const STAMPS = [
   ['cresc.', 'crescendo'], ['dim.', 'diminuendo'], ['rit.', 'ritardando'], ['a tempo', 'a tempo'], ['♯', 'Kreuz'], ['♭', 'B'], ['♮', 'Auflösung'],
   ['1', 'Finger 1'], ['2', 'Finger 2'], ['3', 'Finger 3'], ['4', 'Finger 4'], ['5', 'Finger 5'], ['👓', 'Aufpassen!'], ['!', 'Achtung'], ['?', 'Frage'],
 ];
+const SHAPES = [['line', 'Linie', '<path d="M4 20 20 4"/>'], ['arrow', 'Pfeil', '<path d="M4 20 19 5M10 5h9v9"/>'], ['box', 'Kasten', '<rect x="4" y="6" width="16" height="12"/>'], ['ring', 'Kreis', '<ellipse cx="12" cy="12" rx="8" ry="6"/>'], ['cresc', 'Lauter werden (Gabel)', '<path d="M21 6 3 12l18 6"/>'], ['dim', 'Leiser werden (Gabel)', '<path d="m3 6 18 6-18 6"/>']];
+const shapeIco = (d) => `<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const ico = (n) => `<svg class="i"><use href="#i-${n}"/></svg>`;
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -60,9 +65,9 @@ export class DocView {
     this.rec = null; this.pdf = null; this.img = null;
     this.pages = []; // [{ el, cv, an, w, h, rendered, ratio }]
     this.ann = {};
-    this.undo = [];
-    this.tool = 'none'; // none | pen | hl | erase | stamp | text
-    this.color = COLORS[0]; this.width = 2.2; this.stamp = 'mf';
+    this.undo = []; this.redo = [];
+    this.tool = 'none'; // none | pen | hl | erase | stamp | text | shape | pick
+    this.color = COLORS[0]; this.width = 2.2; this.stamp = 'mf'; this.shape = 'cresc'; this.sel = null;
     this.zoom = 1;
     this.fit = localStorage.getItem('cantoro-dv-fit') || 'page'; // page = whole page visible (turn with a pedal), width = page width
     this.penSeen = false;
@@ -74,9 +79,10 @@ export class DocView {
     r.className = 'docview hidden';
     r.innerHTML = `
       <div class="dv-top">
-        <button class="dv-b dv-go" data-a="show" title="Nur das Blatt, im Vollbild (Mitte antippen zeigt die Bedienung wieder)">${ico('expand')}<span>Aufführen</span></button>
+        <button class="dv-b dv-go" data-a="perf" title="Aufführmodus: nur das Blatt. Tippen blättert, alles andere ist gesperrt">${ico('play')}<span>Aufführen</span></button>
+        <button class="dv-b dv-full" data-a="show" title="Vollbild: das Blatt füllt den Bildschirm, ein Tipp in die Mitte zeigt die Bedienung">${ico('expand')}<span>Vollbild</span></button>
         <button class="dv-b" data-a="prev" title="Vorherige Seite (←, Bild↑)">‹</button>
-        <span class="dv-page"></span>
+        <button class="dv-b dv-page" data-a="overview" title="Alle Seiten"></button>
         <button class="dv-b" data-a="next" title="Nächste Seite (→, Bild↓, Leertaste, Fußpedal)">›</button>
         <button class="dv-b" data-a="zout" title="Kleiner">−</button>
         <button class="dv-b dv-fit" data-a="fit" title="Ganze Seite / Seitenbreite">↔</button>
@@ -86,6 +92,7 @@ export class DocView {
         <button class="dv-b dv-voice" data-a="voice" title="Meine Stimme hervorheben, transponieren">${ico('mic')}<span>Meine Stimme</span></button>
         <button class="dv-b" data-a="marks" title="Stellen und Sprünge">${ico('pin')}<span>Stellen</span></button>
         <button class="dv-b" data-a="view" title="Ansicht und Seiten">${ico('eye')}<span>Ansicht</span></button>
+        <button class="dv-b dv-more" data-a="use" title="Alle Funktionen: Notiz, Knöpfe, Drucken, Üben, Stimmgerät …">${ico('grid')}<span>Mehr</span></button>
         <button class="dv-b dv-omr" data-a="omr" title="Diese Seite in bearbeitbare Noten umwandeln (Noten-Erkennung)">${ico('music')}<span>Noten erkennen</span></button>
         <span class="dv-clock" aria-hidden="true"></span>
       </div>
@@ -94,16 +101,22 @@ export class DocView {
         <button class="dv-t" data-t="pen" title="Stift">${ico('pen')}<span>Stift</span></button>
         <button class="dv-t" data-t="hl" title="Textmarker">${ico('marker')}<span>Marker</span></button>
         <button class="dv-t" data-t="stamp" title="Musik-Zeichen setzen">${ico('music')}<span class="dv-stamp-l">mf</span></button>
+        <button class="dv-t" data-t="shape" title="Linien, Pfeile, Kästen, Gabeln"><span class="dv-shape-l">${shapeIco(SHAPES[4][2])}</span><span>Form</span></button>
         <button class="dv-t" data-t="text" title="Text">${ico('text')}<span>Text</span></button>
         <button class="dv-t" data-t="erase" title="Radierer (auch: Stift-Taste / Stift-Rückseite)">${ico('eraser')}<span>Radierer</span></button>
+        <button class="dv-t" data-t="pick" title="Eingezeichnetes antippen: verschieben, ändern, löschen">${ico('pointer')}<span>Auswählen</span></button>
+        <button class="dv-b dv-lay" data-a="layers" title="Ebenen: Eingezeichnetes ein- und ausblenden">${ico('layers')}<span>Ebenen</span></button>
         <span class="dv-sep"></span>
         <span class="dv-colors">${COLORS.map((c, i) => `<button class="dv-c${i ? '' : ' on'}" data-c="${c}" style="--c:${c}" title="Farbe"></button>`).join('')}</span>
-        <select class="dv-w" title="Strichstärke"><option value="1.2">fein</option><option value="2.2" selected>mittel</option><option value="4">dick</option></select>
+        <select class="dv-w" title="Strichstärke, Größe von Zeichen und Text"><option value="1.2">fein</option><option value="2.2" selected>mittel</option><option value="4">dick</option></select>
         <span class="dv-sep"></span>
         <button class="dv-b" data-a="undo" title="Rückgängig (Strg+Z)">${ico('undo')}</button>
-        <button class="dv-b" data-a="clear" title="Alle Anmerkungen dieser Seite löschen">${ico('trash')}</button>
+        <button class="dv-b" data-a="redo" title="Wiederholen (Strg+Y)">${ico('redo')}</button>
+        <button class="dv-b" data-a="clear" title="Diese Ebene auf dieser Seite leeren">${ico('trash')}</button>
       </div>
       <div class="dv-stamps hidden">${STAMPS.map(([s, t]) => `<button data-s="${esc(s)}" title="${esc(t)}">${s === 'fermata' ? '<span class="dv-ferm">𝄐</span>' : esc(s)}</button>`).join('')}</div>
+      <div class="dv-stamps dv-shapes hidden">${SHAPES.map(([s, t, d]) => `<button data-s="${s}" title="${t}">${shapeIco(d)}</button>`).join('')}</div>
+      <div class="dv-pick hidden"><button data-p="less" title="Kleiner">−</button><button data-p="more" title="Größer">+</button><button data-p="text" title="Text ändern">${ico('text')}</button><button data-p="copy" title="Verdoppeln">${ico('copy')}</button><button data-p="del" title="Löschen">${ico('trash')}</button></div>
       <div class="dv-scroll"><div class="dv-pages"></div></div>
       <button class="dv-out" data-a="stage" title="Bedienung zeigen (Esc)">${ico('x')}</button>
       <div class="dv-busy hidden">Lädt …</div>`;
@@ -116,9 +129,9 @@ export class DocView {
     });
     r.querySelector('.dv-tools').addEventListener('click', (e) => {
       const t = e.target.closest('[data-t]');
-      if (t) { this.setTool(t.dataset.t === this.tool && t.dataset.t !== 'none' && t.dataset.t !== 'stamp' ? 'none' : t.dataset.t); if (t.dataset.t === 'stamp') this.stampPicker(true); return; }
+      if (t) { this.setTool(t.dataset.t === this.tool && t.dataset.t !== 'none' && !/^(stamp|shape)$/.test(t.dataset.t) ? 'none' : t.dataset.t); if (t.dataset.t === 'stamp') this.stampPicker(true); if (t.dataset.t === 'shape') this.shapePicker(true); return; }
       const c = e.target.closest('[data-c]');
-      if (c) { this.color = c.dataset.c; r.querySelectorAll('.dv-c').forEach((b) => b.classList.toggle('on', b === c)); if (this.tool === 'none' || this.tool === 'erase') this.setTool('pen'); return; }
+      if (c) { this.color = c.dataset.c; r.querySelectorAll('.dv-c').forEach((b) => b.classList.toggle('on', b === c)); if (this.sel) this.change((a) => { a.c = this.color; }); else if (this.tool === 'none' || this.tool === 'erase') this.setTool('pen'); return; }
       const a = e.target.closest('[data-a]'); if (a) this.action(a.dataset.a);
     });
     r.querySelector('.dv-w').onchange = (e) => { this.width = +e.target.value; };
@@ -128,6 +141,14 @@ export class DocView {
       r.querySelector('.dv-stamp-l').textContent = this.stamp === 'fermata' ? '𝄐' : this.stamp;
       this.stampPicker(false);
       this.setTool('stamp');
+    });
+    r.querySelector('.dv-shapes').addEventListener('click', (e) => { const b = e.target.closest('[data-s]'); if (!b) return; this.shape = b.dataset.s; r.querySelector('.dv-shape-l').innerHTML = shapeIco(SHAPES.find((q) => q[0] === this.shape)[2]); this.shapePicker(false); this.setTool('shape'); });
+    r.querySelector('.dv-pick').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-p]'), k = b && b.dataset.p; if (!k || !this.sel) return; const [p, a] = this.sel;
+      if (k === 'del') { this.pushUndo(); this.ann[p] = this.ann[p].filter((x) => x !== a); this.select(null); this.redraw(p); this.save(); }
+      else if (k === 'copy') { this.pushUndo(); const n = JSON.parse(JSON.stringify(a)); this.move(n, 0.02, 0.02); this.ann[p].push(n); this.select([p, n]); this.redraw(p); this.save(); }
+      else if (k === 'text') { const t = prompt('Text:', a.s); if (t && t.trim()) this.change((q) => { q.s = t.trim().slice(0, 200); }); }
+      else { const f = k === 'more' ? 1.2 : 1 / 1.2; this.change((q) => { if (q.z) q.z = Math.max(8, Math.min(160, q.z * f)); else { const [x0, y0, x1, y1] = this.box(q), cx = (x0 + x1) / 2, cy = (y0 + y1) / 2; q.p = q.p.map((v, i) => +(i % 2 ? cy + (v - cy) * f : cx + (v - cx) * f).toFixed(4)); } }); }
     });
     this.scroller.addEventListener('scroll', () => { this.updatePageNo(); this.lazyRender(); }, { passive: true });
     new ResizeObserver(() => { const s = this.scroller; if (this.rec && s.clientWidth && (Math.abs(s.clientWidth - (this.lastW || 0)) > 20 || (this.fit === 'page' && Math.abs(s.clientHeight - (this.lastH || 0)) > 20))) { const at = this.cur || 0; this.layout(); if (this.fit === 'page' || this.paged) this.goTo(at, 0, true); } }).observe(this.scroller);
@@ -140,8 +161,8 @@ export class DocView {
     this.rec = rec;
     this.ann = rec.ann && typeof rec.ann === 'object' ? JSON.parse(JSON.stringify(rec.ann)) : {};
     this.view = rec.view && typeof rec.view === 'object' ? JSON.parse(JSON.stringify(rec.view)) : {};
-    this.undo = [];
-    this.root.classList.toggle('sheet', !!rec.sheet);
+    this.undo = []; this.redo = []; this.sel = null;
+    this.root.classList.toggle('sheet', !!rec.sheet); this.root.classList.toggle('songtext', !!rec.words);
     this.root.classList.remove('hidden');
     this.root.querySelector('.dv-busy').classList.remove('hidden');
     document.addEventListener('keydown', this.keyH, true);
@@ -152,7 +173,7 @@ export class DocView {
     try {
       const kind = rec.sheet ? 'sheet' : docKind(rec);
       const buf = rec.data instanceof ArrayBuffer ? rec.data : rec.data && rec.data.buffer ? rec.data.buffer : rec.data;
-      if (kind === 'sheet') { // notes: engraved into pages (sing.js)
+      if (kind === 'sheet') { // notes or a text with chords: engraved into pages (sing.js)
         src.push(...await rec.sheet()); if (!mine()) return;
         if (rec.placed) rec.placed(this);
       } else if (kind === 'pdf') {
@@ -344,6 +365,7 @@ export class DocView {
     else { const mid = this.scroller.scrollTop + this.scroller.clientHeight * 0.35; for (const P of this.pages) if (P.el.offsetTop <= mid) cur = P.i; }
     const was = this.cur; this.cur = cur;
     this.root.querySelector('.dv-page').textContent = `${cur + 1}${this.paged && this.cols === 2 && cur + 1 < this.pages.length ? '–' + (cur + 2) : ''} / ${this.pages.length}`;
+    if (this.extra && this.extra.pageNo) this.extra.pageNo(cur);
     if (this.rec && !this.restoring && this.rec.dvPage !== cur) { this.rec.dvPage = cur; this.dirtyMeta = true; }
     if (was !== cur && !this.restoring && this.extra && this.extra.turned) this.extra.turned(cur);
   }
@@ -381,39 +403,43 @@ export class DocView {
   atEnd(d) { if (this.onEnd) this.onEnd(d); }
   setMode(m) { const at = this.cur || 0; this.mode = m; localStorage.setItem('cantoro-dv-mode', m); this.half = false; this.pos = m === 'two' ? at - (at % 2) : at; this.layout(); this.goTo(at, 0, true); }
   // stage: nothing but the sheet. A tap in the middle brings the controls back
-  setStage(on) { if (this.stage === on) return; this.stage = on; this.root.classList.toggle('stage', on); if (on) { this.setTool('none'); this.toast('Rand antippen: blättern · Mitte antippen: Bedienung zeigen', 2600); } if (this.extra && this.extra.staged) this.extra.staged(on); }
+  // Over it lies an overlay with all controls; in the performance mode everything but turning is locked
+  setOver(on) { this.over = on; this.root.classList.toggle('over', on); if (!on && this.stage) this.setTool('none'); if (this.extra && this.extra.over) this.extra.over(on); }
+  setPerf(on) { if (this.perf === on) return; if (on) this.setStage(true); this.perf = on; this.root.classList.toggle('perf', on); if (on) { this.setOver(false); if (this.zoom !== 1) this.setZoom(1); this.toast('Aufführmodus: Tippen blättert weiter, am linken Rand zurück. Der Knopf unten rechts zeigt die Schnellwahl.', 4500); } else this.toast('Aufführmodus beendet', 1200); if (this.extra && this.extra.perfed) this.extra.perfed(on); }
+  setStage(on) { if (this.stage === on) return; if (!on) { this.perf = false; this.root.classList.remove('perf'); } this.stage = on; this.root.classList.toggle('stage', on); this.setOver(false); if (on) { this.setTool('none'); const n = +localStorage.getItem('cantoro-dv-hint') || 0; if (n < 3) { localStorage.setItem('cantoro-dv-hint', n + 1); this.toast('Rand antippen: blättern · Mitte antippen: Bedienung', 2600); } } if (this.extra && this.extra.staged) this.extra.staged(on); }
   // taps at the left and right edge turn the page, a tap in the middle hides or shows the controls; swiping turns, too
   bindTaps() {
     const sc = this.scroller; let d = null, drawn = 0;
-    const at = (x) => { const r = sc.getBoundingClientRect(), u = (x - r.left) / r.width; if ((this.paged || this.stage) && (u < 0.25 || u > 0.75)) this.turn(u < 0.5 ? -1 : 1); else this.setStage(!this.stage); };
+    const at = (x, y) => { const r = sc.getBoundingClientRect(), u = (x - r.left) / r.width; if (this.extra && this.extra.zone && this.extra.zone(u, (y - r.top) / r.height)) return; if (this.perf) this.turn(u < 0.25 ? -1 : 1); else if ((this.paged || this.stage) && (u < 0.25 || u > 0.75)) this.turn(u < 0.5 ? -1 : 1); else if (this.stage) this.setOver(!this.over); else this.setStage(true); };
     sc.addEventListener('pointerdown', (e) => { if (e.pointerType === 'pen') drawn = e.timeStamp; d = d && d.id !== e.pointerId && e.timeStamp - d.at < 600 ? { many: true, id: e.pointerId, at: e.timeStamp } : { id: e.pointerId, x: e.clientX, y: e.clientY, at: e.timeStamp, touch: e.pointerType === 'touch' }; }, true);
     sc.addEventListener('pointerup', (e) => {
       const q = d; d = null; if (!q || q.many || this.live || q.id !== e.pointerId || this.tool !== 'none' || !q.touch) return;
       const dx = e.clientX - q.x, dy = e.clientY - q.y;
       // a finger counts when it lifts: the click that follows gets lost when the page under it has just been turned
-      if (Math.hypot(dx, dy) < 12 && e.timeStamp - q.at < 500 && !e.target.closest('.dv-pin') && performance.now() - (this.pinched || -1e4) > 350) { this.tapped = performance.now(); at(e.clientX); return; }
+      if (Math.hypot(dx, dy) < 12 && e.timeStamp - q.at < 500 && !e.target.closest('.dv-pin, .dv-sb') && performance.now() - (this.pinched || -1e4) > 350) { this.tapped = performance.now(); at(e.clientX, e.clientY); return; }
       if (this.paged && Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5 && sc.scrollWidth <= sc.clientWidth + 2) { this.swiped = e.timeStamp; this.turn(dx < 0 ? 1 : -1); }
     }, true);
     sc.addEventListener('click', (e) => {
-      if (e.target.closest('.dv-pin') || e.timeStamp - drawn < 700 || e.pointerType === 'pen' || e.timeStamp - (this.swiped || -1e4) < 60 || performance.now() - (this.pinched || -1e4) < 350) return;
+      if (e.target.closest('.dv-pin, .dv-sb') || e.timeStamp - drawn < 700 || e.pointerType === 'pen' || e.timeStamp - (this.swiped || -1e4) < 60 || performance.now() - (this.pinched || -1e4) < 350) return;
       if (this.tool === 'link') { const P = this.pages.find((x) => x.an === e.target); if (P && this.onPick) { const r = P.an.getBoundingClientRect(); this.onPick(P, this.inv(P, (e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height)); } return; }
       if (this.tool !== 'none' || performance.now() - (this.tapped || -1e4) < 700 || (!this.paged && !this.stage)) return;
-      at(e.clientX);
+      at(e.clientX, e.clientY);
     });
   }
   bindPinch() {
-    const sc = this.scroller, two = (e) => { const [a, b] = e.touches; return { d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2 }; }; let g = null, raf = 0;
-    sc.addEventListener('touchstart', (e) => { if (e.touches.length !== 2) return; e.preventDefault(); g = { ...two(e), z: this.zoom }; this.live = true; }, { passive: false });
+    const sc = this.scroller, two = (e) => { const [a, b] = e.touches; return { d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2 }; }; let g = null, raf = 0, fin = 0, t0 = 0;
+    sc.addEventListener('touchstart', (e) => { if (e.touches.length > 1) { fin = Math.max(fin, e.touches.length); t0 = fin === 2 ? performance.now() : t0; } if (e.touches.length !== 2) return; e.preventDefault(); if (this.perf) { this.pinched = performance.now(); return; } g = { ...two(e), z: this.zoom }; this.live = true; }, { passive: false });
     sc.addEventListener('touchmove', (e) => {
       if (!g || e.touches.length < 2) return; e.preventDefault(); const n = two(e);
       if (!raf) raf = requestAnimationFrame(() => { raf = 0; if (!g) return; sc.scrollLeft -= n.x - g.x; sc.scrollTop -= n.y - g.y; g.x = n.x; g.y = n.y; this.setZoom((g.z * n.d) / g.d, n.x, n.y); });
     }, { passive: false });
-    const end = (e) => { if (!g || e.touches.length > 1) return; g = null; cancelAnimationFrame(raf); raf = 0; this.live = false; this.pinched = performance.now(); this.layout(); };
+    const end = (e) => { if (!e.touches.length && fin) { const n = fin, z = !g || Math.abs(this.zoom - g.z) < 0.02; fin = 0; if (z && performance.now() - t0 < 300 && this.tool === 'none') { this.pinched = performance.now(); if (this.extra && this.extra.fingers) this.extra.fingers(n); } } if (!g || e.touches.length > 1) return; g = null; cancelAnimationFrame(raf); raf = 0; this.live = false; this.pinched = performance.now(); this.layout(); };
     sc.addEventListener('touchend', end); sc.addEventListener('touchcancel', end);
   }
   // jump marks on the pages: a tap on the first of a pair leads to the second
   placePins() {
-    this.pagesEl.querySelectorAll('.dv-pin').forEach((x) => x.remove());
+    this.pagesEl.querySelectorAll('.dv-pin, .dv-sb').forEach((x) => x.remove());
+    (this.view.btns || []).forEach((B, k) => { for (const P of this.pages) if (P.src === B.b[0]) { const [u, v] = this.fwd(P, B.b[1], B.b[2]); if (u < -0.02 || v < -0.02 || u > 1.02 || v > 1.02) continue; const b = document.createElement('button'); b.className = 'dv-sb'; b.dataset.k = k; b.style.cssText = `left:${u * 100}%;top:${v * 100}%`; if (this.extra && this.extra.face) this.extra.face(b, B, k); P.el.appendChild(b); } });
     (this.view.links || []).forEach((L, k) => ['a', 'b'].forEach((end) => {
       for (const P of this.pages) if (P.src === L[end][0]) {
         const [u, v] = this.fwd(P, L[end][1], L[end][2]); if (u < -0.02 || v < -0.02 || u > 1.02 || v > 1.02) continue;
@@ -436,15 +462,17 @@ export class DocView {
     else if (a === 'zout') this.setZoom(this.zoom / 1.2);
     else if (a === 'fit') { if (this.zoom === 1) { this.fit = this.fit === 'page' ? 'width' : 'page'; localStorage.setItem('cantoro-dv-fit', this.fit); } this.setZoom(1); }
     else if (a === 'undo') this.doUndo();
+    else if (a === 'redo') this.doUndo(true);
     else if (a === 'omr') this.pageImage().then((c) => { if (c && this.onOmr) this.onOmr(c, { name: this.rec.name || 'Dokument', page: this.srcNow() + 1, id: this.rec.id, count: this.src.length, pageImage: (i) => this.pageImage(i) }); });
     else if (a === 'stage') this.setStage(!this.stage);
-    else if (a === 'show') { this.setStage(true); if (this.onShow) this.onShow(); }
-    else if (this.extra && typeof this.extra[a] === 'function' && /^(view|marks|run|tones|voice)$/.test(a)) this.extra[a](btn);
+    else if (a === 'show') { this.setStage(!this.stage); if (this.stage && this.onShow) this.onShow(); }
+    else if (a === 'perf') { this.setPerf(true); if (this.onShow) this.onShow(); }
+    else if (this.extra && typeof this.extra[a] === 'function' && /^(view|marks|run|tones|voice|layers|overview|lock|note|btns|recs|find|files|use|send|mic)$/.test(a)) this.extra[a](btn);
     else if (a === 'clear') {
       const i = this.srcNow();
-      if (!(this.ann[i] || []).length) return;
-      this.pushUndo();
-      delete this.ann[i];
+      const id = this.layer(), L = (this.ann[i] || []).filter((q) => (q.l || 0) !== id); if (L.length === (this.ann[i] || []).length) return;
+      this.pushUndo(); this.select(null);
+      if (L.length) this.ann[i] = L; else delete this.ann[i];
       this.pages.forEach((P) => P.src === i && this.drawAnn(P));
       this.save();
     }
@@ -462,21 +490,24 @@ export class DocView {
     this.tool = t;
     this.root.querySelectorAll('.dv-t').forEach((b) => b.classList.toggle('on', b.dataset.t === t));
     this.root.classList.toggle('drawing', t !== 'none' && t !== 'link'); this.root.classList.toggle('picking', t === 'link');
-    if (t !== 'stamp') this.stampPicker(false);
+    if (t !== 'stamp') this.stampPicker(false); if (t !== 'shape') this.shapePicker(false); if (t !== 'pick') this.select(null);
   }
-  stampPicker(on) { this.root.querySelector('.dv-stamps').classList.toggle('hidden', !on); }
+  shapePicker(on) { this.root.querySelector('.dv-shapes').classList.toggle('hidden', !on); if (on) this.stampPicker(false); }
+  stampPicker(on) { if (on) this.shapePicker(false); this.root.querySelector('.dv-stamps').classList.toggle('hidden', !on); }
   onKey(e) {
     if (!this.rec || !this.root.offsetWidth || e.altKey && /^Digit/.test(e.code)) return;
     if (e.defaultPrevented || (e.target.closest && e.target.closest('input, textarea, select')) || document.querySelector('.lib-dlg, #popMenu:not(.hidden)')) return;
     if (this.extra && this.extra.key && this.extra.key(e)) { e.preventDefault(); e.stopPropagation(); return; }
     const k = e.key;
     let used = true;
-    if (k === 'Escape') { if (!this.root.querySelector('.dv-stamps').classList.contains('hidden')) this.stampPicker(false); else if (this.tool !== 'none') this.setTool('none'); else if (this.extra && this.extra.esc && this.extra.esc()) { /* a panel */ } else if (this.stage) this.setStage(false); else if (this.onEsc) this.onEsc(); else this.close(); }
+    if (k === 'Escape') { if (!this.root.querySelector('.dv-stamps').classList.contains('hidden')) this.stampPicker(false); else if (!this.root.querySelector('.dv-shapes').classList.contains('hidden')) this.shapePicker(false); else if (this.sel) this.select(null); else if (this.tool !== 'none') this.setTool('none'); else if (this.extra && this.extra.esc && this.extra.esc()) { /* a panel */ } else if (this.perf) this.setPerf(false); else if (this.over) this.setOver(false); else if (this.stage) this.setStage(false); else if (this.onEsc) this.onEsc(); else this.close(); }
     else if (k === 'PageDown' || k === 'ArrowRight' || k === ' ' || k === 'ArrowDown' && e.altKey) this.turn(1);
     else if (k === 'PageUp' || k === 'ArrowLeft' || k === 'ArrowUp' && e.altKey) this.turn(-1);
     else if (k === 'Home') this.goTo(0);
     else if (k === 'End') this.goTo(this.pages.length - 1);
-    else if ((e.ctrlKey || e.metaKey) && (k === 'z' || k === 'Z')) this.doUndo();
+    else if ((e.ctrlKey || e.metaKey) && (k === 'z' || k === 'Z')) this.doUndo(e.shiftKey);
+    else if ((e.ctrlKey || e.metaKey) && (k === 'y' || k === 'Y')) this.doUndo(true);
+    else if ((k === 'Delete' || k === 'Backspace') && this.sel) this.root.querySelector('[data-p=del]').click();
     else if ((e.ctrlKey || e.metaKey) && (k === '+' || k === '=')) this.setZoom(this.zoom * 1.2);
     else if ((e.ctrlKey || e.metaKey) && k === '-') this.setZoom(this.zoom / 1.2);
     else used = false;
@@ -484,10 +515,42 @@ export class DocView {
   }
 
   // ----- annotations -----
-  pushUndo() { this.undo.push(JSON.stringify(this.ann)); if (this.undo.length > 80) this.undo.shift(); }
-  doUndo() {
-    const s = this.undo.pop();
+  // layers: view.layers = [{ i: number, n: name, off }], view.lay = the one that is written on. Without any there is just one
+  layer() { const L = this.view.layers || [], q = L.find((x) => x.i === (this.view.lay || 0)); return q ? q.i : 0; }
+  hidden(a) { const q = (this.view.layers || []).find((x) => x.i === (a.l || 0)); return !!(q && q.off); }
+  add(p, a) { const l = this.layer(), q = (this.view.layers || []).find((x) => x.i === l); if (l) a.l = l; if (q && q.off) { delete q.off; this.saveView({}); this.pages.forEach((P) => this.drawAnn(P)); } (this.ann[p] = this.ann[p] || []).push(a); }
+  redraw(p) { this.pages.forEach((q) => q.src === p && q.rendered && this.drawAnn(q)); }
+  // the chosen mark: [page of the file, mark]
+  select(s) { const was = this.sel; this.sel = s; const b = this.root.querySelector('.dv-pick'); b.classList.toggle('hidden', !s); if (s) b.querySelector('[data-p=text]').hidden = s[1].t !== 'stamp'; if (was) this.redraw(was[0]); if (s) this.redraw(s[0]); }
+  change(f) { this.pushUndo(); f(this.sel[1]); this.redraw(this.sel[0]); this.save(); }
+  move(a, dx, dy) { if (a.p) a.p = a.p.map((v, i) => +(v + (i % 2 ? dy : dx)).toFixed(4)); else { a.x = +(a.x + dx).toFixed(4); a.y = +(a.y + dy).toFixed(4); } }
+  box(a, own = 0.7) {
+    if (a.p) { const X = a.p.filter((_, i) => !(i % 2)), Y = a.p.filter((_, i) => i % 2); return [Math.min(...X), Math.min(...Y), Math.max(...X), Math.max(...Y)]; }
+    const L = String(a.s).split('\n'), w = (a.z / 1000) * Math.max(0.6, Math.max(...L.map((s) => s.length)) * (a.s.length > 3 ? 0.3 : 0.5)), h = ((a.z / 1000) * own * (a.s.length > 3 ? 0.6 : 1) * L.length); return [a.x - w / 2, a.y - h / 2, a.x + w / 2, a.y + h / 2];
+  }
+  hit(P, x, y) {
+    const rx = 0.014, ry = rx * P.own; let best = null, bd = 1;
+    for (const a of (this.ann[P.src] || []).slice().reverse()) {
+      if (this.hidden(a)) continue; let d = 9;
+      if (a.t === 'stamp') { const b = this.box(a, P.own); d = Math.max(b[0] - x, x - b[2], 0) / rx + Math.max(b[1] - y, y - b[3], 0) / ry; }
+      else for (const l of this.lines(a)) for (let k = 0; k < l.length - 2 || k === 0; k += 2) { const ax = l[k] / rx, ay = l[k + 1] / ry, bx = (l[k + 2] ?? l[k]) / rx, by = (l[k + 3] ?? l[k + 1]) / ry, L = (bx - ax) ** 2 + (by - ay) ** 2, t = L ? Math.max(0, Math.min(1, ((x / rx - ax) * (bx - ax) + (y / ry - ay) * (by - ay)) / L)) : 0; d = Math.min(d, Math.hypot(x / rx - ax - t * (bx - ax), y / ry - ay - t * (by - ay))); }
+      if (d < bd) { bd = d; best = a; }
+    }
+    return best;
+  }
+  // a mark as lines, on the page of the file
+  lines(a) {
+    if (a.t !== 'shape') return [a.p]; const [x, y, u, v] = a.p, X = Math.min(x, u), Y = Math.min(y, v), W = Math.abs(u - x), H = Math.abs(v - y), m = (y + v) / 2, g = Math.max(H, 0.012) / 2;
+    if (a.s === 'box') return [[X, Y, X + W, Y, X + W, Y + H, X, Y + H, X, Y]];
+    if (a.s === 'ring') return [Array.from({ length: 41 }, (_, i) => { const t = (i / 40) * Math.PI * 2; return [X + W / 2 + (Math.cos(t) * W) / 2, Y + H / 2 + (Math.sin(t) * H) / 2]; }).flat()];
+    if (a.s === 'cresc') return [[X + W, m - g, X, m, X + W, m + g]]; if (a.s === 'dim') return [[X, m - g, X + W, m, X, m + g]];
+    return [[x, y, u, v]];
+  }
+  pushUndo() { this.redo = []; this.undo.push(JSON.stringify(this.ann)); if (this.undo.length > 80) this.undo.shift(); }
+  doUndo(again = false) {
+    const s = (again ? this.redo : this.undo).pop();
     if (s == null) return;
+    (again ? this.undo : this.redo).push(JSON.stringify(this.ann)); this.select(null);
     this.ann = JSON.parse(s);
     this.pages.forEach((P) => this.drawAnn(P));
     this.save();
@@ -512,7 +575,7 @@ export class DocView {
     const W = P.an.width, H = P.an.height;
     if (!W) return;
     c.clearRect(0, 0, W, H);
-    const list = (this.ann[P.src] || []).concat(live ? [live] : []);
+    const list = (this.ann[P.src] || []).filter((a) => !this.hidden(a)).concat(live ? [live] : []);
     const U = P.rot % 180 ? H / P.ch : W / P.cw, at = (x, y) => { const q = this.fwd(P, x, y); return [q[0] * W, q[1] * H]; }; // U = width of the whole, unturned page
     for (const a of list) {
       if (a.t === 'pen' || a.t === 'hl') {
@@ -532,6 +595,11 @@ export class DocView {
         }
         c.stroke();
         c.restore();
+      } else if (a.t === 'shape') {
+        c.save(); c.strokeStyle = c.fillStyle = a.c; c.lineWidth = Math.max(1, (a.w / 1000) * U); c.lineCap = c.lineJoin = 'round';
+        for (const l of this.lines(a)) { c.beginPath(); for (let k = 0; k < l.length; k += 2) c.lineTo(...at(l[k], l[k + 1])); c.stroke(); }
+        if (a.s === 'arrow') { const [x, y] = at(a.p[2], a.p[3]), [x0, y0] = at(a.p[0], a.p[1]), t = Math.atan2(y - y0, x - x0), h = (0.006 + a.w / 250) * U; c.beginPath(); c.moveTo(x + h * 0.2 * Math.cos(t), y + h * 0.2 * Math.sin(t)); for (const s of [-1, 1]) c.lineTo(x - h * Math.cos(t + s * 0.45), y - h * Math.sin(t + s * 0.45)); c.closePath(); c.fill(); }
+        c.restore();
       } else if (a.t === 'stamp') {
         const size = (a.z / 1000) * U;
         c.save();
@@ -544,25 +612,19 @@ export class DocView {
         } else {
           const dyn = /^(p|mp|mf|f|ff)$/.test(a.s);
           c.font = `${dyn ? 'italic bold ' : a.s.length > 2 ? 'italic ' : 'bold '}${Math.round(size * (a.s.length > 3 ? 0.6 : 1))}px ${dyn || a.s.length > 2 ? 'Georgia, "Times New Roman", serif' : 'system-ui, sans-serif'}`;
-          c.fillText(a.s, x, y);
+          const T = String(a.s).split('\n'), lh = size * (a.s.length > 3 ? 0.6 : 1) * 1.2; T.forEach((s, i) => c.fillText(s, x, y + (i - (T.length - 1) / 2) * lh));
         }
         c.restore();
       }
     }
+    if (this.sel && this.sel[0] === P.src && !this.printing) { const b = this.box(this.sel[1], P.own), g = 0.008, q = [at(b[0] - g, b[1] - g * P.own), at(b[2] + g, b[3] + g * P.own)]; c.save(); c.setLineDash([U * 0.008, U * 0.005]); c.lineWidth = Math.max(1.5, U * 0.002); c.strokeStyle = '#6d5efc'; c.strokeRect(Math.min(q[0][0], q[1][0]), Math.min(q[0][1], q[1][1]), Math.abs(q[1][0] - q[0][0]), Math.abs(q[1][1] - q[0][1])); c.restore(); }
   }
   // point on the page of the file in 0..1
   rel(P, e) { const r = P.an.getBoundingClientRect(); return this.inv(P, (e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height); }
   eraseAt(P, x, y) {
     const list = this.ann[P.src];
     if (!list || !list.length) return false;
-    const rx = 0.018, ry = rx * P.own;
-    const hit = (a) => {
-      if (a.t === 'stamp') return Math.abs(a.x - x) < rx * 1.6 && Math.abs(a.y - y) < ry * 1.6;
-      for (let k = 0; k < a.p.length; k += 2) if (Math.abs(a.p[k] - x) < rx && Math.abs(a.p[k + 1] - y) < ry) return true;
-      return false;
-    };
-    const keep = list.filter((a) => !hit(a));
-    if (keep.length === list.length) return false;
+    const h = this.hit(P, x, y); if (!h) return false; const keep = list.filter((a) => a !== h);
     if (!this.erasing) { this.pushUndo(); this.erasing = true; }
     this.ann[P.src] = keep;
     this.drawAnn(P);
@@ -576,30 +638,36 @@ export class DocView {
       const penBtn = e.pointerType === 'pen' && ((e.buttons & 32) || (e.buttons & 2));
       let tool = penBtn ? 'erase' : this.tool;
       // the pen draws even in "Ansehen" (a pen is for writing); with a pen around, fingers only scroll
-      if (tool === 'none' && e.pointerType === 'pen') tool = 'pen';
+      if (tool === 'none' && e.pointerType === 'pen' && !this.perf) tool = 'pen'; if (this.perf) tool = 'none';
       if (tool === 'none' || tool === 'link') return;
       if (e.pointerType === 'touch' && this.penSeen) return;
       e.preventDefault();
       try { an.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
       const [x, y] = this.rel(P, e);
       pid = e.pointerId;
+      if (tool === 'pick') { const a = this.hit(P, x, y); this.select(a ? [P.src, a] : null); cur = a ? { drag: a, x, y } : null; if (!a) pid = null; return; }
       if (tool === 'erase') { this.erasing = false; this.eraseAt(P, x, y); cur = { erase: true }; return; }
       if (tool === 'stamp' || tool === 'text') {
         let s = this.stamp;
-        if (tool === 'text') { s = prompt('Text für die Anmerkung:', ''); if (!s) { pid = null; return; } s = s.slice(0, 60); }
+        if (tool === 'text') { s = prompt('Text für die Anmerkung ( | beginnt eine neue Zeile):', ''); if (!s) { pid = null; return; } s = s.slice(0, 200).replace(/\s*\|\s*/g, '\n'); }
         this.pushUndo();
-        (this.ann[P.src] = this.ann[P.src] || []).push({ t: 'stamp', s, x: +x.toFixed(4), y: +y.toFixed(4), z: tool === 'text' ? 22 : 34, c: this.color });
+        this.add(P.src, { t: 'stamp', s, x: +x.toFixed(4), y: +y.toFixed(4), z: (tool === 'text' ? 28 : 34) * (this.width < 2 ? 0.75 : this.width > 3 ? 1.45 : 1), c: this.color });
         this.drawAnn(P); this.save();
         pid = null;
         return;
       }
+      if (tool === 'shape') { const v = [+x.toFixed(4), +y.toFixed(4)]; cur = { t: 'shape', s: this.shape, c: this.color, w: this.width, p: [...v, ...v] }; return; }
       cur = { t: tool, c: tool === 'hl' ? (this.color === '#111111' ? '#f59e0b' : this.color) : this.color, w: tool === 'hl' ? 14 : this.width * (e.pointerType === 'pen' && e.pressure ? 0.6 + e.pressure * 0.8 : 1), p: [+x.toFixed(4), +y.toFixed(4)] };
       this.drawAnn(P, cur);
     });
     an.addEventListener('pointermove', (e) => {
       if (pid !== e.pointerId || !cur) return;
-      if (this.live && !cur.erase) { cur = null; pid = null; this.drawAnn(P); return; } // a second finger: zooming, not writing
+      if (this.live && !cur.erase && !cur.drag) { cur = null; pid = null; this.drawAnn(P); return; } // a second finger: zooming, not writing
       e.preventDefault();
+      if (cur.drag || cur.t === 'shape') {
+        const [x, y] = this.rel(P, e); if (cur.drag) { if (!cur.moved) { if (Math.hypot(x - cur.x, (y - cur.y) / P.own) < 0.006) return; cur.moved = true; this.pushUndo(); } this.move(cur.drag, x - cur.x, y - cur.y); cur.x = x; cur.y = y; } else { cur.p[2] = +x.toFixed(4); cur.p[3] = +y.toFixed(4); if (/^(line|arrow)$/.test(cur.s) && Math.abs(cur.p[3] - cur.p[1]) < 0.012) cur.p[3] = cur.p[1]; }
+        if (!this.raf) this.raf = requestAnimationFrame(() => { this.raf = null; this.drawAnn(P, cur && cur.t === 'shape' ? cur : null); }); return;
+      }
       const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
       for (const ev of evs.length ? evs : [e]) {
         const [x, y] = this.rel(P, ev);
@@ -616,9 +684,11 @@ export class DocView {
       if (pid !== e.pointerId) return;
       pid = null;
       if (cur && cur.erase) { if (this.erasing) this.save(); this.erasing = false; cur = null; return; }
+      if (cur && cur.drag) { if (cur.moved) { this.save(); this.redraw(P.src); } cur = null; return; }
+      if (cur && cur.t === 'shape' && Math.hypot(cur.p[2] - cur.p[0], (cur.p[3] - cur.p[1]) / P.own) < 0.012) { cur = null; this.drawAnn(P); return; }
       if (cur && cur.p.length >= 2) {
         this.pushUndo();
-        (this.ann[P.src] = this.ann[P.src] || []).push(cur);
+        this.add(P.src, cur);
         this.save();
       }
       cur = null;
