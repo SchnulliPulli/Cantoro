@@ -8,6 +8,7 @@ import { quantiseTake, takeLatency } from './rhythm.js';
 import { segmentSung } from './singcap.js';
 import { drumOf, drumName, drumHeight, drumAt, drumFrom, drumShift, DRUM_LETTER } from './drums.js';
 import { writeBar } from './drumgrid.js';
+import { dropVoice, beside } from './takt.js';
 export const VOICES = 2;
 
 export const DIV = 48; // divisions per quarter note
@@ -449,7 +450,7 @@ function openAt(sc, ev, t) {
   ev.splice(i, 1, ...all);
   return i + head.length;
 }
-const plainRest = (e) => e.rest && !e.gr && Object.keys(e).every((k) => ['d', 'dots', 'rest', 'n', 'tup', 'tl', 'tie', 'sx'].includes(k)); // sx: place on the scanned sheet
+const plainRest = (e) => e.rest && !e.gr && Object.keys(e).every((k) => ['d', 'dots', 'rest', 'n', 'tup', 'tl', 'tie', 'sx', 'hid'].includes(k)); // sx: place on the scanned sheet
 // neighbouring plain rests a..b are written as few rests as the meter allows (whole measures as one)
 function mergeRests(sc, ev, a, b) {
   for (let i = b; i >= a;) {
@@ -936,7 +937,7 @@ export function toMusicXML(sc, opt = {}) {
             notes.forEach((nt, ni) => {
               const b = [];
               const nc = nt ? colorOf(q.gi, q.ei, v, ni) : cc;
-              b.push(`<note${nc ? ` color="${nc}"` : ''}>`);
+              b.push(`<note${e.rest && e.hid ? ' print-object="no"' : ''}${nc ? ` color="${nc}"` : ''}>`);
               if (e.gr) b.push(`<grace${e.gr === 'app' ? '' : ' slash="yes"'}/>`);
               else if (e.cue) b.push('<cue/>');
               if (ni > 0) b.push('<chord/>');
@@ -1460,7 +1461,15 @@ export class Editor {
     const ev = this.list(D.gi, D.v); if (JSON.stringify(ev.slice(D.a, D.z)) !== D.old) return false;
     this.snapshot(); ev.splice(D.a, D.z - D.a, ...JSON.parse(JSON.stringify(D.ev))); if (ev[D.a - 1]) fixTie(ev, D.a - 1); fixTie(ev, D.a + D.ev.length - 1); fixSlurs(ev);
     this.staff = D.gi; this.voice = D.v; this.anchor = null; this.msel = []; this.sel = D.a + D.i; this.selByUser = true; if (D.ni != null) this.msel = [{ gi: D.gi, v: D.v, ei: this.sel, ni: D.ni }];
+    if (D.oth && D.oth.length && D.ev.every((e) => e.rest)) { const r = dropVoice(this.sc, D.gi, D.v, D.m); if (r) { this.voice = r.v; this.sel = r.ei; } } // nothing left of this voice
     this.changed(); return true;
+  }
+  // how many voices have notes in the bar at the cursor, besides the selected one
+  besides() { const L = layout(this.sc), q = (L.pv[this.voice][this.staff] || []).find((z) => z.ei === this.sel); return q ? beside(L, this.staff, this.voice, L.measAt(q.t + 0.01)).length : 0; }
+  // the selected voice out of the bar at the cursor
+  dropBarVoice() {
+    const L = layout(this.sc), q = (L.pv[this.voice][this.staff] || []).find((z) => z.ei === this.sel); if (!q) return false; const gi = this.staff; this.snapshot(); const r = dropVoice(this.sc, gi, this.voice, L.measAt(q.t + 0.01)); if (!r) { this.undoStack.pop(); return false; }
+    this.staff = gi; this.voice = r.v; this.sel = r.ei; this.anchor = null; this.msel = []; this.selByUser = true; [0, 1, 2, 3].forEach((v) => { const l = this.list(gi, v); if (l && l.length) { l.forEach((e, i) => { if (e.tie) fixTie(l, i); }); fixSlurs(l); } }); this.changed(); return true;
   }
   refreshNotes(tn) {
     new Set(tn.map((x) => x.e)).forEach((e) => {
@@ -1692,7 +1701,7 @@ export class Editor {
     if (this.undoStack.length > 150) this.undoStack.shift();
     this.redoStack = [];
   }
-  restore(s) { const o = JSON.parse(s); this.sc = o.sc; this.staff = Math.min(o.staff, this.staves.length - 1); this.voice = o.voice || 0; this.sel = Math.min(o.sel, this.ev.length - 1); this.anchor = null; this.msel = []; this.changed(); }
+  restore(s) { const o = JSON.parse(s); this.sc = this.hooks.older ? this.hooks.older(o.sc) : o.sc; this.staff = Math.min(o.staff, this.staves.length - 1); this.voice = o.voice || 0; this.sel = Math.min(o.sel, this.ev.length - 1); this.anchor = null; this.msel = []; this.changed(); }
   undo() { if (!this.undoStack.length) return; this.redoStack.push(JSON.stringify({ sc: this.sc, staff: this.staff, sel: this.sel, voice: this.voice })); this.restore(this.undoStack.pop()); }
   redo() { if (!this.redoStack.length) return; this.undoStack.push(JSON.stringify({ sc: this.sc, staff: this.staff, sel: this.sel, voice: this.voice })); this.restore(this.redoStack.pop()); }
   // notes and rests that run over a barline become tied pieces, one per measure (as printed) – so a

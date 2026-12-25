@@ -354,7 +354,7 @@ export async function cloudSync() {
     for (let attempt = 0; ; attempt++) {
       const base = await kvGet('cloudBase');
       try {
-        out = await syncRun({ backend: backend(), local: syncLocal, base, device: cloud.device, localChangedAt: +(localStorage.getItem('cantoro-changed') || 0) });
+        out = await syncRun({ backend: backend(), local: syncLocal, skip: syncLocal.skip, base, device: cloud.device, localChangedAt: +(localStorage.getItem('cantoro-changed') || 0) });
         break;
       } catch (e) { if (!e.retry || attempt >= 2) throw e; await new Promise((r) => setTimeout(r, 1500 + Math.random() * 1500)); }
     }

@@ -42,7 +42,7 @@ export async function saveJob(job, pages, title) {
     if (p.thumb && p.small !== p.thumb) { p.small = p.thumb; p.tb = await new Promise((ok) => p.thumb.toBlob(ok, 'image/jpeg', 0.8)); }
     P.push({ thumb: p.tb || null, key: p.key, file: f, page: p.from.page ?? null, photo: p.photo, quad: p.quad, half: p.half, turn: p.turn, blur: !!p.blur, done: !!p.res });
   }
-  await run(['files', 'jobs'], 'readwrite', (F, J) => { files.forEach((f) => F.put(f)); J.put({ id: job.id, at: Date.now(), title, busy: job.busy || null, soft: !!job.soft, pages: P }); });
+  await run(['files', 'jobs'], 'readwrite', (F, J) => { files.forEach((f) => F.put(f)); J.put({ id: job.id, at: Date.now(), title, busy: job.busy || null, soft: !!job.soft, live: job.live || null, pages: P }); });
   return true;
 }
 export const savePage = (p) => run(['pages'], 'readwrite', (S) => { S.put({ id: p.key, res: p.res }); });
@@ -74,10 +74,45 @@ export const loadPics = (id) => run(['pics'], 'readonly', (S) => S.get(id)).then
 
 // scans that were opened as a piece, with the original files, kept until they are deleted by hand:
 // { id: as in score.scan.id, at, title, pages, size, thumb, files: [Blob], first: score right after the scan, now: the last known state, scan: its bars }
-export const putScan = (r) => run(['scans'], 'readwrite', (S) => { S.put(r); });
+const tell = () => { try { window.dispatchEvent(new CustomEvent('cantoro-data', { detail: { store: 'scans' } })); } catch (e) { /* in a worker */ } };
+export const putScan = (r) => run(['scans'], 'readwrite', (S) => { S.put(r); }).then(tell);
 export const getScan = (id) => run(['scans'], 'readonly', (S) => S.get(id));
-export const allScans = () => run(['scans'], 'readonly', (S) => S.getAll()).then((l) => l.sort((a, b) => b.at - a.at));
-export const dropScan = (id) => run(['scans', 'pics'], 'readwrite', (S, P) => { S.delete(id); P.delete(id); });
+export const allScans = () => run(['scans'], 'readonly', (S) => S.getAll()).then((l) => l.filter((r) => r.now).sort((a, b) => b.at - a.at)); // without "now" it is still on its way from another device
+const wipe = (id) => run(['scans', 'pics'], 'readwrite', (S, P) => { S.delete(id); P.delete(id); });
+export const dropScan = (id) => wipe(id).then(tell);
+
+// ----- scans as files, for the folder, the ZIP and the sync between devices (js/data.js): one description, the original
+// files and the pages. Files of a scan never change, so size, beginning and end are enough to tell them apart -----
+const sum = (u8, h = 0x811c9dc5) => { for (let i = 0; i < u8.length; i++) { h ^= u8[i]; h = Math.imul(h, 0x01000193); } return h >>> 0; };
+export async function blobSig(b) { const a = new Uint8Array(await b.slice(0, 32768).arrayBuffer()), z = new Uint8Array(await b.slice(Math.max(0, b.size - 32768)).arrayBuffer()); return 'b' + b.size + ':' + sum(z, sum(a)).toString(36); }
+const EXT = { 'application/pdf': 'pdf', 'image/png': 'png', 'image/webp': 'webp', 'image/heic': 'heic', 'image/gif': 'gif' }, dirs = new Map(), sigs = new Map();
+const url64 = async (b) => { const u = new Uint8Array(await b.arrayBuffer()); let s = ''; for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode(...u.subarray(i, i + 8192)); return `data:${b.type || 'image/jpeg'};base64,${btoa(s)}`; };
+const from64 = (d) => { const [h, s] = d.split(','), a = atob(s), u = new Uint8Array(a.length); for (let i = 0; i < a.length; i++) u[i] = a.charCodeAt(i); return new Blob([u], { type: h.slice(5).split(';')[0] }); };
+const two = (n) => String(n + 1).padStart(2, '0');
+// [{ key, path, meta, type, blob | text }]; the folder keeps the first title, so that a new title does not move everything
+export async function scanParts(safe) {
+  const out = [], ids = await run(['scans'], 'readonly', (S) => S.getAllKeys());
+  for (const id of ids) {
+    const r = await getScan(id); if (!r) continue; const pics = (await loadPics(id)) || [];
+    if (r.now && !dirs.has(id)) { let t = ''; try { t = JSON.parse(r.first).title; } catch (e) { /* the present title */ } dirs.set(id, `Scans/${safe(t || r.title || 'Scan', 60)} [${id}]`); }
+    const dir = dirs.get(id) || `Scans/Scan [${id}]`;
+    if (r.now) out.push({ key: 's:' + id, path: dir + '/scan.json', meta: null, type: 'application/json', text: JSON.stringify({ format: 'cantoro-scan', v: 1, id, at: r.at, title: r.title, pages: r.pages, size: r.size, thumb: r.thumb ? await url64(r.thumb) : null, first: JSON.parse(r.first), now: JSON.parse(r.now) }) });
+    const add = async (key, path, blob, meta) => { const k = key + blob.size; if (!sigs.has(k)) sigs.set(k, await blobSig(blob)); out.push({ key, path, meta, type: blob.type, blob, sig: sigs.get(k) }); }, F = r.files || [];
+    for (let i = 0; i < F.length; i++) if (F[i]) await add(`so:${id}:${i}`, `${dir}/Original${F.length > 1 ? ' ' + two(i) : ''}.${EXT[F[i].type] || 'jpg'}`, F[i], { name: F[i].name || '', type: F[i].type });
+    for (let i = 0; i < pics.length; i++) if (pics[i] && pics[i].blob) { const { blob, gray, ...m } = pics[i]; await add(`sp:${id}:${i}`, `${dir}/Seite ${two(i)}.jpg`, blob, { ...m, type: blob.type }); }
+  }
+  return out;
+}
+// one part from the storage or a backup; they may arrive in any order
+export async function takePart(key, meta, bytes) {
+  const [kind, id, n] = key.split(':'); if (!bytes) return; const r = (await getScan(id)) || { id, at: 0, title: 'Scan', pages: 0, size: 0, files: [] };
+  if (kind === 's') { const j = JSON.parse(new TextDecoder().decode(bytes)); if (j.format !== 'cantoro-scan') throw new Error('Kein Scan'); await run(['scans'], 'readwrite', (S) => { S.put({ ...r, at: j.at, title: j.title, pages: j.pages, size: j.size, thumb: j.thumb ? from64(j.thumb) : null, first: JSON.stringify(j.first), now: JSON.stringify(j.now) }); }); return; }
+  const { name, type, ...m } = meta || {};
+  if (kind === 'so') { r.files = [...(r.files || [])]; r.files[+n] = name ? new File([bytes], name, { type }) : new Blob([bytes], { type }); }
+  else { const imgs = [...((await loadPics(id)) || [])]; imgs[+n] = { ...m, blob: new Blob([bytes], { type: type || 'image/jpeg' }) }; await run(['pics'], 'readwrite', (P) => { P.put({ id, at: r.at || Date.now(), imgs }); }); }
+  await run(['scans'], 'readwrite', (S) => { S.put(r); });
+}
+export const losePart = (key) => (key.startsWith('s:') ? wipe(key.slice(2)) : Promise.resolve()); // the pages go together with their scan
 // the piece was changed: the comparison shows the last state, also when its tab is closed later on
 export async function noteScan(sc) {
   const id = sc && sc.scan && sc.scan.id, r = id && (await getScan(id)); if (!r) return; const s = JSON.stringify(sc); if (s !== r.now) await putScan({ ...r, now: s, title: sc.title || r.title });

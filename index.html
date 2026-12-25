@@ -234,6 +234,7 @@ try { const p = new URLSearchParams(location.search), s = JSON.parse(localStorag
             <div class="oc-h">Klang &amp; Ausdruck</div>
             <label class="sw" title="Dynamik, Gabeln, Bögen, Pedal, rit. und accel., Fermaten, Triller, Vorschläge und Betonungen hörbar machen"><input type="checkbox" id="exOn"><span>Ausdruck spielen (Dynamik, rit., Triller …)</span></label>
             <div class="oc-row"><span>Lebendigkeit</span> <select id="exHuman" class="oc-sel" title="Betonte Schläge, Höhepunkte von Figuren und Phrasen, atmendes Tempo. Stehen keine Dynamikzeichen in den Noten, gestaltet der Player die Lautstärke selbst. „Exakt“ spielt nur, was dasteht."></select></div>
+            <div class="oc-row"><span>Betonung</span> <select id="exBeat" class="oc-sel" title="Welche Schläge im Takt lauter gespielt werden"></select></div>
             <div class="oc-row"><span>Swing</span> <select id="exSwing" class="oc-sel" title="Achtel ungleich spielen"></select></div>
             <div class="oc-row"><button class="mini" id="scoreAudioBtn"><svg class="i sm"><use href="#i-download"/></svg> Als Audio speichern …</button></div>
           </div>
@@ -678,6 +679,7 @@ try { const p = new URLSearchParams(location.search), s = JSON.parse(localStorag
           <div class="form-grid">
             <label>Swing (Achtel) <select id="edSwing"></select></label>
             <label>Lebendigkeit <select id="edHuman"></select></label>
+            <label>Betonung <select id="edBeat"></select></label>
             <label class="sw small"><input type="checkbox" id="edExprOn"><span>Ausdruck spielen: Dynamik, rit./accel., Fermaten, Triller</span></label>
             <label class="sw small"><input type="checkbox" id="edPlMetro"><span>Metronom mitlaufen lassen</span></label>
             <label class="sw small"><input type="checkbox" id="edPlChords"><span>Akkordsymbole mitspielen</span></label>
@@ -1143,7 +1145,7 @@ try { const p = new URLSearchParams(location.search), s = JSON.parse(localStorag
 <div id="omr" class="omr hidden">
     <div class="omr-box">
       <h2><svg class="i"><use href="#i-camera"/></svg> Noten scannen</h2>
-      <p class="muted small">Aus einem Foto, Scan oder PDF gedruckter Noten wird ein spielbares Stück. Schräg, quer oder auf dem Kopf ist in Ordnung, wichtig ist ein scharfes Bild der ganzen Seite. Alles bleibt auf deinem Gerät.</p>
+      <p class="muted small">Aus einem Foto, Scan oder PDF gedruckter Noten wird ein spielbares Stück. Schräg, quer oder auf dem Kopf ist in Ordnung, wichtig ist ein scharfes Bild der ganzen Seite. Gelesen wird auf deinem Gerät.</p>
       <div class="omr-stage">
         <video id="omrVideo" playsinline muted class="hidden"></video>
         <canvas id="omrCanvas" class="hidden"></canvas>
@@ -1153,6 +1155,7 @@ try { const p = new URLSearchParams(location.search), s = JSON.parse(localStorag
         <div id="omrHint" class="omr-hint hidden" role="status"></div>
         <button id="omrSwitch" class="omr-chip omr-sw hidden" title="Andere Kamera"><svg class="i"><use href="#i-reload"/></svg></button>
         <button id="omrZoom" class="omr-chip omr-zoom hidden" title="Zoom: antippen oder mit zwei Fingern">1×</button>
+        <div id="omrPager" class="omr-pager hidden"><button data-d="-1" title="Seite zurück" aria-label="Seite zurück"><svg class="i"><use href="#i-left"/></svg></button><span></span><button data-d="1" title="Nächste Seite. Auch durch Wischen" aria-label="Nächste Seite"><svg class="i"><use href="#i-right"/></svg></button></div>
         <button id="omrBin" class="omr-chip hidden" title="Scan verwerfen" aria-label="Scan verwerfen"><svg class="i"><use href="#i-x"/></svg></button>
         <button id="omrBig" class="omr-chip" title="Bild größer oder wieder ganz. Auch mit zwei Fingern"><svg class="i"><use href="#i-search"/></svg></button>
         <div id="omrEmpty" class="omr-empty"><span class="fine">Bild oder PDF hierher ziehen<br>oder mit Strg+V einfügen</span><span class="coarse">Fotografiere das Notenblatt oder<br>wähle ein Foto oder PDF</span><div id="omrOld" class="omr-old hidden"></div></div>
@@ -1183,6 +1186,7 @@ try { const p = new URLSearchParams(location.search), s = JSON.parse(localStorag
         <button class="btn" id="omrCropX">Abbrechen</button>
       </div>
       <div class="row-inline omr-act omr-main">
+        <button class="btn primary hidden" id="omrLive" title="Schon gelesene Seiten ansehen und berichtigen. Weitere Seiten kommen von selbst dazu"><svg class="i"><use href="#i-check"/></svg> <span>Fertige Seiten prüfen</span></button>
         <button class="btn primary hidden" id="omrRead"><svg class="i"><use href="#i-check"/></svg> <span>Noten lesen</span></button>
         <button class="btn" id="omrCamBtn"><svg class="i"><use href="#i-camera"/></svg> <span class="one">Kamera</span><span class="more">Weitere Seite</span></button>
         <label class="btn"><svg class="i"><use href="#i-folder"/></svg> Foto / PDF<input type="file" id="omrFile" accept="image/*,application/pdf,.pdf" multiple hidden></label>
@@ -1203,9 +1207,11 @@ try { const p = new URLSearchParams(location.search), s = JSON.parse(localStorag
           <button class="btn" id="omrSave" disabled title="Bereinigtes Bild, zum Beispiel für das Programm Audiveris"><svg class="i"><use href="#i-download"/></svg> Bereinigtes Bild speichern</button>
         </div></details>
       </div>
+      <div id="scanKeep" class="scan-keep hidden"><svg class="i"><use href="#i-folder"/></svg><span><b>Scans und Noten in einem Ordner sichern?</b><small>Danach geschieht das von allein.</small></span><button class="btn primary" id="scanKeepGo">Ordner wählen</button><button class="btn ghost" id="scanKeepNo">Nein</button></div>
       <div id="omrDocs" class="omr-docs hidden"></div>
     </div>
   </div>
+  <div id="scanRun" class="scan-run hidden" role="status"><b></b><span class="a2n-bar"><i></i></span><button class="omr-hold">Anhalten</button></div>
   <div id="scanCmp" class="scan-cmp hidden"></div>
   <div id="scanChk" class="scan-chk hidden" aria-label="Prüfung"></div>
     </section>
@@ -1302,8 +1308,10 @@ try { const p = new URLSearchParams(location.search), s = JSON.parse(localStorag
             <div class="srow"><span>Speicher <small class="muted" id="dataUse"></small></span><span id="dataPersist" class="data-badge">…</span></div>
             <div class="srow" id="dataFolderRow"><span>Speicherort-Ordner <small class="muted" id="dataFolderTxt">Alles zusätzlich als normale Dateien in einem Ordner deiner Wahl – wird automatisch abgeglichen.</small></span>
               <span class="data-btns"><button class="btn" id="dataFolderPick"><svg class="i"><use href="#i-folder"/></svg> Ordner wählen</button><button class="btn hidden" id="dataFolderSync">Abgleichen</button><button class="btn hidden" id="dataFolderRe">Wieder verbinden</button><button class="btn ghost hidden" id="dataFolderOff">Trennen</button></span></div>
-            <label class="srow">Automatische Sicherung <select id="sAutoBackup"><option value="off">Aus</option><option value="daily">Täglich</option><option value="weekly">Wöchentlich</option><option value="monthly">Monatlich</option></select></label>
-            <div class="srow"><span>Sicherung <small class="muted">Bibliothek, Notensatz-Tabs, Aufnahmen, Einstellungen</small></span>
+            <label class="srow"><span>Noten und Scans sichern <small class="muted" id="sKeepTxt"></small></span> <select id="sKeep"><option value="folder">Automatisch im Ordner</option><option value="remind">Nur daran erinnern</option><option value="off">Aus</option></select></label>
+            <label class="srow" id="sAutoRow">Ans Sichern erinnern <select id="sAutoBackup"><option value="daily">Täglich</option><option value="weekly">Wöchentlich</option><option value="monthly">Monatlich</option></select></label>
+            <label class="srow sw"><span>Scans mitsichern <small class="muted">Originale, Seiten und gelesene Noten: im Ordner, beim Abgleich (z. B. Google Drive) und in der ZIP-Datei</small></span><input type="checkbox" id="sScans"></label>
+            <div class="srow"><span>Sicherung <small class="muted">Bibliothek, Notensatz-Tabs, Scans, Aufnahmen, Einstellungen</small></span>
               <span class="data-btns"><button class="btn primary" id="dataBackup"><svg class="i"><use href="#i-download"/></svg> ZIP sichern</button><button class="btn hidden" id="dataShare">Teilen …</button><label class="btn"><svg class="i"><use href="#i-upload"/></svg> Laden<input type="file" id="dataRestore" accept=".zip,.json" hidden></label></span></div>
           </div>
           <p class="muted small hidden" id="dataNoFolder">Auf diesem Gerät darf der Browser keinen Ordner freigeben (das geht nur in Chrome/Edge am PC). Nutze den <b>Abgleich zwischen Geräten</b> (weiter unten) oder die automatische Sicherung: die ZIP-Datei in „Downloads“ speichern oder z. B. an Google Drive teilen.</p>
@@ -1312,7 +1320,7 @@ try { const p = new URLSearchParams(location.search), s = JSON.parse(localStorag
               <li><b>Am PC in Chrome oder Edge</b> öffnen (auch als installierte App). Firefox, Safari und Handys erlauben Web-Apps keinen Ordnerzugriff – dort hilft der Abgleich zwischen Geräten oder die ZIP-Sicherung.</li>
               <li>Auf <b>„Ordner wählen“</b> tippen und einen Ordner aussuchen, z. B. <i>Dokumente</i> oder <i>Musik</i>. Cantoro legt darin den Unterordner <b>Cantoro</b> an (wählst du direkt einen Ordner „Cantoro“, wird der genommen).</li>
               <li>Die Frage des Browsers mit <b>„Dateien bearbeiten“ / „Änderungen speichern“</b> bestätigen. Bietet Chrome „Bei jedem Besuch erlauben“ an, das wählen – dann bleibt der Zugriff auch nach einem Neustart.</li>
-              <li>Danach liegt alles als normale Dateien im Ordner: <code>Bibliothek/</code> (deine Noten in deinen Ordnern), <code>Notensatz/</code>, <code>Aufnahmen/</code>, <code>App/</code>. Cantoro gleicht nach jeder Änderung automatisch ab.</li>
+              <li>Danach liegt alles als normale Dateien im Ordner: <code>Bibliothek/</code> (deine Noten in deinen Ordnern), <code>Notensatz/</code>, <code>Scans/</code> (Originale und gelesene Noten), <code>Aufnahmen/</code>, <code>App/</code>. Cantoro gleicht nach jeder Änderung automatisch ab.</li>
               <li><b>Noten hinzufügen:</b> MusicXML-, capella- oder MIDI-Dateien einfach in <code>Cantoro/Bibliothek/</code> oder einen Unterordner legen – beim nächsten Abgleich erscheinen sie samt Ordner in der Bibliothek. Außen geänderte Dateien werden ebenfalls übernommen.</li>
               <li>Fragt der Browser nach einem Neustart erneut, auf <b>„Wieder verbinden“</b> tippen.</li>
               <li><b>Tipp:</b> Liegt der Ordner in einem Ordner von OneDrive, Google Drive für Desktop, Dropbox oder einem NAS-Laufwerk, ist er zusätzlich gesichert. Zum Abgleich mit Handy und Tablet dient „Abgleich zwischen Geräten“.</li>

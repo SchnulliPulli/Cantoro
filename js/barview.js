@@ -23,7 +23,7 @@ export function barScore(sc, gi, m, words = false) {
       const N = st[k].filter((e) => !e.rest && !e.gr); let a = on ? N[0] : null; st[k].forEach((e) => { const s = e.slS, z = e.slE; delete e.slS; delete e.slE; if (z && a && a !== e) { a.slS = true; e.slE = true; } if (z) a = null; if (s) a = e; });
       const z = N[N.length - 1]; if (a && z && a !== z) { a.slS = true; z.slE = true; }
     }
-    const left = Math.round(L.mStart[m] + L.mLen[m] - t); if (left > 0.5) for (const p of decompose(left)) { st[k].push({ d: p.d, dots: p.dots || 0, rest: true, n: [] }); at[v].push(-1); }
+    const left = Math.round(L.mStart[m] + L.mLen[m] - t); if (left > 0.5) for (const p of decompose(left)) { st[k].push({ d: p.d, dots: p.dots || 0, rest: true, n: [], ...(L.pv.some((pv, w) => w !== v && pv[gi].some((q) => !q.e.rest && L.measAt(q.t + 0.01) === m)) ? { hid: true } : {}) }); at[v].push(-1); }
     first = false;
   });
   if (first) return null;
@@ -68,7 +68,7 @@ async function paint(lib, sc, { gi, m, marks = [], words }) {
   for (const row of osmd.GraphicSheet.MeasureList || []) for (const gm of row || []) for (const se of (gm && gm.staffEntries) || []) for (const gve of se.graphicalVoiceEntries || []) {
     const ns = (gve.notes || []).map((gn) => ({ gn, ...place(gn) })).sort((a, b) => b.y - a.y); if (!ns.length) continue;
     const s = ns[0].gn.sourceNote, ve = s.ParentVoiceEntry; 
-    const v = ((ve && ve.ParentVoice ? ve.ParentVoice.VoiceId : 1) - 1) % 4, t = Math.round(s.getAbsoluteTimestamp().RealValue * 192), q = ve && ve.IsGrace ? (L.pv[v][0] || []).filter((z) => z.e.gr)[(gr.set(v, (gr.get(v) ?? -1) + 1), gr.get(v))] : (L.pv[v][0] || []).find((z) => Math.abs(z.t - t) < 1.5 && !z.e.gr), ei = q ? B.at[v][q.ei] : -1; if (ei < 0) continue;
+    const v = ((ve && ve.ParentVoice ? ve.ParentVoice.VoiceId : 1) - 1) % 4, t = Math.round(s.getAbsoluteTimestamp().RealValue * 192), q = ve && ve.IsGrace ? (L.pv[v][0] || []).filter((z) => z.e.gr)[(gr.set(v, (gr.get(v) ?? -1) + 1), gr.get(v))] : (L.pv[v][0] || []).find((z) => Math.abs(z.t - t) < 1.5 && !z.e.gr), ei = q ? B.at[v][q.ei] : -1; if (ei < 0 || q.e.hid) continue;
     ns.forEach((n, ni) => items.push({ x: n.x, y: n.y, v, ei, ni: q.e.n.length > 1 ? ni : null, rest: !!q.e.rest }));
   }
   let bb = null; for (const g of svg.children) { const r = g.getBBox && g.getBBox(); if (!r || !r.width || r.width > 1450) continue; const z = bb || (bb = { a: 1e9, b: 1e9, c: -1e9, d: -1e9 }); z.a = Math.min(z.a, r.x); z.b = Math.min(z.b, r.y); z.c = Math.max(z.c, r.x + r.width); z.d = Math.max(z.d, r.y + r.height); }

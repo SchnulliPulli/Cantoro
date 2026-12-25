@@ -1,6 +1,6 @@
 // A bar that is being corrected by hand may be too long or too short for a while: it is worked on as a draft
 // and only goes back into the piece when its values add up again. No DOM in here.
-import { evLen, layout, tupGroups, tupRatio, decompose, DUR, normKey, partKeyShift } from './editor.js';
+import { VKEY, evLen, layout, tupGroups, tupRatio, decompose, DUR, normKey, partKeyShift } from './editor.js';
 
 const nom = (e) => { const b = DUR[e.d].div; let l = b, add = b; for (let i = 0; i < (e.dots || 0); i++) { add /= 2; l += add; } return l; };
 // not rounded: three eighths of a triplet are exactly a quarter
@@ -15,6 +15,18 @@ export function stepTone(n, others, dir, move) {
 }
 
 // the bar around event ei of list ev (staff gi, voice v)
+// the other voices of a staff that have notes in bar m: they hold the bar, a gap in this voice needs no rest
+export const beside = (L, gi, v, m) => L.pv.flatMap((pv, w) => (w !== v && (pv[gi] || []).some((q) => !q.e.rest && !q.e.gr && L.measAt(q.t + 0.01) === m) ? [w] : []));
+const hidden = (len) => decompose(Math.round(len)).map((p) => ({ d: p.d, dots: p.dots || 0, rest: true, n: [], hid: true }));
+// a voice is taken out of a bar in which another one has notes; the first voice always carries the bar, so the other one takes its place
+export function dropVoice(sc, gi, v, m) {
+  const L = layout(sc), W = beside(L, gi, v, m), st = L.staves[gi].s, at = (w) => { const q = L.pv[w][gi].find((z) => L.measAt(z.t + 0.01) === m); return q ? draft(sc, gi, w, st[VKEY[w]], q.ei) : null; }; if (!W.length) return null;
+  const A = at(v), B = v ? null : at(W[0]); if (!A || (!v && !B)) return null;
+  if (B) { const gap = Math.max(0, A.need - sum(B.ev)), late = L.pv[W[0]][gi].find((z) => z.ei === B.a).t - L.mStart[m]; st.ev.splice(A.a, A.z - A.a, ...(late > 0.5 ? hidden(late) : []), ...B.ev, ...(gap - late > 0.5 ? hidden(gap - late) : [])); st[VKEY[W[0]]].splice(B.a, B.z - B.a, ...hidden(sum(B.ev))); }
+  else st[VKEY[v]].splice(A.a, A.z - A.a, ...hidden(sum(A.ev)));
+  return { v: v ? W[0] : 0, ei: v ? at(W[0]).a : A.a };
+}
+
 export function draft(sc, gi, v, ev, ei) {
   const L = layout(sc), T = []; let t = 0; ev.forEach((e, i) => { T[i] = t; t += evLen(e); }); T[ev.length] = t;
   const m = L.measAt(T[ei] + 0.01), from = L.mStart[m], end = from + L.mLen[m];
@@ -22,7 +34,7 @@ export function draft(sc, gi, v, ev, ei) {
   while (z < ev.length && ev[z - 1].gr && !ev[z].gr) z--; // grace notes before the next bar line belong to the note behind it
   if (z <= ei) z = ei + 1;
   const open = z >= ev.length && T[z] < end - 0.5; // the voice stops within this bar
-  return { gi, v, m, a, z, need: Math.round(Math.max(end, T[z]) - T[a]), least: open && v ? 0 : null, ev: copy(ev.slice(a, z)), old: JSON.stringify(ev.slice(a, z)), i: ei - a, ni: null, undo: [] };
+  return { gi, v, m, a, z, need: Math.round(Math.max(end, T[z]) - T[a]), least: open && v ? 0 : null, oth: beside(L, gi, v, m), ev: copy(ev.slice(a, z)), old: JSON.stringify(ev.slice(a, z)), i: ei - a, ni: null, undo: [] };
 }
 // > 0: too long, < 0: too short, 0: fits
 export function over(D) {
@@ -57,6 +69,10 @@ export function apply(D, op, val, H) {
   if (op === 'dup') { // in front of or behind the marked notes; the copy is marked then
     const c = G.map(twin), z = c[c.length - 1], l = G[G.length - 1], back = +val > 0; if (l.tie) { if (back) delete l.tie; else delete z.tie; }
     ev.splice(back ? b0 + 1 : a0, 0, ...c); const s = back ? b0 + 1 : a0; D.i = s + c.length - 1; D.ni = null; if (many) { D.anc = s; D.r = [s, D.i]; }
+  } else if (op === 'del' && D.oth && D.oth.length && !G.some((q) => q.gr || (q.tup && !q.rest)) && !(one && e.n.length > 1)) {
+    // another voice goes through the bar: what is deleted leaves its place empty, nothing moves
+    G.forEach((q) => { for (const k of Object.keys(q)) if (!['d', 'dots', 'tup', 'sx'].includes(k)) delete q[k]; q.rest = true; q.n = []; q.hid = true; }); single(D); D.ni = null;
+    const near = ev.map((q, i) => [q, Math.abs(i - a0) - (i > a0 ? 0.5 : 0), i]).filter(([q]) => !q.hid).sort((x, y) => x[1] - y[1])[0]; if (near) D.i = near[2];
   } else if (many && (op === 'up' || op === 'down')) { const dir = op === 'up' ? 1 : -1; G.forEach((q) => { q.n.forEach((n) => { n.m = H.move(n.m, dir); n.p = 0; }); q.n = q.n.filter((n, i) => !i || n.m !== q.n[i - 1].m); }); }
   else if (many && op === 'd') G.forEach((q) => { q.d = val; q.dots = 0; });
   else if (many && op === 'dot') { const on = G.some((q) => !q.dots && q.d !== 't'); G.forEach((q) => { q.dots = on && q.d !== 't' ? 1 : 0; }); }
@@ -71,7 +87,7 @@ export function apply(D, op, val, H) {
     if (!val) { const g = tupGroups(ev); let a = D.i, b = D.i; while (a > 0 && !(g[a] && g[a].start) && (ev[a - 1].tup || ev[a - 1].gr)) a--; while (ev[b + 1] && !(g[b] && g[b].stop) && (ev[b + 1].tup || ev[b + 1].gr)) b++; for (let i = a; i <= b; i++) { delete ev[i].tup; delete ev[i].tl; } }
     else if (e.tup) { e.d = val; e.dots = 0; } // one note of the group: quarter and eighth in one triplet
     else for (let i = D.i, n = 0; i < ev.length && n < 3; i++) { if (ev[i].gr) continue; if (ev[i].tup) break; ev[i].d = val; ev[i].dots = 0; ev[i].tup = true; n++; }
-  } else if (op === 'rest') { e.rest = !e.rest; e.n = e.rest ? [] : [{ m: H.ref(), p: 0 }]; delete e.tie; D.ni = null; }
+  } else if (op === 'rest') { e.rest = !e.rest; e.n = e.rest ? [] : [{ m: H.ref(), p: 0 }]; delete e.tie; delete e.hid; D.ni = null; }
   else if (op === 'tone') { const n = { m: e.n[e.n.length - 1].m, p: 0 }; stepTone(n, e.n, 1, (m) => H.move(m, 2)); e.n.push(n); D.ni = e.n.length - 1; }
   else if (op === 'ins') { const n = { d: e.d, dots: e.dots || 0, ...(e.tup ? { tup: e.tup } : {}), rest: false, n: e.rest ? [{ m: H.ref(), p: 0 }] : e.n.map((q) => ({ m: q.m, p: q.p || 0 })) }; ev.splice(D.i + 1, 0, n); D.i++; D.ni = null; }
   else if (op === 'insr') { ev.splice(D.i, 0, { d: e.d, dots: e.dots || 0, ...(e.tup ? { tup: e.tup } : {}), rest: true, n: [] }); D.ni = null; }
@@ -81,12 +97,18 @@ export function apply(D, op, val, H) {
   else if (op === 'fit') { fit(D); D.ni = null; single(D); }
   else return '';
   D.ev.forEach((q, i) => { delete q.tl; const nx = D.ev[i + 1]; if (q.tie && nx && (nx.rest || !q.n.some((n) => nx.n.some((o) => o.m === n.m)))) delete q.tie; });
+  // places that were left empty give way to longer notes
+  for (let more = over(D), i = D.ev.length - 1; more > 0.6 && i >= 0; i--) { const q = D.ev[i]; if (!q.hid || i === D.i || q.tup) continue; const l = exact(q), left = Math.max(0, l - more), n = left > 0.5 ? hidden(left) : []; if (Math.abs(left / 3 - Math.round(left / 3)) > 0.03) continue; D.ev.splice(i, 1, ...n); if (D.i > i) D.i += n.length - 1; more -= l - left; }
   D.undo.push(before); return say;
 }
 // a little piece with just this bar, for the picture
 export function picture(sc, D) {
-  const L = layout(sc), own = L.staves[D.gi], [beats, beatType] = L.mTime[D.m], len = Math.max(6, Math.round(sum(D.ev))); let clef = own.s.clef, t = 0;
+  const L = layout(sc), own = L.staves[D.gi], [beats, beatType] = L.mTime[D.m], full = Math.max(6, Math.round(sum(D.ev))), len = D.oth && D.oth.length ? Math.max(full, Math.round(L.mLen[D.m])) : full; let clef = own.s.clef, t = 0;
   for (const e of own.s.ev || []) { if (e.clef && t <= L.mStart[D.m] + 0.5) clef = e.clef; t += evLen(e); if (t > L.mStart[D.m] + 0.5) break; }
-  const ev = copy(D.ev); ev.forEach((e) => { delete e.clef; delete e.chord; });
-  return { title: '', beats, beatType, fifths: normKey((L.mKey[D.m] || 0) + partKeyShift(sc, own.pi)), tempo: 100, pickup: len, meas: {}, parts: [{ name: '', prog: 0, staves: [{ clef, ev }] }] };
+  const ev = copy(D.ev), st = {}; ev.forEach((e) => { delete e.clef; delete e.chord; });
+  if (len > full) ev.push(...hidden(len - full));
+  // the other voices stay in the picture
+  for (const w of D.oth || []) { const l = L.pv[w][D.gi].filter((q) => L.measAt(q.t + 0.01) === D.m), late = l[0].t - L.mStart[D.m]; st[VKEY[w]] = [...(late > 0.5 ? hidden(late) : []), ...l.map((q) => { const e = { ...copy(q.e), ...(q.e.tup || q.e.gr ? {} : { d: q.d, dots: q.dots }) }; for (const k of ['clef', 'chord', 'dyn', 'hp', 'hpE', 'ped', 'pedE', 'txt', 'reh', 'gliss', 'slS', 'slE', ...(q === l[l.length - 1] ? ['tie'] : [])]) delete e[k]; for (const k of Object.keys(e)) if (/^ly(r|\d)$/.test(k)) delete e[k]; return e; })]; const g = len - sum(st[VKEY[w]]); if (g > 0.5) st[VKEY[w]].push(...hidden(g)); }
+  st[VKEY[D.v]] = ev; const at = st.ev ? D.v : 0; if (!st.ev) { st.ev = ev; if (D.v) delete st[VKEY[D.v]]; }
+  return { title: '', beats, beatType, fifths: normKey((L.mKey[D.m] || 0) + partKeyShift(sc, own.pi)), tempo: 100, pickup: len, meas: {}, parts: [{ name: '', prog: 0, staves: [{ clef, ...st }] }], draftVoice: at };
 }

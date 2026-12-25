@@ -5,7 +5,8 @@
 import { store } from './tools.js';
 import { SCHEMA, FORMATS, migrateScore, migrateRecord, migrateRecording, projectObj, readProjectObj, manifest, checkManifest, safeName } from './schema.js';
 import { toMusicXML, hasTrans, scoreInView } from './editor.js';
-import { zip } from './export.js';
+import { zip, crc32 } from './export.js';
+import { scanParts, takePart, losePart, blobSig } from './scanstore.js';
 import { unzip } from './zip.js';
 import { hashItem, canon, kindOf } from './syncore.js';
 
@@ -18,7 +19,7 @@ const docCache = new Map();
 let docsIndex = null;
 const pending = new Map(); // id -> timer
 let ixTimer = 0;
-let ctx = { getFolders: () => [], setFolders: () => {}, toast: () => {}, appVersion: '' };
+let ctx = { getFolders: () => [], setFolders: () => {}, toast: () => {}, appVersion: '', scans: () => true, autoFolder: () => true };
 export function configureData(c) { ctx = { ...ctx, ...c }; }
 
 // ---------- start-up: move old data, load the editor tabs ----------
@@ -123,6 +124,7 @@ export async function requestPersist() {
 //   Notensatz/<Titel> [id].cantoro.json + .musicxml
 //   Notensatz/tabs.json                open tabs, order, recently closed
 //   Aufnahmen/<Name>.<ext> / .json     + Aufnahmen/aufnahmen.json
+//   Scans/<Titel> [id]/scan.json + Original.pdf + Seite 01.jpg …
 //   App/einstellungen.json             settings, practice statistics …
 const APP_KEY = (k) => (k.startsWith('webpiano-') || k.startsWith('cantoro-')) && !k.startsWith(OLD_DOC) && k !== OLD_DOCS && k !== LS_DATA_V;
 const AUDIO_EXT = { 'audio/webm': 'webm', 'audio/ogg': 'ogg', 'audio/mp4': 'm4a', 'audio/mpeg': 'mp3', 'audio/wav': 'wav' };
@@ -137,7 +139,7 @@ const unique = (used, path) => {
   const m = /^(.*?)(\.[^./]+(?:\.json)?)?$/.exec(path);
   for (let i = 2; ; i++) { const p = `${m[1]} (${i})${m[2] || ''}`; if (!used.has(p)) { used.add(p); return p; } }
 };
-export async function collectFiles({ musicxml = true } = {}) {
+export async function collectFiles({ musicxml = true, scans = ctx.scans() } = {}) {
   flushData();
   const files = [];
   const used = new Set();
@@ -184,6 +186,10 @@ export async function collectFiles({ musicxml = true } = {}) {
     }
   }
   files.push({ name: 'Aufnahmen/aufnahmen.json', data: JSON.stringify({ v: SCHEMA, recordings: recMeta }, null, 1) });
+  // scans: the originals, the pages and what was read
+  const S = scans ? await scanParts(safeName).catch((e) => { console.warn('Scans', e); return []; }) : [], P = [];
+  for (const p of S) { const path = unique(used, p.path); P.push({ key: p.key, meta: p.meta, path }); files.push({ name: path, data: p.blob || p.text, sig: p.sig }); }
+  if (P.length) files.push({ name: 'Scans/scans.json', data: JSON.stringify({ v: 1, parts: P }, null, 1) });
   // app data
   const app = {};
   for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && APP_KEY(k)) app[k] = localStorage.getItem(k); }
@@ -200,6 +206,7 @@ Bibliothek/   Deine Stücke als Originaldateien (MusicXML, capella, MIDI …) in
               bibliothek.json: Ordner, Favoriten, Tempo, Mixer je Stück.
 Notensatz/    Deine Notensatz-Tabs: .cantoro.json = verlustfreies Projekt, .musicxml = für andere Programme.
 Aufnahmen/    Aufnahmen (Audio bzw. Tastenfolgen als JSON).
+Scans/        Gescannte Noten: je Scan ein Ordner mit Original, Seiten und gelesenen Noten (scan.json).
 App/          Einstellungen, Übe-Statistik usw.
 manifest.json Formatversion dieser Daten – neuere Cantoro-Versionen lesen ältere Formate immer weiter.
 
@@ -208,7 +215,8 @@ Wiederherstellen: Cantoro → Noten → Bibliothek → „Laden“ und diese ZIP
 
 export async function backupBlob() {
   const files = await collectFiles();
-  return zip(files.map((f) => ({ name: 'Cantoro/' + f.name, data: f.data })));
+  const out = []; for (const f of files) out.push({ name: 'Cantoro/' + f.name, data: f.data, ...(f.data instanceof Blob ? { crc: crc32(new Uint8Array(await f.data.arrayBuffer())) } : {}) }); // one picture at a time in memory
+  return zip(out);
 }
 export const backupName = () => `Cantoro-Sicherung-${new Date().toISOString().slice(0, 10)}.zip`;
 
@@ -221,7 +229,7 @@ export async function restoreBackup(buf) {
   const text = (p) => z.text(root + p);
   const has = (p) => z.names.includes(root + p);
   const m = checkManifest(JSON.parse(await text('manifest.json')));
-  const out = { pieces: 0, tabs: 0, recordings: 0, settings: 0, newer: m.newer };
+  const out = { pieces: 0, tabs: 0, recordings: 0, scans: 0, settings: 0, newer: m.newer };
   // library
   const lib = JSON.parse(await text('Bibliothek/bibliothek.json'));
   const folders = ctx.getFolders() || [];
@@ -272,6 +280,11 @@ export async function restoreBackup(buf) {
       } catch (e) { console.warn('Aufnahme nicht lesbar', r.path, e); }
     }
   }
+  // scans
+  if (has('Scans/scans.json')) for (const p of JSON.parse(await text('Scans/scans.json')).parts || []) {
+    if (!has(p.path)) continue;
+    try { await takePart(p.key, p.meta, await read(p.path)); if (p.key.startsWith('s:')) out.scans++; } catch (e) { console.warn('Scan nicht lesbar', p.path, e); }
+  }
   // settings & statistics
   if (has('App/einstellungen.json')) {
     const a = JSON.parse(await text('App/einstellungen.json'));
@@ -288,6 +301,7 @@ export const folderState = () => ({ ...fsState });
 const emit = () => { try { window.dispatchEvent(new CustomEvent('cantoro-folder', { detail: folderState() })); } catch (e) { /* ignore */ } };
 export async function folderInit() {
   if (!folderSupported()) return folderState();
+  addEventListener('cantoro-data', () => { if (fsState.status === 'ok' && ctx.autoFolder()) scheduleSync(); });
   try {
     const h = await store.get('kv', 'dir');
     if (!h || !h.val) return folderState();
@@ -297,9 +311,8 @@ export async function folderInit() {
     const perm = await dir.queryPermission({ mode: 'readwrite' });
     fsState.status = perm === 'granted' ? 'ok' : 'needs-permission';
     emit();
-    if (fsState.status === 'ok') scheduleSync(1500);
+    if (fsState.status === 'ok' && ctx.autoFolder()) scheduleSync(1500);
   } catch (e) { fsState.status = 'error'; fsState.error = e.message; emit(); }
-  addEventListener('cantoro-data', () => { if (fsState.status === 'ok') scheduleSync(); });
   return folderState();
 }
 // must run from a click: choose the folder (a "Cantoro" folder is created inside it)
@@ -353,7 +366,7 @@ export async function syncNow() {
     let lib = null;
     try { lib = await dir.getDirectoryHandle('Bibliothek'); } catch (e) { lib = null; }
     if (lib) {
-      const before = await collectFiles({ musicxml: false });
+      const before = await collectFiles({ musicxml: false, scans: false });
       const byPath = new Map(before.filter((f) => f.kind === 'piece').map((f) => [f.name, f]));
       for await (const { path, h } of walk(lib, 'Bibliothek/')) {
         if (!KNOWN.test(path)) continue;
@@ -383,7 +396,7 @@ export async function syncNow() {
     const now = new Set();
     for (const f of files) {
       now.add(f.name);
-      const s = sig(f.data);
+      const s = f.sig || sig(f.data);
       if (state.paths[f.name] === s) continue;
       const fh = await fileAt(dir, f.name, true);
       const w = await fh.createWritable();
@@ -392,14 +405,15 @@ export async function syncNow() {
     }
     // ---- files Cantoro wrote before that are gone now (deleted piece / tab): remove them if unchanged
     for (const p of Object.keys(state.paths)) {
-      if (now.has(p)) continue;
+      if (now.has(p) || (!ctx.scans() && p.startsWith('Scans/'))) continue; // switched off: what is there stays
       try {
         const fh = await fileAt(dir, p, false);
-        const u8 = new Uint8Array(await (await fh.getFile()).arrayBuffer());
-        if (sig(u8) === state.paths[p]) {
+        const old = await fh.getFile();
+        if ((state.paths[p][0] === 'b' ? await blobSig(old) : sig(new Uint8Array(await old.arrayBuffer()))) === state.paths[p]) {
           const parts = p.split('/');
           let d = dir; for (const x of parts.slice(0, -1)) d = await d.getDirectoryHandle(x);
           await d.removeEntry(parts[parts.length - 1]); res.removed++;
+          if (parts[0] === 'Scans' && parts.length === 3) try { await (await dir.getDirectoryHandle('Scans')).removeEntry(parts[1]); } catch (e) { /* not empty yet */ }
         }
       } catch (e) { /* already gone */ }
       delete state.paths[p];
@@ -438,7 +452,7 @@ export function markChanged() { localStorage.setItem('cantoro-changed', String(D
 export function backupDue(every) {
   const d = DAYS[every];
   if (!d) return false;
-  if (fsState.status === 'ok') return false;
+  if (fsState.status === 'ok' && ctx.autoFolder()) return false;
   const last = +(localStorage.getItem('cantoro-lastbackup') || 0);
   const changed = +(localStorage.getItem('cantoro-changed') || 0);
   const snooze = +(localStorage.getItem('cantoro-backup-snooze') || 0);
@@ -451,7 +465,7 @@ export function backupSnooze(days = 1) { localStorage.setItem('cantoro-backup-sn
 // ---------- this device's data as sync items (see syncore.js / cloudsync.js) ----------
 // p:<id> library piece (original file + metadata) · folders · d:<id> notation tab · tabs (tab list)
 // r:<id> recording · ls:<key> statistics and other app data (settings of this device stay local)
-const LOCAL_ONLY = new Set(['webpiano-settings', 'webpiano-session', 'cantoro-folders', 'cantoro-libsel', 'cantoro-libsort', 'cantoro-ed-view', 'cantoro-ed-piece', 'cantoro-ed-hint', 'cantoro-last', 'cantoro-lastbackup', 'cantoro-changed', 'cantoro-backup-snooze', 'cantoro-persist-asked', 'cantoro-clip', 'cantoro-cmd-recent']);
+const LOCAL_ONLY = new Set(['webpiano-settings', 'webpiano-session', 'cantoro-folders', 'cantoro-libsel', 'cantoro-libsort', 'cantoro-ed-view', 'cantoro-ed-piece', 'cantoro-ed-hint', 'cantoro-last', 'cantoro-lastbackup', 'cantoro-changed', 'cantoro-backup-snooze', 'cantoro-persist-asked', 'cantoro-scan-bye', 'cantoro-folder-no', 'cantoro-clip', 'cantoro-cmd-recent']);
 // an untouched "Neues Stück" tab stays on its device
 const blankDoc = (sc) => !sc || (sc.title === 'Neues Stück' && (sc.parts || []).every((p) => (p.staves || []).every((st) => !(st.ev || []).length && !(st.v2 || []).length && !(st.v3 || []).length && !(st.v4 || []).length)));
 const syncKey = (k) => APP_KEY(k) && !LOCAL_ONLY.has(k) && !k.startsWith('cantoro-sync');
@@ -495,9 +509,14 @@ export const syncLocal = {
         m.set('r:' + r.id, it);
       } else add('r:' + r.id, r);
     }
+    if (ctx.scans()) for (const p of await scanParts(safeName)) {
+      if (p.text != null) add(p.key, p.meta, enc.encode(p.text), p.path);
+      else m.set(p.key, { meta: p.meta, dh: p.sig, h: hashItem(p.meta, p.sig), path: p.path, type: p.type, getData: async () => new Uint8Array(await p.blob.arrayBuffer()) });
+    }
     for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && syncKey(k)) add('ls:' + k, localStorage.getItem(k)); }
     return m;
   },
+  skip: (k) => kindOf(k) === 'scan' && !ctx.scans(),
   async apply(k, R, bytes, l) {
     const kind = kindOf(k), id = k.slice(k.indexOf(':') + 1);
     if (kind === 'folders') ctx.setFolders(Array.isArray(R.meta) ? R.meta : []);
@@ -523,13 +542,15 @@ export const syncLocal = {
       if (bytes) await store.put('recordings', migrateRecording({ ...R.meta, blob: new Blob([bytes], { type: R.meta.mime || 'audio/webm' }) }));
       else if (R.meta && R.meta.kind === 'audio') { const cur = await store.get('recordings', id); if (cur) await store.put('recordings', migrateRecording({ ...R.meta, blob: cur.blob })); }
       else await store.put('recordings', migrateRecording(R.meta));
-    } else if (kind === 'ls') localStorage.setItem(id, R.meta);
+    } else if (kind === 'scan') await takePart(k, R.meta, bytes);
+    else if (kind === 'ls') localStorage.setItem(id, R.meta);
   },
   async remove(k) {
     const kind = kindOf(k), id = k.slice(k.indexOf(':') + 1);
     if (kind === 'piece') await store.del('scores', id);
     else if (kind === 'doc') docDel(id);
     else if (kind === 'rec') await store.del('recordings', id);
+    else if (kind === 'scan') await losePart(k);
     else if (kind === 'ls') localStorage.removeItem(id);
   },
   // lists: entries of both sides are kept

@@ -14,7 +14,7 @@ import { SteadyTone } from './singcap.js';
 import { Editor, spell, DURS, PRESETS, CLEFS, fromMusicXML, newScore, layout as edLayout, measNo, ARTS, BARS, NAVS, INSTRUMENTS as ED_INSTR, DIV as ED_DIV, TUP_NAME, tupCount, TRANSP, transOf, transId, setPartTrans, setWritten, isWritten, hasTrans, TAB_TUNINGS, tupGroups, evLen, REL_VAL, relTempo, relText } from './editor.js';
 import { computeHints } from './hints.js';
 import { parseChord, chordLabel, harmonize, applyChords, chordsOf, suggestChords, accompany, PATTERNS, secondVoice, modeOf, continuations, check as satzCheck, transposeScore, chordTones, KINDS } from './compose.js';
-import { SWINGS } from './express.js';
+import { SWINGS, BEATS } from './express.js';
 import * as versions from './versions.js';
 import { audioExport, voicesOf } from './audiofile.js';
 import { layWords, cleanLay, LAY0 } from './pagelay.js';
@@ -39,7 +39,7 @@ import { Recorder, recordingToMidi, Metronome, AudioRecorder, connectMidi, midi,
 import { cloud, cloudInit, cloudState, cloudSync, scheduleCloud, configureCloud, finishRedirect, googleConnect, cloudApp, webdavConnect, dsmLogin, cloudDisconnect, setAuto, renameDevice, redirectUri, modeName } from './cloudsync.js';
 import { startTour, tourRunning } from './tour.js';
 import { pdfPages, DocView, docKind } from './docview.js';
-import { initData, configureData, docGet, docPut, docDel, docsIndexGet, docsIndexSet, flushData, storageInfo, requestPersist, backupBlob, backupName, restoreBackup, isCantoroBackup, folderSupported, folderInit, folderChoose, folderReconnect, folderForget, folderState, syncNow, markChanged, backupDue, backupDone, backupSnooze } from './data.js';
+import { initData, configureData, docGet, docPut, docDel, docsIndexGet, docsIndexSet, flushData, storageInfo, requestPersist, backupBlob, backupName, restoreBackup, isCantoroBackup, folderSupported, folderInit, folderChoose, folderReconnect, folderForget, folderState, scheduleSync, syncNow, markChanged, backupDue, backupDone, backupSnooze } from './data.js';
 import { SCHEMA, migrateRecord } from './schema.js';
 // data first: editor tabs live in IndexedDB (older data is moved there once, see data.js)
 await initData();
@@ -54,10 +54,12 @@ const DEFAULTS = {
   keysL: isPhone ? 10 : isTablet ? 15 : 24, keysP: isPhone ? 7 : isTablet ? 11 : 16,
   kbHPlay: isPhone ? 72 : isTablet ? 64 : 58, kbHPlayP: isPhone ? 50 : 48, kbH: isPhone ? 46 : 40, kbHScoreP: 22, kbHEditP: 28,
   labels: 'c', naming: 'de', dual: false, rowsLinked: true, follow: false, theme: 'dark', pedalMode: 'auto',
-  a4: 440, temper: 'equal', temperRoot: 0, wake: true, vibrate: matchMedia('(pointer: coarse)').matches, pinchKeys: true, scale: '', startKeys: isTouchDev, playKeys: isTouchDev, edHints: true, autoBackup: 'weekly', scoreFmt: 'Endless', scoreFit: 'width', autoScroll: true, expr: { on: true, human: 0.5 }, skipRests: false, acc: { style: 'off', last: 'auto', src: 'auto', inst: 'auto', v: 2, vol: 0.6, bass: true, show: false },
+  a4: 440, temper: 'equal', temperRoot: 0, wake: true, vibrate: matchMedia('(pointer: coarse)').matches, pinchKeys: true, scale: '', startKeys: isTouchDev, playKeys: isTouchDev, edHints: true, autoBackup: 'weekly', scoreFmt: 'Endless', scoreFit: 'width', autoScroll: true, expr: { on: true, human: 0.5, beat: 'auto' }, skipRests: false, acc: { style: 'off', last: 'auto', src: 'auto', inst: 'auto', v: 2, vol: 0.6, bass: true, show: false },
 };
 const settings = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('webpiano-settings') || '{}') };
 settings.expr = { ...DEFAULTS.expr, ...(settings.expr || {}) };
+// once: playing with expression is the normal case, also where it had been switched off with an older version
+if (!settings.exprV) { settings.exprV = 1; settings.expr.on = true; settings.expr.human = Math.max(0.5, settings.expr.human || 0); }
 // long rests: a skip button instead of rushing through them automatically (the automatic skip stays an option)
 if (!settings.restBtnV) { settings.restBtnV = 1; settings.skipRests = false; }
 // the keyboard stays where it is while music plays unless asked for (once for existing installs)
@@ -1595,6 +1597,7 @@ configureData({
   setFolders: (f) => { libFolders = f; saveFolders(); },
   toast: (m, ms) => toast(m, ms),
   appVersion: 'Cantoro (Daten v' + SCHEMA + ')',
+  scans: () => settings.keepScans !== false, autoFolder: () => (settings.keep || 'folder') === 'folder',
   onImported: (r) => { renderLibrary(); toast(`Aus dem Ordner übernommen: ${r.imported} neu, ${r.updated} geändert`, 3000); },
 });
 async function makeBackup(share = false) {
@@ -1618,6 +1621,20 @@ $('dataShare').onclick = () => makeBackup(true).catch((e) => toast('Sicherung fe
 $('dataRestore').onchange = (e) => $('restoreInput').onchange(e);
 $('sAutoBackup').value = settings.autoBackup || 'weekly';
 $('sAutoBackup').onchange = (e) => { settings.autoBackup = e.target.value; saveSettings(); };
+// how notes and scans are kept safe: by themselves in the folder (asks for access when needed), a reminder now and then, or not at all
+const keepMode = () => settings.keep || 'folder';
+function syncKeep() {
+  const k = keepMode(), f = folderState(); $('sKeep').value = k; $('sAutoBackup').value = settings.autoBackup || 'weekly'; $('sScans').checked = settings.keepScans !== false; $('sAutoRow').classList.toggle('hidden', k === 'off' || (k === 'folder' && f.status === 'ok'));
+  $('sKeepTxt').textContent = k === 'off' ? 'Keine Fragen und keine Erinnerung. Der Abgleich zwischen Geräten läuft davon unabhängig.' : k === 'remind' ? 'Cantoro fragt nicht nach dem Ordner, sondern erinnert dich regelmäßig.' : !folderSupported() ? 'Dieser Browser erlaubt keinen Ordner. Cantoro erinnert dich stattdessen.' : f.status === 'none' ? 'Wähle oben einen Ordner. Bis dahin erinnert dich Cantoro.' : 'Nach jeder Änderung. Fehlt der Zugriff, fragt der Browser beim ersten Klick in Noten oder Scannen.';
+  scanKeep();
+}
+$('sKeep').onchange = (e) => { settings.keep = e.target.value; saveSettings(); folderAsked = false; if (keepMode() === 'folder' && folderState().status === 'ok') scheduleSync(300); if (keepMode() === 'off') $('backupNag').classList.add('hidden'); syncKeep(); };
+$('sScans').onchange = (e) => { settings.keepScans = e.target.checked; saveSettings(); if (keepMode() === 'folder' && folderState().status === 'ok') scheduleSync(300); scheduleCloud(1000); syncKeep(); };
+// on the scan page: no folder chosen yet
+function scanKeep() {
+  const box = $('scanKeep'), on = keepMode() === 'folder' && settings.keepScans !== false && folderSupported() && folderState().status === 'none' && !cloudState().connected && !localStorage['cantoro-folder-no']; box.classList.toggle('hidden', !on);
+}
+$('scanKeepGo').onclick = () => $('dataFolderPick').onclick(); $('scanKeepNo').onclick = () => { localStorage['cantoro-folder-no'] = '1'; scanKeep(); toast('Du kannst den Ordner jederzeit in den Einstellungen wählen.', 2800); };
 $('dataPersist').onclick = async () => { if (await requestPersist()) toast('Daten werden jetzt dauerhaft gespeichert.'); else toast('Der Browser hat dauerhaften Speicher abgelehnt – App installieren oder regelmäßig sichern hilft.', 4000); syncDataUI(); };
 $('dataFolderPick').onclick = async () => {
   try { const r = await folderChoose(); toast(`Ordner verbunden – ${r ? r.written : 0} Dateien abgelegt.`, 3000); } catch (e) { if (e.name !== 'AbortError') toast('Ordner: ' + e.message, 4000); }
@@ -1635,13 +1652,13 @@ async function syncDataUI() {
   $('dataUse').textContent = info.usage != null ? `${(info.usage / 1048576).toFixed(1)} MB belegt` : '';
   const fs = folderState();
   const sup = folderSupported();
-  $('dataFolderRow').classList.toggle('hidden', !sup);
+  syncKeep(); $('dataFolderRow').classList.toggle('hidden', !sup);
   $('dataNoFolder').classList.toggle('hidden', sup);
   $('dataFolderPick').classList.toggle('hidden', fs.status === 'ok' || fs.status === 'needs-permission');
   $('dataFolderSync').classList.toggle('hidden', fs.status !== 'ok');
   $('dataFolderRe').classList.toggle('hidden', fs.status !== 'needs-permission');
   $('dataFolderOff').classList.toggle('hidden', fs.status === 'none');
-  $('dataFolderTxt').textContent = fs.status === 'ok' ? `${fs.name} · zuletzt abgeglichen ${ago(fs.last)}${fs.error ? ' · Fehler: ' + fs.error : ''}` : fs.status === 'needs-permission' ? `${fs.name} – der Browser braucht nach dem Neustart deine Erlaubnis (er fragt beim ersten Klick im Notensatz)` : 'Alles zusätzlich als normale Dateien in einem Ordner deiner Wahl – wird automatisch abgeglichen.';
+  $('dataFolderTxt').textContent = fs.status === 'ok' ? `${fs.name} · zuletzt abgeglichen ${ago(fs.last)}${fs.error ? ' · Fehler: ' + fs.error : ''}` : fs.status === 'needs-permission' ? `${fs.name} – der Browser braucht nach dem Neustart deine Erlaubnis (er fragt beim ersten Klick in Noten oder Scannen)` : 'Alles zusätzlich als normale Dateien in einem Ordner deiner Wahl – wird automatisch abgeglichen.';
   $('dataShare').classList.toggle('hidden', !(navigator.canShare && matchMedia('(pointer: coarse)').matches));
   $('dataInfo').textContent = `Letzte Sicherung: ${ago(+(localStorage.getItem('cantoro-lastbackup') || 0))} · Datenformat v${SCHEMA} – ältere Daten und Sicherungen werden automatisch übernommen.`;
 }
@@ -1653,24 +1670,29 @@ function checkBackupNag() {
   clearTimeout(nagT);
   // never over a window or a check that is being worked on, nor over the keys while music plays
   if (score.active || editor.play || [...document.querySelectorAll('.ed-props, .omr.omr-pages, .omr.omr-cam, #plausCard, .nq, dialog[open]')].some((e) => e.getClientRects().length)) { $('backupNag').classList.add('hidden'); nagT = setTimeout(checkBackupNag, 20000); return; }
-  if (!backupDue(settings.autoBackup || 'weekly')) { $('backupNag').classList.add('hidden'); return; }
+  if (keepMode() === 'off' || !backupDue(settings.autoBackup || 'weekly')) { $('backupNag').classList.add('hidden'); return; }
   const last = +(localStorage.getItem('cantoro-lastbackup') || 0);
   $('backupNagTxt').textContent = last ? `Letzte Sicherung ${ago(last)} – jetzt deine Noten sichern?` : 'Deine Noten sind bisher nur in diesem Browser – jetzt sichern?';
   $('backupNag').classList.remove('hidden');
 }
-$('backupNagGo').onclick = () => { $('backupNag').classList.add('hidden'); makeBackup(matchMedia('(pointer: coarse)').matches).catch((e) => toast(e.message, 4000)); };
+$('backupNagGo').onclick = async () => {
+  $('backupNag').classList.add('hidden');
+  // into the folder if there is one, otherwise as a file
+  if (folderSupported() && folderState().status !== 'none') try { if (folderState().status === 'ok' ? await syncNow() : await folderReconnect()) { toast(`Im Ordner „${folderState().name}“ gesichert`, 2500); syncDataUI(); return; } } catch (e) { console.warn('Ordner', e); }
+  makeBackup(matchMedia('(pointer: coarse)').matches).catch((e) => toast(e.message, 4000)); };
 $('backupNagLater').onclick = () => { backupSnooze(1); $('backupNag').classList.add('hidden'); };
 setTimeout(checkBackupNag, 8000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(checkBackupNag, 2000); });
-folderInit().then(syncDataUI);
+folderInit().then((f) => { if (!settings.keep) { settings.keep = settings.autoBackup === 'off' && f.status === 'none' ? 'off' : 'folder'; if (settings.autoBackup === 'off') settings.autoBackup = 'weekly'; saveSettings(); } syncDataUI(); });
 // after a restart the browser wants the folder access confirmed, and only a click may ask for it:
-// the first click in the notation editor opens the browser's own dialog. Asked once – a "no" is not repeated
+// the first click in the notation editor or on the scan page opens the browser's own dialog. Asked once – a "no" is not repeated
 let folderAsked = false;
 addEventListener('cantoro-folder', (e) => { if (e.detail.status === 'ok') folderAsked = false; });
-function askFolder() {
+function askFolder(ev) {
+  if (keepMode() !== 'folder' || (ev && ev.target.closest && ev.target.closest('#tab-scan :is(label, input, a, #omrCamBtn, #omrPaste, #scanKeep)'))) return; // not while the system opens a window of its own
   // a moment later, so the click itself is done (it may also be the one that opens the editor)
   setTimeout(async () => {
-    if (folderAsked || activeTab !== 'edit' || editor.rec || editor.play || folderState().status !== 'needs-permission') return;
+    if (folderAsked || (activeTab !== 'edit' && activeTab !== 'scan') || editor.rec || editor.play || folderState().status !== 'needs-permission') return;
     folderAsked = true;
     try { if (await folderReconnect()) toast(`Ordner „${folderState().name}“ verbunden`, 1800); } catch (e) { console.warn('Ordner-Zugriff', e); }
     syncDataUI();
@@ -1693,6 +1715,7 @@ configureCloud({
       if (sc && sc !== editor.sc) editor.openDoc(docKey(docs.active), sc, {});
       renderDocTabs();
     }
+    if (k.has('scan')) { Object.keys(omrPages).forEach((id) => { if (omrPages[id] === null) delete omrPages[id]; }); scanList(); }
     const n = r.pulled + r.removedHere;
     if (k.has('ls')) {
       // statistics and app data are read at start: reload right away at start, otherwise offer it
@@ -1859,7 +1882,7 @@ $('restoreInput').onchange = async (e) => {
         if (!confirm('Sicherung wiederherstellen? Stücke, Notensatz-Tabs und Aufnahmen werden ergänzt (gleiche Stücke ersetzt), Einstellungen übernommen. Danach lädt die App neu.')) return;
         flushData();
         const r = await restoreBackup(buf);
-        toast(`Wiederhergestellt: ${r.pieces} Stücke, ${r.tabs} Tabs, ${r.recordings} Aufnahmen${r.newer ? ' (Sicherung aus neuerer Cantoro-Version)' : ''} – lädt neu …`, 3000);
+        toast(`Wiederhergestellt: ${r.pieces} Stücke, ${r.tabs} Tabs, ${r.recordings} Aufnahmen${r.scans ? `, ${r.scans} Scans` : ''}${r.newer ? ' (Sicherung aus neuerer Cantoro-Version)' : ''} – lädt neu …`, 3000);
         setTimeout(() => location.reload(), 1600);
         return;
       }
@@ -4573,12 +4596,13 @@ const editor = new Editor({
     onPre: () => renderPre(),
     chordTones: (ch) => chordTones(ch),
     figured: (text, bass, fifths, prev) => figuredTones(text, bass, fifths, prev),
-    expr: () => ({ on: settings.expr.on, human: settings.expr.human }),
+    expr: () => ({ on: settings.expr.on, human: settings.expr.human, beat: settings.expr.beat }),
     focusChord: () => { setEdTab('text'); $('edChordIn').focus(); $('edChordIn').select(); },
     focusLyric: () => { setEdTab('text'); $('edLyric').focus(); },
     focusText: () => { setEdTab('text'); setTimeout(() => { const t = $('palText'); if (t) { t.focus(); t.select(); } }, 30); },
     onEdit: () => { docEdited(); anaFollow(); },
     onPen: () => syncPenBar(),
+    older: (sc) => liveOlder(sc),
     persist: (key, sc) => { if (key) docPut(key.slice('cantoro-doc-'.length), sc); },
     onRecNote: (ms) => { $('edRecNotes').textContent = ms.slice(-14).map((m) => noteName(m, settings.naming)).join(' · '); },
     mark: (m, on) => markAll(m, 'mark-auto', on),
@@ -4987,13 +5011,14 @@ $('edExports').onclick = async (e) => {
 const HUMAN = [[0, 'Exakt'], [0.5, 'Natürlich'], [1, 'Ausdrucksvoll']];
 const swOpts = (first) => first + SWINGS.map(([v, n]) => `<option value="${v}">${n}</option>`).join('');
 $('exHuman').innerHTML = $('edHuman').innerHTML = HUMAN.map(([v, n]) => `<option value="${v}">${n}</option>`).join('');
+$('exBeat').innerHTML = $('edBeat').innerHTML = BEATS.map(([v, n]) => `<option value="${v}">${n}</option>`).join('');
 $('exSwing').innerHTML = swOpts('<option value="">wie notiert</option>');
 $('edSwing').innerHTML = swOpts('');
 const nearOpt = (sel, v) => { const o = [...sel.options].filter((x) => x.value !== '').sort((a, b) => Math.abs(a.value - v) - Math.abs(b.value - v))[0]; sel.value = o.value; };
 function syncExpr() {
   const x = settings.expr;
   $('exOn').checked = $('edExprOn').checked = x.on;
-  nearOpt($('exHuman'), x.human); nearOpt($('edHuman'), x.human);
+  nearOpt($('exHuman'), x.human); nearOpt($('edHuman'), x.human); $('exBeat').value = $('edBeat').value = x.beat || 'auto';
   if (x.swing == null) $('exSwing').value = ''; else nearOpt($('exSwing'), x.swing);
 }
 function syncPlayUi() {
@@ -5010,6 +5035,7 @@ function setExpr(patch) {
 }
 $('exOn').onchange = $('edExprOn').onchange = (e) => setExpr({ on: e.target.checked });
 $('exHuman').onchange = $('edHuman').onchange = (e) => setExpr({ human: +e.target.value });
+$('exBeat').onchange = $('edBeat').onchange = (e) => setExpr({ beat: e.target.value });
 $('exSwing').onchange = (e) => setExpr({ swing: e.target.value === '' ? null : +e.target.value });
 $('edSwing').onchange = () => editor.setProps({ swing: +$('edSwing').value || undefined });
 $('edPlMetro').onchange = () => { editor.metro = $('edPlMetro').checked; editor.replay(); };
@@ -5045,7 +5071,7 @@ function audioDialog(sc, labels, opt = {}) {
       await engine.ensure(instOf ? labels.map((_, gi) => instOf(gi)).filter((x) => x !== 'grand') : [engine.instrument].filter((x) => x !== 'grand'), 30000);
       const f = await audioExport(engine, sc, {
         labels, what: many ? q('auWhat').value : 'all', how: many ? q('auHow').value : 'loud', format: q('auFmt').value, rate: +q('auRate').value, countIn: q('auCount').checked, metro: q('auMetro').checked,
-        expr: opt.expr || { on: settings.expr.on, human: settings.expr.human }, chordTones, playChords: !!editor.playChords && sc === editor.sc,
+        expr: opt.expr || { on: settings.expr.on, human: settings.expr.human, beat: settings.expr.beat }, chordTones, playChords: !!editor.playChords && sc === editor.sc,
         inst: instOf,
       }, show, () => stop);
       if (!f) return true;
@@ -6621,14 +6647,14 @@ function plausCarry(old) {
 }
 const plausNote = () => { const n = plaus && plaus.note; if (!n || (!n.done.length && !n.ask.length)) return ''; const l = (a) => a.length > 6 ? a.slice(0, 6).join(', ') + ' …' : a.join(', ');
   return `<div class="pl-eq">${n.done.length ? `<span>${ico('check')} Gleiche Stelle, gleich mitgeändert: Takt ${esc(l(n.done.map((d) => d.bar + (d.gi === n.gi ? '' : ` (${editor.staffLabel(d.gi)})`))))}</span>` : ''}${n.ask.length ? `<span>Dieselbe Stelle steht auch in Takt ${esc(l(n.txt))}.</span><button class="btn" data-p="same">Dort auch ändern</button>` : ''}</div>`; };
-async function plausOpen({ quiet = false, from = 0, keep = false, small = null, note = null } = {}) {
+async function plausOpen({ quiet = false, from = 0, keep = false, small = null, note = null, at = null } = {}) {
   const [{ plausible, cards, helpOf }, { checkText, wordsOf }, G] = await Promise.all([import('./plausible.js'), import('./spell.js'), import('./gleich.js')]), sc0 = editor.sc;
   let words = []; try { words = await checkText(sc0); } catch (e) { console.warn('Textprüfung:', e); }
   if (editor.sc !== sc0) return 0; // another piece meanwhile
   // after a scan the bars come first; trifles (single words, heads between two places) wait until they are asked for
   const scan = !!(sc0.scan && sc0.scan.id), all = scan ? cards([...plausible(sc0, { max: 400 }), ...words]) : { big: [...plausible(sc0), ...words], small: [] };
   if (small == null) small = !!(plaus && plaus.sc === sc0 && plaus.small); if (small && !all.small.length) small = false;
-  const list = small ? all.small : all.big;
+  const list = small ? all.small : all.big; if (at) { const k = list.findIndex((q) => q.id === at); if (k >= 0) from = k; }
   let c = document.getElementById('plausCard');
   if (!list.length && sc0.scan && sc0.scan.id) { // a scan: single notes can still be corrected
     plausBox(); plaus = { list, i: 0, sc: sc0, rest: all.small, G, note }; c = document.getElementById('plausCard'); if (inCheck()) { editor.marks = []; editor.render(); } chkSync(); c.classList.add('pl-done'); if (scanChk) scanChk.sheet = false; chkLook(); chkFlags();
@@ -6784,8 +6810,8 @@ function nqSync(place = false) {
   const b = (a, t, tip, on = false, cls = '') => `<button data-q="${a}" title="${tip}" aria-label="${tip}" class="${on ? 'on ' : ''}${cls}">${t}</button>`;
   // the value the triplet of this note is made of (a third of the group)
   let triBase = null; if (D) triBase = e.tup ? e.d : null; else if (!P && e.tup === true) { const g = tupGroups(editor.ev), l = editor.ev; let i = editor.sel, j = i; while (i > 0 && !(g[i] && g[i].start)) i--; while (l[j + 1] && !(g[j] && g[j].stop)) j++; const s = l.slice(i, j + 1).reduce((n, q) => n + (q.gr ? 0 : evLen(q)), 0) / 2; triBase = { 96: 'h', 48: 'q', 24: 'e', 12: 's' }[Math.round(s)] || null; }
-  const bow = P || D || e.rest ? null : editor.bowAt();
-  const html = `<div class="nq-h"><button data-q="prev" title="Vorige Note" aria-label="Vorige Note">${ico('left')}</button><b>${R ? (many === 1 ? '1 gewählt' : many + ' gewählt') : e.rest ? 'Pause' : esc((one != null ? [n] : e.n).map(nqName).join(' '))}</b><span class="muted small">${P ? `${nq.pre + 1} von ${editor.pre.ev.length} · Vor-Eingabe` : `Takt ${measNo(L || edLayout(editor.sc), m)} · ${esc(editor.staffLabel(editor.staff))}`}</span>${P ? '' : tmPill('q', m) + chkSheetBtn('q')}<button data-q="next" title="Nächste Note" aria-label="Nächste Note">${ico('right')}</button><button data-q="x" title="Schließen" aria-label="Schließen">${ico('x')}</button></div>`
+  const bow = P || D || e.rest ? null : editor.bowAt(), vx = P ? 0 : D ? (D.oth || []).length : editor.besides();
+  const html = `<div class="nq-h"><button data-q="prev" title="Vorige Note" aria-label="Vorige Note">${ico('left')}</button><b>${R ? (many === 1 ? '1 gewählt' : many + ' gewählt') : e.rest ? (e.hid ? 'Leerstelle' : 'Pause') : esc((one != null ? [n] : e.n).map(nqName).join(' '))}</b><span class="muted small">${P ? `${nq.pre + 1} von ${editor.pre.ev.length} · Vor-Eingabe` : `Takt ${measNo(L || edLayout(editor.sc), m)} · ${esc(editor.staffLabel(editor.staff))}`}</span>${P ? '' : tmPill('q', m) + chkSheetBtn('q')}<button data-q="next" title="Nächste Note" aria-label="Nächste Note">${ico('right')}</button><button data-q="x" title="Schließen" aria-label="Schließen">${ico('x')}</button></div>`
     + (nq.issue ? `<div class="nq-q">${esc((plaus && plaus.help && plaus.help(nq.issue).tip) || nq.issue.msg)}</div>` : '') + `<canvas class="pl-pic hidden" title="So steht es auf dem Blatt"></canvas>${P ? '' : '<div class="nq-bar" title="Tippe eine Note an"></div>'}`
     + (off ? `<div class="nq-fit"><b>${esc(takt.says(off))}</b>${takt.canFit(D) ? b('fit', off < 0 ? 'Mit Pause auffüllen' : 'Pause am Ende kürzen', off < 0 ? 'Eine Pause ans Ende des Taktes' : 'Die Pause am Ende des Taktes gibt den Platz her') : ''}${b('drop', 'Zurücksetzen', 'Den Takt so lassen, wie er war')}</div>` : '')
     + (R ? `<div class="nq-q">${many === 1 ? 'Tippe auf die letzte Note, die dazugehören soll. Auch die Pfeile oben erweitern.' : 'Alles hier gilt für die gewählten Noten zusammen.'}</div>` : '')
@@ -6796,7 +6822,7 @@ function nqSync(place = false) {
     + (bow ? `<div class="nq-r nq-tri"><span>Bogen</span>${b('bow:-1', '‹ kürzer', 'Bindebogen eine Note kürzer')}${b('bow:1', 'länger ›', 'Bindebogen eine Note länger')}</div>` : '')
     + (P ? '' : `<div class="nq-r nq-t nq-dup">${b('multi', `${ico('layers')} Mehrere`, 'Mehrere Noten oder Akkorde nebeneinander wählen', !!R)}${b('dup:-1', 'Kopie davor', many > 1 ? 'Die gewählten Noten davor noch einmal' : 'Dieselbe Note davor noch einmal')}${b('dup:1', 'Kopie danach', many > 1 ? 'Die gewählten Noten danach noch einmal' : 'Dieselbe Note danach noch einmal')}</div>`)
     + `<div class="nq-r nq-mv">${b('mv:-1', `${ico('left')} Nach vorn`, 'Im Takt nach vorn, tauscht mit der Note oder Pause davor')}${b('mv:1', `Nach hinten ${ico('right')}`, 'Im Takt nach hinten, tauscht mit der Note oder Pause danach')}</div>`
-    + `<div class="nq-r nq-t">${b('rest', e.rest ? 'Als Note' : 'Als Pause', e.rest ? 'Pause in eine Note umwandeln' : 'Note in eine Pause umwandeln')}${e.rest || P || R ? '' : b('tie', 'Haltebogen', 'Haltebogen zur nächsten Note', !!e.tie) + (D ? '' : b('bow', 'Bindebogen', bow ? 'Bindebogen entfernen' : 'Bindebogen zur nächsten Note', !!bow))}${e.rest || R ? '' : b('tone', '+ Ton', 'Einen Ton dazu (Akkord), danach mit den Pfeilen verschieben')}${P || (e.rest && !R) ? b('ins', '+ Note', 'Noch eine Note danach') : ''}${R ? '' : b('insr', '+ Pause', 'Eine Pause davor')}${b('del', one != null && e.n.length > 1 ? 'Ton weg' : 'Entfernen', one != null && e.n.length > 1 ? 'Nur diesen Ton löschen' : 'Entfernen, der Rest des Taktes rückt nach', false, 'warn')}${b('undo', ico('undo'), 'Rückgängig')}${P ? '' : off ? '<button class="nq-wait" disabled title="Erst muss der Takt aufgehen">Fertig</button>' : b('x', 'Fertig', 'Fertig, weiter mit der Prüfung', true)}</div>`;
+    + `<div class="nq-r nq-t">${b('rest', e.rest ? 'Als Note' : 'Als Pause', e.rest ? 'Pause in eine Note umwandeln' : 'Note in eine Pause umwandeln')}${e.rest || P || R ? '' : b('tie', 'Haltebogen', 'Haltebogen zur nächsten Note', !!e.tie) + (D ? '' : b('bow', 'Bindebogen', bow ? 'Bindebogen entfernen' : 'Bindebogen zur nächsten Note', !!bow))}${e.rest || R ? '' : b('tone', '+ Ton', 'Einen Ton dazu (Akkord), danach mit den Pfeilen verschieben')}${P || (e.rest && !R) ? b('ins', '+ Note', 'Noch eine Note danach') : ''}${R ? '' : b('insr', '+ Pause', 'Eine Pause davor')}${b('del', one != null && e.n.length > 1 ? 'Ton weg' : 'Entfernen', one != null && e.n.length > 1 ? 'Nur diesen Ton löschen' : vx ? 'Entfernen, die andere Stimme bleibt, wo sie ist' : 'Entfernen, der Rest des Taktes rückt nach', false, 'warn')}${vx && !R ? b('vdel', 'Stimme weg', 'Diese ganze Stimme aus dem Takt nehmen, die andere bleibt', false, 'warn') : ''}${b('undo', ico('undo'), 'Rückgängig')}${P ? '' : off ? '<button class="nq-wait" disabled title="Erst muss der Takt aufgehen">Fertig</button>' : b('x', 'Fertig', 'Fertig, weiter mit der Prüfung', true)}</div>`;
   if (html !== nq.html || nq.pic !== at + ':' + e.sx) {
     nq.el.classList.toggle('loose', !!off); nq.html = html; nq.pic = at + ':' + e.sx; nq.el.innerHTML = html; const pic = nq.el.querySelector('canvas'); if (!P && plausPic(pic, { m, gi: editor.staff }, e.sx)) pic.classList.remove('hidden');
   }
@@ -6806,7 +6832,7 @@ function nqSync(place = false) {
 // a bar that does not add up yet: drawn from the draft, a tap picks another note of it
 function nqDraw(D, one) {
   const box = nq.el.querySelector('.nq-bar'); if (!box) return;
-  import('./barview.js').then((B) => { if (!nq || nq.draft !== D) return; B.drawBar(box, takt.picture(editor.sc, D), { gi: 0, m: 0, marks: D.r ? D.ev.flatMap((_, i) => (i >= takt.span(D)[0] && i <= takt.span(D)[1] ? [{ gi: 0, v: 0, ei: i, color: '#7468ff' }] : [])) : [{ gi: 0, v: 0, ei: D.i, ...(one != null && D.ev[D.i].n.length > 1 ? { ni: one } : {}), color: '#7468ff' }], tap: (q) => { if (!nq || nq.draft !== D || !D.ev[q.ei]) return; if (D.r) takt.reach(D, q.ei); else { D.i = q.ei; D.ni = q.ni; } nqHear(); nqSync(); } }); }).catch((e) => console.warn('Takt:', e));
+  import('./barview.js').then((B) => { if (!nq || nq.draft !== D) return; const pic = takt.picture(editor.sc, D), dv = pic.draftVoice; B.drawBar(box, pic, { gi: 0, m: 0, marks: D.r ? D.ev.flatMap((_, i) => (i >= takt.span(D)[0] && i <= takt.span(D)[1] ? [{ gi: 0, v: dv, ei: i, color: '#7468ff' }] : [])) : [{ gi: 0, v: dv, ei: D.i, ...(one != null && D.ev[D.i].n.length > 1 ? { ni: one } : {}), color: '#7468ff' }], tap: (q) => { if (!nq || nq.draft !== D || q.v !== dv || !D.ev[q.ei]) return; if (D.r) takt.reach(D, q.ei); else { D.i = q.ei; D.ni = q.ni; } nqHear(); nqSync(); } }); }).catch((e) => console.warn('Takt:', e));
 }
 const nqHear = () => { const q = nqEv(), i = nq.draft ? nq.draft.ni : nq.ni; if (q && !q.rest) editor.audition((i != null && q.n[i] ? [q.n[i]] : q.n).map((n) => n.m), 0.4); };
 // until it adds up the bar is orange in the piece, too
@@ -6829,7 +6855,7 @@ function nqDraft(a, v, e) {
     nqLoose(D.r || D.undo.length ? D : null); editor.render(); return true;
   }
   if (a === 'x') { if (!takt.over(D)) { nqLoose(null); return false; } toast(`${takt.says(takt.over(D))}. Erst dann ist er fertig, oder mit „Zurücksetzen“ verwerfen.`, 3200); return true; }
-  if (a === 'prev' || a === 'next') { const i = D.i + (a === 'next' ? 1 : -1); if (D.ev[i]) { if (D.r) takt.reach(D, i); else { D.i = i; D.ni = null; } nqHear(); } return true; }
+  if (a === 'prev' || a === 'next') { let i = D.i + (a === 'next' ? 1 : -1); while (D.ev[i] && D.ev[i].hid) i += a === 'next' ? 1 : -1; if (D.ev[i]) { if (D.r) takt.reach(D, i); else { D.i = i; D.ni = null; } nqHear(); } return true; }
   if (a === 'all' || a === 'n') { D.ni = a === 'n' ? +v : null; nqHear(); return true; }
   if (a === 'tri') { nq.tri = !(nq.tri || e.tup); if (!e.tup) return true; a = 't3'; v = ''; nq.tri = false; }
   if (a === 'undo' && !D.undo.length) { const back = D.r; nqLoose(null); if (back) editor.undo(); else editor.render(); return true; }
@@ -6858,10 +6884,11 @@ function nqClick(ev) {
   if (a === 'time') { if (nq.draft && takt.over(nq.draft)) { toast('Erst muss der angefangene Takt aufgehen. Oder mit „Zurücksetzen“ verwerfen.', 2800); return; } const q = nqBar(); tmOpen(q.m, editor.staff); return; }
   if (a === 'sheet') { const L = edLayout(editor.sc); chkSheet(L.measAt(Math.max(0, editor.timeOf(editor.staff, editor.sel - 1, editor.voice)))); return; }
   editor.selByUser = true; engine.init();
+  if (a === 'vdel') { if (nq.draft) nqLoose(null); if (plaus) plaus.dirty = true; if (!editor.dropBarVoice()) toast('In diesem Takt gibt es nur eine Stimme.', 2200); nqSync(); return; }
   if (nq.draft || NQ_LOOSE.includes(a) || (a === 'tri' && e.tup === true)) { if (plaus) plaus.dirty = true; if (a === 'tri' && !nq.draft) { a = 't3'; v = ''; nq.tri = false; } if (nqDraft(a, v, e)) { nqSync(); return; } }
   if (a === 'multi' || a === 'dup') { toast('Bei Vorschlagsnoten geht das nicht.', 2200); return; }
   if (a === 'x') { nqClose(); return; }
-  if (a === 'prev' || a === 'next') { const i = editor.sel + (a === 'next' ? 1 : -1); if (i < 0 || i >= editor.ev.length) return; editor.msel = []; editor.anchor = null; editor.sel = i; editor.marks = []; editor.render(); editor.notify(); const q = editor.selEv(); if (!q.rest) editor.audition(q.n.map((n) => n.m), 0.4); return; }
+  if (a === 'prev' || a === 'next') { let i = editor.sel + (a === 'next' ? 1 : -1); while (editor.ev[i] && editor.ev[i].hid) i += a === 'next' ? 1 : -1; if (i < 0 || i >= editor.ev.length) return; editor.msel = []; editor.anchor = null; editor.sel = i; editor.marks = []; editor.render(); editor.notify(); const q = editor.selEv(); if (!q.rest) editor.audition(q.n.map((n) => n.m), 0.4); return; }
   if (a === 'all') { editor.msel = []; editor.render(); editor.notify(); editor.audition(e.n.map((n) => n.m), 0.4); return; }
   if (a === 'n') { editor.setMulti([{ gi: editor.staff, v: editor.voice, ei: editor.sel, ni: +v }]); editor.audition([e.n[+v].m], 0.4); return; }
   if (plaus) plaus.dirty = true;
@@ -7129,7 +7156,7 @@ function omrOpen(on, keep = false) {
 function omrReset() {
   if (omr.busy) { omrHalt(); omr.run++; omr.busy = false; $('omrBusy').classList.add('hidden'); scanOn = false; applyWakeLock(); if (omr.job) { omr.job.busy = null; omrKeep(); } } // stays on the list of unfinished scans
   if (omr.crop) omrCropEnd();
-  $('omrNew').disabled = true; omr.title = ''; omr.pages = []; omr.results = []; omr.cur = -1; omr.done = false; omr.sc = null; omr.scOf = null; omr.job = null; omrPdfs.forEach((q) => q.then((l) => l.close()).catch(() => {})); omrPdfs.clear();
+  $('omrNew').disabled = true; omr.title = ''; omr.pages = []; omr.results = []; omr.cur = -1; omr.done = false; omr.sc = null; omr.scOf = null; omr.job = null; omr.live = null; omr.look = false; clearTimeout(liveT); liveBar(); omrPdfs.forEach((q) => q.then((l) => l.close()).catch(() => {})); omrPdfs.clear();
   $('omrKey').value = 'auto'; $('omrClef').value = 'auto'; $('omrInfo').textContent = '';
   $('omrCanvas').classList.add('hidden'); $('omrEmpty').classList.remove('hidden'); omrMark('');
 }
@@ -7139,7 +7166,7 @@ function omrEnter(was) {
   // the back key of the phone leaves the scan, not the app
   $('backupNag').classList.add('hidden'); clearTimeout(nagT); nagT = setTimeout(checkBackupNag, 20000); if (!(history.state && history.state.om)) history.pushState({ om: 1 }, '');
   if (omr.done) omrReset(); if (!omr.busy) omrMark('');
-  omrTray(); if (!omr.pages.length) omrOld(); scanList(); if (scanCmp) scanView(scanCmp.id, scanCmp.bar());
+  omrTray(); if (!omr.pages.length) omrOld(); scanList(); if (scanCmp) scanView(scanCmp.id, scanCmp.bar()); liveTry();
   if (!isTouchDev) setTimeout(async () => { await omrReady(); import('./omrtext.js').then((m) => m.textReady()).catch(() => {}); }, 400); // the network gets ready while the page is chosen
 }
 // another area is opened: the camera goes off, reading goes on
@@ -7409,6 +7436,7 @@ function omrTray() {
     box.appendChild(d);
   });
   $('omrPgAct').classList.toggle('hidden', !P.length || omr.cur < 0);
+  { const g = $('omrPager'), n = P.length; g.classList.toggle('hidden', n < 2 || !!omr.stream || omr.cur < 0); g.querySelector('span').textContent = `${omr.cur + 1} / ${n}`; g.children[0].disabled = omr.cur <= 0; g.children[2].disabled = omr.cur >= n - 1; }
   $('omrPgNo').textContent = omr.cur >= 0 ? `Seite ${omr.cur + 1}` : '';
   $('omrSplit').classList.toggle('active', !!(P[omr.cur] && P[omr.cur].half != null));
   $('omrPrev').disabled = omr.cur <= 0; $('omrNext').disabled = omr.cur < 0 || omr.cur >= P.length - 1;
@@ -7421,11 +7449,14 @@ function omrTray() {
 // after every change of the pages: the result follows, nothing is read twice
 function omrChanged() {
   omr.results = omr.pages.map((p) => p.res).filter(Boolean);
-  omrTray();
+  omrTray(); if (omr.live) liveSoon();
   if (!omr.busy) omrKeep();
   if (!omr.pages.length) { omr.sc = null; $('omrInfo').textContent = ''; $('omrCanvas').classList.add('hidden'); if (!omr.stream) $('omrEmpty').classList.remove('hidden'); return; }
   if (omr.results.length && !omr.busy && !omr.stream) return omrShow(); if (omr.cur >= 0) omrPeek();
 }
+// look at another page; while pages are being read the picture then stays on it
+function omrGo(i) { if (!omr.pages[i] || omr.stream || omr.crop) return; omr.look = true; omr.cur = i; omrTray(); omrPeek(); }
+$('omrPager').onclick = (e) => { const b = e.target.closest('button'); if (b) omrGo(omr.cur + +b.dataset.d); };
 function omrMove(a, b) { if (omr.busy) { toast('Einen Moment, die Seiten werden noch gelesen …', 2000); return; } if (b < 0 || b >= omr.pages.length || a === b) return; const [p] = omr.pages.splice(a, 1); omr.pages.splice(b, 0, p); omr.cur = b; omrChanged(); }
 function omrDelete(i) { if (omr.busy) { toast('Einen Moment, die Seiten werden noch gelesen …', 2000); return; } omr.pages.splice(i, 1); if (omr.cur > i || omr.cur >= omr.pages.length) omr.cur--; omrChanged(); }
 // one page large, as photographed
@@ -7642,6 +7673,7 @@ async function omrOld() {
       if (q.thumb) try { const m = await createImageBitmap(q.thumb); p.thumb = thumbOf(m); m.close(); } catch (er) { /* drawn again while reading */ }
       omr.pages.push(p);
     }
+    if (j.live) await liveAgain(j.live);
     omr.cur = 0; omrChanged(); if (omr.pages.some((p) => !p.res)) omrRead();
   };
 }
@@ -7688,9 +7720,9 @@ async function scanView(id, bar = null) {
   if (!imgs || !sc) { toast('Von diesem Stück sind keine Blätter gespeichert.', 3000); scanShut(); return; }
   const n = ((sc.scan || {}).bars || []).length; if (r && edLayout(sc).nMeas !== n) { sc = JSON.parse(r.first); old = true; }
   const { openCompare } = await import('./scancmp.js'); if (scanView.no !== no || activeTab !== 'scan') return;
-  if (scanCmp) scanCmp.close(); scanCmp = openCompare($('scanCmp'), { id, sc: JSON.parse(JSON.stringify(sc)), scan: sc.scan, imgs, bar, old, title: sc.title, side: settings.cmpSide ?? innerWidth > 1100, onSide: (on) => { settings.cmpSide = on; saveSettings(); }, bitmap: scanBitmap, onClose: scanShut, onCheck: old || !(sc.scan || {}).bars ? null : () => scanCheck(id), onPick: (m, gi) => { if (!scanChk) return false; chkPick(m, gi); return true; }, onEdit: (m) => scanOpen(r, old ? null : m, id) }); $('omr').classList.add('omr-under');
+  if (scanCmp) scanCmp.close(); scanCmp = openCompare($('scanCmp'), { id, sc: JSON.parse(JSON.stringify(sc)), scan: sc.scan, imgs, bar, old, title: sc.title, side: settings.cmpSide ?? innerWidth > 1100, onSide: (on) => { settings.cmpSide = on; saveSettings(); }, bitmap: scanBitmap, onClose: scanShut, onCheck: old || !(sc.scan || {}).bars ? null : () => scanCheck(id), onPick: (m, gi) => { if (!scanChk) return false; chkPick(m, gi); return true; }, onEdit: (m) => scanOpen(r, old ? null : m, id) }); $('omr').classList.add('omr-under'); liveBar();
 }
-function scanShut() { plausClose(); chkEnd(); scanView.no = (scanView.no || 0) + 1; if (scanCmp) scanCmp.close(); scanCmp = null; $('omr').classList.remove('omr-under'); }
+function scanShut() { plausClose(); chkEnd(); scanView.no = (scanView.no || 0) + 1; if (scanCmp) scanCmp.close(); scanCmp = null; $('omr').classList.remove('omr-under'); liveBar(); }
 // ----- the check with its fixed place on the scan page: the whole sheet and the notes read from it, beside them the questions -----
 function chkEnd() { if (!scanChk) return; clearTimeout(scanChk.t); scanChk = null; editor.away = false; $('tab-scan').classList.remove('chk', 'chk-bl', 'chk-piece'); { const b = document.querySelector('#scanChk > .chk-bar'); if (b) b.remove(); } if (scanCmp) scanCmp.flags(null); $('app').classList.remove('chkfull'); $('scanChk').classList.add('hidden'); }
 async function scanCheck(id, at = null, from = 0) {
@@ -7733,19 +7765,22 @@ function scanFromEdit() {
 $('eaCmp').onclick = scanFromEdit;
 // stops at once: the page under way is given up, pages that were read stay. Words that are still missing follow in the background
 let omrHeld = null;
-function omrHalt() { omr.hold = true; $('omrBusy').classList.add('hidden'); if (omrHeld) omrHeld(); }
+function omrHalt() { omr.hold = true; $('omrBusy').classList.add('hidden'); if (omrHeld) omrHeld(); liveBar(); }
 $('omrHold').onclick = omrHalt;
 // throw the scan away: what is running stops, pages and what was read are gone
 $('omrBin').onclick = async () => {
-  if (omr.pages.length > 1 && omr.pages.some((p) => p.res) && !confirm('Diesen Scan verwerfen? Alle Seiten und was schon gelesen ist werden gelöscht.')) return;
+  const live = omr.live && omr.live.id;
+  if (omr.pages.length > 1 && omr.pages.some((p) => p.res) && !confirm(live ? 'Diesen Scan verwerfen? Alle Seiten, die gelesenen Noten und deine Korrekturen werden gelöscht.' : 'Diesen Scan verwerfen? Alle Seiten und was schon gelesen ist werden gelöscht.')) return;
   const job = omr.job; if (job) { job.gone = true; omr.job = null; } omrReset(); omrStopCam(); omrTray();
-  if (job) { keepQ = keepQ.then(() => dropJob(job.id)).catch(() => {}); await keepQ; } omrOld(); toast('Scan verworfen', 1500);
+  if (job) { keepQ = keepQ.then(() => dropJob(job.id)).catch(() => {}); await keepQ; }
+  if (live) { const t = scanTab(live); if (t) closeDoc(t, true); delete omrPages[live]; await dropScan(live).catch(() => {}); scanList(); }
+  omrOld(); toast('Scan verworfen', 1500);
 };
 // read all pages that are not read yet, one after the other
 async function omrRead() {
   if (omr.busy) return;
   const todo = omr.pages.filter((p) => !p.res && !p.pend); if (!todo.length) { omrChanged(); return; }
-  omr.busy = true; omr.hold = false; scanOn = true; applyWakeLock(); omrMark('busy');
+  omr.busy = true; omr.hold = false; omr.look = false; scanOn = true; applyWakeLock(); omrMark('busy');
   const run = (omr.run = (omr.run || 0) + 1), bar = $('omrBusy'), t0 = performance.now(), n = todo.length, N = omr.pages.length, job = omr.job || (omr.job = newJob()), net = await import('./omrnet.js');
   const care = (p) => job.soft > 1 || (!!job.hurt && p.key === job.hurt); net.gentle.lost = false; const held = new Promise((_, no) => { omrHeld = () => { net.halt(); no(new Error('Angehalten')); }; }); held.catch(() => {});
   // notes and words of all pages together; the bar only ever goes forward
@@ -7754,7 +7789,7 @@ async function omrRead() {
     if (omr.run !== run || omr.hold) return; if (i != null) part[i][k] = Math.max(part[i][k], Math.min(1, p));
     far = Math.max(far, part.reduce((x, q) => x + q[0] * 0.6 + q[1] * 0.4, 0) / n);
     const left = ((performance.now() - t0) * (1 - far)) / Math.max(far, 0.01) / 60000;
-    bar.classList.remove('hidden'); bar.querySelector('b').textContent = word + (n > 3 && far > 0.6 / n && far < 1 && left > 0.7 ? ` · noch etwa ${Math.round(left) || 1} min` : ''); bar.querySelector('i').style.width = Math.round(far * 100) + '%';
+    bar.classList.remove('hidden'); bar.querySelector('b').textContent = word + (n > 3 && far > 0.6 / n && far < 1 && left > 0.7 ? ` · noch etwa ${Math.round(left) || 1} min` : ''); bar.querySelector('i').style.width = Math.round(far * 100) + '%'; liveBar();
   };
   bar.querySelector('i').style.transition = 'none'; bar.querySelector('i').style.width = '0%'; void bar.offsetWidth; bar.querySelector('i').style.transition = '';
   $('omrInfo').textContent = n > 5 ? 'Jede gelesene Seite wird sofort gesichert. Du kannst jederzeit anhalten oder später weiterlesen.' : ''; ['omrNew', 'omrUse', 'omrSave'].forEach((k) => { $(k).disabled = true; });
@@ -7777,7 +7812,7 @@ async function omrRead() {
       if (omr.run !== run) return;
       net.gentle.on = care(pg) || net.gentle.lost;
       if (!pg.thumb) pg.thumb = thumbOf(src);
-      omr.cur = no; omrTray(); omrPeek(src);
+      if (!omr.look) omr.cur = no; omrTray(); if (!omr.look) omrPeek(src); // somebody looks at another page: it stays
       const r = await Promise.race([recogniseSmart(src, (p) => show(i, 0, p), pg.turn), held]);
       if (omr.run !== run) return; // closed meanwhile
       letGo(src); show(i, 0, 1); tNotes = performance.now() - t0; bad = 0;
@@ -7790,7 +7825,7 @@ async function omrRead() {
         if (r.net && r.staves.length) try { r.text = await (await import('./omrtext.js')).readTexts(r, { first, onProgress: (p) => { if (!alive()) throw new Error('verworfen'); show(i, 1, p); } }); } catch (e) { console.warn('Text auf dem Blatt:', e); }
         if (r.full) r.full = { w: r.full.w, h: r.full.h };
         const img = await picture(r.img); r.img = { w: img.w, h: img.h }; const res = Object.assign(pack(r), { img });
-        show(i, 1, 1); if (alive()) { pg.res = res; omrKeep(pg); omrTray(); }
+        show(i, 1, 1); if (alive()) { pg.res = res; omrKeep(pg); omrTray(); liveTry(); }
       };
       let going = null; const w = { pg, start: () => going || (going = words()) }; all.push(w); if (calm) { late.push(w); if (late.length > (net.gentle.on ? 0 : 1) || i === n - 1 || omr.hold) await Promise.race([rest(), held]); continue; }
       texts.push(w.start());
@@ -7806,21 +7841,89 @@ async function omrRead() {
   }
   omr.busy = false; job.busy = null; scanOn = false; applyWakeLock(); bar.classList.add('hidden'); omr.ms = Math.round(performance.now() - t0); omr.msN = Math.round(tNotes); omr.how = net.how();
   if (omr.hold) { const k = omr.pages.findIndex((p) => !p.res && !p.pend); if (k > 0) omr.cur = k - 1; }
-  omrMark(''); await omrChanged();
+  omrMark(''); liveBar(); await omrChanged();
   if (activeTab !== 'scan' && omr.run === run) { omrMark('ready'); toast(err ? 'Beim Scannen gab es ein Problem. Mehr unter „Scannen“.' : 'Die Noten sind gelesen. Öffne sie unter „Scannen“.', 4500); }
   if (err) $('omrInfo').textContent = (omr.results.length ? 'Nicht jede Seite ließ sich lesen: ' : 'Erkennung fehlgeschlagen: ') + err.message;
 }
+// ----- a document that is still being read: its finished pages are a piece already, beside the reading it can be checked and
+// changed. Every further page is put behind it, what was corrected stays (js/scanlive.js) -----
+let liveT = null, liveGrow = null; const liveOld = {}; // scan id -> { full, base: { pages: piece as it was read } }, for undo
+const liveWide = () => matchMedia('(pointer: coarse) and (min-aspect-ratio: 1/1) and (min-width: 900px), (min-width: 1000px) and (min-aspect-ratio: 1/1)').matches;
+const liveHead = () => { const out = []; for (const p of omr.pages) { if (!p.res) break; out.push(p.res); } return out; };
+const liveSoon = (ms = 80) => { clearTimeout(liveT); liveT = setTimeout(() => liveStep().catch((e) => { console.warn('Seite anfügen:', e); if (omr.live) omr.live.at = false; }), ms); };
+// a page is ready. With room beside the sheet the check opens by itself, otherwise there is a button for it
+function liveTry() {
+  liveBar(); if (omr.live) { liveSoon(); if (!omr.live.seen && omr.live.full && liveWide() && activeTab === 'scan' && !scanCmp && !omr.crop && !omr.stream) { omr.live.seen = true; scanCheck(omr.live.id); } return; }
+  if (omr.busy && omr.pages.length > 1 && liveWide() && activeTab === 'scan' && !scanCmp && !omr.crop && !omr.stream && settings.liveCheck !== false) liveStart();
+}
+async function liveStart() {
+  const R = liveHead(); if (omr.live || !R.some((r) => r.staves.length)) return; const l = (omr.live = { id: null, res: R, at: true, seen: true }), job = omr.job;
+  try {
+    const q = omrScore(R), o = omr.scOf, raw = await q, sc = raw && (await omrFix(raw, o)).sc; if (omr.live !== l) return; if (!sc || !sc.scan || !sc.scan.from) { omr.live = null; return; }
+    liveGrow = (await import('./scanlive.js')).grow; if (omr.live !== l) return;
+    l.id = sc.scan.id; l.full = sc; liveOld[l.id] = { full: sc, base: { [R.length]: JSON.stringify(sc) } };
+    const imgs = R.map((r) => r.img); omrPages[l.id] = imgs; if (activeTab === 'scan') editor.away = true; openInTab(JSON.parse(JSON.stringify(sc)), { dirty: true });
+    if (job) { job.live = l.id; omrKeep(); } l.kept = scanStay(sc, imgs, [...omr.pages]).then(scanList); await l.kept;
+    if (activeTab === 'scan') await scanCheck(l.id); else editor.away = false;
+  } finally { l.at = false; }
+  if (omr.live === l) liveSoon();
+}
+// a scan that was interrupted goes on with the piece that was begun
+async function liveAgain(id) {
+  const t = scanTab(id), r = t ? null : await getScan(id).catch(() => null), sc = t ? (t === docs.active ? editor.sc : readDoc(t)) : r && JSON.parse(r.now), k = ((sc && sc.scan && sc.scan.from) || []).length, R = liveHead();
+  if (!k || R.length < k) return; liveGrow = (await import('./scanlive.js')).grow; omr.live = { id, res: R.slice(0, k), seen: false, full: sc }; if (omr.job) omr.job.live = id;
+}
+const liveOlder = (sc) => { const g = sc.scan && liveOld[sc.scan.id], k = g && (sc.scan.from || []).length; return g && liveGrow && k < g.full.scan.from.length ? liveGrow(sc, g.full, g.base[k] ? JSON.parse(g.base[k]) : null) || sc : sc; };
+async function liveStep() {
+  const l = omr.live; if (!l || l.at || !l.id) return; const R = omr.busy ? liveHead() : omr.results.slice();
+  if (!l.res.every((r, i) => r === R[i])) { omr.live = null; if (omr.job) { omr.job.live = null; omrKeep(); } liveBar(); return; } // pages were turned, moved or deleted: read as a piece of its own
+  if (R.length > l.res.length) {
+    l.at = true; try {
+      const q = omrScore(R), o = omr.scOf, raw = await q, full = raw && (await omrFix(raw, o)).sc; if (omr.live !== l || !full) return;
+      while (nq || tm || (editor.play && scanTab(l.id) === docs.active)) { await new Promise((ok) => setTimeout(ok, 500)); if (omr.live !== l) return; } // not while something is being changed
+      await l.kept; const tab = scanTab(l.id), g = liveOld[l.id] || (liveOld[l.id] = { full, base: {} }), rec = await getScan(l.id).catch(() => null), here = tab && tab === docs.active, cur = here ? editor.sc : tab ? readDoc(tab) : rec && JSON.parse(rec.now);
+      if (!cur || !cur.scan) { omr.live = null; liveBar(); return; }
+      const k = (cur.scan.from || []).length, sc = liveGrow(cur, full, g.base[k] ? JSON.parse(g.base[k]) : null); if (!sc) { omr.live = null; liveBar(); toast('Die neuen Seiten haben andere Notenzeilen. Du findest sie danach unter „Scannen“ als eigenes Stück.', 5000); return; }
+      g.full = full; g.base[R.length] = JSON.stringify({ ...full, scan: { ...full.scan, id: l.id } }); l.full = full; l.res = R; const imgs = R.map((r) => r.img); omrPages[l.id] = imgs;
+      if (here) { editor.sc = sc; editor.changed(); } else if (tab) docPut(tab, sc);
+      await liveSave(l.id, sc, imgs);
+      if (scanCmp && scanCmp.id === l.id) {
+        scanCmp.more(JSON.parse(JSON.stringify(sc)), sc.scan, imgs); if (scanChk && !nq && !tm) { const x = plaus && plaus.list[plaus.i]; await plausOpen({ quiet: true, at: x && x.id, from: x ? plaus.i : 0 }); }
+      }
+      liveBar();
+    } finally { l.at = false; }
+    if (omr.live === l) liveSoon(); return;
+  }
+  if (!omr.busy && omr.pages.length && omr.pages.every((p) => p.res)) { // the last page
+    const job = omr.job, n = R.length, open = !!scanCmp && scanCmp.id === l.id; if (job) { job.gone = true; omr.job = null; keepQ = keepQ.then(() => dropJob(job.id)).catch(() => {}); }
+    omrReset(); omrTray(); scanList(); const cur = scanTab(l.id), t = cur && (cur === docs.active ? editor.sc : readDoc(cur)); toast(`Alle ${n} Seiten sind gelesen.${open ? '' : ` „${(t && t.title) || 'Scan'}“ steht unten in der Liste.`}`, 3500);
+  }
+}
+async function liveSave(id, sc, imgs) {
+  const r = await getScan(id).catch(() => null); if (!r) { await savePics(id, imgs).catch(() => {}); return; }
+  const s = JSON.stringify(sc), size = r.files.reduce((a, f) => a + f.size, 0) + imgs.reduce((a, q) => a + (q.blob ? q.blob.size : 0), 0);
+  await putScan({ ...r, title: sc.title || r.title, pages: imgs.length, size, first: s, now: s }).catch((e) => console.warn('Scan aufheben:', e)); await savePics(id, imgs).catch(() => {});
+}
+// how far the reading is, above the check; and on the scan page the way there
+function liveBar() {
+  const b = $('scanRun'), todo = omr.pages.filter((p) => !p.res).length, on = !!(scanCmp && omr.live && omr.live.id === scanCmp.id && omr.pages.length && (omr.busy || todo)), go = omr.busy && !omr.hold;
+  b.classList.toggle('hidden', !on); $('tab-scan').classList.toggle('run', on);
+  if (on) { b.querySelector('b').textContent = go ? $('omrBusy').querySelector('b').textContent : `${omr.pages.length - todo} von ${omr.pages.length} Seiten gelesen`; b.querySelector('i').style.width = go ? $('omrBusy').querySelector('i').style.width : Math.round((1 - todo / omr.pages.length) * 100) + '%'; const w = go ? 'Anhalten' : 'Weiterlesen', q = b.querySelector('button'); if (q.textContent !== w) q.textContent = w; }
+  $('omrLive').classList.toggle('hidden', !(omr.busy && omr.pages.length > 1 && !scanCmp && liveHead().some((r) => r.staves.length)));
+}
+$('scanRun').querySelector('button').onclick = () => { if (omr.busy) omrHalt(); else omrRead(); };
+$('omrLive').onclick = () => { if (omr.live && omr.live.id) { omr.live.seen = true; scanCheck(omr.live.id); } else if (!omr.live) { $('omrLive').disabled = true; liveStart().catch((e) => { console.warn(e); omr.live = null; }).finally(() => { $('omrLive').disabled = false; }); } };
 const CLEF_NAME = { G: 'Violin', G8: 'Tenor', G8a: 'Violin 8va', F: 'Bass', C3: 'Alt', C4: 'Tenor (C)' };
 // the score from all recognised pages with the choices of the dialog; put together in a worker and kept until something changes
-function omrScore() {
-  const lyr = $('omrLyr').checked, opt = { clef: $('omrClef').value, fifths: $('omrKey').value }, title = omr.title || editor.sc.title || 'Erkannte Noten', of = [...omr.results, lyr, opt.clef, opt.fifths, title], o = omr.scOf;
+function omrScore(list = omr.results) {
+  const lyr = $('omrLyr').checked, opt = { clef: $('omrClef').value, fifths: $('omrKey').value }, title = omr.title || (!omr.live && editor.sc.title) || 'Erkannte Noten', of = [...list, lyr, opt.clef, opt.fifths, title], o = omr.scOf;
   if (o && o.of.length === of.length && of.every((q, i) => q === o.of[i])) return o.sc;
-  const data = { rs: omr.results.map((r) => ({ ...r, img: { w: r.img.w, h: r.img.h } })), opt, lyr, title };
+  const data = { rs: list.map((r) => ({ ...r, img: { w: r.img.w, h: r.img.h } })), opt, lyr, title };
   const sc = inWorker('score', data).catch(async (e) => { console.warn('Zusammensetzen:', e); return (await import('./scanwork.js')).build(structuredClone(data)); });
   omr.scOf = { of, sc, fix: null }; return sc;
 }
 // what is certain is corrected right away, so that opening the piece does not have to wait
-const omrFix = (sc) => { const o = omr.scOf; if (!o.fix) o.fix = inWorker('auto', { sc }).catch(async (e) => { console.warn('Berichtigen:', e); try { return { sc, auto: await (await import('./plausauto.js')).autoFix(sc, (await import('./spell.js')).checkText) }; } catch (er) { return { sc, auto: [] }; } }); return o.fix; };
+const omrFix = (sc, o = omr.scOf) => { if (!o.fix) o.fix = inWorker('auto', { sc }).catch(async (e) => { console.warn('Berichtigen:', e); try { return { sc, auto: await (await import('./plausauto.js')).autoFix(sc, (await import('./spell.js')).checkText) }; } catch (er) { return { sc, auto: [] }; } }); return o.fix; };
 async function omrDraw(res) {
   const { staves, img } = res, no = (omr.drawn = (omr.drawn || 0) + 1), m = await scanBitmap(img); if (omr.drawn !== no) { letGo(m); return; }
   const c = $('omrCanvas');
@@ -7874,6 +7977,7 @@ const DUR_LEN = { w: 192, h: 96, q: 48, e: 24, s: 12, t: 6 };
 // whole piece: a new tab with all parts, clefs, key and metre
 $('omrNew').onclick = () => omrTake();
 async function omrTake(at = null) {
+  if (omr.live) { scanCheck(omr.live.id); return; } // it is a piece already
   if (!omr.sc || omr.taking) return;
   const sc0 = omr.sc, btn = $('omrNew'); omr.taking = true; btn.disabled = true; const { sc, auto } = await omrFix(sc0); omr.taking = false; btn.disabled = false;
   if (omr.sc !== sc0 || $('omr').classList.contains('hidden')) return;
@@ -7904,13 +8008,19 @@ async function omrTake(at = null) {
   const at = (e) => { const r = c.getBoundingClientRect(); return [e.clientX - r.left + x, e.clientY - r.top + y]; }; // in the box without zoom
   const mid = () => { const [a, b] = [...P.values()]; return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, Math.hypot(a[0] - b[0], a[1] - b[1])]; };
   omr.zoom0 = () => { k = 1; x = y = 0; put(); };
+  let sx = null; const slide = (px, soft) => { c.style.transition = soft ? 'transform .16s ease-out' : ''; c.style.transform = px ? `translateX(${px}px)` : ''; };
   c.addEventListener('pointerdown', (e) => { if (!can()) return; if (!P.size) moved = false; P.set(e.pointerId, at(e)); g = P.size === 2 ? mid() : null; if (g) moved = true; });
   c.addEventListener('pointermove', (e) => {
     const o = P.get(e.pointerId); if (!o || !can()) return; const n = at(e);
     if (P.size === 2 && g) { P.set(e.pointerId, n); const m = mid(); x += m[0] - g[0]; y += m[1] - g[1]; to((k * m[2]) / Math.max(1, g[2]), m[0], m[1]); g = m; return; }
+    // not enlarged: the page follows the finger sideways and gives way to the next one
+    if (k === 1 && P.size === 1 && omr.pages.length > 1) { const dx = n[0] - o[0]; if (sx == null && Math.abs(dx) > 9 && Math.abs(dx) > Math.abs(n[1] - o[1])) { sx = dx; moved = true; try { c.setPointerCapture(e.pointerId); } catch (er) { /* gone */ } } if (sx != null) { sx = dx; slide((dx < 0 ? omr.cur < omr.pages.length - 1 : omr.cur > 0) ? dx : dx / 4); } return; }
     if (k > 1 && (moved || Math.hypot(n[0] - o[0], n[1] - o[1]) > 8)) { if (!moved) { moved = true; try { c.setPointerCapture(e.pointerId); } catch (er) { /* gone */ } } x += n[0] - o[0]; y += n[1] - o[1]; P.set(e.pointerId, n); put(); }
   });
-  const up = (e) => { P.delete(e.pointerId); g = null; }; ['pointerup', 'pointercancel'].forEach((t) => window.addEventListener(t, up));
+  const up = (e) => {
+    P.delete(e.pointerId); g = null; if (sx == null) return; const d = sx, i = omr.cur + (d < 0 ? 1 : -1), w = c.offsetWidth; sx = null;
+    if (e.type === 'pointerup' && Math.abs(d) > Math.min(70, w * 0.18) && omr.pages[i]) { slide(d < 0 ? -w : w, true); setTimeout(() => { slide(0); omrGo(i); }, 150); } else { slide(0, true); setTimeout(() => slide(0), 170); }
+  }; ['pointerup', 'pointercancel'].forEach((t) => window.addEventListener(t, up));
   // the click after a move is none
   c.addEventListener('click', (e) => { if (moved) { e.stopImmediatePropagation(); moved = false; } });
   c.addEventListener('wheel', (e) => { if (can() && (e.ctrlKey || k > 1)) { e.preventDefault(); const [a, b] = at(e); to(k * Math.exp(-e.deltaY / 300), a, b); } }, { passive: false });

@@ -58,8 +58,12 @@ const el = (tag, cls, html) => { const n = document.createElement(tag); if (cls)
 const ic = (i) => `<svg class="i"><use href="#i-${i}"/></svg>`;
 export function openCompare(box, o) {
   let { sc } = o, ask = null, page = 0, z = innerWidth < 700 ? 1.7 : 1, sel = null, gone = false, run = 0, two = !!o.side;
-  const SY = systemsOf((o.scan || sc.scan).bars), used = [...new Set(SY.map((s) => s.page))], N = o.imgs.length;
-  const S0 = o.scan || sc.scan, okd = new Set((S0.ok || []).map((k) => k.split(':')).map((k) => k[1] + ':' + k[3])), DB = (S0.doubt || []).filter((d) => !okd.has(d[0] + ':' + d[1])), D = new Set(DB.map((d) => d[1]));
+  let SY, used, N, S0, DB, D;
+  const know = () => {
+    S0 = o.scan || sc.scan; SY = systemsOf(S0.bars); used = [...new Set(SY.map((s) => s.page))]; N = o.imgs.length;
+    const okd = new Set((S0.ok || []).map((k) => k.split(':')).map((k) => k[1] + ':' + k[3])); DB = (S0.doubt || []).filter((d) => !okd.has(d[0] + ':' + d[1])); D = new Set(DB.map((d) => d[1]));
+  };
+  know();
   box.innerHTML = `<div class="sc-top"><button class="tbtn" data-c="x" title="Zurück" aria-label="Zurück">${ic('left')}</button><b class="sc-t"></b><button class="btn sc-ck" data-c="check" title="Offene Fragen beantworten und Noten berichtigen">${ic('check')} Prüfen</button>
     <span class="sc-pg"><button class="tbtn" data-c="prev" title="Seite zurück" aria-label="Seite zurück">${ic('left')}</button><span></span><button class="tbtn" data-c="next" title="Nächste Seite" aria-label="Nächste Seite">${ic('right')}</button></span>
     <button class="btn sc-sd" data-c="side"></button><span class="sc-z"><button class="tbtn" data-c="out" title="Kleiner" aria-label="Kleiner">−</button><button class="tbtn" data-c="in" title="Größer. Auch mit zwei Fingern" aria-label="Größer">+</button></span></div>
@@ -74,9 +78,10 @@ export function openCompare(box, o) {
     if (scroll && m != null) { const n = box.querySelector(`.sc-m[data-m="${m}"]`); if (n) n.scrollIntoView({ block: 'center', inline: 'center' }); }
   }
   const zones = (pic, list) => list.forEach(([m, a, b], i) => { if (list[i + 1] && list[i + 1][1] > a) b = Math.min(b, list[i + 1][1]); const n = el('i', 'sc-m'); n.dataset.m = m; n.style.left = a * 100 + '%'; n.style.width = Math.max(0.5, (b - a) * 100) + '%'; n.classList.toggle('on', m === sel); pic.append(n); });
+  const pager = () => { q('.sc-pg').classList.toggle('hidden', N < 2); q('.sc-pg > span').textContent = `${page + 1} / ${N}`; q('[data-c=prev]').disabled = !page; q('[data-c=next]').disabled = page >= N - 1; };
   function put() {
     const no0 = ++run; show.disconnect(); body.replaceChildren(); body.scrollTop = 0;
-    q('.sc-pg').classList.toggle('hidden', N < 2); q('.sc-pg > span').textContent = `${page + 1} / ${N}`; q('[data-c=prev]').disabled = !page; q('[data-c=next]').disabled = page >= N - 1;
+    pager();
     const im = o.imgs[page], L = SY.filter((s) => s.page === page);
     if (o.old) body.append(el('p', 'muted small sc-old', 'Im Stück wurden seit dem Scannen Takte eingefügt oder gelöscht. Hier steht deshalb der Stand direkt nach dem Scannen.'));
     if (!L.length) { const p = el('div', 'sc-sys'); p.append(el('p', 'muted small', 'Auf dieser Seite wurden keine Noten gelesen.')); body.append(p); const c = el('canvas', 'sc-full'); p.append(c); if (im) o.bitmap(im).then((m) => { if (run !== no0) return; c.width = im.w; c.height = im.h; c.getContext('2d').drawImage(m, 0, 0); if (m.close) m.close(); }).catch(() => {}); return; }
@@ -109,6 +114,11 @@ export function openCompare(box, o) {
   }
   // the piece was changed: only the systems with other notes are drawn again
   const refresh = (n) => { sc = n; for (const d of body.children) if (d.sys && d.was !== JSON.stringify(excerpt(sc, d.sys.m0, d.sys.m1))) d.notes(); };
+  // more pages were read meanwhile: what is in view stays where it is
+  const more = (n, scan, imgs) => {
+    const was = JSON.stringify(SY.filter((s) => s.page === page)), top = body.scrollTop; o.scan = scan; o.imgs = imgs; sc = n; know(); pager();
+    if (JSON.stringify(SY.filter((s) => s.page === page)) === was) refresh(n); else { put(); body.scrollTop = top; if (sel != null) mark(sel); }
+  };
   const zoom = (n, cx = null) => { n = Math.max(0.4, Math.min(6, n)); const P = [...box.querySelectorAll('.sc-pair')], at = P.map((p) => (p.scrollLeft + (cx ?? p.clientWidth / 2)) / p.scrollWidth), top = body.scrollTop / Math.max(1, body.scrollHeight); z = n; box.style.setProperty('--sc-z', z); P.forEach((p, i) => { p.scrollLeft = at[i] * p.scrollWidth - (cx ?? p.clientWidth / 2); }); body.scrollTop = top * body.scrollHeight; };
   // sheet and notes one below the other or side by side like two pages
   function side(on) {
@@ -127,10 +137,14 @@ export function openCompare(box, o) {
   let g = null; const dist = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
   body.addEventListener('touchstart', (e) => { g = e.touches.length === 2 ? [dist(e.touches), z] : null; }, { passive: true });
   body.addEventListener('touchmove', (e) => { if (g && e.touches.length === 2) { e.preventDefault(); zoom((g[1] * dist(e.touches)) / Math.max(20, g[0]), (e.touches[0].clientX + e.touches[1].clientX) / 2 - body.getBoundingClientRect().left); } }, { passive: false });
+  // one finger sideways: to the next page, as long as the line itself has nothing more to scroll
+  let sw = null;
+  body.addEventListener('touchstart', (e) => { const t = e.touches[0], p = t.target.closest && t.target.closest('.sc-pair'); sw = e.touches.length === 1 ? { x: t.clientX, y: t.clientY, l: !p || p.scrollLeft < 3, r: !p || p.scrollLeft + p.clientWidth > p.scrollWidth - 3 } : null; }, { passive: true });
+  body.addEventListener('touchend', (e) => { if (!sw || e.touches.length) return; const t = e.changedTouches[0], dx = t.clientX - sw.x, dy = t.clientY - sw.y, on = dx < 0 ? sw.r && page < N - 1 : sw.l && page > 0; sw = null; if (Math.abs(dx) > 60 && Math.abs(dx) > 2 * Math.abs(dy) && on) go(page + (dx < 0 ? 1 : -1)); }, { passive: true });
   box.classList.remove('hidden');
   // on a large screen sheet and notes of a system are both in view at first
   face(); z = first();
   box.style.setProperty('--sc-z', z);
   if (o.bar != null) to(o.bar); else go(used[0] || 0); body.focus({ preventScroll: true });
-  return { id: o.id, refresh, side, flags: (l) => { ask = l; for (const d of body.children) if (d.weak) d.weak(); }, page: () => page, at: (m, again) => { if (m === sel && !again) return; const s = SY.find((x) => m >= x.m0 && m <= x.m1); if (s && s.page === page) mark(m, true); else to(m); }, close() { if (gone) return; gone = true; run++; show.disconnect(); box.classList.add('hidden'); box.replaceChildren(); }, bar: () => sel ?? (SY.find((s) => s.page === page) || { m0: 0 }).m0 };
+  return { id: o.id, refresh, more, side, flags: (l) => { ask = l; for (const d of body.children) if (d.weak) d.weak(); }, page: () => page, at: (m, again) => { if (m === sel && !again) return; const s = SY.find((x) => m >= x.m0 && m <= x.m1); if (s && s.page === page) mark(m, true); else to(m); }, close() { if (gone) return; gone = true; run++; show.disconnect(); box.classList.add('hidden'); box.replaceChildren(); }, bar: () => sel ?? (SY.find((s) => s.page === page) || { m0: 0 }).m0 };
 }

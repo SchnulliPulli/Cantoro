@@ -60,6 +60,7 @@ function holdAt(param, t) {
   param.cancelScheduledValues(t);
 }
 
+const DRIVE = 1.5; // level in front of the limiter
 export class AudioEngine {
   constructor() {
     this.ctx = null;
@@ -168,14 +169,11 @@ export class AudioEngine {
       const ctx = this.ctx;
       this.master = ctx.createGain();
       this.master.gain.value = this.volume;
-      // gentle glue compressor, then a fast limiter and a soft clipper: a full choir chord
-      // (four voices + reverb) must never hit 0 dBFS – hard clipping is heard as crackling
-      this.comp = ctx.createDynamicsCompressor();
-      this.comp.threshold.value = -20;
-      this.comp.knee.value = 12;
-      this.comp.ratio.value = 3;
-      this.comp.attack.value = 0.004;
-      this.comp.release.value = 0.25;
+      // a fast limiter and a soft clipper: a full choir chord (four voices + reverb) must never hit 0 dBFS, hard
+      // clipping is heard as crackling. No compressor in front of it: that made loud and soft, and strong and weak
+      // beats, nearly alike again (beat 1 of a chord accompaniment was only 0.7 dB above beat 2)
+      this.drive = ctx.createGain();
+      this.drive.gain.value = DRIVE;
       this.limiter = ctx.createDynamicsCompressor();
       this.limiter.threshold.value = -6;
       this.limiter.knee.value = 4; // a soft knee and not-too-fast attack: no gain jumps inside one bass wave
@@ -197,8 +195,8 @@ export class AudioEngine {
       this.convolver.connect(this.wet);
       this.dry.connect(this.master);
       this.wet.connect(this.master);
-      this.master.connect(this.comp);
-      this.comp.connect(this.limiter);
+      this.master.connect(this.drive);
+      this.drive.connect(this.limiter);
       this.limiter.connect(this.trim);
       this.trim.connect(this.clip);
       this.clip.connect(ctx.destination);

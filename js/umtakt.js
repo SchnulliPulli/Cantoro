@@ -46,7 +46,7 @@ function bars(sc) {
   const L = layout(sc), P = L.staves.map(({ s }, gi) => VKEY.map((k, v) => { if (!s[k]) return null; const b = Array.from({ length: L.nMeas }, () => []);
     for (const q of L.pv[v][gi]) {
       const m = L.measAt(q.t + 0.01), e = JSON.parse(JSON.stringify(q.e)); if (!e.tup && !e.gr) { e.d = q.d; e.dots = q.dots; }
-      if (!q.last && !e.rest) e.tie = true; if (!q.first) for (const x of Object.keys(e)) if (!['d', 'dots', 'rest', 'n', 'tie', 'tup', 'tl', 'sx'].includes(x)) delete e[x]; if (!q.last) ['slE', 'hpE', 'pedE'].forEach((x) => delete e[x]);
+      if (!q.last && !e.rest) e.tie = true; if (!q.first) for (const x of Object.keys(e)) if (!['d', 'dots', 'rest', 'n', 'tie', 'tup', 'tl', 'sx', 'hid'].includes(x)) delete e[x]; if (!q.last) ['slE', 'hpE', 'pedE'].forEach((x) => delete e[x]);
       if (b[m]) b[m].push(e);
     }
     return b; }));

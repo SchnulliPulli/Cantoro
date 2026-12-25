@@ -1,6 +1,14 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 111, items: [
+    'Scannen: Sobald eine Seite gelesen ist, kannst du sie prüfen und berichtigen, während die nächsten noch gelesen werden. Am PC und Tablet öffnet sich die Prüfung von selbst, am Handy über „Fertige Seiten prüfen“',
+    'Scannen: Seiten eines PDFs seitwärts durchwischen, schon während des Lesens und beim Vergleichen',
+    'Scans werden mitgesichert: Originale, Seiten und gelesene Noten liegen im Ordner auf deinem Gerät und werden mit Google Drive oder NAS abgeglichen',
+    'Einstellungen → Daten: „Noten und Scans sichern“ steht auf automatisch im Ordner, nur daran erinnern oder aus',
+    'Player: Betonte Schläge, laut und leise sind jetzt wirklich zu hören. Neu ist die Auswahl „Betonung“: nach Taktart, auf 2 und 4, nur auf der 1 oder keine',
+    'Prüfen: Wird in einem Takt mit zwei Stimmen eine Pause gelöscht, bleibt die andere Stimme stehen. „Stimme weg“ nimmt eine überflüssige Stimme aus dem Takt',
+  ] },
   { v: 110, items: [
     'Neu unter Tools: Arrangieren. Ein Stück wird für Chor, Klavier, Streicher, Bläser, Gesang mit Klavier oder als Leadsheet gesetzt, mit Vorschau, Anhören und änderbaren Akkorden',
     'Scannen: Auf blassen Scans mit grauen Notenköpfen werden Viertel nicht mehr als Halbe gelesen. Taktart und Auftakt stimmen dort jetzt',
