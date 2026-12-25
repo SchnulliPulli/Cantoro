@@ -1,6 +1,10 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 132, items: [
+    'Bearbeiten und Scannen sind jetzt zusammen im Editor. Oben schaltest du zwischen „Notensatz“ und „Scannen“ um.',
+    'Handy: ein Eintrag weniger in der unteren Leiste, dafür mehr Platz für jeden Knopf.',
+  ] },
   { v: 131, items: [
     'Üben → Mitsingen: Cantoro spielt über den Lautsprecher und hört dir gleichzeitig zu. Jede Note wird bewertet: getroffen, zu hoch, zu tief, anderer Ton oder nicht gehört.',
     'Eine Tonspur zeigt beim Singen, was kommt und wo deine Stimme liegt. Am Ende siehst du dein Ergebnis und kannst die schwerste Stelle direkt üben.',

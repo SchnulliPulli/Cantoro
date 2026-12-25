@@ -36,6 +36,7 @@ Bekannte Schwächen: gemischte Triolen, Quintolen und Sextolen, sehr kurze Böge
 
 ## Bedienung, die so bleiben soll
 - Das Klavier öffnet nur auf dem Handy von selbst im Vollbild. Die Klaviatur verschiebt sich nie von allein.
+- Editor = Notensatz und Scannen (Umschalter `#edPart` oben). Handy unten: Klavier, Singen, Üben, Editor, Mehr.
 - Handy hochkant: wenige, kleine Knöpfe, möglichst viel Platz für Noten.
 - Menüs und Fenster überdecken sich nicht. Einfach und Profi gibt es nur in den Übe-Optionen (Presets oder alle Einstellungen), sonst nirgends.
 - Nach dem Scan so wenige Fragen wie möglich. Der Prüfdialog zeigt immer Blatt und gelesenen Takt zusammen.

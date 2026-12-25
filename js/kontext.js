@@ -23,8 +23,8 @@ export function initKontext(H) {
     ['#libList .item', true, (el, x, y) => { H.pop(x, y, el.querySelector('[data-a=more]')); return null; }],
     ['#libList .ft-f', true, (el) => H.folder(el.dataset.f)],
     ['#libFolders [data-f]', true, (el) => (/^(all|fav|edit|names|twice)$/.test(el.dataset.f) ? null : lines([['folder', 'Öffnen', '', () => el.click()], ['pen', 'Umbenennen, verschieben, löschen …', '', () => { el.click(); setTimeout(() => { const b = document.querySelector('#libFolders [data-f=edit]'); if (b) b.click(); }, 250); }]]))],
-    ['#demoList .item', true, (el) => [['play', 'Üben', '', () => el.click()], ['pen', 'Bearbeiten', '', () => { el.click(); setTimeout(() => H.edit(), 900); }]]],
-    ['#home [data-rec]', true, (el) => [['play', 'Üben', '', () => el.click()], ['pen', 'Bearbeiten', '', () => { el.click(); setTimeout(() => H.edit(), 900); }]]],
+    ['#demoList .item', true, (el) => [['play', 'Üben', '', () => el.click()], ['pen', 'Im Editor öffnen', '', () => { el.click(); setTimeout(() => H.edit(), 900); }]]],
+    ['#home [data-rec]', true, (el) => [['play', 'Üben', '', () => el.click()], ['pen', 'Im Editor öffnen', '', () => { el.click(); setTimeout(() => H.edit(), 900); }]]],
     ['#omrDocs .od', true, (el) => lines([press('cols', 'Vergleichen', '[data-go]', el), press('check', 'Prüfen', '[data-ck]', el), press('pen', 'Noten öffnen', '[data-ed]', el), press('folder', 'In Dateien speichern', '[data-sv]', el)], [press('download', 'Original speichern', '[data-of]', el), press('reload', 'Neu lesen', '[data-re]', el), press('trash', 'Löschen', '[data-del]', el)])],
     ['.omr-pg, #omrCanvas', false, (el) => {
       if (el.dataset.i) el.querySelector('.omr-th').click(); if ($('omrPgAct').classList.contains('hidden')) return null;

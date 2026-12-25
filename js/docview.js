@@ -741,7 +741,7 @@ export class DocView {
         pid = null;
         return;
       }
-      if (tool === 'shape') { if (this.shape === 'clip' && this.rec.sheet) { this.toast('Ausschnitte gehen in PDFs und Bildern. Noten kopierst du unter „Bearbeiten“.', 3200); pid = null; return; } const v = [+x.toFixed(4), +y.toFixed(4)]; cur = { t: 'shape', s: this.shape, c: this.color, w: this.width, p: [...v, ...v] }; return; }
+      if (tool === 'shape') { if (this.shape === 'clip' && this.rec.sheet) { this.toast('Ausschnitte gehen in PDFs und Bildern. Noten kopierst du im Editor.', 3200); pid = null; return; } const v = [+x.toFixed(4), +y.toFixed(4)]; cur = { t: 'shape', s: this.shape, c: this.color, w: this.width, p: [...v, ...v] }; return; }
       cur = { t: tool, c: tool === 'hl' ? (this.color === '#111111' ? '#f59e0b' : this.color) : this.color, w: tool === 'hl' ? 14 : this.width * (e.pointerType === 'pen' && e.pressure ? 0.6 + e.pressure * 0.8 : 1), p: [+x.toFixed(4), +y.toFixed(4)] };
       this.drawAnn(P, cur);
     });
