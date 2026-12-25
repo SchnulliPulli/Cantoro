@@ -3,3 +3,7 @@ tests/scan/node_modules/
 training/paare/*.zip
 training/arbeit*/
 training/ergebnis*/
+android/.gradle/
+android/app/build/
+android/app/src/main/res/mipmap-xxxhdpi/
+android/app/src/main/res/drawable-nodpi/

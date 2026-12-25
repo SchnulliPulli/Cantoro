@@ -131,6 +131,13 @@
         ],
         "application/x-capella": [
           ".capx"
+        ],
+        "application/pdf": [
+          ".pdf"
+        ],
+        "audio/midi": [
+          ".mid",
+          ".midi"
         ]
       }
     }
@@ -153,7 +160,14 @@
             "application/xml",
             "text/xml",
             "application/zip",
-            "application/octet-stream"
+            "application/octet-stream",
+            "application/pdf",
+            "image/*",
+            "audio/midi",
+            "audio/x-midi",
+            ".pdf",
+            ".mid",
+            ".midi"
           ]
         }
       ]
