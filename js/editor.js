@@ -360,9 +360,9 @@ export function notateLine(sc, ev, ns, t0 = null) {
 
 // ---------- editing without moving what follows ----------
 // one rule for every edit: music behind the edited spot keeps its place in the measure
-const spanLen = (ev, a, b) => { let t = 0; for (let i = a; i <= b; i++) t += evLen(ev[i]); return t; };
-const asRests = (parts, tup) => parts.map((p) => ({ d: p.d, dots: p.dots, ...(tup ? { tup } : {}), rest: true, n: [] }));
-const restsFrom = (sc, ev, k, len) => { const t = spanLen(ev, 0, k - 1); return asRests(decomposeAt(t, len, measures(sc, t + len + 1), true)); };
+export const spanLen = (ev, a, b) => { let t = 0; for (let i = a; i <= b; i++) t += evLen(ev[i]); return t; };
+export const asRests = (parts, tup) => parts.map((p) => ({ d: p.d, dots: p.dots, ...(tup ? { tup } : {}), rest: true, n: [] }));
+export const restsFrom = (sc, ev, k, len) => { const t = spanLen(ev, 0, k - 1); return asRests(decomposeAt(t, len, measures(sc, t + len + 1), true)); };
 // last index of the tuplet group that contains k
 function groupEnd(ev, k, g = tupGroups(ev)) { let b = k; while (g[b] && !g[b].stop && ev[b + 1] && (ev[b + 1].gr || (g[b + 1] && !g[b + 1].start))) b++; return b; }
 function groupStart(ev, k, g = tupGroups(ev)) { let a = k; while (a > 0 && !(g[a] && g[a].start)) a--; return a; }
@@ -416,7 +416,7 @@ function eatTime(sc, ev, k, len) {
   return lost;
 }
 // write events over whatever stands at index k
-function putAt(sc, ev, k, evs) {
+export function putAt(sc, ev, k, evs) {
   tupGroups(evs);
   const lost = eatTime(sc, ev, k, spanLen(evs, 0, evs.length - 1));
   ev.splice(k, 0, ...evs);
@@ -425,7 +425,7 @@ function putAt(sc, ev, k, evs) {
   return lost;
 }
 // index of the event starting at time t (the list is filled up with rests, a longer event is divided there)
-function openAt(sc, ev, t) {
+export function openAt(sc, ev, t) {
   tupGroups(ev);
   const total = spanLen(ev, 0, ev.length - 1);
   if (total < t) ev.push(...restsFrom(sc, ev, ev.length, t - total));
@@ -475,7 +475,7 @@ function mergeRests(sc, ev, a, b) {
   }
 }
 // slurs that lost their beginning or end
-function fixSlurs(ev) {
+export function fixSlurs(ev) {
   let open = null;
   ev.forEach((e) => {
     if (e.slE) { if (open) open = null; else delete e.slE; }
@@ -777,9 +777,10 @@ export function toMusicXML(sc, opt = {}) {
   o.push('<?xml version="1.0" encoding="UTF-8"?>');
   o.push('<!DOCTYPE score-partwise PUBLIC "-//Recordare//DTD MusicXML 3.1 Partwise//EN" "http://www.musicxml.org/dtds/partwise.dtd">');
   o.push('<score-partwise version="3.1">');
-  if (sc.title) o.push(`<work><work-title>${esc(sc.title)}</work-title></work>`);
+  const inf = sc.info || {};
+  if (sc.title || inf.opus) o.push(`<work>${inf.opus ? `<work-number>${esc(inf.opus)}</work-number>` : ''}<work-title>${esc(sc.title)}</work-title></work>`);
   if (sc.subtitle) o.push(`<movement-title>${esc(sc.subtitle)}</movement-title>`);
-  o.push(`<identification>${sc.composer ? `<creator type="composer">${esc(sc.composer)}</creator>` : ''}${sc.lyricist ? `<creator type="lyricist">${esc(sc.lyricist)}</creator>` : ''}${sc.copyright ? `<rights>${esc(sc.copyright)}</rights>` : ''}<encoding><software>Cantoro</software></encoding>${sc.verses ? `<miscellaneous><miscellaneous-field name="verses">${esc(sc.verses)}</miscellaneous-field></miscellaneous>` : ''}</identification>`);
+  o.push(`<identification>${sc.composer ? `<creator type="composer">${esc(sc.composer)}</creator>` : ''}${sc.lyricist ? `<creator type="lyricist">${esc(sc.lyricist)}</creator>` : ''}${inf.arranger ? `<creator type="arranger">${esc(inf.arranger)}</creator>` : ''}${sc.copyright ? `<rights>${esc(sc.copyright)}</rights>` : ''}<encoding><software>Cantoro</software></encoding>${sc.verses || sc.info ? `<miscellaneous>${sc.verses ? `<miscellaneous-field name="verses">${esc(sc.verses)}</miscellaneous-field>` : ''}${Object.keys(inf).filter((k) => !((k === 'opus' || k === 'arranger') && inf[k])).map((k) => `<miscellaneous-field name="info-${esc(k)}">${esc(inf[k])}</miscellaneous-field>`).join('')}</miscellaneous>` : ''}</identification>`);
   if (sc.subtitle) o.push(`<credit page="1"><credit-type>subtitle</credit-type><credit-words justify="center" valign="top">${esc(sc.subtitle)}</credit-words></credit>`);
   if (sc.page) o.push(`<defaults><page-layout><page-height>${sc.page[1]}</page-height><page-width>${sc.page[0]}</page-width></page-layout></defaults>`);
   o.push('<part-list>');
@@ -1104,6 +1105,7 @@ export function fromMusicXML(xml) {
   const ly = txt(doc, 'creator[type=lyricist]'); if (ly) sc.lyricist = ly;
   const pw = +txt(doc, 'page-layout > page-width'), ph = +txt(doc, 'page-layout > page-height'); if (pw && ph) sc.page = [pw, ph];
   const rights = txt(doc, 'rights'); if (rights) sc.copyright = rights;
+  const inf = {}, wn = txt(doc, 'work > work-number'), arr = txt(doc, 'creator[type=arranger]'); if (wn) inf.opus = wn; if (arr) inf.arranger = arr; doc.querySelectorAll('miscellaneous-field[name^="info-"]').forEach((x) => { const k = x.getAttribute('name').slice(5); if (/^[a-z]+$/.test(k)) inf[k] = x.textContent.trim(); }); if (Object.keys(inf).length) sc.info = inf;
   const vs = doc.querySelector('miscellaneous-field[name=verses]'); if (vs && vs.textContent.trim()) sc.verses = vs.textContent.trim();
   const names = {};
   const drumNo = {}; // instrument id -> drum number
@@ -1839,6 +1841,7 @@ export class Editor {
         if (bars >= 4 && !this.view.compact) { const per = (performance.now() - tr0) / bars; this.msPerBar = this.msPerBar ? this.msPerBar * 0.6 + per * 0.4 : per; }
         this.drawnKey = key; this.drawnZoom = this.zoom;
         this.items = null; // note positions are collected again on demand
+        if (this.hooks.onDrawn) this.hooks.onDrawn(this.osmd);
         this.painted = [];
         this.paintSel(domSel);
         this.drawWinBar();
@@ -2537,6 +2540,7 @@ export class Editor {
   }
   insert(ms, { rest = false, chord = false, live = false } = {}) {
     const now = performance.now();
+    if (this.repitch && !rest) return this.newPitch(ms, chord);
     const cur = this.selEv();
     const toChord = !rest && cur && !cur.rest && (chord || this.chordMode || (live && this.lastLive && now - this.lastInsert < 70));
     // a new note only goes into the measure being worked on: into its free rests, never pushing later notes along
@@ -2575,6 +2579,19 @@ export class Editor {
     return true;
   }
   // a note typed onto the free rests of a tuplet: { ok, used, evs }
+  // new notes, old rhythm: every key gives the note under the cursor another pitch and goes on to the next one
+  setRepitch(on = !this.repitch) { this.repitch = on; this.repAt = null; if (on) { const e = this.selEv(); if (!e || e.rest) { if (this.sel < 0 || (e && e.rest)) this.nextNote(); } } this.notify(); }
+  newPitch(ms, chord) {
+    const ev = this.ev, on = chord && this.repAt != null && ev[this.repAt] ? this.repAt : this.sel, e = ev[on];
+    if (!e || e.rest) { if (!this.nextNote()) { this.setRepitch(false); this.hooks.toast && this.hooks.toast('Ab hier stehen keine Noten mehr.', 2000); } return false; }
+    this.snapshot(); this.anchor = null; this.msel = [];
+    if (chord && on === this.repAt) { for (const m of ms) if (!e.n.some((n) => n.m === m)) e.n.push({ m, p: 0 }); e.n.sort((a, b) => a.m - b.m); this.changed(); return true; }
+    // notes tied to this one are the same note
+    for (let i = on; ev[i] && !ev[i].rest; i++) { ev[i].n = ms.map((m) => ({ m, p: 0 })); if (!ev[i].tie) { this.sel = i; break; } }
+    this.repAt = on; this.lastInsert = performance.now(); this.lastLive = true; let i = this.sel + 1; while (ev[i] && ev[i].rest) i++;
+    if (ev[i]) this.sel = i; else { this.repitch = false; this.hooks.toast && this.hooks.toast('Alle Töne sind neu. Der Rhythmus ist geblieben.', 2200); }
+    this.changed(); return true;
+  }
   tupletSlot(at, ms, rest) {
     const ev = this.ev, tup = ev[at].tup, end = groupEnd(ev, at);
     const e = { ...this.newEvent(ms, rest), tup };

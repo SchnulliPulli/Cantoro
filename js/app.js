@@ -1,3 +1,6 @@
+import { metaOf, putMeta, fromXml as metaXml, facts as metaFacts, factLine, shown, metaText, stale, fresh, ofFileName, pick as pickMeta } from './meta.js';
+import { setupExtra, MENU as EXTRA_MENU } from './extraui.js';
+import { form as metaForm, read as readMeta } from './metaui.js';
 import { AudioEngine, INSTRUMENTS, TEMPERAMENTS } from './audio.js';
 import { NEWS } from './news.js';
 import { isPhone, isTablet, isTouchDev } from './device.js';
@@ -991,11 +994,12 @@ function renderPracticeChips() {
 }
 
 function saveMix() {
-  savePieceSettings({ mix: score.staffMix.map((m) => ({ vol: m.vol, mute: m.mute, solo: m.solo, snd: m.snd })), sound: score.voiceSound || 'app' });
+  savePieceSettings({ mix: score.staffMix.map((m) => ({ vol: m.vol, mute: m.mute, solo: m.solo, snd: m.snd, vv: m.vv })), sound: score.voiceSound || 'app' });
 }
 function renderMixer() {
-  const row = $('mixerRow');
-  row.innerHTML = '';
+  const row = $('mixerRow'), top = row.scrollTop;
+  row.innerHTML = `<div class="mix-h"><b>Lautstärke der Stimmen</b><button class="mini" data-reset>Alle 100 %</button><button class="opts-x" data-close title="Schließen (Esc)">${ico('x')}</button></div>`;
+  row.querySelector('[data-close]').onclick = () => mixPop(null, false); row.querySelector('[data-reset]').onclick = () => { score.staffMix.forEach((m) => { m.vol = 0.8; m.mute = m.solo = false; delete m.vv; }); renderMixer(); }; setTimeout(() => { row.scrollTop = top; });
   const staves = score.staves || [];
   if (staves.length) {
     const snd = document.createElement('div');
@@ -1014,23 +1018,25 @@ function renderMixer() {
     const own = localStorage.getItem('webpiano-ownvoice') || roles[0];
     p.innerHTML = `Meine Stimme <select id="ownVoice">${roles.map((r) => `<option ${r === own ? 'selected' : ''}>${r}</option>`).join('')}</select>
       <button class="mini" data-p="solo">Solo</button><button class="mini" data-p="focus">Betont</button>
-      <button class="mini" data-p="without">Ohne meine</button><button class="mini" data-p="all">Alle</button>`;
+      <button class="mini" data-p="without">Ohne meine</button>`;
     row.appendChild(p);
     p.querySelector('#ownVoice').onchange = (e) => localStorage.setItem('webpiano-ownvoice', e.target.value);
     p.querySelectorAll('[data-p]').forEach((b) => b.onclick = () => mixPreset(b.dataset.p, p.querySelector('#ownVoice').value));
   }
+  // one slider per staff, two when two voices share it
+  const slide = (name, get, set, sub) => {
+    const r = document.createElement('div'), p = () => Math.round(get() * 100); r.className = 'mixrow' + (sub ? ' sub' : '');
+    r.innerHTML = `<span class="nm" title="${esc(name)}">${esc(name)}</span><input type="range" min="0" max="150" step="5" value="${p()}" aria-label="Lautstärke ${esc(name)}"><output>${p()} %</output>`;
+    const show = () => { r.querySelector('output').textContent = p() + ' %'; r.querySelector('input').value = p(); };
+    r.querySelector('input').oninput = (e) => { set(e.target.value / 100); show(); saveMix(); renderPlayChips(); }; r.querySelector('output').title = 'Antippen: wieder 100 %'; r.querySelector('output').onclick = () => { set(1); show(); saveMix(); renderPlayChips(); }; row.appendChild(r); return r;
+  };
   staves.forEach((s, i) => {
-    const m = score.staffMix[i];
-    const r = document.createElement('div');
-    r.className = 'mixrow';
-    r.innerHTML = `<span class="nm" title="${esc(s.label)}">${esc(s.label)}</span>
-      <input type="range" min="0" max="100" value="${Math.round(m.vol * 100)}">
-      <button class="mini ${m.mute ? 'active' : ''}" data-a="m" title="Stumm">M</button>
-      <button class="mini ${m.solo ? 'active' : ''}" data-a="s" title="Solo">S</button>
-      <button class="mini" data-a="v" title="Notenzeile ein-/ausblenden">${s.instrument.Visible === false ? '◌' : '👁'}</button>`;
+    const m = score.staffMix[i], r = slide(s.label, () => m.vol / 0.8, (v) => { m.vol = v * 0.8; if (v > 0) m.mute = false; r.querySelector('[data-a=m]').classList.toggle('active', !!m.mute); });
+    r.insertAdjacentHTML('beforeend', `<button class="mini ${m.mute ? 'active' : ''}" data-a="m" title="Stumm" aria-pressed="${!!m.mute}">Stumm</button>
+      <button class="mini ${m.solo ? 'active' : ''}" data-a="s" title="Nur diese Stimme" aria-pressed="${!!m.solo}">Solo</button>
+      <button class="mini" data-a="v" title="Notenzeile ein-/ausblenden" aria-pressed="${s.instrument.Visible !== false}">${s.instrument.Visible === false ? '◌' : ico('eye')}</button>`);
     if (score.voiceSound === 'each') { const c = document.createElement('select'); c.className = 'mix-snd'; c.setAttribute('aria-label', `Klang ${s.label}`); c.innerHTML = soundOptions(score.soundOf(s.id)); c.onchange = () => { m.snd = c.value; saveMix(); engine.init().then(() => engine.loadFont(c.value)); }; r.classList.add('snd'); r.appendChild(c); }
-    r.querySelector('input').oninput = (e) => { m.vol = e.target.value / 100; saveMix(); };
-    r.querySelector('[data-a=m]').onclick = () => { m.mute = !m.mute; renderMixer(); };
+    r.querySelector('[data-a=m]').onclick = () => { m.mute = !m.mute; if (!m.mute && m.vol <= 0) m.vol = 0.8; renderMixer(); };
     r.querySelector('[data-a=s]').onclick = () => { const was = m.solo; score.staffMix.forEach((x) => { x.solo = false; }); m.solo = !was; renderMixer(); };
     r.querySelector('[data-a=v]').onclick = () => {
       const vis = s.instrument.Visible !== false;
@@ -1039,11 +1045,21 @@ function renderMixer() {
       score.setInstrumentVisible(i, !vis);
       renderMixer();
     };
-    row.appendChild(r);
+    const k = (score.staffVoices || {})[s.id] || []; if (k.length > 1) k.forEach((_, v) => slide(k.length === 2 ? (v ? 'untere Stimme' : 'obere Stimme') : `Stimme ${v + 1}`, () => (m.vv && m.vv[v] != null ? m.vv[v] : 1), (x) => { m.vv = k.map((_q, w) => (w === v ? x : m.vv && m.vv[w] != null ? m.vv[w] : 1)); }, true));
   });
   if (staves.length) saveMix();
   renderPlayChips();
 }
+// the mixer lies over the page beside the button that opened it, also in the practice fullscreen
+function mixPop(btn, on = $('mixerRow').classList.contains('hidden')) {
+  const P = $('mixerRow'), r = btn && btn.getBoundingClientRect(); P.classList.toggle('hidden', !on); $('fbMix').classList.toggle('on', on); if (!on) return; renderMixer(); if (!btn) return;
+  const w = P.offsetWidth, over = innerHeight - r.bottom, up = r.top > over; P.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + 'px';
+  P.style.maxHeight = Math.max(180, (up ? r.top : over) - 16) + 'px'; P.style.top = up ? 'auto' : r.bottom + 8 + 'px'; P.style.bottom = up ? innerHeight - r.top + 8 + 'px' : 'auto';
+}
+$('fbMix').onclick = (e) => mixPop(e.currentTarget);
+document.addEventListener('pointerdown', (e) => { if (!$('mixerRow').classList.contains('hidden') && !e.target.closest('#mixerRow, #fbMix, #fbPlay, #playBtn, [data-pc=mix], .modal')) mixPop(null, false); }, true);
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('mixerRow').classList.contains('hidden')) { e.preventDefault(); e.stopPropagation(); mixPop(null, false); } }, true);
+addEventListener('resize', () => { if (!$('mixerRow').classList.contains('hidden')) mixPop(null, false); });
 
 function mixPreset(mode, role) {
   const staves = score.staves;
@@ -1053,7 +1069,7 @@ function mixPreset(mode, role) {
     m.mute = false; m.solo = false;
     if (mode === 'all') m.vol = 0.8;
     else if (mode === 'solo') m.vol = mine[i] ? 1 : 0;
-    else if (mode === 'focus') m.vol = mine[i] ? 1 : staves[i].role === 'Instrument' ? 0.15 : 0.3;
+    else if (mode === 'focus') m.vol = mine[i] ? 1 : staves[i].role === 'Instrument' ? 0.35 : 0.45;
     else if (mode === 'without') m.vol = mine[i] ? 0 : 0.8;
   });
   renderMixer();
@@ -1121,7 +1137,6 @@ $('moreBtn').onclick = () => showOpts();
 $('moreX').onclick = () => showOpts(false);
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('moreRow').classList.contains('hidden')) showOpts(false); });
 document.addEventListener('pointerdown', (e) => { if (!$('moreRow').classList.contains('hidden') && e.target.closest('.score-area')) showOpts(false); }, true);
-$('mixerBtn').onclick = () => { $('mixerRow').classList.toggle('hidden'); renderMixer(); };
 $('accomp').onchange = () => { score.accomp = $('accomp').checked; };
 $('countIn').onchange = () => { score.countIn = $('countIn').checked; };
 score.skipRests = !!settings.skipRests;
@@ -1319,10 +1334,10 @@ function renderPlayChips() {
   const st = score.staves || [];
   if (typeof syncSkipRest === 'function') syncSkipRest();
   const hasAcc = !!(scoreHarm && scoreHarm.chords.some((c) => c.ch));
-  $('playChipsRow').classList.toggle('hidden', st.length < 2 && !hasAcc);
-  if (st.length < 2 && !hasAcc) return;
+  $('playChipsRow').classList.toggle('hidden', !st.length);
+  if (!st.length) return;
   const all = st.every((_, i) => chipOn(i));
-  $('playChips').innerHTML = (st.length < 2 ? '' : `<button class="pchip all${all ? ' on' : ''}" data-pc="all" title="Alle Stimmen abspielen"><i></i>Alle</button>` + st.map((s, i) => `<button class="pchip${chipOn(i) ? ' on' : ''}" data-pc="${i}" title="Antippen: an/aus · Doppelt tippen: nur diese Stimme"><i></i>${esc(s.label)}</button>`).join(''))
+  $('playChips').innerHTML = `<button class="pchip mix" data-pc="mix" title="Lautstärke jeder Stimme, Solo, Klang">${ico('sliders')}<span>Lautstärke</span></button>` + (st.length < 2 ? '' : `<button class="pchip all${all ? ' on' : ''}" data-pc="all" title="Alle Stimmen abspielen"><i></i>Alle</button>` + st.map((s, i) => `<button class="pchip${chipOn(i) ? ' on' : ''}" data-pc="${i}" title="Antippen: an/aus · Doppelt tippen: nur diese Stimme"><i></i>${esc(s.label)}${chipOn(i) && Math.abs(score.staffMix[i].vol - 0.8) > 0.01 ? ` <small>${Math.round(score.staffMix[i].vol / 0.008)} %</small>` : ''}</button>`).join(''))
     + (hasAcc ? `<button class="pchip acc${settings.acc.style !== 'off' ? ' on' : ''}" data-pc="acc" title="Auto-Begleitung aus Akkorden / Generalbass (K) – Einstellungen unter Übe-Optionen"><i></i>Begleitung</button>` : '');
 }
 function setPlayed(fn) {
@@ -1339,6 +1354,7 @@ function setPlayed(fn) {
 $('playChips').addEventListener('click', (e) => {
   const b = e.target.closest('[data-pc]');
   if (!b) return;
+  if (b.dataset.pc === 'mix') { mixPop(b); return; }
   if (b.dataset.pc === 'all') { setPlayed(() => true); return; }
   if (b.dataset.pc === 'acc') { toggleAcc(); return; }
   const k = +b.dataset.pc;
@@ -1346,7 +1362,7 @@ $('playChips').addEventListener('click', (e) => {
 });
 $('playChips').addEventListener('dblclick', (e) => {
   const b = e.target.closest('[data-pc]');
-  if (!b || b.dataset.pc === 'all' || b.dataset.pc === 'acc') return;
+  if (!b || b.dataset.pc === 'mix' || b.dataset.pc === 'all' || b.dataset.pc === 'acc') return;
   const k = +b.dataset.pc;
   setPlayed((i) => i === k);
   toast('Nur: ' + score.staves[k].label, 1200);
@@ -1392,6 +1408,7 @@ async function importFiles(files) {
   importing++;
   try { await importFilesNow(files); } finally { importing--; }
 }
+const niceName = (n) => (/IMSLP\d+-/i.test(n) && ofFileName(n).title) || n.replace(/\.[^.]+$/, '').replace(/_/g, ' ');
 async function importFilesNow(files) {
   const sf = files.filter((f) => /\.sf[23]$/i.test(f.name));
   if (sf.length) { importFonts(sf); files = files.filter((f) => !sf.includes(f)); if (!files.length) return; }
@@ -1411,13 +1428,13 @@ async function importFilesNow(files) {
       }
       if (docKind({ file: f.name, mime: f.type }) !== 'score') {
         // PDF / photo of sheet music: kept as it is, opened in the viewer (with pen annotations)
-        const rec = { id: 's' + Date.now() + Math.random().toString(36).slice(2, 7), name: f.name.replace(/\.[^.]+$/, '').replace(/_/g, ' '), file: f.name, mime: f.type || '', data: buf, added: Date.now(), opened: Date.now(), fav: false, settings: {}, ann: {}, folder: libFolders.some((x) => x.id === libSel) ? libSel : '' };
+        const rec = { id: 's' + Date.now() + Math.random().toString(36).slice(2, 7), name: niceName(f.name), file: f.name, mime: f.type || '', data: buf, added: Date.now(), opened: Date.now(), fav: false, settings: {}, ann: {}, folder: libFolders.some((x) => x.id === libSel) ? libSel : '' };
         await store.put('scores', rec);
         lastDoc = rec;
         continue;
       }
       const xml = await fileToMusicXML(buf, f.name);
-      const rec = { id: 's' + Date.now() + Math.random().toString(36).slice(2, 7), name: f.name.replace(/\.(musicxml|xml|mxl|capx|cap|midi?)$/i, '').replace(/_/g, ' '), file: f.name, data: buf, added: Date.now(), opened: Date.now(), fav: false, settings: {}, folder: libFolders.some((x) => x.id === libSel) ? libSel : '' };
+      const rec = { id: 's' + Date.now() + Math.random().toString(36).slice(2, 7), name: niceName(f.name), file: f.name, data: buf, added: Date.now(), opened: Date.now(), fav: false, settings: {}, folder: libFolders.some((x) => x.id === libSel) ? libSel : '' };
       await store.put('scores', rec);
       last = { rec, xml };
     } catch (e) {
@@ -1507,9 +1524,11 @@ $('libFolders').onclick = (e) => {
   }
   libSel = id; localStorage.setItem('cantoro-libsel', libSel); renderLibrary();
 };
-function pieceDialog(r) {
-  libDialog('Name und Ordner', `<label class="srow">Titel <input id="pdName" maxlength="200" value="${esc(r.name)}"></label><label class="srow">Ordner <select id="pdFolder">${folderOptions(r.folder)}</select></label>`, async (dd) => {
-    r.name = dd.querySelector('#pdName').value.trim() || r.name; r.folder = dd.querySelector('#pdFolder').value;
+async function pieceDialog(r) {
+  if (stale(r)) await metaRead(r); const v = shown(r.meta), f = r.meta.f;
+  libDialog('Name, Ordner und Angaben', `<label class="srow">Titel <input id="pdName" maxlength="200" value="${esc(r.name)}"></label><label class="srow">Ordner <select id="pdFolder">${folderOptions(r.folder)}</select></label>${metaForm(v, { facts: f })}`, async (dd) => {
+    r.name = dd.querySelector('#pdName').value.trim() || r.name; r.folder = dd.querySelector('#pdFolder').value; const n = readMeta(dd), own = {};
+    for (const k in n) if (n[k] !== (r.meta[k] || '')) own[k] = n[k]; if (Object.keys(own).length) r.meta.own = own; else delete r.meta.own;
     await store.put('scores', r);
     if (currentPiece && currentPiece.id === r.id) { currentPiece.name = r.name; }
     renderLibrary();
@@ -1525,18 +1544,19 @@ const libTree = setupTree({
 const syncHow = () => document.querySelectorAll('#libHow [data-how]').forEach((b) => { b.classList.toggle('on', b.dataset.how === libHow); b.setAttribute('aria-checked', b.dataset.how === libHow); });
 $('libHow').onclick = (e) => { const b = e.target.closest('[data-how]'); if (!b) return; libHow = b.dataset.how; localStorage.setItem('cantoro-libhow', libHow); syncHow(); renderLibrary(); };
 syncHow();
+const whoKey = (r) => { const m = shown(r.meta), w = (m.composer || m.arranger || '').split(' '); return w[0] ? w[w.length - 1] + ' ' + w.join(' ') : '\uffff'; }; // by surname, unknown ones last
 async function renderLibrary() {
   let recs = [];
   try { recs = await store.all('scores'); } catch (e) { /* private mode */ }
-  renderFolders(recs);
-  const q = $('libSearch').value.trim().toLowerCase();
-  recs = recs.filter((r) => !q || r.name.toLowerCase().includes(q) || folderPath(r.folder).toLowerCase().includes(q));
+  renderFolders(recs); if (recs.some(stale)) setTimeout(metaFill, 300);
+  const q = $('libSearch').value.trim().toLowerCase(), words = q.split(/\s+/).filter(Boolean);
+  recs = recs.filter((r) => { if (!q) return true; const t = [r.name, folderPath(r.folder), metaText(r.meta)].join(' ').toLowerCase(); return words.every((w) => t.includes(w)); });
   { const nd = recs.filter((r) => docKind(r) !== 'score').length, two = nd > 0 && nd < recs.length; if (!q) { $('libTypes').classList.toggle('hidden', !two); if (!two && libType !== 'all') { libType = 'all'; syncTypes(); } $('libSort').classList.toggle('hidden', recs.length < 6); } }
   if (libType !== 'all') recs = recs.filter((r) => (docKind(r) === 'score') === (libType === 'score'));
   const tree = libHow === 'tree'; if (tree) { /* every folder is shown */ } else if (libSel === 'fav') recs = recs.filter((r) => r.fav);
   else if (libSel !== 'all') recs = recs.filter((r) => r.folder && isUnder(r.folder, libSel));
   const sort = $('libSort').value;
-  recs.sort((a, b) => sort === 'az' ? a.name.localeCompare(b.name, 'de') : sort === 'new' ? b.added - a.added : (b.fav - a.fav) || (b.opened - a.opened));
+  recs.sort((a, b) => sort === 'az' ? a.name.localeCompare(b.name, 'de') : sort === 'who' ? whoKey(a).localeCompare(whoKey(b), 'de') || a.name.localeCompare(b.name, 'de') : sort === 'new' ? b.added - a.added : (b.fav - a.fav) || (b.opened - a.opened));
   const box = $('libList'); box.classList.toggle('ft', tree && !$('library').classList.contains('lib-none'));
   if (!recs.length && $('library').classList.contains('lib-none')) {
     const c = (id, ic, t, d) => `<button data-start="${id}">${ico(ic)}<b>${t}</b><small>${d}</small></button>`;
@@ -1548,14 +1568,33 @@ async function renderLibrary() {
   box.innerHTML = '';
   for (const r of recs) box.appendChild(libRow(r));
 }
+const metaLine = (r, all) => { const m = shown(r.meta), f = r.meta && r.meta.f; return all ? [m.composer, m.arranger && 'Satz: ' + m.arranger, m.opus, m.year, m.genre, ...factLine(f)].filter(Boolean) : [m.composer || (m.arranger && 'Satz: ' + m.arranger), m.opus, f && f.key, f && f.cast].filter(Boolean); };
+// what the files say about themselves is read little by little while the list is open, and kept with the entry
+let metaRun = false;
+async function metaFill() {
+  if (metaRun) return; metaRun = true; let n = 0;
+  try {
+    const ids = (await store.all('scores')).filter(stale).map((r) => r.id);
+    for (const id of ids) {
+      while (score.playing || importing || $('library').classList.contains('hidden')) { if (!importing && !score.playing) return; await new Promise((ok) => setTimeout(ok, 800)); }
+      await new Promise((ok) => (window.requestIdleCallback ? requestIdleCallback(ok, { timeout: 1500 }) : setTimeout(ok, 200)));
+      const r = await store.get('scores', id); if (!r || !stale(r)) continue; await metaRead(r); const now = await store.get('scores', id); if (!now) continue; now.meta = r.meta; await store.put('scores', now); n++;
+      const el = [...document.querySelectorAll('#libList .item')].find((x) => x.dataset.rec === id); if (el) el.replaceWith(Object.assign(libRow(now), { className: el.className, draggable: el.draggable })); if (el && libHow === 'tree') n = 1e3;
+    }
+  } catch (e) { console.warn('Angaben:', e); } finally { metaRun = false; if (n >= 1e3) renderLibrary(); }
+}
+async function metaRead(r, xml) {
+  let m = {}; try { if (docKind(r) === 'score') m = metaXml(xml || (await fileToMusicXML(r.data, r.file)), r.file); else { m = ofFileName(r.file); delete m.title; } } catch (e) { m = {}; }
+  r.meta = fresh(r, m); return r.meta;
+}
 function libRow(r) {
     const el = document.createElement('div'), lp = lastPiece();
-    el.className = 'item';
+    el.className = 'item'; el.dataset.rec = r.id;
     const ext = (r.file.split('.').pop() || '').toUpperCase();
     const fp = r.folder && libHow !== 'tree' ? folderPath(r.folder) : '';
     const kind = docKind(r), nAnn = kind !== 'score' && r.ann ? Object.values(r.ann).reduce((a, l) => a + (l ? l.length : 0), 0) : 0;
     const badge = kind === 'pdf' ? '<span class="ic pdf">PDF</span>' : kind === 'img' ? `<span class="ic img">${ico('image')}</span>` : `<span class="ic ${ext === 'CAPX' ? 'cap' : 'xml'}">${ext === 'CAPX' ? 'CAP' : 'XML'}</span>`;
-    el.innerHTML = `${badge}<div class="tx"><div class="t1">${esc(r.name)}</div><div class="t2">${ext} · ${new Date(r.added).toLocaleDateString('de-DE')}${nAnn ? ` · ✎ ${nAnn} Anmerkung${nAnn > 1 ? 'en' : ''}` : ''}${fp ? ' · 📁 ' + esc(fp) : ''}</div></div>
+    el.innerHTML = `${badge}<div class="tx"><div class="t1">${esc(r.name)}</div><div class="t2" title="${esc([ext, new Date(r.added).toLocaleDateString('de-DE'), ...metaLine(r, true)].join(' · '))}">${esc((metaLine(r).length ? metaLine(r) : [ext, new Date(r.added).toLocaleDateString('de-DE')]).join(' · '))}${nAnn ? ` · ✎ ${nAnn} Anmerkung${nAnn > 1 ? 'en' : ''}` : ''}${fp ? ' · 📁 ' + esc(fp) : ''}</div></div>
       ${lp && lp.id === r.id && lp.bar > 1 ? `<button class="go-on" data-a="go" title="Dort weitermachen, wo du aufgehört hast">${ico('play')} Takt ${lp.bar}</button>` : ''}<button class="act ${r.fav ? 'fav' : ''}" data-a="fav" title="Favorit">${r.fav ? '★' : '☆'}</button><button class="act" data-a="more" title="Umbenennen, Ordner, Originaldatei, Löschen">⋯</button>`;
     el.onclick = (e) => {
       const at = e.target.closest('[data-a]'), a = at && at.dataset.a;
@@ -1563,7 +1602,7 @@ function libRow(r) {
       if (a === 'fav') { r.fav = !r.fav; store.put('scores', r).then(renderLibrary); return; }
       if (a === 'more') {
         popMenu(at, [...(kind === 'score' ? [['play', 'Üben', '', () => openStored(r.id)], ['pen', 'Bearbeiten', '', async () => { await openStored(r.id); notesView('edit'); }]] : [['eye', 'Ansehen', '', () => openStored(r.id)]]),
-          '-', ['folder', 'Umbenennen, Ordner …', '', () => pieceDialog(r)], ['download', 'Originaldatei speichern', '', () => download(new Blob([r.data]), r.file, 'application/octet-stream')], ['trash', 'Löschen', '', () => pieceDrop(r)]]);
+          '-', ['pen', 'Name, Ordner, Angaben …', '', () => pieceDialog(r)], ['download', 'Originaldatei speichern', '', () => download(new Blob([r.data]), r.file, 'application/octet-stream')], ['trash', 'Löschen', '', () => pieceDrop(r)]]);
         return;
       }
       openStored(r.id);
@@ -4632,7 +4671,7 @@ const editor = new Editor({
     focusLyric: () => { setEdTab('text'); $('edLyric').focus(); },
     focusText: () => { setEdTab('text'); setTimeout(() => { const t = $('palText'); if (t) { t.focus(); t.select(); } }, 30); },
     onEdit: () => { docEdited(); anaFollow(); },
-    onPen: () => syncPenBar(),
+    onPen: () => syncPenBar(), onDrawn: (o) => drawHeads(o),
     older: (sc) => liveOlder(sc),
     persist: (key, sc) => { if (key) docPut(key.slice('cantoro-doc-'.length), sc); },
     onRecNote: (ms) => { $('edRecNotes').textContent = ms.slice(-14).map((m) => noteName(m, settings.naming)).join(' · '); },
@@ -4758,12 +4797,12 @@ function syncEditorUI() {
     else if (editor.isRange) st = `Bereich: ${r[1] - r[0] + 1} Elemente · Strg+C/X/V/D · ↑↓ transponieren`;
     else if (pc) st = `Takt ${measNo(L, L.measAt(pc.t))}${editor.voice ? ' · Stimme ' + (editor.voice + 1) : ''} · ${e.rest ? 'Pause' : e.n.map((n) => (editor.isPerc() ? drumOf(n.m)?.short || n.m : noteName(n.m, settings.naming))).join(' ')} · ${e.gr ? 'Vorschlag' : DUR_NAME[e.d] + (e.dots === 2 ? ' doppelt punktiert' : e.dots ? ' punktiert' : '') + (e.tup ? ` (${TUP_NAME[tupCount(e.tup)] || tupCount(e.tup) + '-tole'})` : '')}`;
   } else st = `${DUR_NAME[editor.cur.d]}${editor.cur.dots ? ' punktiert' : ''} · Klavier, MIDI oder A–H tippen`;
-  $('edStatus').textContent = st;
+  $('edStatus').textContent = editor.repitch ? 'Töne neu: spielen oder tippen, der Rhythmus bleibt' : st;
   // properties
   $('edTitle').value = sc.title || '';
   $('edSubtitle').value = sc.subtitle || '';
   $('edLyricist').value = sc.lyricist || '';
-  $('edCopyright').value = sc.copyright || '';
+  $('edCopyright').value = sc.copyright || ''; if (!$('edProps').classList.contains('hidden')) edMeta();
   if (document.activeElement !== $('edVerses')) $('edVerses').value = sc.verses || ''; syncVerses();
   $('edTempoText').value = sc.tempoText || '';
   fillPickup($('edPickup'), sc.beats, sc.beatType); $('edPickup').value = sc.pickup || 0;
@@ -4984,6 +5023,9 @@ $('edPropTabs').onclick = (e) => { const b = e.target.closest('[data-pt]'); if (
 $('edProps').addEventListener('click', (e) => { if (e.target === $('edProps') || e.target.closest('[data-close-props]')) openProps(false); });
 // Escape closes the panel – also while typing in one of its fields
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('edProps').classList.contains('hidden') && !document.querySelector('dialog[open]')) { e.preventDefault(); if (document.activeElement && $('edProps').contains(document.activeElement)) document.activeElement.blur(); openProps(false); } });
+// everything else about the piece
+function edMeta() { const box = $('edMeta'); if (box.contains(document.activeElement)) return; box.innerHTML = metaForm(pickMeta(metaOf(editor.sc)), { all: true, skip: ['composer', 'lyricist'], facts: metaFacts(editor.sc) }); }
+$('edMeta').onchange = () => { const p = putMeta(editor.sc, readMeta($('edMeta'))); editor.setProps(p); };
 $('edTitle').onchange = () => editor.setProps({ title: $('edTitle').value });
 $('edComposer').onchange = () => editor.setProps({ composer: $('edComposer').value });
 $('edSubtitle').onchange = () => editor.setProps({ subtitle: $('edSubtitle').value || undefined });
@@ -5029,13 +5071,13 @@ $('edOpen').onchange = async (e) => {
 };
 let editorPieceId = null; // library id of the piece in the active tab (set by the tab manager)
 // the first time: name and folder are asked, after that saving is one press
-async function askSave(name) {
+async function askSave(name, meta = {}, facts = null) {
   const all = await store.all('scores').catch(() => []), last = localStorage.getItem('cantoro-savein') || '';
   return new Promise((ok) => {
-    let done = false; const d = libDialog('In Dateien speichern', `<label class="srow">Titel <input id="svName" maxlength="200" value="${esc(name)}"></label><label class="srow">Ordner <select id="svFolder">${folderOptions(last)}<option value="+">Neuer Ordner …</option></select></label><label class="srow hidden" id="svNew">Name des Ordners <input id="svFolderNew" maxlength="80" placeholder="z. B. Weihnachten"></label><p class="muted small" id="svHint"></p>`, (x) => {
+    let done = false; const d = libDialog('In Dateien speichern', `<label class="srow">Titel <input id="svName" maxlength="200" value="${esc(name)}"></label><label class="srow">Ordner <select id="svFolder">${folderOptions(last)}<option value="+">Neuer Ordner …</option></select></label><label class="srow hidden" id="svNew">Name des Ordners <input id="svFolderNew" maxlength="80" placeholder="z. B. Weihnachten"></label><p class="muted small" id="svHint"></p>${metaForm(meta, { facts })}`, (x) => {
       const t = x.querySelector('#svName').value.trim(); let f = x.querySelector('#svFolder').value; if (!t) return false;
       if (f === '+') { const n = x.querySelector('#svFolderNew').value.trim(); if (!n) { x.querySelector('#svFolderNew').focus(); return false; } const q = { id: 'f' + Date.now().toString(36), name: n, parent: null }; libFolders.push(q); saveFolders(); f = q.id; }
-      localStorage.setItem('cantoro-savein', f); done = true; ok({ name: t, folder: f });
+      localStorage.setItem('cantoro-savein', f); done = true; ok({ name: t, folder: f, meta: readMeta(x) });
     });
     d.querySelector('[data-ok]').textContent = 'Speichern'; const hint = () => { const t = d.querySelector('#svName').value.trim(); d.querySelector('#svHint').textContent = all.some((r) => r.name === t) ? 'Ein Stück mit diesem Titel gibt es schon. Es bleibt erhalten.' : ''; }; hint(); d.querySelector('#svName').oninput = hint;
     d.querySelector('#svFolder').onchange = (e) => { const n = e.target.value === '+'; d.querySelector('#svNew').classList.toggle('hidden', !n); if (n) d.querySelector('#svFolderNew').focus(); };
@@ -5049,21 +5091,22 @@ const savedToast = (r) => toast(`„${r.name}“ liegt jetzt in den Dateien${r.f
 async function saveRef(id) {
   const m = docs.meta[id], r = m.ref; if (r.kind === 'file' && (await store.get('scores', r.id).catch(() => null))) { toast('Dieses Stück liegt schon in den Dateien.'); return; }
   const d = r.kind === 'demo' && DEMOS.find((x) => x.id === r.id), xml = d ? simpleToMusicXML(d) : r.xml || (currentPiece && currentPiece.tab === id ? origXml : null); if (!xml) { toast('Öffne das Stück zuerst.'); return; }
-  const w = await askSave(m.name || 'Stück'); if (!w) return; const rec = pieceRec(xml, w); await store.put('scores', rec);
+  let auto = {}; try { auto = metaXml(xml, r.kind === 'file' ? m.name : ''); } catch (e) { /* asked in the dialog */ }
+  const w = await askSave(m.name || 'Stück', auto, auto.f); if (!w) return; const rec = pieceRec(xml, w); await metaRead(rec, xml); const own = {}; for (const k in w.meta) if (w.meta[k] !== (rec.meta[k] || '')) own[k] = w.meta[k]; if (Object.keys(own).length) rec.meta.own = own; await store.put('scores', rec);
   setDocMeta({ ref: { kind: 'file', id: rec.id }, name: rec.name }, id); if (currentPiece && currentPiece.tab === id) Object.assign(currentPiece, { id: rec.id, kind: 'file', name: rec.name }); renderLibrary(); savedToast(rec);
 }
 $('dtSave').onclick = () => { if (isRef(docs.active)) saveRef(docs.active); else $('edSave').click(); };
 $('edSave').onclick = async () => {
   if (isRef(docs.active)) { saveRef(docs.active); return; }
   const had = editorPieceId && (await store.get('scores', editorPieceId).catch(() => null)); let where = null;
-  if (!had) { const at = docs.active; where = await askSave(editor.sc.title || 'Neues Stück'); if (!where || docs.active !== at) return; if (where.name !== editor.sc.title) editor.setProps({ title: where.name }); }
+  if (!had) { const at = docs.active; where = await askSave(editor.sc.title || 'Neues Stück', pickMeta(metaOf(editor.sc)), metaFacts(editor.sc)); if (!where || docs.active !== at) return; const p = putMeta(editor.sc, where.meta); if (where.name !== editor.sc.title) p.title = where.name; if (Object.keys(p).some((k) => JSON.stringify(p[k]) !== JSON.stringify(editor.sc[k]))) editor.setProps(p); }
   const xml = editor.xml();
   const name = editor.sc.title || 'Neues Stück';
   const data = new TextEncoder().encode(xml).buffer;
   let rec = editorPieceId ? await store.get('scores', editorPieceId).catch(() => null) : null;
   if (rec) { rec.data = data; rec.name = name; rec.opened = Date.now(); }
   else { rec = pieceRec(xml, where); editorPieceId = rec.id; }
-  setDocMeta({ piece: editorPieceId, dirty: false });
+  setDocMeta({ piece: editorPieceId, dirty: false }); await metaRead(rec, xml);
   await store.put('scores', rec);
   versions.save(verRef(), editor.sc, 'saved').catch(() => {}); if (editor.sc.scan) noteScan(editor.sc).catch(() => {});
   renderLibrary();
@@ -5795,7 +5838,7 @@ function setSide(w) { settings.side = w; saveSettings(); applySide(); closePop()
 $('dtSide').onclick = (e) => popMenu(e.currentTarget, ['Bedienung', ...SIDES.map(([k, t]) => [{ auto: 'reload', top: 'up', right: 'right', left: 'left', both: 'cols' }[k], t, '', () => setSide(k), (settings.side || 'auto') === k])]);
 addEventListener('resize', applySide); applySide();
 // what opens further down in the column beside the sheet is brought into view
-for (const [b, t] of [['mixerBtn', 'mixerRow'], ['edPalBtn', 'edPal']]) $(b).addEventListener('click', () => { if ($('app').classList.contains('side')) setTimeout(() => { if ($(t).offsetHeight) $(t).scrollIntoView({ block: 'start', behavior: 'smooth' }); }, 60); });
+for (const [b, t] of [['edPalBtn', 'edPal']]) $(b).addEventListener('click', () => { if ($('app').classList.contains('side')) setTimeout(() => { if ($(t).offsetHeight) $(t).scrollIntoView({ block: 'start', behavior: 'smooth' }); }, 60); });
 $('dtMore').onclick = (e) => { const r = $('dtMore').getBoundingClientRect(); openDtMenu(r.right - 250, r.bottom + 4); e.stopPropagation(); };
 $('dtMenu').addEventListener('click', (e) => {
   const b = e.target.closest('[data-m]'); if (!b) return;
@@ -6213,6 +6256,16 @@ cmd('viewLine', 'Ansicht', 'Endlos-Ansicht (eine Zeile)', () => setView({ mode: 
 [0, 2, 3, 4, 5, 6, 8].forEach((n) => cmd('mpl' + n, 'Ansicht', n ? `${n} Takte pro Zeile` : 'Takte pro Zeile automatisch', () => setView({ mpl: n })));
 cmd('zoomIn', 'Ansicht', 'Größer', () => editor.setZoom(1.15), { k: '=' });
 cmd('zoomOut', 'Ansicht', 'Kleiner', () => editor.setZoom(1 / 1.15));
+// names and colours in the note heads, in both views
+let headsMod = null;
+function drawHeads(osmd) {
+  const o = { names: !!settings.headNames, colors: !!settings.headColors }; if (!o.names && !o.colors) return;
+  if (headsMod) headsMod.heads(osmd, o, (m) => noteName(m, settings.naming, false)); else import('./extra.js').then((M) => { headsMod = M; drawHeads(osmd); });
+}
+score.onDrawn = drawHeads;
+const syncHeads = () => { $('vmNames').checked = !!settings.headNames; $('vmColors').checked = !!settings.headColors; };
+const extra = setupExtra({ editor, dialog: libDialog, toast, esc, cmd, settings, download, save: saveSettings, redraw: () => { syncHeads(); editor.drawnKey = ''; if (editor.sc) editor.render(); if (score.steps.length) score.rerender(true); } });
+$('vmNames').onchange = () => extra.headSet({ headNames: $('vmNames').checked }); $('vmColors').onchange = () => extra.headSet({ headColors: $('vmColors').checked }); syncHeads();
 cmd('palettes', 'Ansicht', 'Werkzeuge: Noten / zuletzt benutzter Reiter', () => setPal(), { k: 'P' });
 function cycleDoc(d) { const i = docs.order.indexOf(docs.active); activateDoc(docs.order[(i + d + docs.order.length) % docs.order.length]); }
 try { Object.assign(editor.view, JSON.parse(localStorage.getItem('cantoro-ed-view') || '{}')); } catch (e) { /* ignore */ }
@@ -6226,7 +6279,7 @@ const ED_TOOLS = {
   lines: [['Dynamik', by('lines', /^dyn:/)], ['Gabeln & Bögen', by('lines', /^(?!dyn:)/)], ['Artikulation & Verzierung', by('art')]],
   text: [['Ausdruck', by('text'), 'dolce, rit. …']],
   bars: [['Taktstrich', by('bars', /^bar:/)], ['Klammern', by('bars', /^volta:/)], ['Sprünge', by('jumps'), 'D.C. …'], ['Einfügen', (c) => c.pal === 'layout' && !/Dlg$/.test(c.id), 'Takte …']],
-  edit: [['Auswählen', by('edit', /^(range|multi|sel)/)], ['Ablage', by('edit', /^(copy|cut|paste|dupl)/)], ['Umformen', by('edit', /^(dur|retro|invert|enh)/)]],
+  edit: [['Auswählen', by('edit', /^(range|multi|sel)/)], ['Ablage', by('edit', /^(copy|cut|paste|dupl)/)], ['Umformen', by('edit', /^(dur|retro|invert|enh)/)], ['Werkzeuge', (c) => c.g === 'Werkzeuge', 'Werkzeuge …']],
 };
 // short words beside signs that do not explain themselves
 const ED_WORD = { range: 'Bereich', multi: 'Mehrere', selTop: 'Oberste', selBottom: 'Unterste', selSame: 'Gleicher Ton', selMeas: 'Takt', selAll: 'Alles', copy: 'Kopieren', cut: 'Ausschneiden', paste: 'Einfügen', dupl: 'Doppeln', durDouble: 'Doppelt so lang', durHalf: 'Halb so lang', retro: 'Rückwärts', invert: 'Spiegeln', brk: 'Zeile', pbrk: 'Seite', mIns: 'Takt davor', mAdd: 'Takt ans Ende', mDel: 'Takt löschen', mSel: 'Takt wählen' };
@@ -6310,6 +6363,7 @@ $('edPal').addEventListener('click', (e) => {
   const pm = e.target.closest('[data-palmenu]');
   if (pm) {
     const [t, k] = pm.dataset.palmenu.split(':'), ev = editor.selEv();
+    if (ED_TOOLS[t][k][0] === 'Werkzeuge') { popMenu(pm, EXTRA_MENU.map((q) => { const c = CMDS.find((x) => x.id === q); return c ? ['music', c.label, c.k || '', () => edAction(c.id), !!(c.on && c.on(ev))] : q; })); return; }
     popMenu(pm, CMDS.filter(ED_TOOLS[t][k][1]).map((c) => [t === 'text' ? 'text' : 'music', c.label.replace(/^(Text|Sprungzeichen): /, ''), c.k || '', () => edAction(c.id), !!(c.on && c.on(ev))]).concat(ED_TOOLS[t][k][0] === 'Einfügen' ? ['Takte je Zeile', ...[0, 2, 3, 4, 5, 6].map((n) => ['music', n ? n + ' Takte' : 'Automatisch', '', () => setView({ mpl: n }), (editor.view.mpl || 0) === n])] : []));
     return;
   }
@@ -6456,6 +6510,8 @@ $('edUiBtn').onclick = (e) => {
     ['music', 'Endlos in einer Zeile', '', () => setView({ mode: 'line' }), editor.view.mode === 'line'],
     ...(Object.values(editor.sc.meas || {}).some((a) => a && a.brk) ? [['file', 'Feste Zeilen (wie Original)', '', () => editor.setFlow(!editor.sc.flow), !editor.sc.flow]] : []),
     ['zoomin', 'Größer', '=', () => editor.setZoom(1.15)], ['zoomout', 'Kleiner', '', () => editor.setZoom(1 / 1.15)],
+    ['music', 'Notennamen in den Köpfen', '', () => extra.headSet({ headNames: !settings.headNames }), !!settings.headNames], ['spark', 'Notenköpfe färben', '', () => extra.headSet({ headColors: !settings.headColors }), !!settings.headColors],
+    ['eye', 'Übersicht …', '', () => edAction('overview')],
     '-', ['spark', 'Vorschläge beim Eingeben', '', () => { settings.edHints = settings.edHints === false; saveSettings(); $('sEdHints').checked = settings.edHints; renderHints(); }, settings.edHints !== false],
     ['search', 'Funktion suchen …', 'Strg+K', () => openCmd()],
     ['spark', 'Notensatz erklären (Tour)', '', () => runTour('edit')],
@@ -8504,7 +8560,8 @@ function edCtxItems(kind) {
     sub('Artikulation', [...Object.keys(ARTS).map((id) => it('art:' + id, ARTS[id][1])), '-', it('trem1', 'Tremolo 1 Strich'), it('trem2', 'Tremolo 2 Striche'), it('trempair', 'Tremolo mit der nächsten Note'), it('trem3', 'Tremolo 3 Striche')]),
     sub('Besondere Noten', [it('cue', 'Stichnoten (klein, stumm)'), it('xstaff', 'Ins andere Klaviersystem'), it('ossia', 'Ossia darüber anlegen')]),
     sub('Dynamik', [...DYNS.map((d) => it('dyn:' + d, d)), '-', it('cresc', 'Crescendo'), it('dim', 'Diminuendo'), it('pedal', 'Pedal')]),
-    sub('Auswahl', [it('selSame', 'Gleiche Tonhöhe'), it('selSamePc', 'Gleicher Tonname'), it('selMeas', 'Ganzer Takt'), it('selAll', 'Alles'), '-', it('durDouble', 'Notenwerte verdoppeln'), it('durHalf', 'Notenwerte halbieren'), it('invert', 'Umkehren'), it('retro', 'Krebs')]),
+    sub('Auswahl', [it('similar', 'Ähnliche Noten …'), it('selSame', 'Gleiche Tonhöhe'), it('selSamePc', 'Gleicher Tonname'), it('selMeas', 'Ganzer Takt'), it('selAll', 'Alles'), '-', it('durDouble', 'Notenwerte verdoppeln'), it('durHalf', 'Notenwerte halbieren'), it('invert', 'Umkehren'), it('retro', 'Krebs')]),
+    sub('Werkzeuge', EXTRA_MENU.filter((q) => CMDS.some((c) => c.id === q)).map((q) => it(q))),
     sub('Text & Verzierung', [it('lyric', 'Liedtext …'), it('chordsym', 'Akkordsymbol …'), it('grace', 'Vorschlagsnote'), it('grace2', 'Langer Vorschlag')]),
     '-', ...clip,
     '-', meas, bars, jumps,

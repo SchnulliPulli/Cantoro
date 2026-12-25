@@ -293,6 +293,7 @@ export class ScorePlayer {
     else this.osmd.render();
     // no staff may be cut off at the bottom of a page
     if (this.view.format !== 'Endless') for (let i = 0; i < 5; i++) { const k = tooTall(this.osmd); if (k >= 1 || this.osmd.zoom < 0.08) break; this.osmd.zoom *= k * 0.985; this.osmd.render(); if (this.view.format === 'Original') this.origF = this.osmd.zoom / this.zoom; }
+    if (this.onDrawn) this.onDrawn(this.osmd);
     this.drawnZoom = this.zoom;
     this.renderedW = this.scroller.clientWidth; this.renderedH = this.scroller.clientHeight;
     // afterwards the pages may flow side by side when there is room (like a PDF reader)
@@ -572,12 +573,15 @@ export class ScorePlayer {
           if (tie && !tied && tie.Notes) len = tie.Notes.reduce((a, x) => a + x.Length.RealValue, 0);
           const staff = n.ParentStaffEntry.ParentStaff.idInMusicSheet;
           const inst = n.ParentStaffEntry.ParentStaff.ParentInstrument;
-          notes.push({ midi: n.halfTone + 12 + ((inst && inst.PlaybackTranspose) || 0), len, staff, tied, cue: !!n.IsCueNote });
+          notes.push({ midi: n.halfTone + 12 + ((inst && inst.PlaybackTranspose) || 0), len, staff, tied, cue: !!n.IsCueNote, v: ve.ParentVoice ? ve.ParentVoice.VoiceId : 0 });
         }
       }
       raw.push({ ts, meas, measStart, measEnd, bpm, notes, num: ts2 ? ts2.Numerator : 4, den: ts2 ? ts2.Denominator : 4 });
       cursor.next();
     }
+    // two voices on one staff (soprano and alto): each can be made louder or softer
+    const vs = new Map(); for (const s of raw) for (const n of s.notes) { const m = vs.get(n.staff) || vs.set(n.staff, new Map()).get(n.staff); m.set(n.v, (m.get(n.v) || 0) + 1); }
+    this.staffVoices = {}; for (const [st, m] of vs) { const all = [...m.values()].reduce((a, b) => a + b, 0); this.staffVoices[st] = [...m].filter(([, n]) => n >= Math.max(4, all * 0.06)).map(([v]) => v).sort((a, b) => a - b); }
     raw.forEach((s, i) => {
       const nx = raw[i + 1];
       let dur = nx && nx.ts > s.ts ? nx.ts - s.ts : s.measEnd - s.ts;
@@ -693,6 +697,12 @@ export class ScorePlayer {
     const anySolo = this.staffMix.some((x) => x.solo);
     if (m.mute || (anySolo && !m.solo)) return 0;
     return m.vol;
+  }
+
+  // the slider as real loudness: 100 % = as written, half way down about a quarter of the sound (12 dB), up to 150 %
+  loud(staff, v) {
+    const m = this.staffMix[this.staves.findIndex((s) => s.id === staff)]; if (!m) return 1; const k = (this.staffVoices && this.staffVoices[staff]) || [], w = k.length > 1 && m.vv ? m.vv[k.indexOf(v)] ?? 1 : 1, f = (r) => (r > 1 ? Math.pow(r, 1.3) : r * r);
+    return f(m.vol / 0.8) * f(w);
   }
 
   markCls(staff) {
@@ -908,18 +918,19 @@ export class ScorePlayer {
       if (audible) {
         // sound per piece: 'app' = the app's instrument; otherwise voices sing (choir/ooh) or play piano, accompaniment stays piano
         const inst = this.soundOf(n.staff), soft = inst && inst !== 'grand' ? 0.32 : 0.25;
+        const loud = this.loud(n.staff, n.v), amp = (x) => ({ ...(x || {}), g: ((x && x.g) || 1) * loud });
         const perf = this.expression && this.expression.notes(n.staff, s.meas, s.ts - s.measStart, n.midi);
         if (perf) {
-          const g0 = soft + 0.6 * gain;
+          const g0 = soft + 0.48;
           for (const q of perf) {
             const [v0, x] = voiced(q, g0, this.rate), w = Math.max(e.now, when + q.dt / this.rate);
-            if (this.expression.L.staves[q.gi] && this.expression.L.staves[q.gi].s.clef === 'perc') e.playDrum(q.m, drumVel(q, g0), w);
-            else if (inst) e.playNoteAs(inst, q.m + tr, v0, w, q.dur / this.rate, x);
-            else e.playNote(q.m + tr, v0, w, q.dur / this.rate, x);
+            if (this.expression.L.staves[q.gi] && this.expression.L.staves[q.gi].s.clef === 'perc') e.playDrum(q.m, drumVel(q, g0) * loud, w);
+            else if (inst) e.playNoteAs(inst, q.m + tr, v0, w, q.dur / this.rate, amp(x));
+            else e.playNote(q.m + tr, v0, w, q.dur / this.rate, amp(x));
           }
         } else {
-          const [v0, x] = this.expression ? voiced({ vel: this.expression.level(n.staff, s.meas, s.ts - s.measStart) }, soft + 0.6 * gain) : [soft + 0.6 * gain];
-          if (!inst) e.playNote(n.midi + tr, v0, when, dur * 0.97, x); else e.playNoteAs(inst, n.midi + tr, v0, when, dur * 0.97, x);
+          const [v0, x] = this.expression ? voiced({ vel: this.expression.level(n.staff, s.meas, s.ts - s.measStart) }, soft + 0.48) : [soft + 0.48];
+          if (!inst) e.playNote(n.midi + tr, v0, when, dur * 0.97, amp(x)); else e.playNoteAs(inst, n.midi + tr, v0, when, dur * 0.97, amp(x));
         }
       }
       const cls = this.markCls(n.staff);

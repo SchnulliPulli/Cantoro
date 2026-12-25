@@ -1,6 +1,14 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 116, items: [
+    'Player: Jede Stimme lässt sich einzeln lauter und leiser stellen, auch zwei Stimmen in einer Zeile. Der Knopf „Lautstärke“ steht neben den Stimmen und in der Leiste im Vollbild.',
+    'Dateien: Zu jedem Stück werden Komponist, Werknummer, Tonart, Taktart, Länge, Besetzung und Sprache von selbst erfasst. Die Suche findet sie, sortieren geht auch nach Komponist.',
+    'Speichern: Das Fenster zeigt die erkannten Angaben. Fehlendes trägst du dort ein, später auch über ⋯ am Stück oder unter „Stück“.',
+    'Notensatz, Auswahl › Werkzeuge: Töne neu eingeben und den Rhythmus behalten, Akkorde auf Zeilen verteilen oder Zeilen zusammenfassen, Stimmen tauschen.',
+    'Notensatz: ähnliche Noten auf einmal auswählen, Liedtext als ganzen Text einfügen, Zeichen gesammelt entfernen, Takte als Bild kopieren, Übersicht über das ganze Stück.',
+    'Üben und Notensatz: Notennamen in den Notenköpfen und farbige Notenköpfe, zu finden unter „Ansicht“ und im Größen-Menü.',
+  ] },
   { v: 115, items: [
     'Üben: Bei vielen Stimmen wird unten auf der Seite keine Zeile mehr abgeschnitten.',
     'Scannen: Schon gelesene Seiten kannst du jederzeit über „Prüfen“ kontrollieren. Die Prüfung bleibt offen, solange gelesen wird, und bekommt neue Fragen von selbst.',
