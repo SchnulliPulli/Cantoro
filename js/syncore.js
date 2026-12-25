@@ -66,6 +66,10 @@ export async function syncRun(o) {
   // the tab list last: it may only name tabs that are already here
   const keys = [...new Set([...loc.keys(), ...Object.keys(remote.items), ...Object.keys(bItems)])].sort((a, b) => (a === 'tabs') - (b === 'tabs'));
 
+  // the layout of the files was changed on this device (or on none): then files with unchanged content move, too. When it was
+  // changed on another one, this device learns that first and leaves the files alone
+  const kS = 'ls:cantoro-songdirs', hS = (loc.get(kS) || {}).h, mayMove = hS === (remote.items[kS] || {}).h || hS !== (bItems[kS] || {}).l && !!hS;
+  const moved = (l, R) => mayMove && l.path.startsWith('Lieder/') !== R.path.startsWith('Lieder/');
   const push = async (k, l, R, meta = l && l.meta, h = l && l.h) => {
     if (!l && meta === undefined) {
       if (R && R.path) { try { await B.del(R.path); } catch (e) { /* gone already */ } used.delete(R.path); }
@@ -103,7 +107,7 @@ export async function syncRun(o) {
     if (Lh === Rh) {
       if (Lh) nb[k] = { l: Lh, r: Rh };
       // the same content, only the file has a new kind of name now (pictures of scans, see scanstore.js)
-      if (Lh && l.path && R.path && R.path + '.scan' === l.path) try { await push(k, l, R); } catch (e) { if (e && e.fatal) throw e; res.errors.push(`${k}: ${e && e.message}`); }
+      if (Lh && l.path && R.path && (R.path + '.scan' === l.path || moved(l, R))) try { await push(k, l, R); } catch (e) { if (e && e.fatal) throw e; res.errors.push(`${k}: ${e && e.message}`); }
       continue;
     }
     let act;

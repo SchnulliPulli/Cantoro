@@ -79,10 +79,10 @@ export function setupStage({ view: V, engine, store, settings, save, pop, dialog
   const nowPlace = () => { const P = V.pages[V.cur || 0], y = V.paged ? 0 : Math.max(0, Math.min(1, (V.scroller.scrollTop + V.scroller.clientHeight * 0.25 - P.el.offsetTop) / P.h)); return { p: P.src, y: V.inv(P, 0.5, y < 0.02 ? 0 : y)[1], x: V.inv(P, 0.5, y)[0] }; };
   let pick = null;
   function setJump() {
-    let a = null; V.setStage(false); V.setTool('link'); pick = true; toast('Tippe auf die Stelle, an der gesprungen wird.', 4000);
+    let a = null; const was = V.stage; V.setStage(false); V.setTool('link'); pick = true; toast('Tippe auf die Stelle, an der gesprungen wird.', 4000);
     V.onPick = (P, [x, y]) => {
       const q = [P.src, +x.toFixed(4), +y.toFixed(4)]; if (!a) { a = q; toast('Und jetzt auf das Ziel. Du kannst dorthin blättern.', 4500); return; }
-      V.saveView({ links: [...(V.view.links || []), { a, b: q }] }); V.placePins(); V.setTool('none'); V.onPick = null; pick = null; toast('Sprung gesetzt. Antippen springt zum Ziel.', 2600);
+      V.saveView({ links: [...(V.view.links || []), { a, b: q }] }); V.placePins(); V.setTool('none'); V.onPick = null; pick = null; if (was) V.setStage(true); toast('Sprung gesetzt. Antippen springt zum Ziel.', 2600);
     };
   }
   function marks(btn) {
@@ -248,16 +248,16 @@ export function setupStage({ view: V, engine, store, settings, save, pop, dialog
       'Tonhöhe', ['up', 'Halbton höher', '', () => set({ tr: Math.min(12, (o.tr || 0) + 1) })], ['down', 'Halbton tiefer', '', () => set({ tr: Math.max(-12, (o.tr || 0) - 1) })], ...(o.tr ? [['reload', `Wie notiert (jetzt ${o.tr > 0 ? '+' : ''}${o.tr})`, '', () => set({ tr: null })]] : [])]);
   }
   // ---------- clock ----------
-  const clockOn = () => settings.singClock !== false, clock = root.querySelector('.dv-clock'), clock2 = document.createElement('div'); clock2.className = 'dv-time'; root.appendChild(clock2);
-  const tick = () => { const t = new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }); clock.textContent = t; clock2.textContent = t; clock2.classList.toggle('hidden', !clockOn()); }; tick(); setInterval(tick, 5000);
+  const clockOn = () => settings.singClock !== false, clock2 = document.createElement('div'); clock2.className = 'dv-time'; root.appendChild(clock2);
+  const tick = () => { const t = new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }); clock2.textContent = t; clock2.classList.toggle('hidden', !clockOn()); }; tick(); setInterval(tick, 5000);
   const more = setupMore({ V, R, act, small, metro, bpm, beats, hush, tonesNow: () => { const S = sheet(); return S ? sing.tones(S.sc, tb.classList.contains('hidden') ? 0 : tm) : (V.view.tones || []).map(([name, midi]) => ({ name, midi })); }, nameOf, ring, store, settings, save, pop, dialog, toast, esc, ico, look, song, sing: { ...sing, actions: () => ACTIONS }, playTrack, pedalDialog });
   more.order = () => pagesDialog();
   V.extra = {
-    overview: more.overview, layers: more.layers, use: more.use, over: more.over, zone: more.zone, fingers: more.fingers, face: more.face, pageNo: more.pageNo, perfed: more.perfed,
+    overview: more.overview, layers: more.layers, use: more.use, sets: more.sets, files: more.files, note: more.note, btns: more.btns, send: more.send, find: more.find, penStay: more.penStay, act: (a) => act(a), edited: (on) => { more.edited(); if (on) { box.classList.add('hidden'); tb.classList.add('hidden'); } }, over: more.over, zone: more.zone, fingers: more.fingers, face: more.face, pageNo: more.pageNo, perfed: more.perfed,
     tones: tonesPanel, voice, view, marks, run: () => { if (box.classList.toggle('hidden')) return; tb.classList.add('hidden'); draw(); },
     key: (e) => { const a = !e.ctrlKey && !e.metaKey && !e.altKey && keys()[e.key]; return a ? e.repeat || act(a) : false; },
     esc: () => { if (pick) { pick = null; V.onPick = null; } if (!tb.classList.contains('hidden')) { tb.classList.add('hidden'); return true; } if (box.classList.contains('hidden')) return false; box.classList.add('hidden'); return true; },
-    opened: () => { clean(); root.querySelector('.dv-voice span').textContent = V.rec.words ? 'Tonhöhe, Akkorde' : 'Meine Stimme'; more.opened(); V.enter(); V.toWant(); tb.classList.add('hidden'); R.t = 0; R.pg = null; R.learn = null; loadAudio().then(() => { if (!box.classList.contains('hidden')) draw(); }); },
+    opened: () => { clean(); more.opened(); V.enter(); V.toWant(); tb.classList.add('hidden'); R.t = 0; R.pg = null; R.learn = null; loadAudio().then(() => { if (!box.classList.contains('hidden')) draw(); }); },
     closing: () => { more.closing(); stop(); R.learn = null; dropAudio(); pick = null; V.onPick = null; },
     halt: stop, staged: (on) => { more.quickHide(); more.over(false); if (on) { box.classList.add('hidden'); tb.classList.add('hidden'); } sing.stage(on); },
     turned: (cur) => { more.turned(); if (R.learn && R.on) R.learn.push({ t: +now().toFixed(2), pg: cur, ...(V.half ? { h: 1 } : {}) }); },

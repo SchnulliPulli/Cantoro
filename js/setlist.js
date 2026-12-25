@@ -81,5 +81,5 @@ export function setupSetlists({ box, pill, recs, open, pop, dialog, toast, esc, 
   const newFrom = (l, n) => $name(newList(l.map((r) => ({ id: r.id, name: r.name }))), n), startItems = (n, l) => { tmp = { id: 'tmp', name: n, items: l.map((r) => ({ id: r.id, name: r.name })) }; return start('tmp'); };
   const next = () => { const s = at(); if (!s) return null; const x = s.items.slice(run.i + 1).find((q) => !q.brk && R.has(q.id)); return x ? title(x) : ''; };
   const menu = (b) => { if (at()) { show(); list(b); return; } const L = lists(); if (!L.length) { toast('Noch keine Setliste. Du legst sie in den Dateien unter „Setlisten“ an.', 2600); return; } pop(b, ['Setliste starten', ...L.map((s) => ['rows', esc(s.name), count(songs(s)), () => start(s.id)])]); };
-  return { next, menu, draw, lists, newFrom, startItems, step, end, addTo, start, running: () => !!at(), piece: () => { const s = at(); return s ? s.items[run.i].id : null; } };
+  return { next, menu, draw, lists, newFrom, startItems, step, end, addTo, start, running: () => !!at(), pos: () => { const s = at(); return s ? { name: s.name, n: s.items.slice(0, run.i + 1).filter((x) => !x.brk).length, of: songs(s) } : null; }, piece: () => { const s = at(); return s ? s.items[run.i].id : null; } };
 }

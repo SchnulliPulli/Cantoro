@@ -1,7 +1,7 @@
 // The files by registers (collections, composers, keys, places …), with filters, many pieces at once and an A–Z strip.
 // A piece carries col: [names of collections], stars: 1–5, lvl: 1–5 (difficulty) beside its details (meta.js).
 const LS = 'cantoro-reg';
-export const REGS = [['all', 'Stücke', 'music'], ['col', 'Sammlungen', 'layers'], ['composer', 'Komponisten', 'pen'], ['genre', 'Art', 'book'], ['key', 'Tonarten', 'key'], ['cast', 'Besetzung', 'mic'], ['tags', 'Stichwörter', 'note'], ['marks', 'Lesezeichen', 'pin'],
+export const REGS = [['all', 'Alle Stücke', 'music'], ['col', 'Sammlungen', 'layers'], ['composer', 'Komponisten', 'pen'], ['genre', 'Art', 'book'], ['key', 'Tonarten', 'key'], ['cast', 'Besetzung', 'mic'], ['tags', 'Stichwörter', 'note'], ['marks', 'Lesezeichen', 'pin'],
   ['arranger', 'Bearbeiter', 'pen'], ['lang', 'Sprachen', 'text'], ['year', 'Jahre', 'clock'], ['stars', 'Bewertung', 'spark'], ['lvl', 'Schwierigkeit', 'chart']];
 const FIRST = ['all', 'col', 'composer', 'genre', 'key', 'cast', 'tags', 'marks'], LVL = ['', 'sehr leicht', 'leicht', 'mittel', 'schwer', 'sehr schwer'];
 const F_GROUPS = ['col', 'composer', 'genre', 'key', 'cast', 'tags', 'lang'], F_YES = [['audio', 'Tonspur'], ['ann', 'Eingezeichnetes'], ['set', 'In einer Setliste'], ['bpm', 'Tempo für das Metronom']];
@@ -17,7 +17,7 @@ export function valuesOf(r, k, shown) {
 export function passes(r, F, shown, has) {
   for (const k in F) {
     const q = F[k];
-    if (k === 'stars') { if ((r.stars || 0) < q) return false; } else if (k === 'lvl') { if (!r.lvl || r.lvl > q) return false; } else if (typeof q === 'string') { if (has(r, k) !== (q === 'yes')) return false; } else {
+    if (k === 'stars') { if ((r.stars || 0) < q) return false; } else if (k === 'lvl') { if (!r.lvl || r.lvl > q) return false; } else if (k === 'kind') { if (has(r, k) !== (q === 'score')) return false; } else if (typeof q === 'string') { if (has(r, k) !== (q === 'yes')) return false; } else {
       const v = valuesOf(r, k, shown); if (q.how === 'none' ? v.length : q.how === 'any' ? !v.length : q.how === 'not' ? v.some((x) => q.v.includes(x)) : !v.some((x) => q.v.includes(x))) return false;
     }
   }
@@ -38,32 +38,30 @@ export function setupRegister(H) {
   let S = {}; try { S = JSON.parse(localStorage.getItem(LS) || '{}'); } catch (e) { S = {}; } if (!Array.isArray(S.on) || !S.on.length) S.on = FIRST; let cur = S.on.includes(S.cur) ? S.cur : 'all', grp = null, F = S.f || {}, sel = null, all = [], view = [];
   const keep = () => { localStorage.setItem(LS, JSON.stringify({ on: S.on, cur, f: F, saved: S.saved })); }, saved = () => S.saved || (S.saved = []);
   const setIds = () => new Set(sets.lists().flatMap((l) => l.items.map((x) => x.id))); let inSet = new Set();
-  const has = (r, k) => k === 'audio' ? !!(r.view && r.view.audio) : k === 'bpm' ? !!(r.view && r.view.bpm) : k === 'ann' ? Object.values(r.ann || {}).some((l) => l && l.length) : inSet.has(r.id);
+  const has = (r, k) => k === 'kind' ? docKind(r) === 'score' : k === 'audio' ? !!(r.view && r.view.audio) : k === 'bpm' ? !!(r.view && r.view.bpm) : k === 'ann' ? Object.values(r.ann || {}).some((l) => l && l.length) : inSet.has(r.id);
   const nameOf = (k) => (REGS.find((x) => x[0] === k) || F_YES.find((x) => x[0] === k) || ['', k])[1], cmp = (a, b) => a.localeCompare(b, 'de', { numeric: true, sensitivity: 'base' });
   const colNames = () => [...new Set(all.flatMap((r) => r.col || []))].sort(cmp), put = async (l) => { for (const r of l) await store.put('scores', r); };
   const count = (n) => `${n} ${n === 1 ? 'Stück' : 'Stücke'}`;
 
   // ---------- registers ----------
   function top(tree) {
-    reg.classList.toggle('hidden', tree || all.length < 2 && !S.cur); if (tree) return;
-    const was = reg.scrollLeft;
-    reg.innerHTML = REGS.filter((x) => S.on.includes(x[0])).map(([k, t, i]) => `<button data-r="${k}" role="tab" aria-selected="${k === cur}" class="${k === cur ? 'on' : ''}">${ico(i)} ${t}</button>`).join('') + `<button data-r="+" title="Register auswählen" aria-label="Register auswählen">${ico('plus')}</button>`;
-    reg.scrollLeft = was; const on = reg.querySelector('.on'); if (on && (on.offsetLeft - reg.offsetLeft < reg.scrollLeft || on.offsetLeft - reg.offsetLeft + on.offsetWidth > reg.scrollLeft + reg.clientWidth)) reg.scrollLeft = on.offsetLeft - reg.offsetLeft - 40;
+    reg.classList.toggle('hidden', all.length < 2 && !S.cur); const on = (k) => !tree && k === cur && (k !== 'all' || !H.folder());
+    reg.innerHTML = REGS.filter((x) => S.on.includes(x[0])).map(([k, t, i]) => `<button data-r="${k}" role="tab" aria-selected="${on(k)}" class="${on(k) ? 'on' : ''}">${ico(i)} ${t}</button>`).join('') + `<button data-r="+" class="more">${ico('plus')} Mehr Register …</button>`;
   }
-  reg.onclick = (e) => {
-    const b = e.target.closest('[data-r]'); if (!b) return; const k = b.dataset.r;
-    if (k === '+') { dialog('Register', `<p class="muted small">Welche Register sollen über der Liste stehen?</p>${REGS.slice(1).map(([q, t]) => `<label class="sw"><input type="checkbox" value="${q}"${S.on.includes(q) ? ' checked' : ''}> <span>${t}</span></label>`).join('')}`, (d) => { S.on = ['all', ...[...d.querySelectorAll('input:checked')].map((x) => x.value)]; if (!S.on.includes(cur)) cur = 'all'; keep(); H.redraw(); }); return; }
-    cur = k; grp = null; keep(); H.redraw(); const on = reg.querySelector('.on'); if (on) on.scrollIntoView({ block: 'nearest', inline: 'center' });
+  const go = (k, keepFolder) => {
+    if (k === '+') { dialog('Register', `<p class="muted small">Nach welchen Angaben möchtest du die Stücke durchsehen?</p>${REGS.slice(1).map(([q, t]) => `<label class="sw"><input type="checkbox" value="${q}"${S.on.includes(q) ? ' checked' : ''}> <span>${t}</span></label>`).join('')}`, (d) => { S.on = ['all', ...[...d.querySelectorAll('input:checked')].map((x) => x.value)]; if (!S.on.includes(cur)) cur = 'all'; keep(); H.redraw(); }); return; }
+    cur = k; grp = null; keep(); if (!keepFolder) H.plain(k); H.redraw();
   };
+  reg.onclick = (e) => { const b = e.target.closest('[data-r]'); if (b) go(b.dataset.r); };
   // ---------- filter ----------
-  const text = (k, q) => (k === 'stars' ? `ab ${'★'.repeat(q)}` : k === 'lvl' ? `höchstens ${LVL[q]}` : typeof q === 'string' ? `${nameOf(k)}: ${q === 'yes' ? 'ja' : 'nein'}` : `${nameOf(k)}: ${q.how === 'none' ? 'ohne' : q.how === 'any' ? 'vorhanden' : (q.how === 'not' ? 'nicht ' : '') + q.v.join(', ')}`);
+  const text = (k, q) => (k === 'kind' ? (q === 'score' ? 'Nur Noten' : 'Nur PDF, Bilder, Text') : k === 'stars' ? `ab ${'★'.repeat(q)}` : k === 'lvl' ? `höchstens ${LVL[q]}` : typeof q === 'string' ? `${nameOf(k)}: ${q === 'yes' ? 'ja' : 'nein'}` : `${nameOf(k)}: ${q.how === 'none' ? 'ohne' : q.how === 'any' ? 'vorhanden' : (q.how === 'not' ? 'nicht ' : '') + q.v.join(', ')}`);
   function chipRow() { const L = Object.entries(F); chips.classList.toggle('hidden', !L.length); chips.innerHTML = L.length ? L.map(([k, q]) => `<button data-k="${k}" title="Filter entfernen">${esc(text(k, q))} ${ico('x')}</button>`).join('') + (L.length > 1 ? '<button data-k="*" class="all">Alle entfernen</button>' : '') : ''; fbtn.classList.toggle('on', !!L.length); }
   chips.onclick = (e) => { const b = e.target.closest('[data-k]'); if (!b) return; if (b.dataset.k === '*') F = {}; else delete F[b.dataset.k]; keep(); H.redraw(); };
   function filterDialog() {
     const list = (k) => { const n = new Map(); for (const r of all) for (const v of valuesOf(r, k, shown)) n.set(v, (n.get(v) || 0) + 1); return [...n].sort((a, b) => cmp(a[0], b[0])); };
     const group = (k) => { const L = list(k), q = F[k]; if (!L.length && !q) return ''; const how = q ? q.how : ''; return `<fieldset data-g="${k}"><legend>${nameOf(k)}</legend><select aria-label="${nameOf(k)}"><option value="">egal</option>${[['in', 'eines davon'], ['not', 'keines davon'], ['any', 'irgendeine Angabe'], ['none', 'ohne Angabe']].map(([v, t]) => `<option value="${v}"${v === how ? ' selected' : ''}>${t}</option>`).join('')}</select><div class="rg-v">${L.map(([v, c]) => `<button type="button" data-v="${esc(v)}" class="${q && q.v && q.v.includes(v) ? 'on' : ''}">${esc(v)} <small>${c}</small></button>`).join('')}</div></fieldset>`; };
     const sel1 = (k, t, o) => `<label class="srow">${t} <select data-s="${k}">${o.map(([v, n]) => `<option value="${v}"${String(F[k] ?? '') === String(v) ? ' selected' : ''}>${n}</option>`).join('')}</select></label>`;
-    const d = dialog('Filter', `${saved().length ? `<div class="rg-sv">${saved().map((x, i) => `<span><button type="button" data-sv="${i}">${esc(x.n)}</button><button type="button" data-sx="${i}" title="Filter löschen">${ico('x')}</button></span>`).join('')}</div>` : ''}${F_GROUPS.map(group).join('')}<div class="rg-2">${sel1('stars', 'Bewertung', [['', 'egal'], ...[1, 2, 3, 4, 5].map((n) => [n, 'ab ' + '★'.repeat(n)])])}${sel1('lvl', 'Schwierigkeit', [['', 'egal'], ...[1, 2, 3, 4, 5].map((n) => [n, 'höchstens ' + LVL[n]])])}${F_YES.map(([k, t]) => sel1(k, t, [['', 'egal'], ['yes', 'ja'], ['no', 'nein']])).join('')}</div><button type="button" class="mini" data-keep>${ico('plus')} Diesen Filter merken …</button>`, (x) => { F = read(x); keep(); H.redraw(); });
+    const d = dialog('Filter', `${saved().length ? `<div class="rg-sv">${saved().map((x, i) => `<span><button type="button" data-sv="${i}">${esc(x.n)}</button><button type="button" data-sx="${i}" title="Filter löschen">${ico('x')}</button></span>`).join('')}</div>` : ''}${F_GROUPS.map(group).join('')}<div class="rg-2">${sel1('kind', 'Datei', [['', 'egal'], ['score', 'Noten'], ['doc', 'PDF, Bilder, Text']])}${sel1('stars', 'Bewertung', [['', 'egal'], ...[1, 2, 3, 4, 5].map((n) => [n, 'ab ' + '★'.repeat(n)])])}${sel1('lvl', 'Schwierigkeit', [['', 'egal'], ...[1, 2, 3, 4, 5].map((n) => [n, 'höchstens ' + LVL[n]])])}${F_YES.map(([k, t]) => sel1(k, t, [['', 'egal'], ['yes', 'ja'], ['no', 'nein']])).join('')}</div><button type="button" class="mini" data-keep>${ico('plus')} Diesen Filter merken …</button>`, (x) => { F = read(x); keep(); H.redraw(); });
     $(d, '.modal-card').classList.add('rg-dlg'); $(d, '[data-ok]').textContent = 'Anwenden';
     const read = (x) => { const o = {}; x.querySelectorAll('[data-g]').forEach((g) => { const how = $(g, 'select').value, v = [...g.querySelectorAll('.rg-v .on')].map((b) => b.dataset.v); if (how === 'any' || how === 'none') o[g.dataset.g] = { how }; else if (how && v.length) o[g.dataset.g] = { how, v }; }); x.querySelectorAll('[data-s]').forEach((s) => { if (s.value) o[s.dataset.s] = /^\d$/.test(s.value) ? +s.value : s.value; }); return o; };
     d.addEventListener('click', (e) => {
@@ -89,7 +87,7 @@ export function setupRegister(H) {
   /** draws a register; false = the plain list */
   function draw(l, q, sort, row) {
     view = l; if (cur === 'all') return false; box.replaceChildren();
-    if (cur === 'marks') { const L = places(l).sort((a, b) => cmp(a.m.n, b.m.n)); L.forEach((x) => box.append(place(x))); if (!L.length) box.innerHTML = '<p class="muted small">Noch keine Lesezeichen. Beim Singen unter „Stellen“ merkst du dir Stellen, z. B. die Lieder in einem Liederbuch. Hier öffnest du sie direkt.</p>'; strip(true); return true; }
+    if (cur === 'marks') { const L = places(l).sort((a, b) => cmp(a.m.n, b.m.n)); L.forEach((x) => box.append(place(x))); if (!L.length) box.innerHTML = '<p class="muted small">Noch keine Lesezeichen. Beim Singen unter „Stellen und Sprünge“ merkst du dir Stellen, z. B. die Lieder in einem Liederbuch. Hier öffnest du sie direkt.</p>'; strip(true); return true; }
     const G = new Map(); for (const r of l) for (const v of valuesOf(r, cur, shown)) { if (!G.has(v)) G.set(v, []); G.get(v).push(r); }
     const by = (n) => (cur === 'composer' || cur === 'arranger' ? n.split(' ').pop() + ' ' + n : cur === 'lvl' ? String(LVL.indexOf(n)) : n);
     if (grp != null && !G.has(grp)) grp = null;
@@ -117,7 +115,7 @@ export function setupRegister(H) {
   // ---------- many pieces at once ----------
   const picked = () => all.filter((r) => sel && sel.has(r.id));
   function ticks() { const root = box.closest('.library'); root.classList.toggle('seling', !!sel); bar.classList.toggle('hidden', !sel); box.querySelectorAll('.item[data-rec]').forEach((x) => { const on = !!sel && sel.has(x.dataset.rec); x.classList.toggle('sel', on); if (sel) x.setAttribute('aria-selected', on); else x.removeAttribute('aria-selected'); }); if (!sel) return; const n = sel.size; bar.classList.toggle('none', !n); $(bar, '[data-n]').textContent = n ? `${n} ausgewählt` : 'Tippe Stücke an'; }
-  function start(l = []) { sel = new Set(l.map((r) => r.id)); if (cur !== 'all' && grp == null) { cur = 'all'; keep(); } H.redraw(); }
+  function start(l = []) { sel = new Set(l.map((r) => r.id)); if (cur !== 'all' && grp == null) { cur = 'all'; H.plain('all'); keep(); } H.redraw(); }
   const stop = () => { sel = null; ticks(); };
   bar.innerHTML = `<b data-n></b><button data-s="all">${ico('check')}<span>Alle</span></button><i></i><button data-s="play">${ico('play')}<span>Öffnen</span></button><button data-s="set">${ico('rows')}<span>Setliste</span></button><button data-s="col">${ico('layers')}<span>Sammlung</span></button><button data-s="edit">${ico('pen')}<span>Angaben</span></button><button data-s="share">${ico('share')}<span>Teilen</span></button><button data-s="del">${ico('trash')}<span>Löschen</span></button><button data-s="x" title="Auswahl beenden">${ico('x')}</button>`;
   box.addEventListener('click', (e) => { if (!sel) return; const x = e.target.closest('.item[data-rec]'); if (!x) return; e.preventDefault(); e.stopPropagation(); const id = x.dataset.rec; if (sel.has(id)) sel.delete(id); else sel.add(id); ticks(); }, true);
@@ -154,5 +152,5 @@ export function setupRegister(H) {
   const fields = (r) => `<div class="rg-2"><label class="srow">Bewertung <select id="pdStars">${[['', 'keine'], ...[1, 2, 3, 4, 5].map((n) => [n, '★'.repeat(n)])].map(([v, t]) => `<option value="${v}"${(r.stars || '') === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label><label class="srow">Schwierigkeit <select id="pdLvl">${LVL.map((t, i) => `<option value="${i || ''}"${(r.lvl || 0) === i ? ' selected' : ''}>${t || 'keine Angabe'}</option>`).join('')}</select></label></div><label class="srow">Sammlungen <input id="pdCol" list="pdCols" maxlength="300" placeholder="mit Komma getrennt, z. B. Kirchenchor" value="${esc((r.col || []).join(', '))}"><datalist id="pdCols">${colNames().map((n) => `<option value="${esc(n)}">`).join('')}</datalist></label>`;
   const readFields = (d, r) => { const s = +$(d, '#pdStars').value, l = +$(d, '#pdLvl').value, c = [...new Set($(d, '#pdCol').value.split(',').map((x) => x.trim()).filter(Boolean))]; if (s) r.stars = s; else delete r.stars; if (l) r.lvl = l; else delete r.lvl; if (c.length) r.col = c; else delete r.col; };
   const about = (r) => [r.stars && '★'.repeat(r.stars), r.lvl && LVL[r.lvl], ...(r.col || [])].filter(Boolean);
-  return { filter, draw, after, ticks, start, stop, fields, readFields, about, colMenu, share, selecting: () => !!sel, reg: () => cur, words: (r) => [...(r.col || []), r.lvl && LVL[r.lvl]].filter(Boolean).join(' ') };
+  return { go, cur: () => (REGS.find((x) => x[0] === cur) || REGS[0]).slice(1), regs: () => REGS.filter((x) => S.on.includes(x[0])), filter, draw, after, ticks, start, stop, fields, readFields, about, colMenu, share, selecting: () => !!sel, reg: () => cur, words: (r) => [...(r.col || []), r.lvl && LVL[r.lvl]].filter(Boolean).join(' ') };
 }

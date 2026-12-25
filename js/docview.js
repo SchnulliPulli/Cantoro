@@ -81,66 +81,82 @@ export class DocView {
   }
 
   build() {
-    const r = this.root;
+    const r = this.root; r.view = this;
     r.className = 'docview hidden';
     r.innerHTML = `
       <div class="dv-top">
-        <button class="dv-b dv-go" data-a="perf" title="Aufführmodus: nur das Blatt. Tippen blättert, alles andere ist gesperrt">${ico('play')}<span>Aufführen</span></button>
-        <button class="dv-b dv-full" data-a="show" title="Vollbild: das Blatt füllt den Bildschirm, ein Tipp in die Mitte zeigt die Bedienung">${ico('expand')}<span>Vollbild</span></button>
-        <button class="dv-b" data-a="prev" title="Vorherige Seite (←, Bild↑)">‹</button>
-        <button class="dv-b dv-page" data-a="overview" title="Alle Seiten"></button>
-        <button class="dv-b" data-a="next" title="Nächste Seite (→, Bild↓, Leertaste, Fußpedal)">›</button>
-        <button class="dv-b" data-a="zout" title="Kleiner">−</button>
-        <button class="dv-b dv-fit" data-a="fit" title="Ganze Seite / Seitenbreite">↔</button>
-        <button class="dv-b" data-a="zin" title="Größer">+</button>
-        <button class="dv-b" data-a="run" title="Mitlaufen: Begleitung, Tonspur, Metronom, von selbst blättern">${ico('play')}<span>Mitlaufen</span></button>
-        <button class="dv-b" data-a="tones" title="Anfangstöne angeben">${ico('fork')}<span>Anfangstöne</span></button>
-        <button class="dv-b dv-voice" data-a="voice" title="Meine Stimme hervorheben, transponieren">${ico('mic')}<span>Meine Stimme</span></button>
+        <button class="dv-b dv-files" data-a="files" title="Zu den Dateien">${ico('folder')}</button>
+        <div class="dv-title"><b></b><small></small></div>
+        <button class="dv-b" data-a="draw" title="Einzeichnen: Stift, Marker, Zeichen, Text (auch: Stift aufsetzen oder mit zwei Fingern tippen)">${ico('pen')}<span>Einzeichnen</span></button>
         <button class="dv-b" data-a="marks" title="Stellen und Sprünge">${ico('pin')}<span>Stellen</span></button>
         <button class="dv-b" data-a="view" title="Ansicht und Seiten">${ico('eye')}<span>Ansicht</span></button>
-        <button class="dv-b dv-more" data-a="use" title="Alle Funktionen: Notiz, Knöpfe, Drucken, Üben, Stimmgerät …">${ico('grid')}<span>Mehr</span></button>
-        <button class="dv-b dv-omr" data-a="omr" title="Diese Seite in bearbeitbare Noten umwandeln (Noten-Erkennung)">${ico('music')}<span>Noten erkennen</span></button>
-        <span class="dv-clock" aria-hidden="true"></span>
+        <button class="dv-b dv-more" data-a="use" title="Notiz, Knöpfe, Drucken, Noten erkennen, Üben, Stimmgerät …">${ico('menu')}<span>Mehr</span></button>
+        <button class="dv-b dv-full" data-a="show" title="Vollbild">${ico('expand')}</button>
       </div>
       <div class="dv-tools">
-        <button class="dv-t on" data-t="none" title="Blättern / ansehen">${ico('hand')}<span>Ansehen</span></button>
-        <button class="dv-t" data-t="pen" title="Stift">${ico('pen')}<span>Stift</span></button>
-        <button class="dv-t" data-t="hl" title="Textmarker">${ico('marker')}<span>Marker</span></button>
-        <button class="dv-t" data-t="stamp" title="Musik-Zeichen setzen">${ico('music')}<span class="dv-stamp-l">mf</span></button>
-        <button class="dv-t" data-t="shape" title="Linien, Pfeile, Kästen, Gabeln"><span class="dv-shape-l">${shapeIco(SHAPES[4][2])}</span><span>Form</span></button>
-        <button class="dv-t" data-t="text" title="Text">${ico('text')}<span>Text</span></button>
-        <button class="dv-t" data-t="erase" title="Radierer (auch: Stift-Taste / Stift-Rückseite)">${ico('eraser')}<span>Radierer</span></button>
-        <button class="dv-t" data-t="pick" title="Eingezeichnetes antippen: verschieben, ändern, löschen">${ico('pointer')}<span>Auswählen</span></button>
-        <button class="dv-b dv-lay" data-a="layers" title="Ebenen: Eingezeichnetes ein- und ausblenden">${ico('layers')}<span>Ebenen</span></button>
-        <span class="dv-favs"></span><button class="dv-b dv-star" data-a="keep" title="Dieses Werkzeug mit Farbe und Stärke als Favorit merken">☆</button>
-        <span class="dv-sep"></span>
-        <span class="dv-colors">${COLORS.map((c, i) => `<button class="dv-c${i ? '' : ' on'}" data-c="${c}" style="--c:${c}" title="Farbe"></button>`).join('')}<label class="dv-c dv-own" title="Eigene Farbe"><input type="color" value="#8b5cf6" aria-label="Eigene Farbe"></label></span>
-        <select class="dv-w" title="Strichstärke, Größe von Zeichen und Text"><option value="1.2">fein</option><option value="2.2" selected>mittel</option><option value="4">dick</option></select>
-        <span class="dv-sep"></span>
-        <button class="dv-b dv-paste hidden" data-a="paste" title="Einfügen (Strg+V)">${ico('paste')}</button>
-        <button class="dv-b" data-a="undo" title="Rückgängig (Strg+Z)">${ico('undo')}</button>
-        <button class="dv-b" data-a="redo" title="Wiederholen (Strg+Y)">${ico('redo')}</button>
-        <button class="dv-b" data-a="clear" title="Diese Ebene auf dieser Seite leeren">${ico('trash')}</button>
+        <div class="dt-h">
+          <button class="dv-b dv-done" data-a="done" title="Fertig mit Einzeichnen (Esc)">${ico('check')}<span>Fertig</span></button>
+          <button class="dv-b" data-a="undo" title="Rückgängig (Strg+Z)">${ico('undo')}</button>
+          <button class="dv-b" data-a="redo" title="Wiederholen (Strg+Y)">${ico('redo')}</button>
+          <button class="dv-b dv-paste hidden" data-a="paste" title="Einfügen (Strg+V)">${ico('paste')}</button>
+          <span class="dt-gap"></span>
+          <button class="dv-b dv-lay" data-a="layers" title="Ebenen: Eingezeichnetes ein- und ausblenden">${ico('layers')}</button>
+          <button class="dv-b" data-a="clear" title="Diese Ebene auf dieser Seite leeren">${ico('trash')}</button>
+          <button class="dv-b" data-a="prev" title="Vorherige Seite">${ico('left')}</button>
+          <button class="dv-b" data-a="next" title="Nächste Seite">${ico('right')}</button>
+        </div>
+        <div class="dt-b">
+          <div class="dt-t">
+            <button class="dv-t on" data-t="none" title="Nur blättern und verschieben">${ico('hand')}<span>Bewegen</span></button>
+            <button class="dv-t" data-t="pen" title="Stift">${ico('pen')}<span>Stift</span></button>
+            <button class="dv-t" data-t="hl" title="Textmarker">${ico('marker')}<span>Marker</span></button>
+            <button class="dv-t" data-t="stamp" title="Musik-Zeichen setzen"><span class="dv-stamp-l">mf</span><span>Zeichen</span></button>
+            <button class="dv-t" data-t="shape" title="Linien, Pfeile, Kästen, Gabeln"><span class="dv-shape-l">${shapeIco(SHAPES[4][2])}</span><span>Form</span></button>
+            <button class="dv-t" data-t="text" title="Text">${ico('text')}<span>Text</span></button>
+            <button class="dv-t" data-t="erase" title="Radierer (auch: Stift-Taste / Stift-Rückseite)">${ico('eraser')}<span>Radierer</span></button>
+            <button class="dv-t" data-t="pick" title="Eingezeichnetes antippen: verschieben, ändern, löschen">${ico('pointer')}<span>Auswahl</span></button>
+          </div>
+          <div class="dt-c">
+            <span class="dv-colors">${COLORS.map((c, i) => `<button class="dv-c${i ? '' : ' on'}" data-c="${c}" style="--c:${c}" title="Farbe"></button>`).join('')}<label class="dv-c dv-own" title="Eigene Farbe"><input type="color" value="#8b5cf6" aria-label="Eigene Farbe"></label></span>
+            <select class="dv-w" title="Strichstärke, Größe von Zeichen und Text"><option value="1.2">fein</option><option value="2.2" selected>mittel</option><option value="4">dick</option></select>
+            <button class="dv-b dv-star" data-a="keep" title="Dieses Werkzeug mit Farbe und Stärke als Favorit merken">☆</button><span class="dv-favs"></span>
+          </div>
+        </div>
       </div>
       <div class="dv-stamps hidden"></div>
       <div class="dv-stamps dv-shapes hidden">${SHAPES.map(([s, t, d]) => `<button data-s="${s}" title="${t}">${shapeIco(d)}</button>`).join('')}</div>
       <div class="dv-pick hidden"><button data-p="less" title="Kleiner">−</button><button data-p="more" title="Größer">+</button><button data-p="text" title="Text ändern">${ico('text')}</button><button data-p="copy" title="Verdoppeln">2×</button><button data-p="clip" title="Kopieren, auch für eine andere Seite (Strg+C)">${ico('copy')}</button><button data-p="cut" title="Ausschneiden (Strg+X)">${ico('cut')}</button><button data-p="left" title="Ein wenig nach links">${ico('left')}</button><button data-p="up" title="Ein wenig nach oben">${ico('up')}</button><button data-p="down" title="Ein wenig nach unten">${ico('down')}</button><button data-p="right" title="Ein wenig nach rechts">${ico('right')}</button><button data-p="del" title="Löschen">${ico('trash')}</button></div>
       <div class="dv-scroll"><div class="dv-pages"></div></div>
-      <button class="dv-out" data-a="stage" title="Bedienung zeigen (Esc)">${ico('x')}</button>
+      <div class="dv-foot">
+        <div class="df-s">
+          <button class="dv-b df-set hidden" data-a="back" title="Voriges Stück der Setliste">${ico('prev')}</button>
+          <button class="dv-b" data-a="prev" title="Vorherige Seite (←, Bild↑)">${ico('left')}</button>
+          <input type="range" min="1" max="1" value="1" aria-label="Seite">
+          <button class="dv-b df-n" data-a="overview" title="Alle Seiten"></button>
+          <button class="dv-b" data-a="next" title="Nächste Seite (→, Bild↓, Leertaste, Fußpedal)">${ico('right')}</button>
+          <button class="dv-b df-set hidden" data-a="song" title="Nächstes Stück der Setliste">${ico('next')}</button>
+          <span class="df-z"><button class="dv-b" data-a="zout" title="Kleiner">${ico('zoomout')}</button><button class="dv-b dv-fit" data-a="fit" title="Ganze Seite / Seitenbreite">${ico('expand')}</button><button class="dv-b" data-a="zin" title="Größer">${ico('zoomin')}</button></span>
+          <div class="df-pre hidden"></div>
+        </div>
+        <div class="df-b">
+          <button data-a="run" title="Mitlaufen: Begleitung, Tonspur, von selbst blättern">${ico('play')}<span>Mitlaufen</span></button>
+          <button data-a="tones" title="Anfangstöne angeben">${ico('fork')}<span>Töne</span></button>
+          <button data-a="metro" title="Metronom an / aus">${ico('metro')}<span>Metronom</span></button>
+          <button data-a="rec" title="Aufnehmen an / aus">${ico('mic')}<span>Aufnahme</span></button>
+          <button data-a="sets" title="Setliste">${ico('rows')}<span>Setliste</span></button>
+          <button class="df-go" data-a="perf" title="Aufführmodus: nur das Blatt. Tippen blättert, alles andere ist gesperrt">${ico('lock')}<span>Aufführen</span></button>
+        </div>
+      </div>
       <div class="dv-busy hidden">Lädt …</div>`;
-    r.querySelector('.dv-out').onclick = () => this.setStage(false);
     this.scroller = r.querySelector('.dv-scroll');
     this.pagesEl = r.querySelector('.dv-pages');
-    r.querySelector('.dv-top').addEventListener('click', (e) => {
-      const a = e.target.closest('[data-a]'); if (!a) return;
-      this.action(a.dataset.a, a);
-    });
+    for (const b of ['.dv-top', '.dv-foot']) r.querySelector(b).addEventListener('click', (e) => { const a = e.target.closest('[data-a]'); if (a) this.action(a.dataset.a, a); });
     r.querySelector('.dv-tools').addEventListener('click', (e) => {
       const t = e.target.closest('[data-t]');
-      if (t) { this.setTool(t.dataset.t === this.tool && t.dataset.t !== 'none' && !/^(stamp|shape)$/.test(t.dataset.t) ? 'none' : t.dataset.t); if (t.dataset.t === 'stamp') this.stampPicker(true); if (t.dataset.t === 'shape') this.shapePicker(true); return; }
+      if (t) { this.setTool(t.dataset.t); if (t.dataset.t === 'stamp') this.stampPicker(true); if (t.dataset.t === 'shape') this.shapePicker(true); return; }
       const c = e.target.closest('[data-c]');
       if (c) { this.color = c.dataset.c; this.colorOn(); if (this.sel) this.change((a) => { a.c = this.color; }); else if (this.tool === 'none' || this.tool === 'erase') this.setTool('pen'); return; }
-      const a = e.target.closest('[data-a]'); if (a) this.action(a.dataset.a);
+      const a = e.target.closest('[data-a]'); if (a) this.action(a.dataset.a, a);
     });
     r.querySelector('.dv-w').onchange = (e) => { this.width = +e.target.value; };
     this.stampDraw(); this.favDraw();
@@ -378,7 +394,7 @@ export class DocView {
     if (this.paged) cur = Math.min(this.pos + (this.half ? 1 : 0), this.pages.length - 1);
     else { const mid = this.scroller.scrollTop + this.scroller.clientHeight * 0.35; for (const P of this.pages) if (P.el.offsetTop <= mid) cur = P.i; }
     const was = this.cur; this.cur = cur;
-    this.root.querySelector('.dv-page').textContent = `${cur + 1}${this.paged && this.cols === 2 && cur + 1 < this.pages.length ? '–' + (cur + 2) : ''} / ${this.pages.length}`;
+
     if (this.extra && this.extra.pageNo) this.extra.pageNo(cur);
     if (this.rec && !this.restoring && this.rec.dvPage !== cur) { this.rec.dvPage = cur; this.dirtyMeta = true; }
     if (was !== cur && !this.restoring && this.extra && this.extra.turned) this.extra.turned(cur);
@@ -417,17 +433,23 @@ export class DocView {
   atEnd(d) { if (this.onEnd) this.onEnd(d); }
   setMode(m) { const at = this.cur || 0; this.mode = m; localStorage.setItem('cantoro-dv-mode', m); this.half = false; this.pos = m === 'two' ? at - (at % 2) : at; this.layout(); this.goTo(at, 0, true); }
   // stage: nothing but the sheet. A tap in the middle brings the controls back
-  // Over it lies an overlay with all controls; in the performance mode everything but turning is locked
-  setOver(on) { this.over = on; this.root.classList.toggle('over', on); if (!on && this.stage) this.setTool('none'); if (this.extra && this.extra.over) this.extra.over(on); }
-  setPerf(on) { if (this.perf === on) return; if (on) this.setStage(true); this.perf = on; this.root.classList.toggle('perf', on); if (on) { this.setOver(false); if (this.zoom !== 1) this.setZoom(1); this.toast('Aufführmodus: Tippen blättert weiter, am linken Rand zurück. Der Knopf unten rechts zeigt die Schnellwahl.', 4500); } else this.toast('Aufführmodus beendet', 1200); if (this.extra && this.extra.perfed) this.extra.perfed(on); }
-  setStage(on) { if (this.stage === on) return; if (!on) { this.perf = false; this.root.classList.remove('perf'); } this.stage = on; this.root.classList.toggle('stage', on); this.setOver(false); if (on) { this.setTool('none'); const n = +localStorage.getItem('cantoro-dv-hint') || 0; if (n < 3) { localStorage.setItem('cantoro-dv-hint', n + 1); this.toast('Rand antippen: blättern · Mitte antippen: Bedienung', 2600); } } if (this.extra && this.extra.staged) this.extra.staged(on); }
+  // Two layers may lie over it: the overview (over: where am I, what sounds) and the drawing tools (edit). In the performance
+  // mode everything but turning is locked
+  setEdit(on, tool = null) {
+    on = !!on; if (this.perf && on || !!this.edit === on) return; if (on && this.over) this.setOver(false);
+    this.edit = on; this.root.classList.toggle('edit', on); this.setTool(on ? tool || this.lastTool || 'pen' : 'none'); if (this.extra && this.extra.edited) this.extra.edited(on);
+  }
+  setOver(on) { if (on) this.setEdit(false); this.over = on; this.root.classList.toggle('over', on); if (this.extra && this.extra.over) this.extra.over(on); }
+  setPerf(on) { if (this.perf === on) return; this.setEdit(false); if (on) this.setStage(true); this.perf = on; this.root.classList.toggle('perf', on); if (on) { this.setOver(false); if (this.zoom !== 1) this.setZoom(1); this.toast('Aufführmodus: Tippen blättert weiter, am linken Rand zurück. Der Knopf unten rechts zeigt die Schnellwahl.', 4500); } else this.toast('Aufführmodus beendet', 1200); if (this.extra && this.extra.perfed) this.extra.perfed(on); }
+  setStage(on) { if (this.stage === on) return; this.setEdit(false); if (!on) { this.perf = false; this.root.classList.remove('perf'); } this.stage = on; this.root.classList.toggle('stage', on); this.setOver(false); if (on) { this.setTool('none'); const n = +localStorage.getItem('cantoro-dv-hint2') || 0; if (n < 3) { localStorage.setItem('cantoro-dv-hint2', n + 1); this.toast('Rand: blättern · Mitte: Übersicht · Stift oder zwei Finger: Einzeichnen', 3200); } } if (this.extra && this.extra.staged) this.extra.staged(on); }
   // taps at the left and right edge turn the page, a tap in the middle hides or shows the controls; swiping turns, too
   bindTaps() {
     const sc = this.scroller; let d = null, drawn = 0;
-    const at = (x, y) => { const r = sc.getBoundingClientRect(), u = (x - r.left) / r.width; if (this.extra && this.extra.zone && this.extra.zone(u, (y - r.top) / r.height)) return; if (this.perf) this.turn(u < 0.25 ? -1 : 1); else if ((this.paged || this.stage) && (u < 0.25 || u > 0.75)) this.turn(u < 0.5 ? -1 : 1); else if (this.stage) this.setOver(!this.over); else this.setStage(true); };
+    const at = (x, y) => { const r = sc.getBoundingClientRect(), u = (x - r.left) / r.width; if (this.extra && this.extra.zone && this.extra.zone(u, (y - r.top) / r.height)) return; if (this.perf) this.turn(u < 0.25 ? -1 : 1); else if ((this.paged || this.stage) && (u < 0.25 || u > 0.75)) this.turn(u < 0.5 ? -1 : 1); else if (this.edit) return; else if (this.stage) this.setOver(!this.over); else this.setStage(true); };
+    const free = (e) => this.tool === 'none' || (this.penSeen && this.edit && e.pointerType === 'touch'); // with a pen around, fingers turn and move
     sc.addEventListener('pointerdown', (e) => { if (e.pointerType === 'pen') drawn = e.timeStamp; d = d && d.id !== e.pointerId && e.timeStamp - d.at < 600 ? { many: true, id: e.pointerId, at: e.timeStamp } : { id: e.pointerId, x: e.clientX, y: e.clientY, at: e.timeStamp, touch: e.pointerType === 'touch' }; }, true);
     sc.addEventListener('pointerup', (e) => {
-      const q = d; d = null; if (!q || q.many || this.live || q.id !== e.pointerId || this.tool !== 'none' || !q.touch) return;
+      const q = d; d = null; if (!q || q.many || this.live || q.id !== e.pointerId || !free(e) || !q.touch) return;
       const dx = e.clientX - q.x, dy = e.clientY - q.y;
       // a finger counts when it lifts: the click that follows gets lost when the page under it has just been turned
       if (Math.hypot(dx, dy) < 12 && e.timeStamp - q.at < 500 && !e.target.closest('.dv-pin, .dv-sb') && performance.now() - (this.pinched || -1e4) > 350) { this.tapped = performance.now(); at(e.clientX, e.clientY); return; }
@@ -447,7 +469,7 @@ export class DocView {
       if (!g || e.touches.length < 2) return; e.preventDefault(); const n = two(e);
       if (!raf) raf = requestAnimationFrame(() => { raf = 0; if (!g) return; sc.scrollLeft -= n.x - g.x; sc.scrollTop -= n.y - g.y; g.x = n.x; g.y = n.y; this.setZoom((g.z * n.d) / g.d, n.x, n.y); });
     }, { passive: false });
-    const end = (e) => { if (!e.touches.length && fin) { const n = fin, z = !g || Math.abs(this.zoom - g.z) < 0.02; fin = 0; if (z && performance.now() - t0 < 300 && this.tool === 'none') { this.pinched = performance.now(); if (this.extra && this.extra.fingers) this.extra.fingers(n); } } if (!g || e.touches.length > 1) return; g = null; cancelAnimationFrame(raf); raf = 0; this.live = false; this.pinched = performance.now(); this.layout(); };
+    const end = (e) => { if (!e.touches.length && fin) { const n = fin, z = !g || Math.abs(this.zoom - g.z) < 0.02; fin = 0; if (z && performance.now() - t0 < 300 && (this.tool === 'none' || this.penSeen && this.edit)) { this.pinched = performance.now(); if (this.extra && this.extra.fingers) this.extra.fingers(n); } } if (!g || e.touches.length > 1) return; g = null; cancelAnimationFrame(raf); raf = 0; this.live = false; this.pinched = performance.now(); this.layout(); };
     sc.addEventListener('touchend', end); sc.addEventListener('touchcancel', end);
   }
   // jump marks on the pages: a tap on the first of a pair leads to the second
@@ -481,9 +503,12 @@ export class DocView {
     else if (a === 'keep') this.keepTool();
     else if (a === 'omr') this.pageImage().then((c) => { if (c && this.onOmr) this.onOmr(c, { name: this.rec.name || 'Dokument', page: this.srcNow() + 1, id: this.rec.id, count: this.src.length, pageImage: (i) => this.pageImage(i) }); });
     else if (a === 'stage') this.setStage(!this.stage);
+    else if (a === 'draw') this.setEdit(!this.edit);
+    else if (a === 'done') this.setEdit(false);
+    else if (/^(metro|rec|song|back)$/.test(a)) { if (this.extra) this.extra.act(a); }
     else if (a === 'show') { this.setStage(!this.stage); if (this.stage && this.onShow) this.onShow(); }
     else if (a === 'perf') { this.setPerf(true); if (this.onShow) this.onShow(); }
-    else if (this.extra && typeof this.extra[a] === 'function' && /^(view|marks|run|tones|voice|layers|overview|lock|note|btns|recs|find|files|use|send|mic)$/.test(a)) this.extra[a](btn);
+    else if (this.extra && typeof this.extra[a] === 'function' && /^(view|marks|run|tones|voice|layers|overview|lock|note|btns|recs|find|files|use|send|sets)$/.test(a)) this.extra[a](btn);
     else if (a === 'clear') {
       const i = this.srcNow();
       const id = this.layer(), L = (this.ann[i] || []).filter((q) => (q.l || 0) !== id); if (L.length === (this.ann[i] || []).length) return;
@@ -503,6 +528,8 @@ export class DocView {
     if (!this.live) this.lazyRender();
   }
   setTool(t) {
+    if (!/^(none|link)$/.test(t) && !this.edit && !this.perf) { this.setEdit(true, t); return; }
+    if (t === 'link') this.setEdit(false); if (!/^(none|link|pick|erase)$/.test(t)) this.lastTool = t;
     this.tool = t; this.root.querySelector('.dv-stamp-l').innerHTML = stampFace(this.stamp); this.root.querySelector('.dv-shape-l').innerHTML = shapeIco(SHAPES.find((q) => q[0] === this.shape)[2]);
     this.root.querySelectorAll('.dv-t').forEach((b) => b.classList.toggle('on', b.dataset.t === t));
     this.root.classList.toggle('drawing', t !== 'none' && t !== 'link'); this.root.classList.toggle('picking', t === 'link');
@@ -544,7 +571,7 @@ export class DocView {
     if (this.extra && this.extra.key && this.extra.key(e)) { e.preventDefault(); e.stopPropagation(); return; }
     const k = e.key;
     let used = true;
-    if (k === 'Escape') { if (!this.root.querySelector('.dv-stamps').classList.contains('hidden')) this.stampPicker(false); else if (!this.root.querySelector('.dv-shapes').classList.contains('hidden')) this.shapePicker(false); else if (this.sel) this.select(null); else if (this.tool !== 'none') this.setTool('none'); else if (this.extra && this.extra.esc && this.extra.esc()) { /* a panel */ } else if (this.perf) this.setPerf(false); else if (this.over) this.setOver(false); else if (this.stage) this.setStage(false); else if (this.onEsc) this.onEsc(); else this.close(); }
+    if (k === 'Escape') { if (!this.root.querySelector('.dv-stamps').classList.contains('hidden')) this.stampPicker(false); else if (!this.root.querySelector('.dv-shapes').classList.contains('hidden')) this.shapePicker(false); else if (this.sel) this.select(null); else if (this.edit) this.setEdit(false); else if (this.tool !== 'none') this.setTool('none'); else if (this.extra && this.extra.esc && this.extra.esc()) { /* a panel */ } else if (this.perf) this.setPerf(false); else if (this.over) this.setOver(false); else if (this.stage) this.setStage(false); else if (this.onEsc) this.onEsc(); else this.close(); }
     else if (k === 'PageDown' || k === 'ArrowRight' || k === ' ' || k === 'ArrowDown' && e.altKey) this.turn(1);
     else if (k === 'PageUp' || k === 'ArrowLeft' || k === 'ArrowUp' && e.altKey) this.turn(-1);
     else if (k === 'Home') this.goTo(0);
@@ -739,7 +766,7 @@ export class DocView {
     });
     const end = (e) => {
       if (pid !== e.pointerId) return;
-      pid = null;
+      pid = null; if (e.pointerType === 'pen' && !this.edit && !this.perf && !(this.extra && this.extra.penStay && this.extra.penStay())) setTimeout(() => { if (this.rec && !this.edit) this.setEdit(true, 'pen'); }, 0); // the pen opens the drawing layer once the first stroke is done
       if (cur && cur.erase) { if (this.erasing) this.save(); this.erasing = false; cur = null; return; }
       if (cur && cur.drag) { if (cur.moved) { this.save(); this.redraw(P.src); } cur = null; return; }
       if (cur && cur.t === 'shape' && Math.hypot(cur.p[2] - cur.p[0], (cur.p[3] - cur.p[1]) / P.own) < 0.012) { cur = null; this.drawAnn(P); return; }
