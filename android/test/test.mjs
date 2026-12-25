@@ -33,6 +33,8 @@ try {
   await start(); pic('start');
   let s = await until((x) => x.app); ok('Leitung zur App steht', !!s.app, JSON.stringify(s));
   ok('noch kein Ordner', s.app && !s.app.ok);
+  const up = async () => { for (let i = 0; i < 20; i++) { if (await page('!!window.__showTab').catch(() => false)) return true; await wait(2); } return false; };
+  ok('Seite ganz geladen', await up(), String(await page("performance.getEntriesByType('resource').length").catch(() => '')));
   await page("localStorage['cantoro-tour']='1';void document.getElementById('dataFolderPick').onclick()", true); await wait(4); pic('auswahl');
   await tap(/^Documents$/, 4); await tap(/^Noten$/, 4); pic('ordner');
   ok('Ordner gewählt', await tap(/use this folder/i)); ok('erlaubt', await tap(/^allow$/i)); await wait(5); pic('zurueck');
