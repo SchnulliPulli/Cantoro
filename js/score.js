@@ -80,7 +80,8 @@ export class ScorePlayer {
     this.steps = [];
     this.pos = 0;
     this.playing = false;
-    this.mode = 'listen'; // listen | along | wait
+    this.mode = 'listen'; // listen | along | wait | sing
+    this.sing = null; this.singOwn = 0; this.lead = false; // the singer's voice { staff, v }, how loud the app plays it, listening with it in front
     this.rate = 1;
     this.practice = new Set([0, 1]); // staves the user plays
     this.accomp = true;
@@ -598,7 +599,7 @@ export class ScorePlayer {
           if (tie && !tied && tie.Notes) len = tie.Notes.reduce((a, x) => a + x.Length.RealValue, 0);
           const staff = n.ParentStaffEntry.ParentStaff.idInMusicSheet;
           const inst = n.ParentStaffEntry.ParentStaff.ParentInstrument;
-          notes.push({ midi: n.halfTone + 12 + ((inst && inst.PlaybackTranspose) || 0), len, staff, tied, cue: !!n.IsCueNote, v: ve.ParentVoice ? ve.ParentVoice.VoiceId : 0 });
+          notes.push({ midi: n.halfTone + 12 + ((inst && inst.PlaybackTranspose) || 0), len, staff, tied, cue: !!n.IsCueNote, v: ve.ParentVoice ? ve.ParentVoice.VoiceId : 0, src: n });
         }
       }
       raw.push({ ts, meas, measStart, measEnd, bpm, notes, num: ts2 ? ts2.Numerator : 4, den: ts2 ? ts2.Denominator : 4 });
@@ -714,7 +715,7 @@ export class ScorePlayer {
   }
 
   // ---------- practice helpers ----------
-  isPractice(staff) { return this.mode !== 'listen' && this.practice.has(staff); }
+  isPractice(staff) { return this.mode === 'sing' ? !!this.sing && staff === this.sing.staff : this.mode !== 'listen' && this.practice.has(staff); }
 
   staffGain(staff) {
     const m = this.staffMix[this.staves.findIndex((s) => s.id === staff)];
@@ -734,6 +735,14 @@ export class ScorePlayer {
     if (this.staves.length === 2 || this.staves.length === 1) return staff === 0 ? 'mark-r' : 'mark-l';
     return this.practice.has(staff) ? 'mark-r' : 'mark-auto';
   }
+
+  /** the note the singer has to sing: one voice of one staff, in a chord the outer note */
+  isMine(n, s) {
+    const g = this.sing; if (!g || n.staff !== g.staff || n.cue || n.tied || (g.v != null && n.v !== g.v)) return false; const l = s.notes.filter((x) => x.staff === g.staff && !x.cue && !x.tied && (g.v == null || x.v === g.v)), k = (this.staffVoices && this.staffVoices[g.staff]) || [], low = g.v != null && k.indexOf(g.v) > 0;
+    return n === l.reduce((a, b) => ((low ? b.midi < a.midi : b.midi > a.midi) ? b : a));
+  }
+  /** a sung note has been judged */
+  sungNote(v, meas) { const k = v === 'ok' ? 'ok' : v === 'none' ? 'missed' : 'wrong'; this.stats[k]++; this.count(k, meas); this.hooks.onStats(); }
 
   expectedOf(s) {
     const ms = [...new Set(s.notes.filter((n) => !n.tied && !n.cue && this.isPractice(n.staff)).map((n) => n.midi))];
@@ -794,8 +803,8 @@ export class ScorePlayer {
     if (!this.steps.length || this.playing) return;
     if (this.starting) { this.stopReq = false; return; } // starts at the place chosen last
     this.starting = true; this.stopReq = false;
-    try { await this.engine.init(); await this.engine.ensure([...this.staves.map((s) => this.soundOf(s.id) || this.engine.instrument), this.acc.on ? this.acc.inst : 'grand'].filter((x) => x !== 'grand')); } finally { this.starting = false; }
-    if (this.stopReq || this.playing) return;
+    try { await this.engine.init(); await this.engine.ensure([...this.staves.map((s) => this.soundOf(s.id) || this.engine.instrument), this.acc.on ? this.acc.inst : 'grand'].filter((x) => x !== 'grand')); if (this.mode === 'sing' && !(await this.hooks.singStart())) this.stopReq = true; } finally { this.starting = false; }
+    if (this.stopReq || this.playing) { this.hooks.onState(); return; }
     this.refreshFeel();
     const ctx = this.engine.ctx;
     this.playing = true;
@@ -935,15 +944,16 @@ export class ScorePlayer {
     const tr = this.hooks.transpose ? this.hooks.transpose() : 0;
     for (const n of s.notes) {
       if (n.tied) continue;
-      const practice = !n.cue && this.isPractice(n.staff);
+      const sing = this.mode === 'sing', practice = sing ? this.isMine(n, s) : !n.cue && this.isPractice(n.staff);
+      const lead = sing ? (practice ? this.singOwn : 1) : this.mode === 'listen' && this.lead && this.sing ? (this.isMine(n, s) ? 1.15 : 0.3) : 1; // one voice in front of the others
       if (practice && skipPractice) continue;
       const gain = this.staffGain(n.staff);
-      const audible = (!practice || this.mode === 'listen') && (practice || this.mode === 'listen' || this.accomp) && gain > 0;
+      const audible = (!practice || this.mode === 'listen') && (practice || this.mode === 'listen' || this.accomp) && gain > 0 || (sing && practice && lead > 0);
       const dur = n.len * spw;
       if (audible) {
         // sound per piece: 'app' = the app's instrument; otherwise voices sing (choir/ooh) or play piano, accompaniment stays piano
         const inst = this.soundOf(n.staff), soft = inst && inst !== 'grand' ? 0.32 : 0.25;
-        const loud = this.loud(n.staff, n.v), amp = (x) => ({ ...(x || {}), g: ((x && x.g) || 1) * loud });
+        const loud = (gain > 0 ? this.loud(n.staff, n.v) : 1) * lead, amp = (x) => ({ ...(x || {}), g: ((x && x.g) || 1) * loud });
         const perf = this.expression && this.expression.notes(n.staff, s.meas, s.ts - s.measStart, n.midi);
         if (perf) {
           const g0 = soft + 0.48;
@@ -962,7 +972,8 @@ export class ScorePlayer {
       if (practice && this.mode === 'along') {
         this.windows.push({ midi: n.midi, when, tol: Math.min(0.35, Math.max(0.15, dur * 0.6)), hit: false, meas: s.meas });
       }
-      if (practice && this.mode !== 'listen' && this.expectedOf(s).includes(n.midi)) {
+      if (sing && practice) this.hooks.onSing({ m: n.midi + tr, a: when, b: when + dur, meas: s.meas, src: n.src, others: s.notes.filter((x) => x !== n).map((x) => x.midi + tr) });
+      if (practice && !sing && this.mode !== 'listen' && this.expectedOf(s).includes(n.midi)) {
         const tgt = { midi: n.midi, start: when, end: when + dur };
         this.later(when, () => { this.target = tgt; this.hooks.onTarget && this.hooks.onTarget(tgt); });
         this.later(when + dur, () => { if (this.target === tgt) { this.target = null; this.hooks.onTarget && this.hooks.onTarget(null); } });

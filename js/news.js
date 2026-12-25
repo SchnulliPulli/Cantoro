@@ -1,6 +1,11 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 131, items: [
+    'Üben → Mitsingen: Cantoro spielt über den Lautsprecher und hört dir gleichzeitig zu. Jede Note wird bewertet: getroffen, zu hoch, zu tief, anderer Ton oder nicht gehört.',
+    'Eine Tonspur zeigt beim Singen, was kommt und wo deine Stimme liegt. Am Ende siehst du dein Ergebnis und kannst die schwerste Stelle direkt üben.',
+    'Übe-Optionen in zwei Größen: „Einfach“ mit fertigen Übungsarten, „Profi“ mit allen Einstellungen.',
+  ] },
   { v: 130, items: [
     'Singen: Es ist immer nur ein Stück offen, ohne Tabs. Der Ordner oben links führt zu den Dateien, „Mehr“ zurück zum vorigen Stück.',
     'Notenheft: Eine Setliste oder mehrere ausgewählte Stücke werden ein PDF, mit Inhaltsverzeichnis und Seitenzahlen.',

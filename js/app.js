@@ -42,6 +42,8 @@ import { SONGS, COURSE, parseSong, chordInBar } from './songs.js';
 import { ONBOARD, placement, TYPE_TIPS, STEP_TASKS, chordFeedback, currentStep, buildSession, streak, PRAISE, STR_NAMES } from './teacher.js';
 import { TUNINGS, TRANSPOSE, RESPONSE, targetFreq, nearest, Tuner } from './tuner.js';
 import { STD, CTYPES, rootName, chordName as gChordName, voicings, diagramSVG, fretboardSVG, SCALES as G_SCALES, ChordListener, chordMatch, bestChords, STRUMS, PICKS, PROGRESSIONS, LESSONS, scaleRun } from './guitar.js';
+import { setupMitsing } from './mitsingui.js';
+import { setupUeben } from './ueben.js';
 import { PracticeLog, KeyDetector, problemSpots, heat, WARMUPS, warmupKeys } from './smart.js';
 import { unzip } from './zip.js';
 import { analyze, accompaniment, injectHarmony, showFigures, figuredTones, parseFigures, autoStyle, ACC_STYLES } from './harmony.js';
@@ -673,8 +675,10 @@ $('toolsPop').onclick = (e) => { const b = e.target.closest('[data-tab]'); if (b
 document.addEventListener('pointerdown', (e) => { if (!$('toolsPop').classList.contains('hidden') && !e.target.closest('#toolsPop, #toolsTabBtn')) openToolsPop(false); }, true);
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('toolsPop').classList.contains('hidden')) openToolsPop(false); });
 $('toolsBar').onclick = (e) => { const b = e.target.closest('[data-tab]'); if (b) navTo(b.dataset.tab); };
+document.addEventListener('visibilitychange', () => { if (document.hidden && mit && !score.playing) mit.close(); });
 window.__showTab = (t) => showTab(t); // used by the layout checks in tests
 function showTab(t) {
+  if (t !== 'score' && activeTab === 'score') { if (score.playing && score.mode === 'sing') score.pause(); mit.close(); }
   if (t !== 'edit' || scanChk) { plausClose(); chkEnd(); }
   // a hint that belongs to the area just left must not cover the next one
   if (t !== activeTab && Date.now() - (toast.at || 0) > 400) $('toast').classList.add('hidden');
@@ -844,7 +848,8 @@ const score = new ScorePlayer({
     ensureVisible: () => {},
     flashWrong: (m) => kbs.forEach((k) => k.flash(m, 'wrong')),
     flashOk: (m) => kbs.forEach((k) => k.flash(m, 'good', 250)),
-    onState: () => { updateScoreUI(); syncMediaSession(); },
+    onState: () => { updateScoreUI(); syncMediaSession(); if (mit) { if (!score.playing) mit.ended(); mit.show(); } },
+    singStart: () => mit.begin(), onSing: (n) => mit.plan(n),
     onBusy: (on) => { $('viewPill').classList.toggle('vm-busy', on); $('viewMenu').classList.toggle('vm-busy', on); if (on) return; syncView(); const r = score.layRes; if (!r) return; const w = r.want, g = r.got, t = [w.mpl > g.mpl && `${w.mpl} Takte je Zeile`, w.lps > g.lps && `${w.lps} Zeilen je Seite`].filter(Boolean); if (t.length) toast(`${t.join(' und ')} wären zu klein zum Lesen. Gezeigt: ${[w.mpl > g.mpl && `${g.mpl} ${g.mpl > 1 ? 'Takte' : 'Takt'}`, w.lps > g.lps && `${g.lps} ${g.lps > 1 ? 'Zeilen' : 'Zeile'}`].filter(Boolean).join(', ')}.`, 4000); },
     onStats: () => updateScoreStats(),
     onStep: () => { put($('barNum'), score.currentMeasure()); showTempo(); markCurrentMeasure(); updateSeek(); if (scoreFocus) put($('fbBar'), `Takt ${score.currentMeasure()} / ${score.measureCount}`); syncSkipRest(); if (score.playing && mediaEl && lastMsBar !== score.currentMeasure()) { lastMsBar = score.currentMeasure(); syncMediaSession(); } },
@@ -858,7 +863,7 @@ const score = new ScorePlayer({
     onPass: (acc) => { if (!score.adaptive) toast(`Durchlauf: ${Math.round(acc * 100)} % richtig`, 1400); },
     onMeasure: (meas) => { paintMeasure(meas); saveSpotsSoon(); },
     onEnd: () => {
-      if (score.mode !== 'listen') {
+      if (score.mode !== 'listen' && score.mode !== 'sing') {
         const s = score.stats;
         const it = scoreInto.n ? `  · Intonation ${Math.round((100 * scoreInto.ok) / scoreInto.n)} % im Ziel` : '';
         toast(`Geschafft! ✓ ${s.ok}  ✗ ${s.wrong}${score.mode === 'along' ? `  verpasst ${s.missed}` : ''}${it}`, 5000);
@@ -923,7 +928,7 @@ $('seek').onchange = () => {
 function updateScoreStats() {
   const s = score.stats;
   if (score.mode === 'listen' || (!s.ok && !s.wrong && !s.missed)) { $('scoreStats').innerHTML = ''; return; }
-  $('scoreStats').innerHTML = `<span class="ok">✓ ${s.ok}</span> <span class="bad">✗ ${s.wrong}</span>${score.mode === 'along' ? ` · verpasst ${s.missed}` : ''}`;
+  $('scoreStats').innerHTML = `<span class="ok">✓ ${s.ok}</span> <span class="bad">✗ ${s.wrong}</span>${score.mode === 'sing' ? (s.missed ? ` · nicht gehört ${s.missed}` : '') : score.mode === 'along' ? ` · verpasst ${s.missed}` : ''}`;
 }
 
 // loading indicator over the score; the browser gets a frame to paint it before the heavy work
@@ -988,6 +993,7 @@ async function openScoreNow(xml, piece) {
 }
 
 function renderPracticeChips() {
+  if (mit) { mit.clear(); mit.aim(); mit.show(); ueben.draw(); }
   const box = $('practiceStaves');
   box.innerHTML = '';
   (score.staves || []).forEach((s, i) => {
@@ -1094,11 +1100,11 @@ $('nextBar').onclick = () => score.steps.length && score.stepBar(1);
 $('modeSel').onchange = () => {
   const was = score.active;
   if (was) score.pause();
-  score.mode = $('modeSel').value;
+  score.mode = $('modeSel').value; if (score.mode !== 'sing') { mit.close(); mit.clear(); } mit.aim(); mit.show(); if (!ueSet) ueben.mode();
   score.resetStats();
   renderMeasureMap();
-  if (score.mode !== 'listen' && !isPhone) showOpts(true);
-  if (score.mode !== 'listen') toast(score.mode === 'wait' ? 'Warte-Modus: Die Noten warten, bis du die richtigen Tasten triffst. In den Übe-Optionen wählst du, welche Hand/Stimme du übst.' : 'Mitspielen: Spiel im Tempo mit – Treffer werden gezählt. Unter ⋯ wählst du Hand/Stimme.', 4500);
+  if (score.mode !== 'listen' && !isPhone && !ueSet) showOpts(true);
+  if (score.mode !== 'listen' && !ueSet) toast(score.mode === 'sing' ? 'Mitsingen: Cantoro spielt und hört dir dabei zu. Deine Stimme wählst du unter „Üben“.' : score.mode === 'wait' ? 'Warte-Modus: Die Noten warten, bis du die richtigen Tasten triffst. In den Übe-Optionen wählst du, welche Hand/Stimme du übst.' : 'Mitspielen: Spiel im Tempo mit – Treffer werden gezählt. Unter ⋯ wählst du Hand/Stimme.', 4500);
   if (was) score.play();
 };
 function applyTempo() {
@@ -1142,6 +1148,16 @@ function fitOpts() {
   box.style.maxHeight = Math.max(160, Math.round(bottom - top - 10)) + 'px';
 }
 addEventListener('resize', fitOpts);
+// ----- singing along and the two sizes of the practice options -----
+let ueSet = false, mit = null, ueben = null;
+const setMode = (m) => { ueSet = true; $('modeSel').value = m; $('modeSel').onchange(); ueSet = false; }, setCheck = (id, v) => { if ($(id).checked !== v) { $(id).checked = v; $(id).dispatchEvent(new Event('change')); } }, setPct = (v) => { $('tempo').value = v; applyTempo(); savePieceSettings({ tempo: v }); };
+mit = setupMitsing({
+  box: document.querySelector('#tab-score .score-area'), score, engine, settings, save: saveSettings, toast: (m, ms) => toast(m, ms), esc, ico, noteName: (m) => noteName(m, settings.naming), dialog: libDialog, transpose: () => settings.transpose,
+  stopOther: () => setMic(false), again: () => { score.seek(score.loop.on ? score.loopRange()[0] : 0); $('playBtn').click(); }, practise: (a, b) => { ueben.part(a, b); score.gotoMeasure(a); },
+  log: (p) => { const k = currentPiece && currentPiece.settings, l = (k && k.sung) || []; savePieceSettings({ sung: [...l, p].slice(-20) }); return l.length ? l[l.length - 1] : null; },
+});
+ueben = setupUeben({ root: $('moreRow'), score, settings, save: saveSettings, mit, ico, esc, toast: (m, ms) => toast(m, ms), setMode, setTempo: setPct, tempo: () => +$('tempo').value, check: setCheck, bar: () => score.currentMeasure(), fit: fitOpts, start: () => { if (matchMedia('(max-width: 700px)').matches || !$('app').classList.contains('side')) showOpts(false); $('playBtn').click(); },
+  worst: () => { const p = problemSpots(score.measStats)[0]; return p ? [p.a, p.b] : null; }, setLoop: (r) => { $('loopOn').checked = !!r; if (r) { $('loopA').value = r[0]; $('loopB').value = r[1]; } applyLoop(); if (r) score.gotoMeasure(r[0]); } });
 $('moreBtn').onclick = () => showOpts();
 $('moreX').onclick = () => showOpts(false);
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('moreRow').classList.contains('hidden')) showOpts(false); });
@@ -8635,8 +8651,8 @@ function tourSteps(which) {
   ];
   if (which === 'score') return [
     { el: shownEl('.score-toolbar .transport'), title: 'Abspielen', text: 'Start, Stopp und Takt vor oder zurück. <b>Antippen im Blatt</b> springt an eine Stelle.', before: player },
-    { el: shownEl('#modeSel', '#moreBtn'), title: 'Übungsart', text: '<b>Anhören</b>, <b>Mitspielen</b> oder <b>Warte-Modus</b>: Die Noten gehen erst weiter, wenn du den richtigen Ton spielst.', before: player },
-    { el: shownEl('#moreBtn', '.score-toolbar'), title: 'Hände, Tempo, Schleife', text: 'Stimmen und Hände einzeln an- und ausschalten, langsamer spielen, einen Bereich wiederholen.', before: player },
+    { el: shownEl('#modeSel', '#moreBtn'), title: 'Übungsart', text: '<b>Anhören</b>, <b>Mitsingen</b> (Cantoro spielt und hört dir zu), <b>Mitspielen</b> oder <b>Warte-Modus</b>: Die Noten gehen erst weiter, wenn du den richtigen Ton spielst.', before: player },
+    { el: shownEl('#moreBtn', '.score-toolbar'), title: 'Übe-Optionen', text: '<b>Einfach</b> hat fertige Übungsarten zum Antippen. <b>Profi</b> zeigt alle Einstellungen: Stimmen, Tempo, Schleife, Mitsingen.', before: player },
     { el: shownEl('#osmd', '#sheetWrap', '#tab-score'), title: 'Lebendig statt mechanisch', text: 'Dynamik, Bögen und Betonungen klingen mit. Wie stark, stellst du in den Übe-Optionen (Regler-Symbol) bei <b>Lebendigkeit</b> ein.', before: player },
     { el: shownEl('#dtView', '#bottomNav [data-tab="edit"]'), title: 'Etwas ändern?', text: 'Hier öffnest du dasselbe Stück im <b>Notensatz</b>.' },
   ];
