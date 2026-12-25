@@ -1,0 +1,36 @@
+// The practice options in two sizes: "Einfach" = ready-made ways to practise, "Profi" = every single setting.
+
+const SPEED = [[60, 'langsam'], [80, 'gemütlich'], [100, 'Original']];
+export function setupUeben({ root, score, settings, save, mit, ico, esc, toast, setMode, setTempo, tempo, setLoop, worst, bar, check, start, fit }) {
+  const $ = (q) => root.querySelector(q), head = $('.opts-head'); let on = '', tick = 0;
+  const how = document.createElement('div'); how.className = 'ue-how'; how.setAttribute('role', 'tablist'); how.innerHTML = '<button role="tab" data-h="easy">Einfach</button><button role="tab" data-h="pro">Profi</button>'; head.querySelector('b').after(how);
+  const ez = document.createElement('div'); ez.className = 'opt-card wide ez'; head.after(ez); const pro = document.createElement('div'); pro.className = 'opt-card ue-mit'; root.querySelector('#practiceStaves').closest('.opt-card').after(pro);
+
+  const base = (o) => { score.lead = !!o.lead; setLoop(null); check('adaptive', false); setTempo(o.tempo); if (o.sing) mit.set(o.sing); setMode(o.mode); };
+  const PRE = {
+    hear: ['headphones', 'Anhören', 'Alles spielt, du hörst zu', () => base({ mode: 'listen', tempo: 100 })],
+    learn: ['ear', 'Meine Stimme lernen', 'Deine Stimme laut, der Rest leise', () => { mit.aim(); base({ mode: 'listen', tempo: 80, lead: true }); }],
+    help: ['mic', 'Mitsingen mit Hilfe', 'Deine Stimme spielt leise mit, Cantoro hört zu', () => base({ mode: 'sing', tempo: 80, sing: { own: 0.4, level: 'leicht', oct: true, lane: true, paint: true } })],
+    solo: ['mic', 'Allein singen', 'Nur die anderen spielen, Cantoro hört zu', () => base({ mode: 'sing', tempo: 100, sing: { own: 0, level: 'normal', oct: true, lane: true, paint: true } })],
+    spot: ['repeat', 'Schwere Stelle', 'Kurze Schleife, wird von selbst schneller', () => { const w = worst(), a = w ? w[0] : bar(), b = w ? w[1] : Math.min(score.measureCount, a + 3); part(a, b); }],
+    wait: ['piano', 'Klavier: Ton für Ton', 'Die Noten warten auf deine Taste', () => base({ mode: 'wait', tempo: 100 })],
+    along: ['metro', 'Klavier: im Takt', 'Du spielst mit, Treffer werden gezählt', () => base({ mode: 'along', tempo: 80 })],
+  };
+  function part(a, b) { const m = score.mode === 'listen' ? (mit.voices().some((v) => !v.inst) ? 'sing' : 'along') : score.mode; score.lead = false; setMode(m); setTempo(Math.min(tempo(), 70)); setLoop([a, b]); check('adaptive', true); on = 'spot'; toast(`Schleife Takt ${a}–${b}. Klappt es, wird es schneller.`, 2600); draw(); }
+  const order = () => (mit.voices().some((v) => !v.inst) ? ['hear', 'learn', 'help', 'solo', 'spot', 'wait', 'along'] : ['hear', 'wait', 'along', 'spot', 'help', 'solo', 'learn']);
+  const sw = (k, t, v) => `<label class="sw"><input type="checkbox" data-c="${k}"${v ? ' checked' : ''}><span>${t}</span></label>`, sel = (k, l, v) => `<select class="oc-sel" data-s="${k}">${l.map(([x, t]) => `<option value="${esc(x)}"${String(x) === String(v) ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>`;
+  const who = () => { const V = mit.voices(), v = mit.voice(); return V.length ? sel('voice', V.map((x) => [x.k, x.label]), v && v.k) : ''; };
+  function draw() {
+    const easy = settings.ueHow !== 'pro'; root.classList.toggle('easy', easy); how.querySelectorAll('button').forEach((b) => { const x = (b.dataset.h === 'easy') === easy; b.classList.toggle('on', x); b.setAttribute('aria-selected', x); }); const S = mit.S, now = Math.round(tempo());
+    ez.innerHTML = `${mit.voices().length > 1 ? `<div class="oc-row"><span>Meine Stimme</span> ${who()}</div>` : ''}<div class="ue-pre">${order().map((k) => { const [i, t, d] = PRE[k]; return `<button data-p="${k}" class="${on === k ? 'on' : ''}" aria-pressed="${on === k}">${ico(i)}<b>${t}</b><small>${d}</small></button>`; }).join('')}</div>
+      <div class="ue-line"><span>Tempo</span><div class="ue-seg">${SPEED.map(([v, t]) => `<button data-t="${v}" class="${now === v ? 'on' : ''}">${t}</button>`).join('')}</div></div><div class="ue-line">${sw('countIn', 'Einzählen', score.countIn)}${sw('metroScore', 'Metronom', score.metronome)}</div><button class="btn primary ue-go" data-go>${ico('play')} Los geht’s</button>`;
+    pro.innerHTML = `<div class="oc-h">Mitsingen</div><div class="oc-row"><span>Meine Stimme</span> ${who()}</div><div class="oc-row"><span>Sie spielt</span> ${sel('own', [[0, 'nicht mit'], [0.4, 'leise mit'], [1, 'normal mit']], S.own)}</div><div class="oc-row"><span>Bewertung</span> ${sel('level', [['leicht', 'locker (± 60 Cent)'], ['normal', 'normal (± 40 Cent)'], ['genau', 'genau (± 22 Cent)']], S.level)}</div>${sw('oct', 'Andere Oktave zählt auch', S.oct)}${sw('lane', 'Tonspur beim Singen zeigen', S.lane)}${sw('paint', 'Noten nach Ergebnis färben', S.paint)}${sw('echo', 'Lautsprecher aus dem Mikrofon herausrechnen', S.echo)}<div class="oc-row"><span>Verzögerung</span> ${sel('lag', [['', 'automatisch'], ...[0, 40, 80, 120, 160, 200, 250, 300, 400].map((v) => [v, v + ' ms'])], S.lag ?? '')}</div><small class="muted ue-st">${esc(mit.state())}</small>`; if (fit) fit();
+  }
+  root.addEventListener('click', (e) => {
+    const b = e.target.closest('.ue-how button, .ez button'); if (!b) return; const d = b.dataset; if (d.h) { settings.ueHow = d.h; save(); draw(); return; }
+    const was = score.active; if (was && !('t' in d)) score.pause(); if (d.p) { on = d.p; PRE[d.p][3](); draw(); } else if (d.t) { setTempo(+d.t); draw(); } else if ('go' in d) { if (!on) { on = order()[0]; PRE[on][3](); draw(); } start(); }
+  });
+  root.addEventListener('change', (e) => { const x = e.target, k = x.dataset.c || x.dataset.s; if (!k) return; if (k === 'voice') { mit.setVoice(x.value); draw(); } else if (k === 'countIn' || k === 'metroScore') check(k, x.checked); else mit.set({ [k]: x.type === 'checkbox' ? x.checked : k === 'level' ? x.value : x.value === '' ? null : +x.value }); });
+  clearInterval(tick); tick = setInterval(() => { const s = pro.querySelector('.ue-st'); if (s && s.offsetWidth) { const t = mit.state(); if (s.textContent !== t) s.textContent = t; } }, 700);
+  draw(); return { draw, part, mode: () => { on = ''; score.lead = false; draw(); } };
+}
