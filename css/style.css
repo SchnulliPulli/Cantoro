@@ -1336,7 +1336,7 @@ svg.nt { width: 22px; height: 22px; pointer-events: none; }
 #edPreFree.rec { background: #e5484d; color: #fff; border-color: #e5484d; }
 .ed-pre .chip.tgl.on, .sing-modes .chip.on { background: color-mix(in srgb, var(--accent) 22%, var(--panel2)); border-color: var(--accent); color: var(--ink); }
 /* "Noten" area: one tab bar for reading/practising and editing, shared file browser */
-#app:is([data-tab="score"], [data-tab="sing"]) .doctabs { display: flex; }
+#app:is([data-tab="score"], [data-tab="sing"], [data-tab="scan"]) .doctabs { display: flex; }
 #panels > .library { z-index: 25; }
 #app:not([data-tab="score"]):not([data-tab="edit"]):not([data-tab="sing"]) #panels > .library { display: none; }
 .lib-inner { position: relative; }
@@ -1355,8 +1355,8 @@ svg.nt { width: 22px; height: 22px; pointer-events: none; }
 /* ---------- phone portrait: as much sheet music as possible ---------- */
 @media (max-width: 700px) and (orientation: portrait) {
   /* the open piece already names itself in the tab bar; the menu stays reachable via "Mehr" */
-  #app:is([data-tab="score"], [data-tab="edit"], [data-tab="sing"]) .topbar { display: none; }
-  #app:is([data-tab="score"], [data-tab="edit"], [data-tab="sing"]) .doctabs { padding-top: calc(3px + var(--safe-t)); }
+  #app:is([data-tab="score"], [data-tab="edit"], [data-tab="sing"], [data-tab="scan"]) .topbar { display: none; }
+  #app:is([data-tab="score"], [data-tab="edit"], [data-tab="sing"], [data-tab="scan"]) .doctabs { padding-top: calc(3px + var(--safe-t)); }
   .doctabs .dt { height: 32px; min-width: 70px; max-width: 160px; font-size: 12.5px; padding-left: 9px; }
   .doctabs .dt-x { width: 24px; height: 24px; }
   .doctabs .dt-add { width: 30px; height: 28px; }
@@ -1630,10 +1630,10 @@ body.nq-on .backup-nag, .backup-nag.wait { display: none; }
 
 /* --- phone held sideways: title bar and open pieces share one line in "Noten" --- */
 @media (max-height: 500px) and (orientation: landscape) and (min-width: 640px) {
-  #app:is([data-tab="score"], [data-tab="edit"], [data-tab="sing"]) .brand { display: none; }
-  #app:is([data-tab="score"], [data-tab="edit"], [data-tab="sing"]) .tabs { flex: none; }
-  #app:is([data-tab="score"], [data-tab="edit"], [data-tab="sing"]) .doctabs { position: relative; z-index: 6; margin: -46px calc(140px + var(--safe-r)) 0 calc(256px + var(--safe-l)); height: 46px; padding: 8px 0 0; background: none; border: 0; pointer-events: none; }
-  #app:is([data-tab="score"], [data-tab="edit"], [data-tab="sing"]) .doctabs > * { pointer-events: auto; }
+  #app:is([data-tab="score"], [data-tab="edit"], [data-tab="sing"], [data-tab="scan"]) .brand { display: none; }
+  #app:is([data-tab="score"], [data-tab="edit"], [data-tab="sing"], [data-tab="scan"]) .tabs { flex: none; }
+  #app:is([data-tab="score"], [data-tab="edit"], [data-tab="sing"], [data-tab="scan"]) .doctabs { position: relative; z-index: 6; margin: -46px calc(140px + var(--safe-r)) 0 calc(208px + var(--safe-l)); height: 46px; padding: 8px 0 0; background: none; border: 0; pointer-events: none; }
+  #app:is([data-tab="score"], [data-tab="edit"], [data-tab="sing"], [data-tab="scan"]) .doctabs > * { pointer-events: auto; }
   .doctabs .dt-list { flex: 0 1 auto; }
   .doctabs .dt-view { margin-left: auto; }
   .doctabs .dt-files span { display: none; }
@@ -2135,7 +2135,7 @@ body.nq-on .plaus { display: none; }
 #omr { position: absolute; inset: 0; overflow: auto; --omr-pad: 0px; } #omr.hidden { display: none; }
 #omr > .omr-box { position: relative; box-sizing: border-box; margin: 0 auto; padding: 14px calc(16px + var(--safe-r)) 14px calc(16px + var(--safe-l)); } #omr h2 { margin: 0 0 8px; } #omr .omr-go { background: var(--bg); }
 @media (max-width: 700px) { #omr > .omr-box > h2 { display: none; } }
-.tab[data-tab="scan"], .bn[data-tab="scan"] { position: relative; }
+.tab[data-tab="score"], .bn[data-tab="edit"], .ed-part button { position: relative; } .ed-part [data-scan]::after { top: 1px; right: 2px; }
 [data-scan="busy"]::after, [data-scan="ready"]::after { content: ''; position: absolute; top: 4px; right: 6px; width: 9px; height: 9px; border-radius: 50%; background: #22c55e; } .bn[data-scan]::after { right: calc(50% - 22px); }
 [data-scan="busy"]::after { background: var(--accent); animation: scanbusy 1.2s ease-in-out infinite alternate; } @keyframes scanbusy { to { opacity: .25; } }
 @media (min-width: 701px) and (max-width: 960px) { .topbar .tabs .tab { padding-left: 6px; padding-right: 6px; gap: 4px; } }
@@ -2624,3 +2624,10 @@ body.tm-on :is(#plausCard, #nq) { display: none !important; }
 .ue-pre { display: grid; grid-template-columns: repeat(auto-fill, minmax(172px, 1fr)); gap: 8px; } .ue-pre button { display: grid; grid-template-columns: auto 1fr; column-gap: 10px; align-items: center; text-align: left; padding: 10px 12px; border-radius: 13px; border: 1px solid var(--line); background: var(--panel); color: var(--text); min-height: 58px; } .ue-pre svg.i { grid-row: 1 / 3; color: var(--accent); } .ue-pre b { font-size: 14px; line-height: 1.2; } .ue-pre small { font-size: 12px; line-height: 1.25; color: var(--muted); } .ue-pre .on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--panel)); }
 .ue-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; } .ue-seg { display: inline-flex; gap: 6px; flex-wrap: wrap; } .ue-seg button { min-height: 36px; padding: 0 13px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); color: var(--text); font-weight: 600; font-size: 13.5px; } .ue-seg .on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); } .ue-go { align-self: flex-start; position: sticky; bottom: 0; z-index: 1; box-shadow: 0 0 0 6px var(--panel2); } .ue-mit .sw { margin: 2px 0; }
 @media (max-width: 420px) { .ue-pre { grid-template-columns: 1fr 1fr; } .ue-pre button { grid-template-columns: 1fr; row-gap: 3px; padding: 9px 10px; } .ue-pre svg.i { grid-row: auto; } .ue-go { align-self: stretch; justify-content: center; } }
+/* the editor has two halves: writing and scanning */
+.ed-part { display: none; margin-left: auto; } #app:is([data-tab="edit"], [data-tab="scan"]):not(.lib-open) .ed-part { display: inline-flex; } .ed-part + .dt-view { margin-left: 8px; } #app:not([data-tab="edit"]):not([data-tab="scan"]) .ed-part + .dt-view, #app.lib-open .ed-part + .dt-view { margin-left: auto; }
+#app .ed-part button.on { background: color-mix(in srgb, var(--accent) 26%, var(--panel2)); color: var(--ink); }
+#app[data-tab="scan"] .doctabs > :is(.dt-files, .dt-list, .dt-save, .dt-add:not(.dt-side)) { display: none; } #app[data-tab="scan"] #dtSide { visibility: hidden; } #app[data-tab="scan"] .doctabs .ed-part button span { display: inline; }
+@media (max-width: 1240px) { #app[data-tab="edit"] .ed-part button span { display: none; } }
+@media (max-width: 700px) and (orientation: portrait) { #app[data-tab="edit"]:not(.lib-open) #docTabs .ed-part { display: inline-flex; margin: 0 0 3px auto; } #app[data-tab="scan"] #docTabs .ed-part { display: flex; flex: 1; margin: 0 4px 5px; } #app[data-tab="scan"] .ed-part button { flex: 1; justify-content: center; min-height: 34px; } }
+@media (max-height: 500px) and (orientation: landscape) and (min-width: 640px) { #app[data-tab="edit"] #dtAdd { display: none; } #app .doctabs .ed-part button { padding: 6px 9px; } }

@@ -114,8 +114,7 @@ try { const p = new URLSearchParams(location.search), s = JSON.parse(localStorag
     <div id="pageTitle" class="page-title">Klavier</div>
     <nav class="tabs" role="tablist">
       <button class="tab active" data-tab="play" role="tab" title="Klavier (Alt+1)"><svg class="i"><use href="#i-piano"/></svg><span class="tl">Klavier</span></button>
-      <button class="tab" data-tab="score" role="tab" title="Noten: ansehen, üben, bearbeiten (Alt+2 / Alt+7)"><svg class="i"><use href="#i-music"/></svg><span class="tl">Noten</span></button>
-      <button class="tab" data-tab="scan" role="tab" title="Noten scannen: Foto, Kamera oder PDF (Alt+0)"><svg class="i"><use href="#i-camera"/></svg><span class="tl">Scannen</span></button>
+      <button class="tab" data-tab="score" role="tab" title="Noten: singen, üben, Editor mit Scannen (Alt+2 / Alt+7 / Alt+0)"><svg class="i"><use href="#i-music"/></svg><span class="tl">Noten</span></button>
       <button class="tab" data-tab="tools" data-group="tools" id="toolsTabBtn" role="tab" aria-haspopup="menu" title="Tools: Gesang, Training, Stimmgerät, Metronom, Gitarre"><svg class="i"><use href="#i-grid"/></svg><span class="tl">Tools</span><svg class="i sm tab-caret"><use href="#i-down"/></svg></button>
       <button class="tab" data-tab="settings" role="tab" title="Einstellungen (Alt+6)"><svg class="i"><use href="#i-gear"/></svg><span class="tl">Einstellungen</span></button>
     </nav>
@@ -134,10 +133,14 @@ try { const p = new URLSearchParams(location.search), s = JSON.parse(localStorag
     <button id="dtSave" class="dt-save hidden" title="Stück in „Dateien“ speichern (Strg+S)"><svg class="i"><use href="#i-download"/></svg><span>Speichern</span></button>
     <button id="dtAdd" class="dt-add" title="Neues Stück in neuem Tab (Alt+N)"><svg class="i"><use href="#i-plus"/></svg></button>
     <button id="dtMore" class="dt-add" title="Tab-Menü: duplizieren, umbenennen, schließen, alle Tabs"><svg class="i"><use href="#i-down"/></svg></button>
+    <div id="edPart" class="dt-view ed-part" role="group" aria-label="Editor">
+      <button data-part="edit" title="Notensatz: Noten schreiben und ändern (Alt+7)"><svg class="i"><use href="#i-pen"/></svg><span>Notensatz</span></button>
+      <button data-part="scan" title="Scannen: Foto, Kamera oder PDF wird zu Noten (Alt+0)"><svg class="i"><use href="#i-camera"/></svg><span>Scannen</span></button>
+    </div>
     <div id="dtView" class="dt-view" role="radiogroup" aria-label="Ansicht">
       <button data-view="sing" title="Singen, proben und aufführen: nur das Blatt, mit Anfangstönen, Begleitung und Blättern"><svg class="i"><use href="#i-mic"/></svg><span>Singen<i class="dt-w"> &amp; Aufführen</i></span></button>
       <button data-view="score" title="Ansehen, anhören und üben (Alt+2)"><svg class="i"><use href="#i-music"/></svg><span>Ansehen &amp; Üben</span></button>
-      <button data-view="edit" title="Bearbeiten im Notensatz (Alt+7)"><svg class="i"><use href="#i-pen"/></svg><span>Bearbeiten</span></button>
+      <button data-view="edit" title="Editor: Noten schreiben, ändern und scannen (Alt+7)"><svg class="i"><use href="#i-pen"/></svg><span>Editor</span></button>
     </div>
     <button id="dtSide" class="dt-add dt-side" aria-haspopup="menu" title="Bedienung oben oder neben den Noten" aria-label="Bedienung oben oder neben den Noten"><svg class="i"><use href="#i-cols"/></svg></button>
   </div>
@@ -1456,8 +1459,7 @@ try { const p = new URLSearchParams(location.search), s = JSON.parse(localStorag
     <button class="bn" data-tab="play"><svg class="i"><use href="#i-piano"/></svg>Klavier</button>
     <button class="bn" data-tab="sing"><svg class="i"><use href="#i-mic"/></svg>Singen</button>
     <button class="bn" data-tab="score"><svg class="i"><use href="#i-music"/></svg>Üben</button>
-    <button class="bn" data-tab="edit"><svg class="i"><use href="#i-pen"/></svg>Bearbeiten</button>
-    <button class="bn" data-tab="scan"><svg class="i"><use href="#i-camera"/></svg>Scannen</button>
+    <button class="bn" data-tab="edit"><svg class="i"><use href="#i-pen"/></svg>Editor</button>
     <button class="bn" id="bnMore"><svg class="i"><use href="#i-menu"/></svg>Mehr</button>
   </nav>
 </div>

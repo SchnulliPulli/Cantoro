@@ -691,12 +691,13 @@ function showTab(t) {
   plog.area = t === 'trainer' ? trainerMode : t;
   if (t === 'trainer' && trainerMode === 'dash') renderDash();
   $('pageTitle').textContent = TITLES[t] || '';
-  const navT = inNotes(t) ? 'score' : t; // "Noten" = reading/practising and editing
-  document.querySelectorAll('#bottomNav [data-tab]').forEach((b) => b.classList.toggle('active', b.dataset.tab === t));
+  const navT = inNotes(t) || t === 'scan' ? 'score' : t, ed = t === 'scan' ? 'edit' : t; // "Noten" = singing, practising and the editor; writing and scanning are the two halves of the editor
+  document.querySelectorAll('#bottomNav [data-tab]').forEach((b) => b.classList.toggle('active', b.dataset.tab === ed));
+  document.querySelectorAll('#edPart [data-part]').forEach((b) => { b.classList.toggle('on', b.dataset.part === t); b.setAttribute('aria-pressed', b.dataset.part === t); });
   $('bnMore').classList.toggle('active', TOOL_TABS.includes(t) || t === 'settings');
   document.querySelectorAll('#menu [data-tab]').forEach((b) => b.classList.toggle('on', b.dataset.tab === t));
   if (TOOL_TABS.includes(t) && settings.lastTool !== t) { settings.lastTool = t; saveSettings(); }
-  document.querySelectorAll('#dtView [data-view]').forEach((b) => b.classList.toggle('on', b.dataset.view === t));
+  document.querySelectorAll('#dtView [data-view]').forEach((b) => b.classList.toggle('on', b.dataset.view === ed));
   if (was === 'sing' && t !== 'sing') singLeave();
   if (inNotes(t)) { if (settings.notenView !== t) { settings.notenView = t; saveSettings(); } }
   else $('library').classList.add('hidden');
@@ -1495,7 +1496,7 @@ let singT = 0; addEventListener('resize', () => { clearTimeout(singT); singT = s
 /** a PDF has notes only after they have been read */
 function askRead(t) {
   if (docView.rec && docView.rec.words) { if (t === 'edit') textDialog(docView.rec.id); else toast('Das ist ein Text mit Akkorden, ohne Noten zum Üben.', 2600); return; }
-  const d = libDialog(t === 'edit' ? 'Bearbeiten' : 'Üben', '<p>Das hier ist ein PDF oder ein Bild. Zum Üben mit dem Player und zum Bearbeiten müssen die Noten erst erkannt werden.</p>', () => { docView.action('omr'); }); d.querySelector('[data-ok]').textContent = 'Noten erkennen';
+  const d = libDialog(t === 'edit' ? 'Editor' : 'Üben', '<p>Das hier ist ein PDF oder ein Bild. Zum Üben mit dem Player und zum Bearbeiten müssen die Noten erst erkannt werden.</p>', () => { docView.action('omr'); }); d.querySelector('[data-ok]').textContent = 'Noten erkennen';
 }
 /** words with chords: written or changed here, kept as ChordPro in the files */
 async function textDialog(id = null) {
@@ -1860,7 +1861,7 @@ function libRow(r) {
       if (a === 'go') { resumeLast(); return; }
       if (a === 'fav') { r.fav = !r.fav; store.put('scores', r).then(renderLibrary); return; }
       if (a === 'more') {
-        popMenu(at, [['mic', 'Singen & Aufführen', '', () => singOpen(r)], ...(kind === 'score' ? [['play', 'Üben', '', async () => { if (activeTab !== 'score') showTab('score'); await openStored(r.id); }], ['pen', 'Bearbeiten', '', async () => { if (activeTab !== 'score') showTab('score'); await openStored(r.id); notesView('edit'); }]] : []),
+        popMenu(at, [['mic', 'Singen & Aufführen', '', () => singOpen(r)], ...(kind === 'score' ? [['play', 'Üben', '', async () => { if (activeTab !== 'score') showTab('score'); await openStored(r.id); }], ['pen', 'Im Editor öffnen', '', async () => { if (activeTab !== 'score') showTab('score'); await openStored(r.id); notesView('edit'); }]] : []),
           '-', ['rows', 'In Setliste aufnehmen …', '', () => sets.addTo(r, at)], ['layers', 'In Sammlung aufnehmen …', '', () => setTimeout(() => library.colMenu([r], at))], ['pen', 'Name, Ordner, Angaben …', '', () => pieceDialog(r)], ['check', 'Auswählen', '', () => library.start([r])], '-', ['copy', 'Verdoppeln', '', () => pieceTwin(r)], r.leer ? ['plus', 'Noten hinzufügen …', '', () => einlesen.fill(r)] : ['repeat', 'Datei austauschen …', '', () => pieceSwap(r)], ['plug', 'Per MIDI öffnen …', '', () => midiOpenDialog(r)], ['download', 'Originaldatei speichern', '', () => download(new Blob([r.data]), r.file, 'application/octet-stream')], ['trash', 'Löschen', '', () => pieceDrop(r)]]);
         return;
       }
@@ -2816,7 +2817,7 @@ $('fbKeys').onclick = () => { $('kbFold').click(); placeFocusBar(); fbWake(); };
 document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && scoreFocus && !pianoMode) setScoreFocus(false); });
 
 // ---------------- menu ----------------
-const TITLES = { sing: 'Noten · Singen', edit: 'Noten · Bearbeiten', play: 'Klavier', score: 'Noten', scan: 'Noten scannen', voice: 'Gesang', trainer: 'Training', tools: 'Metronom', settings: 'Einstellungen', guitar: 'Gitarre', arrange: 'Arrangieren', tune: 'Stimmgerät' };
+const TITLES = { sing: 'Noten · Singen', edit: 'Editor · Notensatz', play: 'Klavier', score: 'Noten', scan: 'Editor · Scannen', voice: 'Gesang', trainer: 'Training', tools: 'Metronom', settings: 'Einstellungen', guitar: 'Gitarre', arrange: 'Arrangieren', tune: 'Stimmgerät' };
 function openMenu(on) {
   $('menu').classList.toggle('hidden', !on);
   if (on) {
@@ -5178,7 +5179,6 @@ $('edInBtn').onclick = (e) => popMenu(e.currentTarget, [
   !isTouchDev && ['keyboard', 'PC-Tastatur als Klavier', 'F2', () => $('edPianoBtn').click(), edPianoOn],
   ['music', 'Akkorde per Name oder Stufe', 'F3', () => $('edChordBarBtn').click(), $('edChordBarBtn').classList.contains('on')],
   'Vorlage übernehmen',
-  ['camera', 'Notenblatt scannen (Kamera, Foto)', '', openScan],
   ['headphones', 'Aufnahme oder Audiodatei in Noten', '', () => $('edA2N').click()],
   '-', ['gear', 'Raster und Einzählen …', '', () => openProps(true, 'rec')],
 ]);
@@ -5927,13 +5927,13 @@ function reopenDoc() {
   newDoc(c.sc, { ...c.meta });
 }
 function dupDoc(id = docs.active) {
-  if (isRef(id)) { toast('Zum Duplizieren das Stück erst unter „Bearbeiten“ öffnen.'); return; }
+  if (isRef(id)) { toast('Zum Duplizieren das Stück erst im Editor öffnen.'); return; }
   const sc = JSON.parse(JSON.stringify(id === docs.active ? editor.sc : readDoc(id)));
   sc.title = (sc.title || 'Ohne Titel') + ' (Kopie)';
   newDoc(sc, { dirty: true });
 }
 function renameDoc(id = docs.active) {
-  if (isRef(id)) { toast('Umbenennen: in den Dateien über ⋯ am Stück – oder unter „Bearbeiten“.'); return; }
+  if (isRef(id)) { toast('Umbenennen: in den Dateien über ⋯ am Stück – oder im Editor.'); return; }
   if (id !== docs.active) activateDoc(id);
   const el = $('dtList').querySelector(`.dt[data-id="${id}"] .dt-t`);
   if (!el) return;
@@ -6082,7 +6082,7 @@ function nameVersion() {
   });
 }
 async function openVersions() {
-  if (isRef(docs.active)) { toast('Wechsle zuerst auf „Bearbeiten“.'); return; }
+  if (isRef(docs.active)) { toast('Wechsle zuerst in den Editor.'); return; }
   openProps(false); if (editor.play) editor.stopPlay();
   verFlush();
   $('verDlg').classList.remove('hidden');
@@ -6592,7 +6592,7 @@ $('edGrace').onclick = () => editor.addGrace(true);
 // one search for everything: areas, pieces, settings and – in the editor – all its functions
 document.body.append($('cmdPal'), $('popMenu')); // the menu lies above every dialog
 let cmdSel = 0, cmdHits = [], cmdAll = [];
-const SEARCH_AREAS = [['play', 'Klavier', 'Tasten spielen'], ['score', 'Noten', 'Partitur ansehen üben'], ['edit', 'Noten bearbeiten', 'Notensatz schreiben ändern'], ['scan', 'Scannen', 'Noten scannen Kamera Foto PDF Notenerkennung OMR'], ['voice', 'Gesang', 'singen Stimme Tonhöhe einsingen'], ['trainer', 'Training', 'Üben Gehörbildung Noten lesen Übungsplan'], ['tune', 'Stimmgerät', 'stimmen Kammerton'], ['tools', 'Metronom & Aufnahmen', 'Takt Tempo Aufnahme'], ['arrange', 'Arrangieren', 'Chorsatz SATB Klaviersatz Streichquartett Bläser Leadsheet Begleitung Arrangement'], ['guitar', 'Gitarre', 'Griffe Akkorde Griffbrett'], ['settings', 'Einstellungen', '']];
+const SEARCH_AREAS = [['play', 'Klavier', 'Tasten spielen'], ['score', 'Noten', 'Partitur ansehen üben'], ['edit', 'Editor: Notensatz', 'Noten bearbeiten schreiben ändern'], ['scan', 'Editor: Scannen', 'Noten scannen Kamera Foto PDF Notenerkennung OMR'], ['voice', 'Gesang', 'singen Stimme Tonhöhe einsingen'], ['trainer', 'Training', 'Üben Gehörbildung Noten lesen Übungsplan'], ['tune', 'Stimmgerät', 'stimmen Kammerton'], ['tools', 'Metronom & Aufnahmen', 'Takt Tempo Aufnahme'], ['arrange', 'Arrangieren', 'Chorsatz SATB Klaviersatz Streichquartett Bläser Leadsheet Begleitung Arrangement'], ['guitar', 'Gitarre', 'Griffe Akkorde Griffbrett'], ['settings', 'Einstellungen', '']];
 function searchItems(recs) {
   const go = (id, g, label, run, more = '') => ({ id, g, label, run, more });
   const files = () => { navTo('score'); $('library').classList.remove('hidden'); renderLibrary(); };
@@ -7526,7 +7526,7 @@ function omrLeave() {
   if (!omr.byBack && history.state && history.state.om) ownBack();
 }
 // the menu entry shows that pages are being read or that something is ready
-function omrMark(how) { document.querySelectorAll('.tab[data-tab="scan"], .bn[data-tab="scan"]').forEach((b) => { b.dataset.scan = how; }); }
+function omrMark(how) { document.querySelectorAll('.tab[data-tab="score"], .bn[data-tab="edit"], #edPart [data-part="scan"]').forEach((b) => { b.dataset.scan = how; }); }
 new ResizeObserver(([e]) => { if (e.contentRect.height) $('tab-scan').style.setProperty('--omr-h', $('tab-scan').clientHeight + 'px'); }).observe($('tab-scan'));
 function omrStopCam() {
   omr.camRun = (omr.camRun || 0) + 1; // a camera that is still being opened is not wanted any more
@@ -8075,7 +8075,7 @@ async function scanStay(sc, imgs, pages) {
   try { await putScan({ id, at: Date.now(), title: sc.title || 'Scan', pages: imgs.length, size, thumb, files, first: s, now: s }); await savePics(id, imgs); }
   catch (e) { // no room for the originals: at least the pages for the check
     console.warn('Scan aufheben:', e); await dropScan(id).catch(() => {}); await savePics(id, imgs).catch(() => {});
-    toast('Der Speicher ist voll: Die Originale dieses Scans konnten nicht aufgehoben werden. Unter Scannen kannst du ältere Scans löschen.', 5000);
+    toast('Der Speicher ist voll: Die Originale dieses Scans konnten nicht aufgehoben werden. Unter „Editor → Scannen“ kannst du ältere Scans löschen.', 5000);
   }
 }
 const mbOf = (n) => (n > 1e5 ? (n / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.round(n / 1024) + ' KB');
@@ -8233,7 +8233,7 @@ async function omrRead() {
   omr.busy = false; job.busy = null; scanOn = false; applyWakeLock(); bar.classList.add('hidden'); omr.ms = Math.round(performance.now() - t0); omr.msN = Math.round(tNotes); omr.how = net.how();
   if (omr.hold) { const k = omr.pages.findIndex((p) => !p.res && !p.pend); if (k > 0) omr.cur = k - 1; }
   omrMark(''); liveBar(); await omrChanged();
-  if (activeTab !== 'scan' && omr.run === run) { omrMark('ready'); toast(err ? 'Beim Scannen gab es ein Problem. Mehr unter „Scannen“.' : 'Die Noten sind gelesen. Öffne sie unter „Scannen“.', 4500); }
+  if (activeTab !== 'scan' && omr.run === run) { omrMark('ready'); toast(err ? 'Beim Scannen gab es ein Problem. Mehr unter „Editor → Scannen“.' : 'Die Noten sind gelesen. Öffne sie unter „Editor → Scannen“.', 4500); }
   if (err) $('omrInfo').textContent = (omr.results.length ? 'Nicht jede Seite ließ sich lesen: ' : 'Erkennung fehlgeschlagen: ') + err.message;
 }
 // ----- a document that is still being read: its finished pages are a piece already, beside the reading it can be checked and
@@ -8276,7 +8276,7 @@ async function liveStep() {
       while (nq || tm || (editor.play && scanTab(l.id) === docs.active)) { liveWait = true; liveBar(); if (!editor.play && !(nq && nq.draft) && performance.now() - lastTouch > 6000) { tmClose(); nqClose(); await new Promise((ok) => setTimeout(ok, 700)); if (!nq && !tm) break; } await new Promise((ok) => setTimeout(ok, 500)); if (omr.live !== l) { liveWait = false; return; } } liveWait = false;
       await l.kept; const tab = scanTab(l.id), g = liveOld[l.id] || (liveOld[l.id] = { full, base: {} }), rec = await getScan(l.id).catch(() => null), here = tab && tab === docs.active, cur = here ? editor.sc : tab ? readDoc(tab) : rec && JSON.parse(rec.now);
       if (!cur || !cur.scan) { omr.live = null; liveBar(); return; }
-      const k = (cur.scan.from || []).length, sc = liveGrow(cur, full, g.base[k] ? JSON.parse(g.base[k]) : null); if (!sc) { omr.live = null; liveBar(); toast('Die neuen Seiten haben andere Notenzeilen. Du findest sie danach unter „Scannen“ als eigenes Stück.', 5000); return; }
+      const k = (cur.scan.from || []).length, sc = liveGrow(cur, full, g.base[k] ? JSON.parse(g.base[k]) : null); if (!sc) { omr.live = null; liveBar(); toast('Die neuen Seiten haben andere Notenzeilen. Du findest sie danach unter „Editor → Scannen“ als eigenes Stück.', 5000); return; }
       g.full = full; g.base[R.length] = JSON.stringify({ ...full, scan: { ...full.scan, id: l.id } }); l.full = full; l.res = R; const imgs = R.map((r) => r.img); omrPages[l.id] = imgs;
       if (here) { editor.sc = sc; editor.changed(); } else if (tab) docPut(tab, sc);
       await liveSave(l.id, sc, imgs);
@@ -8643,7 +8643,7 @@ function tourSteps(which) {
     { el: shownEl('#edTools'), title: 'Vortrag', text: 'Lautstärke von <b>ppp</b> bis <b>fff</b>, Gabeln, Bögen, Artikulation. Alles ist beim Abspielen <b>zu hören</b>.', before: reg('lines') },
     { el: shownEl('#edTools'), title: 'Text', text: 'Liedtext Silbe für Silbe (<b>Enter</b> = nächste Note, <b>-</b> = Silbentrennung), Akkordsymbole und Angaben wie <i>rit.</i> oder <i>dolce</i>.', before: reg('text') },
     { el: shownEl('#edTools'), title: 'Takt', text: 'Tonart, Taktart, Schlüssel und Tempo gelten <b>ab der gewählten Note</b>. Dazu Wiederholungen, Klammern, Sprünge und neue Takte.', before: reg('bars') },
-    { el: shownEl('#edInBtn'), title: 'Eingabe', text: 'Hier spielst, singst oder nimmst du auf – Cantoro schreibt mit. Daneben: <b>Scannen</b>.', before: reg('notes') },
+    { el: shownEl('#edInBtn'), title: 'Eingabe', text: 'Hier spielst, singst oder nimmst du auf – Cantoro schreibt mit.', before: reg('notes') },
     { el: shownEl('#edPlay'), title: 'Anhören', text: 'Spielt ab der gewählten Note. Tasten, die du dabei drückst, schreiben <b>keine</b> Noten.' },
     { el: shownEl('#edVoiceBtn', '#tab-edit .ed-row.sub'), title: 'Systeme und Stimmen', text: 'Wähle, in welches System und welche <b>Stimme</b> du schreibst. Das Lautsprecher-Zeichen schaltet stumm.' },
     { el: shownEl('#edAssistBtn'), title: 'Assistent', text: 'Begleitung, Akkorde, Chorsatz, Prüfung: Vorschläge hörst du erst an und übernimmst sie dann.' },
@@ -8657,7 +8657,7 @@ function tourSteps(which) {
     { el: shownEl('#dtView', '#bottomNav [data-tab="edit"]'), title: 'Etwas ändern?', text: 'Hier öffnest du dasselbe Stück im <b>Notensatz</b>.' },
   ];
   if (which === 'scan') return [
-    { el: navEl('scan'), title: 'Scannen starten', text: 'Kamera, Bild, PDF oder Zwischenablage. Während gelesen wird, kannst du die App weiter benutzen.', before: tab('scan') },
+    { el: shownEl('#edPart [data-part="scan"]'), title: 'Scannen starten', text: 'Scannen gehört zum <b>Editor</b>. Kamera, Bild, PDF oder Zwischenablage. Während gelesen wird, kannst du die App weiter benutzen.', before: tab('scan') },
     { title: 'Gute Fotos', text: 'Blatt <b>flach</b>, gerade von oben, gleichmäßiges Licht, Notenlinien scharf. Mehrere Seiten kommen nacheinander in die Ablage. Ein PDF oder Scanner-Bild wird am genauesten.' },
     { title: 'Kurz prüfen', text: 'Unsichere Takte zeigt Cantoro mit dem <b>Ausschnitt des Blatts</b>. Du korrigierst direkt daneben; gleiche Stellen werden mit angepasst.' },
     { title: 'Fertig', text: 'Das Ergebnis liegt als normales Stück im Notensatz: anhören, ändern, transponieren, drucken.' },
@@ -8667,9 +8667,9 @@ function tourSteps(which) {
     { el: shownEl('.kb-bar'), title: 'Klaviatur-Leiste', text: 'Oktave verschieben, Tasten größer oder kleiner, Metronom und <b>Pedal</b>. Der Streifen darüber ändert die Höhe.', before: tab('play') },
     { el: navEl('score'), title: 'Noten', text: 'Hier liegt alles rund ums Stück: <b>anhören, üben und selbst schreiben</b>.', before: files(true) },
     { el: shownEl('#library', '#libList'), title: 'Deine Dateien', text: 'capella, MusicXML, MIDI, PDF und Fotos – in Ordnern sortiert, mit Suche in <b>IMSLP</b>.', before: files(true) },
-    { el: shownEl('#dtView', '#bottomNav [data-tab="edit"]', '#docTabs'), title: 'Singen, üben, bearbeiten', text: 'Ein Stück, drei Ansichten: <b>Singen</b> zeigt nur das Blatt, für Probe und Auftritt. <b>Üben</b> hat den Player, <b>Bearbeiten</b> ist der Notensatz. Oben bleiben Stücke als <b>Tabs</b> offen.', before: files(false) },
+    { el: shownEl('#dtView', '#bottomNav [data-tab="edit"]', '#docTabs'), title: 'Singen, üben, Editor', text: 'Ein Stück, drei Ansichten: <b>Singen</b> zeigt nur das Blatt, für Probe und Auftritt. <b>Üben</b> hat den Player, im <b>Editor</b> schreibst und scannst du. Oben bleiben Stücke als <b>Tabs</b> offen.', before: files(false) },
     { el: shownEl('#edTabs'), title: 'Notensatz', text: 'Fünf Reiter führen zu allen Zeichen. Eine eigene Tour dazu findest du dort unter <b>Ansicht</b> (Auge).', before: reg('notes') },
-    { el: navEl('scan'), title: 'Noten scannen', text: 'Foto oder PDF rein, <b>spielbare Noten</b> raus.', before: tab('scan') },
+    { el: shownEl('#edPart [data-part="scan"]'), title: 'Noten scannen', text: 'Der zweite Teil des Editors: Foto oder PDF rein, <b>spielbare Noten</b> raus.', before: tab('scan') },
     { el: shownEl('#toolsTabBtn', '#bnMore'), title: 'Tools', text: '<b>Gesang</b>, <b>Training</b> (Gehör, Noten lesen), <b>Stimmgerät</b>, <b>Metronom</b>, <b>Gitarre</b>.', before: tab('play') },
     { el: shownEl('#findBtn', '.top [data-act="find"]'), title: 'Suchen', text: `Findet Stücke, Funktionen und Einstellungen${touch ? '' : ' – auch mit <b>Strg+K</b>'}. Schneller als jedes Menü.`, before: tab('play') },
     { el: shownEl('#dataCard'), title: 'Deine Daten', text: 'Alles bleibt auf deinem Gerät. Hier sicherst du als ZIP und gleichst mehrere Geräte ab.', before: () => { showTab('settings'); const c = $('dataCard'); if (c) c.scrollIntoView({ block: 'start' }); } },
@@ -8865,6 +8865,7 @@ function notesView(t) {
   if (isRef(docs.active)) editFrom = from; else if (from > 0) editorAtBar(from);
 }
 document.querySelectorAll('#dtView [data-view]').forEach((b) => b.addEventListener('click', () => notesView(b.dataset.view)));
+$('edPart').onclick = (e) => { const b = e.target.closest('[data-part]'); if (b && b.dataset.part !== activeTab) showTab(b.dataset.part); };
 
 $('dtFiles').onclick = () => {
   if (score.playing) score.pause();
