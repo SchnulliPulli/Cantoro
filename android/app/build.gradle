@@ -1,0 +1,37 @@
+plugins { id 'com.android.application' }
+
+def key = System.getenv('CANTORO_KEYSTORE')
+
+android {
+    namespace 'eu.daeubler.cantoro'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'eu.daeubler.cantoro'
+        minSdk 24
+        targetSdk 35
+        versionCode((System.getenv('CANTORO_CODE') ?: '1') as int)
+        versionName(System.getenv('CANTORO_VERSION') ?: '1')
+    }
+    signingConfigs {
+        release {
+            if (key) {
+                storeFile file(key)
+                storeType 'PKCS12'
+                storePassword System.getenv('CANTORO_KEYPASS')
+                keyAlias 'cantoro'
+                keyPassword System.getenv('CANTORO_KEYPASS')
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
+            signingConfig key ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}
+
+dependencies { implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.5.0' }

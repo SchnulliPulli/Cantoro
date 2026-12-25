@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Cantoro</string>
+    <string name="open_with">Mit Cantoro öffnen</string>
+    <string name="asset_statements">[{\"relation\":[\"delegate_permission/common.handle_all_urls\"],\"target\":{\"namespace\":\"web\",\"site\":\"https://piano.daeubler.eu\"}}]</string>
+    <string name="share_target">{\"action\":\"https://piano.daeubler.eu/share-target\",\"method\":\"POST\",\"enctype\":\"multipart/form-data\",\"params\":{\"title\":\"title\",\"text\":\"text\",\"files\":[{\"name\":\"files\",\"accept\":[\"*/*\"]}]}}</string>
+    <color name="bar">#101119</color>
+    <color name="ground">#0F1017</color>
+    <style name="Start" parent="@android:style/Theme.Translucent.NoTitleBar" />
+</resources>
