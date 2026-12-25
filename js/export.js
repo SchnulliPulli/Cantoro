@@ -54,7 +54,7 @@ export function mxl(sc) {
 // ---------- capella (CapXML 2.0 in a .capx zip) ----------
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const CAP_CLEF = { G: 'treble', G8: 'G2-', F: 'bass', C3: 'alto' };
-const BASE = { w: '1/1', h: '1/2', q: '1/4', e: '1/8', s: '1/16', t: '1/32' };
+const BASE = { w: '1/1', h: '1/2', q: '1/4', e: '1/8', s: '1/16', t: '1/32', x: '1/64' };
 // formats without percussion get the drums as they stand on the staff
 const noDrums = (sc) => { if (!sc.parts.some((p) => p.staves.some((s) => s.clef === 'perc'))) return sc; const c = JSON.parse(JSON.stringify(sc)); c.parts.forEach((p) => p.staves.forEach((s) => { if (s.clef === 'perc') VKEY.forEach((k) => (s[k] || []).forEach((e) => (e.n || []).forEach((n) => { n.m = drumPitch(n.m); }))); })); return c; };
 export function capx(sc) {
@@ -118,7 +118,7 @@ export function capx(sc) {
           if (!ps.length) o.push('<rest><duration base="1"/></rest>');
           else {
             let left = measLen - filled;
-            for (const [len, b, dots] of [[192, '1/1', 0], [144, '1/2', 1], [96, '1/2', 0], [72, '1/4', 1], [48, '1/4', 0], [36, '1/8', 1], [24, '1/8', 0], [12, '1/16', 0], [6, '1/32', 0]]) {
+            for (const [len, b, dots] of [[192, '1/1', 0], [144, '1/2', 1], [96, '1/2', 0], [72, '1/4', 1], [48, '1/4', 0], [36, '1/8', 1], [24, '1/8', 0], [12, '1/16', 0], [6, '1/32', 0], [3, '1/64', 0]]) {
               while (left >= len) { o.push(`<rest><duration base="${b}"${dots ? ` dots="${dots}"` : ''}/></rest>`); left -= len; }
             }
           }

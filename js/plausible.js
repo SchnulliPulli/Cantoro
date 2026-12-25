@@ -185,7 +185,7 @@ export function plausible(sc, { name = NAME_DE, max = 60 } = {}) {
 }
 const at = (sc, gi) => sc.parts.flatMap((p) => p.staves)[gi];
 const ord = (i) => ['Erste', 'Zweite', 'Dritte', 'Vierte', 'Fünfte', 'Sechste', 'Siebte', 'Achte'][i] || `${i + 1}.`;
-const VN = { w: 'Ganze', h: 'Halbe', q: 'Viertel', e: 'Achtel', s: 'Sechzehntel', t: '32stel' };
+const VN = { w: 'Ganze', h: 'Halbe', q: 'Viertel', e: 'Achtel', s: 'Sechzehntel', t: '32stel', x: '64stel' };
 const valText = (d) => (d.dots ? (d.dots > 1 ? 'doppelt punktierte ' : 'punktierte ') : '') + VN[d.d];
 const lenText = (l) => { const d = decompose(l); return d.length === 1 ? (d[0].dots ? 'eine ' : 'eine ') + valText(d[0]) : `${+(l / 48).toFixed(2)} Viertel`.replace('.', ','); };
 

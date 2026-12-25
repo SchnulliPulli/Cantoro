@@ -1,0 +1,46 @@
+// 64ths: the network knows nothing shorter than a 32nd and reports both as "32nd". So the beams (or flags) of these
+// notes are looked at once more in the picture. In old prints they often run into one black block, counting them is not
+// enough: what counts is how deep the block at the end of the stem is. In spaces of the staff: three beams about 2.1,
+// four 2.7 to 3.4. A 64th rest is four spaces high, a 32nd rest three.
+export const BALKEN = { on: true, note: 2.6, rest: 3.45, soft: 0.05 };
+
+const dark = (img, x, y) => { const i = Math.floor(x), j = Math.floor(y); if (i < 0 || j < 0 || i + 1 >= img.w || j + 1 >= img.h) return 0; const a = x - i, b = y - j, p = j * img.w + i, g = img.gray; return 1 - (g[p] * (1 - a) * (1 - b) + g[p + 1] * a * (1 - b) + g[p + img.w] * (1 - a) * b + g[p + img.w + 1] * a * b) / 255; };
+const sure = (x, at) => { const v = 1 / (1 + Math.exp((at - x) / BALKEN.soft)); return v < 0.02 ? 0 : Math.min(0.98, v); };
+
+// the beams at the stem of a head: { depth in spaces (0: no stem or none found), x of the stem, y0/y1 the block }; d = -1 stem up, 1 stem down
+export function beamDepth(img, h, s, d) {
+  const step = 0.5; let best = null;
+  for (let u = 0.3; u <= 0.95; u += 0.05) { // the stem stands right of the head when it goes up, left when it goes down
+    const x = h.x - d * u * s; let y = h.y + d * s * 0.6, gap = 0, end = y;
+    for (; Math.abs(y - h.y) < s * 9; y += d * step) { if (dark(img, x, y) > 0.45) { end = y; gap = 0; } else if ((gap += step) > s * 0.16) break; }
+    const l = Math.abs(end - h.y); if (!best || l > best.l + 0.5) best = { l, a: x, b: x, end }; else if (l > best.l - 1.5) best.b = x;
+  }
+  if (!best || best.l < s * 2) return { depth: 0 };
+  const xs = (best.a + best.b) / 2; let depth = 0, inner = best.end;
+  for (const u of [-0.55, -0.42, -0.3, 0.3, 0.42, 0.55]) { // beside the stem, on either side: a beam may end here
+    const x = xs + u * s, runs = []; let a = null;
+    for (let y = best.end + d * s * 0.5; -d * (y - best.end) < Math.min(best.l - s * 0.62, s * 4.2); y -= d * step) { const on = dark(img, x, y) > 0.5; if (on && a == null) a = y; if (!on && a != null) { runs.push([a, y]); a = null; } }
+    if (a != null) runs.push([a, a]); // runs into something else: does not count
+    const B = runs.filter(([p, q]) => Math.abs(q - p) > s * 0.3); if (!B.length || Math.abs(B[0][0] - best.end) > s * 0.9) continue;
+    let z = B[0][1]; for (const [p, q] of B.slice(1)) { if (Math.abs(p - z) > s * 0.62) break; z = q; }
+    const q = Math.abs(z - B[0][0]) / s; if (q > depth) { depth = q; inner = z; }
+  }
+  return { depth, x: xs, y0: Math.min(best.end, inner), y1: Math.max(best.end, inner) };
+}
+// height of a rest in spaces; staff lines are left out (dark right across)
+export function restHeight(img, r, s) {
+  const row = (y) => { let n = 0, k = 0; for (let u = -1; u <= 1; u += 0.1) { n++; if (dark(img, r.x + u * s, y) > 0.5) k++; } return k / n > 0.7 ? null : k > 0; };
+  const go = (d) => { let gap = 0, end = r.y; for (let y = r.y; Math.abs(y - r.y) < s * 3.5; y += d * 0.5) { const q = row(y); if (q) { end = y; gap = 0; } else if (q === false && (gap += 0.5) > s * 0.2) break; } return end; };
+  return Math.abs(go(1) - go(-1)) / s;
+}
+/** Marks heads and rests that are 64ths: q.x4 = how sure (0 … 1), h.sx = where its stem stands */
+export function fourBeams(img, staves) {
+  if (!BALKEN.on) return;
+  for (const st of staves) {
+    const B = [];
+    for (const h of st.H) { if (h.p.t < 0.25) continue; const u = h.attr.up, v = h.attr.down, b = beamDepth(img, h, st.s, u >= v ? -1 : 1), f = sure(b.depth, BALKEN.note); if (!f) continue; h.x4 = f; h.sx = b.x; if (f > 0.5) B.push(b); }
+    // the black block of four beams looks like a head now and then
+    if (B.length) st.H = st.H.filter((h) => !B.some((b) => Math.abs(h.x - b.x) < st.s * 1.1 && h.y > b.y0 - st.s * 0.2 && h.y < b.y1 + st.s * 0.2));
+    for (const r of st.R) { if (r.p.Rt < 0.25) continue; const f = sure(restHeight(img, r, st.s), BALKEN.rest); if (f) r.x4 = f; }
+  }
+}

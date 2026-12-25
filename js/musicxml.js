@@ -149,9 +149,9 @@ export function toMusicXML(score) {
 // ---------------- compact text notation ----------------
 // Tokens: C4q  F#4e.  Bb3h  r:q -> "rq"  chords C4+E4+G4h  tie: C4h~  triplet: C4e3
 // Measures separated by |, voices in one measure by &
-const DEN = { w: 1, h: 2, q: 4, e: 8, s: 16, t: 32 };
+const DEN = { w: 1, h: 2, q: 4, e: 8, s: 16, t: 32, x: 64 };
 const ACC = { '#': 1, '##': 2, b: -1, bb: -2 };
-const TOKEN = /^(r|[A-G](?:##|#|bb|b)?\d(?:\+[A-G](?:##|#|bb|b)?\d)*)([whqest])(\.{0,2})(3?)(~?)$/;
+const TOKEN = /^(r|[A-G](?:##|#|bb|b)?\d(?:\+[A-G](?:##|#|bb|b)?\d)*)([whqestx])(\.{0,2})(3?)(~?)$/;
 
 function parseToken(tok) {
   const m = TOKEN.exec(tok);

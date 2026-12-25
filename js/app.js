@@ -4683,9 +4683,9 @@ $('wuStart').onclick = startWarmup;
 // ================= notation editor =================
 const noteIcon = (id) => {
   const filled = !['w', 'h'].includes(id);
-  const flags = { e: 1, s: 2, t: 3 }[id] || 0;
+  const flags = { e: 1, s: 2, t: 3, x: 4 }[id] || 0, gap = flags > 3 ? 3.1 : 4.2;
   let f = '';
-  for (let i = 0; i < flags; i++) f += `<path d="M15.2 ${3 + i * 4.2}c0 2.6 4.3 3.4 3.4 7.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>`;
+  for (let i = 0; i < flags; i++) f += `<path d="M15.2 ${3 + i * gap}c0 2.6 4.3 3.4 3.4 7.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>`;
   const head = `<ellipse cx="10.5" cy="18" rx="4.4" ry="3.1" transform="rotate(-22 10.5 18)" ${filled ? 'fill="currentColor"' : 'fill="none" stroke="currentColor" stroke-width="1.8"'}/>`;
   const stem = id === 'w' ? '' : '<path d="M14.6 17.2V3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>';
   return `<svg viewBox="0 0 24 24" class="nt">${head}${stem}${f}</svg>`;
@@ -6040,7 +6040,7 @@ $('nwCreate').onclick = () => {
   if (bars) {
     const ml = Math.round((b * 4 * ED_DIV) / bt);
     const total = (sc.pickup || 0) + bars * ml;
-    const fill = (len) => { const out = []; for (const [L, d, dots] of [[192, 'w', 0], [144, 'h', 1], [96, 'h', 0], [72, 'q', 1], [48, 'q', 0], [36, 'e', 1], [24, 'e', 0], [12, 's', 0], [6, 't', 0]]) while (len >= L) { out.push({ d, dots, rest: true, n: [] }); len -= L; } return out; };
+    const fill = (len) => { const out = []; for (const [L, d, dots] of [[192, 'w', 0], [144, 'h', 1], [96, 'h', 0], [72, 'q', 1], [48, 'q', 0], [36, 'e', 1], [24, 'e', 0], [12, 's', 0], [6, 't', 0], [3, 'x', 0]]) while (len >= L) { out.push({ d, dots, rest: true, n: [] }); len -= L; } return out; };
     sc.parts.forEach((p) => p.staves.forEach((s) => {
       if (sc.pickup) s.ev.push(...fill(sc.pickup));
       for (let i = 0; i < bars; i++) s.ev.push(...fill(ml));
@@ -6951,7 +6951,7 @@ function barHear(gi, m) {
 $('eaPlaus').onclick = () => plausOpen();
 
 // ----- quick change of a single note: opens beside a note that is tapped while checking -----
-const NQ_DUR = ['w', 'h', 'q', 'e', 's', 't'];
+const NQ_DUR = ['w', 'h', 'q', 'e', 's', 't', 'x'];
 const nqName = (n) => { const F = editor.fifthsHere(), s = spell(n.m, F, n.p || 0), de = settings.naming !== 'en'; const b = de && s.step === 'B' ? (s.alter === -1 ? 'B' : 'H') : s.step, al = de ? (s.alter === 1 ? 'is' : s.alter === -1 ? (s.step === 'B' ? '' : /[EA]/.test(s.step) ? 's' : 'es') : '') : s.alter === 1 ? '♯' : s.alter === -1 ? '♭' : ''; return b + al + s.oct; };
 function nqBar() { const L = edLayout(editor.sc); return { L, m: L.measAt(Math.max(0, editor.timeOf(editor.staff, editor.sel - 1, editor.voice))) }; }
 // the bar as it was read, under the piece of the scanned sheet; a tap on a note in it opens the tools in the same window
@@ -7012,7 +7012,7 @@ function nqSync(place = false) {
     + (R ? `<div class="nq-q">${many === 1 ? 'Tippe auf die letzte Note, die dazugehören soll. Auch die Pfeile oben erweitern.' : 'Alles hier gilt für die gewählten Noten zusammen.'}</div>` : '')
     + (!R && !e.rest && e.n.length > 1 ? `<div class="nq-r nq-ch">${b('all', 'Akkord', 'Alle Töne des Akkords', one == null)}${e.n.map((q, i) => b('n:' + i, esc(nqName(q)), 'Nur diesen Ton', one === i)).join('')}</div>` : '')
     + (R ? `<div class="nq-r">${b('down', ico('down'), 'Tiefer')}${b('up', ico('up'), 'Höher')}</div>` : e.rest ? '' : `<div class="nq-r">${b('down', ico('down'), 'Tiefer')}${b('up', ico('up'), 'Höher')}${b('acc:-1', '♭', 'Mit b', same && alt === -1, 'ac')}${b('acc:0', '♮', 'Ohne Vorzeichen', same && alt === 0, 'ac')}${b('acc:1', '♯', 'Mit Kreuz', same && alt === 1, 'ac')}</div>`)
-    + `<div class="nq-r">${NQ_DUR.map((d) => b('d:' + d, noteIcon(d), (DURS.find((x) => x.id === d) || {}).name || d, !R && e.d === d)).join('')}${b('dot', '<i class="nq-dot"></i>', 'Punktiert', !R && !!e.dots)}${P || R ? '' : b('tri', '3', 'Triole: Notenwert wählen', e.tup === true || !!nq.tri)}</div>`
+    + `<div class="nq-r nq-dur">${NQ_DUR.map((d) => b('d:' + d, noteIcon(d), (DURS.find((x) => x.id === d) || {}).name || d, !R && e.d === d)).join('')}${b('dot', '<i class="nq-dot"></i>', 'Punktiert', !R && !!e.dots)}${P || R ? '' : b('tri', '3', 'Triole: Notenwert wählen', e.tup === true || !!nq.tri)}</div>`
     + (!P && !R && (e.tup === true || nq.tri) ? `<div class="nq-r nq-tri"><span>Triole</span>${['h', 'q', 'e', 's'].map((d) => b('t3:' + d, `${noteIcon(d)}<sup>3</sup>`, `${{ h: 'Halbe', q: 'Viertel', e: 'Achtel', s: 'Sechzehntel' }[d]}triole`, triBase === d)).join('')}${b('t3:', 'keine', 'Keine Triole')}</div>` : '')
     + (bow ? `<div class="nq-r nq-tri"><span>Bogen</span>${b('bow:-1', '‹ kürzer', 'Bindebogen eine Note kürzer')}${b('bow:1', 'länger ›', 'Bindebogen eine Note länger')}</div>` : '')
     + (P ? '' : `<div class="nq-r nq-t nq-dup">${b('multi', `${ico('layers')} Mehrere`, 'Mehrere Noten oder Akkorde nebeneinander wählen', !!R)}${b('dup:-1', 'Kopie davor', many > 1 ? 'Die gewählten Noten davor noch einmal' : 'Dieselbe Note davor noch einmal')}${b('dup:1', 'Kopie danach', many > 1 ? 'Die gewählten Noten danach noch einmal' : 'Dieselbe Note danach noch einmal')}</div>`)
@@ -7116,7 +7116,7 @@ function nqPre(a, v, e) {
     if (a === 'up' || a === 'down') { const dir = a === 'up' ? 1 : -1; if (ns.length === 1 && e.n.length > 1) { takt.stepTone(ns[0], e.n, dir, (m, d) => editor.shiftM(m, d, F)); ns[0].p = 0; } else ns.forEach((n) => { n.m = editor.shiftM(n.m, dir, F); n.p = 0; }); sort(); }
     else if (a === 'acc') { ns.forEach((n) => editor.accOn(n, +v)); sort(); }
     else if (a === 'd') { e.d = v; e.dots = 0; }
-    else if (a === 'dot') e.dots = e.dots || e.d === 't' ? 0 : 1;
+    else if (a === 'dot') e.dots = e.dots || e.d === 'x' ? 0 : 1;
     else if (a === 'rest') { e.rest = !e.rest; e.n = e.rest ? [] : [{ m: editor.refPitch(), p: 0 }]; delete e.tie; nq.ni = null; }
     else if (a === 'tone') { const n = { m: editor.shiftM(e.n[e.n.length - 1].m, 2, F), p: 0 }; e.n.push(n); nq.ni = e.n.length - 1; }
     else if (a === 'ins') { P.ev.splice(nq.pre + 1, 0, JSON.parse(JSON.stringify(e))); nq.pre++; nq.ni = null; }
@@ -8217,7 +8217,7 @@ async function omrShow() {
   $('omrUse').disabled = !n; $('omrNew').disabled = !n; $('omrSave').disabled = false;
   omrTray();
 }
-const DUR_LEN = { w: 192, h: 96, q: 48, e: 24, s: 12, t: 6 };
+const DUR_LEN = { w: 192, h: 96, q: 48, e: 24, s: 12, t: 6, x: 3 };
 // whole piece: a new tab with all parts, clefs, key and metre
 $('omrNew').onclick = () => omrTake();
 async function omrTake(at = null) {
@@ -8607,7 +8607,7 @@ function edCtxItems(kind) {
     '-', it('rest', 'In Pause umwandeln'), it('del', 'Löschen'), it('props', 'Eigenschaften …'),
   ];
 }
-const NOTE_GLYPHS = { w: '𝅝', h: '𝅗𝅥', q: '♩', e: '♪', s: '𝅘𝅥𝅯', t: '𝅘𝅥𝅰' };
+const NOTE_GLYPHS = { w: '𝅝', h: '𝅗𝅥', q: '♩', e: '♪', s: '𝅘𝅥𝅯', t: '𝅘𝅥𝅰', x: '𝅘𝅥𝅱' };
 function edCtxHtml(items) {
   const ev = editor.selEv();
   const onOf = (id) => { const c = CMDS.find((x) => x.id === id); try { return c && c.on && c.on(ev); } catch (e) { return false; } };
