@@ -582,12 +582,7 @@ export function toScoreNet(results, { title = 'Erkannte Noten', spans = null } =
       order.forEach((h) => { if (h.attr.tie > 0.5 && h.al !== ka[h.key[0]]) tieAlt[h.key] = h.al; else delete tieAlt[h.key]; });
       const note = (hs) => { const n = []; [...hs].sort((p, q) => p.m - q.m).forEach((h) => { if (!n.some((q) => q.m === h.m)) n.push({ m: h.m, p: Math.sign(h.al) }); }); return n; };
       const rest = (len) => decompose(len).map((p) => ({ d: p.d, dots: p.dots, rest: true, n: [] }));
-      // the same heads read once more as a second voice (two stems at one note): the voice that only repeats some notes of the other one goes
-      let V = v; if (v[0].length && v[1] && v[1].length) {
-        const S = v.map((l) => l.filter((q) => !q.whole && !q.e.rest)), nk = (q) => (q.e.h || []).map((h) => `${Math.round(q.t)}:${h.m}`), sound = S.map((l) => l.reduce((a, q) => a + q.l, 0));
-        for (const i of [1, 0]) { const o = 1 - i, all = new Set(S[o].flatMap(nk)); if (V === v && S[i].length && S[i].length < S[o].length && sound[i] < L - 0.5 && sound[i] < sound[o] && !v[i].some((q) => q.whole || q.e.rest) && S[i].every((q) => nk(q).every((x) => all.has(x)))) V = [v[o], []]; }
-      }
-      const two = V[0].some((q) => !q.whole && !q.e.rest) && V[1] && V[1].some((q) => !q.whole && !q.e.rest), blank = (len, vi) => { const r = rest(len); if (two || vi) r.forEach((e) => { e.hid = true; }); return r; };
+      const two = v[0].some((q) => !q.whole && !q.e.rest) && v[1] && v[1].some((q) => !q.whole && !q.e.rest), blank = (len, vi) => { const r = rest(len); if (two || vi) r.forEach((e) => { e.hid = true; }); return r; };
       const build = (list, vi) => {
         const out = []; let t = 0;
         for (const q of list) {
@@ -610,12 +605,12 @@ export function toScoreNet(results, { title = 'Erkannte Noten', spans = null } =
         }
         if (t < L - 0.5) o.push(...rest(Math.round(L - t))); return { c: +c.toFixed(1), ev: o };
       });
-      const a = build(V[0], 0);
+      const a = build(v[0], 0);
       const cl = c0; if (st.clef == null) st.clef = cl; else if (cl !== shown && a[0]) a[0].clef = cl;
       let sh = cl;
       for (const c of chg) { const e = a.find((q) => q._x > c.x); if (e && c.clef !== sh) { e.clef = c.clef; sh = c.clef; } }
       shown = sh;
-      st.ev.push(...a); if (st.v2) st.v2.push(...build(V[1] || [], 1));
+      st.ev.push(...a); if (st.v2) st.v2.push(...build(v[1], 1));
     });
     if (st.clef == null) st.clef = clef0;
     return st;
