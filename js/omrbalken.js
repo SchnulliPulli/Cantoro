@@ -43,10 +43,13 @@ export function restHeight(img, r, s) {
 export function fourBeams(img, staves) {
   if (!BALKEN.on) return;
   for (const st of staves) {
-    const B = [];
-    for (const h of st.H) { if (h.p.t < 0.25) continue; const u = h.attr.up, v = h.attr.down, b = beamDepth(img, h, st.s, u >= v ? -1 : 1), f = sure(b.depth, BALKEN.note); if (!f) continue; h.x4 = f; h.sx = b.x; if (f > 0.5) B.push(b); }
-    // the black block of four beams looks like a head now and then
-    if (B.length) st.H = st.H.filter((h) => !B.some((b) => Math.abs(h.x - b.x) < st.s * 1.1 && h.y > b.y0 - st.s * 0.2 && h.y < b.y1 + st.s * 0.2));
+    const within = (o, b) => o.y > b.y0 - st.s * 0.2 && o.y < b.y1 + st.s * 0.2; let B = [];
+    for (const h of st.H) { if (h.p.t < 0.25) continue; const d = h.attr.up >= h.attr.down ? -1 : 1, b = beamDepth(img, h, st.s, d), f = sure(b.depth, BALKEN.note); if (f) B.push({ ...b, h, d, f }); }
+    // heads of the same kind right above or below the note are its own chord: then that was taken for a block
+    B = B.filter((b) => !st.H.some((o) => o !== b.h && Math.abs(o.x - b.h.x) < st.s * 0.4 && within(o, b) && (o.k === b.h.k || b.h.p[o.k] > 0.2)));
+    for (const b of B) { b.h.x4 = b.f; b.h.sx = b.x; }
+    // the black block of four beams looks like a head now and then: on the wrong side of the stem, between two notes
+    if (B.length) st.H = st.H.filter((o) => o.x4 || !B.some((b) => { const u = -b.d * (o.x - b.x); return b.f > 0.5 && u > st.s * 0.3 && u < st.s * 1.15 && within(o, b); }));
     for (const r of st.R) { if (r.p.Rt < 0.25) continue; const f = sure(restHeight(img, r, st.s), BALKEN.rest); if (f) r.x4 = f; }
   }
 }
