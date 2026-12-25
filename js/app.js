@@ -410,7 +410,7 @@ function shortcut(e) {
     if (d) { navTo(+d[1] ? TAB_ORDER[+d[1] - 1] : 'scan'); return true; }
     if (c === 'ArrowUp') { setKeys(currentKeys() - keyStep()); return true; }
     if (c === 'ArrowDown') { setKeys(currentKeys() + keyStep()); return true; }
-    if (c === 'KeyW') { if (activeTab !== 'score') showTab('score'); practiceSpot(); return true; }
+    if (c === 'KeyW') { if (activeTab === 'sing') notesView('score'); else if (activeTab !== 'score') showTab('score'); practiceSpot(); return true; }
     if (c === 'KeyL') { $('loopOn').checked = !$('loopOn').checked; applyLoop(); toast('Schleife ' + ($('loopOn').checked ? 'an' : 'aus'), 1000); return true; }
     if (c === 'KeyA') { $('setA').click(); toast('Schleife ab Takt ' + $('loopA').value, 1000); return true; }
     if (c === 'KeyB') { $('setB').click(); toast('Schleife bis Takt ' + $('loopB').value, 1000); return true; }
@@ -652,6 +652,7 @@ $('scrollLock').onclick = () => {
 function navTo(t) {
   // two entries of their own at the bottom of the phone; "Noten" in the top bar opens the view that was used last
   if (getComputedStyle($('bottomNav')).display !== 'none') { if (inNotes(t) && inNotes() && (t !== activeTab || t === 'sing')) { if (t !== 'sing' && activeTab !== 'sing') $('library').classList.add('hidden'); notesView(t); return; } }
+  else if (activeTab === 'sing' && inNotes(t) && t !== 'sing') { notesView(t); return; } // the piece on the stand comes along
   else if (t === 'score' && !inNotes() && ['edit', 'sing'].includes(settings.notenView)) t = settings.notenView;
   showTab(t); if (t === 'sing') singHome();
   if (t === 'play' && isPhone && settings.playKeys && !pianoMode) setPianoMode(true); // keys-only fullscreen: phones only
