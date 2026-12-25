@@ -2,6 +2,8 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 mkdirSync('bilder', { recursive: true });
+// never longer than this: the log and the pictures say how far it came
+setTimeout(() => { console.log('FAIL Zeit abgelaufen'); pic('zeit'); process.exit(1); }, 420000).unref();
 const adb = (...a) => { try { return execFileSync('adb', a, { encoding: 'utf8', maxBuffer: 5e7, timeout: 60000 }); } catch (e) { return String(e.stdout || '') + String(e.stderr || e.message); } };
 const sh = (c) => adb('shell', c), wait = (s) => new Promise((r) => setTimeout(r, s * 1000));
 let bad = 0, nr = 0;
@@ -9,13 +11,13 @@ const ok = (n, v, x = '') => { if (!v) bad++; console.log(v ? 'ok  ' : 'FAIL', n
 const pic = (n) => { try { writeFileSync(`bilder/${String(++nr).padStart(2, '0')}_${n}.png`, execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 5e7 })); } catch (e) { console.log('kein Bild', e.message); } };
 // what stands on the screen: [text, x, y, enabled]
 const screen = () => { sh('uiautomator dump /sdcard/ui.xml'); return [...sh('cat /sdcard/ui.xml').matchAll(/<node [^>]*?text="([^"]*)"[^>]*?content-desc="([^"]*)"[^>]*?enabled="(\w+)"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/g)].map((m) => [m[1] || m[2], (+m[4] + +m[6]) / 2, (+m[5] + +m[7]) / 2, m[3] === 'true']).filter((x) => x[0]); };
-async function tap(re, tries = 8) { for (let i = 0; i < tries; i++) { const s = screen(), t = s.find((x) => re.test(x[0]) && x[3]); if (t) { console.log('   tippe:', t[0]); sh(`input tap ${t[1]} ${t[2]}`); await wait(1.5); return true; } await wait(1); } console.log('   nicht gefunden:', String(re), JSON.stringify(screen().map((x) => x[0]).slice(0, 30))); return false; }
+async function tap(re, tries = 8) { for (let i = 0; i < tries; i++) { const s = screen(), w = s.find((x) => /isn.t responding/.test(x[0])) && s.find((x) => x[0] === 'Wait'); if (w) { sh(`input tap ${w[1]} ${w[2]}`); await wait(2); continue; } const t = s.find((x) => re.test(x[0]) && x[3]); if (t) { console.log('   tippe:', t[0]); sh(`input tap ${t[1]} ${t[2]}`); await wait(1.5); return true; } await wait(1); } console.log('   nicht gefunden:', String(re), JSON.stringify(screen().map((x) => x[0]).slice(0, 30))); return false; }
 // a call into the page over the developer connection of Chrome
 async function page(code, gesture = false) {
   adb('forward', 'tcp:9222', 'localabstract:chrome_devtools_remote');
-  let t; for (let i = 0; i < 20 && !t; i++) { try { t = (await (await fetch('http://127.0.0.1:9222/json')).json()).find((x) => x.type === 'page' && x.url.includes('piano.daeubler.eu')); } catch (e) { /* not there yet */ } if (!t) await wait(2); }
+  let t; for (let i = 0; i < 20 && !t; i++) { try { t = (await (await fetch('http://127.0.0.1:9222/json', { signal: AbortSignal.timeout(5000) })).json()).find((x) => x.type === 'page' && x.url.includes('piano.daeubler.eu')); } catch (e) { /* not there yet */ } if (!t) await wait(2); }
   if (!t) throw new Error('Seite nicht gefunden');
-  const w = new WebSocket(t.webSocketDebuggerUrl); await new Promise((r, n) => { w.onopen = r; w.onerror = () => n(new Error('keine Verbindung')); });
+  const w = new WebSocket(t.webSocketDebuggerUrl); await new Promise((r, n) => { w.onopen = r; w.onerror = () => n(new Error('keine Verbindung')); setTimeout(() => n(new Error('keine Verbindung (Zeit)')), 10000); });
   const r = await new Promise((done, no) => { const z = setTimeout(() => no(new Error('Zeit abgelaufen: ' + code.slice(0, 80))), 40000); w.onmessage = (m) => { clearTimeout(z); done(JSON.parse(m.data)); }; w.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression: code, awaitPromise: true, returnByValue: true, userGesture: gesture } })); });
   w.close(); if (r.result.exceptionDetails) throw new Error(JSON.stringify(r.result.exceptionDetails).slice(0, 400)); return r.result.result.value;
 }
@@ -28,7 +30,7 @@ try {
   adb('root'); await wait(3); adb('wait-for-device');
   sh('echo "chrome --disable-fre --no-first-run --no-default-browser-check --remote-allow-origins=*" > /data/local/tmp/chrome-command-line; chmod 644 /data/local/tmp/chrome-command-line; am set-debug-app --persistent com.android.chrome');
   console.log(sh('dumpsys package com.android.chrome | grep versionName | head -1').trim());
-  sh('mkdir -p /sdcard/Documents/Noten');
+  sh('settings put global hide_error_dialogs 1; mkdir -p /sdcard/Documents/Noten');
   console.log(adb('install', '-r', 'Cantoro.apk').trim());
   await start(); pic('start');
   let s = await until((x) => x.app); ok('Leitung zur App steht', !!s.app, JSON.stringify(s));
