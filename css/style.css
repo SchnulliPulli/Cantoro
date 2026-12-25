@@ -2257,6 +2257,10 @@ body.tm-on :is(#plausCard, #nq) { display: none !important; }
 .ar-rows { display: grid; gap: 8px; margin-top: 10px; } .ar-row { display: grid; grid-template-columns: 110px minmax(0, 1fr); align-items: center; gap: 8px; font-size: 13.5px; }
 .ar-bars { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; max-height: 260px; overflow: auto; } .ar-bar { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--line); border-radius: 10px; padding: 3px 4px 3px 7px; } .ar-bar small { color: var(--muted); font-size: 11px; } .ar-bar button { min-width: 36px; height: 34px; border: 0; border-radius: 8px; background: var(--panel2); color: var(--ink); font: inherit; font-weight: 650; cursor: pointer; } .ar-bar button.on { background: var(--accent); color: #fff; }
 .ar-pick { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 10px; } .ar-pick .chip { height: 38px; } .ar-pick .chip.on { background: var(--accent); color: #fff; border-color: var(--accent); } .ar-pick input { flex: 1 1 130px; }
+@media (min-width: 861px) { .ar-pre { position: sticky; top: 0; max-height: calc(100vh - 124px); overflow: auto; } .ar-h { position: sticky; top: 0; z-index: 2; background: inherit; } }
+/* arranging: ready-made styles in one row, sections folded */
+.ar-rec { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; } .ar-rec .chip { height: 38px; } .ar-rec .chip.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+.ar-secs { margin-top: 10px; } .ar-secs summary { cursor: pointer; font-size: 13.5px; padding: 8px 0; color: var(--accent); } .ar-secs .ar-row small { grid-column: 2; margin-top: -4px; }
 @media (max-width: 860px) { .ar { grid-template-columns: minmax(0, 1fr); } .ar > .card { grid-column: 1; grid-row: auto; } .ar-pic { padding: 6px; } }
 @media (max-width: 900px) { .tools-bar button { flex-direction: column; gap: 2px; font-size: 11.5px; padding: 5px 4px; } }
 @media (max-width: 620px) { .tools-bar { overflow-x: auto; scrollbar-width: none; } .tools-bar button { flex: 1 0 auto; min-width: 60px; } }

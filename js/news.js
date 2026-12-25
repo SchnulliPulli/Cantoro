@@ -1,6 +1,11 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 113, items: [
+    'Arrangieren gründlich überarbeitet: fertige Stile (Klassisch, Festlich, Romantisch, Andächtig, Pop-Ballade, Jazz), bewegte Stimmen mit Durchgängen und Vorhalten, reichere Akkorde und ein fließender Bass',
+    'Aufbau über das ganze Stück: Steigerung, Strophe und Refrain, mehrere Strophen mit Rückung, Vorspiel und Schluss. Jeder Abschnitt lässt sich einzeln wählen, zum Beispiel mit der Melodie im Tenor',
+    'Neue Besetzungen: Barbershop, fünfstimmiger Chor, Streichtrio, Blockflöten, Blechbläserquintett und Combo. „Andere Fassung“ zeigt eine weitere Lösung',
+  ] },
   { v: 112, items: [
     'Flügel: Der Anschlag verändert jetzt den Klang, nicht nur die Lautstärke. Es gibt echte Aufnahmen in fünf Anschlagstärken, von weich und dunkel bis hart und hell (am Handy drei)',
     'Rechtsklick-Menüs in der ganzen App: Noten, Dateien, Scans, Seiten, Prüfen, PDFs, Klavier und Aufnahmen. Das Menü des Browsers erscheint nicht mehr',
