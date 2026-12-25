@@ -40,7 +40,7 @@ export async function saveJob(job, pages, title) {
     if (!p.from) return false; if (!p.key) p.key = job.id + ':' + uid();
     let f = saved.get(p.from.blob); if (!f || !f.startsWith(job.id)) { f = job.id + ':' + uid(); saved.set(p.from.blob, f); files.push({ id: f, blob: p.from.blob }); }
     if (p.thumb && p.small !== p.thumb) { p.small = p.thumb; p.tb = await new Promise((ok) => p.thumb.toBlob(ok, 'image/jpeg', 0.8)); }
-    P.push({ thumb: p.tb || null, key: p.key, file: f, page: p.from.page ?? null, photo: p.photo, quad: p.quad, half: p.half, turn: p.turn, blur: !!p.blur, done: !!p.res });
+    P.push({ thumb: p.tb || null, key: p.key, file: f, page: p.from.page ?? null, photo: p.photo, quad: p.quad, half: p.half, turn: p.turn, blur: !!p.blur, skip: !!p.skip, done: !!p.res });
   }
   await run(['files', 'jobs'], 'readwrite', (F, J) => { files.forEach((f) => F.put(f)); J.put({ id: job.id, at: Date.now(), title, busy: job.busy || null, soft: !!job.soft, live: job.live || null, pages: P }); });
   return true;

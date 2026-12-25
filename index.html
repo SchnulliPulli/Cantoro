@@ -125,12 +125,14 @@ try { const p = new URLSearchParams(location.search), s = JSON.parse(localStorag
   <div id="docTabs" class="doctabs" role="tablist" aria-label="Geöffnete Stücke">
     <button id="dtFiles" class="dt-files" title="Dateien: Bibliothek, Übungsstücke, öffnen, neu"><svg class="i"><use href="#i-folder"/></svg><span>Dateien</span></button>
     <div id="dtList" class="dt-list"></div>
+    <button id="dtSave" class="dt-save hidden" title="Stück in „Dateien“ speichern (Strg+S)"><svg class="i"><use href="#i-download"/></svg><span>Speichern</span></button>
     <button id="dtAdd" class="dt-add" title="Neues Stück in neuem Tab (Alt+N)"><svg class="i"><use href="#i-plus"/></svg></button>
     <button id="dtMore" class="dt-add" title="Tab-Menü: duplizieren, umbenennen, schließen, alle Tabs"><svg class="i"><use href="#i-down"/></svg></button>
     <div id="dtView" class="dt-view" role="radiogroup" aria-label="Ansicht">
       <button data-view="score" title="Ansehen, anhören und üben (Alt+2)"><svg class="i"><use href="#i-music"/></svg><span>Ansehen &amp; Üben</span></button>
       <button data-view="edit" title="Bearbeiten im Notensatz (Alt+7)"><svg class="i"><use href="#i-pen"/></svg><span>Bearbeiten</span></button>
     </div>
+    <button id="dtSide" class="dt-add dt-side" aria-haspopup="menu" title="Bedienung oben oder neben den Noten" aria-label="Bedienung oben oder neben den Noten"><svg class="i"><use href="#i-cols"/></svg></button>
   </div>
   <div id="dtMenu" class="dt-menu hidden"></div>
   <div id="verDlg" class="ed-props hidden" role="dialog" aria-label="Versionsverlauf"><div class="ed-props-box ver-box">
@@ -658,7 +660,7 @@ try { const p = new URLSearchParams(location.search), s = JSON.parse(localStorag
             <label class="btn"><svg class="i"><use href="#i-folder"/></svg> Öffnen (MusicXML, MXL, capella, MIDI, Projekt)<input type="file" id="edOpen" accept=".musicxml,.xml,.mxl,.capx,.mid,.midi,.json,.cantoro" hidden></label>
           </div>
           <div class="row-inline">
-            <button class="btn primary" id="edSave"><svg class="i"><use href="#i-book"/></svg> In Bibliothek speichern</button>
+            <button class="btn primary" id="edSave"><svg class="i"><use href="#i-book"/></svg> In Dateien speichern</button>
           </div>
           <h3>Exportieren</h3>
           <div id="edExports" class="ed-exports"></div>
@@ -1161,6 +1163,7 @@ try { const p = new URLSearchParams(location.search), s = JSON.parse(localStorag
         <div id="omrEmpty" class="omr-empty"><span class="fine">Bild oder PDF hierher ziehen<br>oder mit Strg+V einfügen</span><span class="coarse">Fotografiere das Notenblatt oder<br>wähle ein Foto oder PDF</span><div id="omrOld" class="omr-old hidden"></div></div>
         <div id="omrBusy" class="omr-busy hidden"><b></b><span class="a2n-bar"><i></i></span><button class="omr-hold" id="omrHold" title="Sofort anhalten. Fertig gelesene Seiten bleiben erhalten">Anhalten</button></div>
       </div>
+      <div id="omrPick" class="omr-pick hidden" role="group" aria-label="Welche Seiten sollen gelesen werden?"><span>Seiten</span><input type="text" inputmode="text" placeholder="z. B. 1–4, 7" aria-label="Seiten, zum Beispiel 1–4, 7" autocomplete="off" spellcheck="false"><button class="chip" data-p="all">Alle</button><button class="chip" data-p="none">Keine</button><button class="chip" data-p="one">Nur diese</button></div>
       <div class="omr-pics">
         <div id="omrTray" class="omr-tray hidden"></div>
         <div id="omrPgAct" class="omr-pgact hidden"><b id="omrPgNo"></b>
@@ -1366,7 +1369,7 @@ try { const p = new URLSearchParams(location.search), s = JSON.parse(localStorag
               <button data-sec="imslp" role="tab"><svg class="i"><use href="#i-search"/></svg> IMSLP</button>
             </nav>
             <section class="lib-sec" id="libSecMine">
-              <div class="lib-bar"><input type="search" id="libSearch" placeholder="Stücke durchsuchen …" class="search"><select id="libSort" aria-label="Sortierung"><option value="recent">Zuletzt geöffnet</option><option value="az">Titel A–Z</option><option value="new">Neu hinzugefügt</option></select></div>
+              <div class="lib-bar"><input type="search" id="libSearch" placeholder="Stücke durchsuchen …" class="search"><select id="libSort" aria-label="Sortierung"><option value="recent">Zuletzt geöffnet</option><option value="az">Titel A–Z</option><option value="new">Neu hinzugefügt</option></select><div class="lib-how" id="libHow" role="radiogroup" aria-label="Darstellung"><button data-how="list" role="radio" title="Alle Stücke auf einmal" aria-label="Alle Stücke auf einmal"><svg class="i"><use href="#i-grid"/></svg></button><button data-how="tree" role="radio" title="Als Baum mit Ordnern und Unterordnern" aria-label="Als Baum mit Ordnern"><svg class="i"><use href="#i-folder"/></svg></button></div></div>
               <div class="lib-filter" id="libFilter"><div class="lib-types" id="libTypes"><button data-ty="all" class="on">Alle</button><button data-ty="score">Noten</button><button data-ty="doc">PDF &amp; Bilder</button></div>
               <div id="libFolders" class="lib-folders"></div></div>
               <div id="libList" class="lib-list"><p class="muted small">Noch keine eigenen Stücke – öffne eine Datei.</p></div>
@@ -1541,7 +1544,7 @@ try { const p = new URLSearchParams(location.search), s = JSON.parse(localStorag
       <tr><td><kbd>Strg</kbd>+<kbd>Alt</kbd>+<kbd>1</kbd>/<kbd>2</kbd></td><td>Stimme 1 / Stimme 2 im selben System</td></tr>
       <tr><td><kbd>Einfg</kbd> · <kbd>Strg</kbd>+<kbd>Entf</kbd> · <kbd>Strg</kbd>+<kbd>←</kbd>/<kbd>→</kbd> · <kbd>Strg</kbd>+<kbd>G</kbd></td><td>Takt einfügen · Takt(e) löschen · Takt springen · Gehe zu Takt</td></tr>
       <tr><td><kbd>Alt</kbd>+<kbd>N</kbd> · <kbd>Alt</kbd>+<kbd>W</kbd> · <kbd>Alt</kbd>+<kbd>Bild↑</kbd>/<kbd>Bild↓</kbd> · <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd></td><td>Tabs: neues Stück · schließen · wechseln · geschlossenen wiederherstellen</td></tr>
-      <tr><td><kbd>Strg</kbd>+<kbd>S</kbd> · <kbd>Strg</kbd>+<kbd>O</kbd></td><td>In Bibliothek speichern · Datei öffnen</td></tr>
+      <tr><td><kbd>Strg</kbd>+<kbd>S</kbd> · <kbd>Strg</kbd>+<kbd>O</kbd></td><td>In Dateien speichern · Datei öffnen</td></tr>
     </table>
     <h3>Touch</h3>
     <table class="help-t">

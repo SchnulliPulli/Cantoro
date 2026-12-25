@@ -1809,7 +1809,7 @@ export class Editor {
         const xml = toMusicXML(view.sc, { view: true, sel, marks: view.marks.concat(mm), chordWords: this.hooks.naming ? this.hooks.naming() : 'de', staffMap, win: this.win });
         this.staffMap = staffMap;
         const key = (this.sc.flow ? '~' : '') + xml + '|' + this.zoom + '|' + JSON.stringify(this.view) + '|' + JSON.stringify(this.win);
-        if (this.drawnKey === key && this.osmd.GraphicSheet && this.el.querySelector('svg') && !this.play) {
+        if (this.drawnKey === key && Math.abs(this.el.offsetWidth - this.drawnW) < 8 && this.osmd.GraphicSheet && this.el.querySelector('svg') && !this.play) {
           // same notes, same section: only the selection moved
           const sv = this.el.querySelector('svg'); if (sv && sv.style.transform) sv.style.transform = '';
           this.paintSel(domSel);
