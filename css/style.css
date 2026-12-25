@@ -2546,3 +2546,5 @@ body.tm-on :is(#plausCard, #nq) { display: none !important; }
 @media (max-height: 520px) { .dt-save span { display: none; } .dt-save { padding-inline: 9px; } }
 .pg-view { grid-template-columns: minmax(0, 1fr); min-width: 0; } #edPgInfo { overflow-wrap: anywhere; }
 @media (max-width: 960px) { .dt-view button:not(.on) span, .dt-save span { display: none; } .dt-save { padding-inline: 9px; } } /* tablet upright: the room is for the open pieces */
+/* the microphone starts where it is needed (Gesang, Stimmgerät, menu): up here only while it listens, to switch it off */
+#micBtn:not(.on) { display: none; }

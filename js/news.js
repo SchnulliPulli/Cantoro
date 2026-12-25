@@ -1,6 +1,10 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 124, items: [
+    'Kopfleiste: Das Mikrofon erscheint nur noch, solange es zuhört. Einschalten: in Gesang, Einsingen, Stimmgerät oder im Menü.',
+    'Tablet hochkant: mehr Platz für die offenen Tabs.',
+  ] },
   { v: 123, items: [
     'Android-App: Der Ordner für die Noten wird nur noch einmal ausgewählt. Danach sichert die App ohne Nachfrage (dafür die neue Cantoro.apk installieren).',
     'Tab-Leiste: Speichern, Neu, Ansichten und Layout stehen immer fest am rechten Rand. Der offene Tab ist immer ganz zu sehen.',
