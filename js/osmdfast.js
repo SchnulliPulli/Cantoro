@@ -93,7 +93,8 @@ class Outline {
 // same result as OSMD's own routine: per pixel column the first and last row that is drawn on
 function outlineOf(gm, unit) {
   const st = gm.getVFStave(), width = st.getWidth(), w = Math.floor(width);
-  if (!(w > 0)) return null;
+  // a bar without any width (only a change of key at the end of a line): nothing to measure, and no reason to give up on all others
+  if (!(w > 0)) { const n = Math.max(Math.ceil(gm.PositionAndShape.Size.width * unit) || 1, 1); return { skyLine: new Array(n).fill(0), bottomLine: new Array(n).fill(0) }; }
   gm.PositionAndShape.calculateAbsolutePositionsRecursive(0, 0);
   st.setX(0); st.setY(100); st.setWidth(w); gm.format(); st.setWidth(width);
   const c = new Outline(w);
@@ -115,15 +116,17 @@ export function patchSkyline(lib) {
   O.__sky = true;
   const load = O.prototype.load, render = O.prototype.render;
   O.prototype.load = function (xml, ...a) { this.__cols = typeof xml === 'string' && /<score-partwise/.test(xml.slice(0, 2000)) ? xml : null; return load.call(this, xml, ...a); };
-  let current = null; // the display that is drawing
-  O.prototype.render = function (...a) {
+  // also for laying out in several steps (js/pagelay.js), which does not go through render()
+  O.prototype.quick = function () {
     // from 80 bars on OSMD would use WebGL: reading back from the graphics card takes far longer than the canvas
     if (this.rules) this.rules.SkyBottomLineWebGLMinMeasures = Infinity;
     const calc = this.graphic && this.graphic.calculator;
     if (calc) { patchCalc(calc); patchSlurs(calc); }
-    patchText(this);
-    current = this;
-    try { return render.apply(this, a); } finally { current = null; }
+    patchText(this); if (calc) calc.__osmd = this;
+  };
+  O.prototype.render = function (...a) {
+    this.quick();
+    try { return render.apply(this, a); } finally { patchCursor(this); }
   };
   // the outline of a note sign never changes: measure each one once per size
   function patchGlyph(lines) {
@@ -141,6 +144,22 @@ export function patchSkyline(lib) {
       };
       return;
     }
+  }
+  // the heights of the notes: OSMD goes through the whole voice of the piece for every single bar
+  function patchNotes(lines) {
+    if (O.__notes) return; const gm = lines[0].Measures[0]; let P = gm && Object.getPrototypeOf(gm);
+    while (P && !Object.prototype.hasOwnProperty.call(P, 'correctNotePositions')) P = Object.getPrototypeOf(P);
+    if (!P) return; O.__notes = true;
+    const f = P.correctNotePositions;
+    P.correctNotePositions = function () {
+      const own = []; for (const e of this.staffEntries) for (const g of e.graphicalVoiceEntries) own.push(g.parentVoiceEntry);
+      this.getVoicesWithinMeasure = () => [{ VoiceEntries: own }];
+      try { return f.call(this); } finally { delete this.getVoicesWithinMeasure; }
+    };
+  }
+  // the coloured stripe of the cursor is a picture: made anew only when its width or colour changes
+  function patchCursor(osmd) {
+    for (const c of osmd.cursors || []) { if (c.__style) continue; c.__style = true; const f = c.updateStyle; let k = ''; c.updateStyle = function (w, o) { const q = this.cursorElement.width + JSON.stringify(o || this.cursorOptions); if (q === k && this.cursorElement.src) return; k = q; return f.call(this, w, o); }; }
   }
   // measuring a text in the page makes the browser lay everything out: once per text and font is enough
   function patchText(osmd) {
@@ -168,7 +187,7 @@ export function patchSkyline(lib) {
     P.__sky = true;
     const orig = P.calculateSkyBottomLines;
     P.calculateSkyBottomLines = function () {
-      const osmd = current;
+      const osmd = this.__osmd;
       if (skyStats.off || !osmd || !osmd.__cols) return orig.call(this);
       let done = false;
       try { done = fast(this, osmd, orig); } catch (e) { console.warn('skyline', e); }
@@ -179,7 +198,7 @@ export function patchSkyline(lib) {
     if (typeof osmd.__cols === 'string') osmd.__cols = columns(osmd.__cols);
     const lines = calc.musicSystems.flatMap((s) => s.StaffLines), R = calc.rules;
     if (!lines.length) return false;
-    patchGlyph(lines);
+    patchGlyph(lines); patchNotes(lines);
     const vis = osmd.Sheet.Instruments.map((i) => (i.Visible ? 1 : 0)).join('');
     const want = lines.map((l) => l.Measures.map((gm, i) => ({ gm, key: keyOf(gm, osmd.__cols, vis, l.Measures[i - 1]) })));
     const miss = want.flat().filter((w) => !w.key || !cache.has(w.key));
@@ -206,9 +225,9 @@ export function patchSkyline(lib) {
         return got && got.length === ws.length ? got : null;
       };
       let got = null;
-      if (!skyStats.pixels) try { got = miss.map((w) => outlineOf(w.gm, R.SamplingUnit)); if (got.some((g) => !g)) got = null; } catch (e) { got = null; } // something unusual: the original routine
-      if (!got) got = measure(miss);
-      if (!got) return false;
+      if (!skyStats.pixels) got = miss.map((w) => { try { return outlineOf(w.gm, R.SamplingUnit); } catch (e) { skyStats.why = e; return null; } });
+      const odd = got ? miss.filter((_, i) => !got[i]) : miss; // something unusual in a bar: the original routine, for that bar only
+      if (odd.length) { const m = measure(odd); if (!m) return false; skyStats.odd = (skyStats.odd || 0) + odd.length; if (got) odd.forEach((w, i) => { got[miss.indexOf(w)] = m[i]; }); else got = m; }
       if (cache.size > MAX) for (const k of cache.keys()) { if (cache.size <= MAX * 0.7) break; if (!want.some((l) => l.some((w) => w.key === k))) cache.delete(k); }
       miss.forEach((w, i) => { w.r = got[i]; if (w.key) cache.set(w.key, got[i]); });
     }

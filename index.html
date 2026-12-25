@@ -302,8 +302,8 @@ try { const p = new URLSearchParams(location.search), s = JSON.parse(localStorag
           </div>
           <div class="vm-h">Seitenformat</div>
           <div class="vm-grid" id="vmFmt">
-            <button data-fmt="Endless" class="wide"><b>Endlos</b> <small>keine festen Zeilen, passt sich an</small></button>
-            <button data-fmt="Original" class="wide"><b>Wie Original</b> <small>gleiche Zeilen und Seiten wie die Vorlage</small></button>
+            <button data-fmt="Endless" class="wide" title="Keine festen Zeilen, passt sich an"><b>Endlos</b> <small>keine festen Zeilen, passt sich an</small></button>
+            <button data-fmt="Original" class="wide" title="Gleiche Zeilen und Seiten wie die Vorlage"><b>Wie Original</b> <small>gleiche Zeilen und Seiten wie die Vorlage</small></button>
             <button data-fmt="A4_P">A4 hoch</button><button data-fmt="A4_L">A4 quer</button><button data-fmt="Letter_P">Letter hoch</button><button data-fmt="Letter_L">Letter quer</button>
           </div>
           <div class="vm-h">Aufteilung</div>
@@ -670,8 +670,8 @@ try { const p = new URLSearchParams(location.search), s = JSON.parse(localStorag
             <button class="btn primary" id="edSave"><svg class="i"><use href="#i-book"/></svg> In Dateien speichern</button>
           </div>
           <h3>Exportieren</h3>
+          <div class="row-inline wrap"><button class="btn" id="edPgGo"><svg class="i"><use href="#i-file"/></svg> PDF einrichten: Takte je Zeile, Zeilen je Seite …</button></div>
           <div id="edExports" class="ed-exports"></div>
-          <div class="row-inline wrap"><button class="btn" id="edPgGo"><svg class="i"><use href="#i-file"/></svg> Seitenlayout: Takte je Zeile, Größe, Abstände …</button></div>
           <label class="sw small"><input type="checkbox" id="edExpChords"><span>MIDI: Akkordsymbole als Begleitspur</span></label>
           <h3>Audio und Übe-Dateien</h3>
           <p class="muted small">Als MP3 oder WAV – das ganze Stück oder je Stimme eine Datei zum Üben, z. B. „Alt laut, Rest leise“.</p>
@@ -700,14 +700,14 @@ try { const p = new URLSearchParams(location.search), s = JSON.parse(localStorag
           <div class="pp hidden" data-pp="page">
           <div class="pg">
           <div class="pg-set" id="edPg">
+          <h3>Aufteilung</h3>
+          <div class="pg-ns"><div class="pg-n" title="So viele Takte stehen in jeder Zeile"><span id="edPgMplL">Takte je Zeile</span><div><button type="button" data-n="edPgMpl" data-d="-1" aria-label="Takte je Zeile: weniger">−</button><input id="edPgMpl" inputmode="numeric" autocomplete="off" aria-labelledby="edPgMplL"><button type="button" data-n="edPgMpl" data-d="1" aria-label="Takte je Zeile: mehr">+</button></div></div><div class="pg-n" title="So viele Notenzeilen (mit allen Stimmen) stehen auf jeder Seite"><span id="edPgLpsL">Zeilen je Seite</span><div><button type="button" data-n="edPgLps" data-d="-1" aria-label="Zeilen je Seite: weniger">−</button><input id="edPgLps" inputmode="numeric" autocomplete="off" aria-labelledby="edPgLpsL"><button type="button" data-n="edPgLps" data-d="1" aria-label="Zeilen je Seite: mehr">+</button></div></div><div class="pg-n" title="So viele Takte stehen auf jeder Seite"><span id="edPgBppL">Takte je Seite</span><div><button type="button" data-n="edPgBpp" data-d="-1" aria-label="Takte je Seite: weniger">−</button><input id="edPgBpp" inputmode="numeric" autocomplete="off" aria-labelledby="edPgBppL"><button type="button" data-n="edPgBpp" data-d="1" aria-label="Takte je Seite: mehr">+</button></div></div></div>
+          <p class="muted small">Leer = automatisch. Passt es nicht, werden die Noten von selbst kleiner. Eigene Umbrüche setzt du mit „Zeilenumbruch“ am Takt, sie bleiben erhalten.</p>
           <div class="pg-pre" id="edPgPre"><button type="button" data-l="normal">Normal</button><button type="button" data-l="big">Großdruck</button><button type="button" data-l="dense">Platz sparen</button><button type="button" data-l="a5">Chorheft A5</button></div>
           <div class="form-grid">
             <label>Gilt für <select id="edPgFor"><option value="score">Partitur</option><option value="parts">Einzelstimmen, Chorpartitur</option></select></label>
             <label>Papier <select id="edPgFmt"></select></label>
           </div>
-          <h3>Aufteilung</h3>
-          <div class="pg-ns"><div class="pg-n" title="So viele Takte stehen in jeder Zeile"><span id="edPgMplL">Takte je Zeile</span><div><button type="button" data-n="edPgMpl" data-d="-1" aria-label="Takte je Zeile: weniger">−</button><input id="edPgMpl" inputmode="numeric" autocomplete="off" aria-labelledby="edPgMplL"><button type="button" data-n="edPgMpl" data-d="1" aria-label="Takte je Zeile: mehr">+</button></div></div><div class="pg-n" title="So viele Notenzeilen (mit allen Stimmen) stehen auf jeder Seite"><span id="edPgLpsL">Zeilen je Seite</span><div><button type="button" data-n="edPgLps" data-d="-1" aria-label="Zeilen je Seite: weniger">−</button><input id="edPgLps" inputmode="numeric" autocomplete="off" aria-labelledby="edPgLpsL"><button type="button" data-n="edPgLps" data-d="1" aria-label="Zeilen je Seite: mehr">+</button></div></div><div class="pg-n" title="So viele Takte stehen auf jeder Seite"><span id="edPgBppL">Takte je Seite</span><div><button type="button" data-n="edPgBpp" data-d="-1" aria-label="Takte je Seite: weniger">−</button><input id="edPgBpp" inputmode="numeric" autocomplete="off" aria-labelledby="edPgBppL"><button type="button" data-n="edPgBpp" data-d="1" aria-label="Takte je Seite: mehr">+</button></div></div></div>
-          <p class="muted small">Leer = automatisch. Passt es nicht, werden die Noten von selbst kleiner. Eigene Umbrüche setzt du mit „Zeilenumbruch“ am Takt, sie bleiben erhalten.</p>
           <h3>Größe und Abstände</h3>
           <label class="pg-r"><span>Notengröße</span><input type="range" id="edPgZoom" min="40" max="200" step="5"><output></output></label>
           <label class="pg-r"><span>Zeilenabstand</span><input type="range" id="edPgSys" min="30" max="300" step="10"><output></output></label>

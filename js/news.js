@@ -2,6 +2,12 @@
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
   { v: 118, items: [
+    'Noten scannen: Tremolos zwischen zwei Noten (dicke Balken zwischen zwei Halben) werden erkannt, auch kleine Schlüsselwechsel mitten in der Zeile. Geht eine Linie von einer Hand in die andere, wird nicht mehr nachgefragt.',
+    'Noten scannen: Komponist und Textdichter werden auch bei alten Ausgaben gefunden („componirt von“, „Gedicht von“).',
+    'Exportieren: „PDF einrichten“ mit Takten je Zeile, Zeilen je Seite und Takten je Seite. Die Felder lagen im Fenster übereinander, das ist behoben.',
+    'Noten üben: Lange Stücke mit vielen Stimmen laufen auf dem Handy flüssig, auch beim Drehen des Bildschirms.',
+    'Ansicht-Menü: kleiner und viel schneller. Takte je Zeile und Zeilen je Seite werden übernommen. Was zu klein zum Lesen wäre, sagt die App.',
+    'Scannen: kleinere Knöpfe auf dem Handy, nichts ragt mehr aus dem Bild. Taktzahlen mit mitgezählter Wiederholung werden verstanden.',
     'PDF und Bilder: Zoom mit zwei Fingern, genau an der Stelle, an der du ziehst.',
     'PDF und Bilder: Die Seite, die du ansiehst, wird zuerst aufgebaut. Schnelles Blättern bleibt dadurch flüssig.',
     'Handy: mehr Platz fürs Blatt, Farben und Strichstärke erscheinen erst beim Schreiben. Fenster passen auch im Querformat.',

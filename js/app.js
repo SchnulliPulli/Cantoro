@@ -223,6 +223,8 @@ function buildKeyboards() {
   });
 }
 
+// writes a text only when it is new, and into the text that is there: cheap also beside a large sheet
+function put(el, t) { t = String(t); const n = el.firstChild; if (n && n === el.lastChild && n.nodeType === 3) { if (n.data !== t) n.data = t; } else el.textContent = t; }
 function updateKbInfoSoon() {
   if (updateKbInfo.pending) return;
   updateKbInfo.pending = true;
@@ -234,7 +236,7 @@ function updateKbInfo() {
   const first = k.whites[Math.min(k.whites.length - 1, Math.floor(k.scrollX / k.whiteW + 0.01))];
   const last = up.whites[Math.min(up.whites.length - 1, Math.floor((up.scrollX + up.viewport.clientWidth) / up.whiteW - 0.01))];
   const tr = settings.transpose ? ` · Transp. ${settings.transpose > 0 ? '+' : ''}${settings.transpose}` : '';
-  $('kbInfo').textContent = `${noteName(first, settings.naming)} – ${noteName(last, settings.naming)}${tr}`;
+  put($('kbInfo'), `${noteName(first, settings.naming)} – ${noteName(last, settings.naming)}${tr}`);
 }
 
 function userDown(midi, vel = 0.8, fromMidi = false) {
@@ -839,8 +841,9 @@ const score = new ScorePlayer({
     flashWrong: (m) => kbs.forEach((k) => k.flash(m, 'wrong')),
     flashOk: (m) => kbs.forEach((k) => k.flash(m, 'good', 250)),
     onState: () => { updateScoreUI(); syncMediaSession(); },
+    onBusy: (on) => { $('viewPill').classList.toggle('vm-busy', on); $('viewMenu').classList.toggle('vm-busy', on); if (on) return; syncView(); const r = score.layRes; if (!r) return; const w = r.want, g = r.got, t = [w.mpl > g.mpl && `${w.mpl} Takte je Zeile`, w.lps > g.lps && `${w.lps} Zeilen je Seite`].filter(Boolean); if (t.length) toast(`${t.join(' und ')} wären zu klein zum Lesen. Gezeigt: ${[w.mpl > g.mpl && `${g.mpl} ${g.mpl > 1 ? 'Takte' : 'Takt'}`, w.lps > g.lps && `${g.lps} ${g.lps > 1 ? 'Zeilen' : 'Zeile'}`].filter(Boolean).join(', ')}.`, 4000); },
     onStats: () => updateScoreStats(),
-    onStep: () => { $('barNum').textContent = score.currentMeasure(); showTempo(); markCurrentMeasure(); updateSeek(); if (scoreFocus) $('fbBar').textContent = `Takt ${score.currentMeasure()} / ${score.measureCount}`; syncSkipRest(); if (score.playing && mediaEl && lastMsBar !== score.currentMeasure()) { lastMsBar = score.currentMeasure(); syncMediaSession(); } },
+    onStep: () => { put($('barNum'), score.currentMeasure()); showTempo(); markCurrentMeasure(); updateSeek(); if (scoreFocus) put($('fbBar'), `Takt ${score.currentMeasure()} / ${score.measureCount}`); syncSkipRest(); if (score.playing && mediaEl && lastMsBar !== score.currentMeasure()) { lastMsBar = score.currentMeasure(); syncMediaSession(); } },
     onTarget: (t) => onScoreTarget(t),
     currentSung: () => (pitch.running && pitch.stableMidi != null ? pitch.stableMidi - settings.transpose : null),
     onRate: (r, acc) => {
@@ -893,8 +896,8 @@ function updateSeek() {
   const total = score.totalT || 0, rate = score.rate || 1;
   const st = score.steps[score.pos];
   const t = st ? st.t : 0;
-  $('tNow').textContent = fmtT(t / rate);
-  $('tTotal').textContent = fmtT(total / rate);
+  put($('tNow'), fmtT(t / rate));
+  put($('tTotal'), fmtT(total / rate));
   $('seek').value = total ? Math.round((t / total) * 1000) : 0;
 }
 $('seek').oninput = () => {
@@ -1100,7 +1103,7 @@ function applyTempo() {
 // the tempo as percent of the written one and as beats per minute, which can change within a piece
 const bpmHere = () => { const s = score.steps[Math.max(0, Math.min(score.steps.length - 1, score.pos || 0))]; return (s && s.bpm) || 0; };
 function showTempo() {
-  const v = +$('tempo').value, b = bpmHere(), t = b ? '♩ = ' + Math.round((b * v) / 100) : '♩'; if ($('tempoBpm').textContent !== t) { $('tempoBpm').textContent = t; $('fbTempo').textContent = t.replace(/ /g, ''); } $('tempoPct').textContent = Math.round(v) + ' %';
+  const v = +$('tempo').value, b = bpmHere(), t = b ? '♩ = ' + Math.round((b * v) / 100) : '♩'; if ($('tempoBpm').textContent !== t) { $('tempoBpm').textContent = t; $('fbTempo').textContent = t.replace(/ /g, ''); } put($('tempoPct'), Math.round(v) + ' %');
   const P = $('tempoPop'); if (!P) return; const i = P.querySelector('#tpBpm'), p = P.querySelector('#tpPct'); if (document.activeElement !== i) i.value = b ? Math.round((b * v) / 100) : ''; if (document.activeElement !== p) p.value = Math.round(v); P.querySelector('#tpOrg').textContent = b ? `Notiert: ♩ = ${Math.round(b)}` : ''; P.querySelectorAll('[data-pc]').forEach((q) => q.classList.toggle('on', Math.abs(+q.dataset.pc - v) < 0.5));
 }
 function setTempo(v) { $('tempo').value = Math.max(25, Math.min(200, v)); applyTempo(); savePieceSettings({ tempo: Math.round(+$('tempo').value * 100) / 100 }); }
@@ -1290,8 +1293,8 @@ function syncView() {
   settings.scoreFmt = score.view.format; settings.scoreFit = score.view.fit; settings.autoScroll = score.autoScroll;
   saveSettings();
 }
-const VM_L = { vmMpl: ['mpl', 1], vmLps: ['lps', 1], vmSys: ['sys', 100], vmStaff: ['staff', 100] }; let vmT = 0;
-$('vmLay').addEventListener('input', (e) => { const q = VM_L[e.target.id]; if (!q) return; score.lay = { ...score.lay, [q[0]]: +e.target.value / q[1] }; settings.scoreLay = score.lay; syncView(); clearTimeout(vmT); vmT = setTimeout(() => score.steps.length && score.rerender(true), 300); });
+const VM_L = { vmMpl: ['mpl', 1], vmLps: ['lps', 1], vmSys: ['sys', 100], vmStaff: ['staff', 100] };
+$('vmLay').addEventListener('input', (e) => { const q = VM_L[e.target.id]; if (!q) return; score.lay = { ...score.lay, [q[0]]: +e.target.value / q[1] }; settings.scoreLay = score.lay; syncView(); score.redrawSoon(350); });
 function setScoreView(patch) {
   // "whole page" needs pages: from the endless view it switches to A4
   if (patch.fit === 'page' && score.view.format === 'Endless' && !patch.format) patch.format = 'A4_P';
@@ -1308,7 +1311,7 @@ function viewMenu(on = $('viewMenu').classList.contains('hidden')) {
   $('vSizeBtn').classList.toggle('on', on);
   if (!on) return;
   const r = $('viewPill').getBoundingClientRect();
-  const above = r.top - 70, below = innerHeight - r.bottom - 16;
+  const above = r.top - 8 - Math.max(8, r.top > innerHeight * 0.6 ? $('tab-score').querySelector('.score-area').getBoundingClientRect().top : 62), below = innerHeight - r.bottom - 16;
   Object.assign(m.style, { position: 'fixed', right: Math.max(8, innerWidth - r.right) + 'px', left: 'auto' });
   if (above >= 300 || above >= below) Object.assign(m.style, { bottom: innerHeight - r.top + 8 + 'px', top: 'auto', maxHeight: Math.max(160, above) + 'px' });
   else Object.assign(m.style, { top: r.bottom + 8 + 'px', bottom: 'auto', maxHeight: Math.max(160, below) + 'px' });
@@ -1776,6 +1779,10 @@ function checkBackupNag() {
   $('backupNagTxt').textContent = last ? `Letzte Sicherung ${ago(last)} – jetzt deine Noten sichern?` : 'Deine Noten sind bisher nur in diesem Browser – jetzt sichern?';
   $('backupNag').classList.remove('hidden');
 }
+// the reminder makes room for every window; looked up only while it is there
+const NAG_OFF = '.ed-props:not(.hidden), .tour, #plausCard, dialog[open], .lib-dlg, #menu:not(.hidden), #app:is([data-tab="edit"], [data-tab="scan"]), #app[data-tab="score"]:not(.lib-open), :is(#popMenu, #dtMenu, #toolsPop, #cmdPal, #help, #a2n, #verDlg):not(.hidden)';
+const nagRoom = () => { const n = $('backupNag'), on = !n.classList.contains('hidden'); if (on) n.classList.toggle('wait', !!document.querySelector(NAG_OFF)); clearTimeout(nagRoom.t); if (on) nagRoom.t = setTimeout(nagRoom, 250); };
+new MutationObserver(nagRoom).observe($('backupNag'), { attributes: true, attributeFilter: ['class'] }); ['click', 'keyup'].forEach((ev) => document.addEventListener(ev, () => { if (!$('backupNag').classList.contains('hidden')) setTimeout(nagRoom); }, true));
 $('backupNagGo').onclick = async () => {
   $('backupNag').classList.add('hidden');
   // into the folder if there is one, otherwise as a file
@@ -2533,7 +2540,7 @@ window.addEventListener('popstate', () => {
 function syncSkipRest() {
   const r = score.steps.length ? score.restSkipTarget() : null;
   $('skipRestBtn').classList.toggle('hidden', !r);
-  if (r) $('skipRestTxt').textContent = `${r.bars} Takte · weiter bei Takt ${score.steps[r.end] ? score.steps[r.end].meas + 1 : score.measureCount}`;
+  if (r) put($('skipRestTxt'), `${r.bars} Takte · weiter bei Takt ${score.steps[r.end] ? score.steps[r.end].meas + 1 : score.measureCount}`);
 }
 $('skipRestBtn').onclick = (e) => { e.stopPropagation(); if (score.skipRest()) syncSkipRest(); };
 // ----- lock screen / notification controls while a piece plays (Media Session) -----
@@ -6920,7 +6927,7 @@ function plausShow(keep = false) { // keep: the selection stays where it is
   // several staves of the same bar: one question, the staves to choose from
   const P = [x, ...(x.peers || [])], S = [...new Set(P.map((q) => q.gi))].sort((a, b) => a - b), staves = S.length > 1 ? `<div class="pl-st">${S.map((g) => `<button data-p="st" data-i="${P.findIndex((q) => q.gi === g)}" class="${g === x.gi ? 'on' : ''}">${esc(editor.staffLabel(g))}</button>`).join('')}</div>` : '';
   const H = plaus.help(x), pics = x.fixes.map((f, k) => [f, k]).filter(([f]) => f.pic), txt = x.fixes.map((f, k) => [f, k]).filter(([f]) => !f.pic), text = x.type === 'text', sure = plausSure(list).length;
-  c.innerHTML = `<div class="pl-h"><b>Prüfung</b><span class="muted small">${plaus.small ? 'Kleinigkeiten · ' : ''}${i + 1} von ${list.length}</span>${plausPin()}<button class="btn ghost" data-p="help" title="So geht die Prüfung" aria-expanded="${!!plaus.open}">${ico('help')}</button><button class="btn ghost" data-p="go" data-d="-1" title="Zurück">${ico('left')}</button><button class="btn ghost" data-p="go" data-d="1" title="Weiter, ohne zu antworten">${ico('right')}</button><button class="btn ghost" data-p="x" title="Schließen">${ico('x')}</button></div><div class="pl-pr"><i style="width:${Math.round(((i + 1) / list.length) * 100)}%"></i></div>`
+  c.innerHTML = `<div class="pl-h"><b>Prüfung</b><span class="muted small">${plaus.small ? 'Kleinigkeiten · ' : ''}${i + 1}/${list.length}</span>${plausPin()}<button class="btn ghost" data-p="help" title="So geht die Prüfung" aria-expanded="${!!plaus.open}">${ico('help')}</button><button class="btn ghost" data-p="go" data-d="-1" title="Zurück">${ico('left')}</button><button class="btn ghost" data-p="go" data-d="1" title="Weiter, ohne zu antworten">${ico('right')}</button><button class="btn ghost" data-p="x" title="Schließen">${ico('x')}</button></div><div class="pl-pr"><i style="width:${Math.round(((i + 1) / list.length) * 100)}%"></i></div>`
     + plausNote() + `<div class="pl-help${plaus.open ? '' : ' hidden'}"><p><b>1.</b> Oben ist das Blatt, darunter das, was Cantoro gelesen hat. Die fragliche Note ist rot.</p><p><b>2.</b> Ist beides gleich? Dann „Passt so“.</p><p><b>3.</b> Sieht eine der anderen Lesarten aus wie das Blatt? Tippe sie an.</p><p><b>4.</b> Sonst tippe im gelesenen Takt die falsche Note an und ändere sie. Gleiche Stellen werden mitgeändert, alles lässt sich rückgängig machen.</p></div>`
     + staves + `<div class="pl-t"><b>Takt ${x.bar} · ${esc(editor.staffLabel(x.gi))}${tmPill('p', x.m)}${H.head ? `<em>${esc(H.head)}</em>` : ''}</b><span>${esc(x.msg)}</span>${H.tip ? `<span class="pl-tip">${ico('eye')}${esc(H.tip)}</span>` : ''}</div><canvas class="pl-pic hidden" title="So steht es auf dem Blatt"></canvas><div class="nq-bar" title="So hat Cantoro den Takt gelesen. Tippe eine Note an, um sie zu ändern."></div>`
     + (pics.length ? `<div class="pl-alt"><span>Oder sieht es so aus?</span><div>${pics.map(([f, k]) => `<button data-p="fix" data-i="${k}" title="${esc(f.label)} übernehmen"><i class="pl-mini"></i><small>${esc(f.label)}</small></button>`).join('')}</div></div>` : '') + (i ? '' : plausAuto())
