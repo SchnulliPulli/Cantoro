@@ -9,6 +9,7 @@ import { zip, crc32 } from './export.js';
 import { scanParts, takePart, losePart, blobSig } from './scanstore.js';
 import { unzip } from './zip.js';
 import { hashItem, canon, kindOf } from './syncore.js';
+import { inApp, appKnown, appReady, appPick, appForget, appDir, appInfo } from './appdir.js';
 
 const enc = new TextEncoder();
 const LS_DATA_V = 'cantoro-data-v';
@@ -295,8 +296,10 @@ export async function restoreBackup(buf) {
   return out;
 }
 
-// ---------- folder mirror (File System Access API: desktop Chrome / Edge) ----------
-export const folderSupported = () => typeof window.showDirectoryPicker === 'function';
+// ---------- folder mirror (File System Access API: Chrome / Edge; in the Android app the folder of the app, js/appdir.js) ----------
+export const folderSupported = () => appKnown() || typeof window.showDirectoryPicker === 'function';
+export const folderInApp = () => appKnown();
+let STATE = 'dirState'; // what was written to which folder; the app has its own
 let dir = null, syncT = 0, syncing = false, syncAgain = false;
 const fsState = { status: 'none', name: '', last: 0, error: '' }; // none | needs-permission | ok | error
 export const folderState = () => ({ ...fsState });
@@ -304,9 +307,12 @@ const emit = () => { try { window.dispatchEvent(new CustomEvent('cantoro-folder'
 export async function folderInit() {
   if (!folderSupported()) return folderState();
   addEventListener('cantoro-data', () => { if (fsState.status === 'ok' && ctx.autoFolder()) scheduleSync(); });
+  addEventListener('cantoro-appdir', () => appInit(false).catch((e) => console.warn('App-Ordner', e))); // also after the app was started anew
+  if (inApp() && await appReady(appKnown() ? 20000 : 6000)) return folderState();
+  if (appKnown()) { fsState.status = 'none'; return folderState(); } // the folder of the browser would ask each time
   try {
     const h = await store.get('kv', 'dir');
-    if (!h || !h.val) return folderState();
+    if (!h || !h.val || appKnown()) return folderState();
     dir = h.val; fsState.name = dir.name;
     const st = await store.get('kv', 'dirState');
     fsState.last = (st && st.val && st.val.time) || 0;
@@ -317,8 +323,30 @@ export async function folderInit() {
   } catch (e) { fsState.status = 'error'; fsState.error = e.message; emit(); }
   return folderState();
 }
+// the folder of the app: chosen once, then it is simply there
+async function appInit(chosen) {
+  const root = appDir(), old = await store.get('kv', 'dir'), had = old && old.val; STATE = 'dirState:app';
+  if (!root) {
+    // so far the browser's folder was used, or the chosen one is gone: ask once for a folder
+    dir = null; Object.assign(fsState, { status: had || (await store.get('kv', STATE)) ? 'needs-permission' : 'none', name: had ? had.name : '', error: '' });
+    emit(); return folderState();
+  }
+  const id = appInfo().id; let st = await store.get('kv', STATE);
+  dir = root.name === 'Cantoro' ? root : await root.getDirectoryHandle('Cantoro', { create: true });
+  fsState.name = (dir === root ? '' : root.name + '/') + 'Cantoro';
+  if (!st || !st.val || st.val.id !== id) {
+    // probably the folder the browser wrote to: what it knows about files that are still there stays valid
+    const was = await store.get('kv', 'dirState'), paths = {}, know = (st && st.val && st.val.paths) || (was && was.val && was.val.paths) || {};
+    if (Object.keys(know).length) for await (const { path } of walk(dir)) if (know[path]) paths[path] = know[path];
+    st = { k: STATE, val: { id, paths, time: (st && st.val && st.val.time) || (was && was.val && was.val.time) || 0 } }; await store.put('kv', st);
+  }
+  fsState.last = st.val.time || 0; fsState.status = 'ok'; fsState.error = ''; emit();
+  if (!chosen && ctx.autoFolder()) scheduleSync(1500);
+  return folderState();
+}
 // must run from a click: choose the folder (a "Cantoro" folder is created inside it)
 export async function folderChoose() {
+  if (appKnown()) { await appPick(); await appInit(true); return syncNow(); }
   const parent = await window.showDirectoryPicker({ id: 'cantoro', mode: 'readwrite', startIn: 'documents' });
   dir = parent.name === 'Cantoro' ? parent : await parent.getDirectoryHandle('Cantoro', { create: true });
   await store.put('kv', { k: 'dir', val: dir });
@@ -328,6 +356,7 @@ export async function folderChoose() {
   return syncNow();
 }
 export async function folderReconnect() {
+  if (appKnown()) { if (!appDir()) await appPick(); await appInit(true); await syncNow(); return fsState.status === 'ok'; }
   if (!dir) return false;
   const p = await dir.requestPermission({ mode: 'readwrite' });
   fsState.status = p === 'granted' ? 'ok' : 'needs-permission';
@@ -336,7 +365,7 @@ export async function folderReconnect() {
   return fsState.status === 'ok';
 }
 export async function folderForget() {
-  dir = null; await store.del('kv', 'dir'); await store.del('kv', 'dirState');
+  dir = null; if (appKnown()) await appForget().catch(() => {}); await store.del('kv', 'dir'); await store.del('kv', 'dirState'); await store.del('kv', 'dirState:app');
   Object.assign(fsState, { status: 'none', name: '', last: 0, error: '' }); emit();
 }
 export function scheduleSync(ms = 4000) { clearTimeout(syncT); syncT = setTimeout(() => syncNow().catch(() => {}), ms); }
@@ -361,7 +390,7 @@ export async function syncNow() {
   syncing = true;
   const res = { imported: 0, updated: 0, written: 0, removed: 0 };
   try {
-    const stRec = await store.get('kv', 'dirState');
+    const stRec = await store.get('kv', STATE);
     const state = (stRec && stRec.val) || { paths: {}, time: 0 };
     state.paths = state.paths || {};
     // ---- read: new or changed files in Bibliothek/
@@ -416,7 +445,7 @@ export async function syncNow() {
       try {
         const fh = await fileAt(dir, p, false);
         const old = await fh.getFile();
-        if ((state.paths[p][0] === 'b' ? await blobSig(old) : sig(new Uint8Array(await old.arrayBuffer()))) === state.paths[p]) {
+        if ((state.paths[p][0] === 'b' ? await blobSig(old.blob ? await old.blob() : old) : sig(new Uint8Array(await old.arrayBuffer()))) === state.paths[p]) {
           const parts = p.split('/');
           let d = dir; for (const x of parts.slice(0, -1)) d = await d.getDirectoryHandle(x);
           await d.removeEntry(parts[parts.length - 1]); res.removed++;
@@ -426,7 +455,7 @@ export async function syncNow() {
       delete state.paths[p];
     }
     state.time = Date.now();
-    await store.put('kv', { k: 'dirState', val: state });
+    await store.put('kv', { k: STATE, val: state });
     fsState.last = state.time; fsState.error = '';
     localStorage.setItem('cantoro-lastbackup', String(state.time));
   } catch (e) {

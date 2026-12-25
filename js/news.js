@@ -1,6 +1,12 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 123, items: [
+    'Android-App: Der Ordner für die Noten wird nur noch einmal ausgewählt. Danach sichert die App ohne Nachfrage (dafür die neue Cantoro.apk installieren).',
+    'Tab-Leiste: Speichern, Neu, Ansichten und Layout stehen immer fest am rechten Rand. Der offene Tab ist immer ganz zu sehen.',
+    'Kamera: Der Hinweis zum Ordner steht nicht mehr im Bild.',
+    'Aufgeräumt: Sicherungs-Hinweis, Einstellungen am Handy, Druckvorschau und lange Titel.',
+  ] },
   { v: 122, items: [
     'Singen, Vollbild: Das Blatt füllt den Bildschirm. Ein Tipp in die Mitte legt die Bedienung darüber, mit Seiten-Schieber und Vorschau.',
     'Aufführmodus: Alles außer Blättern ist gesperrt. Unten rechts wartet die Schnellwahl: Mitlaufen, Anfangstöne, Metronom, nächstes Stück.',

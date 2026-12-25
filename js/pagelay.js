@@ -28,7 +28,7 @@ function rules(osmd, L, f, s, page) {
   R.StaffDistance = B.StaffDistance * L.staff; R.BetweenStaffDistance = B.BetweenStaffDistance * L.staff;
   R.LyricsHeight = B.LyricsHeight * L.lyr;
   for (const k of ['SheetTitleHeight', 'SheetSubtitleHeight', 'SheetComposerHeight', 'SheetAuthorHeight']) if (B[k]) R[k] = B[k] * L.tsize;
-  const tl = ((osmd.Sheet.Title || {}).text || '').length, tw = osmd.container.offsetWidth / osmd.zoom / 10 - R.PageLeftMargin - R.PageRightMargin; if (page && tl * R.SheetTitleHeight * 0.5 > tw) R.SheetTitleHeight = Math.max(1.5, tw / (tl * 0.5)); // a long title stays on the paper
+  const tl = ((osmd.Sheet.Title || {}).text || '').length, tw = osmd.container.offsetWidth / osmd.zoom / 10 - R.PageLeftMargin - R.PageRightMargin; if (tl * R.SheetTitleHeight * 0.5 > tw) R.SheetTitleHeight = Math.max(1.5, tw / (tl * 0.5)); // a long title stays on the paper
   if (L.nums === 'none') R.RenderMeasureNumbers = false; else if (L.nums) R.MeasureNumberLabelOffset = L.nums === 'all' ? 1 : 1e6;
   R.StretchLastSystemLine = !!L.last;
   if (L.names === 'none') R.RenderPartNames = R.RenderPartAbbreviations = false; else if (L.names === 'first') R.RenderPartAbbreviations = false;

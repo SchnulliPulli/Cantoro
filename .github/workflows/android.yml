@@ -48,7 +48,7 @@ jobs:
           "$B/aapt2" dump badging Cantoro.apk | head -12
           ls -l Cantoro.apk
       - name: Veröffentlichen
-        if: env.CANTORO_KEYSTORE != ''
+        if: env.CANTORO_KEYSTORE != '' && github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

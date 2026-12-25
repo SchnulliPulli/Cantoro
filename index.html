@@ -14,6 +14,7 @@
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="stylesheet" href="css/style.css">
+<script>addEventListener('message', (e) => { if (e.origin.startsWith('android-app://') && e.ports[0]) window.__appMsg = e; });</script>
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
@@ -1449,6 +1450,7 @@ try { const p = new URLSearchParams(location.search), s = JSON.parse(localStorag
     <div id="keyboards"></div>
   </footer>
 
+  <div id="backupNag" class="backup-nag hidden" role="status"><svg class="i"><use href="#i-download"/></svg><span id="backupNagTxt">Zeit für eine Sicherung deiner Noten.</span><button class="btn primary" id="backupNagGo">Sichern</button><button class="btn ghost" id="backupNagLater">Später</button></div>
   <nav id="bottomNav" class="bottom-nav">
     <button class="bn" data-tab="play"><svg class="i"><use href="#i-piano"/></svg>Klavier</button>
     <button class="bn" data-tab="sing"><svg class="i"><use href="#i-mic"/></svg>Singen</button>
@@ -1579,7 +1581,6 @@ try { const p = new URLSearchParams(location.search), s = JSON.parse(localStorag
     </table>
   </div>
 </div>
-<div id="backupNag" class="backup-nag hidden" role="status"><svg class="i"><use href="#i-download"/></svg><span id="backupNagTxt">Zeit für eine Sicherung deiner Noten.</span><button class="btn primary" id="backupNagGo">Sichern</button><button class="btn ghost" id="backupNagLater">Später</button></div>
 <div id="dropHint" class="drop-hint hidden">Datei hier ablegen</div>
 <script type="module" src="js/app.js"></script>
 <div class="mix-pop hidden" id="mixerRow" role="dialog" aria-label="Lautstärke der Stimmen"></div>
