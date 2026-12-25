@@ -26,6 +26,7 @@ jobs:
           PASS: ${{ secrets.ANDROID_KEY_PASS }}
         run: |
           R=android/app/src/main/res
+          mkdir -p $R/mipmap-xxxhdpi $R/drawable-nodpi
           cp icons/icon-192.png $R/mipmap-xxxhdpi/ic_launcher.png
           cp icons/icon-512.png $R/drawable-nodpi/splash.png
           cp icons/icon-maskable-512.png $R/drawable-nodpi/icon_fg.png

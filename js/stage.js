@@ -4,6 +4,7 @@ import { Metronome } from './tools.js';
 
 export const MODES = [['scroll', 'Untereinander (rollen)', 'rows'], ['page', 'Seite für Seite', 'file'], ['half', 'Halbe Seiten umblättern', 'layers'], ['two', 'Zwei Seiten nebeneinander', 'cols']];
 export const LOOKS = [['', 'Weißes Papier'], ['sepia', 'Warmes Papier'], ['night', 'Nacht (dunkel)']];
+const layoutTime = (sc) => +(sc.beats || 0);
 export const ACTIONS = [['next', 'Weiter blättern'], ['prev', 'Zurück blättern'], ['play', 'Start / Pause'], ['link', 'Nächster Sprung'], ['song', 'Nächstes Stück der Setliste'], ['back', 'Voriges Stück der Setliste'], ['stage', 'Bedienung aus / an']];
 const mmss = (s) => `${Math.floor(Math.max(0, s) / 60)}:${String(Math.floor(Math.max(0, s) % 60)).padStart(2, '0')}`;
 const secs = (t) => { const m = /^\s*(\d+)(?:[:.](\d{1,2}))?\s*$/.exec(t); return m ? (m[2] != null ? +m[1] * 60 + +m[2] : +m[1] * 60) : 0; };
@@ -18,7 +19,7 @@ export function inkBox(cv) {
   const c = [Math.max(0, l / w - 0.015), Math.max(0, t / h - 0.012), Math.min(1, (r + 1) / w + 0.015), Math.min(1, (b + 1) / h + 0.012)].map((v) => +v.toFixed(4)); return (c[2] - c[0]) * (c[3] - c[1]) > 0.97 ? null : c;
 }
 
-export function setupStage({ view: V, engine, store, settings, save, pop, dialog, toast, esc, ico, look, song }) {
+export function setupStage({ view: V, engine, store, settings, save, pop, dialog, toast, esc, ico, look, song, sing }) {
   const root = V.root, own = () => (V.view.pages && V.pageList() === V.view.pages ? V.view.pages : V.src.map((_, p) => ({ p })));
   // ---------- order, turn, cut ----------
   const small = async (q, w = 300) => { const S = V.src[q.p], rot = q.r || 0, c = q.c || [0, 0, 1, 1], ratio = ((rot % 180 ? 1 / S.ratio : S.ratio) * (c[2] - c[0])) / (c[3] - c[1]), cv = document.createElement('canvas'); await V.paint(cv, S, rot, c, w, Math.max(1, Math.round(w / ratio))); return cv; };
@@ -72,6 +73,7 @@ export function setupStage({ view: V, engine, store, settings, save, pop, dialog
     };
   }
   // ---------- places and jumps ----------
+  const sheet = () => (V.rec && V.rec.sheet ? V.rec.S : null); // notes, not a PDF
   const nowPlace = () => { const P = V.pages[V.cur || 0], y = V.paged ? 0 : Math.max(0, Math.min(1, (V.scroller.scrollTop + V.scroller.clientHeight * 0.25 - P.el.offsetTop) / P.h)); return { p: P.src, y: V.inv(P, 0.5, y < 0.02 ? 0 : y)[1], x: V.inv(P, 0.5, y)[0] }; };
   let pick = null;
   function setJump() {
@@ -95,35 +97,56 @@ export function setupStage({ view: V, engine, store, settings, save, pop, dialog
   }
   // ---------- view menu ----------
   function view(btn) {
-    const cur = settings.paper || '';
-    pop(btn, ['Blättern', ...MODES.map(([k, t, i]) => [i, t, '', () => V.setMode(k), V.mode === k]), 'Papier', ...LOOKS.map(([k, t]) => ['file', t, '', () => look(k), cur === k]), '-',
-      ['expand', 'Nur das Blatt zeigen', '', () => V.setStage(true)], ['layers', 'Seiten ordnen …', '', pagesDialog], own().some((q) => q.c) ? ['crop', 'Ränder wieder zeigen', '', () => trim(false)] : ['crop', 'Ränder abschneiden', '', () => trim(true)], ['hand', 'Fußpedal und Tasten …', '', pedalDialog]]);
+    const cur = settings.paper || '', S = sheet(), Z = sing.size();
+    pop(btn, [...(S ? ['Noten', ['file', 'Als Blatt Papier', '', () => sing.paper('page'), !sing.fit()], ['expand', 'An den Bildschirm angepasst', '', () => sing.paper('fit'), sing.fit()], ['zoomin', 'Noten größer', Math.round(Z * 100) + ' %', () => sing.size(Z * 1.15)], ['zoomout', 'Noten kleiner', '', () => sing.size(Z / 1.15)]] : []),'Blättern', ...MODES.map(([k, t, i]) => [i, t, '', () => V.setMode(k), V.mode === k]), 'Papier', ...LOOKS.map(([k, t]) => ['file', t, '', () => look(k), cur === k]), '-',
+      ['clock', 'Uhrzeit beim Aufführen', '', () => { settings.singClock = !clockOn(); save(); tick(); }, clockOn()], ['layers', 'Seiten ordnen …', '', pagesDialog], own().some((q) => q.c) ? ['crop', 'Ränder wieder zeigen', '', () => trim(false)] : ['crop', 'Ränder abschneiden', '', () => trim(true)], ['hand', 'Fußpedal und Tasten …', '', pedalDialog]]);
   }
   // ---------- running along ----------
   const box = document.createElement('div'); box.className = 'dv-run hidden'; root.appendChild(box); const beat = document.createElement('div'); beat.className = 'dv-beat hidden'; root.appendChild(beat);
   const R = { on: false, t: 0, audio: null, url: '', learn: null, last: 0, a: null, b: null, wait: false }; let raf = 0;
   const metro = new Metronome(engine, (b, bar) => { beat.className = 'dv-beat' + (b ? '' : ' one'); beat.innerHTML = Array.from({ length: metro.beats }, (_, i) => `<i class="${i === b ? 'on' : ''}"></i>`).join(''); if (R.wait && bar >= 1) { R.wait = false; begin(); if (R.audio) hush(); } });
   const hush = () => { metro.stop(); beat.classList.add('hidden'); };
-  const dur = () => (R.audio && isFinite(R.audio.duration) ? R.audio.duration : V.view.dur || 180), now = () => (R.audio ? R.audio.currentTime : R.t);
+  const played = () => { const S = sheet(); return S && (S.T || (S.T = sing.times(S.sc))); }; // notes know how long they take
+  const dur = () => (R.audio && isFinite(R.audio.duration) ? R.audio.duration : V.view.dur || (played() ? Math.max(5, played().total) : 180)), now = () => (R.audio ? R.audio.currentTime : R.t);
   const q = (s) => box.querySelector(s);
+  const bpm = () => V.view.bpm || (sheet() && Math.round(sheet().sc.tempo)) || 90, beats = () => { const S = sheet(), t = S && layoutTime(S.sc); return V.view.beats || (t && t <= 7 ? t : 4); };
   function draw() {
-    const v = V.view, has = !!v.audio, h = has && R.audio;
+    const v = V.view, has = !!v.audio || !!R.made, h = has && R.audio;
     box.innerHTML = `<div class="dr-h"><button class="btn primary" data-r="play" title="Start / Pause">${ico(R.on ? 'pause' : 'play')}</button><input type="range" data-r="pos" min="0" max="1000" value="0" aria-label="Stelle"><span class="dr-t"></span><button class="opts-x" data-r="x" title="Schließen">${ico('x')}</button></div>
-      <div class="dr-r"><span>Tonspur</span>${has ? `<b class="dr-n">${esc(v.audioName || 'Aufnahme')}</b><button class="mini" data-r="aoff">Entfernen</button>` : `<button class="mini" data-r="file">Datei wählen</button><button class="mini" data-r="rec">Aus Aufnahmen</button><input type="file" accept="audio/*" hidden>`}</div>
-      ${h ? `<div class="dr-r"><span>Tempo</span><input type="range" data-r="rate" min="50" max="125" step="1" value="${Math.round((v.rate || 1) * 100)}" aria-label="Tempo"><output>${Math.round((v.rate || 1) * 100)} %</output><button class="mini${R.a != null ? ' active' : ''}" data-r="a" title="Anfang der Schleife">A</button><button class="mini${R.b != null ? ' active' : ''}" data-r="b" title="Ende der Schleife">B</button></div>` : `<label class="dr-r"><span>Dauer</span><input type="text" inputmode="numeric" data-r="dur" value="${mmss(v.dur || 180)}" aria-label="Dauer in Minuten und Sekunden"><small class="muted">Min:Sek</small></label>`}
+      <div class="dr-r"><span>Tonspur</span>${has ? `<b class="dr-n">${esc(R.made || v.audioName || 'Aufnahme')}</b><button class="mini" data-r="aoff">Entfernen</button>` : `${sheet() ? '<button class="mini go" data-r="made">Aus den Noten</button>' : ''}<button class="mini" data-r="file">Datei wählen</button><button class="mini" data-r="rec">Aus Aufnahmen</button><input type="file" accept="audio/*" hidden>`}</div>
+      ${h ? `<div class="dr-r"><span>Tempo</span><input type="range" data-r="rate" min="50" max="125" step="1" value="${Math.round((v.rate || 1) * 100)}" aria-label="Tempo"><output>${Math.round((v.rate || 1) * 100)} %</output><button class="mini${R.a != null ? ' active' : ''}" data-r="a" title="Anfang der Schleife">A</button><button class="mini${R.b != null ? ' active' : ''}" data-r="b" title="Ende der Schleife">B</button></div>` : `<label class="dr-r"><span>Dauer</span><input type="text" inputmode="numeric" data-r="dur" value="${mmss(dur())}" aria-label="Dauer in Minuten und Sekunden"><small class="muted">Min:Sek</small></label>`}
       <div class="dr-r"><span>Blättern</span><label class="sw"><input type="checkbox" data-r="follow"${v.follow === false ? '' : ' checked'}> <span>von selbst</span></label>${v.turns ? '<button class="mini" data-r="forget">Zeiten vergessen</button>' : ''}<button class="mini${R.learn ? ' active' : ''}" data-r="learn" title="Einmal mitlaufen lassen und selbst blättern. Cantoro merkt sich die Zeiten.">${R.learn ? 'Fertig gelernt' : 'Zeiten lernen'}</button></div>
-      <div class="dr-r"><span>Metronom</span><input type="number" data-r="bpm" min="20" max="300" value="${v.bpm || 90}" aria-label="Schläge pro Minute"><select data-r="beats" aria-label="Schläge je Takt">${[1, 2, 3, 4, 5, 6, 7].map((n) => `<option${n === (v.beats || 4) ? ' selected' : ''}>${n}</option>`).join('')}</select><select data-r="click" aria-label="Metronom">${[['', 'aus'], ['in', 'nur einzählen'], ['on', 'ganz durch']].map(([k, t]) => `<option value="${k}"${(v.click || '') === k ? ' selected' : ''}>${t}</option>`).join('')}</select></div>`;
+      <div class="dr-r"><span>Metronom</span><input type="number" data-r="bpm" min="20" max="300" value="${bpm()}" aria-label="Schläge pro Minute"><select data-r="beats" aria-label="Schläge je Takt">${[1, 2, 3, 4, 5, 6, 7].map((n) => `<option${n === beats() ? ' selected' : ''}>${n}</option>`).join('')}</select><select data-r="click" aria-label="Metronom">${[['', 'aus'], ['in', 'nur einzählen'], ['on', 'ganz durch']].map(([k, t]) => `<option value="${k}"${(v.click || '') === k ? ' selected' : ''}>${t}</option>`).join('')}</select></div>`;
     tickUi();
   }
-  const tickUi = () => { if (box.classList.contains('hidden')) return; const d = dur(), t = now(); q('.dr-t').textContent = `${mmss(t)} / ${mmss(d)}`; if (document.activeElement !== q('[data-r=pos]')) q('[data-r=pos]').value = d ? (t / d) * 1000 : 0; };
+  const tickUi = () => { playUi(); if (box.classList.contains('hidden')) return; const d = dur(), t = now(); q('.dr-t').textContent = `${mmss(t)} / ${mmss(d)}`; if (document.activeElement !== q('[data-r=pos]')) q('[data-r=pos]').value = d ? (t / d) * 1000 : 0; };
   async function loadAudio() {
     dropAudio(); const id = V.view.audio, rec = V.rec; if (!id) return; const r = await store.get('recordings', id).catch(() => null); if (V.rec !== rec) return; if (!r || !r.blob) { V.saveView({ audio: null, audioName: null }); return; }
     R.url = URL.createObjectURL(r.blob); R.audio = new Audio(R.url); R.audio.preservesPitch = true; R.audio.playbackRate = V.view.rate || 1; R.audio.onloadedmetadata = draw; R.audio.onended = () => stop(true);
   }
-  function dropAudio() { if (R.audio) { R.audio.pause(); R.audio.src = ''; } if (R.url) URL.revokeObjectURL(R.url); R.audio = null; R.url = ''; R.a = R.b = null; }
+  // the accompaniment, played from the notes: everything, the own voice louder, or without it
+  function makeDialog() {
+    const S = sheet(), voc = S.own, L = [['', 'Alle Stimmen gleich laut'], ...(voc ? [['loud', `${esc(voc.name)} lauter`], ['minus', `ohne ${esc(voc.name)} (selbst singen)`]] : [])];
+    const d = dialog('Begleitung aus den Noten', `${L.map(([k, t], i) => `<label class="sw"><input type="radio" name="mk" value="${k}"${i === L.length - 1 && voc ? ' checked' : i === 0 && !voc ? ' checked' : ''}> <span>${t}</span></label>`).join('')}<label class="sw"><input type="checkbox" data-in checked> <span>Einen Takt einzählen</span></label>${voc ? '' : '<p class="muted small">Wähle zuerst „Meine Stimme“, dann kannst du sie lauter hören oder weglassen.</p>'}<p class="muted small" data-p></p>`, async () => {
+      if (d.busy) return false; d.busy = true; const how = d.querySelector('[name=mk]:checked').value, rec = V.rec, say = d.querySelector('[data-p]');
+      try {
+        const r = await sing.make(S, how, d.querySelector('[data-in]').checked, (f) => { say.textContent = `Wird vorbereitet … ${Math.round(f * 100)} %`; }, () => !d.isConnected); if (!r || V.rec !== rec) return true;
+        stop(); dropAudio(); R.made = how === 'minus' ? `Begleitung ohne ${voc.name}` : how === 'loud' ? `Begleitung, ${voc.name} lauter` : 'Begleitung'; R.lead = r.lead; R.url = URL.createObjectURL(r.blob); R.audio = new Audio(R.url); R.audio.preservesPitch = true; R.audio.playbackRate = V.view.rate || 1; R.audio.onloadedmetadata = draw; R.audio.onended = () => stop(true); draw(); toast('Bereit. Start mit ▶ oder Pedal.', 2000); return true;
+      } catch (e) { say.textContent = e.message; d.busy = false; return false; }
+    }); d.querySelector('[data-ok]').textContent = 'Vorbereiten';
+  }
+  function dropAudio() { R.made = ''; R.lead = 0; markBar(null); if (R.audio) { R.audio.pause(); R.audio.src = ''; } if (R.url) URL.revokeObjectURL(R.url); R.audio = null; R.url = ''; R.a = R.b = null; }
   // where the pages have to be at time t: learned turns, or spread evenly over the whole time
+  const cue = document.createElement('div'); cue.className = 'dv-cue'; let cueAt = null;
+  function markBar(m) { if (m === cueAt) return null; cueAt = m; const S = sheet(), b = S && m != null && S.geo[m]; cue.remove(); if (!b) return null; const P = V.pages.find((q) => q.src === b.p); if (!P) return null; const Y = Object.values(b.st), y0 = Math.min(...Y.map((s) => s[0] - s[1] * 0.6)), y1 = Math.max(...Y.map((s) => s[0] + s[1] * 1.6)), [u, v] = V.fwd(P, b.x, y0), [u2, v2] = V.fwd(P, b.x + b.w, y1); cue.style.cssText = `left:${Math.min(u, u2) * 100}%;top:${Math.min(v, v2) * 100}%;width:${Math.abs(u2 - u) * 100}%;height:${Math.abs(v2 - v) * 100}%`; P.el.append(cue); return [P, Math.min(v, v2), Math.max(v, v2)]; }
+  // notes: the bar that sounds is marked, and its line kept in sight
+  function followBars(t) {
+    const T = played(), S = sheet(), k = R.audio ? 1 : dur() / T.total, x = (t - (R.lead || 0)) / k; let m = T.at.length ? T.at[0][1] : 0; for (const q of T.at) { if (q[0] > x + 0.03) break; m = q[1]; } while (m > 0 && !S.geo[m]) m--; // bars joined into a long rest
+    const q = markBar(m); if (!q || V.view.follow === false) return; const [P, a, b] = q, sc = V.scroller, y = P.el.offsetTop + a * P.h, y2 = P.el.offsetTop + b * P.h;
+    if (V.paged) { if (P.i < V.pos || P.i >= V.pos + V.cols) V.goTo(P.i); if (sc.scrollHeight > sc.clientHeight + 4 && (y < sc.scrollTop || y2 > sc.scrollTop + sc.clientHeight)) sc.scrollTo({ top: y - 20, behavior: 'smooth' }); } else if (y < sc.scrollTop + 4 || y2 > sc.scrollTop + sc.clientHeight * 0.62) sc.scrollTo({ top: Math.max(0, y - 14), behavior: 'smooth' });
+  }
   function follow(t, dt) {
-    if (R.learn || V.view.follow === false) return; const T = V.view.turns;
+    if (R.learn) return; const T = V.view.turns; if (sheet() && !T && !(V.view.audio && !R.made)) { followBars(t); return; } if (V.view.follow === false) return;
     if (T) { let e = T[0]; for (const x of T) if (x.t <= t + 0.02) e = x; if (R.pg !== e) { R.pg = e; if (e.pg !== V.cur || !!e.h !== V.half) { V.goTo(e.h ? e.pg - 1 : e.pg); if (e.h && V.mode === 'half') V.step(1); } } return; }
     const f = t / dur();
     if (V.paged) { const n = V.pages.length, per = V.cols, k = V.mode === 'half' && per === 1 ? Math.min(2 * n - 2, Math.floor(f * (2 * n - 1))) : Math.min(Math.ceil(n / per) - 1, Math.floor(f * Math.ceil(n / per))); if (R.pg !== k) { const first = R.pg == null; R.pg = k; if (V.mode === 'half' && per === 1) { V.goTo(k >> 1); if (k % 2) V.step(1); } else if (!first || t < 1) V.goTo(k * per); } return; }
@@ -135,14 +158,14 @@ export function setupStage({ view: V, engine, store, settings, save, pop, dialog
     let t = now(); if (R.b != null && t >= R.b) { seek(R.a || 0); t = now(); } follow(t, dt * (R.audio ? R.audio.playbackRate : 1)); tickUi(); if (!R.audio && t >= dur()) { stop(true); return; } raf = requestAnimationFrame(loop);
   }
   const seek = (t) => { R.pg = null; if (R.audio) R.audio.currentTime = t; else R.t = t; };
-  function begin() { if (now() < 0.05 && !R.learn && V.view.follow !== false) V.goTo(0, 0, true); R.on = true; R.pg = null; R.last = performance.now(); if (R.audio) R.audio.play().catch((e) => { stop(); toast('Tonspur: ' + e.message, 3000); }); cancelAnimationFrame(raf); raf = requestAnimationFrame(loop); draw(); }
-  function start() { const c = V.view.click; if (c && !metro.running) { metro.bpm = V.view.bpm || 90; metro.setBeats(V.view.beats || 4); metro.accents[0] = 2; R.wait = true; metro.start(); return; } begin(); }
-  function stop(end = false) { const was = R.on || R.wait; R.on = R.wait = false; cancelAnimationFrame(raf); if (R.audio) R.audio.pause(); hush(); if (end) { seek(0); if (R.learn) learnt(); } if (was && V.rec) draw(); }
-  const toggle = () => { if (R.on || R.wait) stop(); else start(); };
+  function begin() { cueAt = null; if (now() < 0.05 && !R.learn && V.view.follow !== false) V.goTo(0, 0, true); R.on = true; R.pg = null; R.last = performance.now(); if (R.audio) R.audio.play().catch((e) => { stop(); toast('Tonspur: ' + e.message, 3000); }); cancelAnimationFrame(raf); raf = requestAnimationFrame(loop); draw(); }
+  function start() { const c = R.made ? '' : V.view.click; if (c && !metro.running) { metro.bpm = bpm(); metro.setBeats(beats()); metro.accents[0] = 2; R.wait = true; metro.start(); return; } begin(); }
+  function stop(end = false) { const was = R.on || R.wait; R.on = R.wait = false; cancelAnimationFrame(raf); if (R.audio) R.audio.pause(); hush(); if (end) { seek(0); markBar(null); if (R.learn) learnt(); } if (was && V.rec) draw(); }
+  const toggle = () => { if (R.on || R.wait) stop(); else start(); playUi(); };
   function learnt() { const l = R.learn; R.learn = null; if (l && l.length > 1) { V.saveView({ turns: l }); toast(`${l.length - 1} Umblätter-Stellen gemerkt.`, 2400); } }
   box.addEventListener('click', (e) => {
     const b = e.target.closest('button[data-r]'), a = b && b.dataset.r; if (!a) return;
-    if (a === 'play') toggle(); else if (a === 'x') box.classList.add('hidden'); else if (a === 'file') q('input[type=file]').click(); else if (a === 'rec') pickRec(b);
+    if (a === 'play') toggle(); else if (a === 'x') { box.classList.add('hidden'); if (!R.on) markBar(null); } else if (a === 'file') q('input[type=file]').click(); else if (a === 'rec') pickRec(b); else if (a === 'made') makeDialog();
     else if (a === 'aoff') { stop(); dropAudio(); V.saveView({ audio: null, audioName: null, rate: null }); draw(); }
     else if (a === 'a' || a === 'b') { R[a] = R[a] != null ? null : now(); if (R.a != null && R.b != null && R.b <= R.a) R[a === 'a' ? 'b' : 'a'] = null; draw(); }
     else if (a === 'forget') { V.saveView({ turns: null }); draw(); }
@@ -174,13 +197,48 @@ export function setupStage({ view: V, engine, store, settings, save, pop, dialog
     return true;
   }
   let lastLink = -1; const nextLink = (L, c) => { const l = L.map((x, i) => i).filter((i) => L[i].a[0] === c); lastLink = l.find((i) => i > lastLink) ?? l[0]; return lastLink; };
+  // ---------- first tones ----------
+  const tb = document.createElement('div'); tb.className = 'dv-tones hidden'; root.appendChild(tb); let tm = 0, tl = [];
+  const nameOf = (m) => sing.note(m), ring = async (l, gap = 0) => { await engine.init(); l.forEach((m, i) => engine.playNote(m, 0.62, engine.ctx.currentTime + 0.04 + i * gap, 2.6)); };
+  function toneList() {
+    const S = sheet(); if (S) { tl = sing.tones(S.sc, tm); return; }
+    tl = (V.view.tones || []).map(([name, midi]) => ({ name, midi }));
+  }
+  function drawTones() {
+    toneList(); const S = sheet();
+    tb.innerHTML = `<div class="dt-h"><b title="Anfangstöne">${S ? `Ab Takt <button class="mini" data-t="bar" title="Anderer Takt">${tm + (S.sc.pickup ? 0 : 1) || 'Auftakt'}</button>` : 'Anfangstöne'}</b><span style="flex:1"></span>${tl.length > 1 ? '<button class="mini go" data-t="run">Nacheinander</button><button class="mini" data-t="all">Akkord</button>' : ''}<button class="opts-x" data-t="x" title="Schließen">${ico('x')}</button></div>
+      <div class="dt-l">${tl.map((q, i) => `<button data-t="${i}"><b>${esc(nameOf(q.midi))}</b><small>${esc(q.name)}${q.late ? ' · T. ' + (q.late + (S && S.sc.pickup ? 0 : 1)) : ''}</small></button>`).join('')}${S ? '' : `<button class="add" data-t="set">${ico(tl.length ? 'pen' : 'plus')}<small>${tl.length ? 'Ändern' : 'Töne eintragen'}</small></button>`}</div>`;
+  }
+  function toneDialog() {
+    const l = V.view.tones || [['Sopran', 67], ['Alt', 60], ['Tenor', 55], ['Bass', 48]], opt = (m) => Array.from({ length: 49 }, (_, i) => 84 - i).map((x) => `<option value="${x}"${x === m ? ' selected' : ''}>${esc(nameOf(x))}</option>`).join('') + '<option value="">–</option>';
+    const row = ([n, m]) => `<div class="row-inline tn-r"><input maxlength="24" value="${esc(n)}" aria-label="Stimme"><select aria-label="Ton">${opt(m)}</select><button class="mini" data-hear title="Anhören">${ico('volume')}</button><button class="mini" data-del title="Entfernen">${ico('x')}</button></div>`;
+    const d = dialog('Anfangstöne', `<div class="tn-l">${l.map(row).join('')}</div><button class="mini" data-add>${ico('plus')} Stimme</button>`, () => { const r = [...d.querySelectorAll('.tn-r')].map((x) => [x.querySelector('input').value.trim() || 'Stimme', x.querySelector('select').value === '' ? 0 : +x.querySelector('select').value]).filter((x) => x[1]); V.saveView({ tones: r.length ? r : null }); drawTones(); });
+    d.addEventListener('click', (e) => { const r = e.target.closest('.tn-r'); if (e.target.closest('[data-add]')) d.querySelector('.tn-l').insertAdjacentHTML('beforeend', row(['', 60])); else if (r && e.target.closest('[data-del]')) r.remove(); else if (r && e.target.closest('[data-hear]')) ring([+r.querySelector('select').value || 60]); });
+  }
+  tb.onclick = (e) => {
+    const b = e.target.closest('[data-t]'), a = b && b.dataset.t; if (!a) return;
+    if (a === 'x') tb.classList.add('hidden'); else if (a === 'run') ring(tl.map((q) => q.midi).sort((x, y) => x - y), 0.75); else if (a === 'all') ring(tl.map((q) => q.midi)); else if (a === 'set') toneDialog();
+    else if (a === 'bar') { const S = sheet(), up = S.sc.pickup ? 0 : 1, n = parseInt(prompt('Ab welchem Takt?', tm + up), 10); if (!isNaN(n)) { tm = Math.max(0, Math.min(S.geo.length - 1, n - up)); drawTones(); } } else ring([tl[+a].midi]);
+  };
+  function tonesPanel() { if (!tb.classList.toggle('hidden')) { box.classList.add('hidden'); const S = sheet(), P = V.pages[V.cur || 0], m = S ? S.geo.findIndex((b) => b && b.p === P.src) : 0; tm = !S || (V.cur || 0) === 0 ? 0 : Math.max(0, m); drawTones(); } }
+  // ---------- own voice ----------
+  function voice(btn) {
+    const S = sheet(); if (!S) return; const v = V.view, o = v.sheet || {}, set = (p) => { const n = { ...o, ...p }; for (const k in n) if (n[k] == null || n[k] === false || n[k] === 0 && k === 'tr') delete n[k]; V.saveView({ sheet: Object.keys(n).length ? n : null }); sing.again(); };
+    pop(btn, ['Meine Stimme', ['x', 'Keine', '', () => set({ voice: null, only: null }), o.voice == null], ...S.voices.map((q, i) => ['mic', esc(q.name), '', () => set({ voice: i }), o.voice === i]), ...(o.voice != null && S.voices.length > 1 ? ['-', ['rows', 'Nur diese Stimme zeigen', '', () => set({ only: !o.only }), !!o.only]] : []),
+      'Tonhöhe', ['up', 'Halbton höher', '', () => set({ tr: Math.min(12, (o.tr || 0) + 1) })], ['down', 'Halbton tiefer', '', () => set({ tr: Math.max(-12, (o.tr || 0) - 1) })], ...(o.tr ? [['reload', `Wie notiert (jetzt ${o.tr > 0 ? '+' : ''}${o.tr})`, '', () => set({ tr: null })]] : [])]);
+  }
+  // ---------- clock ----------
+  const clockOn = () => settings.singClock !== false, clock = root.querySelector('.dv-clock'), clock2 = document.createElement('div'); clock2.className = 'dv-time'; root.appendChild(clock2);
+  const go = document.createElement('button'); go.className = 'dv-play'; go.title = 'Mitlaufen: Start / Pause'; root.appendChild(go); go.onclick = () => toggle();
+  const playUi = () => { go.innerHTML = ico(R.on || R.wait ? 'pause' : 'play'); }; playUi();
+  const tick = () => { const t = new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }); clock.textContent = t; clock2.textContent = t; clock2.classList.toggle('hidden', !clockOn()); }; tick(); setInterval(tick, 5000);
   V.extra = {
-    view, marks, run: () => { if (box.classList.toggle('hidden')) return; draw(); },
+    tones: tonesPanel, voice, view, marks, run: () => { if (box.classList.toggle('hidden')) return; tb.classList.add('hidden'); draw(); },
     key: (e) => { const a = !e.ctrlKey && !e.metaKey && !e.altKey && keys()[e.key]; return a ? e.repeat || act(a) : false; },
-    esc: () => { if (pick) { pick = null; V.onPick = null; } if (box.classList.contains('hidden')) return false; box.classList.add('hidden'); return true; },
-    opened: () => { R.t = 0; R.pg = null; R.learn = null; loadAudio().then(() => { if (!box.classList.contains('hidden')) draw(); }); },
+    esc: () => { if (pick) { pick = null; V.onPick = null; } if (!tb.classList.contains('hidden')) { tb.classList.add('hidden'); return true; } if (box.classList.contains('hidden')) return false; box.classList.add('hidden'); return true; },
+    opened: () => { tb.classList.add('hidden'); R.t = 0; R.pg = null; R.learn = null; loadAudio().then(() => { if (!box.classList.contains('hidden')) draw(); }); },
     closing: () => { stop(); R.learn = null; dropAudio(); pick = null; V.onPick = null; },
-    staged: (on) => { if (on) box.classList.add('hidden'); },
+    halt: stop, staged: (on) => { if (on) { box.classList.add('hidden'); tb.classList.add('hidden'); } sing.stage(on); },
     turned: (cur) => { if (R.learn && R.on) R.learn.push({ t: +now().toFixed(2), pg: cur, ...(V.half ? { h: 1 } : {}) }); },
   };
   return { act, pedalDialog, midi: (k) => (taking ? taking(k) : false), actionOf: (k) => keys()[k], run: R };

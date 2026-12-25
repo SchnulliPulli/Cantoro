@@ -1345,9 +1345,9 @@ svg.nt { width: 22px; height: 22px; pointer-events: none; }
 #edPreFree.rec { background: #e5484d; color: #fff; border-color: #e5484d; }
 .ed-pre .chip.tgl.on, .sing-modes .chip.on { background: color-mix(in srgb, var(--accent) 22%, var(--panel2)); border-color: var(--accent); color: var(--ink); }
 /* "Noten" area: one tab bar for reading/practising and editing, shared file browser */
-#app[data-tab="score"] .doctabs { display: flex; }
+#app:is([data-tab="score"], [data-tab="sing"]) .doctabs { display: flex; }
 #panels > .library { z-index: 25; }
-#app:not([data-tab="score"]):not([data-tab="edit"]) #panels > .library { display: none; }
+#app:not([data-tab="score"]):not([data-tab="edit"]):not([data-tab="sing"]) #panels > .library { display: none; }
 .lib-inner { position: relative; }
 .lib-x { position: absolute; top: 0; right: 0; }
 .dt-files { flex: none; display: inline-flex; align-items: center; gap: 6px; align-self: center; margin: 0 6px 3px 0; padding: 5px 10px; border-radius: 9px; border: 1px solid var(--line); background: var(--panel2); color: var(--ink); cursor: pointer; font-weight: 700; font-size: 13px; }
@@ -1365,8 +1365,8 @@ svg.nt { width: 22px; height: 22px; pointer-events: none; }
 /* ---------- phone portrait: as much sheet music as possible ---------- */
 @media (max-width: 700px) and (orientation: portrait) {
   /* the open piece already names itself in the tab bar; the menu stays reachable via "Mehr" */
-  #app[data-tab="score"] .topbar, #app[data-tab="edit"] .topbar { display: none; }
-  #app[data-tab="score"] .doctabs, #app[data-tab="edit"] .doctabs { padding-top: calc(3px + var(--safe-t)); }
+  #app:is([data-tab="score"], [data-tab="edit"], [data-tab="sing"]) .topbar { display: none; }
+  #app:is([data-tab="score"], [data-tab="edit"], [data-tab="sing"]) .doctabs { padding-top: calc(3px + var(--safe-t)); }
   .doctabs .dt { height: 32px; min-width: 70px; max-width: 160px; font-size: 12.5px; padding-left: 9px; }
   .doctabs .dt-x { width: 24px; height: 24px; }
   .doctabs .dt-add { width: 30px; height: 28px; }
@@ -1512,7 +1512,7 @@ body.nq-on .backup-nag, .backup-nag.wait { display: none; }
 .ed-sheet .ed-selp path[fill=none] { fill: none; }
 .data-badge.on { background: color-mix(in srgb, var(--accent) 30%, var(--panel2)); color: var(--ink); }
 /* ===== PDF-/Bild-Viewer mit Anmerkungen ===== */
-.docview { position: fixed; inset: 0; z-index: 300; display: flex; flex-direction: column; background: #3a3d4a; color: var(--ink); padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); }
+.docview { position: absolute; inset: 0; display: flex; flex-direction: column; background: #3a3d4a; color: var(--ink); padding: 0 var(--safe-r, 0px) 0 var(--safe-l, 0px); }
 .docview.hidden { display: none; }
 .dv-top, .dv-tools { flex: none; display: flex; align-items: center; gap: 6px; padding: 6px 10px; background: var(--panel); border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
 .dv-title { flex: 1 1 auto; min-width: 60px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1526,7 +1526,7 @@ body.nq-on .backup-nag, .backup-nag.wait { display: none; }
 .dv-c { width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--panel2); background: var(--c); cursor: pointer; box-shadow: 0 0 0 1px var(--line); }
 .dv-c.on { box-shadow: 0 0 0 2px var(--ink); }
 .dv-w { flex: none; height: 34px; border-radius: 9px; background: var(--panel2); color: var(--ink); border: 1px solid var(--line); padding: 0 6px; }
-.dv-stamps { position: absolute; z-index: 5; left: 50%; transform: translateX(-50%); top: calc(env(safe-area-inset-top) + 104px); display: grid; grid-template-columns: repeat(auto-fill, minmax(54px, 1fr)); gap: 6px; width: min(560px, calc(100vw - 20px)); padding: 10px; border-radius: 14px; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 16px 40px #000a; }
+.dv-stamps { position: absolute; z-index: 5; left: 50%; transform: translateX(-50%); top: 104px; display: grid; grid-template-columns: repeat(auto-fill, minmax(54px, 1fr)); gap: 6px; width: min(560px, calc(100vw - 20px)); padding: 10px; border-radius: 14px; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 16px 40px #000a; }
 .dv-stamps.hidden { display: none; }
 .dv-stamps button { height: 44px; border-radius: 10px; border: 1px solid var(--line); background: #fff; color: #c1121f; font: italic 700 18px Georgia, "Times New Roman", serif; cursor: pointer; }
 .dv-ferm { font-style: normal; font-size: 24px; }
@@ -1662,10 +1662,10 @@ body.nq-on .backup-nag, .backup-nag.wait { display: none; }
 
 /* --- phone held sideways: title bar and open pieces share one line in "Noten" --- */
 @media (max-height: 500px) and (orientation: landscape) and (min-width: 640px) {
-  #app[data-tab="score"] .brand, #app[data-tab="edit"] .brand { display: none; }
-  #app[data-tab="score"] .tabs, #app[data-tab="edit"] .tabs { flex: none; }
-  #app[data-tab="score"] .doctabs, #app[data-tab="edit"] .doctabs { position: relative; z-index: 6; margin: -46px calc(102px + var(--safe-r)) 0 calc(256px + var(--safe-l)); height: 46px; padding: 8px 0 0; background: none; border: 0; pointer-events: none; }
-  #app[data-tab="score"] .doctabs > *, #app[data-tab="edit"] .doctabs > * { pointer-events: auto; }
+  #app:is([data-tab="score"], [data-tab="edit"], [data-tab="sing"]) .brand { display: none; }
+  #app:is([data-tab="score"], [data-tab="edit"], [data-tab="sing"]) .tabs { flex: none; }
+  #app:is([data-tab="score"], [data-tab="edit"], [data-tab="sing"]) .doctabs { position: relative; z-index: 6; margin: -46px calc(102px + var(--safe-r)) 0 calc(256px + var(--safe-l)); height: 46px; padding: 8px 0 0; background: none; border: 0; pointer-events: none; }
+  #app:is([data-tab="score"], [data-tab="edit"], [data-tab="sing"]) .doctabs > * { pointer-events: auto; }
   .doctabs .dt-list { flex: 0 1 auto; }
   .doctabs .dt-view { margin-left: auto; }
   .doctabs .dt-files span { display: none; }
@@ -2478,3 +2478,28 @@ body.tm-on :is(#plausCard, #nq) { display: none !important; }
 .omr.omr-pages .omr-empty { display: none; }
 @media (max-width: 400px) { .pl-h .btn { min-width: 30px; padding: 0 4px; } .pl-h .chk-sheet { padding: 0 6px; } } @media (max-width: 370px) { .pl-h .chk-sheet span { display: none; } } @media (max-width: 340px) { .pl-h:has(> :nth-child(8)) > b { display: none; } }
 @media (max-width: 420px) { .pg-ns { gap: 6px; } .pg-ns .pg-n { display: flex; flex-direction: column; justify-content: space-between; } .pg-ns .pg-n button { flex-basis: 27px; font-size: 16px; padding: 0; } .pg-ns .pg-n input::placeholder { font-size: 12px; } }
+
+/* ===== Singen & Aufführen ===== */
+#tab-sing { padding: 0; overflow: hidden; } #app[data-tab="sing"] :is(#piano, #resizer, .kb-bar) { display: none !important; }
+#app.sing-stage :is(.topbar, .bottom-nav, .doctabs, #toolsBar, #ptr) { display: none !important; } #app.sing-stage .docview { padding-top: var(--safe-t, 0px); }
+.dv-b { white-space: nowrap; } .dv-b > span { font-size: 13px; } .dv-go { background: var(--accent); border-color: var(--accent); color: #fff; } .docview:not(.sheet) .dv-voice, .docview.sheet .dv-omr { display: none; }
+.dv-top .dv-omr { margin-left: auto; } .dv-clock { display: none; }
+.dv-time { position: absolute; z-index: 4; left: calc(12px + var(--safe-l, 0px)); top: calc(10px + var(--safe-t, 0px)); padding: 2px 9px; border-radius: 12px; background: #0006; color: #fff; font: 700 14px system-ui, sans-serif; font-variant-numeric: tabular-nums; pointer-events: none; opacity: .75; } .docview:not(.stage) .dv-time, .dv-time.hidden { display: none; }
+.dv-cue { position: absolute; z-index: 1; border-radius: 6px; background: color-mix(in srgb, var(--accent) 16%, transparent); box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--accent) 55%, transparent); pointer-events: none; }
+.dv-tones { position: absolute; z-index: 5; left: 50%; transform: translateX(-50%); bottom: 12px; width: min(560px, calc(100% - 16px)); box-sizing: border-box; padding: 10px 12px; display: grid; gap: 9px; border-radius: 16px; border: 1px solid var(--line2); background: var(--panel); box-shadow: 0 14px 44px rgba(0,0,0,.5); } .dv-tones.hidden { display: none; }
+.dt-h { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; } .dt-l { display: flex; flex-wrap: wrap; gap: 8px; max-height: 34dvh; overflow-y: auto; } .dt-l button { flex: 1 1 74px; min-width: 0; min-height: 52px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 6px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel2); color: var(--ink); font: inherit; cursor: pointer; } .dt-l button:active { background: var(--accent); color: #fff; } .dt-l b { font-size: 18px; } .dt-l small { color: var(--muted); font-size: 12px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .dt-l button:active small { color: inherit; }
+.mini.go { background: var(--accent); border-color: var(--accent); color: #fff; } .tn-l { display: grid; gap: 8px; margin-bottom: 8px; } .tn-r { flex-wrap: nowrap; } .tn-r input { flex: 1 1 90px; min-width: 0; } .tn-r select { flex: 0 0 84px; }
+.dt-view .dt-w { font-style: normal; } @media (max-width: 1240px) { .dt-view .dt-w { display: none; } }
+@media (max-width: 1100px) { .dv-top .dv-b:not(.dv-go) > span { display: none; } }
+@media (max-width: 640px) { .dv-go > span { display: none; } }
+/* wide screens: the controls stand beside the sheet, like in the other views */
+#app.side .docview:not(.stage) { display: grid; grid-template-columns: minmax(0, 1fr) clamp(232px, 20vw, 290px); grid-template-rows: auto minmax(0, 1fr); }
+#app.side .docview:not(.stage) .dv-scroll { grid-column: 1; grid-row: 1 / 3; } #app.side .docview:not(.stage) :is(.dv-top, .dv-tools) { grid-column: 2; flex-wrap: wrap; align-content: flex-start; border-bottom: 0; border-left: 1px solid var(--line); padding: 10px; gap: 8px; }
+#app.side .docview:not(.stage) .dv-top { grid-row: 1; } #app.side .docview:not(.stage) .dv-tools { grid-row: 2; border-top: 1px solid var(--line); overflow: hidden auto; }
+#app.side .docview:not(.stage) .dv-top .dv-b > span { display: inline; } #app.side .docview:not(.stage) .dv-top .dv-b:has(span) { flex: 1 1 100%; justify-content: flex-start; } #app.side .docview:not(.stage) .dv-page { flex: 1; text-align: center; } #app.side .docview:not(.stage) .dv-top [data-a=prev] { order: 1; } #app.side .docview:not(.stage) .dv-page { order: 2; } #app.side .docview:not(.stage) .dv-top [data-a=next] { order: 3; } #app.side .docview:not(.stage) .dv-top :is([data-a=zout], [data-a=fit], [data-a=zin]) { order: 4; flex: 1; } #app.side .docview:not(.stage) .dv-top [data-a]:has(span):not(.dv-go) { order: 5; }
+#app.side .docview:not(.stage) .dv-t { flex: 1 1 42%; justify-content: flex-start; } #app.side .docview:not(.stage) .dv-stamps { top: 12px; left: calc((100% - clamp(232px, 20vw, 290px)) / 2); max-width: calc(100% - 320px); } #app.side .docview:not(.stage) :is(.dv-run, .dv-tones, .dv-busy) { left: calc((100% - clamp(232px, 20vw, 290px)) / 2); max-width: calc(100% - 300px); }
+#app.side.side-left .docview:not(.stage) { grid-template-columns: clamp(232px, 20vw, 290px) minmax(0, 1fr); } #app.side.side-left .docview:not(.stage) .dv-scroll { grid-column: 2; } #app.side.side-left .docview:not(.stage) :is(.dv-top, .dv-tools) { grid-column: 1; border-left: 0; border-right: 1px solid var(--line); } #app.side.side-left .docview:not(.stage) :is(.dv-run, .dv-tones, .dv-busy, .dv-stamps) { left: calc(50% + clamp(232px, 20vw, 290px) / 2); }
+.docview .dv-sep:not(:has(~ .dv-colors)) { display: none; }
+.dv-play { display: none; position: absolute; z-index: 6; right: calc(12px + var(--safe-r, 0px)); bottom: calc(14px + var(--safe-b, 0px)); width: 46px; height: 46px; border-radius: 50%; border: 1px solid var(--line2); background: var(--panel); color: var(--ink); opacity: .45; place-items: center; cursor: pointer; } .docview.stage .dv-play { display: grid; } .dv-play:active { opacity: 1; }
+.dv-page { white-space: nowrap; } #app.side .docview:not(.stage) .dv-page { flex: 1 1 60px; font-size: 15px; color: var(--ink); } #app.side .docview:not(.stage) .dv-top :is([data-a=prev], [data-a=next]) { flex: 1 1 56px; } #app.side .docview:not(.stage) .dv-top :is([data-a=zout], [data-a=fit], [data-a=zin]) { flex: 1 1 26%; min-width: 0; }
+.dt-h { flex-wrap: nowrap; white-space: nowrap; }
