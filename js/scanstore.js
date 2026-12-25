@@ -85,6 +85,9 @@ export const dropScan = (id) => wipe(id).then(tell);
 // files and the pages. Files of a scan never change, so size, beginning and end are enough to tell them apart -----
 const sum = (u8, h = 0x811c9dc5) => { for (let i = 0; i < u8.length; i++) { h ^= u8[i]; h = Math.imul(h, 0x01000193); } return h >>> 0; };
 export async function blobSig(b) { const a = new Uint8Array(await b.slice(0, 32768).arrayBuffer()), z = new Uint8Array(await b.slice(Math.max(0, b.size - 32768)).arrayBuffer()); return 'b' + b.size + ':' + sum(z, sum(a)).toString(36); }
+// The gallery of a phone collects every file that ends like a picture, also from the backup folder and from synchronised
+// folders. So pictures get a second ending there: "Seite 01.jpg.scan". The content is the plain picture.
+const noPic = (e) => (e === 'pdf' ? e : e + '.scan');
 const EXT = { 'application/pdf': 'pdf', 'image/png': 'png', 'image/webp': 'webp', 'image/heic': 'heic', 'image/gif': 'gif' }, dirs = new Map(), sigs = new Map();
 const url64 = async (b) => { const u = new Uint8Array(await b.arrayBuffer()); let s = ''; for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode(...u.subarray(i, i + 8192)); return `data:${b.type || 'image/jpeg'};base64,${btoa(s)}`; };
 const from64 = (d) => { const [h, s] = d.split(','), a = atob(s), u = new Uint8Array(a.length); for (let i = 0; i < a.length; i++) u[i] = a.charCodeAt(i); return new Blob([u], { type: h.slice(5).split(';')[0] }); };
@@ -98,8 +101,8 @@ export async function scanParts(safe) {
     const dir = dirs.get(id) || `Scans/Scan [${id}]`;
     if (r.now) out.push({ key: 's:' + id, path: dir + '/scan.json', meta: null, type: 'application/json', text: JSON.stringify({ format: 'cantoro-scan', v: 1, id, at: r.at, title: r.title, pages: r.pages, size: r.size, thumb: r.thumb ? await url64(r.thumb) : null, first: JSON.parse(r.first), now: JSON.parse(r.now) }) });
     const add = async (key, path, blob, meta) => { const k = key + blob.size; if (!sigs.has(k)) sigs.set(k, await blobSig(blob)); out.push({ key, path, meta, type: blob.type, blob, sig: sigs.get(k) }); }, F = r.files || [];
-    for (let i = 0; i < F.length; i++) if (F[i]) await add(`so:${id}:${i}`, `${dir}/Original${F.length > 1 ? ' ' + two(i) : ''}.${EXT[F[i].type] || 'jpg'}`, F[i], { name: F[i].name || '', type: F[i].type });
-    for (let i = 0; i < pics.length; i++) if (pics[i] && pics[i].blob) { const { blob, gray, ...m } = pics[i]; await add(`sp:${id}:${i}`, `${dir}/Seite ${two(i)}.jpg`, blob, { ...m, type: blob.type }); }
+    for (let i = 0; i < F.length; i++) if (F[i]) await add(`so:${id}:${i}`, `${dir}/Original${F.length > 1 ? ' ' + two(i) : ''}.${noPic(EXT[F[i].type] || 'jpg')}`, F[i], { name: F[i].name || '', type: F[i].type });
+    for (let i = 0; i < pics.length; i++) if (pics[i] && pics[i].blob) { const { blob, gray, ...m } = pics[i]; await add(`sp:${id}:${i}`, `${dir}/Seite ${two(i)}.${noPic('jpg')}`, blob, { ...m, type: blob.type }); }
   }
   return out;
 }

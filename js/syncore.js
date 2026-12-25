@@ -100,7 +100,12 @@ export async function syncRun(o) {
     const l = loc.get(k), R = remote.items[k], b = bItems[k];
     if (o.skip && o.skip(k)) { if (b) nb[k] = b; continue; } // this device leaves these alone
     const Lh = l ? l.h : null, Rh = R ? R.h : null;
-    if (Lh === Rh) { if (Lh) nb[k] = { l: Lh, r: Rh }; continue; }
+    if (Lh === Rh) {
+      if (Lh) nb[k] = { l: Lh, r: Rh };
+      // the same content, only the file has a new kind of name now (pictures of scans, see scanstore.js)
+      if (Lh && l.path && R.path && R.path + '.scan' === l.path) try { await push(k, l, R); } catch (e) { if (e && e.fatal) throw e; res.errors.push(`${k}: ${e && e.message}`); }
+      continue;
+    }
     let act;
     if (!b) act = !l ? 'pull' : !R ? 'push' : first ? 'first' : 'conflict';
     else {
