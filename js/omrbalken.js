@@ -1,8 +1,8 @@
 // 64ths: the network knows nothing shorter than a 32nd and reports both as "32nd". So the beams (or flags) of these
 // notes are looked at once more in the picture. In old prints they often run into one black block, counting them is not
 // enough: what counts is how deep the block at the end of the stem is. In spaces of the staff: three beams about 2.1,
-// four 2.7 to 3.4. A 64th rest is four spaces high, a 32nd rest three.
-export const BALKEN = { on: true, note: 2.6, rest: 3.45, soft: 0.05 };
+// four 2.7 to 3.4. A 64th rest measures about 4.9 spaces, a 32nd rest 3.9.
+export const BALKEN = { on: true, note: 2.6, rest: 4.4, soft: 0.05 };
 
 const dark = (img, x, y) => { const i = Math.floor(x), j = Math.floor(y); if (i < 0 || j < 0 || i + 1 >= img.w || j + 1 >= img.h) return 0; const a = x - i, b = y - j, p = j * img.w + i, g = img.gray; return 1 - (g[p] * (1 - a) * (1 - b) + g[p + 1] * a * (1 - b) + g[p + img.w] * (1 - a) * b + g[p + img.w + 1] * a * b) / 255; };
 const sure = (x, at) => { const v = 1 / (1 + Math.exp((at - x) / BALKEN.soft)); return v < 0.02 ? 0 : Math.min(0.98, v); };
@@ -29,7 +29,7 @@ export function beamDepth(img, h, s, d) {
 }
 // height of a rest in spaces; staff lines are left out (dark right across)
 export function restHeight(img, r, s) {
-  const row = (y) => { let n = 0, k = 0; for (let u = -1; u <= 1; u += 0.1) { n++; if (dark(img, r.x + u * s, y) > 0.5) k++; } return k / n > 0.7 ? null : k > 0; };
+  const row = (y) => { let n = 0, k = 0, c = 0; for (let u = -1; u <= 1; u += 0.1) { n++; if (dark(img, r.x + u * s, y) > 0.5) { k++; if (Math.abs(u) < 0.75) c++; } } return k / n > 0.7 ? null : c > 0; }; // the neighbour may stand close by
   const go = (d) => { let gap = 0, end = r.y; for (let y = r.y; Math.abs(y - r.y) < s * 3.5; y += d * 0.5) { const q = row(y); if (q) { end = y; gap = 0; } else if (q === false && (gap += 0.5) > s * 0.2) break; } return end; };
   return Math.abs(go(1) - go(-1)) / s;
 }

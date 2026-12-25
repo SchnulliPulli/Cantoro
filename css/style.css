@@ -709,8 +709,6 @@ svg.nt { width: 22px; height: 22px; pointer-events: none; }
 .ed-clefs { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
 .ed-clefs label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); font-weight: 600; }
 @media (pointer: coarse) { .pbtn { min-width: 42px; height: 42px; } }
-#edDurs .pbtn { min-width: 34px; padding: 0 4px; }
-@media (pointer: coarse) { #edDurs .pbtn { min-width: 42px; } }
 @media (pointer: coarse) and (max-width: 420px) { #edDurs .pbtn { min-width: 36px; } }
 @media (max-height: 500px) and (orientation: landscape) { .pbtn { height: 32px; min-width: 34px; } .ed-bar { gap: 3px; padding-top: 3px; padding-bottom: 3px; } .ed-row.sub { display: none; } }
 @media (max-width: 700px) and (orientation: portrait) { .ed-status { display: none; } }
@@ -2363,6 +2361,7 @@ body.tm-on :is(#plausCard, #nq) { display: none !important; }
 #app.side:not(.scorefocus) .ed-tools .pal-sec[data-l]::after { display: none; }
 #app.side:not(.scorefocus) .ed-tools .pal-sec[data-l]::before { content: attr(data-l); flex: 1 0 100%; font-size: 11px; font-weight: 700; color: var(--muted); padding: 0 4px 2px; }
 #app.side:not(.scorefocus) .ed-tools .pal-grp { flex-wrap: wrap; } #app.side:not(.scorefocus) .ed-tools .pal-sec .pbtn { height: 38px; min-width: 38px; }
+#app.side:not(.scorefocus) .ed-tools #edDurs .pbtn { min-width: 34px; padding: 0 4px; }
 #app.side:not(.scorefocus) .ed-tools .et-f { flex: 1 1 100% !important; flex-wrap: wrap; margin: 0; } #app.side:not(.scorefocus) .ed-tools .et-f > span { display: inline; flex: 1 0 100%; } #app.side:not(.scorefocus) .ed-tools .et-f :is(.ed-lyric, .ed-chord-in) { flex: 1 1 120px !important; width: auto; min-width: 0; }
 #app.side:not(.scorefocus) .ed-tools .ed-more { margin: 0; align-self: flex-start; }
 #app.side:not(.scorefocus) .ed-bar .ed-row.sub { display: flex; } #app.side:not(.scorefocus) .ed-bar .ed-selbar:not(.hidden) { display: flex; flex-wrap: wrap; overflow: visible; }
