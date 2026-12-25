@@ -99,7 +99,12 @@ final class Bridge {
         }
 
         @Override
-        public void onPostMessage(@NonNull String message, @Nullable Bundle extras) { work.execute(() -> handle(message)); }
+        public void onPostMessage(@NonNull String message, @Nullable Bundle extras) {
+            // Chrome names the page the message comes from: another one gets nothing
+            String from = extras == null ? null : extras.getString("androidx.browser.customtabs.POST_MESSAGE_ORIGIN");
+            if (from != null && !SITE.getHost().equals(Uri.parse(from).getHost())) return;
+            work.execute(() -> handle(message));
+        }
 
         @Override
         public void onRelationshipValidationResult(int relation, @NonNull Uri origin, boolean result, @Nullable Bundle extras) {

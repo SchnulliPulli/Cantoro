@@ -1,5 +1,6 @@
 # Baut die Android-App (Ordner android/). Läuft getrennt von der Seite: nur wenn sich dort etwas ändert oder von Hand.
 # Die App zeigt immer die aktuelle Website, für neue Funktionen muss sie nicht neu gebaut werden.
+# Ein Push baut nur. Veröffentlicht wird von Hand („Run workflow“ auf main), nachdem android-test.yml grün war.
 name: Android-App bauen
 on:
   push:
@@ -47,8 +48,10 @@ jobs:
           "$B/apksigner" verify --print-certs Cantoro.apk | head -4
           "$B/aapt2" dump badging Cantoro.apk | head -12
           ls -l Cantoro.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: apk, path: Cantoro.apk, retention-days: 7 }
       - name: Veröffentlichen
-        if: env.CANTORO_KEYSTORE != '' && github.ref == 'refs/heads/main'
+        if: env.CANTORO_KEYSTORE != '' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
