@@ -44,7 +44,8 @@ import { analyze, accompaniment, injectHarmony, showFigures, figuredTones, parse
 import { Recorder, recordingToMidi, Metronome, AudioRecorder, connectMidi, midi, midiSupported, store, download, b64, unb64 } from './tools.js';
 import { cloud, cloudInit, cloudState, cloudSync, scheduleCloud, configureCloud, finishRedirect, googleConnect, cloudApp, webdavConnect, dsmLogin, cloudDisconnect, setAuto, renameDevice, redirectUri, modeName } from './cloudsync.js';
 import { startTour, tourRunning } from './tour.js';
-import { pdfPages, DocView, docKind } from './docview.js';
+import { pdfPages, DocView, docKind, isText } from './docview.js';
+import { songPages } from './songtext.js';
 import { setupStage, LOOKS } from './stage.js';
 import { setupSetlists } from './setlist.js';
 import { initData, configureData, docGet, docPut, docDel, docsIndexGet, docsIndexSet, flushData, storageInfo, requestPersist, backupBlob, backupName, restoreBackup, isCantoroBackup, folderSupported, folderInit, folderChoose, folderReconnect, folderForget, folderState, scheduleSync, syncNow, markChanged, backupDue, backupDone, backupSnooze } from './data.js';
@@ -710,6 +711,7 @@ function showTab(t) {
   if (t !== 'trainer') { if (noteTrainer.active) stopReading(); ear.stop(); }
   if (t !== 'voice' && wu.running) stopWarmup();
   if (t !== 'tune' && tnRefOn) { $('tnRefHold').checked = false; tnRefOn = false; engine.stopDrone(); }
+  if (t === 'sing' || was === 'sing') applyWakeLock();
   if (t === 'play') updateNow();
   if (t === 'voice') drawTrace();
 }
@@ -1424,7 +1426,7 @@ async function singOpen(rec) {
   rec.opened = Date.now(); store.put('scores', rec); await syncSing();
 }
 let setTab = null; // a set list plays in one tab
-function singLeave() { docView.setStage(false); if (docView.extra) docView.extra.halt(); docView.flush(); }
+function singLeave() { docView.wasFull = false; docView.setStage(false); if (docView.extra) docView.extra.halt(); docView.flush(); }
 async function syncSing(force = false) {
   const run = ++singRun, id = docs.active, m = docs.meta[id] || {}, r = m.ref; let rec = null, sc = null; const late = () => run !== singRun || activeTab !== 'sing' || docs.active !== id;
   try {
@@ -1436,10 +1438,11 @@ async function syncSing(force = false) {
       if (!sc.parts.some((p) => p.staves.some((s) => ['ev', 'v2', 'v3', 'v4'].some((k) => s[k] && s[k].length)))) { if (docView.open_) docView.close(true); docView.root.classList.add('hidden'); singKey = ''; $('library').classList.remove('hidden'); renderLibrary(); return; }
       if (r && m.name && (!sc.title || sc.title === 'Importiert')) sc.title = m.name;
     }
-    const at = docView.open_ && docView.rec.tab === id ? docView.view : (rec || m.sing || {}).view || {}, o = doc ? null : { ...(at.sheet || {}), size: singSize(), screen: singFit() ? [innerWidth, innerHeight] : null };
-    const key = id + '|' + (doc ? rec.id : JSON.stringify([o, sc])); if (!force && key === singKey && docView.open_) return;
+    const at = docView.open_ && docView.rec.tab === id ? docView.view : (rec || m.sing || {}).view || {}, o = doc && docKind(rec) !== 'text' ? null : { ...(at.sheet || {}), size: singSize(), screen: singFit() ? [innerWidth, innerHeight] : null };
+    const key = id + '|' + (doc ? rec.id + JSON.stringify([o, rec.data.byteLength, rec.edited]) : JSON.stringify([o, sc])); if (!force && key === singKey && docView.open_) return;
     if (docView.open_) docView.flush(); const same = docView.open_ && docView.rec.tab === id, keep = same ? { ann: JSON.parse(JSON.stringify(docView.ann)), view: JSON.parse(JSON.stringify(docView.view)), bar: docView.rec.S && docView.rec.S.geo.findIndex((b) => b && b.p === docView.srcNow()) } : null;
     singKey = key; const R = { ...(rec || { id: 'tab:' + id, home: id, name: docTitle(id), ...(m.sing || {}) }), ...(keep || {}), tab: id };
+    if (doc && docKind(rec) === 'text') { R.words = true; R.sheet = async () => (await songPages(new TextDecoder().decode(rec.data), o)).src; }
     if (!doc) {
       R.sheet = async () => { R.S = await singSheet(sc, o); return R.S.src; };
       R.placed = (V) => { singUntie(V, R.S); if (keep && keep.bar > 0 && R.S.geo[keep.bar]) R.dvPage = R.S.geo[keep.bar].p; if ((R.dvPage || 0) >= R.S.src.length) R.dvPage = 0; };
@@ -1451,7 +1454,16 @@ async function syncSing(force = false) {
 let singT = 0; addEventListener('resize', () => { clearTimeout(singT); singT = setTimeout(() => { if (activeTab === 'sing' && docView.rec && docView.rec.sheet && singFit()) { const [w, h] = docView.rec.shot || []; if (!w || Math.abs(w / h - innerWidth / innerHeight) > 0.12) { docView.rec.shot = [innerWidth, innerHeight]; syncSing(); } } }, 350); });
 /** a PDF has notes only after they have been read */
 function askRead(t) {
+  if (docView.rec && docView.rec.words) { if (t === 'edit') textDialog(docView.rec.id); else toast('Das ist ein Text mit Akkorden, ohne Noten zum Üben.', 2600); return; }
   const d = libDialog(t === 'edit' ? 'Bearbeiten' : 'Üben', '<p>Das hier ist ein PDF oder ein Bild. Zum Üben mit dem Player und zum Bearbeiten müssen die Noten erst erkannt werden.</p>', () => { docView.action('omr'); }); d.querySelector('[data-ok]').textContent = 'Noten erkennen';
+}
+/** words with chords: written or changed here, kept as ChordPro in the files */
+async function textDialog(id = null) {
+  const r = id ? await store.get('scores', id) : null, was = r ? new TextDecoder().decode(r.data) : '{title: }\n\n[C]Hier der [G]Text mit Ak[Am]korden\n';
+  const d = libDialog(r ? 'Text bearbeiten' : 'Neuer Liedtext', `${r ? '' : '<label class="srow">Name <input data-n maxlength="120" placeholder="Titel des Lieds"></label>'}<textarea class="st-t" rows="14" spellcheck="false">${esc(was)}</textarea><p class="muted small">Akkorde in eckigen Klammern vor der Silbe: [G]Hallo. Oder die Akkorde in einer eigenen Zeile über dem Text. Refrain: {soc} … {eoc}.</p>`, async (x) => {
+    const t = x.querySelector('.st-t').value; if (!t.trim()) return false; const data = new TextEncoder().encode(t).buffer; if (r) { const n = await store.get('scores', id); n.data = data; n.edited = Date.now(); if (docView.open_ && docView.rec.id === id) docView.flush(); await store.put('scores', n); syncSing(true); return true; }
+    const name = x.querySelector('[data-n]').value.trim() || ((/\{\s*(?:title|t)\s*:\s*([^}]+?)\s*\}/i.exec(t) || [])[1]) || 'Liedtext', n = { id: 's' + Date.now(), name, file: name.replace(/[\\/:*?"<>|]/g, '') + '.cho', mime: 'text/plain', data, added: Date.now(), opened: Date.now(), fav: false, settings: {}, ann: {}, folder: libFolders.some((f) => f.id === libSel) ? libSel : '' }; await store.put('scores', n); renderLibrary(); await singOpen(n);
+  }); d.querySelector('[data-ok]').textContent = 'Speichern';
 }
 // paper: white, warm or dark, for the viewer and the notes alike
 function setPaper(k) { settings.paper = k; saveSettings(); syncPaper(); }
@@ -1469,6 +1481,23 @@ const stage = setupStage({ view: docView, engine, store, settings, save: saveSet
       const pcm = await render(engine, sc, { expr: { on: settings.expr.on, human: settings.expr.human, beat: settings.expr.beat }, chordTones, countIn: count, mix: (gi) => ({ gain: !how ? 1 : how === 'loud' ? (own.includes(gi) ? 1 : 0.35) : own.includes(gi) ? 0 : 1, pan: 0 }) }, show); if (stop()) return null;
       return { blob: wav(pcm), lead: 0.15 + (count ? (k + (up ? k - up : 0)) * bt * comp : 0) };
     },
+    kind: (r) => (r.words ? 'text' : r.sheet ? 'score' : docKind(r)), next: () => (sets.running() ? sets.next() : null), sets: (b) => sets.menu(b), recs: () => store.all('scores').catch(() => []), line: (r) => metaLine(r), files: () => $('dtFiles').click(),
+    open: async (id, pg = null) => { const r = await store.get('scores', id); if (!r) { toast('Dieses Stück gibt es nicht mehr.'); return; } if (docView.open_) docView.flush(); if (pg != null) r.dvPage = pg; await singOpen(r); },
+    rec: () => toggleAudioRec(docView.rec && docView.rec.name), recording: () => audioRec.recording, text: () => textDialog(docView.rec.id),
+    copy: async ({ name, pages, ann, open }) => { const r = await store.get('scores', docView.rec.id); if (!r) return; const n = { ...r, id: 's' + Date.now() + Math.random().toString(36).slice(2, 7), name, added: Date.now(), opened: Date.now(), fav: false, settings: {}, ann, view: { pages }, dvPage: 0, meta: undefined }; await store.put('scores', n); renderLibrary(); toast(`„${name}“ liegt in den Dateien.`, 2200); if (open) await singOpen(n); },
+    // pages as pictures → paper, device or files
+    out: async (P, how, rec) => {
+      const base = String(rec.name || 'Noten').replace(/[\\/:*?"<>|]/g, '');
+      if (how === 'print') {
+        const U = P.map((p) => URL.createObjectURL(p.blob)), f = document.createElement('iframe'); f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0'; document.body.appendChild(f); const d = f.contentDocument, wide = P[0].w > P[0].h; d.open();
+        d.write(`<!doctype html><title>${esc(base)}</title><style>@page{size:A4 ${wide ? 'landscape' : 'portrait'};margin:0}body{margin:0}div{height:${wide ? 209.5 : 296.5}mm;page-break-after:always;display:flex;align-items:center;justify-content:center}div:last-child{page-break-after:auto}img{max-width:100%;max-height:100%}</style>${U.map((u) => `<div><img src="${u}"></div>`).join('')}`); d.close();
+        await Promise.all([...d.images].map((i) => i.decode().catch(() => 0))); f.contentWindow.focus(); f.contentWindow.print(); setTimeout(() => { f.remove(); U.forEach((u) => URL.revokeObjectURL(u)); }, 60000); return;
+      }
+      const { imagesPdf } = await import('./export.js'), pdf = imagesPdf(await Promise.all(P.map(async (p) => ({ w: p.w, h: p.h, data: new Uint8Array(await p.blob.arrayBuffer()) }))), { title: base }), file = base + '.pdf';
+      if (how === 'dev') { download(pdf, file); toast('PDF gespeichert.', 1600); return; }
+      const n = { id: 'x' + Date.now(), name: base + ' (PDF)', file, mime: 'application/pdf', data: await pdf.arrayBuffer(), added: Date.now(), opened: Date.now(), fav: false, settings: {}, folder: rec.folder || '' }; await metaRead(n); await store.put('scores', n); renderLibrary(); toast(`„${n.name}“ liegt jetzt in den Dateien.`, 2600);
+    },
+    use: async (t) => { const S = docView.rec.S, bar = S ? S.geo.findIndex((b) => b && b.p === docView.srcNow()) : -1; docView.setStage(false); if (t !== 'score' && t !== 'edit') { showTab(t); return; } notesView(t); if (t === 'score' && bar > 0) for (let i = 0; i < 60; i++) { await new Promise((r) => setTimeout(r, 150)); if (activeTab !== 'score') return; if (score.steps.length && score.measureCount > bar && $('scoreLoading').classList.contains('hidden')) { score.gotoMeasure(bar + 1); return; } } },
   }, song: (d) => sets.running() ? sets.step(d) : toast('Gerade läuft keine Setliste.', 1500) });
 $('pedalBtn').onclick = () => stage.pedalDialog();
 // pedal and assigned keys in the notes; the viewer listens for itself
@@ -1487,7 +1516,7 @@ const sets = setupSetlists({
   box: $('setBox'), pill: $('setPill'), recs: () => store.all('scores').catch(() => []), pop: (b, l) => popMenu(b, l), dialog: libDialog, toast: (m, ms) => toast(m, ms), esc, ico, line: (r) => metaLine(r),
   open: async (id) => {
     const r = await store.get('scores', id); if (!r) return; if (score.playing) stopEverything();
-    if (docView.open_) docView.flush(); await singOpen(r); placeSet();
+    if (docView.open_) docView.flush(); const q = docView.rec && docView.rec.id === id ? await store.get('scores', id) : r; q.dvPage = 0; if (docView.open_ && docView.rec.id === id) docView.goTo(0, 0, true); await singOpen(q); placeSet(); // a performance begins on the first page
   },
 });
 // ----- library -----
@@ -1681,7 +1710,7 @@ function libRow(r) {
     const ext = (r.file.split('.').pop() || '').toUpperCase();
     const fp = r.folder && libHow !== 'tree' ? folderPath(r.folder) : '';
     const kind = docKind(r), nAnn = kind !== 'score' && r.ann ? Object.values(r.ann).reduce((a, l) => a + (l ? l.length : 0), 0) : 0;
-    const badge = kind === 'pdf' ? '<span class="ic pdf">PDF</span>' : kind === 'img' ? `<span class="ic img">${ico('image')}</span>` : `<span class="ic ${ext === 'CAPX' ? 'cap' : 'xml'}">${ext === 'CAPX' ? 'CAP' : 'XML'}</span>`;
+    const badge = kind === 'pdf' ? '<span class="ic pdf">PDF</span>' : kind === 'img' ? `<span class="ic img">${ico('image')}</span>` : kind === 'text' ? `<span class="ic">TXT</span>` : `<span class="ic ${ext === 'CAPX' ? 'cap' : 'xml'}">${ext === 'CAPX' ? 'CAP' : 'XML'}</span>`;
     el.innerHTML = `${badge}<div class="tx"><div class="t1">${esc(r.name)}</div><div class="t2" title="${esc([ext, new Date(r.added).toLocaleDateString('de-DE'), ...metaLine(r, true)].join(' · '))}">${esc((metaLine(r).length ? metaLine(r) : [ext, new Date(r.added).toLocaleDateString('de-DE')]).join(' · '))}${nAnn ? ` · ✎ ${nAnn} Anmerkung${nAnn > 1 ? 'en' : ''}` : ''}${fp ? ' · 📁 ' + esc(fp) : ''}</div></div>
       ${lp && lp.id === r.id && lp.bar > 1 ? `<button class="go-on" data-a="go" title="Dort weitermachen, wo du aufgehört hast">${ico('play')} Takt ${lp.bar}</button>` : ''}<button class="act ${r.fav ? 'fav' : ''}" data-a="fav" title="Favorit">${r.fav ? '★' : '☆'}</button><button class="act" data-a="more" title="Umbenennen, Ordner, Originaldatei, Löschen">⋯</button>`;
     el.onclick = (e) => {
@@ -4171,7 +4200,7 @@ $('startToneBtn').onclick = async () => {
 
 // ----- audio recording (mic + app) -----
 const audioRec = new AudioRecorder(engine);
-async function toggleAudioRec() {
+async function toggleAudioRec(of) {
   const btns = [$('audioRecBtn'), $('recBtn')];
   if (!audioRec.recording) {
     try {
@@ -4185,12 +4214,12 @@ async function toggleAudioRec() {
   btns.forEach((b) => b.classList.remove('rec'));
   if (!r || !r.blob.size) return;
   const d = new Date();
-  const name = (activeTab === 'score' && currentPiece ? currentPiece.name + ' – ' : 'Audio ') + d.toLocaleDateString('de-DE') + ' ' + d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+  const name = (typeof of === 'string' && of ? of + ' – ' : activeTab === 'score' && currentPiece ? currentPiece.name + ' – ' : 'Audio ') + d.toLocaleDateString('de-DE') + ' ' + d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
   try { await store.put('recordings', { id: 'a' + Date.now(), kind: 'audio', name, blob: r.blob, mime: r.mime, duration: r.duration, created: Date.now() }); } catch (e) { toast('Speichern fehlgeschlagen: ' + e.message); }
   toast('Audio-Aufnahme gespeichert (Tools → Metronom & Aufnahmen).');
   renderRecordings();
 }
-$('audioRecBtn').onclick = toggleAudioRec;
+$('audioRecBtn').onclick = () => toggleAudioRec();
 
 // ----- PWA: install, file handling, share target -----
 let installEvt = null;
@@ -4265,7 +4294,7 @@ $('mStart').addEventListener('click', () => $('kbMetro').classList.toggle('on', 
 let wakeLock = null, scanOn = false; // also while pages are being read
 async function applyWakeLock() {
   try {
-    if ((settings.wake || scanOn) && document.visibilityState === 'visible' && 'wakeLock' in navigator) {
+    if ((settings.wake || scanOn || activeTab === 'sing') && document.visibilityState === 'visible' && 'wakeLock' in navigator) {
       if (!wakeLock) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); }
     } else if (wakeLock) { await wakeLock.release(); wakeLock = null; }
   } catch (e) { /* not allowed yet */ }
@@ -8789,7 +8818,7 @@ $('dtFiles').onclick = () => {
 const libBlank = () => { $('library').classList.add('hidden'); openNewDlg(); };
 $('libNew').onclick = (e) => popMenu(e.currentTarget, [
   ['pen', 'Leeres Notenblatt …', 'Alt+N', libBlank], ['camera', 'Noten scannen (Foto, PDF)', '', () => openScan()], ['mic', 'Aus einer Aufnahme …', '', () => $('edA2N').click()], '-',
-  ['folder', 'Neuer Ordner …', '', () => newFolder()],
+  ['text', 'Liedtext mit Akkorden …', '', () => textDialog()], ['folder', 'Neuer Ordner …', '', () => newFolder()],
 ]);
 $('libClose').onclick = () => $('library').classList.add('hidden');
 document.addEventListener('keydown', (e) => {

@@ -1,6 +1,16 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 122, items: [
+    'Singen, Vollbild: Das Blatt füllt den Bildschirm. Ein Tipp in die Mitte legt die Bedienung darüber, mit Seiten-Schieber und Vorschau.',
+    'Aufführmodus: Alles außer Blättern ist gesperrt. Unten rechts wartet die Schnellwahl: Mitlaufen, Anfangstöne, Metronom, nächstes Stück.',
+    'Ebenen für Eingezeichnetes, Formen (Linie, Pfeil, Kasten, Kreis, Gabeln), Auswählen, Verschieben, Größe ändern, Wiederholen.',
+    'Notiz zum Stück, Knöpfe auf dem Blatt (z. B. „Ton a“, Tonspur, anderes Stück), mehrere Tonspuren je Stück.',
+    'Alle Seiten auf einen Blick, Seiten als eigenes Stück, Inhaltsverzeichnis einer PDF als Stellen, Scan aufhellen.',
+    'Drucken und PDF mit Eingezeichnetem, auch direkt in die Dateien.',
+    'Liedtexte mit Akkorden (ChordPro, TXT): öffnen, selbst schreiben, höher oder tiefer setzen.',
+    'Mehr: von dort direkt „Üben ab hier“, Bearbeiten, Arrangieren, Stimmgerät, Gesang und Training.',
+  ] },
   { v: 121, items: [
     'Neu links neben Üben: „Singen & Aufführen“. Jedes Stück als Blatt zum Singen, Proben und Aufführen: Noten, PDF und Bilder, alle in Tabs.',
     'Anfangstöne auf Knopfdruck für jede Stimme, nacheinander oder als Akkord, ab jedem Takt.',
