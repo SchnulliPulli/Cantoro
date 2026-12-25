@@ -7,8 +7,11 @@ export const saveLists = (l) => { localStorage.setItem(KEY, JSON.stringify(l)); 
 export function setupSetlists({ box, pill, recs, open, pop, dialog, toast, esc, ico, line }) {
   let cur = null, R = new Map(); // the list that is open for editing · pieces by id
   let run = null; // { id, i } the list that is being played
-  const get = (id) => lists().find((x) => x.id === id), put = (s) => saveLists(lists().map((x) => (x.id === s.id ? s : x)));
-  const songs = (s) => s.items.filter((x) => !x.brk).length, title = (x) => (R.get(x.id) || {}).name || x.name;
+  let tmp = null; // pieces one after the other without a list of their own
+  const get = (id) => (id === 'tmp' ? tmp : lists().find((x) => x.id === id)), put = (s) => s.id !== 'tmp' && saveLists(lists().map((x) => (x.id === s.id ? s : x)));
+  const songs = (s) => s.items.filter((x) => !x.brk).length, title = (x) => (x.mk && x.name) || (R.get(x.id) || {}).name || x.name;
+  const secs = (x) => { const r = R.get(x.id), v = (r && r.view) || {}; return x.brk || x.mk || !r ? 0 : v.dur || (r.meta && r.meta.f && r.meta.f.sec) || 0; }, length = (s) => { const t = s.items.reduce((a, x) => a + secs(x), 0), open = s.items.filter((x) => !x.brk && !secs(x)).length; return t ? `${open ? 'mindestens' : 'etwa'} ${Math.max(1, Math.round(t / 60))} Min.` : ''; };
+  const plain = (s) => { let n = 0; return s.name + '\n\n' + s.items.map((x) => (x.brk ? `– ${x.brk} –` : `${++n}. ${title(x)}${x.note ? ' (' + x.note + ')' : ''}`)).join('\n'); };
   const count = (n) => `${n} ${n === 1 ? 'Stück' : 'Stücke'}`;
   async function draw() {
     R = new Map((await recs()).map((r) => [r.id, r])); const L = lists(), s = cur && L.find((x) => x.id === cur);
@@ -17,10 +20,10 @@ export function setupSetlists({ box, pill, recs, open, pop, dialog, toast, esc, 
       return;
     }
     let n = 0;
-    box.innerHTML = `<div class="sl-top"><button class="btn" data-a="all">${ico('left')} Alle</button><b class="sl-name">${esc(s.name)}</b><button class="btn" data-a="add">${ico('plus')} Stücke</button><button class="btn" data-a="brk">${ico('hourglass')} Pause</button>${songs(s) ? `<button class="btn primary" data-a="go">${ico('play')} Start</button>` : ''}</div>` +
+    box.innerHTML = `<div class="sl-top"><button class="btn" data-a="all">${ico('left')} Alle</button><b class="sl-name">${esc(s.name)}<small>${[count(songs(s)), length(s)].filter(Boolean).join(' · ')}</small></b><button class="btn" data-a="add">${ico('plus')} Stücke</button><button class="btn" data-a="brk">${ico('hourglass')} Pause</button>${songs(s) ? `<button class="btn primary" data-a="go">${ico('play')} Start</button><button class="btn" data-a="more" title="Sortieren, Mischen, als Text teilen">⋯</button>` : ''}</div>` +
       (s.items.length ? '<div class="sl-list">' + s.items.map((x, i) => `<div class="sl-i${x.brk ? ' brk' : ''}${!x.brk && !R.has(x.id) ? ' gone' : ''}" data-i="${i}"><span class="sl-g" title="Ziehen zum Verschieben">⠿</span><span class="sl-n">${x.brk ? '' : ++n}</span><button class="sl-t" data-a="open"><b>${esc(x.brk || title(x))}</b><small>${esc(x.brk ? '' : !R.has(x.id) ? 'nicht mehr in den Dateien' : [x.note && '✎ ' + x.note, ...line(R.get(x.id))].filter(Boolean).join(' · '))}</small></button><button class="act" data-a="item" title="Notiz, Verschieben, Entfernen">⋯</button></div>`).join('') + '</div>' : '<p class="muted small">Noch leer. Über „Stücke“ wählst du aus deinen Dateien.</p>');
   }
-  const newList = (items = []) => dialog('Neue Setliste', '<label class="srow">Name <input maxlength="80" placeholder="z. B. Weihnachtskonzert"></label>', (d) => { const n = d.querySelector('input').value.trim(); if (!n) return false; const s = { id: 'l' + Date.now().toString(36), name: n, items }; saveLists([...lists(), s]); if (items.length) toast(`In „${n}“ aufgenommen.`, 1800); else cur = s.id; draw(); });
+  const newList = (items = []) => dialog('Neue Setliste', '<label class="srow">Name <input maxlength="80" placeholder="z. B. Weihnachtskonzert"></label>', (d) => { const n = d.querySelector('input').value.trim(); if (!n) return false; const s = { id: 'l' + Date.now().toString(36), name: n, items }; saveLists([...lists(), s]); if (items.length) toast(`In „${n}“ aufgenommen.`, 1800); else cur = s.id; draw(); }), $name = (d, n) => { d.querySelector('input').value = n; };
   const rename = (s) => dialog('Setliste umbenennen', `<label class="srow">Name <input maxlength="80" value="${esc(s.name)}"></label>`, (d) => { const n = d.querySelector('input').value.trim(); if (!n) return false; put({ ...s, name: n }); draw(); });
   function pickSongs(s) {
     const all = [...R.values()].sort((a, b) => a.name.localeCompare(b.name, 'de')), on = [];
@@ -30,12 +33,15 @@ export function setupSetlists({ box, pill, recs, open, pop, dialog, toast, esc, 
     d.querySelector('[type=search]').oninput = (e) => { const w = e.target.value.toLowerCase().split(/\s+/).filter(Boolean); d.querySelectorAll('.sl-pick label').forEach((l) => l.classList.toggle('hidden', !w.every((x) => l.dataset.t.includes(x)))); };
     d.querySelector('.sl-pick').onchange = (e) => { const id = e.target.value, k = on.indexOf(id); if (e.target.checked) on.push(id); else if (k >= 0) on.splice(k, 1); d.querySelector('[data-ok]').textContent = on.length ? `${on.length} aufnehmen` : 'Aufnehmen'; }; // in the order they were ticked
   }
+  // within the parts between the breaks
+  function arrange(s, by) { const out = []; let part = []; const flush = () => { if (by) part.sort(by); else for (let i = part.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [part[i], part[j]] = [part[j], part[i]]; } out.push(...part); part = []; }; for (const x of s.items) if (x.brk) { flush(); out.push(x); } else part.push(x); flush(); if (run && run.id === s.id) run.i = out.indexOf(s.items[run.i]); s.items = out; put(s); draw(); }
+  async function sendText(s) { const t = plain(s); if (navigator.share) { try { await navigator.share({ title: s.name, text: t }); return; } catch (e) { if (e.name === 'AbortError') return; } } try { await navigator.clipboard.writeText(t); toast('Als Text kopiert.', 1600); } catch (e) { prompt('Setliste:', t.replace(/\n+/g, ' | ')); } }
   const move = (s, i, j) => { if (j < 0 || j >= s.items.length) return; s.items.splice(j, 0, s.items.splice(i, 1)[0]); if (run && run.id === s.id) run.i = run.i === i ? j : run.i + (i < run.i && j >= run.i ? -1 : i > run.i && j <= run.i ? 1 : 0); put(s); draw(); };
   box.addEventListener('click', (e) => {
     const b = e.target.closest('[data-a]'), a = b && b.dataset.a, it = e.target.closest('.item[data-id]'), s = get(cur || (it && it.dataset.id)), row = e.target.closest('.sl-i');
     if (a === 'new') newList(); else if (a === 'all') { cur = null; draw(); } else if (a === 'go') start(s.id); else if (a === 'add') pickSongs(s);
     else if (a === 'brk') { const t = prompt('Text für die Pause:', 'Pause'); if (t && t.trim()) { s.items.push({ brk: t.trim().slice(0, 80) }); put(s); draw(); } }
-    else if (a === 'more') pop(b, [['pen', 'Umbenennen …', '', () => rename(s)], ['copy', 'Kopieren', '', () => { saveLists([...lists(), { ...s, id: 'l' + Date.now().toString(36), name: s.name + ' (Kopie)', items: s.items.map((x) => ({ ...x })) }]); draw(); }], ['trash', 'Löschen', '', () => { if (confirm(`Setliste „${s.name}“ löschen? Die Stücke bleiben erhalten.`)) { saveLists(lists().filter((x) => x.id !== s.id)); if (run && run.id === s.id) end(); draw(); } }]]);
+    else if (a === 'more') pop(b, [...(cur && songs(s) > 1 ? [['down', 'Sortieren A–Z', '', () => arrange(s, (x, y) => title(x).localeCompare(title(y), 'de', { numeric: true }))], ['repeat', 'Mischen', '', () => arrange(s)], '-'] : []), ...(songs(s) ? [['share', 'Als Text teilen', '', () => sendText(s)]] : []), ['pen', 'Umbenennen …', '', () => rename(s)], ['copy', 'Kopieren', '', () => { saveLists([...lists(), { ...s, id: 'l' + Date.now().toString(36), name: s.name + ' (Kopie)', items: s.items.map((x) => ({ ...x })) }]); draw(); }], ['trash', 'Löschen', '', () => { if (confirm(`Setliste „${s.name}“ löschen? Die Stücke bleiben erhalten.`)) { saveLists(lists().filter((x) => x.id !== s.id)); if (run && run.id === s.id) end(); draw(); } }]]);
     else if (row && a) {
       const i = +row.dataset.i, x = s.items[i]; if (a === 'open') { if (!x.brk && R.has(x.id)) start(s.id, i); return; }
       pop(b, [['pen', x.brk ? 'Text ändern …' : 'Notiz …', '', () => { const t = prompt(x.brk ? 'Text für die Pause:' : 'Notiz zu diesem Stück (z. B. „nur Strophe 1+3“):', x.brk || x.note || ''); if (t == null) return; if (x.brk) x.brk = t.trim() || x.brk; else if (t.trim()) x.note = t.trim().slice(0, 200); else delete x.note; put(s); draw(); }], ['up', 'Nach oben', '', () => move(s, i, i - 1)], ['down', 'Nach unten', '', () => move(s, i, i + 1)], ['trash', 'Aus der Liste nehmen', '', () => { s.items.splice(i, 1); if (run && run.id === s.id && i < run.i) run.i--; put(s); draw(); }]]);
@@ -55,7 +61,7 @@ export function setupSetlists({ box, pill, recs, open, pop, dialog, toast, esc, 
     pill.innerHTML = `<button data-s="-1" title="Voriges Stück" aria-label="Voriges Stück">${ico('prev')}</button><button data-s="0" title="Setliste">${n}/${songs(s)}</button><button data-s="1" title="Nächstes Stück" aria-label="Nächstes Stück">${ico('next')}</button>`;
   }
   async function start(id, i = 0) { R = new Map((await recs()).map((r) => [r.id, r])); const s = get(id), k = s.items.findIndex((x, j) => j >= i && !x.brk && R.has(x.id)); if (k < 0) { toast('In dieser Setliste ist kein Stück, das noch da ist.'); return; } run = { id, i: k }; await go(); }
-  async function go(brk = '') { const s = at(); if (!s) { end(); return; } const x = s.items[run.i]; show(); await open(x.id); show(); toast([brk, title(x), x.note].filter(Boolean).join(' · '), x.note || brk ? 4500 : 1800); }
+  async function go(brk = '') { const s = at(); if (!s) { end(); return; } const x = s.items[run.i]; show(); await open(x.id, x); show(); toast([brk, title(x), x.note].filter(Boolean).join(' · '), x.note || brk ? 4500 : 1800); }
   let busy = false;
   async function step(d) {
     const s = at(); if (!s || busy) return false; let j = run.i + d, brk = ''; for (; j >= 0 && j < s.items.length; j += d) { const x = s.items[j]; if (x.brk) brk = x.brk; else if (R.has(x.id)) break; }
@@ -71,8 +77,9 @@ export function setupSetlists({ box, pill, recs, open, pop, dialog, toast, esc, 
     pop(b, [esc(s.name), ...s.items.map((x, i) => (x.brk ? esc(x.brk) : ['music', `${++n}. ${esc(title(x))}`, esc(x.note || ''), () => { if (R.has(x.id)) { run.i = i; go(); } }, i === run.i])), '-', ['x', 'Setliste beenden', '', end]]);
   };
   // from the menu of a piece
-  const addTo = (r, btn) => { const L = lists(), it = { id: r.id, name: r.name }; if (!L.length) { newList([it]); return; } pop(btn, ['In Setliste aufnehmen', ...L.map((s) => ['rows', esc(s.name), '', () => { s.items.push(it); put(s); toast(`In „${esc(s.name)}“ aufgenommen.`, 1800); draw(); }]), '-', ['plus', 'Neue Setliste …', '', () => newList([it])]]); };
+  const addTo = (r, btn) => { const L = lists(), it = [].concat(r).map((q) => ({ id: q.id, name: q.name, ...(q.mk ? { mk: q.mk } : {}) })); if (!L.length) { newList(it); return; } pop(btn, ['In Setliste aufnehmen', ...L.map((s) => ['rows', esc(s.name), '', () => { s.items.push(...it.map((q) => ({ ...q }))); put(s); toast(`In „${esc(s.name)}“ aufgenommen.`, 1800); draw(); }]), '-', ['plus', 'Neue Setliste …', '', () => newList(it)]]); };
+  const newFrom = (l, n) => $name(newList(l.map((r) => ({ id: r.id, name: r.name }))), n), startItems = (n, l) => { tmp = { id: 'tmp', name: n, items: l.map((r) => ({ id: r.id, name: r.name })) }; return start('tmp'); };
   const next = () => { const s = at(); if (!s) return null; const x = s.items.slice(run.i + 1).find((q) => !q.brk && R.has(q.id)); return x ? title(x) : ''; };
   const menu = (b) => { if (at()) { show(); list(b); return; } const L = lists(); if (!L.length) { toast('Noch keine Setliste. Du legst sie in den Dateien unter „Setlisten“ an.', 2600); return; } pop(b, ['Setliste starten', ...L.map((s) => ['rows', esc(s.name), count(songs(s)), () => start(s.id)])]); };
-  return { next, menu, draw, step, end, addTo, start, running: () => !!at(), piece: () => { const s = at(); return s ? s.items[run.i].id : null; } };
+  return { next, menu, draw, lists, newFrom, startItems, step, end, addTo, start, running: () => !!at(), piece: () => { const s = at(); return s ? s.items[run.i].id : null; } };
 }
