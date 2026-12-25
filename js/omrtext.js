@@ -2,6 +2,7 @@
 // Tesseract (vendor/tesseract, runs on the device) reads the words; where they stand says what they are.
 import { handheld, breath, patience } from './omrcore.js';
 import { gentle } from './omrnet.js';
+import { person, people } from './meta.js';
 const BASE = new URL('../vendor/tesseract/', import.meta.url).href;
 // several readers side by side: the rows of a page do not depend on each other
 const most = () => (gentle.on ? 1 : handheld ? ((navigator.deviceMemory || 4) >= 8 && navigator.hardwareConcurrency >= 6 ? 2 : 1) : Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 2) - 1, (navigator.deviceMemory || 8) < 4 ? 1 : 3)));
@@ -317,6 +318,9 @@ function rows(ws, S) {
   L.forEach((l) => { l.t = clean(l.w); l.c = l.w.reduce((a, q) => a + q.c * q.t.length, 0) / l.w.reduce((a, q) => a + q.t.length, 0); });
   return L.filter((l) => (letters(l.t) >= 3 && l.c > 55) || (/1[4-9]\d\d\D+(1[4-9]|20)\d\d/.test(l.t) && l.c > 35));
 }
+const capital = (t) => (t === t.toUpperCase() ? t.toLowerCase().replace(/(?<!\p{L})\p{L}/gu, (c) => c.toUpperCase()) : t); // FRANZ SCHUBERT
+// a well-known name with a letter or two read wrong: "FRANZ SCHUB! ORT"
+const famous = (t) => { const f = (q) => norm(q).replace(/[^\p{L}]/gu, ''), a = f(t); if (a.length < 9) return ''; const l = people().map((p) => [dist(a, f(p)), p]).sort((x, y) => x[0] - y[0])[0]; return l && l[0] <= a.length * 0.17 ? l[1] : ''; };
 const name = (t) => t.replace(/\((.*?)\)/g, '').trim();
 function heading(L, res, S, out) {
   const l0 = Math.min(...res.staves.map((s) => s.left)), r0 = Math.max(...res.staves.map((s) => s.right)), W = r0 - l0, mid = (l0 + r0) / 2, first = res.staves[0];
@@ -326,8 +330,11 @@ function heading(L, res, S, out) {
   const tl = take(isTempo);
   if (tl) { out.tempoText = tl.t.replace(/[^\p{L}\s.]/gu, '').trim(); const m = tl.t.split(/\s+/).find((q) => MAIN.test(q)); if (m) out.bpm = BPM[m.toLowerCase()]; }
   // key words
-  const kw = [['lyricist', /^(text|worte|words|lyrics|dichtung|t)\s*(und melodie|von|by|:|\.:?)+\s*/i], ['arranger', /^(satz|arr\.?|arrangement|arrangiert|bearb\.?|bearbeitung|chorsatz|s)\s*(von|by|:|\.:?|\s)+\s*/i], ['composer', /^(musik|music|melodie|weise|mel|komponist|m)\s*(von|by|:|\.:?)+\s*/i]];
+  const kw = [['lyricist', /^(text|worte|words|lyrics|dichtung|gedichte?|verse|poem|po[eé]sie|paroles|parole|t)\s*(und melodie|von|by|de|di|:|\.:?)+\s*/i], ['arranger', /^(satz|arr\.?|arrangement|arrangiert|bearb\.?|bearbeitung|chorsatz|s)\s*(von|by|:|\.:?|\s)+\s*/i], ['composer', /^(musik|music|melodie|weise|mel|komponist|[ck]omponie?rt|in musik gesetzt|composed|m)\s*(von|by|:|\.:?)+\s*/i]];
   for (const [k, re] of kw) { let l; while ((l = take((q) => re.test(q.t) && letters(q.t.replace(re, '')) > 3))) out[k] = (out[k] ? out[k] + ', ' : '') + l.t.replace(re, '').trim(); }
+  // "componirt von" in a line of its own: the name stands in the next one. Else a well-known name says it by itself
+  const under = rest.find((l) => /^(musik|[ck]omponie?rt|in musik gesetzt|composed|music)\s+(von|by)$/i.test(l.t)), who = !out.composer && ((under && rest.filter((l) => l !== under && l.y > under.y && l.y - under.y < S * 7 && l.x0 < under.x1 + S * 4 && l.x1 > under.x0 - S * 4 && letters(l.t) > 3).sort((a, b) => a.y - b.y)[0]) || rest.find((l) => /\p{L}{2,}\S*\s+\S*\p{L}{3}/u.test(l.t) && (person(l.t) || famous(l.t))));
+  if (who) { out.composer = famous(who.t) || capital(name(who.t).replace(/(?<=\p{L}{3})\.$/u, '')); rest = rest.filter((l) => l !== who && l !== under); }
   // the title: the biggest letters, rather in the middle than at the right edge
   const cx = (l) => (l.x0 + l.x1) / 2, right = (l) => l.x1 > r0 - W * 0.12 && cx(l) > l0 + W * 0.6;
   const cap = (l) => { const h = l.w.filter((q) => letters(q.t) > 1).map((q) => q.y1 - q.y0).sort((a, b) => a - b); return h[h.length >> 1] || l.h; };
@@ -337,7 +344,7 @@ function heading(L, res, S, out) {
   if (ti && (ti.s > S * 1.1 || cand.length === 1 || !right(ti))) { out.title = ti.t; rest = rest.filter((l) => l !== ti); }
   // composer: at the right; years below the name belong to it
   const rs = rest.filter((l) => right(l) && !/©|copyright/i.test(l.t) && !(ti && l.y > ti.y + S * 40)).sort((a, b) => a.y - b.y);
-  if (!out.composer) { const c = rs.find((l) => letters(l.t) >= 4); if (c) { out.composer = name(c.t); out.cl = c; rest = rest.filter((l) => l !== c); } }
+  if (!out.composer) { const c = rs.find((l) => letters(l.t) >= 4 && !/^(\d\d?\.?\s*)?(\p{L}+\.?\s*)?1[4-9]\d\d\.?$/u.test(l.t)); if (c) { out.composer = name(c.t); out.cl = c; rest = rest.filter((l) => l !== c); } }
   const yr = out.cl && rest.find((l) => l.y > out.cl.y && l.y - out.cl.y < S * 6 && l.x0 < out.cl.x1 + S && l.x1 > out.cl.x0 - S && /1[4-9]\d\d/.test(l.t)); delete out.cl; if (yr && out.composer) { const m = yr.t.match(/(1[4-9]\d\d)\D+((?:1[4-9]|20)\d\d)/); if (m) out.composer += ` (${m[1]}–${m[2]})`; rest = rest.filter((l) => l !== yr); }
   const ar = rest.find((l) => right(l) && letters(l.t) >= 4 && /^\p{Lu}/u.test(l.t)); if (ar && !out.arranger && out.composer && /arr|satz|bearb/i.test(ar.t)) { out.arranger = ar.t; rest = rest.filter((l) => l !== ar); }
   // left: the poet (a name), if the title stands in the middle; other small lines near the title: subtitle
@@ -461,6 +468,8 @@ export async function readTexts(res, { first = true, onProgress = null } = {}) {
     }
     // "Soprano TI" and "Soprano IT": the strokes of I and II have serifs that look like T or L. Two neighbours of the same name are I and II.
     { const K = Object.keys(out.names).map(Number).sort((a, b) => a - b), q = (i) => /^(\p{L}{3,})\.? ([ITLJl1|]{1,3})$/u.exec(out.names[i] || ''); for (const i of K) { const a = q(i), b = q(i + 1); if (a && b && a[1] === b[1] && !q(i + 2) && (a[2] === b[2] || /[TLJl1|]/.test(a[2] + b[2]))) { out.names[i] = a[1] + ' I'; out.names[i + 1] = a[1] + ' II'; } else if (a && !(q(i - 1) && q(i - 1)[1] === a[1]) && /[TLJl1|]/.test(a[2])) out.names[i] = a[1] + (a[2].length > 1 ? ' II' : ' I'); } }
+    // both voices on one staff: "Soprano I, II", read as "Soprano LT,"
+    for (const i of Object.keys(out.names)) { const m = /^(\p{L}{3,})\.? ([ITLJl1|]{1,2} ?[,;] ?[ITLJl1|]{1,3}|(?!II)[ITLJl1|]{2,3} ?[,;])$/u.exec(out.names[i]); if (m) out.names[i] = m[1] + ' I, II'; }
     // "Basso I I": one stroke too many, or a II torn apart – the other names tell
     for (const i of Object.keys(out.names)) { const m = /^(.*\p{L}) I I$/u.exec(out.names[i]); if (m) out.names[i] = m[1] + (Object.values(out.names).includes(m[1] + ' II') ? ' I' : ' II'); }
   }

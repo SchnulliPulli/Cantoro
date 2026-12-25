@@ -46,6 +46,7 @@ export class Keyboard {
     this.fitWidth();
     this.layout();
     this.bindEvents();
+    new ResizeObserver(([e]) => { this.navSize = [Math.round(e.contentRect.width), Math.round(e.contentRect.height)]; this.drawNavSoon(); }).observe(this.nav);
     new ResizeObserver(() => {
       if (this.visibleKeys && this.fitWidth()) {
         const c = this.centerMidiFloat();
@@ -463,7 +464,7 @@ export class Keyboard {
   drawNav() {
     const c = this.nav;
     const dpr = window.devicePixelRatio || 1;
-    const w = c.clientWidth, h = c.clientHeight;
+    const [w, h] = this.navSize || [c.clientWidth, c.clientHeight]; // asking for the size makes the browser lay out everything
     if (!w || !h) return;
     if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) {
       c.width = Math.round(w * dpr);

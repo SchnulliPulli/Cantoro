@@ -2,6 +2,7 @@
 // The network looks at the page in tiles and marks every symbol (note heads with their value, stems,
 // dots, accidentals, rests, clefs, digits) and the lines (staves, barlines, system lines). The code
 // below follows the – possibly bent – staves and puts the symbols on them. Everything stays on the device.
+import { smallClefs, CLEFS } from './omrclef.js';
 import { imageToGray } from './omr.js';
 import { mend } from './omrbild.js';
 import { load, runTile, M, handheld, breath, patience } from './omrcore.js';
@@ -747,6 +748,10 @@ async function assemble(R, img, traces, S) {
   staves.forEach((st) => {
     const c0 = st.C.filter((c) => c.x < st.left + S * 7).sort((a, b) => a.x - b.x)[0];
     st.clef = c0 ? clefOf(c0) : null; st.c0 = c0;
+  });
+  // small clefs within the line that the network has missed
+  await breath(); for (const c of smallClefs(img, staves, S)) if (c.v > CLEFS.on && !c.st.C.some((q) => Math.abs(q.x - c.x) < S * 2)) c.st.C.push({ x: c.x, y: c.st.topAt(c.x) + c.st.s * (c.k === 'G' ? 3 : 1), k: c.k, v: c.v, p: { [c.k]: c.v }, pos: c.k === 'G' ? 6 : 2, small: true });
+  staves.forEach((st) => {
     st.heads = st.H.map((h) => ({ x: h.x, y: h.y, filled: !(h.k === 'w' || h.k === 'h'), k: h.k }));
     st.rests = st.R.map((r) => ({ x: r.x, y: r.y, d: r.k }));
     st.lines = [];

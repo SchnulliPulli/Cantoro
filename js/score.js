@@ -68,6 +68,9 @@ function namedParts(xml) {
     return m ? sp.replace(m[0], tag) : sp.replace(/^(<score-part\b[^>]*>)/, `$1${tag}`);
   });
 }
+// CSS zoom that also counts in getBoundingClientRect (current browsers); others draw again as before
+let zoomOk = null;
+const cssZoom = () => { if (zoomOk == null) { const d = document.createElement('div'), i = document.createElement('div'); d.style.cssText = 'position:absolute;visibility:hidden;zoom:2'; i.style.cssText = 'width:10px;height:1px'; d.append(i); document.body.append(d); zoomOk = Math.round(i.getBoundingClientRect().width) === 20; d.remove(); } return zoomOk; };
 export class ScorePlayer {
   constructor({ container, engine, hooks }) {
     this.container = container;
@@ -144,8 +147,11 @@ export class ScorePlayer {
       const w = this.scroller.clientWidth, h = this.scroller.clientHeight;
       if (!w || !h || this.loading || !this.steps.length) return;
       if (Math.abs(w - this.renderedW) < 8 && (this.view.fit !== 'page' || Math.abs(h - this.renderedH) < 8)) return;
+      if (this.renderedW && this.rescale()) return;
       clearTimeout(rt);
-      rt = setTimeout(() => this.rerender(), this.renderedW ? 180 : 0);
+      // turning the device: first the old picture in the new size, then the new lines
+      if (this.renderedW && cssZoom()) this.page.style.zoom = this.cz * Math.min(1, w / this.renderedW);
+      rt = setTimeout(() => requestAnimationFrame(() => setTimeout(() => this.rerender())), this.renderedW ? 180 : 0);
     };
     // tap on a measure to jump there
     this.container.addEventListener('click', (e) => {
@@ -161,7 +167,7 @@ export class ScorePlayer {
     const svgs = [...this.page.querySelectorAll('svg')];
     if (!svgs.length || !gs) return null;
     const pages = gs.MusicPages || [];
-    const u = 10 * this.osmd.zoom;
+    const u = 10 * this.osmd.zoom * (this.cz || 1);
     for (const row of gs.MeasureList || []) {
       for (const gm of row || []) {
         if (!gm || !gm.PositionAndShape) continue;
@@ -186,7 +192,7 @@ export class ScorePlayer {
     const svgs = [...this.page.querySelectorAll('svg')];
     if (!svgs.length || !gs || !this.steps.length) return null;
     const pages = gs.MusicPages || [];
-    const u = 10 * this.osmd.zoom;
+    const u = 10 * this.osmd.zoom * (this.cz || 1);
     let best = null;
     for (const row of gs.MeasureList || []) {
       for (const gm of row || []) {
@@ -246,16 +252,12 @@ export class ScorePlayer {
     const orig = this.view.format === 'Original', br = this.breaks || ScorePlayer.breaksOf('');
     const paged = this.view.format !== 'Endless';
     this.scroller.classList.toggle('paged', paged);
-    const W = this.scroller.clientWidth || 800, H = this.scroller.clientHeight || 600;
     let z;
     if (!paged) {
       this.page.style.width = '';
       z = typeof this.view.fit === 'number' ? this.view.fit : this.baseZoom;
     } else {
-      const [pw, ph] = orig ? (br.ratio < 1 ? [794, 794 / br.ratio] : [1123, 1123 / br.ratio]) : ScorePlayer.PAGES[this.view.format] || ScorePlayer.PAGES.A4_P;
-      const aw = W - 28, ah = H - 28;
-      z = typeof this.view.fit === 'number' ? this.view.fit : this.view.fit === 'page' ? Math.min(aw / pw, ah / ph) : aw / pw;
-      z = Math.max(0.25, Math.min(3, z));
+      const [pw] = this.pageSize(); z = this.pageZoom();
       // OSMD takes the page width from its container: exactly one page wide while it draws
       this.page.style.width = Math.round(pw * z) + 'px';
       this.page.style.padding = '0';
@@ -284,25 +286,48 @@ export class ScorePlayer {
   // own bars per line, lines per page or distances
   ownLay() { const l = this.lay || {}; return !!(l.mpl || l.lps || (l.sys && l.sys !== 1) || (l.staff && l.staff !== 1)); }
   renderSheet() {
-    clearTimeout(this.zoomT);
+    this.layRes = null; clearTimeout(this.zoomT); this.page.style.zoom = ''; this.cz = 1;
     layReset(this.osmd);
     this.layoutView();
     this.previewZoom(1);
     if (this.view.format === 'Original' && this.breaks && this.breaks.any && !this.ownLay()) this.fitOriginal();
-    else if (this.ownLay()) layOut(this.osmd, { nums: '', mx: 13, my: 13, spread: false, ...this.lay }, { page: this.view.format === 'Endless' ? null : { k: this.zoom }, own: this.view.format === 'Original', ms: 5000 });
+    else if (this.ownLay()) this.layRes = layOut(this.osmd, { nums: '', mx: 13, my: 13, spread: false, ...this.lay }, { page: this.view.format === 'Endless' ? null : { k: this.zoom }, own: this.view.format === 'Original', ms: 5000, soft: this.view.format === 'Endless' ? 0.45 : 0.34 });
     else this.osmd.render();
     // no staff may be cut off at the bottom of a page
     if (this.view.format !== 'Endless') for (let i = 0; i < 5; i++) { const k = tooTall(this.osmd); if (k >= 1 || this.osmd.zoom < 0.08) break; this.osmd.zoom *= k * 0.985; this.osmd.render(); if (this.view.format === 'Original') this.origF = this.osmd.zoom / this.zoom; }
     if (this.onDrawn) this.onDrawn(this.osmd);
-    this.drawnZoom = this.zoom;
+    this.drawnZoom = this.drawnK = this.zoom;
     this.renderedW = this.scroller.clientWidth; this.renderedH = this.scroller.clientHeight;
     // afterwards the pages may flow side by side when there is room (like a PDF reader)
     this.page.style.width = '';
     this.page.style.padding = '';
   }
+  // pages have the same lines at every size: a new size needs no new drawing, only a new scale.
+  // Drawing a long choir piece again takes a phone many seconds, in which nothing moves
+  rescale() {
+    if (this.view.format === 'Endless' || !this.osmd || this.loading || !this.steps.length || !this.drawnK || !cssZoom()) return false;
+    const sc = this.scroller, rel = sc.scrollHeight ? sc.scrollTop / sc.scrollHeight : 0, was = this.zoom;
+    const z = this.pageZoom(); this.zoom = this.drawnZoom = z; this.cz = z / this.drawnK;
+    this.previewZoom(1); this.page.style.zoom = Math.abs(this.cz - 1) > 1e-3 ? this.cz : '';
+    this.renderedW = sc.clientWidth; this.renderedH = sc.clientHeight;
+    if (was !== z) sc.scrollTop = rel * sc.scrollHeight;
+    if (this.playing && this.autoScroll) this.scrollToCursor(true);
+    return true;
+  }
+  pageSize() { const br = this.breaks || ScorePlayer.breaksOf(''); return this.view.format === 'Original' ? (br.ratio < 1 ? [794, 794 / br.ratio] : [1123, 1123 / br.ratio]) : ScorePlayer.PAGES[this.view.format] || ScorePlayer.PAGES.A4_P; }
+  pageZoom() {
+    const [pw, ph] = this.pageSize(), aw = (this.scroller.clientWidth || 800) - 28, ah = (this.scroller.clientHeight || 600) - 28, f = this.view.fit;
+    return Math.max(0.25, Math.min(3, typeof f === 'number' ? f : f === 'page' ? Math.min(aw / pw, ah / ph) : aw / pw));
+  }
   setView(patch) {
-    Object.assign(this.view, patch);
-    this.rerender(true);
+    const paged = this.view.format; Object.assign(this.view, patch);
+    if (paged !== this.view.format || !this.rescale()) this.redrawSoon();
+  }
+  // a long piece takes a moment: the choice is shown first, then the sheet is drawn, once for all quick changes
+  redrawSoon(wait = 0) {
+    if (!this.steps.length || !this.osmd) { this.layoutView(); return; }
+    clearTimeout(this.soonT); this.hooks.onBusy && this.hooks.onBusy(true);
+    this.soonT = setTimeout(() => requestAnimationFrame(() => { this.soonT = setTimeout(() => { try { this.rerender(true); } finally { this.hooks.onBusy && this.hooks.onBusy(false); } }); }), wait);
   }
   // the sheet is enlarged at once as a picture; it is laid out anew when the fingers rest, so
   // zooming also works while playing
@@ -313,7 +338,7 @@ export class ScorePlayer {
     this.zoom = this.view.fit;
     this.previewZoom(this.zoom / (this.drawnZoom || this.zoom));
     clearTimeout(this.zoomT);
-    this.zoomT = setTimeout(() => this.rerender(true), 180);
+    this.zoomT = setTimeout(() => { if (!this.rescale()) this.rerender(true); }, 180);
   }
   previewZoom(f) {
     this.page.style.transformOrigin = '0 0';

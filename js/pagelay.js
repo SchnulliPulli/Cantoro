@@ -37,7 +37,7 @@ function rules(osmd, L, f, s, page) {
 function calc(osmd) {
   const R = osmd.EngravingRules; osmd.sheet.pageWidth = osmd.container.offsetWidth / osmd.zoom / 10;
   R.PageHeight = R.PageFormat && !R.PageFormat.IsUndefined ? osmd.sheet.pageWidth / R.PageFormat.aspectRatio : 100001;
-  osmd.graphic.reCalculate(); return osmd.graphic.MusicPages;
+  if (osmd.quick) osmd.quick(); osmd.graphic.reCalculate(); return osmd.graphic.MusicPages;
 }
 function draw(osmd) {
   const cur = osmd.drawingParameters.drawCursors; if (cur) osmd.graphic.Cursors.length = 0;
@@ -55,8 +55,9 @@ export function tooTall(osmd) {
   for (const p of (osmd.GraphicSheet || osmd.graphic).MusicPages) { const q = p.MusicSystems[p.MusicSystems.length - 1]; if (!q) continue; const y = q.PositionAndShape.RelativePosition.y + q.PositionAndShape.BorderBottom; if (y > H - 0.8) k = Math.min(k, (H - Math.min(R.PageBottomMargin, 3)) / y); }
   return k;
 }
-export function layOut(osmd, lay, { page = null, own = true, keep = false, ms = 9000 } = {}) {
-  const L = cleanLay(lay), S = osmd.Sheet.SourceMeasures, zoom = osmd.zoom, t0 = performance.now();
+// soft (view on the screen): the notes never get smaller than this share; then fewer bars and lines are taken than wanted (res.got)
+export function layOut(osmd, lay, { page = null, own = true, keep = false, ms = 9000, soft = 0 } = {}) {
+  const L = cleanLay(lay), want = { mpl: L.mpl, lps: L.lps }, S = osmd.Sheet.SourceMeasures, zoom = osmd.zoom, t0 = performance.now();
   if (!S.length || !S[0]) { osmd.render(); return null; }
   const N = S.length, up = S[0].ImplicitMeasure ? 1 : 0, real = (i) => !S[i].isReducedToMultiRest && !(i === 0 && up);
   if (!osmd.layBrk || osmd.layBrk.of !== osmd.Sheet) osmd.layBrk = { of: osmd.Sheet, b: S.map((m) => (m.printNewPageXml ? 2 : m.printNewSystemXml ? 1 : 0)) };
@@ -75,6 +76,15 @@ export function layOut(osmd, lay, { page = null, own = true, keep = false, ms = 
   };
   if (!forced || osmd.EngravingRules.AutoGenerateMultipleRestMeasuresFromRestMeasures) go(mine); // also finds out which bars are joined into a long rest
   const bars = S.map((_, i) => i).filter(real);
+  if (soft && L.mpl) { // as many bars as fit into the line at a size that can still be read
+    if (!P) go(mine); let n = L.mpl; const brk = () => { const b = mine.slice(); let c = 0; for (let i = 0; i < N; i++) { if (b[i]) c = 0; if (real(i)) { if (c === n) { b[i] = 1; c = 0; } c++; } } return b; };
+    while (n > 1 && wide(brk()) < soft) n--; L.mpl = n;
+  }
+  if (soft && page && L.lps) { // straight to about the right size, instead of getting there in many small steps
+    if (!P) go(mine); const R = osmd.EngravingRules, h = P.flatMap((p) => p.MusicSystems.map((q) => q.PositionAndShape.BorderBottom - Math.min(0, q.PositionAndShape.BorderTop))).sort((a, b) => a - b), m = h[Math.floor(h.length * 0.8)] + R.MinSkyBottomDistBetweenSystems * 0.6;
+    const room = R.PageHeight - R.PageTopMargin - R.PageBottomMargin; if (room / (L.lps * m) < soft) L.lps = Math.max(1, Math.floor(room / (soft * m)));
+    const k = room / (L.lps * m); if (k < 1) { f = Math.max(soft, k); s = 0.6; }
+  }
   if (forced) for (;;) {
     let b = mine.slice(), wantP = 0, lines = 0, base = b;
     if (L.mpl) { let n = 0; for (let i = 0; i < N; i++) { if (b[i]) n = 0; if (real(i)) { if (n === L.mpl) { b[i] = 1; n = 0; } n++; } } }
@@ -95,15 +105,17 @@ export function layOut(osmd, lay, { page = null, own = true, keep = false, ms = 
     }
     go(b); const wantS = 1 + b.filter((x, i) => i && x).length, n = systems(P); wantP = page ? 1 + b.filter((x, i) => i && x === 2).length : P.length;
     const okS = n <= (lines || wantS), okP = !page || !(L.lps || L.bpp || keep) || P.length <= wantP;
-    fits = okS && okP; if (fits || f < 0.3 || performance.now() - t0 > ms) break;
+    fits = okS && okP; const late = performance.now() - t0 > ms; if (fits || (!soft && (f < 0.3 || late))) break;
+    if (soft && okS) { const k = tall(b); if (s <= 0.6 && (f * k < soft || late)) { if (late || L.lps <= 1) { L.lps = 0; f = Math.max(soft, Math.min(f, f * k)); go(base); fits = true; break; } L.lps = Math.max(1, Math.min(L.lps - 1, Math.floor((L.lps * f * k) / soft))); continue; } }
+    else if (soft && f <= soft) { fits = true; break; }
     if (okS && s > 0.6) { s = 0.6; continue; } // closer together before smaller
     const k = okS ? tall(b) : wide(lines ? base : b); if (!okS) s = 1;
-    f *= Math.max(0.6, Math.min(0.96, k * 1.02));
+    f *= Math.max(soft ? 0.2 : 0.6, Math.min(0.96, k * 1.02)); if (soft) f = Math.max(soft, f);
   }
   if (page) for (let q = 0; q < 5; q++) { const k = tooTall(osmd); if (k >= 1 || f < 0.2) break; f *= k * 0.985; go(b0); }
   if (page && L.spread) spread(osmd, P, keep || L.lps || L.bpp);
   draw(osmd);
-  const res = { f, fits, zoom: osmd.zoom, pages: P.map((p) => p.MusicSystems.map((q) => { const a = firstBar(q), z = q.GraphicalMeasures[q.GraphicalMeasures.length - 1][0].parentSourceMeasure.measureListIndex; let n = 0; for (let i = a; i <= z; i++) if (!(i === 0 && up)) n++; return n; })) };
+  const res = { f, fits, want, got: { mpl: L.mpl, lps: Math.min(want.lps, Math.max(L.lps, ...P.map((p) => p.MusicSystems.length))) }, zoom: osmd.zoom, pages: P.map((p) => p.MusicSystems.map((q) => { const a = firstBar(q), z = q.GraphicalMeasures[q.GraphicalMeasures.length - 1][0].parentSourceMeasure.measureListIndex; let n = 0; for (let i = a; i <= z; i++) if (!(i === 0 && up)) n++; return n; })) };
   return res;
 }
 // the lines of a full page are spread down to the lower margin
