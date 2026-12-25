@@ -7,19 +7,24 @@ export const BALKEN = { on: true, note: 2.6, rest: 4.4, soft: 0.05 };
 const dark = (img, x, y) => { const i = Math.floor(x), j = Math.floor(y); if (i < 0 || j < 0 || i + 1 >= img.w || j + 1 >= img.h) return 0; const a = x - i, b = y - j, p = j * img.w + i, g = img.gray; return 1 - (g[p] * (1 - a) * (1 - b) + g[p + 1] * a * (1 - b) + g[p + img.w] * (1 - a) * b + g[p + img.w + 1] * a * b) / 255; };
 const sure = (x, at) => { const v = 1 / (1 + Math.exp((at - x) / BALKEN.soft)); return v < 0.02 ? 0 : Math.min(0.98, v); };
 
+// where ink begins around a sign: photos are lighter here and darker there
+function edge(img, q, s) {
+  const l = []; for (let v = -3; v <= 3; v += 0.5) for (let u = -1.6; u <= 1.6; u += 0.4) l.push(dark(img, q.x + u * s, q.y + v * s)); l.sort((a, b) => a - b);
+  const paper = l[Math.floor(l.length * 0.15)], ink = l[Math.floor(l.length * 0.95)]; return paper + (ink - paper) * 0.5;
+}
 // the beams at the stem of a head: { depth in spaces (0: no stem or none found), x of the stem, y0/y1 the block }; d = -1 stem up, 1 stem down
 export function beamDepth(img, h, s, d) {
-  const step = 0.5; let best = null;
+  const step = 0.5, E = edge(img, h, s); let best = null;
   for (let u = 0.3; u <= 0.95; u += 0.05) { // the stem stands right of the head when it goes up, left when it goes down
     const x = h.x - d * u * s; let y = h.y + d * s * 0.6, gap = 0, end = y;
-    for (; Math.abs(y - h.y) < s * 9; y += d * step) { if (dark(img, x, y) > 0.45) { end = y; gap = 0; } else if ((gap += step) > s * 0.16) break; }
+    for (; Math.abs(y - h.y) < s * 9; y += d * step) { if (dark(img, x, y) > E * 0.9) { end = y; gap = 0; } else if ((gap += step) > s * 0.16) break; }
     const l = Math.abs(end - h.y); if (!best || l > best.l + 0.5) best = { l, a: x, b: x, end }; else if (l > best.l - 1.5) best.b = x;
   }
   if (!best || best.l < s * 2) return { depth: 0 };
   const xs = (best.a + best.b) / 2; let depth = 0, inner = best.end;
   for (const u of [-0.55, -0.42, -0.3, 0.3, 0.42, 0.55]) { // beside the stem, on either side: a beam may end here
     const x = xs + u * s, runs = []; let a = null;
-    for (let y = best.end + d * s * 0.5; -d * (y - best.end) < Math.min(best.l - s * 0.62, s * 4.2); y -= d * step) { const on = dark(img, x, y) > 0.5; if (on && a == null) a = y; if (!on && a != null) { runs.push([a, y]); a = null; } }
+    for (let y = best.end + d * s * 0.5; -d * (y - best.end) < Math.min(best.l - s * 0.62, s * 4.2); y -= d * step) { const on = dark(img, x, y) > E; if (on && a == null) a = y; if (!on && a != null) { runs.push([a, y]); a = null; } }
     if (a != null) runs.push([a, a]); // runs into something else: does not count
     const B = runs.filter(([p, q]) => Math.abs(q - p) > s * 0.3); if (!B.length || Math.abs(B[0][0] - best.end) > s * 0.9) continue;
     let z = B[0][1]; for (const [p, q] of B.slice(1)) { if (Math.abs(p - z) > s * 0.62) break; z = q; }
@@ -29,7 +34,8 @@ export function beamDepth(img, h, s, d) {
 }
 // height of a rest in spaces; staff lines are left out (dark right across)
 export function restHeight(img, r, s) {
-  const row = (y) => { let n = 0, k = 0, c = 0; for (let u = -1; u <= 1; u += 0.1) { n++; if (dark(img, r.x + u * s, y) > 0.5) { k++; if (Math.abs(u) < 0.75) c++; } } return k / n > 0.7 ? null : c > 0; }; // the neighbour may stand close by
+  const E = edge(img, r, s);
+  const row = (y) => { let n = 0, k = 0, c = 0; for (let u = -1; u <= 1; u += 0.1) { n++; if (dark(img, r.x + u * s, y) > E) { k++; if (Math.abs(u) < 0.75) c++; } } return k / n > 0.7 ? null : c > 0; }; // the neighbour may stand close by
   const go = (d) => { let gap = 0, end = r.y; for (let y = r.y; Math.abs(y - r.y) < s * 3.5; y += d * 0.5) { const q = row(y); if (q) { end = y; gap = 0; } else if (q === false && (gap += 0.5) > s * 0.2) break; } return end; };
   return Math.abs(go(1) - go(-1)) / s;
 }
