@@ -1609,7 +1609,7 @@ body:has(.ed-props:not(.hidden)) .backup-nag, body:has(.tour) .backup-nag, body.
 @media (pointer: coarse) { .ed-pal .pal-card .pbtn { min-width: 42px; height: 40px; } .pal-tabs button { padding: 9px 11px; } }
 
 /* --- drop-down menus --- */
-.pop-menu { min-width: 250px; max-width: min(92vw, 380px); max-height: calc(100dvh - 12px); overflow: auto; }
+.pop-menu { z-index: 500; min-width: 250px; max-width: min(92vw, 380px); max-height: calc(100dvh - 12px); overflow: auto; }
 .pop-menu button { justify-content: flex-start; align-items: center; gap: 11px; }
 .pop-menu button span { flex: 1; }
 .pop-menu button svg.i { width: 18px; height: 18px; color: var(--muted); flex: none; }

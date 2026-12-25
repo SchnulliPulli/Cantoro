@@ -6,7 +6,16 @@ export const BUNDLED = ['epiano', 'organ', 'harpsichord', 'strings', 'guitar', '
 const CACHE = 'webpiano-sounds-1';
 const NAMES = ['C', 'Cs', 'D', 'Ds', 'E', 'F', 'Fs', 'G', 'Gs', 'A', 'As', 'B'];
 export const grandUrl = (m) => `sounds/grand/${NAMES[m % 12]}${Math.floor(m / 12) - 1}.mp3`;
-export const allUrls = () => [...BUNDLED.map((id) => `sounds/${id}.snd`), ...Array.from({ length: 30 }, (_, i) => grandUrl(21 + i * 3))];
+// the same grand piano, struck softer and harder (steps of 16; the single files are step 8)
+export const packUrl = (n) => `sounds/grand-${n}.pack`;
+export const PACKS = [5, 12, 2, 16];
+export const allUrls = () => [...PACKS.map(packUrl), ...BUNDLED.map((id) => `sounds/${id}.snd`), ...Array.from({ length: 30 }, (_, i) => grandUrl(21 + i * 3))];
+
+export async function readPack(n) {
+  const b = await soundBytes(packUrl(n)), len = new DataView(b).getUint32(0, true), h = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, len)));
+  let at = 4 + len;
+  return { rate: h.rate, notes: h.notes.map(([m, l]) => { const d = b.slice(at, at + l); at += l; return [m, d]; }) };
+}
 
 // a sound file: from the offline cache, else from the site (and then kept)
 export async function soundBytes(url) {

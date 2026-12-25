@@ -3,6 +3,7 @@
 // and reads the pixels back. That is a large part of the drawing time – but only bars whose content or
 // width changed can give a new outline. The outlines are kept here and measured again only when needed.
 // They are also computed from the drawing commands themselves instead of from pixels (Outline below).
+import { patchSlurs } from './boegen.js';
 const cache = new Map();
 const MAX = 4000;
 export const skyStats = { hit: 0, miss: 0, off: false, reset: () => cache.clear() }; // for tests
@@ -119,7 +120,7 @@ export function patchSkyline(lib) {
     // from 80 bars on OSMD would use WebGL: reading back from the graphics card takes far longer than the canvas
     if (this.rules) this.rules.SkyBottomLineWebGLMinMeasures = Infinity;
     const calc = this.graphic && this.graphic.calculator;
-    if (calc) patchCalc(calc);
+    if (calc) { patchCalc(calc); patchSlurs(calc); }
     patchText(this);
     current = this;
     try { return render.apply(this, a); } finally { current = null; }

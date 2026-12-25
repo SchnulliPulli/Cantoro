@@ -6,6 +6,7 @@ import { playOrder, navFromXML } from './navorder.js';
 import { expressionOf, voiced, drumVel } from './express.js';
 import { patchOssia } from './editor.js';
 import { patchSkyline } from './osmdfast.js';
+import { tenorClef } from './musicxml.js';
 import { layOut, layReset } from './pagelay.js';
 
 const OSMD_URL = new URL('../vendor/opensheetmusicdisplay.min.js', import.meta.url).href;
@@ -25,7 +26,8 @@ export function loadOSMD() {
 }
 
 // Convert any supported file to MusicXML text
-export async function fileToMusicXML(buf, name) {
+export async function fileToMusicXML(buf, name) { const xml = await fileText(buf, name); return tenorClef(xml, /\.capx?$/i.test(name)); }
+async function fileText(buf, name) {
   const lower = name.toLowerCase();
   if (/\.midi?$/.test(lower) || (buf.byteLength > 14 && new Uint8Array(buf, 0, 4).every((b, i) => b === [0x4d, 0x54, 0x68, 0x64][i]))) {
     const { midiToMusicXML } = await import('./midifile.js');
