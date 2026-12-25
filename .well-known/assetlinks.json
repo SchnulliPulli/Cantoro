@@ -1,4 +1,4 @@
 [{
-  "relation": ["delegate_permission/common.handle_all_urls"],
+  "relation": ["delegate_permission/common.handle_all_urls", "delegate_permission/common.use_as_origin"],
   "target": { "namespace": "android_app", "package_name": "eu.daeubler.cantoro", "sha256_cert_fingerprints": ["8E:64:0B:02:5E:03:FE:D7:10:05:27:48:C1:C7:DB:D0:7F:4D:C8:1E:4E:B4:C2:11:8C:33:01:CB:26:30:6B:0B"] }
 }]

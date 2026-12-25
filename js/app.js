@@ -48,7 +48,7 @@ import { pdfPages, DocView, docKind, isText } from './docview.js';
 import { songPages } from './songtext.js';
 import { setupStage, LOOKS } from './stage.js';
 import { setupSetlists } from './setlist.js';
-import { initData, configureData, docGet, docPut, docDel, docsIndexGet, docsIndexSet, flushData, storageInfo, requestPersist, backupBlob, backupName, restoreBackup, isCantoroBackup, folderSupported, folderInit, folderChoose, folderReconnect, folderForget, folderState, scheduleSync, syncNow, markChanged, backupDue, backupDone, backupSnooze } from './data.js';
+import { initData, configureData, docGet, docPut, docDel, docsIndexGet, docsIndexSet, flushData, storageInfo, requestPersist, backupBlob, backupName, restoreBackup, isCantoroBackup, folderSupported, folderInApp, folderInit, folderChoose, folderReconnect, folderForget, folderState, scheduleSync, syncNow, markChanged, backupDue, backupDone, backupSnooze } from './data.js';
 import { SCHEMA, migrateRecord } from './schema.js';
 // data first: editor tabs live in IndexedDB (older data is moved there once, see data.js)
 await initData();
@@ -1813,7 +1813,7 @@ $('sAutoBackup').onchange = (e) => { settings.autoBackup = e.target.value; saveS
 const keepMode = () => settings.keep || 'folder';
 function syncKeep() {
   const k = keepMode(), f = folderState(); $('sKeep').value = k; $('sAutoBackup').value = settings.autoBackup || 'weekly'; $('sScans').checked = settings.keepScans !== false; $('sAutoRow').classList.toggle('hidden', k === 'off' || (k === 'folder' && f.status === 'ok'));
-  $('sKeepTxt').textContent = k === 'off' ? 'Keine Fragen und keine Erinnerung. Der Abgleich zwischen Geräten läuft davon unabhängig.' : k === 'remind' ? 'Cantoro fragt nicht nach dem Ordner, sondern erinnert dich regelmäßig.' : !folderSupported() ? 'Dieser Browser erlaubt keinen Ordner. Cantoro erinnert dich stattdessen.' : f.status === 'none' ? 'Wähle oben einen Ordner. Bis dahin erinnert dich Cantoro.' : 'Nach jeder Änderung. Fehlt der Zugriff, fragt der Browser beim ersten Klick in Noten oder Scannen.';
+  $('sKeepTxt').textContent = k === 'off' ? 'Keine Fragen und keine Erinnerung. Der Abgleich zwischen Geräten läuft davon unabhängig.' : k === 'remind' ? 'Cantoro fragt nicht nach dem Ordner, sondern erinnert dich regelmäßig.' : !folderSupported() ? 'Dieser Browser erlaubt keinen Ordner. Cantoro erinnert dich stattdessen.' : f.status === 'none' ? 'Wähle oben einen Ordner. Bis dahin erinnert dich Cantoro.' : folderInApp() ? 'Nach jeder Änderung, ohne Nachfrage.' : 'Nach jeder Änderung. Fehlt der Zugriff, fragt der Browser beim ersten Klick in Noten oder Scannen.';
   scanKeep();
 }
 $('sKeep').onchange = (e) => { settings.keep = e.target.value; saveSettings(); folderAsked = false; if (keepMode() === 'folder' && folderState().status === 'ok') scheduleSync(300); if (keepMode() === 'off') $('backupNag').classList.add('hidden'); syncKeep(); };
@@ -1846,7 +1846,7 @@ async function syncDataUI() {
   $('dataFolderSync').classList.toggle('hidden', fs.status !== 'ok');
   $('dataFolderRe').classList.toggle('hidden', fs.status !== 'needs-permission');
   $('dataFolderOff').classList.toggle('hidden', fs.status === 'none');
-  $('dataFolderTxt').textContent = fs.status === 'ok' ? `${fs.name} · zuletzt abgeglichen ${ago(fs.last)}${fs.error ? ' · Fehler: ' + fs.error : ''}` : fs.status === 'needs-permission' ? `${fs.name} – der Browser braucht nach dem Neustart deine Erlaubnis (er fragt beim ersten Klick in Noten oder Scannen)` : 'Alles zusätzlich als normale Dateien in einem Ordner deiner Wahl – wird automatisch abgeglichen.';
+  $('dataFolderTxt').textContent = fs.status === 'ok' ? `${fs.name} · zuletzt abgeglichen ${ago(fs.last)}${fs.error ? ' · Fehler: ' + fs.error : ''}` : fs.status === 'needs-permission' ? folderInApp() ? 'Wähle den Ordner einmal aus. Danach sichert die App ohne Nachfrage.' : `${fs.name} – der Browser braucht nach dem Neustart deine Erlaubnis (er fragt beim ersten Klick in Noten oder Scannen)` : 'Alles zusätzlich als normale Dateien in einem Ordner deiner Wahl – wird automatisch abgeglichen.';
   $('dataShare').classList.toggle('hidden', !(navigator.canShare && matchMedia('(pointer: coarse)').matches));
   $('dataInfo').textContent = `Letzte Sicherung: ${ago(+(localStorage.getItem('cantoro-lastbackup') || 0))} · Datenformat v${SCHEMA} – ältere Daten und Sicherungen werden automatisch übernommen.`;
 }
@@ -1879,6 +1879,11 @@ folderInit().then((f) => { if (!settings.keep) { settings.keep = settings.autoBa
 // after a restart the browser wants the folder access confirmed, and only a click may ask for it:
 // the first click in the notation editor or on the scan page opens the browser's own dialog. Asked once – a "no" is not repeated
 let folderAsked = false;
+// the Android app: Android's own window, a single time
+function askAppFolder() {
+  const d = libDialog('Ordner einmal auswählen', '<p>Wähle deinen Noten-Ordner noch einmal aus, am besten denselben wie bisher. Danach sichert die App dort von selbst und <b>fragt nicht mehr</b>.</p>', () => { setTimeout(async () => { try { if (await folderReconnect()) toast(`Ordner „${folderState().name}“ verbunden`, 2200); } catch (e) { if (e.name !== 'AbortError') toast('Ordner: ' + e.message, 4000); } syncDataUI(); }); });
+  const ok = d && d.querySelector && d.querySelector('[data-ok]'); if (ok) ok.textContent = 'Ordner wählen';
+}
 addEventListener('cantoro-folder', (e) => { if (e.detail.status === 'ok') folderAsked = false; });
 function askFolder(ev) {
   if (keepMode() !== 'folder' || (ev && ev.target.closest && ev.target.closest('#tab-scan :is(label, input, a, #omrCamBtn, #omrPaste, #scanKeep)'))) return; // not while the system opens a window of its own
@@ -1886,6 +1891,7 @@ function askFolder(ev) {
   setTimeout(async () => {
     if (folderAsked || (activeTab !== 'edit' && activeTab !== 'scan') || editor.rec || editor.play || folderState().status !== 'needs-permission') return;
     folderAsked = true;
+    if (folderInApp()) { askAppFolder(); return; }
     try { if (await folderReconnect()) toast(`Ordner „${folderState().name}“ verbunden`, 1800); } catch (e) { console.warn('Ordner-Zugriff', e); }
     syncDataUI();
   }, 30);
@@ -5911,7 +5917,13 @@ function renderDocTabs() {
     const t = esc(docTitle(id));
     return `<div class="dt${id === docs.active ? ' on' : ''}${m.ref ? ' ref' : ''}" data-id="${id}" draggable="true" role="tab" aria-selected="${id === docs.active && !$('app').classList.contains('lib-open')}" title="${t}${m.ref ? ' – Datei (zum Ändern „Bearbeiten“)' : m.dirty ? ' – Änderungen nicht in den Dateien gespeichert' : ''}\nDoppelklick: umbenennen · Mittelklick: schließen · Rechtsklick: Menü"><span class="dt-t">${t}</span>${unsaved(m) ? '<i class="dt-dot" title="Noch nicht gespeichert"></i>' : ''}<button class="dt-x" data-close="${id}" title="Tab schließen (Alt+W)"><svg class="i"><use href="#i-x"/></svg></button></div>`;
   }).join('');
+  showDocTab();
 }
+// the open piece is always to be seen whole in the row, only moved when needed
+function showDocTab() {
+  requestAnimationFrame(() => { const L = $('dtList'), t = L.querySelector('.dt.on'); if (!t || !L.clientWidth) return; const r = t.getBoundingClientRect(), b = L.getBoundingClientRect(); if (r.left < b.left || r.width > b.width) L.scrollLeft += r.left - b.left; else if (r.right > b.right) L.scrollLeft += r.right - b.right + 2; });
+}
+new ResizeObserver(showDocTab).observe($('dtList'));
 $('dtList').addEventListener('click', (e) => {
   const x = e.target.closest('[data-close]');
   if (x) { e.stopPropagation(); closeDoc(x.dataset.close); return; }
@@ -5991,6 +6003,7 @@ $('dtMenu').addEventListener('click', (e) => {
   else if (m === 'reopen') reopenDoc();
   else if (m.startsWith('go:')) activateDoc(m.slice(3));
 });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('dtMenu').classList.contains('hidden')) { $('dtMenu').classList.add('hidden'); e.preventDefault(); e.stopPropagation(); } }, true);
 document.addEventListener('pointerdown', (e) => { if (!$('dtMenu').classList.contains('hidden') && !e.target.closest('#dtMenu') && !e.target.closest('#dtMore')) $('dtMenu').classList.add('hidden'); });
 renderDocTabs();
 lastTitle = editor.sc.title;

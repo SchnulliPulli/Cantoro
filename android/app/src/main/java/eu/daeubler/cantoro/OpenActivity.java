@@ -6,15 +6,13 @@ import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
 
-import com.google.androidbrowserhelper.trusted.LauncherActivity;
-
 /** „Öffnen mit“: Eine angetippte Datei geht denselben Weg in die App wie eine geteilte. */
 public class OpenActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         Uri file = getIntent().getData();
-        Intent go = new Intent(this, LauncherActivity.class);
+        Intent go = new Intent(this, StartActivity.class);
         if (file != null) {
             String type = getIntent().getType() != null ? getIntent().getType() : getContentResolver().getType(file);
             go.setAction(Intent.ACTION_SEND);
