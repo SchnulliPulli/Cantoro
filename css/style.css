@@ -1071,7 +1071,7 @@ svg.nt { width: 22px; height: 22px; pointer-events: none; }
 .dt.drop-r { box-shadow: inset -3px 0 0 var(--accent); }
 .dt-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dt-t input { width: 100%; background: var(--panel2); color: var(--ink); border: 1px solid var(--accent); border-radius: 6px; padding: 2px 5px; font: inherit; }
-.dt-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); flex: none; }
+.dt-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--accent); flex: none; }
 .dt-x { width: 22px; height: 22px; border-radius: 6px; border: none; background: transparent; color: inherit; cursor: pointer; display: grid; place-items: center; flex: none; padding: 0; }
 .dt-x:hover { background: var(--panel3); color: var(--ink); }
 .dt-x .i { width: 14px; height: 14px; }
@@ -1351,7 +1351,10 @@ svg.nt { width: 22px; height: 22px; pointer-events: none; }
 .lib-inner { position: relative; }
 .lib-x { position: absolute; top: 0; right: 0; }
 .dt-files { flex: none; display: inline-flex; align-items: center; gap: 6px; align-self: center; margin: 0 6px 3px 0; padding: 5px 10px; border-radius: 9px; border: 1px solid var(--line); background: var(--panel2); color: var(--ink); cursor: pointer; font-weight: 700; font-size: 13px; }
-.dt-files:hover { border-color: var(--accent); }
+@media (hover: hover) { .dt-files:hover { border-color: var(--accent); } }
+/* the files are open: they are marked, and no piece is */
+#app.lib-open .dt-files { background: var(--accent); border-color: var(--accent); color: #fff; }
+#app.lib-open .dt.on { background: var(--panel2); color: var(--muted); box-shadow: none; } #app.lib-open .dt-save { display: none; }
 .dt-view { flex: none; display: inline-flex; align-self: center; margin: 0 0 3px 8px; background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 2px; gap: 2px; }
 .dt-view button { display: inline-flex; align-items: center; gap: 6px; border: none; background: none; color: var(--muted); padding: 4px 10px; border-radius: 8px; cursor: pointer; font-weight: 700; font-size: 13px; white-space: nowrap; }
 .dt-view button.on { background: var(--accent); color: #fff; }

@@ -1,6 +1,10 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 120, items: [
+    'Tabs: Sind die Dateien offen, ist nur „Dateien“ markiert. Ein Tipp auf den Tab führt zurück zum Stück.',
+    'Tabs: Ein Punkt zeigt, dass ein Stück noch nicht gespeicherte Änderungen hat.',
+  ] },
   { v: 119, items: [
     'Vierundsechzigstel: als neuer Notenwert im Notensatz (Taste 1), im Fenster „Note ändern“, beim Prüfen, beim Abspielen und in allen Dateien.',
     'Noten scannen: Vierundsechzigstel werden erkannt, auch wenn die vier Balken in alten Drucken zu einem schwarzen Block verlaufen.',
