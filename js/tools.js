@@ -185,6 +185,7 @@ const CURVES = {
   soft: (v) => Math.pow(v, 0.6), // light touch: louder with less force
   hard: (v) => Math.pow(v, 1.6), // heavy touch: needs more force
 };
+const switches = new Map(); // controller → down
 function midiMessage(input, msg) {
   const o = midi.opt(), cb = midi.cb;
   if (o.device && o.device !== input.id) return;
@@ -202,6 +203,8 @@ function midiMessage(input, msg) {
   else if (cmd === 0xb0 && d1 === 64) cb.pedal && cb.pedal(d2 >= 64);
   else if (cmd === 0xb0 && d1 === 67) cb.soft && cb.soft(d2 >= 64);
   else if (cmd === 0xb0 && (d1 === 120 || d1 === 123)) cb.allOff && cb.allOff();
+  else if (cmd === 0xb0 && d1 !== 1 && d1 < 120) { const k = d1 + ch * 128, on = d2 >= 64, was = switches.get(k); switches.set(k, on); if (on && !was) cb.sw && cb.sw('cc' + d1); } // switches of the instrument: can be assigned to actions
+  else if (cmd === 0xc0) cb.sw && cb.sw('pc' + d1);
 }
 function midiBind() {
   const a = midi.access;

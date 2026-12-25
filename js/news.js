@@ -1,6 +1,14 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 117, items: [
+    'Dateien › Setlisten: Stücke für Konzert, Probe oder Gottesdienst in eine Reihenfolge bringen, mit Notizen und Pausen. Am Ende eines Stücks geht es gleich mit dem nächsten weiter.',
+    'PDF und Bilder: Seite für Seite, halbe Seiten oder zwei Seiten nebeneinander. Rand antippen oder wischen blättert, die Mitte blendet die Bedienung aus.',
+    'PDF und Bilder: Seiten ordnen, verdoppeln, drehen, zuschneiden oder ausblenden. Breite Ränder verschwinden auf Knopfdruck, die Datei bleibt unverändert.',
+    'PDF und Bilder: Stellen merken und Sprünge setzen, zum Beispiel für D. S. und Coda.',
+    'PDF und Bilder: Von selbst blättern, nach Zeit, zu einer Tonspur oder so, wie du es einmal vorgemacht hast. Dazu Metronom, langsameres Tempo und Schleife von A bis B.',
+    'Fußpedal, Tasten und Schalter am MIDI-Klavier lassen sich frei belegen (Einstellungen). Neues Papier: warm oder dunkel für die Bühne.',
+  ] },
   { v: 116, items: [
     'Player: Jede Stimme lässt sich einzeln lauter und leiser stellen, auch zwei Stimmen in einer Zeile. Der Knopf „Lautstärke“ steht neben den Stimmen und in der Leiste im Vollbild.',
     'Dateien: Zu jedem Stück werden Komponist, Werknummer, Tonart, Taktart, Länge, Besetzung und Sprache von selbst erfasst. Die Suche findet sie, sortieren geht auch nach Komponist.',

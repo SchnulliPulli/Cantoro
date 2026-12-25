@@ -286,6 +286,7 @@ try { const p = new URLSearchParams(location.search), s = JSON.parse(localStorag
           <button id="fbMix" class="fb-b" title="Lautstärke der Stimmen" aria-label="Lautstärke der Stimmen"><svg class="i"><use href="#i-sliders"/></svg></button>
           <span id="fbBar" class="fb-bar"></span>
         </div>
+        <div id="setPill" class="set-pill hidden" role="toolbar" aria-label="Setliste"></div>
         <div id="viewPill" class="view-pill" role="toolbar" aria-label="Ansicht">
           <button id="vZoomOut" class="vp-b" title="Kleiner (−)"><svg class="i"><use href="#i-zoomout"/></svg></button>
           <button id="vSizeBtn" class="vp-size" title="Größe und Seitenformat"><span id="vSizeTxt">Seitenbreite</span><svg class="i sm"><use href="#i-down"/></svg></button>
@@ -308,6 +309,7 @@ try { const p = new URLSearchParams(location.search), s = JSON.parse(localStorag
           <div class="vm-h">Aufteilung</div>
           <div id="vmLay"><label class="pg-r"><span>Takte je Zeile</span><input type="range" id="vmMpl" min="0" max="12" step="1"><output></output></label><label class="pg-r"><span>Zeilen je Seite</span><input type="range" id="vmLps" min="0" max="12" step="1"><output></output></label><label class="pg-r"><span>Zeilenabstand</span><input type="range" id="vmSys" min="30" max="300" step="10"><output></output></label><label class="pg-r"><span>Abstand der Stimmen</span><input type="range" id="vmStaff" min="50" max="200" step="10"><output></output></label></div>
           <label class="sw vm-sw"><input type="checkbox" id="vmScroll" checked><span>Beim Abspielen mitscrollen</span></label>
+          <label class="pg-r"><span>Papier</span><select id="vmPaper"></select></label>
           <label class="sw vm-sw"><input type="checkbox" id="vmNames"><span>Notennamen in den Köpfen</span></label>
           <label class="sw vm-sw"><input type="checkbox" id="vmColors"><span>Notenköpfe färben</span></label>
         </div>
@@ -1249,6 +1251,7 @@ try { const p = new URLSearchParams(location.search), s = JSON.parse(localStorag
             <label class="srow sw"><span>Zwei Tastaturen übereinander</span><input type="checkbox" id="sDual"></label>
             <label class="srow sw" title="Bei zwei Tastenreihen (Handy hochkant): die obere Reihe setzt die untere nach rechts fort"><span>Zwei Reihen: gemeinsam verschieben</span><input type="checkbox" id="sRows"></label>
             <label class="srow"><span>Tastatur als Klavier: Belegung <small class="muted">(für zehn Töne gleichzeitig: „Eine Reihe mit Umschalttasten“)</small></span><select id="sPcLay"></select></label>
+            <div class="srow"><span>Fußpedal &amp; Tasten zum Blättern</span><button class="btn" id="pedalBtn"><svg class="i"><use href="#i-hand"/></svg> Belegen</button></div>
             <div class="srow"><span>Kommen alle 10 Finger an?</span><button class="btn" id="keyTestBtn"><svg class="i"><use href="#i-hand"/></svg> Testen</button></div>
             <div class="srow"><span>PC-Tastatur &amp; Kürzel</span><button class="btn" id="helpBtn2"><svg class="i"><use href="#i-keyboard"/></svg> Anzeigen</button></div>
           </div>
@@ -1371,6 +1374,7 @@ try { const p = new URLSearchParams(location.search), s = JSON.parse(localStorag
             <nav class="lib-tabs" id="libTabs" role="tablist">
               <button data-sec="mine" class="on" role="tab"><svg class="i"><use href="#i-folder"/></svg> Meine Stücke</button>
               <button data-sec="demos" role="tab"><svg class="i"><use href="#i-piano"/></svg> Übungen</button>
+              <button data-sec="sets" role="tab"><svg class="i"><use href="#i-rows"/></svg> Setlisten</button>
               <button data-sec="imslp" role="tab"><svg class="i"><use href="#i-search"/></svg> IMSLP</button>
             </nav>
             <section class="lib-sec" id="libSecMine">
@@ -1399,6 +1403,7 @@ try { const p = new URLSearchParams(location.search), s = JSON.parse(localStorag
               <h3>Lieder und Chorsätze</h3>
               <div id="demoList" class="lib-list"></div>
             </section>
+            <section class="lib-sec hidden" id="libSecSets"><div id="setBox"></div></section>
             <section class="lib-sec hidden" id="libSecImslp">
               <p class="muted small">Freie Noten aus der Petrucci Music Library. Das Werk öffnet sich auf imslp.org. Lade dort das PDF herunter und öffne oder scanne es dann hier.</p>
               <form class="row-inline im-form" id="imForm"><input type="search" id="imQ" class="search" placeholder="Komponist, Werk …" aria-label="IMSLP durchsuchen" enterkeyhint="search"><button class="btn primary">Suchen</button></form>

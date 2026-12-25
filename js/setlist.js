@@ -1,0 +1,73 @@
+// Set lists: pieces of the files (notes, PDFs, pictures) in the order of a concert, a service or a rehearsal.
+// Kept as [{ id, name, items: [{ id: piece, name, note } | { brk: text }] }] in localStorage (part of every backup and of the sync).
+const KEY = 'cantoro-setlists';
+export const lists = () => { try { const l = JSON.parse(localStorage.getItem(KEY) || '[]'); return Array.isArray(l) ? l : []; } catch (e) { return []; } };
+export const saveLists = (l) => { localStorage.setItem(KEY, JSON.stringify(l)); try { window.dispatchEvent(new CustomEvent('cantoro-data', { detail: { store: 'setlists' } })); } catch (e) { /* tests */ } };
+
+export function setupSetlists({ box, pill, recs, open, pop, dialog, toast, esc, ico, line }) {
+  let cur = null, R = new Map(); // the list that is open for editing · pieces by id
+  let run = null; // { id, i } the list that is being played
+  const get = (id) => lists().find((x) => x.id === id), put = (s) => saveLists(lists().map((x) => (x.id === s.id ? s : x)));
+  const songs = (s) => s.items.filter((x) => !x.brk).length, title = (x) => (R.get(x.id) || {}).name || x.name;
+  const count = (n) => `${n} ${n === 1 ? 'Stück' : 'Stücke'}`;
+  async function draw() {
+    R = new Map((await recs()).map((r) => [r.id, r])); const L = lists(), s = cur && L.find((x) => x.id === cur);
+    if (!s) {
+      cur = null; box.innerHTML = `<div class="sl-top"><button class="btn primary" data-a="new">${ico('plus')} Neue Setliste</button></div>` + (L.length ? '<div class="lib-list">' + L.map((x) => `<div class="item" data-id="${x.id}"><span class="ic">${ico('rows')}</span><div class="tx"><div class="t1">${esc(x.name)}</div><div class="t2">${count(songs(x))}${x.items.length ? ' · ' + esc(x.items.filter((q) => !q.brk).slice(0, 4).map(title).join(', ')) : ''}</div></div>${songs(x) ? `<button class="go-on" data-a="go">${ico('play')} Start</button>` : ''}<button class="act" data-a="more" title="Umbenennen, Kopieren, Löschen">⋯</button></div>`).join('') + '</div>' : '<p class="muted small">Eine Setliste ist die Reihenfolge für Konzert, Gottesdienst oder Probe. Beim Spielen geht es am Ende eines Stücks gleich mit dem nächsten weiter.</p>');
+      return;
+    }
+    let n = 0;
+    box.innerHTML = `<div class="sl-top"><button class="btn" data-a="all">${ico('left')} Alle</button><b class="sl-name">${esc(s.name)}</b><button class="btn" data-a="add">${ico('plus')} Stücke</button><button class="btn" data-a="brk">${ico('hourglass')} Pause</button>${songs(s) ? `<button class="btn primary" data-a="go">${ico('play')} Start</button>` : ''}</div>` +
+      (s.items.length ? '<div class="sl-list">' + s.items.map((x, i) => `<div class="sl-i${x.brk ? ' brk' : ''}${!x.brk && !R.has(x.id) ? ' gone' : ''}" data-i="${i}"><span class="sl-g" title="Ziehen zum Verschieben">⠿</span><span class="sl-n">${x.brk ? '' : ++n}</span><button class="sl-t" data-a="open"><b>${esc(x.brk || title(x))}</b><small>${esc(x.brk ? '' : !R.has(x.id) ? 'nicht mehr in den Dateien' : [x.note && '✎ ' + x.note, ...line(R.get(x.id))].filter(Boolean).join(' · '))}</small></button><button class="act" data-a="item" title="Notiz, Verschieben, Entfernen">⋯</button></div>`).join('') + '</div>' : '<p class="muted small">Noch leer. Über „Stücke“ wählst du aus deinen Dateien.</p>');
+  }
+  const newList = (items = []) => dialog('Neue Setliste', '<label class="srow">Name <input maxlength="80" placeholder="z. B. Weihnachtskonzert"></label>', (d) => { const n = d.querySelector('input').value.trim(); if (!n) return false; const s = { id: 'l' + Date.now().toString(36), name: n, items }; saveLists([...lists(), s]); if (items.length) toast(`In „${n}“ aufgenommen.`, 1800); else cur = s.id; draw(); });
+  const rename = (s) => dialog('Setliste umbenennen', `<label class="srow">Name <input maxlength="80" value="${esc(s.name)}"></label>`, (d) => { const n = d.querySelector('input').value.trim(); if (!n) return false; put({ ...s, name: n }); draw(); });
+  function pickSongs(s) {
+    const all = [...R.values()].sort((a, b) => a.name.localeCompare(b.name, 'de')), on = [];
+    if (!all.length) { toast('Noch keine Stücke in den Dateien.'); return; }
+    const d = dialog('Stücke aufnehmen', `<input type="search" placeholder="Suchen …" aria-label="Suchen"><div class="sl-pick">${all.map((r) => `<label class="sw" data-t="${esc((r.name + ' ' + line(r).join(' ')).toLowerCase())}"><input type="checkbox" value="${esc(r.id)}"> <span>${esc(r.name)}<small>${esc(line(r).join(' · '))}</small></span></label>`).join('')}</div>`, () => { const q = get(s.id); if (!on.length || !q) return; q.items.push(...on.map((id) => ({ id, name: R.get(id).name }))); put(q); draw(); });
+    d.querySelector('[data-ok]').textContent = 'Aufnehmen';
+    d.querySelector('[type=search]').oninput = (e) => { const w = e.target.value.toLowerCase().split(/\s+/).filter(Boolean); d.querySelectorAll('.sl-pick label').forEach((l) => l.classList.toggle('hidden', !w.every((x) => l.dataset.t.includes(x)))); };
+    d.querySelector('.sl-pick').onchange = (e) => { const id = e.target.value, k = on.indexOf(id); if (e.target.checked) on.push(id); else if (k >= 0) on.splice(k, 1); d.querySelector('[data-ok]').textContent = on.length ? `${on.length} aufnehmen` : 'Aufnehmen'; }; // in the order they were ticked
+  }
+  const move = (s, i, j) => { if (j < 0 || j >= s.items.length) return; s.items.splice(j, 0, s.items.splice(i, 1)[0]); if (run && run.id === s.id) run.i = run.i === i ? j : run.i + (i < run.i && j >= run.i ? -1 : i > run.i && j <= run.i ? 1 : 0); put(s); draw(); };
+  box.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-a]'), a = b && b.dataset.a, it = e.target.closest('.item[data-id]'), s = get(cur || (it && it.dataset.id)), row = e.target.closest('.sl-i');
+    if (a === 'new') newList(); else if (a === 'all') { cur = null; draw(); } else if (a === 'go') start(s.id); else if (a === 'add') pickSongs(s);
+    else if (a === 'brk') { const t = prompt('Text für die Pause:', 'Pause'); if (t && t.trim()) { s.items.push({ brk: t.trim().slice(0, 80) }); put(s); draw(); } }
+    else if (a === 'more') pop(b, [['pen', 'Umbenennen …', '', () => rename(s)], ['copy', 'Kopieren', '', () => { saveLists([...lists(), { ...s, id: 'l' + Date.now().toString(36), name: s.name + ' (Kopie)', items: s.items.map((x) => ({ ...x })) }]); draw(); }], ['trash', 'Löschen', '', () => { if (confirm(`Setliste „${s.name}“ löschen? Die Stücke bleiben erhalten.`)) { saveLists(lists().filter((x) => x.id !== s.id)); if (run && run.id === s.id) end(); draw(); } }]]);
+    else if (row && a) {
+      const i = +row.dataset.i, x = s.items[i]; if (a === 'open') { if (!x.brk && R.has(x.id)) start(s.id, i); return; }
+      pop(b, [['pen', x.brk ? 'Text ändern …' : 'Notiz …', '', () => { const t = prompt(x.brk ? 'Text für die Pause:' : 'Notiz zu diesem Stück (z. B. „nur Strophe 1+3“):', x.brk || x.note || ''); if (t == null) return; if (x.brk) x.brk = t.trim() || x.brk; else if (t.trim()) x.note = t.trim().slice(0, 200); else delete x.note; put(s); draw(); }], ['up', 'Nach oben', '', () => move(s, i, i - 1)], ['down', 'Nach unten', '', () => move(s, i, i + 1)], ['trash', 'Aus der Liste nehmen', '', () => { s.items.splice(i, 1); if (run && run.id === s.id && i < run.i) run.i--; put(s); draw(); }]]);
+    } else if (it) { cur = it.dataset.id; draw(); }
+  });
+  // moving a row by its handle
+  box.addEventListener('pointerdown', (e) => {
+    const g = e.target.closest('.sl-g'); if (!g) return; e.preventDefault(); const row = g.closest('.sl-i'), L = row.parentElement, from = +row.dataset.i; row.classList.add('drag'); try { g.setPointerCapture(e.pointerId); } catch (err) { /* gone */ }
+    const mv = (ev) => { const o = [...L.children].find((x) => x !== row && ev.clientY > x.getBoundingClientRect().top && ev.clientY < x.getBoundingClientRect().bottom); if (o) { const r = o.getBoundingClientRect(); if (ev.clientY < r.top + r.height / 2) { if (o.previousSibling !== row) o.before(row); } else if (o.nextSibling !== row) o.after(row); } };
+    const up = () => { g.removeEventListener('pointermove', mv); g.removeEventListener('pointerup', up); g.removeEventListener('pointercancel', up); const to = [...L.children].indexOf(row), s = get(cur); if (s && to !== from) move(s, from, to); else row.classList.remove('drag'); };
+    g.addEventListener('pointermove', mv); g.addEventListener('pointerup', up); g.addEventListener('pointercancel', up);
+  });
+  // ---------- playing ----------
+  const at = () => { const s = run && get(run.id); return s && s.items[run.i] ? s : null; };
+  function show() {
+    const s = at(); pill.classList.toggle('hidden', !s); if (!s) return; const n = s.items.slice(0, run.i + 1).filter((x) => !x.brk).length;
+    pill.innerHTML = `<button data-s="-1" title="Voriges Stück" aria-label="Voriges Stück">${ico('prev')}</button><button data-s="0" title="Setliste">${n}/${songs(s)}</button><button data-s="1" title="Nächstes Stück" aria-label="Nächstes Stück">${ico('next')}</button>`;
+  }
+  async function start(id, i = 0) { R = new Map((await recs()).map((r) => [r.id, r])); const s = get(id), k = s.items.findIndex((x, j) => j >= i && !x.brk && R.has(x.id)); if (k < 0) { toast('In dieser Setliste ist kein Stück, das noch da ist.'); return; } run = { id, i: k }; await go(); }
+  async function go(brk = '') { const s = at(); if (!s) { end(); return; } const x = s.items[run.i]; show(); await open(x.id); show(); toast([brk, title(x), x.note].filter(Boolean).join(' · '), x.note || brk ? 4500 : 1800); }
+  let busy = false;
+  async function step(d) {
+    const s = at(); if (!s || busy) return false; let j = run.i + d, brk = ''; for (; j >= 0 && j < s.items.length; j += d) { const x = s.items[j]; if (x.brk) brk = x.brk; else if (R.has(x.id)) break; }
+    if (j < 0 || j >= s.items.length) { toast(d > 0 ? 'Ende der Setliste' : 'Das ist das erste Stück.', 1600); return true; }
+    run.i = j; busy = true; try { await go(d > 0 ? brk : ''); } finally { busy = false; } return true;
+  }
+  function end() { run = null; show(); }
+  pill.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-s]'); if (!b) return; const d = +b.dataset.s; if (d) { step(d); return; } const s = at(); if (!s) return; let n = 0;
+    pop(b, [esc(s.name), ...s.items.map((x, i) => (x.brk ? esc(x.brk) : ['music', `${++n}. ${esc(title(x))}`, esc(x.note || ''), () => { if (R.has(x.id)) { run.i = i; go(); } }, i === run.i])), '-', ['x', 'Setliste beenden', '', end]]);
+  });
+  // from the menu of a piece
+  const addTo = (r, btn) => { const L = lists(), it = { id: r.id, name: r.name }; if (!L.length) { newList([it]); return; } pop(btn, ['In Setliste aufnehmen', ...L.map((s) => ['rows', esc(s.name), '', () => { s.items.push(it); put(s); toast(`In „${esc(s.name)}“ aufgenommen.`, 1800); draw(); }]), '-', ['plus', 'Neue Setliste …', '', () => newList([it])]]); };
+  return { draw, step, end, addTo, start, running: () => !!at(), piece: () => { const s = at(); return s ? s.items[run.i].id : null; } };
+}
