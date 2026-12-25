@@ -1524,7 +1524,7 @@ const midiSwitch = (k) => { if (stage.midi(k)) return; const a = stage.actionOf(
 // the set list that is being played: its buttons stand on the sheet, in the notes and in the viewer
 const placeSet = () => { const home = activeTab === 'sing' ? $('docView') : document.querySelector('#tab-score .score-area'); if ($('setPill').parentElement !== home) home.appendChild($('setPill')); };
 const sets = setupSetlists({
-  box: $('setBox'), pill: $('setPill'), recs: () => store.all('scores').catch(() => []), pop: (b, l) => popMenu(b, l), dialog: libDialog, toast: (m, ms) => toast(m, ms), esc, ico, line: (r) => metaLine(r),
+  box: $('setBox'), pill: $('setPill'), recs: () => store.all('scores').catch(() => []), pop: (b, l) => popMenu(b, l), dialog: libDialog, toast: (m, ms) => toast(m, ms), esc, ico, line: (r) => metaLine(r), ended: () => renderDocTabs(),
   open: async (id, x = {}) => {
     const r = await store.get('scores', id); if (!r) return; if (score.playing) stopEverything();
     if (docView.open_) docView.flush(); const q = docView.rec && docView.rec.id === id ? await store.get('scores', id) : r; q.dvPage = 0; if (docView.open_ && docView.rec.id === id) docView.goTo(0, 0, true); await singOpen(q, x.mk ? { n: x.mk } : null); placeSet(); // a performance begins on the first page
@@ -5987,7 +5987,7 @@ function renderDocTabs() {
   if (list.querySelector('input')) return;
   list.innerHTML = docs.order.map((id) => {
     const m = docs.meta[id] || {};
-    const t = esc(docTitle(id));
+    const t = esc(id === setTab && sets.running() ? sets.pos().name : docTitle(id));
     return `<div class="dt${id === docs.active ? ' on' : ''}${m.ref ? ' ref' : ''}" data-id="${id}" draggable="true" role="tab" aria-selected="${id === docs.active && !$('app').classList.contains('lib-open')}" title="${t}${m.ref ? ' – Datei (zum Ändern „Bearbeiten“)' : m.dirty ? ' – Änderungen nicht in den Dateien gespeichert' : ''}\nDoppelklick: umbenennen · Mittelklick: schließen · Rechtsklick: Menü"><span class="dt-t">${t}</span>${unsaved(m) ? '<i class="dt-dot" title="Noch nicht gespeichert"></i>' : ''}<button class="dt-x" data-close="${id}" title="Tab schließen (Alt+W)"><svg class="i"><use href="#i-x"/></svg></button></div>`;
   }).join('');
   showDocTab();

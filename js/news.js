@@ -1,6 +1,10 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 128, items: [
+    'Setlisten: Oben steht jetzt der Name des Lieds, auch wenn es aus einem Buch kommt. Der Tab trägt den Namen der Setliste.',
+    'Kleines Handy: In Setlisten ist kein Knopf mehr abgeschnitten, und vom Titel ist mehr zu lesen.',
+  ] },
   { v: 127, items: [
     'Umzug von MobileSheets: Sicherung (.msb) oder geteilte Stücke (.msf) auswählen, und Noten, Angaben, Sammlungen, Lesezeichen, Setlisten und Tonspuren kommen in deine Dateien. Zu finden unter Dateien → Neu und in den Einstellungen unter „Daten & Speicherort“.',
   ] },

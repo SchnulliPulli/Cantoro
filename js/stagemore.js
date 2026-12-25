@@ -18,7 +18,7 @@ export function setupMore({ V, R, act, small, metro, bpm, beats, hush, tonesNow,
   // what is running is marked, the title says where in the set list we are
   const mark = () => {
     const on = { run: R.on || R.wait, metro: metro.running && !R.wait, rec: sing.recording() }; for (const k in on) q(`.df-b [data-a=${k}]`).classList.toggle('on', !!on[k]);
-    const s = sing.setPos(), t = q('.dv-title'), r = V.rec || {}; t.firstElementChild.textContent = r.name || ''; t.lastElementChild.textContent = s ? `${s.name} · ${s.n} / ${s.of}` : (r.id && !r.home && r.meta ? sing.line(r).filter((x) => x[0] !== '★')[0] : '') || '';
+    const s = sing.setPos(), t = q('.dv-title'), r = V.rec || {}; t.firstElementChild.textContent = (s && s.song) || r.name || ''; t.lastElementChild.textContent = s ? `${s.name} · ${s.n} / ${s.of}` : (r.id && !r.home && r.meta ? sing.line(r).filter((x) => x[0] !== '★')[0] : '') || '';
     root.querySelectorAll('.df-set').forEach((b) => b.classList.toggle('hidden', !s));
   };
   const over = (on) => { mark(); if (on) { quickHide(); pageNo(V.cur || 0); } const b = q('.dv-full'); b.title = V.stage ? 'Vollbild beenden' : 'Vollbild: das Blatt füllt den Bildschirm, ein Tipp in die Mitte zeigt die Bedienung'; b.querySelector('.i use').setAttribute('href', V.stage ? '#i-x' : '#i-expand'); };
