@@ -1,6 +1,7 @@
 // Audio engine: sampled instruments (sounds/ and SoundFonts of the user), synthesized ones as a stand-in, reverb, metronome.
 
-import { grandUrl, soundBytes, soundSource, BUNDLED } from './sounds.js';
+import { grandUrl, soundBytes, soundSource, BUNDLED, PACKS, readPack } from './sounds.js';
+import { isPhone, isTouchDev as handheld } from './device.js';
 import { decodeSample, thin } from './sf2.js';
 
 const SAMPLE_MIDIS = [];
@@ -60,6 +61,17 @@ function holdAt(param, t) {
   param.cancelScheduledValues(t);
 }
 
+// how hard a key was struck changes the tone, not only the level: velocity in the middle of each recorded step
+const TOUCH = { 2: 0.3, 5: 0.46, 8: 0.64, 12: 0.8, 16: 0.96 };
+const SHELF = 38; // dB of brightness per unit of velocity between two recorded steps
+const mem = navigator.deviceMemory || (handheld ? 4 : 8);
+const STEPS = mem < 3 ? [] : isPhone || mem < 4 ? [5, 12] : PACKS;
+// where the tone begins (files differ by some milliseconds of silence)
+function leadOf(buf) {
+  const d = buf.getChannelData(0), n = Math.min(d.length, buf.sampleRate); let pk = 0; for (let i = 0; i < n; i++) { const a = Math.abs(d[i]); if (a > pk) pk = a; }
+  let i = 0; while (i < n && Math.abs(d[i]) < pk * 0.02) i++;
+  return Math.max(0, i / buf.sampleRate - 0.005);
+}
 const DRIVE = 1.5; // level in front of the limiter
 export class AudioEngine {
   constructor() {
@@ -74,6 +86,8 @@ export class AudioEngine {
     this.voices = { user: new Map(), auto: new Map() }; // midi -> voice[]
     this.allVoices = new Set();
     this.samples = new Map(); // midi -> AudioBuffer
+    this.touch = new Map(); // recorded step (TOUCH) -> Map midi -> AudioBuffer
+    this.lead = new WeakMap(); // AudioBuffer -> seconds of silence in front
     this.sampleState = 'idle'; // idle | loading | ready | error
     this.onSampleProgress = null;
     this.waves = {};
@@ -213,7 +227,7 @@ export class AudioEngine {
     const e = new AudioEngine();
     e.offline = true;
     e.ctx = new OfflineAudioContext(2, Math.ceil(seconds * sampleRate), sampleRate);
-    Object.assign(e, { instrument: this.instrument, volume: 0.8, reverb: this.reverb, samples: this.samples, sampleState: this.sampleState, fonts: this.fonts, a4: this.a4, temperament: this.temperament, temperRoot: this.temperRoot, offsets: this.offsets });
+    Object.assign(e, { instrument: this.instrument, volume: 0.8, reverb: this.reverb, samples: this.samples, touch: this.touch, lead: this.lead, sampleState: this.sampleState, fonts: this.fonts, a4: this.a4, temperament: this.temperament, temperRoot: this.temperRoot, offsets: this.offsets });
     e.buildGraph(false);
     return e;
   }
@@ -437,8 +451,8 @@ export class AudioEngine {
     await this.prefetchSamples();
     for (const [m, arr] of this.raw) {
       try {
-        const buf = await new Promise((ok, err) => this.ctx.decodeAudioData(arr.slice(0), ok, err));
-        this.samples.set(m, buf);
+        const buf = await this.decode(arr, handheld ? 32000 : 0);
+        this.samples.set(m, buf); this.lead.set(buf, leadOf(buf));
       } catch (e) { /* skip broken file */ }
     }
     this.raw.clear();
@@ -446,11 +460,39 @@ export class AudioEngine {
     this.sampleState = this.samples.size >= SAMPLE_MIDIS.length * 0.6 ? 'ready' : 'error';
     if (this.sampleState === 'error') { this.samples.clear(); this.prefetch = null; this.decoding = false; }
     this.onSampleProgress && this.onSampleProgress(SAMPLE_MIDIS.length, SAMPLE_MIDIS.length, this.sampleState);
+    if (this.sampleState === 'ready') setTimeout(() => this.loadTouch(), 300);
   }
 
-  nearestSample(midi) {
+  // a lower rate saves memory: the files hold nothing above it
+  async decode(arr, rate) {
+    if (rate) try { return await new OfflineAudioContext(2, 1, rate).decodeAudioData(arr.slice(0)); } catch (e) { /* rate not supported */ }
+    return new Promise((ok, err) => this.ctx.decodeAudioData(arr.slice(0), ok, err));
+  }
+
+  // the recordings of softer and harder strokes, after the piano can already be played
+  loadTouch() {
+    if (this.touching) return this.touching;
+    return (this.touching = (async () => {
+      for (const n of STEPS) {
+        try {
+          const p = await readPack(n), M = new Map();
+          for (const [m, arr] of p.notes) { const b = await this.decode(arr, p.rate); this.lead.set(b, leadOf(b)); M.set(m, b); }
+          this.touch.set(n, M);
+        } catch (e) { /* offline and not kept: goes without this step */ }
+      }
+      if (this.touch.size < STEPS.length) this.touching = null; // try again next time
+    })());
+  }
+  // the recorded step for this velocity: [step, midi of the recording, buffer]
+  strokeOf(midi, vel) {
+    let step = 8; for (const n of this.touch.keys()) if (Math.abs(TOUCH[n] - vel) < Math.abs(TOUCH[step] - vel)) step = n;
+    const [m, buf] = this.nearestSample(midi, step === 8 ? this.samples : this.touch.get(step));
+    return [step, m, buf];
+  }
+
+  nearestSample(midi, from = this.samples) {
     let best = null, bd = 999;
-    for (const [m, buf] of this.samples) {
+    for (const [m, buf] of from) {
       const d = Math.abs(m - midi);
       if (d < bd) { bd = d; best = [m, buf]; }
     }
@@ -675,7 +717,7 @@ export class AudioEngine {
   voiceOf(midi, vel, t) {
     const inst = this.instrument;
     if (inst === 'grand') {
-      if (this.sampleState === 'ready') return this.sampleVoice(midi, vel, t, this.nearestSample(midi));
+      if (this.sampleState === 'ready') return this.sampleVoice(midi, vel, t, this.strokeOf(midi, vel));
       return this.synthPiano(midi, vel, t);
     }
     const f = this.fonts && this.fonts.get(inst);
@@ -696,21 +738,23 @@ export class AudioEngine {
     }
   }
 
-  sampleVoice(midi, vel, t, [sm, buf]) {
+  sampleVoice(midi, vel, t, [step, sm, buf]) {
     const ctx = this.ctx;
     const src = ctx.createBufferSource();
     src.buffer = buf;
     src.playbackRate.value = this.freq(midi) / mtof(sm);
     const f = ctx.createBiquadFilter();
-    f.type = 'lowpass';
-    f.frequency.value = 1200 + 16000 * vel * vel;
+    if (this.touch.size) { // the recording has the tone of its stroke; a little brighter or darker towards the next one
+      f.type = 'highshelf'; f.frequency.value = Math.min(7000, Math.max(1100, 3 * mtof(midi)));
+      f.gain.value = Math.max(-9, Math.min(7, (vel - TOUCH[step]) * SHELF));
+    } else { f.type = 'lowpass'; f.frequency.value = 1200 + 16000 * vel * vel; }
     const g = ctx.createGain();
     const amp = 0.15 + 0.95 * Math.pow(vel, 1.6);
     g.gain.setValueAtTime(0, ctx.currentTime);
     g.gain.setValueAtTime(0, t);
     g.gain.linearRampToValueAtTime(amp, t + 0.003);
     src.connect(f).connect(g).connect(this.bus);
-    src.start(t);
+    src.start(t, this.lead.get(buf) || 0);
     return {
       start: t,
       release: (rt, fast) => {

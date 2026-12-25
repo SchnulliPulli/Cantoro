@@ -85,7 +85,7 @@ const STEP_PC_ = [0, 2, 4, 5, 7, 9, 11];
 // shift of the drawn key / of the sound for a part in the current view (written view: stored = written pitch)
 export const partKeyShift = (sc, pi) => { const p = sc.parts[pi]; return p && p.trans && isWritten(sc) ? transKey(p.trans) : 0; };
 export const soundShift = (sc, pi) => { const p = sc.parts[pi]; return p && p.trans && isWritten(sc) ? p.trans.chr : 0; };
-export const CLEFS = { G: 'Violinschlüssel', G8: 'Tenorschlüssel (G8)', G8a: 'Violinschlüssel 8va', F: 'Bassschlüssel', C3: 'Altschlüssel', C4: 'Tenorschlüssel (C)', perc: 'Schlagzeug' };
+export const CLEFS = { G: 'Violinschlüssel', G8: 'Violinschlüssel mit 8 darunter (Tenor)', G8a: 'Violinschlüssel mit 8 darüber', F: 'Bassschlüssel', C3: 'Altschlüssel', C4: 'Tenorschlüssel (C)', perc: 'Schlagzeug' };
 export const CLEF_HOME = { G: 71, G8: 59, G8a: 83, F: 50, C3: 60, C4: 57, perc: 71 };
 // middle staff line of each clef (step, octave) – for setting notes with a pen
 const MID_LINE = { G: ['B', 4], G8: ['B', 3], G8a: ['B', 5], F: ['D', 3], C3: ['C', 4], C4: ['A', 3], perc: ['B', 4] };
@@ -3345,10 +3345,18 @@ export class Editor {
     this.changed();
     this.audition(g.n.map((n) => n.m), 0.2);
   }
+  // clef of a whole staff. Treble clef -> the one with the 8 below: the notes stay where they are and sound an octave lower
+  // (a tenor written in a plain treble clef); a line that is low already keeps its sound. true = an octave lower now
+  staffClef(gi, c) {
+    const st = this.staves[gi], all = ['ev', 'v2', 'v3', 'v4'].flatMap((k) => st[k] || []), M = all.flatMap((e) => (e.rest || !e.n ? [] : e.n.map((n) => n.m))).sort((a, b) => a - b);
+    const low = st.clef === 'G' && c === 'G8' && M.length > 0 && M[M.length >> 1] >= 65;
+    if (low) for (const e of all) (e.n || []).forEach((n) => { n.m -= 12; });
+    st.clef = c; return low;
+  }
   setClef(c) {
     const e = this.selEv();
     this.snapshot();
-    if (!e || (this.sel === 0 && !this.voice)) { this.st.clef = c; if (e) delete e.clef; }
+    if (!e || (this.sel === 0 && !this.voice)) { if (e) delete e.clef; if (this.staffClef(this.staff, c) && this.hooks.toast) this.hooks.toast('Die Stimme klingt jetzt eine Oktave tiefer, die Noten stehen wie vorher.', 3000); }
     else if (e.clef === c) delete e.clef;
     else e.clef = c;
     this.changed();

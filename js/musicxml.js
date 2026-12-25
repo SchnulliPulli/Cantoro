@@ -298,3 +298,22 @@ export function scaleExercise({ fifths = 0, mode = 'major', octaves = 2, kind = 
     staves: [{ clef: 'G', music: build(0) }, { clef: 'F', music: build(-1) }],
   };
 }
+
+// A tenor part in a plain treble clef (files of other programs): it is sung an octave lower, so it gets the clef with
+// the small 8 below. Notes that are stored as high as they look go down an octave. Returns the same text if nothing is to do.
+export function tenorClef(xml, own = false) {
+  if (typeof xml !== 'string' || !/<part-name[^>]*>[^<]*tenor/i.test(xml) || (!own && /<software>[^<]*Cantoro/i.test(xml))) return xml;
+  const doc = new DOMParser().parseFromString(xml, 'application/xml'); let done = false;
+  for (const sp of doc.querySelectorAll('score-part')) {
+    const name = (sp.querySelector('part-name') || {}).textContent || '';
+    if (!/tenor/i.test(name) || /sax|horn|posaun|tromb|gitarre|banjo|blockfl|recorder|bass/i.test(name)) continue;
+    const part = [...doc.querySelectorAll('part')].find((p) => p.getAttribute('id') === sp.getAttribute('id')); if (!part || part.querySelector('transpose')) continue;
+    const clefs = [...part.querySelectorAll('clef')], t = (c, k) => ((c.querySelector(k) || {}).textContent || '').trim();
+    if (!clefs.length || part.querySelector('staves') && +part.querySelector('staves').textContent > 1 || clefs.some((c) => t(c, 'sign') !== 'G' || +t(c, 'clef-octave-change'))) continue;
+    const oct = [...part.querySelectorAll('pitch')].map((p) => p.querySelector('octave')), st = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+    const M = oct.map((o) => (+o.textContent + 1) * 12 + st[t(o.parentNode, 'step')]).sort((a, b) => a - b); if (!M.length) continue;
+    if (M[M.length >> 1] >= 65) oct.forEach((o) => { o.textContent = +o.textContent - 1; });
+    clefs.forEach((c) => { const q = c.querySelector('clef-octave-change') || doc.createElement('clef-octave-change'); q.textContent = '-1'; if (!q.parentNode) c.append(q); }); done = true;
+  }
+  return done ? new XMLSerializer().serializeToString(doc) : xml;
+}

@@ -1196,7 +1196,7 @@ try { const p = new URLSearchParams(location.search), s = JSON.parse(localStorag
       </div>
       <p id="omrInfo" class="muted small"></p>
       <div class="form-grid omr-res">
-        <label>Schlüssel <select id="omrClef"><option value="auto">Automatisch</option><option value="G">Violinschlüssel</option><option value="F">Bassschlüssel</option><option value="G8">Tenor (G8)</option><option value="C3">Altschlüssel</option><option value="pairs">Klavier (Zeilenpaare G/F)</option></select></label>
+        <label>Schlüssel <select id="omrClef"><option value="auto">Automatisch</option><option value="G">Violinschlüssel</option><option value="F">Bassschlüssel</option><option value="G8">Violinschlüssel mit 8 darunter (Tenor)</option><option value="C3">Altschlüssel</option><option value="pairs">Klavier (Zeilenpaare G/F)</option></select></label>
         <label>Tonart <select id="omrKey"></select></label>
         <label class="sw omr-lyr"><input type="checkbox" id="omrLyr" checked><span>Liedtext übernehmen</span></label>
       </div>
@@ -1342,7 +1342,7 @@ try { const p = new URLSearchParams(location.search), s = JSON.parse(localStorag
             <div class="srow hidden" id="installRow"><span>Cantoro als App</span><button class="btn primary hidden" id="installBtn2"><svg class="i"><use href="#i-download"/></svg> Installieren</button></div>
           </div>
           <p class="muted small" id="installHint">In Chrome: Menü ⋮ → „App installieren“ / „Zum Startbildschirm hinzufügen“. Danach startet Cantoro wie eine App im Vollbild und funktioniert offline.</p>
-          <p class="muted small">Texterkennung beim Scannen: Tesseract (Apache 2.0). Konzertflügel-Klang: Salamander Grand Piano (Alexander Holm, CC-BY 3.0). Weitere Instrumente: MuseScore General SoundFont (MIT). Notensatz: OpenSheetMusicDisplay (BSD-3).</p>
+          <p class="muted small">Texterkennung beim Scannen: Tesseract (Apache 2.0). Konzertflügel-Klang: Salamander Grand Piano (Alexander Holm, CC-BY 3.0, gekürzt). Weitere Instrumente: MuseScore General SoundFont (MIT). Notensatz: OpenSheetMusicDisplay (BSD-3).</p>
         </div>
       </div>
       <button class="ver-line"></button>

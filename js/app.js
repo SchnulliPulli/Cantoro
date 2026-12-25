@@ -25,6 +25,7 @@ import { analyse, labels as anaLabels, degrees, chordText, keyName as anaKey } f
 import { LEVELS, choirCheck, addBreaths, reduction, sungLines, isKeys } from './choir.js';
 import * as takt from './takt.js';
 import { recogniseSmart, omrReady } from './omr.js';
+import { initKontext } from './kontext.js';
 import { pack, picture, newJob, saveJob, savePage, dropJob, openJobs, loadJob, savePics, loadPics, putScan, getScan, allScans, dropScan, noteScan, inWorker, countLern, dropLern } from './scanstore.js';
 import { BeatDetector } from './beat.js';
 import { FretPad } from './fretpad.js';
@@ -788,7 +789,7 @@ async function importFonts(files) {
   }
 }
 $('sndFile').onchange = (e) => { importFonts([...e.target.files]); e.target.value = ''; };
-async function showOffline() { const s = await offlineState(); $('sndState').textContent = s.off ? 'In diesem Browserfenster nicht möglich (privater Modus?)' : s.have >= s.all ? 'Alle Klänge sind auf diesem Gerät (11 MB)' : `${s.have} von ${s.all} Klangdateien (zusammen 11 MB)`; $('sndKeep').classList.toggle('hidden', !!s.off || s.have >= s.all); }
+async function showOffline() { const s = await offlineState(); $('sndState').textContent = s.off ? 'In diesem Browserfenster nicht möglich (privater Modus?)' : s.have >= s.all ? 'Alle Klänge sind auf diesem Gerät (18 MB)' : `${s.have} von ${s.all} Klangdateien (zusammen 18 MB)`; $('sndKeep').classList.toggle('hidden', !!s.off || s.have >= s.all); }
 async function keepSounds() { $('sndKeep').disabled = true; try { await keepAll((a, n) => { $('sndState').textContent = `Lädt … ${a} von ${n}`; }); } catch (e) { /* shown below */ } $('sndKeep').disabled = false; showOffline(); }
 $('sndKeep').onclick = keepSounds;
 listFonts().then((l) => { fonts = l; renderFonts(); refreshSounds(); if (settings.instrument.startsWith('sf:')) engine.setInstrument(settings.instrument); }).catch(() => refreshSounds());
@@ -4742,7 +4743,8 @@ function syncEditorUI() {
   $('edTempo').value = sc.tempo;
   $('edClefs').innerHTML = editor.staves.map((stf, gi) => `<label>${esc(editor.staffLabel(gi))} <select data-clef="${gi}">${Object.entries(CLEFS).map(([k, n]) => `<option value="${k}" ${stf.clef === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label>`).join('');
 }
-$('edClefs').onchange = (e) => { const gi = e.target.dataset.clef; if (gi != null) { editor.snapshot(); editor.staves[+gi].clef = e.target.value; editor.changed(); } };
+$('edClefs').onchange = (e) => { const gi = e.target.dataset.clef; if (gi != null) clefOf(+gi, e.target.value); };
+function clefOf(gi, c) { editor.snapshot(); const low = editor.staffClef(gi, c); editor.changed(); toast(low ? 'Die Stimme klingt jetzt eine Oktave tiefer, die Noten stehen wie vorher.' : `Schlüssel: ${CLEFS[c]}`, 3000); }
 let edShownOnce = false;
 function editorShown() {
   // a tab that still points to a file is turned into an editable copy right away – nothing to draw before
@@ -4881,10 +4883,10 @@ $('edLyric').addEventListener('keydown', (e) => {
 // properties / file dialog
 const openProps = (on, tab = 'piece') => { $('edProps').classList.toggle('hidden', !on); if (on) { propTab(tab); syncEditorUI(); renderPartsUi(); syncPlayUi(); } };
 // drop-down menu below a button: [icon, text, shortcut, action, on?] · '-' = line · string = heading
-let popFor = null, popActs = [];
+let popFor = null, popActs = [], popXY = null;
 function popMenu(btn, items) {
   const M = $('popMenu');
-  if (popFor === btn) { closePop(); return; }
+  if (popFor === btn && !popXY) { closePop(); return; }
   closePop();
   popActs = [];
   M.innerHTML = items.filter(Boolean).map((it) => {
@@ -4897,9 +4899,12 @@ function popMenu(btn, items) {
   M.classList.remove('hidden');
   popFor = btn; btn.classList.add('open'); btn.setAttribute('aria-expanded', 'true');
   const b = btn.getBoundingClientRect(), w = M.offsetWidth, h = M.offsetHeight;
-  M.style.left = Math.max(6, Math.min(innerWidth - w - 6, b.left)) + 'px';
-  M.style.top = Math.max(6, Math.min(innerHeight - h - 6, b.bottom + 5)) + 'px';
+  const [x, y] = popXY || [b.left, b.bottom + 5];
+  M.style.left = Math.max(6, Math.min(innerWidth - w - 6, x)) + 'px';
+  M.style.top = Math.max(6, Math.min(innerHeight - h - 6, y)) + 'px';
 }
+// the same menu at the pointer: a list of entries, or the button that has them
+function popAt(x, y, items) { popXY = [x, y]; try { if (items instanceof Element) items.click(); else popMenu(document.createElement('i'), items); } finally { popXY = null; } }
 function closePop() {
   if (!popFor) return false;
   $('popMenu').classList.add('hidden'); popFor.classList.remove('open'); popFor.setAttribute('aria-expanded', 'false'); popFor = null;
@@ -5067,6 +5072,7 @@ function audioDialog(sc, labels, opt = {}) {
     try {
       await engine.init();
       if (engine.sampleState === 'loading') { q('auProg').querySelector('span').textContent = 'Klavierklang wird geladen …'; for (let i = 0; i < 60 && engine.sampleState === 'loading' && !stop; i++) await new Promise((r) => setTimeout(r, 250)); }
+      if (engine.sampleState === 'ready') await Promise.race([engine.loadTouch(), new Promise((r) => setTimeout(r, 15000))]);
       const instOf = snd === 'auto' ? (gi) => soundFor(labels[gi]) || 'grand' : snd === 'choir' || snd === 'ooh' ? (gi) => (sing.has(gi) ? snd : 'grand') : snd ? () => snd : null;
       await engine.ensure(instOf ? labels.map((_, gi) => instOf(gi)).filter((x) => x !== 'grand') : [engine.instrument].filter((x) => x !== 'grand'), 30000);
       const f = await audioExport(engine, sc, {
@@ -6243,7 +6249,7 @@ $('edGrace').onclick = () => editor.addGrace(true);
 
 // ================= command search =================
 // one search for everything: areas, pieces, settings and – in the editor – all its functions
-document.body.append($('cmdPal'));
+document.body.append($('cmdPal'), $('popMenu')); // the menu lies above every dialog
 let cmdSel = 0, cmdHits = [], cmdAll = [];
 const SEARCH_AREAS = [['play', 'Klavier', 'Tasten spielen'], ['score', 'Noten', 'Partitur ansehen üben'], ['edit', 'Noten bearbeiten', 'Notensatz schreiben ändern'], ['scan', 'Scannen', 'Noten scannen Kamera Foto PDF Notenerkennung OMR'], ['voice', 'Gesang', 'singen Stimme Tonhöhe einsingen'], ['trainer', 'Training', 'Üben Gehörbildung Noten lesen Übungsplan'], ['tune', 'Stimmgerät', 'stimmen Kammerton'], ['tools', 'Metronom & Aufnahmen', 'Takt Tempo Aufnahme'], ['arrange', 'Arrangieren', 'Chorsatz SATB Klaviersatz Streichquartett Bläser Leadsheet Begleitung Arrangement'], ['guitar', 'Gitarre', 'Griffe Akkorde Griffbrett'], ['settings', 'Einstellungen', '']];
 function searchItems(recs) {
@@ -6680,21 +6686,22 @@ function chkLook(m = null) {
 // the open questions are marked on the sheet and in the notes
 const chkFlags = () => { if (scanChk && scanCmp && plaus) scanCmp.flags(plaus.list.flatMap((q) => [q, ...(q.peers || [])]).map((q) => [q.gi, q.m])); };
 // ----- time signature and upbeat right from the check: the bars keep their notes, values are fitted (js/umtakt.js) -----
-const tmPill = (at, m) => { if (!editor.sc.scan) return ''; const L = edLayout(editor.sc), t = L.mTime[Math.max(0, Math.min(m, L.nMeas - 1))]; return `<button class="tm-pill" data-${at}="time" title="Taktart oder Auftakt ändern" aria-label="Taktart ${t.join('/')} ändern">${t.join('/')}</button>`; };
+const tmPill = (at, m) => { if (!editor.sc.scan) return ''; const L = edLayout(editor.sc), t = L.mTime[Math.max(0, Math.min(m, L.nMeas - 1))]; return `<button class="tm-pill" data-${at}="time" title="Taktart, Auftakt oder Schlüssel ändern" aria-label="Taktart ${t.join('/')} ändern">${t.join('/')}</button>`; };
 let tm = null;
 function tmClose() { if (!tm) return; tm.el.remove(); tm = null; document.body.classList.remove('tm-on'); }
 async function tmOpen(m, gi) {
   tmClose(); if (nq) nqClose(); const U = await import('./umtakt.js'); if (!inCheck()) return;
   const L = edLayout(editor.sc), el = document.createElement('div'); m = Math.max(0, Math.min(m, L.nMeas - 1)); el.className = 'plaus tm'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Taktart ändern'); checkBox().append(el); document.body.classList.add('tm-on');
-  tm = { el, m, gi, U, time: L.mTime[m].join('/'), scope: 'all', up: editor.sc.pickup || 0 }; el.onclick = tmClick; el.onchange = (e) => { if (e.target.dataset.t === 'up') { tm.up = +e.target.value; tmShow(); } if (e.target.dataset.t === 'own') { const v = [...el.querySelectorAll('[data-t=own]')].map((q) => Math.max(1, Math.min(32, +q.value || 4))); tm.time = v.join('/'); tmShow(); } }; tmShow();
+  tm = { el, m, gi, U, time: L.mTime[m].join('/'), scope: 'all', up: editor.sc.pickup || 0 }; el.onclick = tmClick; el.onchange = (e) => { if (e.target.dataset.t === 'clef') { const at = plaus ? plaus.i : 0, m = tm.m; clefOf(tm.gi || 0, e.target.value); tmClose(); plausOpen({ from: at }).then(() => chkSync(m)); return; } if (e.target.dataset.t === 'up') { tm.up = +e.target.value; tmShow(); } if (e.target.dataset.t === 'own') { const v = [...el.querySelectorAll('[data-t=own]')].map((q) => Math.max(1, Math.min(32, +q.value || 4))); tm.time = v.join('/'); tmShow(); } }; tmShow();
 }
 const tmTry = (sc) => tm.U.retime(sc, { time: tm.time.split('/').map(Number), from: tm.scope === 'all' ? 0 : tm.m, to: tm.scope === 'bar' ? tm.m : null, pickup: tm.scope === 'all' ? tm.up : null });
 function tmShow() {
   const L = edLayout(editor.sc), list = ['2/4', '3/4', '4/4', '2/2', '3/2', '3/8', '6/8', '9/8', '12/8', '5/4', '6/4', '7/8'], [b, bt] = tm.time.split('/').map(Number), one = (k, t) => `<button data-t="scope" data-v="${k}" class="${tm.scope === k ? 'on' : ''}">${t}</button>`;
-  tm.el.innerHTML = `<div class="pl-h"><b>Taktart</b><span class="muted small">Takt ${measNo(L, tm.m)}</span><button class="btn ghost" data-t="x" title="Schließen" aria-label="Schließen">${ico('x')}</button></div><canvas class="pl-pic hidden" title="So steht es auf dem Blatt"></canvas><div class="nq-bar"></div>
+  tm.el.innerHTML = `<div class="pl-h"><b>Taktart und Schlüssel</b><span class="muted small">Takt ${measNo(L, tm.m)}</span><button class="btn ghost" data-t="x" title="Schließen" aria-label="Schließen">${ico('x')}</button></div><canvas class="pl-pic hidden" title="So steht es auf dem Blatt"></canvas><div class="nq-bar"></div>
     <div class="tm-g">${list.map((t) => `<button data-t="time" data-v="${t}" class="${t === tm.time ? 'on' : ''}">${t}</button>`).join('')}</div>
     <div class="tm-r"><label>Eigene <input type="number" min="1" max="32" value="${b}" data-t="own" inputmode="numeric" aria-label="Zähler"> / <select data-t="own" aria-label="Nenner">${[2, 4, 8, 16].map((q) => `<option${q === bt ? ' selected' : ''}>${q}</option>`).join('')}</select></label>${tm.scope === 'all' ? `<label>Auftakt <select data-t="up">${pickupOpts(b, bt)}</select></label>` : ''}</div>
     <div class="tm-s" role="group" aria-label="Wo gilt sie">${one('all', 'Ganzes Stück')}${tm.m ? one('here', 'Ab diesem Takt') : ''}${one('bar', 'Nur dieser Takt')}</div>
+    <div class="tm-r"><label>Schlüssel ${esc(editor.staffLabel(tm.gi || 0))} <select data-t="clef">${Object.entries(CLEFS).filter(([k]) => k !== 'perc').map(([k, n]) => `<option value="${k}"${editor.staves[tm.gi || 0].clef === k ? ' selected' : ''}>${n}</option>`).join('')}</select></label></div>
     <p class="muted small tm-i"></p><div class="pl-b"><button class="btn primary" data-t="ok">Übernehmen</button><button class="btn" data-t="x">Abbrechen</button></div>`;
   const up = tm.el.querySelector('[data-t=up]'); if (up) { up.value = String(tm.up); if (up.selectedIndex < 0) { up.insertAdjacentHTML('beforeend', `<option value="${tm.up}" selected>wie jetzt</option>`); up.value = String(tm.up); } }
   const pic = tm.el.querySelector('canvas'), cp = JSON.parse(JSON.stringify(editor.sc)); if (plausPic(pic, { m: tm.m, gi: tm.gi })) pic.classList.remove('hidden'); let r = null; try { r = tmTry(cp); } catch (e) { console.warn('Taktart:', e); }
@@ -7913,7 +7920,7 @@ function liveBar() {
 }
 $('scanRun').querySelector('button').onclick = () => { if (omr.busy) omrHalt(); else omrRead(); };
 $('omrLive').onclick = () => { if (omr.live && omr.live.id) { omr.live.seen = true; scanCheck(omr.live.id); } else if (!omr.live) { $('omrLive').disabled = true; liveStart().catch((e) => { console.warn(e); omr.live = null; }).finally(() => { $('omrLive').disabled = false; }); } };
-const CLEF_NAME = { G: 'Violin', G8: 'Tenor', G8a: 'Violin 8va', F: 'Bass', C3: 'Alt', C4: 'Tenor (C)' };
+const CLEF_NAME = { G: 'Violin', G8: 'Tenor (8 darunter)', G8a: 'Violin (8 darüber)', F: 'Bass', C3: 'Alt', C4: 'Tenor (C)' };
 // the score from all recognised pages with the choices of the dialog; put together in a worker and kept until something changes
 function omrScore(list = omr.results) {
   const lyr = $('omrLyr').checked, opt = { clef: $('omrClef').value, fifths: $('omrKey').value }, title = omr.title || (!omr.live && editor.sc.title) || 'Erkannte Noten', of = [...list, lyr, opt.clef, opt.fifths, title], o = omr.scOf;
@@ -8479,7 +8486,7 @@ $('libClose').onclick = () => $('library').classList.add('hidden');
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && !$('library').classList.contains('hidden') && (activeTab === 'score' || activeTab === 'edit') && score.steps.length) { $('library').classList.add('hidden'); e.stopPropagation(); }
 }, true);
-window.__editor = editor; // used by the editor checks in tests
+window.__editor = editor; window.__score = score; // used by the checks in tests
 
 // ----- settings: links to the sections -----
 {
@@ -8493,3 +8500,9 @@ window.__editor = editor; // used by the editor checks in tests
     g.classList.remove('flash'); void g.offsetWidth; g.classList.add('flash');
   };
 }
+
+// ----- right-click menus everywhere (js/kontext.js) -----
+initKontext({
+  pop: popAt, toast, score, touch: isTouchDev, noteBar: (m) => m + 1, edit: () => notesView('edit'), find: () => openCmd(),
+  playing: () => !!(score.playing || editor.play || editor.rec), full: () => toggleFullscreen(), reload: reloadApp, tab: (t) => showTab(t),
+});

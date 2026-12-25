@@ -315,6 +315,11 @@ export function toScoreNet(results, { title = 'Erkannte Noten', spans = null } =
     const go = (i, k) => { if (i >= sts.length || k >= nSt) return { c: (sts.length - i) * 3, a: Array(sts.length - i).fill(-1) }; const q = i + ',' + k; if (memo[q]) return memo[q]; const a = go(i + 1, k + 1), b = go(i, k + 1), d = go(i + 1, k); return (memo[q] = [{ c: a.c + cst(sts[i], clefs[k]), a: [k, ...a.a] }, { c: b.c + 0.01, a: b.a }, { c: d.c + 3, a: [-1, ...d.a] }].reduce((x, y) => (y.c < x.c ? y : x))); };
     return go(0, 0).a;
   };
+  // A tenor in a plain treble clef sounds an octave lower: the small 8 under the clef was forgotten in print or while
+  // reading. It counts for the third staff of an open choir score and for staves that are called tenor.
+  const low = new Set(nSt === 4 && clefs[0] === 'G' && clefs[1] === 'G' && clefs[2] === 'G' && clefs[3] === 'F' ? [2] : []);
+  if (nSt > 1 && all[0].r === res[0]) { const at = assign(all[0].staves), nm = (res[0].text || {}).names || {}; all[0].idx.forEach((i, j) => { if (at[j] >= 0 && /^\W*(\d\W*)?tenor(?!sax|horn|posaun|tromb)/i.test(nm[i] || '')) low.add(at[j]); }); }
+  for (const k of low) if (clefs[k] === 'G') clefs[k] = 'G8';
   // ----- bars: per system, for every part the symbols between two lines -----
   const hint = { 2: 0, 3: 0, 4: 0, 6: 0, 8: 0 }; // single digits of the first metre
   const M = []; // {parts:[events], key?, time?, rep…}
@@ -339,7 +344,7 @@ export function toScoreNet(results, { title = 'Erkannte Noten', spans = null } =
   all.forEach((sy, si) => {
     const S = sy.S, at = assign(sy.staves); sy.at = at;
     const parts = sy.staves.map((st, i) => ({ st, k: at[i], i })).filter((q) => q.k >= 0);
-    parts.forEach((q) => { q.clef = q.st.fixClef || q.st.clef || clefs[q.k]; });
+    parts.forEach((q) => { q.clef = q.st.fixClef || q.st.clef || clefs[q.k]; if (q.clef === 'G' && low.has(q.k) && !q.st.fixClef) q.clef = 'G8'; });
     // the start of the line: clef, key, metre
     parts.forEach((q) => {
       const st = q.st, x0 = st.c0 ? st.c0.x + S * 0.8 : st.left + S * 0.5, h0 = Math.min(1e9, ...st.H.map((h) => h.x), ...st.R.map((h) => h.x), (st.bars[0] ?? 1e9));

@@ -1,6 +1,13 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 112, items: [
+    'Flügel: Der Anschlag verändert jetzt den Klang, nicht nur die Lautstärke. Es gibt echte Aufnahmen in fünf Anschlagstärken, von weich und dunkel bis hart und hell (am Handy drei)',
+    'Rechtsklick-Menüs in der ganzen App: Noten, Dateien, Scans, Seiten, Prüfen, PDFs, Klavier und Aufnahmen. Das Menü des Browsers erscheint nicht mehr',
+    'In den Noten: Rechtsklick auf einen Takt für „Ab hier spielen“, Schleife ab und bis hier und „Hier bearbeiten“',
+    'Bögen sitzen jetzt an den Notenköpfen: bei Hälsen nach oben darunter, sonst darüber, gleichmäßig gewölbt, auch mit Liedtext',
+    'Tenor: Der Violinschlüssel mit der kleinen 8 wird ergänzt, wenn er in einer Datei oder auf dem Blatt fehlt. Die Stimme klingt dann eine Oktave tiefer. Beim Prüfen lässt sich der Schlüssel über die Taktart ändern',
+  ] },
   { v: 111, items: [
     'Scannen: Sobald eine Seite gelesen ist, kannst du sie prüfen und berichtigen, während die nächsten noch gelesen werden. Am PC und Tablet öffnet sich die Prüfung von selbst, am Handy über „Fertige Seiten prüfen“',
     'Scannen: Seiten eines PDFs seitwärts durchwischen, schon während des Lesens und beim Vergleichen',
