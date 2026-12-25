@@ -944,7 +944,7 @@ async function openScoreNow(xml, piece) {
     analyzeHarmony();
     await score.load(displayXml(), piece.name);
     syncScoreKey();
-    score.lastWidth = $('osmd').clientWidth;
+    score.lastWidth = $('osmd').clientWidth; syncVerses();
     currentPiece = piece;
     const ps = piece.settings || {};
     $('tempo').value = ps.tempo || 100;
@@ -4764,6 +4764,7 @@ function syncEditorUI() {
   $('edSubtitle').value = sc.subtitle || '';
   $('edLyricist').value = sc.lyricist || '';
   $('edCopyright').value = sc.copyright || '';
+  if (document.activeElement !== $('edVerses')) $('edVerses').value = sc.verses || ''; syncVerses();
   $('edTempoText').value = sc.tempoText || '';
   fillPickup($('edPickup'), sc.beats, sc.beatType); $('edPickup').value = sc.pickup || 0;
   if (!$('edProps').classList.contains('hidden')) renderParts();
@@ -4988,6 +4989,19 @@ $('edComposer').onchange = () => editor.setProps({ composer: $('edComposer').val
 $('edSubtitle').onchange = () => editor.setProps({ subtitle: $('edSubtitle').value || undefined });
 $('edLyricist').onchange = () => editor.setProps({ lyricist: $('edLyricist').value || undefined });
 $('edCopyright').onchange = () => editor.setProps({ copyright: $('edCopyright').value || undefined });
+$('edVerses').onchange = () => editor.setProps({ verses: $('edVerses').value.trim() || undefined });
+// the verses under the notes, in both views
+let versesMod = null;
+async function syncVerses() {
+  const sc = editor.sc; if (!versesMod) { if (!(sc && sc.verses) && !/name="verses"/.test(curXml || '')) return; versesMod = await import('./verses.js'); }
+  const V = versesMod; V.show($('osmd'), V.ofXml(curXml)); V.show($('edSheet'), (editor.sc && editor.sc.verses) || '', () => { openProps(true, 'piece'); $('edVerses').scrollIntoView({ block: 'center' }); $('edVerses').focus(); });
+  const l = V.split(editor.sc && editor.sc.verses); $('edVersesDo').innerHTML = l.map((s, i) => `<button class="btn" data-v="${i}">${esc((/^\d+/.exec(s) || [''])[0] ? 'Strophe ' + /^\d+/.exec(s)[0] : '„' + s.split(/\s+/).slice(0, 2).join(' ') + ' …“')} unter die Noten</button>`).join('');
+}
+$('edVersesDo').onclick = (e) => {
+  const b = e.target.closest('[data-v]'); if (!b || !versesMod) return; const sc = JSON.parse(JSON.stringify(editor.sc)), r = versesMod.under(sc, +b.dataset.v);
+  if (!r.ok) { toast(r.full ? 'Unter den Noten stehen schon sechs Strophen.' : !r.need ? 'Dafür braucht das Stück zuerst eine Strophe unter den Noten.' : `Die Strophe hat ${r.have} Silben, die Melodie nur ${r.need}. Bitte erst Silben mit Bindestrich trennen oder den Text kürzen.`, 6000); return; }
+  editor.snapshot(); editor.sc = sc; editor.changed(); syncEditorUI(); toast(r.have === r.need ? 'Die Strophe steht unter den Noten.' : `Die Strophe steht unter den Noten. Sie hat ${r.need - r.have} ${r.need - r.have === 1 ? 'Silbe' : 'Silben'} weniger als die erste, bitte kurz prüfen.`, 4500);
+};
 $('edTempoText').onchange = () => editor.setProps({ tempoText: $('edTempoText').value || undefined });
 $('edPickup').onchange = () => editor.setProps({ pickup: +$('edPickup').value || undefined });
 $('edKey').onchange = () => editor.setProps({ fifths: +$('edKey').value });

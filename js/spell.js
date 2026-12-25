@@ -74,8 +74,9 @@ function isWord(w, lex, l) {
   if (l === 'de' || l === 'nl') {
     const v = [w.replace(/th/g, 't'), w.replace(/ß/g, 'ss'), w.replace(/ss/g, 'ß'), w.replace(/ey/g, 'ei'), w.replace(/^c/, 'k'), w.replace(/ie/g, 'i'), w.replace(/i(r|n|e)/g, 'ie$1'), w.replace(/ö/g, 'e'), w.replace(/y/g, 'i')];
     if (v.some((x) => x !== w && lex.has(x))) return true;
-    for (const [e, r] of [['et', 't'], ['est', 'st'], ['ete', 'te'], ['e', ''], ['en', ''], ['er', ''], ['es', ''], ['em', ''], ['n', ''], ['s', ''], ['', 'e'], ['', 'en'], ['ig', 'ige'], ['ge', 'ige'], ['ger', 'iger'], ['gen', 'igen'], ['ner', 'ener'], ['re', 'ere'], ['ren', 'eren']]) if (w.length > 4 && w.endsWith(e) && lex.has(w.slice(0, w.length - e.length) + r) && (e.length < 2 || w.length - e.length > 3)) return true;
+    for (const [e, r] of [['et', 't'], ['est', 'st'], ['ete', 'te'], ['e', ''], ['en', ''], ['er', ''], ['es', ''], ['em', ''], ['n', ''], ['s', ''], ['', 'e'], ['', 'en'], ['ig', 'ige'], ['ge', 'ige'], ['ger', 'iger'], ['gen', 'igen'], ['ner', 'ener'], ['st', 'en'], ['re', 'ere'], ['ren', 'eren']]) if (w.length > 4 && w.endsWith(e) && lex.has(w.slice(0, w.length - e.length) + r) && (e.length < 2 || w.length - e.length > 3)) return true;
     if (w.length > 6 && /(tag|rat|weg|not|tod|mut|lob|hof|ton|art|tat|los|voll)$/.test(w) && lex.get(w.replace(/s?(\w{3}|voll)$/, '')) < 30000) return true;
+    for (let i = 3; i < w.length - 1 && w.length > 5; i++) if (/[^aeiouyäöü][nrl]/.test(w.slice(i - 1, i + 1)) && lex.has(w.slice(0, i) + 'e' + w.slice(i))) return true; // gold(e)nen, Dämm(e)rung
     if (/^all(zu|e)/.test(w) && lex.has(w.slice(3))) return true;
     for (let i = 4; i <= w.length - 4; i++) { const a = w.slice(0, i), b = w.slice(i), A = lex.get(a) ?? (a.endsWith('s') ? lex.get(a.slice(0, -1)) : undefined), B = lex.get(b); if ((A < 30000 && B < 30000) || (i > 5 && w.length - i > 4 && A != null && B != null)) return true; if (/^(all|un|ver|be|ge|zu|her|hin|auf|aus|an|ein|um|vor|nach|ab)$/.test(w.slice(0, i - 1)) && lex.get(w.slice(i - 1)) < 40000) return true; }
   }
@@ -83,6 +84,9 @@ function isWord(w, lex, l) {
   if (l === 'en' && w.length > 3 && (has(w.replace(/(ed|es|s|est|eth|ing|ly|er)$/, '')) || has(w.replace(/(ed|eth|est|ing)$/, 'e')))) return true;
   return false;
 }
+// syllables that are only sung: dub dub dab, uuuu, schalala. They stand in no list and are no mistake
+const SCAT = '(?:sch|sh|ts|tsch|tch|d[jnmr]|[bdfghjklmnprstvwyz]{0,2})(?:a+|o+|u+|e+|i+|ah|oh|uh|eh|ih|ay|ey|ee|oo|ou|ow|aw|äh|öh|üh|y)(?:h+|b|p|m+|n+|t|w|ng|bm|bn)?', SC1 = new RegExp(`^${SCAT}$`), SC2 = new RegExp(`^(?:${SCAT}){1,6}$`), HUM = /^(m+|h+m+|n+|n+g+|d[mn]+|tsch+|ts+|t?k+|sch+|ss+|pf+|psst|t+|p+|z+|dl?|ch+)$/;
+export function sung(w, n = 1) { w = w.replace(/['.]/g, ''); return HUM.test(w) || /^[^aeiouyäöü]{0,3}([aeiouäöümn])\1{2,}[hmn]*$/.test(w) || /^(d[uao]+[bpmhn]?|du+w?|(sh|sch)?(la|ba|pa|da|na|ra)+|(sch|sh)[uo]+b?|[bdw][aou]+[hpwb]*|b[ou]p|be|[aou]+h*|hey|ho|yeah|yea|ooh|aah)+$/.test(w) || (n > 3 && (w.length < 6 ? SC1 : SC2).test(w)); }
 // letters that look alike in print cost little
 const LIKE = {}; for (const [s, c] of [['ec', 0.35], ['eo', 0.5], ['co', 0.45], ['un', 0.35], ['il', 0.35], ['it', 0.45], ['lt', 0.45], ['ij', 0.4], ['rt', 0.5], ['hb', 0.45], ['hn', 0.45], ['hk', 0.5], ['lk', 0.6], ['fs', 0.45], ['ft', 0.5], ['ao', 0.5], ['ae', 0.55], ['as', 0.55], ['uü', 0.2], ['oö', 0.2], ['aä', 0.2], ['nü', 0.45], ['ßb', 0.4], ['ßs', 0.5], ['vy', 0.5], ['vw', 0.55], ['gq', 0.4], ['gy', 0.6], ['rn', 0.5], ['mn', 0.6], ['uv', 0.5], ['zs', 0.6], ['cé', 0.4], ['eé', 0.15], ['eè', 0.15], ['aà', 0.15], ['iì', 0.15], ['oò', 0.15], ['uù', 0.15], ['eê', 0.15], ['pn', 0.6], ['dc', 0.7], ['cg', 0.6], ['sv', 0.6], ['so', 0.55], ['sc', 0.5], ['se', 0.55]]) LIKE[s[0] + s[1]] = LIKE[s[1] + s[0]] = c;
 function cost(a, b, lim) {
@@ -142,8 +146,9 @@ export async function checkText(sc, { max = 40 } = {}) {
   if (!lx.length) return out;
   const lexs = lx.map((q) => q[1]), good = new Map(), known = (w) => { if (!w) return true; if (!good.has(w)) good.set(w, lx.some(([l, x]) => isWord(w, x, l))); return good.get(w); };
   // far too many unknown words: another language, then only the other voices can tell
-  const long = words.filter((o) => o.w.length > 2), miss = long.filter((o) => !known(o.w)).length, sure = miss <= Math.max(3, long.length * 0.55);
-  const own = new Map(); words.forEach((o) => { if (known(o.w)) own.set(o.w, (own.get(o.w) || 0) + 1); });
+  const cnt = {}; words.forEach((o) => { cnt[o.w] = (cnt[o.w] || 0) + 1; }); const hum = (w) => !!w && !known(w) && sung(w, cnt[w]);
+  const long = words.filter((o) => o.w.length > 2 && !hum(o.w)), miss = long.filter((o) => !known(o.w)).length, sure = miss <= Math.max(3, long.length * 0.55);
+  const own = new Map(); words.forEach((o) => { if (known(o.w) || (cnt[o.w] > 1 && hum(o.w))) own.set(o.w, (own.get(o.w) || 0) + 1); });
   norm2(sc).forEach((w) => { if (known(w)) own.set(w, (own.get(w) || 0) + 2); }); // the title often is the first line
   const at = new Map(); words.forEach((o) => { const k = o.parts[0].t; (at.get(k) || at.set(k, []).get(k)).push(o); });
   const seen = new Map(), add = (o, x) => { const p = x.p || o.parts[0]; const f = { type: 'text', level: 1, gi: o.gi, v: o.v, m: p.m, ei: p.ei, bar: measNo(L, p.m), ...x }; delete f.p; if (!ok.has(f.id)) out.push(f); return f; };
@@ -162,7 +167,7 @@ export async function checkText(sc, { max = 40 } = {}) {
   let nW = 0;
   for (const o of words) {
     if (++nW % 25 === 0) await new Promise((r) => setTimeout(r)); // stays responsive
-    if (used.has(o) || known(o.w) || (o.w.length < 2 && !/[^aeoiy]/.test(o.w))) continue;
+    if (used.has(o) || known(o.w) || hum(o.w) || (o.w.length < 2 && !/[^aeoiy]/.test(o.w))) continue;
     const id = 'word:' + o.w; if (ok.has(id)) continue;
     const fixes = [], n = nextOf.get(o);
     // two torn pieces with a slip in one of them: together they are a word sung elsewhere or in the title (se + Uig = selig)

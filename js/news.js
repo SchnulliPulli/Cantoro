@@ -1,6 +1,14 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 115, items: [
+    'Üben: Bei vielen Stimmen wird unten auf der Seite keine Zeile mehr abgeschnitten.',
+    'Scannen: Schon gelesene Seiten kannst du jederzeit über „Prüfen“ kontrollieren. Die Prüfung bleibt offen, solange gelesen wird, und bekommt neue Fragen von selbst.',
+    'Liedtext: Mehrere Strophen untereinander, Strophen neben oder unter den Noten und Klangsilben wie „dub dub“ oder „uuuu“ werden besser gelesen. Weitere Strophen stehen unter dem Blatt, im PDF und in „Stück“.',
+    'Player: natürlichere Betonung – lange Noten, Vorhalte und betonte Silben bekommen Gewicht, Läufe fließen durch.',
+    'Player: Tempo stufenlos und in Schlägen pro Minute (BPM) einstellen – Tempo antippen.',
+    'Gescannte Bilder erscheinen nicht mehr in der Galerie.',
+  ] },
   { v: 114, items: [
     'Tablet und PC im Querformat: Die Bedienung steht jetzt neben den Noten. Mit dem Knopf rechts neben „Bearbeiten“ wählst du oben, rechts, links, beide Seiten oder automatisch.',
     'Scannen: Nach dem Öffnen einer Datei wählst du erst die Seiten aus und startest dann selbst. Ausgelassene Seiten bleiben für das nächste Stück liegen.',

@@ -89,5 +89,5 @@ export function mend(img, S) {
     }
     if (!open && q.length < most && (q.length < tiny || (c && g / c > BILD.clean))) for (const i of q) gray[i] = ink;
   }
-  return { gray, w, h, mended: how };
+  return { gray, w, h, mended: how, raw: img.gray }; // raw: letters are small and hollow, too, they are read from the picture as it was
 }

@@ -280,6 +280,49 @@ function planOf(L, items) {
 }
 
 // reproducible "random" number -1..1
+// How much every note is leaned on, in dB: the metre is only the ground. Who plays by heart leans on what matters – where
+// many voices begin together, on long notes, on a suspension, on the sung stress of a word – and passes over the rest.
+// Every second bar is lighter, runs carry on without a bump on every beat, and what leads to the next one grows.
+const LIGHT = new Set('der die das und ist ein eine einen einem den dem des im in an am zu zum zur von vom mit auf für so wie es er sie wir ihr ich du nur the a an and of to is in on for with my thy his her our et in de la le les il lo e di un una'.split(' '));
+export function leaning(L, how = 'auto') {
+  const S = new Map(), firm = how !== 'auto', at = new Map(), lists = allLists(L).filter((x) => L.staves[x.gi].s.clef !== 'perc'); let voices = 0;
+  for (const x of lists) { let t = 0, any = false; for (const e of x.ev) { const len = evLen(e); if (!e.rest && !e.gr && !e.cue) { any = true; (at.get(t) || at.set(t, []).get(t)).push({ e, gi: x.gi }); } t += len; } if (any) voices++; }
+  // what sounds when: for suspensions and changes of harmony
+  const T = [...at.keys()].sort((a, b) => a - b), snd = [];
+  for (const x of lists) { let t = 0; for (const e of x.ev) { const len = evLen(e); if (!e.rest && !e.gr) snd.push([t, t + len, e]); t += len; } } snd.sort((a, b) => a[0] - b[0]);
+  const chord = new Map(); { let live = [], q = 0; for (const t of T) { while (q < snd.length && snd[q][0] <= t) live.push(snd[q++]); live = live.filter((z) => z[1] > t); chord.set(t, [...new Set(live.flatMap((z) => z[2].n.map((n) => n.m)))].sort((a, b) => a - b)); } }
+  // pairs of bars: counted from where the phrases begin
+  const vote = [0, 0]; for (const x of lists.slice(0, 1)) for (const p of phrases(L, x)) { const m = L.measAt(p.t0), o = p.t0 - L.mStart[m]; vote[(m + (o > L.mLen[m] / 2 ? 1 : 0)) % 2]++; } const odd = vote[1] > vote[0] ? 1 : 0;
+  for (const x of lists) {
+    let t = 0, prev = null, word = false; const ev = x.ev;
+    ev.forEach((e, i) => {
+      const len = evLen(e), t0 = t; t += len; if (e.gr) return; if (e.rest || !e.n.length) { prev = null; return; }
+      const m = L.measAt(t0), full = (4 * DIV * L.mTime[m][0]) / L.mTime[m][1], beat = (4 * DIV) / L.mTime[m][1], o = t0 - L.mStart[m] + (m === 0 && L.pickup ? full - L.mLen[0] : 0), b = stress(L.mTime[m], o, full, how);
+      let d = b; const nx = ev.slice(i + 1).find((q) => !q.gr), top = Math.max(...e.n.map((n) => n.m)), C = chord.get(t0) || [], share = (at.get(t0) || []).length / Math.max(1, voices);
+      if (!firm) {
+        if (b > 0) {
+          d *= 0.62 + 0.22 * Math.min(1, len / (beat * 1.5)) + (voices > 1 ? 0.26 * share : 0.16);
+          if (o === 0) d += (m - odd) % 2 ? -1.1 : 0.4; // light bar, heavy bar
+          if (prev && len <= beat / 2 && prev.len <= beat / 2) d *= 0.72; // inside a run
+        } else {
+          const step = prev && Math.abs(prev.top - top) <= 2, flow = prev && prev.len <= beat && len <= beat;
+          d *= step && flow ? 0.58 : 0.8; if (len > beat) d *= 0.6;
+          const left = full - o; if (o && left <= beat + 1 && nx && !nx.rest) d += 0.9 * (1 - (left - len) / (beat * 2)); // leads over the bar line
+        }
+        if (prev && prev.top === top && len <= beat && b <= 0) d -= 0.5; // the same note again
+      }
+      // a suspension is leaned on, its resolution is let go
+      const down = nx && !nx.rest && nx.n && nx.n.length ? top - Math.max(...nx.n.map((n) => n.m)) : 0, harsh = (n, l) => l.some((q) => { const k = Math.abs(n - q) % 12; return q !== n && (k === 1 || k === 11 || k === 2 || k === 10); });
+      if (o % beat === 0 && (down === 1 || down === 2) && C.length > 2 && harsh(top, C)) { const z = chord.get(t0 + len) || []; if (z.length > 2 && !harsh(top - down, z)) { d += 1.6; S.set(nx, -1.5); } }
+      // sung: the stress of the word (its first syllable), light endings and small words
+      if (e.lyr) { const w = e.lyr.replace(/^\d+\.\s*/, ''), hy = /-$/.test(w), c = w.toLowerCase().replace(/[^\p{L}]/gu, ''), pre = /^(ge|be|ver|er|ent|zer|emp|miss|re|de|con|pro)$/.test(c); if (!word && hy) d += pre ? -0.5 : 1.1; else if (word && /^[^aeiouyäöü]*e[nrlms]?t?$/.test(c)) d -= 1; else if (!word && !hy) d += LIGHT.has(c) ? -0.8 : 0.5; word = hy; } else if (!(prev && (prev.e.slS || prev.e.tie))) word = false;
+      S.set(e, Math.max(-5, Math.min(6, d + (S.get(e) || 0)))); prev = { top, len, e };
+    });
+  }
+  return S;
+}
+// a slow wandering instead of dice for every note: nobody is louder and softer at random from one note to the next
+const drift = (g, x, c) => { const i = Math.floor(x), f = x - i, u = f * f * (3 - 2 * f); return rnd(g, i, c) * (1 - u) + rnd(g, i + 1, c) * u; };
 const rnd = (a, b, c) => { let h = Math.imul(a + 1, 374761393) ^ Math.imul(b + 7, 668265263) ^ Math.imul(c + 13, 2147483647); h = Math.imul(h ^ (h >>> 13), 1274126177); return (((h ^ (h >>> 16)) >>> 0) / 2147483648) - 1; };
 
 // pitches and lengths (share of the note) of an ornament
@@ -331,7 +374,7 @@ export function perform(sc, opt = {}) {
   const order = opt.order || playOrder(sc, L.nMeas);
   // with a click, or when somebody plays along, the beat stays even
   const clock = timeline(sc, L, { on: ex.on, swing: ex.swing, rub: opt.metro || ex.steady ? 0 : ex.human || 0 });
-  const feel = ex.human ? shaping(L) : new Map(), H = Math.min(1.3, (ex.human || 0) * 1.5), manner = ex.on ? mannerOf(L) : () => '', pedal = ex.on ? pedalOf(L) : () => 0;
+  const feel = ex.human ? shaping(L) : new Map(), lean = ex.human ? leaning(L, ex.beat) : new Map(), H = Math.min(1.3, (ex.human || 0) * 1.5), manner = ex.on ? mannerOf(L) : () => '', pedal = ex.on ? pedalOf(L) : () => 0;
   const loud0 = ex.on ? loudness(sc, L) : () => 0.65, plan = H ? planOf(L, scan(L)) : null, loud = plan ? (gi, t) => lift(loud0(gi, t), H * plan[Math.max(0, Math.min(plan.length - 1, Math.round(t)))]) : loud0;
   const items = scan(L).filter((x) => !opt.use || opt.use(x.gi, x.v));
   const byMeas = new Map();
@@ -379,9 +422,9 @@ export function perform(sc, opt = {}) {
       }
       let jit = 0, weak = false;
       if (ex.human) {
-        const o = t - L.mStart[m] + (m === 0 && L.pickup ? (4 * DIV * L.mTime[0][0]) / L.mTime[0][1] - L.mLen[0] : 0), sh0 = feel.get(e), st0 = stress(L.mTime[m], o, (4 * DIV * L.mTime[m][0]) / L.mTime[m][1], ex.beat); weak = st0 < 0;
-        vel = lift(vel, H * (st0 + (sh0 ? sh0.d : 0) + 0.6 * rnd(gi * 4 + v, i, si)));
-        jit = ex.human * 0.014 * rnd(gi * 4 + v, i, si + 99);
+        const o = t - L.mStart[m] + (m === 0 && L.pickup ? (4 * DIV * L.mTime[0][0]) / L.mTime[0][1] - L.mLen[0] : 0), sh0 = feel.get(e), one = (4 * DIV) / L.mTime[m][1], bt = stress(L.mTime[m], o, one * L.mTime[m][0], ex.beat), st0 = lean.get(e) ?? bt; weak = bt < 0;
+        vel = lift(vel, H * (st0 + (sh0 ? sh0.d : 0) + 0.35 * rnd(gi * 4 + v, i, si) + 0.8 * drift(gi * 4 + v, t / one / 2, si)));
+        jit = ex.human * (0.007 * rnd(gi * 4 + v, i, si + 99) + 0.009 * drift(5, t / one, si + 99)); // mostly together, a little apart
       }
       vel = Math.max(0.12, Math.min(1, vel));
       const push = (mm, tt, dur, ve, main, extra) => notes.push({ t: Math.max(0, tt), dur: Math.max(0.03, dur), m: mm, vel: Math.max(0.08, Math.min(1, ve)), gi, v, ei: i, src: t, meas: m, main, ...(perc ? { perc: true } : {}), ...(extra || {}) });

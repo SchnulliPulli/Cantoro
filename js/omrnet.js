@@ -378,7 +378,7 @@ export async function readPage(src, progress, hand) {
   const c0 = clefsAt(best.r, best.t);
   if (c0 < 0.5 && hand == null) {
     // the strip where the clefs would be then
-    const keep = full, l = best.im.w - 2 * Math.max(...best.t.map((p) => p[p.length - 1].x)); full = turnGray(full, 2);
+    const keep = full, l = best.im.w - 2 * Math.max(...best.t.map((p) => p[p.length - 1].x)); full = turnGray(full, 2); full.mended = keep.mended; if (keep.raw) full.raw = turnGray({ ...keep, gray: keep.raw }, 2).gray;
     const s = await run(best.k, (im) => cropGray(im, l - 40, 0, l + 376, im.h)), o = clefsAt(s.r, s.t) > c0 + 0.2 ? await run(best.k) : null;
     if (o && clefsAt(o.r, o.t) > c0 + 0.2) { best = o; bestLen = o.len; turn += 2; } else full = keep;
   }

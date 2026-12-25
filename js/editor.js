@@ -779,7 +779,7 @@ export function toMusicXML(sc, opt = {}) {
   o.push('<score-partwise version="3.1">');
   if (sc.title) o.push(`<work><work-title>${esc(sc.title)}</work-title></work>`);
   if (sc.subtitle) o.push(`<movement-title>${esc(sc.subtitle)}</movement-title>`);
-  o.push(`<identification>${sc.composer ? `<creator type="composer">${esc(sc.composer)}</creator>` : ''}${sc.lyricist ? `<creator type="lyricist">${esc(sc.lyricist)}</creator>` : ''}${sc.copyright ? `<rights>${esc(sc.copyright)}</rights>` : ''}<encoding><software>Cantoro</software></encoding></identification>`);
+  o.push(`<identification>${sc.composer ? `<creator type="composer">${esc(sc.composer)}</creator>` : ''}${sc.lyricist ? `<creator type="lyricist">${esc(sc.lyricist)}</creator>` : ''}${sc.copyright ? `<rights>${esc(sc.copyright)}</rights>` : ''}<encoding><software>Cantoro</software></encoding>${sc.verses ? `<miscellaneous><miscellaneous-field name="verses">${esc(sc.verses)}</miscellaneous-field></miscellaneous>` : ''}</identification>`);
   if (sc.subtitle) o.push(`<credit page="1"><credit-type>subtitle</credit-type><credit-words justify="center" valign="top">${esc(sc.subtitle)}</credit-words></credit>`);
   if (sc.page) o.push(`<defaults><page-layout><page-height>${sc.page[1]}</page-height><page-width>${sc.page[0]}</page-width></page-layout></defaults>`);
   o.push('<part-list>');
@@ -1104,6 +1104,7 @@ export function fromMusicXML(xml) {
   const ly = txt(doc, 'creator[type=lyricist]'); if (ly) sc.lyricist = ly;
   const pw = +txt(doc, 'page-layout > page-width'), ph = +txt(doc, 'page-layout > page-height'); if (pw && ph) sc.page = [pw, ph];
   const rights = txt(doc, 'rights'); if (rights) sc.copyright = rights;
+  const vs = doc.querySelector('miscellaneous-field[name=verses]'); if (vs && vs.textContent.trim()) sc.verses = vs.textContent.trim();
   const names = {};
   const drumNo = {}; // instrument id -> drum number
   doc.querySelectorAll('score-part').forEach((sp) => { names[sp.id] = txt(sp, 'part-name'); sp.querySelectorAll('midi-instrument').forEach((mi) => { const u = +txt(mi, 'midi-unpitched'); if (u) drumNo[mi.getAttribute('id')] = u - 1; }); });
