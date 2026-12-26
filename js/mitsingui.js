@@ -4,10 +4,11 @@ import { words, fit, drawWords } from './mittext.js';
 import { judge, summary, deviation, LEVELS, VERDICT } from './mitsing.js';
 
 const COL = { ok: '#17a34a', high: '#e08600', low: '#2f7de1', other: '#dc2626', none: '#9aa0ac' };
-export const DEF = { level: 'leicht', own: 0.4, oct: true, lane: true, paint: true, echo: true, lag: null, voice: '' };
+export const DEF = { level: 'leicht', own: 1.3, oct: true, lane: true, paint: true, echo: true, lag: null, voice: '' };
 
 export function setupMitsing({ box, score, engine, settings, save, toast, esc, ico, noteName, dialog, transpose, practise, again, log, stopOther, coach }) {
-  const S = settings.mit = { ...DEF, ...(settings.mit || {}) }; let mic = null, run = null, raf = 0, idle = 0;
+  const S = settings.mit = { ...DEF, ...(settings.mit || {}) }; if (S.own === 0.4 && !S.v) S.own = DEF.own; S.v = 1; // the own voice was soft once, now it leads
+  let mic = null, run = null, raf = 0, idle = 0;
   const lane = document.createElement('div'); lane.className = 'mit-lane hidden'; lane.innerHTML = '<canvas aria-hidden="true"></canvas><div class="mit-now" role="status"></div><button class="mit-v hidden" title="Andere Strophe"></button>'; box.appendChild(lane); lane.view = { score, get run() { return run; }, get mic() { return mic; }, get text() { return T; } }; const cv = lane.querySelector('canvas'), now = lane.querySelector('.mit-now'), vb = lane.querySelector('.mit-v');
   // the words of the voice; found anew when the piece, the voice, the verse or the order of the bars changes
   let T = null, verse = 0, piece = null; const FONT = () => `600 ${lane.clientWidth < 500 ? 15 : 17}px Inter, system-ui, sans-serif`;
@@ -19,8 +20,11 @@ export function setupMitsing({ box, score, engine, settings, save, toast, esc, i
   vb.onclick = () => { verse = (verse + 1) % T.max; text(); if (!raf) raf = requestAnimationFrame(draw); };
 
   // ---------- which voice ----------
+  // a line with words under it is sung, whatever it is called (scans often have no names)
+  let wordy = null, wordyOf = null;
+  function hasWords(id) { const st = score.steps; if (wordyOf !== st) { wordyOf = st; wordy = new Set(); for (const s of st || []) for (const n of s.notes) { if (wordy.has(n.staff)) continue; try { const L = n.src && n.src.ParentVoiceEntry && n.src.ParentVoiceEntry.LyricsEntries; if (L && (L.size ? L.size() : L.length)) wordy.add(n.staff); } catch (e) { /* no words */ } } } return wordy.has(id); }
   function voices() {
-    const out = []; for (const s of score.staves || []) { const V = (score.staffVoices && score.staffVoices[s.id]) || []; if (V.length > 1 && s.role !== 'Instrument') V.slice(0, 2).forEach((v, i) => out.push({ k: s.id + ':' + v, staff: s.id, v, label: `${s.label} · ${i ? 'untere' : 'obere'} Stimme` })); else out.push({ k: s.id + ':', staff: s.id, v: null, label: s.label, inst: s.role === 'Instrument' }); } return out;
+    const out = []; for (const s of score.staves || []) { const V = (score.staffVoices && score.staffVoices[s.id]) || []; if (V.length > 1 && s.role !== 'Instrument') V.slice(0, 2).forEach((v, i) => out.push({ k: s.id + ':' + v, staff: s.id, v, label: `${s.label} · ${i ? 'untere' : 'obere'} Stimme` })); else out.push({ k: s.id + ':', staff: s.id, v: null, label: s.label, inst: s.role === 'Instrument' && !hasWords(s.id) }); } return out;
   }
   const voice = () => { const l = voices(); return l.find((x) => x.k === S.voice) || l.find((x) => !x.inst) || l[0]; };
   function setVoice(k) { S.voice = k; save(); aim(); show(); }

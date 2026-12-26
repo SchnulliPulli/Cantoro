@@ -2008,33 +2008,7 @@ body.nq-on .plaus { display: none; }
   .ed-row.main .bl { display: none !important; }
 }
 
-/* ================= start tiles, settings with side list, tour choices ================= */
-.now:has(.home) { min-height: 0; }
-.home { position: absolute; inset: 0; container-type: size; display: flex; align-items: center; justify-content: center; transition: opacity .2s; }
-.home.off { opacity: 0; pointer-events: none; }
-.home-in { display: none; width: 100%; max-width: 980px; padding: 0 10px; }
-.home-t { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
-.home button { font: inherit; color: var(--ink); cursor: pointer; border: 1px solid var(--line); background: color-mix(in srgb, var(--panel) 82%, transparent); transition: border-color .15s, transform .15s; }
-.home button:hover { border-color: var(--accent); }
-.home button:active { transform: scale(.98); }
-.home-t button { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 11px; align-items: center; text-align: left; border-radius: 14px; padding: 12px 13px; }
-.home-t svg.i { grid-row: 1 / 3; width: 24px; height: 24px; color: var(--accent); }
-.home-t b { font-size: 14px; }
-.home-t small { font-size: 12px; color: var(--muted); line-height: 1.3; }
-.home-rec { display: none; align-items: center; justify-content: center; gap: 8px; margin-bottom: 12px; font-size: 12px; color: var(--muted); min-width: 0; }
-.home-rec button { display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; padding: 6px 12px; font-size: 13px; min-width: 0; max-width: 220px; }
-.home-rec b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 650; }
-.home-rec span { white-space: nowrap; }
-@container (min-height: 84px) and (min-width: 640px) { .home-in { display: block; } }
-@container (min-height: 118px) and (min-width: 640px) { .home-rec { display: flex; } }
-@container (min-height: 116px) and (max-width: 639.9px) {
-  .home-in { display: block; }
-  .home-t { grid-template-columns: 1fr 1fr; gap: 8px; }
-  .home-t button { padding: 10px 11px; min-height: 50px; }
-  .home-t small { display: none; }
-  .home-t svg.i { grid-row: 1; width: 21px; height: 21px; }
-}
-@container (min-height: 178px) and (max-width: 639.9px) { .home-rec { display: flex; } .home-rec button:nth-of-type(n+3), .home-rec span { display: none; } }
+/* ================= settings with side list, tour choices ================= */
 @media (min-width: 1000px) and (min-height: 620px) {
   #tab-settings.active { display: grid; grid-template-columns: 226px minmax(0, 1fr); column-gap: 22px; align-items: start; }
   #tab-settings .set-top { padding-top: 0; top: 0; }
@@ -2062,14 +2036,6 @@ body.nq-on .plaus { display: none; }
   .tour-bubble { padding: 10px 14px; }
   .tour-pick button { padding: 7px 10px; grid-template-columns: auto minmax(0, 1fr); column-gap: 8px; align-items: center; }
   .tour-pick small { grid-column: 1 / -1; }
-}
-/* little height (tablet sideways): with recent pieces the tiles become one line */
-@container (min-height: 84px) and (max-height: 117.9px) and (min-width: 640px) {
-  .home-rec { display: flex; margin-bottom: 7px; }
-  .home-rec button { padding: 4px 11px; }
-  .home-rec + .home-t button { padding: 8px 12px; }
-  .home-rec + .home-t small { display: none; }
-  .home-rec + .home-t svg.i { grid-row: 1; width: 20px; height: 20px; }
 }
 /* low screens (tablet sideways): systems and voices behind their button, the notes get the room */
 @media (max-height: 699px) {
@@ -2230,8 +2196,6 @@ body.tm-on :is(#plausCard, #nq) { display: none !important; }
 .menu-list > .ml[data-tab] { grid-column: 1 / -1; } .menu-list.hidden, .menu-sec.hidden, .menu-inst.hidden, .menu-find.hidden, .ml.hidden { display: none; }
 #libList .t1 { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.25; overflow-wrap: anywhere; } .lib-list { grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); }
 #optPlay #playChips { flex-wrap: wrap; overflow: visible; } #optPlay #playChips > * { flex: 0 1 auto; }
-.home-t { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); } .home-t:has(> :nth-child(3):last-child) { max-width: 760px; margin: 0 auto; }
-@container (max-width: 639.9px) { .home-t { grid-template-columns: 1fr 1fr; } .home-t > :first-child:nth-last-child(3) { grid-column: 1 / -1; } }
 #optPlay .play-chips .pc-list { flex: 1 1 100%; min-width: 0; display: flex; flex-flow: row wrap; overflow: visible; mask: none; -webkit-mask: none; gap: 6px; } #optPlay .play-chips { flex-wrap: wrap; }
 @media (min-width: 701px) and (max-width: 820px) { #tab-score .row.main { gap: 5px; } #tab-score .bar-info small { display: none; } #tab-score .tempo svg.i { display: none; } #tab-score .tempo input { width: 64px; } #tab-score .row.main .mode select { max-width: 118px; } }
 #optPlay .pchip { min-height: 34px; padding-inline: 12px; }
@@ -2641,7 +2605,7 @@ body.tm-on :is(#plausCard, #nq) { display: none !important; }
 .kb-pc { width: auto !important; padding: 0 9px !important; font-size: 12px; font-weight: 700; letter-spacing: .02em; white-space: nowrap; } .kb-pc.hidden { display: none; } .kb-pc.on { background: var(--accent); color: #fff; }
 
 /* practising: play controls, beside them simple / everything, below them the voice and the ways to practise */
-.score-toolbar .row.main > .ue-how { margin: 0; flex: none; } .ue-easy .row.main .mode { display: none; } .ue-easy #playChipsRow.all-on { display: none; } .ue-easy.ue-wide .ue-tempo { display: none; }
+.score-toolbar .row.main > .ue-how { margin: 0; flex: none; } .ue-easy .row.main .mode { display: none; } .ue-easy #playChipsRow.all-on { display: none; }
 .ue-who { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-weight: 650; } .ue-who > span { flex: 0 1 auto; min-width: 0; } .ue-who small { display: block; font-weight: 400; font-size: 12px; color: var(--muted); } .opts .ue-who .oc-sel { flex: 0 1 230px; width: auto; min-height: 40px; font-weight: 650; }
 #app.side:not(.scorefocus) .score-toolbar > .ue-how { margin-left: 0; } #app.side:not(.scorefocus) .ue-how button { flex: 1; } #app.side:not(.scorefocus) .score-toolbar .opts-head { display: none; } #app.side:not(.scorefocus) .ue-easy .row.main .bar-info { order: 1; margin-right: auto; } #app.side:not(.scorefocus) .ue-easy .row.main .btn.icon { order: 2; } #app.side:not(.scorefocus) .ue-easy .row.main .tempo { order: 3; } #app.side:not(.scorefocus) .ue-easy .row.main :is(.stats, .sing-live) { order: 4; }
 #app.side:not(.scorefocus) .opts .ue-who .oc-sel { flex: 1 1 110px; max-width: 170px; } #app.side:not(.scorefocus) .ue-easy .opts > .ez { background: none; border: 0; padding: 0; }
@@ -2840,3 +2804,33 @@ body.tm-on :is(#plausCard, #nq) { display: none !important; }
 :is(.omr-busy, .scan-run) .a2n-bar i { transition: width .3s linear; }
 .plaus .btn:disabled { background: var(--panel2); color: var(--muted); box-shadow: none; opacity: .55; cursor: not-allowed; }
 @media (max-width: 700px) { .omr-busy .a2n-bar { flex: 1 1 60%; } }
+/* "Einfach": the play controls float over the sheet, everything above it is free */
+#app.uefloat:not(.scorefocus) .score-toolbar :is(.row.main, .sub-row) { display: none; }
+#app.uefloat:not(.scorefocus):not(.side) .score-toolbar { padding: 0; gap: 0; border-bottom: 0; }
+#app.uefloat:not(.scorefocus) .focus-bar { display: flex; flex-wrap: wrap; justify-content: center; position: absolute; left: 10px; bottom: 10px; z-index: 6; box-sizing: border-box; width: max-content; max-width: min(calc(100% - 16px), 520px); align-items: center; gap: 2px; padding: 4px 6px; border-radius: 18px; touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab; background: color-mix(in srgb, var(--panel) 94%, transparent); border: 1px solid var(--line); box-shadow: 0 6px 22px #0006; }
+#app.uefloat:not(.scorefocus) .focus-bar.drag { cursor: grabbing; }
+#app.uefloat:not(.scorefocus) :is(#fbExit, #fbKeys, #fbMix) { display: none; }
+.focus-bar .btn.icon { width: 38px; height: 36px; min-height: 0; padding: 0; border: 0; background: transparent; }
+.focus-bar .stats { font-size: 13px; padding: 0 6px; white-space: nowrap; } .focus-bar .stats:empty { display: none; }
+.focus-bar .seek-row { order: -1; flex: 1 0 100%; min-width: 0; padding: 2px 8px 0; } .focus-bar .seek-row input { cursor: pointer; touch-action: none; }
+#app.scorefocus .focus-bar :is(.seek-row, .stats, .sing-live, .btn.icon) { display: none; }
+#app.uefloat.side #moreBtn, #app.lib-open .focus-bar { display: none !important; }
+#app.uefloat:not(.scorefocus) .fb-over .view-pill, #app.uefloat:not(.scorefocus) .score-area > .set-pill { bottom: calc(var(--fbh, 60px) + 18px); }
+#app.uefloat:not(.scorefocus) .skip-rest { bottom: calc(var(--fbh, 60px) + 22px); }
+#app.uefloat:not(.scorefocus) .fb-over .skip-rest { bottom: calc(var(--fbh, 60px) + 72px); }
+#app.uefloat #osmd { padding-bottom: 96px; }
+.ue-grp { font-size: 12.5px; font-weight: 700; color: var(--muted); margin: 2px 0 -4px; }
+/* beginner mode: one piece at a time, so its name stands there and no tabs */
+.lite #dtList .dt:not(.on) { display: none; } .lite #dtList .dt.on { background: none !important; border-color: transparent !important; box-shadow: none !important; max-width: none; cursor: default; } .lite #dtList .dt-x { display: none; }
+.lib-open-one { display: grid; gap: 8px; margin: 0 0 10px; } .lib-open-one.hidden { display: none; }
+.lib-open-one button { display: flex; align-items: center; gap: 12px; text-align: left; font: inherit; color: var(--ink); padding: 10px 14px; border-radius: 12px; border: 1px solid var(--accent); background: var(--panel2); cursor: pointer; } .lib-open-one small { display: block; color: var(--muted); font-size: 12.5px; }
+body:has(> #app.uefloat[data-tab=score]:not(.lib-open)) > .to-peek { bottom: var(--uep, 90px); }
+#app.uefloat.opts-open:not(.side) .focus-bar { display: none !important; }
+@media (max-height: 500px) and (orientation: landscape) {
+  #app.uefloat:not(.scorefocus) .focus-bar { flex-wrap: nowrap; max-width: min(calc(100% - 16px), 560px); } #app.uefloat:not(.scorefocus) .focus-bar .stats { display: none; }
+  .focus-bar .seek-row { order: 0; flex: 1 1 130px; padding: 0 4px; } .focus-bar .seek-row span { display: none; } #app.uefloat #osmd { padding-bottom: 64px; }
+}
+@media (max-width: 480px) {
+  .uefloat .focus-bar .btn.icon { width: 35px; } #app.uefloat:not(.scorefocus) .focus-bar .stats, #app.uefloat:not(.scorefocus) .fb-bar span { display: none; } #app.uefloat:not(.scorefocus) .focus-bar { gap: 0; padding: 4px; }
+}
+@media (max-width: 379px) { #app.uefloat:not(.scorefocus) :is(#fbGrip, #fbPrev) { display: none; } }

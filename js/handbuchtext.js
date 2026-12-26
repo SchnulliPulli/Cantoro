@@ -123,7 +123,7 @@ Die meisten Pedale funktionieren sofort.`],
 
 Schneller geht es mit dem Stift:
 
-- **S Pen**: Taste halten und über das Blatt fahren. Kurz drücken wechselt zwischen Stift und Radierer.
+- **S Pen**: Taste halten: Der Radierer erscheint sofort, dann über das Blatt fahren. Kurz drücken wechselt zwischen Stift und Radierer.
 - **Stifte mit Radierer-Ende**: umdrehen.
 - **Alle Stifte**: zweimal kurz tippen wechselt.
 - **Apple Pencil**: den Radierer-Knopf mit dem Finger halten, solange du radierst.`],
@@ -142,18 +142,20 @@ Du siehst die Gesamtdauer und kannst sortieren, mischen und die Liste als Text t
     ['Noten fehlen noch', 'Mit **Neu → Platzhalter** hältst du den Platz in der Setliste frei. Kommt die Datei später dazu, bleibt alles an seiner Stelle.'],
   ] },
   { id: 'ueben', ico: 'play', name: 'Üben', sub: 'Anhören, Tempo, Stimmen, Schleife', tab: 'score', items: [
-    ['Abspielen', `Oben stehen Takt zurück, Start, Stopp und Takt vor. **Tippe in die Noten**, um an eine Stelle zu springen. Am PC: \`Leertaste\` startet und hält an.
+    ['Abspielen', `In **Einfach** schwebt unten über den Noten eine kleine Leiste: Takt zurück, Start, Takt vor, Tempo, Anfangston, Vollbild und die Stelle im Stück. Du kannst sie am Griff verschieben. In **Profi** stehen die Knöpfe fest oben. **Tippe in die Noten**, um an eine Stelle zu springen. Am PC: \`Leertaste\` startet und hält an.
 
 Der Knopf daneben gibt den Anfangston an.`, ['Üben öffnen', 'score']],
     ['Einfach oder Profi', `**Einfach** hat fertige Übungsarten zum Antippen:
 
 - **Anhören**: Alles spielt, du hörst zu.
-- **Klavier: Ton für Ton**: Die Noten warten auf deine Taste.
-- **Klavier: im Takt**: Du spielst mit, Treffer werden gezählt.
-- **Schwere Stelle**: kurze Schleife, die von selbst schneller wird.
-- **Mitsingen mit Hilfe**: Deine Stimme spielt leise mit.
-- **Allein singen**: Nur die anderen Stimmen spielen.
 - **Meine Stimme lernen**: Deine Stimme laut, der Rest leise.
+- **Mitsingen**: Deine Stimme führt laut, die anderen spielen leise. Cantoro hört dir zu.
+- **Ohne Hilfe singen**: Nur die anderen Stimmen spielen.
+- **Schwere Stelle**: kurze Schleife, die von selbst schneller wird.
+- **Am Klavier: Ton für Ton**: Die Noten warten auf deine Taste.
+- **Am Klavier: Im Takt**: Du spielst mit, Treffer werden gezählt.
+
+Was zum Stück passt, steht oben. Im Einsteiger-Modus siehst du nur drei Arten.
 
 **Profi** zeigt alle Einstellungen einzeln.`],
     ['Tempo', 'Tippe auf das Tempo und stelle es in Prozent oder in Schlägen pro Minute (BPM) ein. **Smart-Tempo** (Profi) wird nach einem sauberen Durchlauf schneller und nach vielen Fehlern langsamer.'],
@@ -176,7 +178,7 @@ Mit Metronom und beim Mitspielen bleibt das Tempo gerade.`],
   ] },
   { id: 'mit', ico: 'mic', name: 'Mitsingen', sub: 'Cantoro hört zu und gibt Rückmeldung', tab: 'score', items: [
     ['So geht es', `1. Stück in **Üben** öffnen und unter „Meine Stimme“ deine Stimme wählen.
-2. **Mitsingen mit Hilfe** oder **Allein singen** antippen.
+2. **Mitsingen** oder **Ohne Hilfe singen** antippen.
 3. Das Mikrofon erlauben, wenn der Browser fragt.
 4. Start drücken und singen.
 

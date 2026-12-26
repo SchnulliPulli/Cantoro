@@ -53,7 +53,7 @@ export function peek({ mood = 'show', text, act, ms = 14000, onOff }) {
 const GUIDE = {
   sing: ['show', 'Hier liegen deine Noten. Tippe auf ein Stück, dann siehst du nur noch das Blatt.'],
   files: ['show', 'Such dir ein Stück aus. Zum Ausprobieren gibt es fertige Übungsstücke.'],
-  score: ['happy', 'Drück auf ▶ und hör zu. Rechts oben stellst du ein, was du üben willst, zum Beispiel deine Stimme.'],
+  score: ['happy', 'Drück auf ▶ und hör zu. Bei den Übungsarten findest du „Meine Stimme lernen“ und „Mitsingen“.'],
   play: ['idle', 'Suchst du einen Ton? Die Tasten sind beschriftet. Mit den Pfeilen geht es höher und tiefer.'],
 };
 /** can: () => is this a good moment?; seen: object that remembers what was said */
