@@ -129,6 +129,10 @@
         "application/vnd.recordare.musicxml": [
           ".mxl"
         ],
+        "application/x-musescore": [
+          ".mscz",
+          ".mscx"
+        ],
         "application/x-capella": [
           ".capx"
         ],
@@ -155,6 +159,8 @@
             ".xml",
             ".mxl",
             ".capx",
+            ".mscz",
+            ".mscx",
             "application/vnd.recordare.musicxml+xml",
             "application/vnd.recordare.musicxml",
             "application/xml",

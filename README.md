@@ -115,7 +115,10 @@
 - Kammerton a¹ frei einstellbar (Presets 415 / 430 / 435 / 440 / 442 / 443 / 466 Hz)
 - Temperaturen: gleichstufig, rein, pythagoreisch, mitteltönig, Werckmeister III, Kirnberger III, Vallotti – mit wählbarem Grundton
 
-## Noten (capella .capx, MusicXML .musicxml/.xml/.mxl)
+## Noten (capella .capx, MuseScore .mscz/.mscx, MusicXML .musicxml/.xml/.mxl)
+- **MuseScore-Import (`js/mscz.js`):** Dateien aus MuseScore 1 bis 4 mit Stimmen, Triolen, Bögen, Liedtext, Akkordsymbolen, Wiederholungen, Sprüngen und Angaben. Test: `node tests/mscz.test.mjs`.
+- **Neue Stücke (`js/neustueck.js`):** Nach dem Öffnen fragt ein Fenster nach Titel, Ordner, Setliste und Angaben, bei mehreren Dateien für alle zusammen (abschaltbar).
+- **Spätere Lesefehler (`js/nachtrag.js`):** Geänderte Takte eines gescannten Stücks lassen sich mit ihrem Ausschnitt vom Blatt als Trainingspaar ablegen, egal wo sie berichtigt wurden (nachfragen, automatisch oder aus).
 - **Ansicht wie im PDF-Reader:** Schwebende Leiste unten rechts über den Noten: −/+ und ein Menü mit Größe (Seitenbreite, Ganze Seite, 50–200 %) und Seitenformat (Endlos ohne feste Zeilen, A4/Letter hoch/quer oder „Wie Original“ mit den Zeilen und Seiten der Vorlage). Seiten stehen nebeneinander, wenn sie passen. Beim Abspielen scrollt die Partitur mit (Pfeil-Knopf oder Taste A); scrollt man selbst, wartet das Mitscrollen kurz.
 - **capella-Import:** Tempowechsel je System (z. B. Chor 120 → Choral 70) werden übernommen; kleine Stichnoten (Instrumental-Einsätze) erscheinen klein, klingen mit, zählen aber nicht als Übe-Noten.
 - **„Klavier“ öffnet auf dem Handy das Tasten-Vollbild:** hochkant mit **zwei Klaviaturen übereinander**, quer mit einer breiten – beim Drehen des Handys wechselt es automatisch (keine Sperre aufs Querformat mehr). Auf Tablet und PC gibt es das nur über ⛶; dort füllt es das App-Fenster (ein selbst eingeschaltetes Vollbild bleibt erhalten). ✕ führt zur normalen Klavier-Seite mit den Einstellungen; abschaltbar unter Einstellungen.

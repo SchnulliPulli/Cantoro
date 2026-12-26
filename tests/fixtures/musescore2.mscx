@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<museScore version="2.06"><programVersion>2.3.2</programVersion><Score><Division>480</Division><metaTag name="workTitle">Alt</metaTag>
+<Part><Staff id="1"><StaffType group="pitched"/></Staff><trackName>Sopran</trackName><Instrument><longName>Sopran</longName></Instrument></Part>
+<Staff id="1"><Measure number="1"><Clef><concertClefType>G</concertClefType></Clef><KeySig><accidental>1</accidental></KeySig><TimeSig><sigN>3</sigN><sigD>4</sigD></TimeSig><Dynamic><subtype>mf</subtype></Dynamic>
+<HairPin id="3"><subtype>0</subtype></HairPin><Tuplet id="1"><normalNotes>2</normalNotes><actualNotes>3</actualNotes></Tuplet>
+<Chord><Tuplet>1</Tuplet><durationType>eighth</durationType><Lyrics><syllabic>begin</syllabic><text>Al</text></Lyrics><Slur type="start" id="2"/><Note><pitch>67</pitch><tpc>15</tpc></Note></Chord><Chord><Tuplet>1</Tuplet><durationType>eighth</durationType><Note><pitch>69</pitch><tpc>17</tpc></Note></Chord><Chord><Tuplet>1</Tuplet><durationType>eighth</durationType><Slur type="stop" id="2"/><Note><pitch>71</pitch><tpc>19</tpc></Note></Chord>
+<endSpanner id="3"/><Chord><durationType>half</durationType><Articulation><subtype>fermata</subtype></Articulation><Note><Tie id="5"></Tie><pitch>66</pitch><tpc>20</tpc></Note></Chord>
+<tick>0</tick><Rest><track>1</track><durationType>quarter</durationType></Rest><Chord><track>1</track><durationType>half</durationType><Note><track>1</track><pitch>62</pitch><tpc>16</tpc></Note></Chord></Measure>
+<Measure number="2"><Chord><durationType>half</durationType><dots>1</dots><Note><endSpanner id="5"/><pitch>66</pitch><tpc>20</tpc></Note></Chord><BarLine><subtype>end</subtype></BarLine></Measure></Staff></Score></museScore>

@@ -3,7 +3,7 @@
 import { lists, saveLists } from './setlist.js';
 import { sig } from './tools.js';
 
-const NOTES = /\.(capx|musicxml|xml|mxl|midi?|pdf|png|jpe?g|webp|gif|bmp|avif|cho|crd|pro|chopro|chordpro|txt)$/i, BACKUP = /\.(msb|msf|mss)$|^mobilesheets.*\.db$/i;
+const NOTES = /\.(capx|msc[zx]|musicxml|xml|mxl|midi?|pdf|png|jpe?g|webp|gif|bmp|avif|cho|crd|pro|chopro|chordpro|txt)$/i, BACKUP = /\.(msb|msf|mss)$|^mobilesheets.*\.db$/i;
 const MIME = { pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', bmp: 'image/bmp', avif: 'image/avif', txt: 'text/plain' };
 const uid = (k) => k + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 // light pieces (js/tools.js) carry a checksum instead of their content

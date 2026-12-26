@@ -39,7 +39,7 @@ export function workOf(text) {
 const tidy = (t) => String(t || '').replace(/_+/g, ' ').replace(/\s{2,}/g, ' ').replace(/^[\s,;:–-]+|[\s,;:–(-]+$/g, '').trim();
 // names of files: "IMSLP442259-PMLP152210-Johann_Sebastian_Bach-_Jesu__meine_Freude_BWV_227__editor-_Konrad_Ameln.pdf", "Bach - Menuett in G.pdf"
 export function ofFileName(name) {
-  let t = String(name || '').replace(/\.(pdf|musicxml|mxl|xml|capx?|mscz|midi?|jpe?g|png|webp|cantoro|json)$/i, '').replace(/^[0-9a-f]{8}-(?=IMSLP)/, ''); const im = /^IMSLP\d+-/i.test(t); t = t.replace(/^IMSLP\d+-/i, '').replace(/^(PMLP|WIMA)[\w.]*?-/i, '');
+  let t = String(name || '').replace(/\.(pdf|musicxml|mxl|xml|capx?|msc[zx]|midi?|jpe?g|png|webp|cantoro|json)$/i, '').replace(/^[0-9a-f]{8}-(?=IMSLP)/, ''); const im = /^IMSLP\d+-/i.test(t); t = t.replace(/^IMSLP\d+-/i, '').replace(/^(PMLP|WIMA)[\w.]*?-/i, '');
   const o = {}; const ed = /[_ (]+(?:editor|ed|hrsg|herausgeber)[-.: _]+([\p{L}._ -]+)\)?$/iu.exec(t); if (ed) { o.editor = tidy(ed[1]); t = t.slice(0, ed.index); }
   t = t.replace(/__/g, ', ').replace(/_/g, ' '); const w = workOf(t); if (w) { o.opus = w.no; t = t.replace(w.raw, ' '); }
   const parts = t.split(/\s*[-–]\s+|\s+[-–]\s*/).map(tidy).filter(Boolean); if (parts.length < 2 && im) { const p = t.split('-').map(tidy).filter(Boolean); if (p.length > 1) parts.splice(0, parts.length, ...p); }
