@@ -161,7 +161,7 @@ export function setupStage({ view: V, engine, store, pieces, settings, save, pop
     const look2 = (x) => { const r = readToc(x.querySelector('[data-t]').value, +x.querySelector('[data-n]').value || 1, n); x.querySelector('[data-p]').textContent = r.out.length || r.bad.length ? `${r.out.length} erkannt${r.bad.length ? `, nicht verstanden: ${r.bad.slice(0, 3).join(' | ')}` : ''}` : ''; return r; };
     d.addEventListener('input', () => look2(d)); d.querySelector('[data-ok]').textContent = 'Anlegen';
   }
-  V.enter = () => { if (full() && !V.stage && !V.wasFull) { V.wasFull = true; V.setStage(true); } };
+  V.enter = () => { if (full() && !V.stage) { V.wasFull = true; V.setStage(true); } };
   // a place asked for from the files or a set list
   V.toWant = () => { const w = V.want; V.want = null; if (!w || !V.pages.length) return; const m = (V.view.marks || []).find((x) => x.n === w.n && (w.p == null || x.p === w.p)) || (V.view.marks || []).find((x) => x.n === w.n); if (m) V.goSrc(m.p, m.x ?? 0.5, m.y || 0, true); };
   function dropMarks() {

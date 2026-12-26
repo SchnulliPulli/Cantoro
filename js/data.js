@@ -412,7 +412,9 @@ export async function folderForget() {
   dir = null; if (appKnown()) await appForget().catch(() => {}); await store.del('kv', 'dir'); await store.del('kv', 'dirState'); await store.del('kv', 'dirState:app');
   Object.assign(fsState, { status: 'none', name: '', last: 0, error: '' }); emit();
 }
-export function scheduleSync(ms = 4000) { clearTimeout(syncT); syncT = setTimeout(() => syncNow().catch(() => {}), ms); }
+/** a piece is on the stand: nothing heavy may run beside it */
+export const onStage = () => !!document.querySelector('#app.sing-stage') && !document.hidden;
+export function scheduleSync(ms = 4000) { clearTimeout(syncT); syncT = setTimeout(() => (onStage() ? scheduleSync(20000) : syncNow().catch(() => {})), ms); }
 async function fileAt(root, path, create) {
   const parts = path.split('/');
   let d = root;

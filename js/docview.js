@@ -29,6 +29,9 @@ export async function pdfPages(buf, { max = 150, width = 2000, onCount } = {}) {
   pages.close = () => pdf.destroy();
   return pages;
 }
+const SMALL = 1150; // width of the quick picture of a page
+const TOUCH = matchMedia('(pointer: coarse)').matches;
+const within = (p, ms) => { let t = 0; return Promise.race([p, new Promise((_, no) => { t = setTimeout(() => no(Object.assign(new Error('Das dauert zu lange.'), { slow: true })), ms); })]).finally(() => clearTimeout(t)); };
 export function loadPdfjs() {
   if (!pdfjsP) {
     pdfjsP = import(PDFJS).then((m) => { m.GlobalWorkerOptions.workerSrc = PDFJS_WORKER; return m; });
@@ -204,13 +207,13 @@ export class DocView {
     { let t = 0; const stop = () => clearInterval(t); r.querySelector('.dv-pick').addEventListener('pointerdown', (e) => { const b = e.target.closest('[data-p]'), k = b && b.dataset.p; stop(); if (/^(left|right|up|down)$/.test(k || '')) { let n = 0; t = setInterval(() => { if (++n > 4) this.nudge(k, true); }, 90); } }); for (const n of ['pointerup', 'pointercancel', 'pointerleave']) r.querySelector('.dv-pick').addEventListener(n, stop); }
     this.scroller.addEventListener('scroll', () => { this.updatePageNo(); this.lazyRender(); }, { passive: true });
     new ResizeObserver(() => { const s = this.scroller; if (this.penDown) { this.wait = true; return; } if (this.rec && s.clientWidth && (Math.abs(s.clientWidth - (this.lastW || 0)) > 20 || (this.fit === 'page' && Math.abs(s.clientHeight - (this.lastH || 0)) > 20))) { const at = this.cur || 0; this.layout(); if (this.fit === 'page' || this.paged) this.goTo(at, 0, true); } }).observe(this.scroller);
-    this.keyH = (e) => this.onKey(e);
+    this.keyH = (e) => this.onKey(e); const awake = () => { if (document.hidden || !this.rec) return; for (const t of [60, 900]) setTimeout(() => this.look2(), t); }; document.addEventListener('visibilitychange', awake); addEventListener('pageshow', awake);
     this.bindPen(); this.bindTaps(); this.bindPinch();
   }
 
   async open(rec) {
     if (this.rec) { this.hold(); this.close(true); }
-    this.rec = rec;
+    this.rec = rec; this.less = 1; this.seen = null; this.moved = null;
     this.ann = rec.ann && typeof rec.ann === 'object' ? JSON.parse(JSON.stringify(rec.ann)) : {};
     this.view = rec.view && typeof rec.view === 'object' ? JSON.parse(JSON.stringify(rec.view)) : {};
     this.undo = []; this.redo = []; this.sel = null; this.clips = new Map();
@@ -232,6 +235,7 @@ export class DocView {
       }
       this.src = src; this.auto = null;
       if (this.extra && this.extra.ready) { await this.extra.ready(); if (!mine()) return; }
+      if (this.goOn && this.goOn.id === rec.id) rec.dvPage = this.goOn.p; this.goOn = null; // after a crash: the page that was open
       this.buildPages(rec.dvPage || 0);
       this.extra && this.extra.opened && this.extra.opened(); if (this.onMove) this.onMove();
     } catch (e) {
@@ -244,7 +248,9 @@ export class DocView {
   }
   // ----- quick changes from one piece to the next: neighbours in a set list are read before they are needed -----
   stockKey(rec) { const d = rec.data; return `${rec.id}|${(d && d.byteLength) || 0}|${rec.edited || ''}`; }
-  async load(rec) {
+  // reading a file never waits for ever: after a while a second try with a fresh worker, then an error that is told
+  async load(rec) { for (let n = 0; ; n++) { try { return await within(this.read(rec), n ? 40000 : 20000); } catch (e) { if (n || !e.slow) throw e; } } }
+  async read(rec) {
     const buf = rec.data instanceof ArrayBuffer ? rec.data : rec.data && rec.data.buffer ? rec.data.buffer : rec.data;
     if (docKind(rec) === 'pdf') {
       const pdfjs = await loadPdfjs(), pdf = await pdfjs.getDocument({ data: new Uint8Array(buf.slice(0)), isEvalSupported: false }).promise, src = [];
@@ -269,11 +275,12 @@ export class DocView {
     const l = (((rec.view || {}).pages) || []).filter((q) => !q.off && q.p >= 0 && q.p < src.length), two = this.mode === 'two' && this.scroller.clientWidth > this.scroller.clientHeight;
     for (const q of (l.length ? l : src.map((_, p) => ({ p }))).slice(0, two ? 2 : 1)) {
       const S = src[q.p], rot = ((q.r || 0) % 360 + 360) % 360, c = this.cutOf(q, rec.view || {}), ratio = ((rot % 180 ? 1 / S.ratio : S.ratio) * Math.max(0.05, c[2] - c[0])) / Math.max(0.05, c[3] - c[1]), w = this.pageW(ratio, two ? 2 : 1); if (!(w > 0)) return;
-      const d = this.dpr(), pw = Math.round(w * d), ph = Math.round(Math.round(w / ratio) * d), k = [pw, ph, rot, c].join(), cv = document.createElement('canvas'); if (S.pre && S.pre.k === k) continue;
+      const h1 = Math.round(w / ratio), d = this.dpr(w, h1), pw = Math.round(w * d), ph = Math.round(h1 * d), k = [pw, ph, rot, c].join(), cv = document.createElement('canvas'); if (S.pre && S.pre.k === k) continue;
       await this.paint(cv, S, rot, c, pw, ph); S.pre = { k, cv };
     }
   }
-  dpr() { return Math.min(window.devicePixelRatio || 1, 2.5); }
+  // how sharp a page of w × h is painted: as the screen shows it, but never more than a device can hold
+  dpr(w = 0, h = 0) { const d = Math.min(window.devicePixelRatio || 1, 2.5), most = (TOUCH ? 8e6 : 16e6) * (this.less || 1); return w * h * d * d > most ? Math.sqrt(most / (w * h)) : d; }
   // the page that was there stays until the next one is painted
   hold() {
     const sc = this.scroller, R = sc.getBoundingClientRect(); this.unhold(true); if (!R.width) return; const cv = document.createElement('canvas'), d = Math.min(this.dpr(), 2), g = cv.getContext('2d'); let n = 0;
@@ -312,7 +319,7 @@ export class DocView {
     if (!next) { this.unhold(true); this.root.classList.add('hidden'); this.setStage(false); }
     this.pagesEl.innerHTML = '';
     if (this.painting && this.painting.task) { try { this.painting.task.cancel(); } catch (e) { /* done */ } }
-    if ((this.pdf || this.img) && this.src.length) { const q = { pdf: this.pdf, img: this.img, src: this.src }; if (next) this.keep(this.rec, q); else this.letGo(q); } if (!next) this.thin(0);
+    if ((this.pdf || this.img) && this.src.length) { const q = { pdf: this.pdf, img: this.img, src: this.src }; this.keep(this.rec, q); } if (!next) this.thin(1); // the last piece stays at hand: opened again it is there at once
     this.pdf = null; this.img = null; this.pages = [];
     const rec = this.rec; this.rec = null;
     if (!next && this.onClose) this.onClose(rec);
@@ -327,7 +334,7 @@ export class DocView {
     el.className = 'dv-page-el dv-wait';
     const cv = document.createElement('canvas'); cv.className = 'dv-cv';
     const an = document.createElement('canvas'); an.className = 'dv-an';
-    el.append(cv, an);
+    el.append(cv, an); cv.addEventListener('contextrestored', () => this.look2()); el.addEventListener('click', () => { if (el.classList.contains('dv-bad')) this.look2(); });
     this.pagesEl.appendChild(el);
     const cw = Math.max(0.05, c[2] - c[0]), ch = Math.max(0.05, c[3] - c[1]);
     const P = { i, q, auto: !q.c && c.join() !== '0,0,1,1', src: q.p, rot, c, cw, ch, el, cv, an, own: S.ratio, ratio: ((rot % 180 ? 1 / S.ratio : S.ratio) * cw) / ch, S, rendered: 0 };
@@ -386,28 +393,65 @@ export class DocView {
     return this.pages.filter((P) => P.el.offsetTop + P.h > top - 400 && P.el.offsetTop < bot + 400).sort((a, b) => far(a) - far(b));
   }
   lazyRender() {
-    const vis = this.visiblePages();
+    const vis = this.visiblePages(); if (this.seen !== this.cur) { if (this.seen != null) { const t = performance.now(); this.fast = t - (this.moved || -1e4) < 700; this.moved = t; } this.seen = this.cur; } for (const P of vis) this.rough(P);
     // one page after the other, the one being looked at first; a page nobody looks at any more is dropped halfway
-    const top = vis.find((P) => P.rendered !== P.w && this.onScreen(P)); if (this.painting && top && this.painting !== top && !this.onScreen(this.painting) && this.painting.task) { try { this.painting.task.cancel(); } catch (e) { /* done */ } }
+    const top = vis.find((P) => P.rendered !== P.w && this.onScreen(P)); if (this.painting && top && this.painting !== top && (this.painting.spare || this.painting.el && !this.onScreen(this.painting)) && this.painting.task) { try { this.painting.task.cancel(); } catch (e) { /* done */ } }
     this.pump();
     // pages far away give their memory back
-    for (const P of this.pages) if (P.rendered && !vis.includes(P) && Math.abs(P.i - this.cur) > 6) { P.rendered = 0; P.el.classList.add('dv-wait'); P.cv.width = P.cv.height = P.an.width = P.an.height = 0; }
+    let left = TOUCH ? 45e6 : 120e6; const px = (P) => P.cv.width * P.cv.height + P.an.width * P.an.height; for (const P of vis) left -= px(P);
+    for (const P of this.pages.filter((P) => P.cv.width && P.w && !vis.includes(P)).sort((a, b) => Math.abs(a.i - this.cur) - Math.abs(b.i - this.cur))) { left -= px(P); if (left < 0 || Math.abs(P.i - this.cur) > 6) this.drop(P); }
   }
+  drop(P) { P.rendered = 0; P.rough = false; if (!P.task) this.tidy(P.S); P.el.classList.add('dv-wait'); P.cv.width = P.cv.height = P.an.width = P.an.height = 0; }
   onScreen(P) { if (this.paged) return P.i >= this.pos && P.i < this.pos + Math.max(this.cols, this.half ? 2 : 1); const a = this.scroller.scrollTop; return P.el.offsetTop + P.h > a && P.el.offsetTop < a + this.scroller.clientHeight; }
   async pump() {
-    if (this.painting) return;
+    if (this.pumping) return; this.pumping = true; try { await this.pumpAll(); } finally { this.pumping = false; }
+  }
+  async pumpAll() {
     for (;;) {
       const P = this.live ? null : this.visiblePages().filter((q) => q.rendered !== q.w && q.bad !== q.w).sort((a, b) => this.onScreen(b) - this.onScreen(a))[0];
-      if (!P) return;
-      this.painting = P; try { await this.renderPage(P); } finally { this.painting = null; }
+      if (!P) { if (!await this.makeSmall()) return; continue; }
+      const calm = (this.fast ? 420 : P.rough ? 250 : 0) - (performance.now() - (this.moved || -1e4)); if (calm > 0) { await new Promise((r) => setTimeout(r, calm)); continue; } // while pages fly past none of them is painted
+      this.painting = P; try { await within(this.renderPage(P), (this.patience || 15000) * (1 + (P.fail || 0))); } catch (e) { await this.stuck(P); } if (P.err) { P.err = false; await this.failed(P, P.w); } this.painting = null;
       await new Promise((r) => setTimeout(r)); // taps in between are answered at once
     }
   }
+  // ----- a small picture of every page, made while nothing else is to do: it stands there at once when pages are turned, the
+  // sharp one follows. Scans of 600 dpi take seconds to unpack. With it the piece stays readable even if the PDF part fails -----
+  async makeSmall() {
+    if (!this.rec || !this.pdf || document.hidden || this.live || this.penDown) return false; const at = (this.pages[this.cur || 0] || {}).src || 0, dist = (i) => (i >= at ? i - at : (at - i) * 2);
+    const next = this.src.map((S, i) => i).filter((i) => !this.src[i].pic && !this.src[i].dull && dist(i) < 40).sort((a, b) => dist(a) - dist(b))[0]; if (next == null) return false;
+    const S = this.src[next], w = Math.round(SMALL * Math.min(1, Math.sqrt(S.ratio / 0.7))), job = { spare: true }, cv = document.createElement('canvas'); this.painting = job;
+    try { await within(this.paint(cv, S, 0, [0, 0, 1, 1], w, Math.round(w / S.ratio), job), 20000); await this.snap(S, cv); } catch (e) { if (!e || e.name !== 'RenderingCancelledException') { S.dull = true; try { if (job.task) job.task.cancel(); } catch (x) { /* done */ } if (e && e.slow) await this.revive(); } }
+    if (!this.pages.some((P) => P.S === S && P.rendered)) this.tidy(S); cv.width = cv.height = 0; this.painting = null; await new Promise((r) => setTimeout(r, 60)); return true;
+  }
+  tidy(S) { try { if (S.pg) S.pg.cleanup(); } catch (e) { /* still in use */ } } // the unpacked pictures of a page are big
+  snap(S, cv) { return new Promise((ok) => cv.toBlob((b) => { if (b) S.pic = b; else S.dull = true; ok(); }, 'image/jpeg', 0.82)); }
+  small(S, from) { const w = Math.min(from.width, SMALL), c = document.createElement('canvas'); c.width = w; c.height = Math.round((w * from.height) / from.width); c.getContext('2d').drawImage(from, 0, 0, c.width, c.height); this.snap(S, c); }
+  async rough(P) {
+    if (P.rough || P.roughing || !P.S.pic || !P.el.classList.contains('dv-wait')) return; P.roughing = true;
+    try {
+      const img = await createImageBitmap(P.S.pic), tmp = document.createElement('canvas'), pw = Math.max(40, Math.min(Math.round(P.w * this.dpr(P.w, P.h)), Math.round(SMALL * P.cw))); await this.paint(tmp, { img }, P.rot, P.c, pw, Math.round((pw * P.h) / P.w)); img.close();
+      if (!P.el.classList.contains('dv-wait') || !this.pages.includes(P)) return; P.cv.width = tmp.width; P.cv.height = tmp.height; P.cv.getContext('2d').drawImage(tmp, 0, 0); P.rough = true; P.el.classList.remove('dv-wait'); this.drawAnn(P); if (this.held && this.onScreen(P)) this.unhold();
+    } catch (e) { console.warn(e); } finally { P.roughing = false; }
+  }
+  // a page that does not get ready must not hold up the others: its painting is given up and the file is read again
+  async stuck(P) { try { if (P.task) P.task.cancel(); } catch (e) { /* done */ } P.task = null; P.rendered = 0; await this.failed(P, P.w); }
+  async failed(P, w) {
+    P.fail = (P.fail || 0) + 1; if (!this.rec || !this.pages.includes(P)) return;
+    for (const q of this.pages) if (q !== P && q.rendered && !this.onScreen(q)) this.drop(q); this.thin(0); // memory first
+    if (P.fail > 1) this.less = Math.max(0.2, (this.less || 1) * 0.6); if (P.fail > 3) { P.bad = w; P.el.classList.add('dv-bad'); return; } await this.revive();
+  }
+  async revive() {
+    const rec = this.rec, old = this.pdf; if (!old) return;
+    try { const q = await within(this.read(rec), 20000); if (this.rec !== rec || this.pdf !== old) { this.letGo(q); return; } this.src.forEach((S, i) => { if (q.src[i]) S.pg = q.src[i].pg; }); this.pdf = q.pdf; this.letGo({ pdf: old }); } catch (e) { console.warn('Neu lesen:', e); }
+  }
+  // pictures the system has thrown away while another app was in front are painted again
+  look2() { let n = 0; for (const P of this.pages) if (P.cv.width) { let ok = true; try { const g = P.cv.getContext('2d'); ok = !(g.isContextLost && g.isContextLost()) && g.getImageData(P.cv.width >> 1, P.cv.height >> 1, 1, 1).data[3] > 0; } catch (e) { ok = false; } if (!ok) { if (P.task) { P.rough = false; P.cv.width = P.cv.height = 0; P.el.classList.add('dv-wait'); } else this.drop(P); n++; } } for (const P of this.pages) if (P.bad) { P.bad = 0; P.fail = 0; P.el.classList.remove('dv-bad'); n++; } if (this.rec) this.lazyRender(); return n; }
   // paints a page of the file, turned and cut, into a canvas of pw × ph
   async paint(cv, S, rot, c, pw, ph, P = null) {
     const cw = c[2] - c[0], ch = c[3] - c[1];
     cv.width = pw; cv.height = ph;
-    const g = cv.getContext('2d');
+    const g = cv.getContext('2d'); if (!g) throw new Error('zu wenig Speicher');
     if (S.pg) {
       const rotation = (S.pg.rotate + rot) % 360, v1 = S.pg.getViewport({ scale: 1, rotation }), scale = pw / (v1.width * cw);
       const task = S.pg.render({ canvasContext: g, viewport: S.pg.getViewport({ scale, rotation, offsetX: -c[0] * v1.width * scale, offsetY: -c[1] * v1.height * scale }), background: '#ffffff' });
@@ -425,7 +469,7 @@ export class DocView {
   async renderPage(P) {
     const w = P.w, h = P.h;
     P.rendered = w;
-    const dpr = this.dpr();
+    const dpr = this.dpr(w, h);
     const pw = Math.round(w * dpr), ph = Math.round(h * dpr);
     try {
       if (P.task) { try { P.task.cancel(); } catch (e) { /* ignore */ } }
@@ -434,9 +478,9 @@ export class DocView {
       P.task = null;
       if (P.rendered !== w) return; // re-laid out meanwhile
       P.cv.width = pw; P.cv.height = ph;
-      P.cv.getContext('2d').drawImage(tmp, 0, 0); P.el.classList.remove('dv-wait'); if (this.mode === 'split' && this.half && (P.i === this.pos || P.i === this.pos + 1)) this.cutSplit();
-    } catch (e) { if (P.rendered === w) P.rendered = 0; if (e && e.name !== 'RenderingCancelledException') { P.bad = w; console.warn(e); } return; }
-    P.an.width = pw; P.an.height = ph;
+      P.cv.getContext('2d').drawImage(tmp, 0, 0); P.el.classList.remove('dv-wait'); P.rough = false; if (P.S.pg && !P.S.pic && !P.rot && P.c.join() === '0,0,1,1' && pw >= 700) this.small(P.S, tmp); if (this.mode === 'split' && this.half && (P.i === this.pos || P.i === this.pos + 1)) this.cutSplit();
+    } catch (e) { if (P.rendered === w) P.rendered = 0; if (e && e.name !== 'RenderingCancelledException') { console.warn(e); P.err = true; } return; }
+    P.fail = 0; P.an.width = P.an.height = 0; // room for marks only where there are some
     this.drawAnn(P); if (this.held && this.pages.includes(P) && this.onScreen(P)) this.unhold();
   }
   // the current page as a sharp picture for the note recognition (about 1800 px wide, white background)
@@ -492,18 +536,20 @@ export class DocView {
   }
   turn(d) {
     if (this.remote && this.remote(d)) return; // several devices side by side (js/paar.js)
-    const sc = this.scroller, P = this.pages[this.cur || 0];
+    // turned again while the sheet is still rolling: it is there at once, so that no turn gets lost
+    const sc = this.scroller, on = this.aim && performance.now() - this.aim.t < 600 ? this.aim : null; if (on) { sc.scrollTo({ top: on.y, behavior: 'instant' }); if (!this.paged) this.updatePageNo(); } this.aim = null;
+    const roll = (y) => { y = Math.max(0, Math.min(sc.scrollHeight - sc.clientHeight, y)); this.aim = { y, t: performance.now() }; sc.scrollTo({ top: y, behavior: on ? 'instant' : 'smooth' }); }, P = this.pages[this.cur || 0];
     if (!P) return;
     const viewBottom = sc.scrollTop + sc.clientHeight, H = sc.clientHeight * 0.85;
     if (this.paged) {
-      if (d > 0 && viewBottom < sc.scrollHeight - 30) { sc.scrollBy({ top: H, behavior: 'smooth' }); return; }
-      if (d < 0 && sc.scrollTop > 30) { sc.scrollBy({ top: -H, behavior: 'smooth' }); return; }
+      if (d > 0 && viewBottom < sc.scrollHeight - 30) { roll(sc.scrollTop + H); return; }
+      if (d < 0 && sc.scrollTop > 30) { roll(sc.scrollTop - H); return; }
       if (!this.step(d)) this.atEnd(d);
       return;
     }
-    if (d > 0 && P.el.offsetTop + P.h > viewBottom + 30) { sc.scrollBy({ top: H, behavior: 'smooth' }); return; }
-    if (d < 0 && P.el.offsetTop < sc.scrollTop - 30) { sc.scrollBy({ top: -H, behavior: 'smooth' }); return; }
-    const i = P.i + d; if (i < 0 || i >= this.pages.length) this.atEnd(d); else this.goTo(i);
+    if (d > 0 && P.el.offsetTop + P.h > viewBottom + 30) { roll(sc.scrollTop + H); return; }
+    if (d < 0 && P.el.offsetTop < sc.scrollTop - 30) { roll(sc.scrollTop - H); return; }
+    const i = P.i + d; if (i < 0 || i >= this.pages.length) this.atEnd(d); else { this.goTo(i, 0, !!on); this.aim = { y: Math.max(0, this.pages[i].el.offsetTop - 8), t: performance.now() }; }
   }
   atEnd(d) { if (this.onEnd) this.onEnd(d); }
   setMode(m) { const at = this.cur || 0; this.mode = m; localStorage.setItem('cantoro-dv-mode', m); this.half = false; this.pos = m === 'two' ? at - (at % 2) : at; this.layout(); this.goTo(at, 0, true); }
@@ -565,6 +611,7 @@ export class DocView {
     const sc = this.scroller; let d = null, drawn = 0;
     const at = (x, y) => { const r = sc.getBoundingClientRect(), u = (x - r.left) / r.width; if (this.extra && this.extra.zone && this.extra.zone(u, (y - r.top) / r.height)) return; if (this.perf) this.turn(u < 0.25 ? -1 : 1); else if ((this.paged || this.stage) && (u < 0.25 || u > 0.75)) this.turn(u < 0.5 ? -1 : 1); else if (this.edit) return; else if (this.stage) this.setOver(!this.over); else this.setStage(true); };
     const free = (e) => this.tool === 'none' && !this.penOnly && !this.penNear(); // the palm never turns a page
+    for (const n of ['wheel', 'pointermove']) sc.addEventListener(n, (e) => { if (n === 'wheel' || e.buttons) this.aim = null; }, { passive: true });
     sc.addEventListener('pointerdown', (e) => { if (e.pointerType === 'pen') drawn = e.timeStamp; d = d && d.id !== e.pointerId && e.timeStamp - d.at < 600 ? { many: true, id: e.pointerId, at: e.timeStamp } : { id: e.pointerId, x: e.clientX, y: e.clientY, at: e.timeStamp, touch: e.pointerType === 'touch' }; }, true);
     sc.addEventListener('pointerup', (e) => {
       const q = d; d = null; if (!q || q.many || this.live || q.id !== e.pointerId || !free(e) || !q.touch) return;
@@ -788,9 +835,10 @@ export class DocView {
     this.onSave && this.onSave(this.rec);
   }
   drawAnn(P, live = P.now || null) {
-    const c = P.an.getContext('2d');
+    if (!P.cv.width) return; const some = live || (this.ann[P.src] || []).length || (this.sel && this.sel[0] === P.src);
+    if (!some) { if (P.an.width) P.an.width = P.an.height = 0; return; } if (P.an.width !== P.cv.width || P.an.height !== P.cv.height) { P.an.width = P.cv.width; P.an.height = P.cv.height; }
+    const c = P.an.getContext('2d'); if (!c) return;
     const W = P.an.width, H = P.an.height;
-    if (!W) return;
     c.clearRect(0, 0, W, H);
     const list = (this.ann[P.src] || []).filter((a) => !this.hidden(a)).concat(live ? [live] : []);
     const U = P.rot % 180 ? H / P.ch : W / P.cw, at = (x, y) => { const q = this.fwd(P, x, y); return [q[0] * W, q[1] * H]; }; // U = width of the whole, unturned page

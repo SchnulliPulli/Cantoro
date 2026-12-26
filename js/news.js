@@ -1,6 +1,13 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 149, items: [
+    'Singen: Blättern geht jetzt sofort, auch bei großen Scans. Die App bereitet alle Seiten im Hintergrund vor.',
+    'Singen hängt nicht mehr: Lädt eine Seite nicht, wird sie von selbst neu geholt. Der Speicher bleibt auch bei langen PDFs und starkem Zoom begrenzt.',
+    'Wird die App mitten im Stück beendet, startet sie wieder mit demselben Stück auf derselben Seite.',
+    'Solange Noten offen sind, warten Sicherung, Abgleich, Noten-Erkennung und Hinweise.',
+    'Schließen führt auf Handy, Tablet und PC gleich zu den Dateien: ✕, Zurück und Esc tun dasselbe.',
+  ] },
   { v: 148, items: [
     'Neu: das Handbuch, direkt in der App (Mehr → Handbuch). 15 Kapitel von den ersten Schritten bis zur Fehlersuche, mit Suche und Knöpfen, die gleich an die richtige Stelle führen. Geht auch ohne Internet.',
     'Die Suche (Lupe, Strg+K) findet jetzt auch die Abschnitte des Handbuchs.',

@@ -62,7 +62,7 @@ import { setupSend } from './senden.js';
 import { setupPieces } from './seiten.js';
 import { setupVerlauf } from './verlauf.js';
 import { setupSetlists, saveLists } from './setlist.js';
-import { initData, configureData, docGet, docPut, docDel, docsIndexGet, docsIndexSet, flushData, storageInfo, requestPersist, backupBlob, backupName, restoreBackup, isCantoroBackup, folderSupported, folderInApp, folderInit, folderChoose, folderReconnect, folderForget, folderState, scheduleSync, syncNow, songDirs, setSongDirs, keepPdf, markChanged, backupDue, backupDone, backupSnooze } from './data.js';
+import { onStage, initData, configureData, docGet, docPut, docDel, docsIndexGet, docsIndexSet, flushData, storageInfo, requestPersist, backupBlob, backupName, restoreBackup, isCantoroBackup, folderSupported, folderInApp, folderInit, folderChoose, folderReconnect, folderForget, folderState, scheduleSync, syncNow, songDirs, setSongDirs, keepPdf, markChanged, backupDue, backupDone, backupSnooze } from './data.js';
 import { SCHEMA, migrateRecord } from './schema.js';
 // data first: editor tabs live in IndexedDB (older data is moved there once, see data.js)
 await initData();
@@ -1482,7 +1482,7 @@ const singFit = () => (singLs('paper') || (Math.min(innerWidth, innerHeight) < 6
 const singSize = () => +singLs('size') || 1;
 function openDocView(rec) { return singOpen(rec); }
 /** "Singen" begins in the files, like a music stand: the piece that was open is one tap away */
-function singHome() { if (docView.stage) docView.setStage(false); if (docView.extra && docView.open_) docView.extra.halt(); const lib = $('library'); if ($('libSecMine').classList.contains('hidden') && $('libSecSets').classList.contains('hidden')) libSection('mine'); lib.classList.remove('hidden'); renderLibrary(); }
+function singHome() { liveOff(); if (docView.stage) docView.setStage(false); if (docView.extra && docView.open_) docView.extra.halt(); if (docView.open_) docView.close(); const lib = $('library'); if ($('libSecMine').classList.contains('hidden') && $('libSecSets').classList.contains('hidden')) libSection('mine'); lib.classList.remove('hidden'); renderLibrary(); }
 const singName = () => (activeTab === 'sing' ? slotName() : '');
 $('libGo').onclick = async () => { const x = verlauf.last(await store.list().catch(() => [])); if (x) verlauf.go(x); else { docView.wasFull = false; $('library').classList.add('hidden'); } }; // nothing in the history yet: the piece on the stand
 /** a piece of the files onto the stand, in place of the one that was there */
@@ -1497,7 +1497,10 @@ async function singOpenNow(rec) {
   if (activeTab !== 'sing') showTab('sing');
   if (!sets.running()) verlauf.add({ t: 'p', id: rec.id }); rec.opened = rec.sung = Date.now(); store.put('scores', rec); await syncSing();
 }
-function singLeave() { docView.wasFull = false; docView.setStage(false); if (docView.extra) docView.extra.halt(); docView.flush(); }
+// what is on the stand is noted all the time: when the system ends the app in the middle of it, the next start goes on there
+const LIVE = 'cantoro-live', liveOff = () => localStorage.removeItem(LIVE), liveNow = () => { try { const x = JSON.parse(localStorage.getItem(LIVE)); return x && Date.now() - x.t < 15 * 60000 ? x : null; } catch (e) { return null; } };
+setInterval(() => { if (singOn() && slot()) localStorage.setItem(LIVE, JSON.stringify({ t: Date.now(), id: docView.rec.id, p: docView.cur || 0 })); }, 3000);
+function singLeave() { liveOff(); docView.wasFull = false; docView.setStage(false); if (docView.extra) docView.extra.halt(); docView.flush(); }
 async function syncSing(force = false) {
   if (!$('library').classList.contains('hidden')) return; // the piece waits until the files are closed
   const run = ++singRun, at0 = slot(), id = slotId(at0), m = slotMeta(at0), r = m.ref; let rec = null, sc = null; const late = () => run !== singRun || activeTab !== 'sing' || slotId() !== id;
@@ -2785,7 +2788,7 @@ const LAYERS = [
   ['.lib-dlg', () => { const d = [...document.querySelectorAll('.lib-dlg')].pop(), x = d.querySelector('[data-x]'); if (x) x.click(); else d.remove(); }],
   ['#menu', () => openMenu(false)], ['#help', () => toggleHelp(false)], ['#verDlg', () => closeVersions()], ['#a2n', () => $('a2nX').click()], ['#edNewDlg', hideEl('edNewDlg')],
   ['#edKeyDlg', () => closeKeyDlg()], ['#edProps', () => openProps(false)], ['#docView.edit', () => docView.setEdit(false)], ['#docView.stage', () => (docView.over ? docView.setOver(false) : docView.perf ? docView.setPerf(false) : singHome())], ['#viewMenu', () => viewMenu(false)], ['#moreRow', () => showOpts(false)],
-  ['#library', hideEl('library'), () => score.steps.length > 0 || docView.open_],
+  ['#library', hideEl('library'), () => activeTab !== 'sing' && score.steps.length > 0],
 ];
 const openLayers = () => LAYERS.filter(([q, , on]) => { const e = document.querySelector(q); return e && !e.classList.contains('hidden') && e.getClientRects().length && (!on || on()); });
 const backWant = () => (!$('omr').classList.contains('hidden') ? 'om' : pianoMode ? 'pm' : scoreFocus ? 'sf' : '');
@@ -4560,7 +4563,8 @@ async function restoreSession() {
   let st;
   try { st = JSON.parse(localStorage.getItem('webpiano-session') || 'null'); } catch (e) { st = null; }
   if (!st) return;
-  if (st.tab) showTab(st.tab); if (st.tab === 'sing' && (st.files || !sessionStorage['cantoro-here'])) singHome();
+  const live = liveNow(); if (live && !params.has('tab')) { st.tab = 'sing'; st.files = 0; docView.goOn = live; }
+  if (st.tab) showTab(st.tab); if (st.tab === 'sing' && (st.files || !(live || sessionStorage['cantoro-here']))) singHome();
   if (st.piece && st.tab !== 'sing') {
     if (st.piece.kind === 'file') await openStored(st.piece.id);
     else { const d = DEMOS.find((x) => x.id === st.piece.id); if (d) await openScore(simpleToMusicXML(d), { id: d.id, kind: 'demo', name: d.title }); }
@@ -8413,6 +8417,7 @@ async function omrRead() {
   };
   if (calm) await Promise.all(omr.pages.map((p) => p.pend));
   for (let i = 0; i < n; i++) {
+    while (onStage() && !omr.hold && omr.run === run) { word = 'Wartet, solange Noten offen sind'; show(); await new Promise((r) => setTimeout(r, 1500)); }
     if (omr.hold || omr.run !== run) break;
     const pg = todo[i], no = omr.pages.indexOf(pg);
     try {
@@ -8831,7 +8836,7 @@ applyScale();
 {
   const nav = performance.getEntriesByType && performance.getEntriesByType('navigation')[0];
   const reloaded = nav && nav.type === 'reload';
-  if (isPhone && settings.startKeys && !reader.on() && !params.has('tab') && !params.has('shared') && !params.has('resume') && !reloaded) {
+  if (isPhone && settings.startKeys && !reader.on() && !liveNow() && !params.has('tab') && !params.has('shared') && !params.has('resume') && !reloaded) {
     setPianoMode(true);
     // real fullscreen needs a user gesture: enter it with the first touch
     const once = () => { if (isPhone && pianoMode && !document.fullscreenElement) toggleFullscreen(true, false); };
@@ -8931,6 +8936,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
 }
 // ----- card: a new version was loaded -----
 function newsCard(list, ready = false) {
+  if (onStage()) { setTimeout(() => newsCard(list, ready), 15000); return; } // never over the notes of somebody who is singing
   document.querySelector('.news-card')?.remove();
   const c = document.createElement('div'); c.className = 'news-card'; c.setAttribute('role', 'dialog'); c.setAttribute('aria-label', 'Neue Version');
   const items = (list || []).flatMap((n) => n.items);
@@ -9102,9 +9108,9 @@ $('libNew').onclick = (e) => popMenu(e.currentTarget, [
 ]);
 $('libClose').onclick = () => $('library').classList.add('hidden');
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && !$('library').classList.contains('hidden') && inNotes() && (score.steps.length || docView.open_)) { $('library').classList.add('hidden'); e.stopPropagation(); }
+  if (e.key === 'Escape' && !$('library').classList.contains('hidden') && inNotes() && activeTab !== 'sing' && score.steps.length) { $('library').classList.add('hidden'); e.stopPropagation(); }
 }, true);
-window.__editor = editor; window.__score = score; // used by the checks in tests
+window.__editor = editor; window.__score = score; window.__doc = docView; // used by the checks in tests
 
 // ----- settings: links to the sections -----
 {
