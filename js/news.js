@@ -1,6 +1,12 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 136, items: [
+    'Zwei Tablets als Buch (Singen → ☰): Links steht immer die linke Seite, rechts die rechte. Blättern geht auf beiden, auch mit dem Pedal. Seiten tauschen und „Seite 1 rechts“ sind einstellbar.',
+    'Bluetooth-Pedal (Singen → ☰): Anleitung zum Verbinden und ein Test, der zeigt, was dein Pedal sendet. Ein Tipp belegt es. Doppelte Tritte werden ignoriert.',
+    'Dateien: nur noch drei Reiter, Meine Stücke, Setlisten und Sammlungen. Übungsstücke und IMSLP findest du unter „Neu“.',
+    'Der Pedal-Knopf unter der Klaviatur hält die Töne wieder.',
+  ] },
   { v: 135, items: [
     'Ordner einlesen: auch mit Hunderten Dateien und vielen Unterordnern. Ein gesperrter Ordner hält nichts mehr auf, und am Ende steht, was nicht gelesen wurde und warum. Mehrere Ordner auf einmal ins Fenster ziehen geht auch.',
     'Gibt Android einen Ordner nicht frei, sagt Cantoro es und bietet an, die Dateien selbst auszuwählen.',

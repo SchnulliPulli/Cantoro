@@ -35,7 +35,7 @@ export function readToc(text, shift = 1, pages = 1e9) {
 
 export function setupRegister(H) {
   const { box, reg, bar, az, fbtn, chips, esc, ico, pop, dialog, toast, store, shown, sets, docKind } = H, $ = (d, s) => d.querySelector(s);
-  let S = {}; try { S = JSON.parse(localStorage.getItem(LS) || '{}'); } catch (e) { S = {}; } if (!Array.isArray(S.on) || !S.on.length) S.on = FIRST; if (!S.r130) { S.r130 = 1; if (!S.on.includes('recent')) S.on = ['all', 'recent', ...S.on.filter((k) => k !== 'all')]; } let cur = S.on.includes(S.cur) ? S.cur : 'all', grp = null, F = S.f || {}, sel = null, all = [], view = [];
+  let S = {}; try { S = JSON.parse(localStorage.getItem(LS) || '{}'); } catch (e) { S = {}; } if (!Array.isArray(S.on) || !S.on.length) S.on = FIRST; if (!S.r130) { S.r130 = 1; if (!S.on.includes('recent')) S.on = ['all', 'recent', ...S.on.filter((k) => k !== 'all')]; } let cur = S.cur === 'col' || S.on.includes(S.cur) ? S.cur : 'all', grp = null, F = S.f || {}, sel = null, all = [], view = [];
   const keep = () => { localStorage.setItem(LS, JSON.stringify({ r130: 1, on: S.on, cur, f: F, saved: S.saved })); }, saved = () => S.saved || (S.saved = []);
   const setIds = () => new Set(sets.lists().flatMap((l) => l.items.map((x) => x.id))); let inSet = new Set();
   const has = (r, k) => k === 'kind' ? docKind(r) === 'score' : k === 'audio' ? !!(r.view && r.view.audio) : k === 'bpm' ? !!(r.view && r.view.bpm) : k === 'ann' ? Object.values(r.ann || {}).some((l) => l && l.length) : inSet.has(r.id);
@@ -46,10 +46,10 @@ export function setupRegister(H) {
   // ---------- registers ----------
   function top(tree) {
     reg.classList.toggle('hidden', all.length < 2 && !S.cur); const on = (k) => !tree && k === cur && (k !== 'all' || !H.folder());
-    reg.innerHTML = REGS.filter((x) => S.on.includes(x[0])).map(([k, t, i]) => `<button data-r="${k}" role="tab" aria-selected="${on(k)}" class="${on(k) ? 'on' : ''}">${ico(i)} ${t}</button>`).join('') + `<button data-r="+" class="more">${ico('plus')} Mehr Register …</button>`;
+    reg.innerHTML = REGS.filter((x) => S.on.includes(x[0]) && x[0] !== 'col').map(([k, t, i]) => `<button data-r="${k}" role="tab" aria-selected="${on(k)}" class="${on(k) ? 'on' : ''}">${ico(i)} ${t}</button>`).join('') + `<button data-r="+" class="more">${ico('plus')} Mehr Register …</button>`;
   }
   const go = (k, keepFolder) => {
-    if (k === '+') { dialog('Register', `<p class="muted small">Nach welchen Angaben möchtest du die Stücke durchsehen?</p>${REGS.slice(1).map(([q, t]) => `<label class="sw"><input type="checkbox" value="${q}"${S.on.includes(q) ? ' checked' : ''}> <span>${t}</span></label>`).join('')}`, (d) => { S.on = ['all', ...[...d.querySelectorAll('input:checked')].map((x) => x.value)]; if (!S.on.includes(cur)) cur = 'all'; keep(); H.redraw(); }); return; }
+    if (k === '+') { dialog('Register', `<p class="muted small">Nach welchen Angaben möchtest du die Stücke durchsehen?</p>${REGS.slice(1).filter(([q]) => q !== 'col').map(([q, t]) => `<label class="sw"><input type="checkbox" value="${q}"${S.on.includes(q) ? ' checked' : ''}> <span>${t}</span></label>`).join('')}`, (d) => { S.on = ['all', ...[...d.querySelectorAll('input:checked')].map((x) => x.value)]; if (!S.on.includes(cur)) cur = 'all'; keep(); H.redraw(); }); return; }
     cur = k; grp = null; keep(); if (!keepFolder) H.plain(k); H.redraw();
   };
   reg.onclick = (e) => { const b = e.target.closest('[data-r]'); if (b) go(b.dataset.r); };

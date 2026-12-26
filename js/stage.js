@@ -206,13 +206,21 @@ export function setupStage({ view: V, engine, store, settings, save, pop, dialog
   const keys = () => settings.pedal || (settings.pedal = {});
   function pedalDialog() {
     let wait = null; const row = () => ACTIONS.map(([a, t]) => { const l = Object.keys(keys()).filter((k) => keys()[k] === a); return `<div class="pd-r"><span>${t}</span><span class="pd-k">${l.map((k) => `<button class="mini" data-del="${esc(k)}" title="Entfernen">${esc(keyName(k))} ×</button>`).join('')}<button class="mini${wait === a ? ' active' : ''}" data-set="${a}">${wait === a ? 'Jetzt drücken …' : 'Belegen'}</button></span></div>`; }).join('');
-    const d = dialog('Fußpedal und Tasten', `<p class="muted small">Tippe auf „Belegen“ und drücke dann das Pedal oder die Taste. Auch Schalter an einem MIDI-Klavier gehen. Ohne Belegung blättern Pfeiltasten, Bild ↑/↓ und Leertaste.</p><div class="pd-l">${row()}</div>`, () => { off(); }), L = d.querySelector('.pd-l');
+    const std = (k) => (k === 'PageDown' || k === 'ArrowRight' || k === 'ArrowDown' || k === ' ' || k === 'Enter' ? 'next' : k === 'PageUp' || k === 'ArrowLeft' || k === 'ArrowUp' ? 'prev' : ''), nameA = (a) => (ACTIONS.find((x) => x[0] === a) || ['', ''])[1];
+    const d = dialog('Fußpedal und Tasten', `<div class="pd-t" role="status"><b>Tritt auf das Pedal</b><small>Hier steht dann, was ankommt.</small></div><div class="pd-q"></div>
+      <details class="small"><summary>Bluetooth-Pedal verbinden</summary><ol><li>Pedal einschalten und koppeln, wie es seine Anleitung sagt. Meist blinkt dann ein Licht.</li><li>Am Tablet: Einstellungen → Bluetooth → neues Gerät → Pedal antippen. Es meldet sich wie eine Tastatur.</li><li>Zurück hierher und einmal treten.</li></ol><p class="muted">Hat das Pedal mehrere Betriebsarten, nimm „Bild ↑/↓“ oder „Pfeiltasten“ (nicht Maus oder Lautstärke). Kommt nichts an, öffne eine Notiz-App: Schreibt oder bewegt sich dort auch nichts, liegt es an der Verbindung. Erscheint die Bildschirmtastatur nicht mehr, solange das Pedal verbunden ist, schalte sie in den Android-Einstellungen unter „Physische Tastatur“ ein.</p></details>
+      <label class="srow">Doppelte Tritte ignorieren <select data-gap>${[[0, 'aus'], [130, 'kurz'], [400, 'mittel (½ s)'], [900, 'lang (1 s)']].map(([v, t]) => `<option value="${v}"${(settings.pedalGap ?? 130) === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
+      <p class="muted small">Ohne Belegung blättern Pfeiltasten, Bild ↑/↓, Leertaste und Eingabe. Für alles andere: „Belegen“ antippen und treten. Auch Schalter an einem MIDI-Klavier gehen.</p><div class="pd-l">${row()}</div>`, () => { off(); }), L = d.querySelector('.pd-l'), T = d.querySelector('.pd-t'), Q = d.querySelector('.pd-q'); let lastK = '';
+    const got = (k) => { const a = keys()[k] || std(k); lastK = k; T.classList.remove('hit'); void T.offsetWidth; T.classList.add('hit'); T.innerHTML = `<b>${esc(keyName(k))}</b><small>${a ? esc(nameA(a)) : 'noch ohne Aufgabe'}</small>`; Q.innerHTML = [['next', 'Soll weiter blättern'], ['prev', 'Soll zurück blättern']].filter(([x]) => x !== a).map(([x, t]) => `<button class="mini" data-q="${x}">${t}</button>`).join(''); };
+    Q.onclick = (e) => { const b = e.target.closest('[data-q]'); if (!b || !lastK) return; keys()[lastK] = b.dataset.q; save(); redraw(); got(lastK); b.blur(); }; d.querySelector('[data-gap]').onchange = (e) => { settings.pedalGap = +e.target.value; save(); e.target.blur(); };
     d.querySelector('[data-x]').remove(); d.querySelector('[data-ok]').textContent = 'Fertig';
-    const redraw = () => { L.innerHTML = row(); }, take = (k) => { if (!d.isConnected) { off(); return false; } if (!wait) return false; keys()[k] = wait; wait = null; save(); redraw(); return true; };
-    const kd = (e) => { if (!d.isConnected) { off(); return; } if (!wait || /^(Shift|Control|Alt|Meta|AltGraph)$/.test(e.key)) return; e.preventDefault(); e.stopImmediatePropagation(); if (e.key === 'Escape') { wait = null; redraw(); } else take(e.key); }, off = () => { removeEventListener('keydown', kd, true); taking = null; };
+    const redraw = () => { L.innerHTML = row(); }, take = (k) => { if (!d.isConnected) { off(); return false; } if (!wait) { got(k); return true; } keys()[k] = wait; wait = null; save(); redraw(); got(k); return true; };
+    const kd = (e) => { if (!d.isConnected) { off(); return; } if (/^(Shift|Control|Alt|Meta|AltGraph)$/.test(e.key) || (!wait && (e.key === 'Tab' || e.key === 'Escape' || e.target.closest && e.target.closest('select, summary, button') && /^(Enter| |ArrowUp|ArrowDown)$/.test(e.key) && e.target.matches(':focus-visible')))) return; e.preventDefault(); if (e.repeat) { e.stopImmediatePropagation(); return; } e.stopImmediatePropagation(); if (e.key === 'Escape') { wait = null; redraw(); } else take(e.key); }, off = () => { removeEventListener('keydown', kd, true); taking = null; };
     addEventListener('keydown', kd, true); taking = take;
     L.onclick = (e) => { const s = e.target.closest('[data-set]'), x = e.target.closest('[data-del]'); if (s) { wait = wait === s.dataset.set ? null : s.dataset.set; s.blur(); redraw(); } if (x) { delete keys()[x.dataset.del]; save(); redraw(); } };
   }
+  // a pedal that is trodden once sometimes sends twice
+  let lastT = 0, lastA = ''; const twice = (a) => { const n = performance.now(), g = settings.pedalGap ?? 130, y = a === lastA && n - lastT < g; if (!y) { lastT = n; lastA = a; } return y; };
   let taking = null; const playUi = () => {};
   // an action in the viewer; true = done
   function act(a) {
@@ -261,12 +269,12 @@ export function setupStage({ view: V, engine, store, settings, save, pop, dialog
   V.extra = {
     overview: more.overview, layers: more.layers, use: more.use, sets: more.sets, files: more.files, note: more.note, btns: more.btns, send: more.send, find: more.find, penStay: more.penStay, act: (a) => act(a), edited: (on) => { more.edited(); if (on) { box.classList.add('hidden'); tb.classList.add('hidden'); } }, over: more.over, zone: more.zone, fingers: more.fingers, face: more.face, pageNo: more.pageNo, perfed: more.perfed,
     tones: tonesPanel, voice, view, marks, run: () => { if (box.classList.toggle('hidden')) return; tb.classList.add('hidden'); draw(); },
-    key: (e) => { const a = !e.ctrlKey && !e.metaKey && !e.altKey && keys()[e.key]; return a ? e.repeat || act(a) : false; },
+    key: (e) => { const a = !e.ctrlKey && !e.metaKey && !e.altKey && keys()[e.key]; return a ? e.repeat || twice(a) || act(a) : false; }, twice,
     esc: () => { if (pick) { pick = null; V.onPick = null; } if (!tb.classList.contains('hidden')) { tb.classList.add('hidden'); return true; } if (box.classList.contains('hidden')) return false; box.classList.add('hidden'); return true; },
     opened: () => { clean(); more.opened(); V.enter(); V.toWant(); tb.classList.add('hidden'); R.t = 0; R.pg = null; R.learn = null; loadAudio().then(() => { if (!box.classList.contains('hidden')) draw(); }); },
     closing: () => { more.closing(); stop(); R.learn = null; dropAudio(); pick = null; V.onPick = null; },
     halt: stop, staged: (on) => { more.quickHide(); more.over(false); if (on) { box.classList.add('hidden'); tb.classList.add('hidden'); } sing.stage(on); },
     turned: (cur) => { more.turned(); if (R.learn && R.on) R.learn.push({ t: +now().toFixed(2), pg: cur, ...(V.half ? { h: 1 } : {}) }); },
   };
-  return { act, more, pedalDialog, midi: (k) => (taking ? taking(k) : false), actionOf: (k) => keys()[k], run: R };
+  return { act, more, pedalDialog, midi: (k) => (taking ? taking(k) : false), actionOf: (k) => keys()[k], twice, run: R };
 }

@@ -1242,7 +1242,7 @@ try { const p = new URLSearchParams(location.search), s = JSON.parse(localStorag
             <label class="srow sw"><span>Zwei Tastaturen übereinander</span><input type="checkbox" id="sDual"></label>
             <label class="srow sw" title="Bei zwei Tastenreihen (Handy hochkant): die obere Reihe setzt die untere nach rechts fort"><span>Zwei Reihen: gemeinsam verschieben</span><input type="checkbox" id="sRows"></label>
             <label class="srow"><span>Tastatur als Klavier: Belegung <small class="muted">(für zehn Töne gleichzeitig: „Eine Reihe mit Umschalttasten“)</small></span><select id="sPcLay"></select></label>
-            <div class="srow"><span>Fußpedal &amp; Tasten zum Blättern</span><button class="btn" id="pedalBtn"><svg class="i"><use href="#i-hand"/></svg> Belegen</button></div>
+            <div class="srow"><span>Bluetooth-Pedal &amp; Tasten zum Blättern</span><button class="btn" id="turnBtn"><svg class="i"><use href="#i-hand"/></svg> Einrichten</button></div>
             <div class="srow"><span>Kommen alle 10 Finger an?</span><button class="btn" id="keyTestBtn"><svg class="i"><use href="#i-hand"/></svg> Testen</button></div>
             <div class="srow"><span>PC-Tastatur &amp; Kürzel</span><button class="btn" id="helpBtn2"><svg class="i"><use href="#i-keyboard"/></svg> Anzeigen</button></div>
           </div>
@@ -1377,8 +1377,7 @@ try { const p = new URLSearchParams(location.search), s = JSON.parse(localStorag
               <nav class="lib-tabs" id="libTabs" role="tablist">
               <button data-sec="mine" class="on" role="tab"><svg class="i"><use href="#i-folder"/></svg> Meine Stücke</button>
               <button data-sec="sets" role="tab"><svg class="i"><use href="#i-rows"/></svg> Setlisten</button>
-              <button data-sec="demos" role="tab"><svg class="i"><use href="#i-piano"/></svg> Übungen</button>
-              <button data-sec="imslp" role="tab"><svg class="i"><use href="#i-search"/></svg> IMSLP</button>
+              <button data-sec="col" role="tab"><svg class="i"><use href="#i-layers"/></svg> Sammlungen</button>
             </nav>
               <div class="lib-reg hidden" id="libReg" role="tablist" aria-label="Register"></div>
               <div id="libFolders" class="lib-folders"></div>

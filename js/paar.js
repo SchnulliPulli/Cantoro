@@ -18,18 +18,34 @@ export function unpack(text) {
 const gathered = (pc) => new Promise((ok) => { if (pc.iceGatheringState === 'complete') ok(); else { const t = setTimeout(ok, 2500); pc.addEventListener('icegatheringstatechange', () => { if (pc.iceGatheringState === 'complete') { clearTimeout(t); ok(); } }); } });
 
 export function setupPaar({ V, store, dialog, toast, esc, ico, open, share, sets }) {
-  let role = '', peers = [], opt = { alle: true, buch: false, ...JSON.parse(localStorage.getItem(KEY) || '{}') }, D = null, cam = null, last = '', here = null, wasMode = null, lost = 0, opening = '', wanted = '';
+  let role = '', peers = [], opt = { alle: true, buch: false, side: 'l', first: 'l', ...JSON.parse(localStorage.getItem(KEY) || '{}') }, D = null, cam = null, last = '', here = null, was = null, spread = 0, moving = false, lost = 0, opening = '', wanted = '';
   const save = () => localStorage.setItem(KEY, JSON.stringify(opt)), live = () => peers.filter((p) => p.ch && p.ch.readyState === 'open');
   const chip = document.createElement('button'); chip.className = 'pa-chip hidden'; chip.title = 'Verbundene Geräte'; V.root.appendChild(chip); chip.onclick = () => panel();
-  const end = document.createElement('div'); end.className = 'pa-end hidden'; end.innerHTML = '<p>Hier geht es nicht weiter.</p>'; V.root.appendChild(end);
-  const mark = () => { const n = live().length; chip.classList.toggle('hidden', !role || !n); chip.innerHTML = role === 'lead' ? `${ico('share')} ${n}` : ico('plug'); chip.classList.toggle('book', !!(role === 'lead' ? opt.buch : here && here.b)); if (role !== 'follow' || !(here && here.b)) end.classList.add('hidden'); };
+  const end = document.createElement('div'); end.className = 'pa-end hidden'; end.innerHTML = '<p>Diese Seite bleibt leer.</p>'; V.root.appendChild(end);
+  const mark = () => { const n = live().length; chip.classList.toggle('hidden', !role || !n); chip.innerHTML = role === 'lead' ? `${ico('share')} ${n}` : ico('plug'); chip.classList.toggle('book', book()); if (!book()) end.classList.add('hidden'); };
   const tell = (m, to = live()) => { const s = JSON.stringify(m); for (const p of to) try { p.ch.send(s); } catch (e) { /* just gone */ } };
+
+  // ---------- like an open book ----------
+  // A spread is two pages side by side. first: the side page 1 stands on. The left device always shows the left page, the right one the right.
+  const book = () => (role === 'lead' ? !!opt.buch && live().length > 0 : role === 'follow' && !!(here && here.b)), off = (f) => (f === 'r' ? 1 : 0);
+  const pageOf = (k, side, f) => 2 * k - off(f) + (side === 'r' ? 1 : 0), spreadOf = (i, f) => Math.floor((i + off(f)) / 2);
+  /** shows the page i of this device alone and whole; without such a page the sheet stays empty */
+  function lay(i) {
+    if (!was) was = { m: V.mode, f: V.fit, h: V.halves };
+    if (V.mode !== 'page' || V.fit !== 'page') { const m = localStorage.getItem('cantoro-dv-mode'); V.fit = 'page'; V.zoom = 1; V.setMode('page'); if (m == null) localStorage.removeItem('cantoro-dv-mode'); else localStorage.setItem('cantoro-dv-mode', m); }
+    const none = i < 0 || i >= V.pages.length; end.classList.toggle('hidden', !none); if (!none && (V.cur !== i || V.half)) V.goTo(i, 0, true);
+  }
+  const back = () => { if (!was) return; const w = was; was = null; V.fit = w.f; if (V.rec) V.setMode(w.m); else V.mode = w.m; };
+  /** the leading device keeps to its own side, whatever moved the page */
+  function align(k = spreadOf(V.cur || 0, opt.first)) { if (moving || !V.rec || !V.pages.length) return; moving = true; try { spread = k; lay(pageOf(k, opt.side, opt.first)); } finally { moving = false; } }
+  function leaf(d) { const k = spread + d, last = spreadOf(V.pages.length - 1, opt.first); if (k < 0 || k > last) { V.atEnd(d); return; } align(k); send(); }
+  const settle = () => { if (role !== 'lead') return; if (book()) align(); else { back(); end.classList.add('hidden'); } last = ''; send(); mark(); };
 
   // ---------- the leading device ----------
   const revOf = (r) => r && r.rv ? r.rv : (r && r.data ? r.data.byteLength : 0) + ':' + ((r && r.edited) || 0);
   function state() {
     const r = V.rec; if (!r || !V.pages.length) return null; const P = V.pages[V.cur || 0], y = V.paged ? 0 : Math.max(0, Math.min(1, (V.scroller.scrollTop + V.scroller.clientHeight * 0.25 - P.el.offsetTop) / P.h)), s = sets();
-    return { t: 'at', id: r.id, n: r.name || '', rev: revOf(r), p: V.cur || 0, of: V.pages.length, y: +y.toFixed(2), h: V.paged && V.half ? 1 : 0, w: V.paged ? V.cols : 1, b: opt.buch ? 1 : 0, a: opt.alle || opt.buch ? 1 : 0, s: s ? `${s.name} · ${s.n} / ${s.of}` : '' };
+    return { t: 'at', id: r.id, n: r.name || '', rev: revOf(r), p: V.cur || 0, of: V.pages.length, y: +y.toFixed(2), h: V.paged && V.half ? 1 : 0, w: V.paged ? V.cols : 1, b: opt.buch ? 1 : 0, k: spread, sd: opt.side, f: opt.first, a: opt.alle || opt.buch ? 1 : 0, s: s ? `${s.name} · ${s.n} / ${s.of}` : '' };
   }
   let due = 0; const send = () => { if (role !== 'lead' || due) return; due = setTimeout(() => { due = 0; const s = state(), k = JSON.stringify(s); if (s && k !== last) { last = k; tell(s); } }, 90); };
   async function give(p, id) {
@@ -48,31 +64,29 @@ export function setupPaar({ V, store, dialog, toast, esc, ico, open, share, sets
   }
   function place() {
     const s = here; if (!s || !V.rec || !V.pages.length) return;
-    if (s.b) { if (V.mode !== 'page') { wasMode = wasMode || V.mode; V.setMode('page'); } const i = s.p + s.w; end.classList.toggle('hidden', i < V.pages.length); if (i < V.pages.length && V.cur !== i) V.goTo(i, 0, true); return; }
+    if (s.b) { lay(pageOf(s.k, s.sd === 'r' ? 'l' : 'r', s.f)); return; }
     back(); end.classList.add('hidden'); if (V.paged) { if (V.cur !== s.p || s.y) V.goTo(s.p, s.y && V.pages[s.p] && V.pages[s.p].h > V.scroller.clientHeight ? s.y : 0, true); } else V.goTo(s.p, s.y, true);
   }
-  const back = () => { if (wasMode) { const m = wasMode; wasMode = null; V.setMode(m); } };
   // turning pages here turns them everywhere
-  V.remote = (d) => { if (role !== 'follow' || !live().length || !here || !here.a) return false; tell({ t: 'turn', d }); return true; };
-  V.bookStep = () => (role === 'lead' && opt.buch && live().length ? 2 : 1);
-  V.onMove = () => send();
+  V.remote = (d) => { if (role === 'lead' && book()) { leaf(d); return true; } if (role !== 'follow' || !live().length || !here || !here.a) return false; tell({ t: 'turn', d }); return true; };
+  V.onMove = () => { if (moving) return; if (role === 'lead' && book() && V.cur !== pageOf(spread, opt.side, opt.first) && !(spreadOf(V.cur, opt.first) === spread && !end.classList.contains('hidden')) || book() && role === 'lead' && V.mode !== 'page') align(); send(); };
 
   // ---------- connection ----------
   function wire(p) {
     let inc = null; const ch = p.ch; ch.binaryType = 'arraybuffer';
-    ch.onopen = () => { p.up = true; if (role === 'lead') { last = ''; send(); joined(); } else { shut(); toast('Verbunden. Dieses Gerät folgt jetzt.', 2500); } mark(); };
+    ch.onopen = () => { p.up = true; if (role === 'lead') { settle(); joined(); } else { shut(); toast('Verbunden. Dieses Gerät folgt jetzt.', 2500); } mark(); };
     ch.onclose = () => drop(p);
     ch.onmessage = async (e) => {
       if (typeof e.data !== 'string') { if (!inc) return; inc.parts.push(e.data); inc.got += e.data.byteLength; if (inc.got < inc.size) return; const { meta } = inc, data = await new Blob(inc.parts).arrayBuffer(); inc = null; const own = String(meta.id).startsWith('tab:'), r = { ...meta, from: meta.id, id: own ? 'g' + Date.now().toString(36) : meta.id, data, added: Date.now(), opened: Date.now(), fav: false, folder: '' };
         if (own) for (const x of await store.list()) if (x.from === meta.id) { r.id = x.id; r.folder = x.folder; } await store.put('scores', r); wanted = ''; if (here) follow(here); return; }
       let m; try { m = JSON.parse(e.data); } catch (x) { return; }
-      if (role === 'lead') { if (m.t === 'need') give(p, m.id); else if (m.t === 'turn' && (opt.alle || opt.buch)) { const d = m.d > 0 ? 1 : -1, i = (V.cur || 0) + d * V.bookStep(); if (V.paged ? !V.step(d) : i < 0 || i >= V.pages.length) V.atEnd(d); else if (!V.paged) V.goTo(i); } } /* always a whole page, even if this device shows only a part of it */
+      if (role === 'lead') { if (m.t === 'need') give(p, m.id); else if (m.t === 'turn' && (opt.alle || opt.buch)) { const d = m.d > 0 ? 1 : -1, i = (V.cur || 0) + d; if (opt.buch) leaf(d); else if (V.paged ? !V.step(d) : i < 0 || i >= V.pages.length) V.atEnd(d); else if (!V.paged) V.goTo(i); } else if (m.t === 'side') { opt.side = m.v === 'l' ? 'r' : 'l'; save(); settle(); if (D && D.dataset.k === 'panel') panel(); } } /* always a whole page, even if this device shows only a part of it */
       else if (m.t === 'at') follow(m); else if (m.t === 'file') inc = { meta: m.meta, size: m.size, parts: [], got: 0 }; else if (m.t === 'none') toast('Dieses Stück konnte nicht übertragen werden.', 3000); else if (m.t === 'bye') { p.bye = true; drop(p); }
     };
     p.pc.onconnectionstatechange = () => { const s = p.pc.connectionState; clearTimeout(lost); if (s === 'failed' || s === 'closed') drop(p); else if (s === 'disconnected') lost = setTimeout(() => { if (p.pc.connectionState !== 'connected') drop(p); }, 12000); };
   }
   function drop(p) { if (!peers.includes(p)) return; peers = peers.filter((x) => x !== p); try { p.pc.close(); } catch (e) { /* closed */ } if (p.up) toast(p.bye ? 'Das führende Gerät hat die Verbindung beendet.' : 'Verbindung zu einem Gerät beendet.', 3500); if (role === 'follow') stop(false); else if (p.up && !live().length && !D) stop(false); mark(); if (D && D.dataset.k === 'panel') panel(); }
-  function stop(say = true) { if (say) tell({ t: 'bye' }); const l = peers; peers = []; setTimeout(() => l.forEach((p) => { try { p.pc.close(); } catch (e) { /* closed */ } }), say ? 200 : 0); role = ''; here = null; wanted = ''; back(); mark(); }
+  function stop(say = true) { if (say) tell({ t: 'bye' }); const l = peers; peers = []; setTimeout(() => l.forEach((p) => { try { p.pc.close(); } catch (e) { /* closed */ } }), say ? 200 : 0); role = ''; here = null; wanted = ''; back(); end.classList.add('hidden'); mark(); }
   const peer = () => { const pc = new RTCPeerConnection({ iceServers: [] }), p = { pc, ch: null, up: false }; peers.push(p); return p; };
 
   // ---------- camera and codes ----------
@@ -99,18 +113,19 @@ export function setupPaar({ V, store, dialog, toast, esc, ico, open, share, sets
   const address = async () => { try { const q = await navigator.permissions.query({ name: 'camera' }); if (q.state !== 'granted') return null; return await navigator.mediaDevices.getUserMedia({ video: true }); } catch (e) { return null; } };
 
   // ---------- windows ----------
+  const mySide = (s) => `<label class="srow">Dieses Gerät liegt <select data-side><option value="l">links</option><option value="r"${s === 'r' ? ' selected' : ''}>rechts</option></select></label>`;
   function panel() {
     const n = live().length; if (!window.RTCPeerConnection) { toast('Dieser Browser kann Geräte nicht verbinden.', 3500); return; }
     if (role && n) {
-      const lead = role === 'lead', d = sheet('panel', lead ? 'Dieses Gerät führt' : 'Dieses Gerät folgt', lead ? `<p>${n === 1 ? 'Ein Gerät folgt.' : n + ' Geräte folgen.'}</p><label class="srow sw"><span>Wie ein Buch: das andere Gerät zeigt die nächste Seite</span><input type="checkbox" data-buch${opt.buch ? ' checked' : ''}></label><label class="srow sw"><span>Alle dürfen blättern</span><input type="checkbox" data-alle${opt.alle ? ' checked' : ''}></label><div class="row-inline"><button class="btn" data-more>${ico('plus')} Weiteres Gerät</button><button class="btn danger" data-end>Verbindung beenden</button></div>` : `<p>${here && here.b ? 'Es zeigt immer die Seite nach der des führenden Geräts.' : 'Stück und Seite kommen vom führenden Gerät.'}</p><button class="btn danger" data-end>Nicht mehr folgen</button>`);
-      d.onchange = (e) => { if (e.target.matches('[data-buch]')) opt.buch = e.target.checked; else if (e.target.matches('[data-alle]')) opt.alle = e.target.checked; else return; save(); last = ''; send(); mark(); };
+      const lead = role === 'lead', d = sheet('panel', lead ? 'Dieses Gerät führt' : 'Dieses Gerät folgt', lead ? `<p>${n === 1 ? 'Ein Gerät folgt.' : n + ' Geräte folgen.'}</p><label class="srow sw"><span>Wie ein Buch: links die linke, rechts die rechte Seite</span><input type="checkbox" data-buch${opt.buch ? ' checked' : ''}></label>${opt.buch ? `${mySide(opt.side)}<label class="srow">Seite 1 steht <select data-first><option value="l">links</option><option value="r"${opt.first === 'r' ? ' selected' : ''}>rechts, wie im gedruckten Heft</option></select></label>` : ''}<label class="srow sw"><span>Alle dürfen blättern</span><input type="checkbox" data-alle${opt.alle ? ' checked' : ''}></label><div class="row-inline"><button class="btn" data-more>${ico('plus')} Weiteres Gerät</button><button class="btn danger" data-end>Verbindung beenden</button></div>` : `<p>${here && here.b ? 'Blättern geht auf beiden Geräten, immer um zwei Seiten.' : 'Stück und Seite kommen vom führenden Gerät.'}</p>${here && here.b ? mySide(here.sd === 'r' ? 'l' : 'r') : ''}<button class="btn danger" data-end>Nicht mehr folgen</button>`);
+      d.onchange = (e) => { if (e.target.matches('[data-side]')) { if (!lead) { tell({ t: 'side', v: e.target.value }); return; } opt.side = e.target.value; } else if (e.target.matches('[data-first]')) opt.first = e.target.value; else if (e.target.matches('[data-buch]')) opt.buch = e.target.checked; else if (e.target.matches('[data-alle]')) opt.alle = e.target.checked; else return; save(); settle(); if (e.target.matches('[data-buch]')) panel(); };
       d.querySelector('[data-end]').onclick = () => { shut(); stop(); toast('Verbindung beendet.', 1800); }; const m = d.querySelector('[data-more]'); if (m) m.onclick = () => lead1(); return;
     }
-    const d = sheet('panel', 'Geräte verbinden', `<p>Ein Gerät führt: Es öffnet Stücke und blättert, die anderen zeigen dasselbe. Zwei Tablets können auch wie ein Buch nebeneinander stehen.</p><div class="pa-two"><button class="btn primary" data-lead>${ico('share')}<b>Führen</b><small>Dieses Gerät gibt die Seiten vor</small></button><button class="btn" data-fol>${ico('plug')}<b>Folgen</b><small>Dieses Gerät zeigt mit</small></button></div><p class="muted small">Alle Geräte müssen im selben WLAN oder Hotspot sein. Internet ist nicht nötig, und nichts geht über einen Server.</p>`);
-    d.querySelector('[data-lead]').onclick = () => lead1(); d.querySelector('[data-fol]').onclick = () => follow1();
+    const d = sheet('panel', 'Geräte verbinden', `<h4>Zwei Tablets als Buch</h4><p>Links steht immer die linke Seite, rechts die rechte. Blättern auf einem blättert beide. Wo liegt dieses Tablet?</p><div class="pa-two pa-book"><button class="btn primary" data-l><span class="pa-leaf"><i class="on">1</i><i>2</i></span><b>Links</b><small>Hier öffnest du die Stücke</small></button><button class="btn" data-r><span class="pa-leaf"><i>1</i><i class="on">2</i></span><b>Rechts</b><small>Zeigt die Seite daneben</small></button></div><h4>Alle zeigen dieselbe Seite</h4><div class="pa-two"><button class="btn primary" data-lead>${ico('share')}<b>Führen</b><small>Dieses Gerät gibt die Seiten vor</small></button><button class="btn" data-fol>${ico('plug')}<b>Folgen</b><small>Dieses Gerät zeigt mit</small></button></div><p class="muted small">Alle Geräte müssen im selben WLAN oder Hotspot sein. Internet ist nicht nötig, und nichts geht über einen Server.</p>`);
+    d.querySelector('[data-l]').onclick = () => { opt.buch = true; opt.side = 'l'; save(); lead1(); }; d.querySelector('[data-r]').onclick = () => follow1(); d.querySelector('[data-lead]').onclick = () => { opt.buch = false; save(); lead1(); }; d.querySelector('[data-fol]').onclick = () => follow1();
   }
   async function lead1() {
-    role = 'lead'; const p = peer(), d = sheet('lead', 'Dieses Gerät führt', `<p><b>1.</b> Öffne auf dem anderen Gerät „Geräte verbinden“, wähle „Folgen“ und scanne diesen Code.</p><div class="pa-qr"></div><div class="row-inline"><button class="btn primary" data-go>Weiter</button>${copy}</div>`), s = await address();
+    role = 'lead'; const p = peer(), d = sheet('lead', 'Dieses Gerät führt', `<p><b>1.</b> Öffne auf dem anderen Gerät „Geräte verbinden“, wähle „${opt.buch ? 'Rechts' : 'Folgen'}“ und scanne diesen Code.</p><div class="pa-qr"></div><div class="row-inline"><button class="btn primary" data-go>Weiter</button>${copy}</div>`), s = await address();
     try { p.ch = p.pc.createDataChannel('cantoro'); wire(p); await p.pc.setLocalDescription(await p.pc.createOffer()); await gathered(p.pc); } catch (e) { toast('Verbinden geht hier nicht: ' + e.message, 4000); shut(); return; } finally { if (s) s.getTracks().forEach((x) => x.stop()); }
     if (D !== d) return; const id = String(Math.floor(Math.random() * 9000) + 1000), text = `${location.origin}${location.pathname}#paar=${pack(p.pc.localDescription.sdp, 'a' + id)}`; await qr(d.querySelector('.pa-qr'), text); copies(d, text);
     d.querySelector('[data-go]').onclick = () => {
@@ -121,7 +136,7 @@ export function setupPaar({ V, store, dialog, toast, esc, ico, open, share, sets
   const late = (p, d) => setTimeout(() => { if (!p.up && D === d) d.querySelector('.pa-hint').innerHTML = 'Keine Verbindung. Sind beide Geräte im selben WLAN? Gäste-Netze trennen Geräte oft voneinander, dann hilft der Hotspot eines Handys.'; }, 12000);
   const joined = () => { if (D) panel(); toast('Verbunden.', 1500); };
   function follow1(code = '') {
-    if (role) stop(); role = 'follow'; if (code) { answer(code); return; } const d = sheet2('follow', 'Dieses Gerät folgt', '<p><b>1.</b> Wähle auf dem führenden Gerät „Führen“ und halte die Kamera auf den Code dort.</p>'); scan(d, (t) => answer(t));
+    if (role) stop(); role = 'follow'; if (code) { answer(code); return; } const d = sheet2('follow', 'Dieses Gerät folgt', '<p><b>1.</b> Das führende Gerät (beim Buch das andere Tablet) zeigt einen Code. Halte die Kamera darauf.</p>'); scan(d, (t) => answer(t));
   }
   async function answer(t) {
     const o = unpack(t); if (!o || o.kind[0] !== 'a') return false; const s = await address(), p = peer(); p.pc.ondatachannel = (e) => { p.ch = e.channel; wire(p); if (p.ch.readyState === 'open') p.ch.onopen(); };
