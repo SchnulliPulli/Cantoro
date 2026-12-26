@@ -2742,3 +2742,42 @@ body.tm-on :is(#plausCard, #nq) { display: none !important; }
 .mit-v { position: absolute; right: 8px; top: 6px; min-height: 28px; padding: 3px 10px; border: 1px solid var(--line); border-radius: 9px; background: color-mix(in srgb, var(--panel2) 88%, transparent); color: var(--text); font-size: 12px; font-weight: 600; }
 @media (max-width: 700px) and (orientation: portrait), (max-height: 480px) { .mit-lane.mit-text { height: 106px; } .score-area.mit-on.mit-text > .sheet { top: 106px; } .mit-lane.mit-text .mit-now { bottom: 31px; } }
 @media (max-height: 480px) and (orientation: landscape) { .mit-lane.mit-text { height: 92px; } .score-area.mit-on.mit-text > .sheet { top: 92px; } }
+
+/* ---- manual (js/handbuch.js) ---- */
+.hb { --hb-link: color-mix(in srgb, var(--accent) 65%, var(--ink)); position: fixed; inset: 0; z-index: 135; background: #000a; display: grid; place-items: center; padding: 20px; }
+.hb-box { width: 100%; max-width: 1080px; height: 100%; max-height: 860px; display: grid; grid-template: auto minmax(0, 1fr) / 290px minmax(0, 1fr); background: var(--panel); border: 1px solid var(--line); border-radius: 18px; overflow: hidden; box-shadow: 0 20px 60px #000a; }
+.hb header { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; padding: 10px 12px 10px 20px; border-bottom: 1px solid var(--line); }
+.hb header > b { font-size: 18px; }
+.hb-find { flex: 1 1 0; min-width: 0; max-width: 420px; margin-left: auto; display: flex; align-items: center; gap: 8px; height: 42px; padding: 0 12px; border: 1px solid var(--line); border-radius: 11px; background: var(--panel2); }
+.hb-find:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
+.hb .hb-find input { flex: 1; width: 100%; min-width: 0; min-height: 0; margin: 0; padding: 0; border: 0; box-shadow: none; background: none; outline: 0; font-size: 16px; color: inherit; }
+.hb-back, .hb-x { flex: none; width: 42px; height: 42px; display: grid; place-items: center; border: 0; border-radius: 11px; background: none; color: inherit; cursor: pointer; }
+.hb-back { display: none; }
+.hb-nav { overflow: auto; padding: 10px; border-right: 1px solid var(--line); outline: 0; overscroll-behavior: contain; }
+.hb-nav button { width: 100%; display: flex; align-items: center; gap: 12px; padding: 9px 12px; border: 0; border-radius: 11px; background: none; color: inherit; text-align: left; cursor: pointer; }
+.hb-nav button:hover { background: var(--panel2); } .hb-nav button.on { background: color-mix(in srgb, var(--accent) 24%, var(--panel)); }
+.hb-nav button > svg { flex: none; }
+.hb-nav span { flex: 1; min-width: 0; } .hb-nav b { display: block; font-size: 15px; font-weight: 600; } .hb-nav small { display: none; color: var(--muted); font-size: 13px; }
+.hb-nav em { font-style: normal; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.hb-main { overflow: auto; padding: 24px 32px 32px; outline: 0; overscroll-behavior: contain; font-size: 16px; line-height: 1.6; user-select: text; -webkit-user-select: text; }
+.hb-main > * { max-width: 660px; }
+.hb-main h2 { display: flex; align-items: center; gap: 12px; margin: 0; font-size: 24px; } .hb-sub { margin: 4px 0 16px; }
+.hb-main h3 { margin: 30px 0 6px; font-size: 18px; } .hb-hit h3 { margin-top: 8px; }
+.hb-main section { scroll-margin-top: 0; } .hb-main p { margin: 0 0 10px; } .hb-main ul, .hb-main ol { margin: 0 0 12px; padding-left: 24px; } .hb-main li { margin: 4px 0; }
+.hb-main section > .btn { margin-top: 4px; }
+.hb-main mark { background: #ffd54a; color: #1a1a1a; border-radius: 3px; }
+.hb-toc { display: flex; flex-wrap: wrap; gap: 4px 18px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+.hb-toc button { padding: 7px 0; border: 0; background: none; color: var(--hb-link); font-size: 15px; cursor: pointer; text-align: left; }
+.hb-from { display: flex; align-items: center; gap: 8px; margin-top: 26px; padding: 4px 0; border: 0; background: none; color: var(--hb-link); font-size: 14px; cursor: pointer; }
+.hb-step { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; margin-top: 36px; }
+.hb-flash h3 { animation: hbf 1.6s; } @keyframes hbf { 0%, 60% { color: var(--accent); } }
+@media (max-width: 759px) {
+  .hb { padding: 0; } .hb-box { max-height: none; border: 0; border-radius: 0; grid-template-columns: minmax(0, 1fr); padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+  .hb header { padding: 8px; gap: 6px; } .hb header > b { padding-left: 8px; }
+  .hb-nav { border: 0; padding: 8px; } .hb-nav button.on { background: none; } .hb-nav small { display: block; } .hb-nav button { padding: 11px 12px; }
+  .hb-main { display: none; padding: 16px 18px 28px; }
+  .hb.in .hb-main, .hb.find .hb-main { display: block; } .hb.in .hb-nav, .hb.find .hb-nav { display: none; }
+  .hb-step .btn { min-width: 0; white-space: normal; text-align: left; } .hb.in .hb-back, .hb.find .hb-back { display: grid; } .hb.in header > b, .hb.find header > b { display: none; }
+}
+@media (max-height: 520px) and (min-width: 760px) { .hb { padding: 0; } .hb-box { max-width: none; max-height: none; border: 0; border-radius: 0; } .hb header { padding-block: 4px; } }
+@media (prefers-reduced-motion: reduce) { .hb-flash h3 { animation: none; } }

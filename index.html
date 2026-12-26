@@ -1511,6 +1511,7 @@ window.bootNav = (q) => { const t = document.documentElement.dataset.boot; if (t
     </div>
     <div class="menu-sec">Hilfe &amp; App</div>
     <div class="menu-list">
+      <button class="ml" data-act="manual"><svg class="i"><use href="#i-book"/></svg>Handbuch</button>
       <button class="ml" data-act="tour"><svg class="i"><use href="#i-spark"/></svg>Tour starten</button>
       <button class="ml" data-act="help"><svg class="i"><use href="#i-keyboard"/></svg>Kürzel &amp; Gesten</button>
       <button class="ml hidden" data-act="install" id="mlInstall"><svg class="i"><use href="#i-download"/></svg>Als App installieren</button>
@@ -1549,7 +1550,9 @@ window.bootNav = (q) => { const t = document.documentElement.dataset.boot; if (t
   <div id="help" class="help hidden">
   <div class="help-box">
     <button class="help-x" data-close><svg class="i"><use href="#i-x"/></svg></button>
-    <h2>PC-Tastatur</h2>
+    <h2>Kürzel &amp; Gesten</h2>
+    <p><button class="btn" id="helpBook"><svg class="i"><use href="#i-book"/></svg> Alles ausführlich im Handbuch</button></p>
+    <h3>PC-Tastatur</h3>
     <div class="help-kb">
       <div class="hk-row"><span class="hk-lbl">Obere Reihe (+1 Okt.)</span><kbd>Q</kbd><kbd class="b">2</kbd><kbd>W</kbd><kbd class="b">3</kbd><kbd>E</kbd><kbd>R</kbd><kbd class="b">5</kbd><kbd>T</kbd><kbd class="b">6</kbd><kbd>Z/Y</kbd><kbd class="b">7</kbd><kbd>U</kbd><kbd>I</kbd><kbd class="b">9</kbd><kbd>O</kbd><kbd class="b">0</kbd><kbd>P</kbd></div>
       <div class="hk-row"><span class="hk-lbl">Untere Reihe</span><kbd>Y/Z</kbd><kbd class="b">S</kbd><kbd>X</kbd><kbd class="b">D</kbd><kbd>C</kbd><kbd>V</kbd><kbd class="b">G</kbd><kbd>B</kbd><kbd class="b">H</kbd><kbd>N</kbd><kbd class="b">J</kbd><kbd>M</kbd><kbd>,</kbd></div>
