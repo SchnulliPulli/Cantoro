@@ -1,6 +1,10 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 156, items: [
+    'Ganze App durchgesehen: Willkommen und Tour passen jetzt auch auf das quer gehaltene Handy.',
+    'Aufgeräumt: Arrangieren ohne Stück, Tonleiter-Auswahl am Handy und die Schalter nach dem Erkennen. Esc schließt den Assistenten im Notensatz.',
+  ] },
   { v: 155, items: [
     'Die Tour zeigt jetzt kleine Vorführungen: Eine Hand macht jede Funktion ohne Worte vor. Im Einsteiger-Modus führt Toro durch die App.',
     'Neu unter Mehr → Kurz gezeigt: 13 Vorführungen, vom Blättern bis zur Setliste. Im Handbuch stehen sie direkt beim passenden Abschnitt.',

@@ -43,7 +43,7 @@ export function startTour(steps, { onEnd } = {}) {
     const pad = 6;
     if (r) Object.assign(hole.style, { left: r.left - pad + 'px', top: r.top - pad + 'px', width: r.width + pad * 2 + 'px', height: r.height + pad * 2 + 'px' });
     else Object.assign(hole.style, { left: innerWidth / 2 + 'px', top: innerHeight / 2 + 'px', width: '0px', height: '0px' });
-    const bw = Math.min(s.demo && innerHeight < 560 ? 620 : 360, innerWidth - 24);
+    const bw = Math.min((s.demo || (s.choices || []).length > 2) && innerHeight < 560 ? 620 : 360, innerWidth - 24);
     bub.style.width = bw + 'px';
     const bh = bub.offsetHeight;
     let top, left;

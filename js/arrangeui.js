@@ -46,7 +46,7 @@ export function setupArrange(H) {
     t.innerHTML = `<div class="ar-th"><b>${R.passes > 1 ? `Strophe ${x.pass + 1}, ` : ''}Takt ${barNo(L.measAt(x.a + 0.01)) || 'Auftakt'} bis ${barNo(L.measAt(x.b - 0.01))}</b>${own ? '<button class="btn ghost" data-x="">Nach dem Aufbau</button>' : ''}<button class="btn ghost ar-ib" data-a="notex" aria-label="Schließen">${ico('x')}</button></div><div class="ar-tiles">${list.map(([k, n, u]) => `<button data-x="${k}" class="${k === used ? 'on' : ''}" aria-pressed="${k === used}" title="${esc(u)}">${tile(k, !Z.v)}<span>${esc(n)}</span></button>`).join('')}</div>`;
   }
   function show() {
-    const s = S(), Z = TARGETS[s.target]; cards(); q('.ar-pre').classList.toggle('none', !R);
+    const s = S(), Z = TARGETS[s.target]; cards(); q('.ar-pre').classList.toggle('leer', !P); q('.ar-pre').classList.toggle('none', !R);
     if (!P) { q('.ar-n').textContent = 'In diesem Stück stehen noch keine Noten. Wähle oben ein anderes Stück.'; q('.ar-pic').innerHTML = ''; q('.ar-set').innerHTML = ''; q('.ar-set').classList.add('hidden'); return; }
     q('.ar-set').classList.remove('hidden');
     const key = R ? H.keyName(R.sc.fifths, R.sc.mode) : '', old = H.keyName(src.fifths || 0, src.mode), note = [];
