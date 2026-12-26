@@ -1,6 +1,12 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 133, items: [
+    'Stift: Hältst du ihn über das Blatt, öffnet sich das Einzeichnen von selbst. Dann zählt nur der Stift, Handballen und Finger malen und blättern nicht. Die Linie bricht nicht mehr ab.',
+    'Halbe Seiten: Oben steht die untere Hälfte dieser Seite, unten die obere Hälfte der nächsten. Noch ein Tipp zeigt die nächste Seite ganz (Singen → Ansicht).',
+    'Setlisten: Das nächste und das vorige Stück werden vorgeladen. Der Wechsel geht ohne leeres Blatt.',
+    'Datenschutz-Hinweis beim ersten Öffnen, später unter Einstellungen → Datenschutz.',
+  ] },
   { v: 132, items: [
     'Bearbeiten und Scannen sind jetzt zusammen im Editor. Oben schaltest du zwischen „Notensatz“ und „Scannen“ um.',
     'Handy: ein Eintrag weniger in der unteren Leiste, dafür mehr Platz für jeden Knopf.',

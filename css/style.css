@@ -2637,3 +2637,8 @@ body.tm-on :is(#plausCard, #nq) { display: none !important; }
 @media (max-width: 1240px) { #app[data-tab="edit"] .ed-part button span { display: none; } }
 @media (max-width: 700px) and (orientation: portrait) { #app[data-tab="edit"]:not(.lib-open) #docTabs .ed-part { display: inline-flex; margin: 0 0 3px auto; } #app[data-tab="scan"] #docTabs .ed-part { display: flex; flex: 1; margin: 0 4px 5px; } #app[data-tab="scan"] .ed-part button { flex: 1; justify-content: center; min-height: 34px; } }
 @media (max-height: 500px) and (orientation: landscape) and (min-width: 640px) { #app[data-tab="edit"] #dtAdd { display: none; } #app .doctabs .ed-part button { padding: 6px 9px; } }
+
+/* privacy notice */
+.ds-dlg { z-index: 400; } .ds-dlg .modal-card { width: min(560px, 100%); max-height: min(88dvh, 720px); overflow: auto; } .ds-dlg h3 { display: flex; align-items: center; gap: 8px; } .ds-dlg p { line-height: 1.5; margin: 8px 0; } .ds-dlg h4 { margin: 12px 0 2px; font-size: 14px; }
+.ds-up { display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel2); } .ds-up small { display: block; margin-top: 4px; line-height: 1.45; color: var(--muted); } .ds-up span { white-space: normal; }
+.ds-dlg details { margin: 8px 0 4px; } .ds-dlg summary { cursor: pointer; font-weight: 650; padding: 8px 0; } .ds-dlg .row-inline { flex-wrap: wrap; position: sticky; bottom: -1px; background: var(--panel); padding-top: 10px; }

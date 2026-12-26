@@ -22,7 +22,7 @@ Strg+C hält jederzeit an, beim nächsten Start geht es weiter. Kommen später n
 Jeder Takt, den du beim Prüfen eines Scans berichtigst oder bestätigst, wird in der App als Paar gesammelt: der Ausschnitt vom Blatt und die richtigen Noten. Das ist die wertvollste Quelle, weil die Lösung stimmt und genau die schwierigen Stellen vorkommen.
 
 1. App: **Scannen → Berichtigte Takte zum Trainieren → Als Datei speichern**.
-2. Die Datei `cantoro-paare-….zip` in den Ordner `paare` legen, auch mehrere und von mehreren Geräten.
+2. Die Datei `cantoro-paare-….zip` in den Ordner `paare` legen, auch mehrere und von mehreren Geräten. Werden die Takte über Cloudflare gesammelt, holt `python holen.py ADRESSE` sie direkt hierher ([Anleitung](../cloudflare/README.md)).
 3. **5** (weiter trainieren) oder **2** (alles) wählen. Ab 30 Takten geht es auch ganz ohne Scans, spürbar wird es eher ab einigen Hundert.
 
 Jeder achte Takt wird zurückgehalten und nie gelernt. An ihnen zeigt der Vergleich, ob das neue Netz mehr Noten richtig sieht. `python paare.py` misst das jetzige Netz an allen gesammelten Takten.
