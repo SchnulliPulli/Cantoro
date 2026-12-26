@@ -3,7 +3,7 @@
 // The other side is cloudflare/worker.js, which checks everything again.
 import { allLern, putLern } from './scanstore.js';
 
-export const ZIEL = ''; // address of the worker, e.g. https://cantoro-paare.NAME.workers.dev (see cloudflare/README.md)
+export const ZIEL = 'https://cantoro-paare.cantoro.workers.dev'; // address of the worker, e.g. https://cantoro-paare.NAME.workers.dev (see cloudflare/README.md)
 const KEY = 'cantoro-ds', STAND = ZIEL ? 2 : 1; // 2: the notice speaks of the upload, too
 const read = () => { try { return JSON.parse(localStorage.getItem(KEY) || 'null') || {}; } catch (e) { return {}; } };
 export const canGive = () => !!ZIEL;

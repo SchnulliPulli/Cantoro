@@ -1,6 +1,9 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 160, items: [
+    'Noten erkennen: Wenn du möchtest, helfen deine berichtigten Takte, die Erkennung zu verbessern. Hochgeladen wird nur, wenn du im Datenschutz-Hinweis zustimmst. Unter Einstellungen → Datenschutz kannst du das jederzeit ändern.',
+  ] },
   { v: 159, items: [
     'Üben (Einfach): Die Abspielknöpfe schweben als kleine Leiste unten über den Noten. Daneben stehen nur noch deine Stimme und die Übungsarten, neu geordnet.',
     'Mitsingen: Deine Stimme spielt jetzt lauter als die anderen. Unter Profi → „Sie spielt“ kannst du das ändern.',
