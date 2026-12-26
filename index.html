@@ -166,6 +166,7 @@ window.bootNav = (q) => { const t = document.documentElement.dataset.boot; if (t
     <!-- PLAY -->
     <section id="tab-play" class="panel active">
       <div class="play-panel">
+        <div id="klavNoten" class="kn hidden" aria-label="Noten am Klavier"></div>
         <div class="now">
           <div id="chordName" class="chord">Spiel ein paar Töne …</div>
           <div id="noteNames" class="notes"></div>
@@ -173,6 +174,7 @@ window.bootNav = (q) => { const t = document.documentElement.dataset.boot; if (t
           <div id="home" class="home" aria-label="Schnellstart"><div class="home-in"></div></div>
         </div>
         <div class="quick">
+          <button class="chip" id="qNoten" title="Ein Stück aus den Dateien über den Tasten zeigen"><svg class="i"><use href="#i-music"/></svg> Noten</button>
           <label class="chip tgl"><input type="checkbox" id="qLabels"><span>Namen</span></label>
           <label class="chip tgl"><input type="checkbox" id="qDual"><span>2 Reihen</span></label>
           <span class="stepper" title="Transponieren"><span class="st-l">Transp.</span>

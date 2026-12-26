@@ -36,6 +36,7 @@ import { LEVELS, choirCheck, addBreaths, reduction, sungLines, isKeys } from './
 import * as takt from './takt.js';
 import { recogniseSmart, omrReady } from './omr.js';
 import { initKontext } from './kontext.js';
+import { setupReader } from './klavnoten.js';
 import { setupTree } from './filetree.js';
 import { setupDrag, setupOutside } from './ziehen.js';
 import { setupRegister } from './register.js';
@@ -74,7 +75,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const DEFAULTS = {
   instrument: 'grand', volume: 0.8, reverb: 0.18, velY: false, transpose: 0,
   keysL: isPhone ? 10 : isTablet ? 15 : 24, keysP: isPhone ? 7 : isTablet ? 11 : 16,
-  kbHPlay: isPhone ? 72 : isTablet ? 64 : 58, kbHPlayP: isPhone ? 50 : 48, kbH: isPhone ? 46 : 40, kbHScoreP: 22, kbHEditP: 28,
+  kbHNoten: isPhone ? 52 : 42, kbHNotenP: isPhone ? 38 : 32, kbHPlay: isPhone ? 72 : isTablet ? 64 : 58, kbHPlayP: isPhone ? 50 : 48, kbH: isPhone ? 46 : 40, kbHScoreP: 22, kbHEditP: 28,
   labels: 'c', naming: 'de', dual: false, rowsLinked: true, follow: false, theme: 'dark', pedalMode: 'auto',
   a4: 440, temper: 'equal', temperRoot: 0, wake: true, vibrate: matchMedia('(pointer: coarse)').matches, pinchKeys: true, scale: '', startKeys: isTouchDev, playKeys: isTouchDev, edHints: true, autoBackup: 'weekly', scoreFmt: 'Endless', scoreFit: 'width', autoScroll: true, expr: { on: true, human: 0.5, beat: 'auto' }, skipRests: false, acc: { style: 'off', last: 'auto', src: 'auto', inst: 'auto', v: 2, vol: 0.6, bass: true, show: false },
 };
@@ -267,6 +268,7 @@ function userDown(midi, vel = 0.8, fromMidi = false) {
   held.set(midi, { count: h ? h.count : 1, sounding });
   kbs.forEach((k) => k.setMark(midi, 'down', true));
   onUserNote(midi);
+  if (activeTab === 'play') reader.note(midi);
   if (activeTab === 'edit') editor.noteOn(midi);
   updateNow();
   plog.activity();
@@ -302,6 +304,23 @@ function updateNow() {
   $('noteNames').textContent = ms.map((m) => noteName(m + settings.transpose, settings.naming)).join('  ');
 }
 
+// ----- notes above the keys: a piece of the files that moves along (js/klavnoten.js) -----
+const reader = setupReader({
+  box: $('klavNoten'), ico, esc, toast: (m, ms) => toast(m, ms), settings, save: () => saveSettings(), onOpen: (on) => { $('tab-play').classList.toggle('noten', on); $('app').classList.toggle('klavnoten', on); applyKbH(); if (typeof applyWakeLock === 'function') applyWakeLock(); },
+  pick: (t, h) => { const d = libDialog(t, h, () => {}); d.querySelector('[data-ok]').remove(); if (isTouchDev) setTimeout(() => document.activeElement.blur(), 60); return d; },
+  list: async () => [...(await store.list().catch(() => [])).filter((r) => !r.leer).sort((a, b) => (b.opened || 0) - (a.opened || 0)).map((r) => ({ id: r.id, name: rowName(r), sub: shown(r.meta).composer || folderPath(r.folder) || '', ic: docKind(r) === 'score' ? 'music' : 'pdf' })), ...DEMOS.map((d) => ({ id: 'demo:' + d.id, name: d.title, sub: 'Übungsstück · ' + d.composer, ic: 'piano' }))],
+  load: async (id) => {
+    if (id.startsWith('demo:')) { const d = DEMOS.find((x) => 'demo:' + x.id === id); return d ? { name: d.title, sc: fromMusicXML(simpleToMusicXML(d)) } : null; }
+    let r = await store.get('scores', id); if (r) r = (await store.full(r)) || r; if (!r) return null; const kind = docKind(r), name = rowName(r); r.opened = Date.now(); store.put('scores', r).catch(() => {});
+    if (kind === 'score') return { name, sc: fromMusicXML(await fileToMusicXML(r.data, r.file)) };
+    if (kind === 'pdf') { const p = await pdfPages(r.data); return { name, pages: p.map((f) => (w) => f(w)), close: () => p.close() }; }
+    if (kind === 'img') { const u = URL.createObjectURL(new Blob([r.data], { type: r.mime || 'image/jpeg' })); return { name, pages: [() => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = u; })], close: () => URL.revokeObjectURL(u) }; }
+    const { songPages } = await import('./songtext.js'), l = (await songPages(new TextDecoder().decode(r.data))).src; return { name, pages: l.map((x) => () => Promise.resolve(x.img)) };
+  },
+});
+$('qNoten').onclick = () => reader.picker();
+/** a piece of the files onto the desk above the keys */
+function readAtKeys(r) { if (pianoMode) setPianoMode(false); $('library').classList.add('hidden'); showTab('play'); reader.open(r.id); $('app').classList.remove('folded'); syncFold(); setTimeout(() => kbs.forEach((k) => k.clampScroll()), 50); }
 // start tiles above the keys: visible while nothing is played, gone as soon as you play
 const HOME = [['open', 'folder', 'Datei öffnen', 'MuseScore, capella, MusicXML, PDF'], ['scan', 'omr', 'Noten erkennen', 'Foto oder PDF wird spielbar'], ['new', 'pen', 'Noten schreiben', 'Neues Stück im Notensatz'], ['train', 'target', 'Training', 'Gehör, Noten lesen, Plan']];
 async function renderHome() {
@@ -595,7 +614,9 @@ const inNotes = (t = activeTab) => t === 'score' || t === 'edit' || t === 'sing'
 let handFold = false;
 function foldFor(was) {
   const app = $('app');
-  if (!inNotes(was)) handFold = app.classList.contains('folded') && !autoFold;
+  // right after a reload the look comes from the area of the last time (index.html), it was not folded by hand
+  if (document.documentElement.dataset.boot && inNotes()) { try { handFold = !!JSON.parse(localStorage.getItem('webpiano-session')).look.hand; } catch (e) { handFold = false; } }
+  else if (!inNotes(was)) handFold = app.classList.contains('folded') && !autoFold;
   if (!inNotes() && !inNotes(was)) return;
   autoFold = false;
   app.classList.toggle('folded', inNotes() ? !(settings.kbOpen || {})[activeTab] : handFold); syncFold();
@@ -662,7 +683,7 @@ $('scrollLock').onclick = () => {
 function navTo(t) {
   if (inNotes(t) && inNotes() && (t !== activeTab || t === 'sing')) { if (t !== 'sing' && activeTab !== 'sing') $('library').classList.add('hidden'); notesView(t); return; } // the same piece in another view
   showTab(t); if (t === 'sing') singHome();
-  if (t === 'play' && isPhone && settings.playKeys && !pianoMode) setPianoMode(true); // keys-only fullscreen: phones only
+  if (t === 'play' && isPhone && settings.playKeys && !pianoMode && !reader.on()) setPianoMode(true); // keys-only fullscreen: phones only
 }
 const mini = setupMini({ settings, save: () => saveSettings(), down: (m, v) => userDown(m, v), up: (m) => userUp(m), nameOf: (m) => noteName(m, settings.naming), ico, where: () => activeTab === 'sing' || activeTab === 'score', onChange: (on) => { document.querySelectorAll('[data-mini]').forEach((b) => b.classList.toggle('on', on)); } });
 const TOOL_TABS = ['voice', 'trainer', 'tune', 'tools', 'arrange', 'guitar'];
@@ -673,7 +694,7 @@ function editorMenu(b) {
 }
 $('toolsBar').onclick = (e) => { const b = e.target.closest('[data-tab]'); if (b) navTo(b.dataset.tab); };
 document.addEventListener('visibilitychange', () => { if (document.hidden && mit && !score.playing) mit.close(); });
-window.__showTab = (t) => showTab(t); // used by the layout checks in tests
+window.__reader = () => reader; window.__showTab = (t) => showTab(t); // used by the layout checks in tests
 function showTab(t) {
   if (t !== 'score' && activeTab === 'score') { if (score.playing && score.mode === 'sing') score.pause(); mit.close(); }
   if (t !== 'edit' || scanChk) { plausClose(); chkEnd(); }
@@ -684,7 +705,7 @@ function showTab(t) {
   if (t === 'arrange') setTimeout(() => { if (activeTab === 'arrange') openArrange(); }, 0); else if (was === 'arrange' && arr) arr.halt();
   if (t === 'scan') omrEnter(was); else if (was === 'scan') omrLeave();
   $('app').dataset.tab = t;
-  if (t === 'play' && was !== 'play') renderHome();
+  if (t === 'play' && was !== 'play') renderHome(); if (t === 'play') setTimeout(() => { if (activeTab === 'play') reader.show(); }, 0); else reader.halt();
   plog.area = t === 'trainer' ? trainerMode : t;
   if (t === 'trainer' && trainerMode === 'dash') renderDash();
   $('pageTitle').textContent = TITLES[t] || '';
@@ -710,7 +731,7 @@ function showTab(t) {
   if (t !== 'trainer') { if (noteTrainer.active) stopReading(); ear.stop(); }
   if (t !== 'voice' && wu.running) stopWarmup();
   if (t !== 'tune' && tnRefOn) { $('tnRefHold').checked = false; tnRefOn = false; engine.stopDrone(); }
-  if (t === 'sing' || was === 'sing') applyWakeLock();
+  if (/^(sing|play)$/.test(t) || /^(sing|play)$/.test(was)) applyWakeLock();
   if (t === 'play') updateNow();
   if (t === 'voice') drawTrace();
 }
@@ -1940,7 +1961,7 @@ function libRow(r) {
       if (a === 'go') { resumeLast(); return; }
       if (a === 'fav') { r.fav = !r.fav; store.put('scores', r).then(renderLibrary); return; }
       if (a === 'more') {
-        popMenu(at, [['mic', 'Singen & Aufführen', '', () => singOpen(r)], ...(kind === 'pdf' || kind === 'img' ? [['omr', 'Noten erkennen …', '', () => recoFile(r)]] : []), ...(kind === 'score' ? [['play', 'Üben', '', async () => { if (activeTab !== 'score') showTab('score'); await openStored(r.id); }], ['pen', 'Im Editor öffnen', '', async () => { if (activeTab !== 'score') showTab('score'); await openStored(r.id); notesView('edit'); }]] : []),
+        popMenu(at, [['mic', 'Singen & Aufführen', '', () => singOpen(r)], ...(kind !== 'score' && !r.leer ? [['piano', 'Am Klavier öffnen', '', () => readAtKeys(r)]] : []), ...(kind === 'pdf' || kind === 'img' ? [['omr', 'Noten erkennen …', '', () => recoFile(r)]] : []), ...(kind === 'score' ? [['play', 'Üben', '', async () => { if (activeTab !== 'score') showTab('score'); await openStored(r.id); }], ['piano', 'Am Klavier öffnen', '', () => readAtKeys(r)], ['pen', 'Im Editor öffnen', '', async () => { if (activeTab !== 'score') showTab('score'); await openStored(r.id); notesView('edit'); }]] : []),
           '-', ['rows', 'In Setliste aufnehmen …', '', () => sets.addTo(r, at)], ['layers', 'In Sammlung aufnehmen …', '', () => setTimeout(() => library.colMenu([r], at))], ['share', 'Senden …', '', () => senden.open([r])], ['pen', 'Name, Ordner, Angaben …', '', () => pieceDialog(r)], ['check', 'Auswählen', '', () => library.start([r])], ['plus', 'Mit anderen zusammenfügen …', '', () => { library.start([r]); toast('Wähle die anderen Stücke und tippe unten auf „Zusammenfügen“.', 3400); }], '-', ['copy', 'Verdoppeln', '', () => pieceTwin(r)], r.leer ? ['plus', 'Noten hinzufügen …', '', () => einlesen.fill(r)] : ['repeat', 'Datei austauschen …', '', () => pieceSwap(r)], ['plug', 'Per MIDI öffnen …', '', () => midiOpenDialog(r)], ['download', 'Originaldatei speichern', '', async () => { const x = await store.full(r); if (x) download(new Blob([x.data]), x.file, 'application/octet-stream'); }], ['trash', 'Löschen', '', () => pieceDrop(r)]]);
         return;
       }
@@ -2647,7 +2668,7 @@ function applyTheme() {
   document.querySelector('meta[name=theme-color]').content = settings.theme === 'light' ? '#ffffff' : '#14151c';
 }
 
-const playKey = () => (isPortrait() ? 'kbHPlayP' : 'kbHPlay');
+const playKey = () => (reader.on() ? (isPortrait() ? 'kbHNotenP' : 'kbHNoten') : isPortrait() ? 'kbHPlayP' : 'kbHPlay');
 // phones upright in the score tab: a lower keyboard of its own, so the notes keep room
 // (the editor gets one too: its toolbars already take a lot of the height)
 const scoreKbKey = () => (isPhone && isPortrait() && activeTab === 'score' ? 'kbHScoreP' : isPhone && isPortrait() && activeTab === 'edit' ? 'kbHEditP' : 'kbH');
@@ -2947,6 +2968,7 @@ function openNow() {
   if (activeTab === 'edit') return docBlank() ? '' : `„${editor.sc.title || 'Ohne Titel'}“ ist gerade in Bearbeitung.${m.dirty ? ' Deine Änderungen bleiben im Tab, sind aber noch nicht in den Dateien gespeichert.' : ''}`;
   if (activeTab === 'score') return score.steps.length ? `„${(currentPiece && currentPiece.name) || 'Das Stück'}“ ist gerade geöffnet.` : '';
   if (activeTab === 'scan') return omr.pages && omr.pages.length ? 'Auf der Seite „Noten erkennen“ liegen noch Blätter.' : '';
+  if (activeTab === 'play') return reader.name() ? `„${reader.name()}“ liegt gerade am Klavier.` : '';
   if (activeTab === 'arrange') return docBlank() ? '' : 'Du arrangierst gerade ein Stück.'; return '';
 }
 function reloadApp() {
@@ -4462,7 +4484,7 @@ $('mStart').addEventListener('click', () => $('kbMetro').classList.toggle('on', 
 let wakeLock = null, scanOn = false; // also while pages are being read
 async function applyWakeLock() {
   try {
-    if ((settings.wake || scanOn || activeTab === 'sing') && document.visibilityState === 'visible' && 'wakeLock' in navigator) {
+    if ((settings.wake || scanOn || activeTab === 'sing' || (activeTab === 'play' && reader.on())) && document.visibilityState === 'visible' && 'wakeLock' in navigator) {
       if (!wakeLock) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); }
     } else if (wakeLock) { await wakeLock.release(); wakeLock = null; }
   } catch (e) { /* not allowed yet */ }
@@ -4507,12 +4529,13 @@ $('qScale').onchange = (e) => { settings.scale = e.target.value; saveSettings();
 
 // remember where we were (tab, piece, bar) so a reload continues there
 function saveSession() {
-  const A = $('app'), st = { tab: activeTab, look: { w: innerWidth, sub: A.dataset.sub || '', c: [...A.classList].filter((c) => /^(folded|side|side-(right|left|both))$/.test(c)) } };
+  const A = $('app'), st = { tab: activeTab, look: { w: innerWidth, hand: inNotes() ? handFold : A.classList.contains('folded'), sub: A.dataset.sub || '', c: [...A.classList].filter((c) => /^(folded|side|side-(right|left|both))$/.test(c)) } };
   if (currentPiece && (currentPiece.kind === 'file' || currentPiece.kind === 'demo') && score.steps.length) {
     st.piece = { id: currentPiece.id, kind: currentPiece.kind };
     st.bar = score.currentMeasure();
     st.lib = $('library').classList.contains('hidden') ? 0 : 1;
   }
+  if (inNotes(activeTab) && !$('library').classList.contains('hidden')) st.files = 1; // the files were open: a reload shows them again, not a piece
   localStorage.setItem('webpiano-session', JSON.stringify(st));
   rememberLast();
 }
@@ -4522,13 +4545,13 @@ async function restoreSession() {
   let st;
   try { st = JSON.parse(localStorage.getItem('webpiano-session') || 'null'); } catch (e) { st = null; }
   if (!st) return;
-  if (st.tab) showTab(st.tab); if (st.tab === 'sing' && !sessionStorage['cantoro-here']) singHome();
+  if (st.tab) showTab(st.tab); if (st.tab === 'sing' && (st.files || !sessionStorage['cantoro-here'])) singHome();
   if (st.piece && st.tab !== 'sing') {
     if (st.piece.kind === 'file') await openStored(st.piece.id);
     else { const d = DEMOS.find((x) => x.id === st.piece.id); if (d) await openScore(simpleToMusicXML(d), { id: d.id, kind: 'demo', name: d.title }); }
     if (st.bar > 1 && score.steps.length) score.gotoMeasure(st.bar);
     if (st.lib) $('library').classList.remove('hidden');
-  }
+  } else if (st.files && inNotes(st.tab) && $('library').classList.contains('hidden')) { $('library').classList.remove('hidden'); renderLibrary(); }
 }
 
 // ---------------- touch: pinch-zoom the score, pull-to-refresh ----------------
@@ -8790,7 +8813,7 @@ applyScale();
 {
   const nav = performance.getEntriesByType && performance.getEntriesByType('navigation')[0];
   const reloaded = nav && nav.type === 'reload';
-  if (isPhone && settings.startKeys && !params.has('tab') && !params.has('shared') && !params.has('resume') && !reloaded) {
+  if (isPhone && settings.startKeys && !reader.on() && !params.has('tab') && !params.has('shared') && !params.has('resume') && !reloaded) {
     setPianoMode(true);
     // real fullscreen needs a user gesture: enter it with the first touch
     const once = () => { if (isPhone && pianoMode && !document.fullscreenElement) toggleFullscreen(true, false); };
