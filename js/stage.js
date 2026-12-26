@@ -4,7 +4,7 @@ import { Metronome } from './tools.js';
 import { setupMore, MORE_ACTIONS } from './stagemore.js';
 import { readToc } from './register.js';
 
-export const MODES = [['scroll', 'Untereinander (rollen)', 'rows'], ['page', 'Seite für Seite', 'file'], ['half', 'Halbe Seiten umblättern', 'layers'], ['two', 'Zwei Seiten nebeneinander', 'cols']];
+export const MODES = [['scroll', 'Untereinander (rollen)', 'rows'], ['page', 'Seite für Seite', 'file'], ['split', 'Halbe Seiten: unten + oben', 'split'], ['half', 'Halbe Seiten: von oben überdecken', 'layers'], ['two', 'Zwei Seiten nebeneinander', 'cols']];
 export const LOOKS = [['', 'Weißes Papier'], ['sepia', 'Warmes Papier'], ['night', 'Nacht (dunkel)']];
 const layoutTime = (sc) => +(sc.beats || 0);
 export const ACTIONS = [['next', 'Weiter blättern'], ['prev', 'Zurück blättern'], ['play', 'Start / Pause'], ['link', 'Nächster Sprung'], ['song', 'Nächstes Stück der Setliste'], ['back', 'Voriges Stück der Setliste'], ['stage', 'Vollbild an / aus'], ...MORE_ACTIONS];
@@ -165,9 +165,9 @@ export function setupStage({ view: V, engine, store, settings, save, pop, dialog
   }
   function follow(t, dt) {
     if (R.learn) return; const T = V.view.turns; if (sheet() && !T && !(V.view.audio && !R.made)) { followBars(t); return; } if (V.view.follow === false) return;
-    if (T) { let e = T[0]; for (const x of T) if (x.t <= t + 0.02) e = x; if (R.pg !== e) { R.pg = e; if (e.pg !== V.cur || !!e.h !== V.half) { V.goTo(e.h ? e.pg - 1 : e.pg); if (e.h && V.mode === 'half') V.step(1); } } return; }
+    if (T) { let e = T[0]; for (const x of T) if (x.t <= t + 0.02) e = x; if (R.pg !== e) { R.pg = e; if (e.pg !== V.cur || !!e.h !== V.half) { V.goTo(e.h ? e.pg - 1 : e.pg); if (e.h && V.halves) V.step(1); } } return; }
     const f = t / dur();
-    if (V.paged) { const n = V.pages.length, per = V.cols, k = V.mode === 'half' && per === 1 ? Math.min(2 * n - 2, Math.floor(f * (2 * n - 1))) : Math.min(Math.ceil(n / per) - 1, Math.floor(f * Math.ceil(n / per))); if (R.pg !== k) { const first = R.pg == null; R.pg = k; if (V.mode === 'half' && per === 1) { V.goTo(k >> 1); if (k % 2) V.step(1); } else if (!first || t < 1) V.goTo(k * per); } return; }
+    if (V.paged) { const n = V.pages.length, per = V.cols, k = V.halves && per === 1 ? Math.min(2 * n - 2, Math.floor(f * (2 * n - 1))) : Math.min(Math.ceil(n / per) - 1, Math.floor(f * Math.ceil(n / per))); if (R.pg !== k) { const first = R.pg == null; R.pg = k; if (V.halves && per === 1) { V.goTo(k >> 1); if (k % 2) V.step(1); } else if (!first || t < 1) V.goTo(k * per); } return; }
     const L = V.pages[V.pages.length - 1], all = L.el.offsetTop + L.h, sc = V.scroller, a = sc.clientHeight * 0.4; if (f * all < a || (1 - f) * all < sc.clientHeight - a - 10) return; // the first and the last lines are on the screen anyway
     R.px = (R.px || 0) + (dt / dur()) * all; const px = Math.floor(R.px); if (px) { R.px -= px; sc.scrollTop += px; }
   }

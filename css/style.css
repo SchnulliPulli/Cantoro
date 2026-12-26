@@ -1517,6 +1517,7 @@ body.nq-on .backup-nag, .backup-nag.wait { display: none; }
 .dv-an { touch-action: pan-x pan-y pinch-zoom; }
 .docview.drawing .dv-an { touch-action: none; cursor: crosshair; }
 .dv-busy { position: absolute; left: 50%; top: 45%; transform: translate(-50%, -50%); padding: 12px 18px; border-radius: 12px; background: var(--panel); box-shadow: 0 10px 30px #000a; font-weight: 650; }
+.dv-hold { position: absolute; z-index: 3; pointer-events: none; transition: opacity .16s; } .dv-hold.go { opacity: 0; } .docview[data-paper=night] .dv-hold { filter: invert(.92) hue-rotate(180deg); } .docview[data-paper=sepia] .dv-hold { filter: sepia(.35) brightness(.96); }
 .dv-busy.hidden { display: none; }
 .lib-list .ic.pdf { background: color-mix(in srgb, #e5383b 30%, var(--panel2)); color: #ffb4b4; }
 .lib-list .ic.img { background: color-mix(in srgb, #16a34a 26%, var(--panel2)); color: #a7f3c0; }
@@ -2383,6 +2384,11 @@ body.tm-on :is(#plausCard, #nq) { display: none !important; }
 .docview.paged .dv-pages { padding: 4px 8px; gap: 4px; min-height: 100%; box-sizing: border-box; flex-direction: row; justify-content: center; align-items: safe center; position: relative; }
 .docview .dv-scroll, .docview .dv-an { touch-action: pan-x pan-y; } .docview.paged:not(.zoomed) .dv-scroll, .docview.paged:not(.zoomed) .dv-an { touch-action: pan-y; } .docview.drawing .dv-an, .docview.paged.drawing .dv-an { touch-action: none; }
 .docview .dv-off { display: none; }
+/* between two pages: the lower half of this page above, the upper half of the next one below */
+.docview.paged .dv-pages.dv-split { overflow: clip; min-height: max(100%, var(--sh)); height: var(--sh); min-width: var(--sw); }
+.docview .dv-low { position: absolute; left: 50%; top: 4px; transform: translate(-50%, calc(-1 * var(--cut, 50%))); clip-path: inset(var(--cut, 50%) 0 0 0); }
+.docview .dv-next2 { position: absolute; z-index: 2; left: 50%; top: calc(4px + var(--low, 50%)); transform: translate(-50%, 0); clip-path: inset(0 0 calc(100% - var(--cut, 50%)) 0); }
+.docview .dv-next2::after { content: ''; position: absolute; left: 0; right: 0; top: 0; border-top: 3px solid var(--accent); }
 .docview .dv-over { position: absolute; z-index: 2; left: 50%; top: 50%; transform: translate(-50%, -50%); clip-path: inset(0 0 50% 0); }
 .docview .dv-over::after { content: ''; position: absolute; left: 0; right: 0; top: calc(50% - 3px); border-top: 3px solid var(--accent); }
 .docview.picking .dv-an { cursor: crosshair; }
@@ -2519,7 +2525,7 @@ body.tm-on :is(#plausCard, #nq) { display: none !important; }
 .dv-stamps { position: absolute; z-index: 9; left: var(--mid); transform: translateX(-50%); top: calc(8px + var(--dv-top, 0px)); display: grid; grid-template-columns: repeat(auto-fill, minmax(54px, 1fr)); gap: 6px; width: min(560px, calc(100% - var(--sl) - var(--sr) - 16px)); max-height: min(330px, 50dvh); box-sizing: border-box; padding: 10px; border-radius: 14px; background: var(--panel); border: 1px solid var(--line2); box-shadow: 0 16px 40px #000a; } .dv-shapes { width: min(380px, calc(100% - 16px)); }
 .dv-pick { flex-wrap: wrap; justify-content: center; width: max-content; max-width: min(520px, calc(100% - var(--sl) - var(--sr) - 16px)); }
 /* a pen writes: fingers move the sheet */
-.docview.drawing.penned .dv-an { touch-action: pan-x pan-y; } .docview.paged.drawing.penned:not(.zoomed) .dv-an { touch-action: pan-y; }
+.docview:is(.pen-only, .pen-near) :is(.dv-scroll, .dv-an, .dv-page-el) { touch-action: none !important; }
 /* full screen: nothing but the sheet until a layer is called */
 .docview.stage:not(.over) :is(.dv-top, .dv-foot) { display: none; }
 .docview.stage :is(.dv-top, .dv-tools, .dv-foot) { position: absolute; z-index: 8; left: 0; right: 0; background: var(--panel); border: 0; padding-left: calc(8px + var(--safe-l, 0px)); padding-right: calc(8px + var(--safe-r, 0px)); }
