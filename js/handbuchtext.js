@@ -301,6 +301,7 @@ Akkorde lassen sich ändern, Stimmen beim Anhören stumm schalten.`, ['Arrangier
 - **Einzeln**: Haltung, Atem, Einsingen, Ton halten, Töne treffen, Vokale.
 - **Farben**: grün = passt, orange = zu hoch, blau = zu tief. Eine andere Oktave zählt mit.
 - **Meine Stimme**: Wähle deine Stimmlage, dann liegen die Übungen bequem.
+- **Mit Kamera**: Toro achtet auch auf Mund, Kinn, Kopf und Schultern. Stell das Gerät auf Augenhöhe, etwa eine Armlänge entfernt. Das Bild wird nur auf dem Gerät ausgewertet und nicht gespeichert.
 - **Toro spricht**: liest die Hinweise vor, wenn dein Gerät eine deutsche Stimme hat.
 
 Die vier Balken zeigen den Schnitt deiner letzten fünf Übungstage. Alles wird auf deinem Gerät ausgewertet, nichts wird aufgenommen. Toro ersetzt keinen Unterricht: Tut etwas weh oder wirst du heiser, mach eine Pause.`, ['Coach öffnen', 'voice']],

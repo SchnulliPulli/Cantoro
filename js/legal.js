@@ -19,7 +19,7 @@ const datenschutz = () => `<p>Kurz gesagt: <b>Deine Noten und Einstellungen blei
   <h3>1. Verantwortlich</h3>${addr()}${legalReady() ? `<p>E-Mail: ${mail()}</p>` : ''}
   <h3>2. Aufruf der Seite</h3><p>Die Seite liegt bei <b>GitHub Pages</b> (GitHub Inc., USA). Beim Laden verarbeitet GitHub technisch nötige Daten wie IP-Adresse, Zeitpunkt, Datei und Browser. Der Betreiber von Cantoro bekommt diese Daten nicht. Rechtsgrundlage ist Art. 6 Abs. 1 lit. f DSGVO (sichere Bereitstellung). Einzelheiten: ${link('https://docs.github.com/de/site-policy/privacy-policies/github-general-privacy-statement', 'Datenschutzerklärung von GitHub')}. Schriften, Klänge und Programmteile liegen auf demselben Server, es wird nichts von Dritten nachgeladen.</p>
   <h3>3. Speicher in deinem Browser</h3><p>Noten, Scans, Notizen, Aufnahmen und Einstellungen liegen im Speicher dieses Browsers und, wenn du es einrichtest, in deinem eigenen Ordner. Das ist für die Funktionen nötig, die du benutzt (§ 25 Abs. 2 Nr. 2 TDDDG).</p>
-  <h3>4. Mikrofon und Kamera</h3><p>Nur wenn du sie einschaltest. Töne und Bilder wertet dein Gerät selbst aus. Sie werden nicht verschickt.</p>
+  <h3>4. Mikrofon und Kamera</h3><p>Nur wenn du sie einschaltest. Töne und Bilder wertet dein Gerät selbst aus. Sie werden nicht verschickt. Das gilt auch für den Gesangscoach: Er misst Mund, Kopf und Schultern im laufenden Bild und speichert davon weder Bilder noch Messpunkte.</p>
   <h3>5. Dienste, die nur du einschaltest</h3>${list([
     ['IMSLP-Suche: ', 'fragt imslp.org und wikidata.org nach deinem Suchwort, dabei sehen sie deine IP-Adresse.'],
     ['Google Drive, Nextcloud, NAS: ', 'Abgleich mit deinem eigenen Speicher, erst nachdem du ihn verbunden hast. Dort gelten die Bedingungen des Anbieters.'],
@@ -44,6 +44,7 @@ const lizenzen = () => list([
   ['PDF.js', ' (PDF anzeigen), © Mozilla, Apache 2.0'],
   ['pdf-lib', ' (PDF schreiben), © Andrew Dillon, MIT'],
   ['TensorFlow.js', ' (neuronale Netze ausführen), © Google, Apache 2.0'],
+  ['MediaPipe', ' (Gesicht und Schultern im Gesangscoach), © The MediaPipe Authors, Google, Apache 2.0'],
   ['Basic Pitch', ' (Aufnahme in Noten), © Spotify, Apache 2.0'],
   ['Tesseract und Tesseract.js', ' (Texterkennung), Apache 2.0'],
   ['LAME / lamejs', ' (MP3 schreiben), LGPL'],
