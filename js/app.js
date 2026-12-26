@@ -1968,7 +1968,7 @@ function libRow(r) {
     const kind = docKind(r), nAnn = kind !== 'score' && r.ann ? Object.values(r.ann).reduce((a, l) => a + (l ? l.length : 0), 0) : 0;
     const badge = r.leer ? `<span class="ic leer">${ico('plus')}</span>` : kind === 'pdf' ? '<span class="ic pdf">PDF</span>' : kind === 'img' ? `<span class="ic img">${ico('image')}</span>` : kind === 'text' ? `<span class="ic">TXT</span>` : `<span class="ic ${ext === 'CAPX' ? 'cap' : 'xml'}">${ext === 'CAPX' ? 'CAP' : 'XML'}</span>`;
     el.innerHTML = `${badge}<div class="tx"><div class="t1">${esc(rowName(r))}</div><div class="t2" title="${esc([ext, new Date(r.added).toLocaleDateString('de-DE'), ...metaLine(r, true)].join(' · '))}">${r.leer ? 'Noten fehlen noch · ' : ''}${esc((metaLine(r).length ? metaLine(r) : [ext, new Date(r.added).toLocaleDateString('de-DE')]).join(' · '))}${nAnn ? ` · ✎ ${nAnn} Anmerkung${nAnn > 1 ? 'en' : ''}` : ''}${fp ? ' · 📁 ' + esc(fp) : ''}</div></div>
-      ${lp && lp.id === r.id && lp.bar > 1 ? `<button class="go-on" data-a="go" title="Dort weitermachen, wo du aufgehört hast">${ico('play')} Takt ${lp.bar}</button>` : ''}<button class="act ${r.fav ? 'fav' : ''}" data-a="fav" title="Favorit">${r.fav ? '★' : '☆'}</button><button class="act" data-a="more" title="Umbenennen, Ordner, Originaldatei, Löschen">⋯</button>`;
+      ${lp && lp.id === r.id && lp.bar > 1 ? `<button class="go-on" data-a="go" title="Dort weitermachen, wo du aufgehört hast" aria-label="Weiter ab Takt ${lp.bar}">${ico('play')} <em>Takt</em> ${lp.bar}</button>` : ''}<button class="act ${r.fav ? 'fav' : ''}" data-a="fav" title="Favorit">${r.fav ? '★' : '☆'}</button><button class="act" data-a="more" title="Umbenennen, Ordner, Originaldatei, Löschen">⋯</button>`;
     el.onclick = (e) => {
       const at = e.target.closest('[data-a]'), a = at && at.dataset.a;
       if (a === 'go') { resumeLast(); return; }
@@ -2123,7 +2123,8 @@ async function syncDataUI() {
   const b = $('dataPersist');
   b.textContent = info.persisted ? 'dauerhaft ✓' : info.persisted === false ? 'nicht dauerhaft – antippen' : 'unbekannt';
   b.className = 'data-badge ' + (info.persisted ? 'ok' : 'warn');
-  $('dataUse').textContent = info.usage != null ? `${(info.usage / 1048576).toFixed(1)} MB belegt` : '';
+  const size = (n) => n >= 1073741824 ? `${(n / 1073741824).toFixed(1).replace('.', ',')} GB` : `${Math.max(1, Math.round(n / 1048576))} MB`, free = info.quota ? Math.max(0, info.quota - info.usage) : null;
+  $('dataUse').textContent = info.usage != null ? `${size(info.usage)} belegt${free != null ? `, noch bis zu ${size(free)} möglich` : ''}` : '';
   const fs = folderState();
   const sup = folderSupported();
   syncKeep(); $('dataFolderRow').classList.toggle('hidden', !sup);
@@ -2136,6 +2137,12 @@ async function syncDataUI() {
   $('dataShare').classList.toggle('hidden', !(navigator.canShare && matchMedia('(pointer: coarse)').matches));
   $('dataInfo').textContent = `Letzte Sicherung: ${ago(+(localStorage.getItem('cantoro-lastbackup') || 0))} · Datenformat v${SCHEMA} – ältere Daten und Sicherungen werden automatisch übernommen.`;
 }
+// the browser is running out of room: say so in time, never during a concert or while music plays
+setTimeout(async function room() {
+  const i = await storageInfo(); if (!i.quota || i.usage / i.quota < 0.85) return;
+  if (liveNow() || score.active || reader.on()) { setTimeout(room, 60000); return; }
+  toast('Der Speicher für Cantoro ist fast voll. Sichere deine Noten und lösche alte Scans oder Aufnahmen.', 7000);
+}, 15000);
 addEventListener('cantoro-folder', () => syncDataUI());
 addEventListener('cantoro-data', () => markChanged());
 // reminder: due and something changed since the last backup

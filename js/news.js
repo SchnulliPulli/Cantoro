@@ -1,6 +1,11 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 162, items: [
+    'Dateien: Lange Titel passen jetzt immer in ihre Karte.',
+    'Einstellungen zeigen, wie viel Speicher noch frei ist. Wird es knapp, sagt Cantoro rechtzeitig Bescheid.',
+    'Coach und Dateien passen auch auf sehr schmale Handys.',
+  ] },
   { v: 161, items: [
     '„Klavier“ öffnet am Handy nicht mehr von selbst im Vollbild. Dafür gibt es den Knopf über den Tasten.',
     'Üben: Die Leiste mit den Abspielknöpfen kann nicht mehr hinter der Tonspur verschwinden, und beim Drehen passt sich alles an.',
