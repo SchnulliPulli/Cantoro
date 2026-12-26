@@ -1764,7 +1764,7 @@ function pickFolder(id) {
     };
     return;
   }
-  if (libHow === 'tree') { libHow = 'list'; localStorage.setItem('cantoro-libhow', libHow); syncHow(); }
+  if (libHow === 'tree') { libHow = flatHow(); localStorage.setItem('cantoro-libhow', libHow); syncHow(); }
   libSel = id; localStorage.setItem('cantoro-libsel', libSel); if (library.reg() !== 'all') library.go('all', 1); else renderLibrary();
 }
 async function pieceDialog(r) {
@@ -1785,12 +1785,13 @@ const libTree = setupTree({
   box: $('libList'), ico, esc, toast, folders: () => libFolders, setFolders: (l) => { libFolders = l; }, save: saveFolders, dialog: libDialog, options: folderOptions, pop: popAt,
   row: (r) => libRow(r), put: (r) => store.put('scores', r), all: () => store.list(), redraw: () => renderLibrary(), send: (id) => sendFolder(id),
 });
-const syncHow = () => document.querySelectorAll('#libHow [data-how]').forEach((b) => { b.classList.toggle('on', b.dataset.how === libHow); b.setAttribute('aria-checked', b.dataset.how === libHow); });
+const flatHow = () => localStorage.getItem('cantoro-libflat') || 'list'; // tiles or compact rows; the tree keeps the look of the last one
+const syncHow = () => { if (libHow !== 'tree') localStorage.setItem('cantoro-libflat', libHow); $('library').classList.toggle('compact', flatHow() === 'rows'); document.querySelectorAll('#libHow [data-how]').forEach((b) => { b.classList.toggle('on', b.dataset.how === libHow); b.setAttribute('aria-checked', b.dataset.how === libHow); }); };
 $('libHow').onclick = (e) => { const b = e.target.closest('[data-how]'); if (!b) return; libHow = b.dataset.how; localStorage.setItem('cantoro-libhow', libHow); syncHow(); renderLibrary(); };
 syncHow();
 // registers, filters, many pieces at once
 const library = setupRegister({
-  folder: () => libSel !== 'all', plain: (k) => { if (libHow === 'tree') { libHow = 'list'; localStorage.setItem('cantoro-libhow', libHow); syncHow(); } if (k === 'all') { libSel = 'all'; localStorage.setItem('cantoro-libsel', libSel); } },
+  folder: () => libSel !== 'all', plain: (k) => { if (libHow === 'tree') { libHow = flatHow(); localStorage.setItem('cantoro-libhow', libHow); syncHow(); } if (k === 'all') { libSel = 'all'; localStorage.setItem('cantoro-libsel', libSel); } },
   box: $('libList'), reg: $('libReg'), bar: $('libSel'), az: $('libAz'), fbtn: $('libFilterBtn'), chips: $('libChips'), esc, ico, pop: (b, l) => popMenu(b, l), dialog: libDialog, toast: (m, ms) => toast(m, ms), store, shown, sets, docKind, stale, metaRead,
   folders: () => folderOptions(null), redraw: () => renderLibrary(), send: (l) => senden.open(l), top: () => { $('library').scrollTop = 0; }, join: (l) => pieces.join(l), download, zip: async (f) => (await import('./export.js')).zip(f), open: (r) => openStored(r.id), openAt: (r, m) => singOpen(r, m), book: (l, n) => bookDialog(l, n),
 });
