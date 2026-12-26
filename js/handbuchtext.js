@@ -1,0 +1,313 @@
+// The manual (js/handbuch.js shows it). One chapter: { id, ico, name, sub, tab, items: [[heading, text, action]] }
+// text: an empty line = new paragraph, "- " = list, "1. " = steps, **bold**, `key`. action: [button, where]
+export const BUCH = [
+  { id: 'start', ico: 'spark', name: 'Erste Schritte', sub: 'Aufbau der App, erstes Stück, Suche', items: [
+    ['So ist Cantoro aufgebaut', `Das Menü ist auf allen Geräten gleich. Am Handy liegt es unten, sonst oben:
+
+- **Singen**: Noten vom Blatt zeigen, für Probe und Auftritt. Hier zeichnest du ein, blätterst und nutzt Setlisten.
+- **Üben**: Das Stück erklingt. Du hörst zu, singst mit oder spielst mit.
+- **Klavier**: die Tasten zum freien Spielen, auf Wunsch mit Noten darüber.
+- **Editor**: zwei Teile. Im **Notensatz** schreibst und änderst du Noten, **Noten erkennen** macht aus Foto oder PDF spielbare Noten.
+- **Mehr**: Tools, Klang, Hilfe und Einstellungen.
+
+Dasselbe Stück kannst du in Singen, Üben und im Editor öffnen. Beim Wechsel zwischen Üben und Editor kommt es mit.`],
+    ['Das erste Stück öffnen', `1. Tippe auf **Singen** oder **Üben** und dann auf **Dateien**.
+2. Wähle **Datei öffnen** oder **Neu**.
+3. Ein kleines Fenster fragt nach Titel, Ordner und weiteren Angaben. Was die App schon kennt, steht drin.
+4. Bestätige mit **OK**. Das Stück liegt jetzt in deinen Dateien.
+
+Hast du noch keine Noten zur Hand? Unter **Neu → Übungsstück spielen** gibt es Lieder und Chorsätze zum Ausprobieren.`, ['Dateien öffnen', 'files']],
+    ['Welche Dateien gehen', `- **MuseScore** (.mscz, .mscx), **capella** (.capx), **MusicXML** (.musicxml, .xml, .mxl) und **MIDI**: Diese Noten kannst du abspielen, üben und ändern.
+- **PDF und Bilder**: zum Anzeigen, Singen und Einzeichnen. Abspielbar werden sie mit „Noten erkennen“.
+- **Liedtexte mit Akkorden** (ChordPro, .txt).
+
+Das sehr alte capella-Format .cap geht nicht. Speichere es in capella als .capx.`],
+    ['Suchen statt suchen', `Die **Lupe** oben (am Handy unter **Mehr**) findet Stücke, Funktionen, Einstellungen und Abschnitte dieses Handbuchs. Am PC geht das mit \`Strg\` + \`K\`.`, ['Suche öffnen', 'find']],
+    ['Als App installieren', `- **Android und PC (Chrome, Edge)**: Mehr → **Als App installieren**. Steht der Punkt nicht da, ist die App schon installiert oder der Browser bietet es nicht an.
+- **iPhone und iPad (Safari)**: Teilen → **Zum Home-Bildschirm**.
+- **Fertige Android-App**: Sie liegt auf der GitHub-Seite von Cantoro unter „Releases“ und fragt nur einmal nach dem Speicherzugriff.
+
+Danach startet Cantoro ohne Browserleiste und geht auch ohne Internet. Eine neue Version lädt die App von selbst und zeigt danach, was neu ist.`],
+    ['Rundgang', 'Die Tour zeigt die wichtigsten Knöpfe direkt am Bildschirm. Es gibt eigene Touren für die App, den Notensatz, den Player und Noten erkennen.', ['Tour starten', 'tour']],
+  ] },
+  { id: 'files', ico: 'folder', name: 'Dateien', sub: 'Ordnen, suchen, sortieren, senden', items: [
+    ['Die vier Reiter', `- **Verlauf**: was zuletzt offen war, Stücke und Setlisten.
+- **Meine Stücke**: alles, was du abgelegt hast.
+- **Setlisten**: Stücke in fester Reihenfolge, zum Beispiel für ein Konzert.
+- **Sammlungen**: eigene Gruppen quer durch alle Ordner.
+
+**Weiter** macht dort weiter, wo du aufgehört hast, auch mitten in einer Setliste.`, ['Dateien öffnen', 'files']],
+    ['Kacheln, Liste oder Ordner', `Oben schaltest du zwischen Kacheln, kompakter Liste und Ordnern um. In der Ordneransicht siehst du immer einen Ordner, darüber den Weg zurück. Auf Tablet und PC stehen alle Ordner links als Baum.`],
+    ['Verschieben und mehrere auswählen', `- **Verschieben**: Stück oder Ordner auf einen Ordner ziehen. Am Handy und Tablet erst kurz gedrückt halten, dann ziehen.
+- **Mehrere**: Stücke auswählen und dann in Ordner, Setliste oder Sammlung legen, Angaben ändern, zusammenfügen, senden oder löschen.`],
+    ['Suchen, sortieren, filtern', `Die Suche findet auch Komponist, Tonart, Besetzung und Stichwörter. Sortieren geht nach zwölf Merkmalen, auf- und absteigend. Über die **Register** (Alle Stücke ▾) blätterst du nach Komponisten, Tonarten, Besetzung und mehr. Filter, zum Beispiel nach Bewertung oder Tonspur, lassen sich merken.`],
+    ['Das Menü ⋯ am Stück', `Hier findest du alles zu einem Stück: Singen, Üben, am Klavier öffnen, im Editor öffnen, Angaben, umbenennen, Ordner, senden, Original speichern, löschen. Am PC geht auch ein Rechtsklick.`],
+    ['Viele Noten auf einmal', `Unter **Neu → Ganzen Ordner einlesen** kommen Hunderte Dateien samt Unterordnern herein. Unterordner werden auf Wunsch zu Ordnern, Komponisten oder Sammlungen. Doppelte überspringt die App. Am Ende steht, was nicht gelesen werden konnte und warum.
+
+Gibt Android einen Ordner nicht frei, bietet die App an, die Dateien selbst auszuwählen.`],
+    ['Umzug von MobileSheets', `1. In MobileSheets eine Sicherung (.msb) machen oder Stücke als .msf teilen.
+2. In Cantoro **Neu → Umzug von MobileSheets** wählen.
+3. Die Datei öffnen.
+
+Noten, Angaben, Sammlungen, Lesezeichen, Setlisten und Tonspuren werden übernommen. Versteht Cantoro eine Sicherung nicht, erklärt es den Weg über den Ordner.`],
+    ['Senden und empfangen', `Ein Stück, mehrere, eine Setliste oder einen ganzen Ordner verschickst du über ⋯ → **Senden**:
+
+- direkt an ein anderes Gerät mit Cantoro,
+- mit einer App wie Quick Share, AirDrop, WhatsApp oder E-Mail,
+- als eine Datei mit allem.
+
+Am anderen Gerät: **Neu → Von einem Gerät empfangen**.`],
+    ['PDFs zusammenfügen und teilen', `- **Zusammenfügen**: mehrere Dateien auswählen → **Zusammenfügen**, oder **Neu → Ein Stück aus mehreren Dateien**.
+- **Teilen**: Ein Liederbuch öffnen, **Mehr → In einzelne Stücke teilen**. Grundlage sind die Lesezeichen.
+- **Liederbuch behalten**: Lesezeichen → **Inhaltsverzeichnis eintippen**. Danach steht jedes Lied einzeln in den Dateien.`],
+    ['Freie Noten suchen', 'Unter **Neu → Freie Noten suchen** durchsuchst du die Sammlung IMSLP. Das Werk öffnet sich auf imslp.org, dort lädst du das PDF. Dafür brauchst du Internet.'],
+  ] },
+  { id: 'sing', ico: 'mic', name: 'Singen & Aufführen', sub: 'Blatt zeigen, blättern, Töne, Auftritt', tab: 'sing', items: [
+    ['Ein Stück zeigen', `Tippe in den Dateien auf ein Stück. Du siehst nur das Blatt.
+
+- **Rand antippen oder wischen**: blättern.
+- **In die Mitte tippen**: Übersicht zum Blättern und Springen holen oder wegnehmen.
+- **Stift auf das Blatt oder mit zwei Fingern tippen**: Einzeichnen öffnen.
+- **Ordner oben links**: zurück zu den Dateien.`, ['Singen öffnen', 'sing']],
+    ['Ansicht einstellen', `Unter **Ansicht** wählst du:
+
+- untereinander rollen, Seite für Seite, halbe Seiten oder zwei Seiten nebeneinander,
+- Papier weiß, warm oder dunkel für die Bühne,
+- Ränder automatisch oder von Hand abschneiden,
+- einen Scan aufhellen,
+- Seiten ordnen, drehen, einfügen und entfernen.
+
+**Halbe Seiten**: Oben steht schon die nächste Zeile, unten noch der Rest dieser Seite. So liest du beim Umblättern weiter.`],
+    ['Anfangstöne', '**Töne** gibt für jede Stimme den ersten Ton an, nacheinander oder als Akkord, ab jedem Takt. Bei PDFs trägst du die Töne einmal ein, dann sind sie gespeichert.'],
+    ['Meine Stimme', 'Bei spielbaren Noten hebst du deine Stimme farbig hervor oder zeigst nur sie. Das Stück lässt sich höher oder tiefer setzen.'],
+    ['Mitlaufen und automatisch blättern', `**Mitlaufen** markiert den klingenden Takt und blättert von selbst. Die Begleitung kommt aus den Noten, auch ohne deine Stimme.
+
+Bei PDFs blättert die App nach Zeit, zu einer Tonspur oder so, wie du es ihr einmal vorgemacht hast (Zeiten lernen).`],
+    ['Lesezeichen und Sprünge', 'Unter **Lesezeichen** merkst du dir Stellen und setzt Sprünge, zum Beispiel für D. S. und Coda. Bringt ein PDF eigene Lesezeichen mit, kannst du sie übernehmen.'],
+    ['Aufführmodus', `**Aufführen** sperrt alles außer dem Blättern. Unten rechts wartet eine kleine Schnellwahl: Mitlaufen, Anfangstöne, Metronom, nächstes Stück. So verstellst du im Konzert nichts aus Versehen.`],
+    ['Fußpedal', `1. Pedal in den Bluetooth-Einstellungen des Geräts verbinden.
+2. In Singen **Mehr → Bluetooth-Pedal** öffnen.
+3. Einmal treten. Die App zeigt, was ankommt.
+4. Mit einem Tipp belegen: vor, zurück oder etwas anderes.
+
+Die meisten Pedale funktionieren sofort.`],
+    ['Zwei Tablets oder mehrere Geräte', `**Mehr → Zwei Tablets als Buch, Geräte verbinden**: Links steht die linke Seite, rechts die rechte. Blättern geht auf beiden. Oder ein Gerät öffnet und blättert, und alle anderen folgen.`],
+    ['Kleines Klavier', 'Der Knopf **Klavier** legt eine kleine Klaviatur auf das Blatt. Du ziehst sie, wohin du willst, und machst sie beliebig groß, mit einer oder zwei Oktaven. Das geht auch beim Üben.'],
+    ['Drucken und PDF', 'Mit **Mehr → Drucken und PDF** kommt das Blatt samt Eingezeichnetem auf Papier, als PDF auf das Gerät oder direkt in deine Dateien.'],
+  ] },
+  { id: 'pen', ico: 'pen', name: 'Einzeichnen & Stift', sub: 'Stift, Marker, Radierer, Zeichen, Ebenen', tab: 'sing', items: [
+    ['Loslegen', `In Singen auf **Einzeichnen** tippen, den Stift aufsetzen oder mit zwei Fingern tippen. **Fertig** schließt die Werkzeuge. Solange du mit dem Stift schreibst, malen Finger und Handballen nicht mit.`, ['Singen öffnen', 'sing']],
+    ['Werkzeuge', `- **Bewegen**: nur blättern und verschieben
+- **Stift** und **Marker**
+- **Zeichen**: Atemzeichen, Fermate, p bis ff, cresc., Fingersatz und viele mehr, auch eigene
+- **Form**: Linie, Pfeil, Kasten, Kreis, Gabeln, abdecken, Ausschnitt kopieren
+- **Text**
+- **Radierer**
+- **Auswahl**: Eingezeichnetes verschieben, ändern, löschen
+
+**Tippe ein Werkzeug noch einmal an**, dann öffnen sich seine Einstellungen: Stärke, Deckkraft, Linie, Schrift. Jedes Werkzeug merkt sich Farbe und Größe. Der Stern ☆ legt es als Favorit ab.`],
+    ['Radieren', `Der Kreis zeigt, wie weit der Radierer reicht. In seinen Einstellungen wählst du ganze Striche oder nur die Stelle.
+
+Schneller geht es mit dem Stift:
+
+- **S Pen**: Taste halten und über das Blatt fahren. Kurz drücken wechselt zwischen Stift und Radierer.
+- **Stifte mit Radierer-Ende**: umdrehen.
+- **Alle Stifte**: zweimal kurz tippen wechselt.
+- **Apple Pencil**: den Radierer-Knopf mit dem Finger halten, solange du radierst.`],
+    ['Fester drücken, dicker schreiben', 'S Pen und Apple Pencil melden den Druck. Abschalten: Singen → **Mehr** → Einrichten.'],
+    ['Ebenen', 'Lege je Dirigent, Konzert oder Stimme eine eigene Ebene an. Ausgeblendetes bleibt gespeichert.'],
+    ['Was gespeichert wird', 'Eingezeichnetes liegt getrennt von den Noten. Die Datei bleibt unverändert, und die Striche sitzen bei jedem Zoom an ihrer Stelle. Sie wandern mit in Sicherung und Abgleich.'],
+  ] },
+  { id: 'set', ico: 'list', name: 'Setlisten', sub: 'Konzert, Probe, Gottesdienst', items: [
+    ['Setliste anlegen', `1. Dateien → **Setlisten** → neue Setliste.
+2. Stücke hinzufügen, auch mehrere auf einmal.
+3. In die richtige Reihenfolge ziehen. Notizen und Pausen kommen dazwischen.
+
+Du siehst die Gesamtdauer und kannst sortieren, mischen und die Liste als Text teilen.`, ['Dateien öffnen', 'files']],
+    ['Aus der Setliste singen', 'Am Ende eines Stücks geht es gleich mit dem nächsten weiter. Die Nachbarstücke sind schon geladen, deshalb gibt es kein leeres Blatt.'],
+    ['Notenheft drucken', 'Eine Setliste oder mehrere ausgewählte Stücke werden **ein PDF** mit Inhaltsverzeichnis und Seitenzahlen.'],
+    ['Noten fehlen noch', 'Mit **Neu → Platzhalter** hältst du den Platz in der Setliste frei. Kommt die Datei später dazu, bleibt alles an seiner Stelle.'],
+  ] },
+  { id: 'ueben', ico: 'play', name: 'Üben', sub: 'Anhören, Tempo, Stimmen, Schleife', tab: 'score', items: [
+    ['Abspielen', `Oben stehen Takt zurück, Start, Stopp und Takt vor. **Tippe in die Noten**, um an eine Stelle zu springen. Am PC: \`Leertaste\` startet und hält an.
+
+Der Knopf daneben gibt den Anfangston an.`, ['Üben öffnen', 'score']],
+    ['Einfach oder Profi', `**Einfach** hat fertige Übungsarten zum Antippen:
+
+- **Anhören**: Alles spielt, du hörst zu.
+- **Klavier: Ton für Ton**: Die Noten warten auf deine Taste.
+- **Klavier: im Takt**: Du spielst mit, Treffer werden gezählt.
+- **Schwere Stelle**: kurze Schleife, die von selbst schneller wird.
+- **Mitsingen mit Hilfe**: Deine Stimme spielt leise mit.
+- **Allein singen**: Nur die anderen Stimmen spielen.
+- **Meine Stimme lernen**: Deine Stimme laut, der Rest leise.
+
+**Profi** zeigt alle Einstellungen einzeln.`],
+    ['Tempo', 'Tippe auf das Tempo und stelle es in Prozent oder in Schlägen pro Minute (BPM) ein. **Smart-Tempo** (Profi) wird nach einem sauberen Durchlauf schneller und nach vielen Fehlern langsamer.'],
+    ['Stimmen lauter, leiser, stumm', `Unter der Leiste steht ein Knopf je Stimme. Antippen schaltet sie an oder aus, doppelt tippen spielt nur diese Stimme. **Lautstärke** daneben regelt jede Stimme einzeln.`],
+    ['Schleife', `1. An die Anfangsstelle springen, im Profi-Teil **A** tippen.
+2. An die Endstelle springen, **B** tippen.
+3. **Schleife an** einschalten.
+
+„+% je Durchlauf“ macht jede Runde etwas schneller. Am PC geht auch ein Rechtsklick auf den Takt.`],
+    ['Klingt es zu gerade oder zu bewegt?', `Der Player spielt Dynamik, Bögen, Betonungen, Triller, rit. und Fermaten. Unter **Profi** stellst du ein:
+
+- **Lebendigkeit**: von „exakt“ bis stark gestaltet
+- **Betonung**: nach Taktart, auf 2 und 4, nur auf der 1 oder keine
+
+Mit Metronom und beim Mitspielen bleibt das Tempo gerade.`],
+    ['Begleitung und lange Pausen', '**Rest begleiten** oder die Auto-Begleitung spielt nach Akkordsymbolen oder Generalbass mit. Schweigt deine Stimme lange, erscheint **Pause überspringen**. Auf Wunsch geht das automatisch.'],
+    ['Größe und Seitenformat', 'Unten stellst du Größe, Seitenbreite, Takte je Zeile und Zeilen je Seite ein. Mit zwei Fingern zoomst du jederzeit. Dort gibt es auch Notennamen in den Köpfen und farbige Noten.'],
+    ['Vollbild', 'Das Vollbild zeigt nur Noten und Klavier. Die kleine Leiste mit den Knöpfen verschiebst du mit dem Finger. Zurück geht es mit ✕ oder `Esc`.'],
+    ['Als Audio mitnehmen', 'Unter Profi → **Als Audio speichern** entstehen MP3 oder WAV: das ganze Stück oder je Stimme eine Datei, zum Beispiel „Alt laut, Rest leise“. Gut für den Chor.'],
+  ] },
+  { id: 'mit', ico: 'mic', name: 'Mitsingen', sub: 'Cantoro hört zu und gibt Rückmeldung', tab: 'score', items: [
+    ['So geht es', `1. Stück in **Üben** öffnen und unter „Meine Stimme“ deine Stimme wählen.
+2. **Mitsingen mit Hilfe** oder **Allein singen** antippen.
+3. Das Mikrofon erlauben, wenn der Browser fragt.
+4. Start drücken und singen.
+
+Cantoro spielt über den Lautsprecher und hört gleichzeitig zu. Mit Kopfhörern ist die Erkennung am sichersten.`, ['Üben öffnen', 'score']],
+    ['Tonspur und Text', 'Über den Noten läuft eine Spur mit: Balken zeigen, was kommt, die Linie zeigt deine Stimme. Darunter steht der **Liedtext**, jede Silbe unter ihrem Ton. Hat das Lied mehrere Strophen, wählst du sie oben rechts in der Spur.'],
+    ['Rückmeldung', `Jede Note wird bewertet: getroffen, zu hoch, zu tief, anderer Ton oder nicht gehört. Am Ende siehst du das Ergebnis und kannst die schwerste Stelle gleich üben.
+
+**Genauigkeit** hat fünf Stufen von Anfänger (ungefähr genügt) bis Profi (fast genau).`],
+    ['Es wird nichts gehört', `- Näher ans Mikrofon gehen, Lautsprecher leiser stellen.
+- Prüfen, ob der Browser das Mikrofon erlaubt (Schloss-Zeichen neben der Adresse).
+- Singst du eine Oktave höher oder tiefer: Profi → **Andere Oktave zählt auch**.
+- Keine andere App darf das Mikrofon gerade benutzen.`],
+  ] },
+  { id: 'piano', ico: 'piano', name: 'Klavier', sub: 'Tasten, PC-Tastatur, MIDI, Noten darüber', tab: 'play', items: [
+    ['Spielen', `Mit Fingern, Maus, PC-Tastatur oder MIDI-Klavier. In der Leiste über den Tasten stehen Oktave, Tastengröße, Schieben, Metronom und Pedal. Tippst du weiter unten auf die Taste, wird der Ton lauter (abschaltbar).
+
+Am Handy öffnet sich das Klavier im Vollbild, hochkant mit zwei Reihen. ✕ führt zurück.`, ['Klavier öffnen', 'play']],
+    ['Noten über den Tasten', 'Der Knopf **Noten** öffnet ein Stück aus deinen Dateien über den Tasten. Das Blatt läuft mit deinem Spiel mit oder im eingestellten Tempo.'],
+    ['PC-Tastatur', `Die untere Reihe (\`Y\` \`X\` \`C\` \`V\` …) und die obere (\`Q\` \`W\` \`E\` \`R\` …) liegen wie zwei Klaviaturen, die Reihen dazwischen sind die schwarzen Tasten.
+
+Viele Tastaturen melden nur wenige Tasten gleichzeitig. Das liegt an der Tastatur, nicht an der App. Einstellungen → Tastatur → **Testen** zeigt, wie viele es bei dir sind. Dort gibt es auch Belegungen, mit denen zehn Töne eher gelingen.`, ['Belegung zeigen', 'keys']],
+    ['MIDI-Klavier anschließen', `1. Klavier per USB oder Bluetooth verbinden.
+2. Einstellungen → MIDI-Keyboard → **Verbinden**.
+3. Die Frage des Browsers erlauben.
+
+Klingt alles doppelt, schalte „Klang aus Cantoro“ aus. Safari auf iPhone und iPad unterstützt MIDI nicht.`],
+    ['Klang und Stimmung', 'Unter Einstellungen → **Klang** wählst du das Instrument und lädst eigene SoundFonts. Unter **Stimmung** stellst du den Kammerton (415 bis 466 Hz) und alte Stimmungen ein.', ['Einstellungen', 'settings']],
+  ] },
+  { id: 'edit', ico: 'music', name: 'Notensatz: Noten schreiben', sub: 'Eingeben, ändern, auswählen', tab: 'edit', items: [
+    ['Neues Stück', `**Editor → Notensatz**, dann das **+** bei den Tabs. Wähle eine Vorlage (Chor, Klavier, Lied …), Tonart und Taktart. Gespeichert wird von selbst. Mit **Speichern** kommt das Stück in deine Dateien. Ein Punkt am Tab zeigt, was dort noch nicht gespeichert ist.`, ['Notensatz öffnen', 'edit']],
+    ['Noten eingeben', `1. Den Takt oder eine Pause antippen.
+2. Den Notenwert wählen.
+3. Den Ton spielen oder schreiben.
+
+Das geht mit:
+
+- **Klaviatur** am Bildschirm oder MIDI-Klavier,
+- **PC-Tastatur**: \`C\` \`D\` \`E\` \`F\` \`G\` \`A\` \`H\`, Werte mit \`1\` bis \`7\`, Pause mit \`0\`. Ist das Klavier unten aufgeklappt, liegt die Tastatur wie ein Klavier,
+- **Stift**: Der Tipp auf die Linie setzt die Note, langes Drücken greift sie,
+- **Einsingen, Einspielen, Audiodatei** unter **Eingabe**.
+
+Neue Noten füllen nur die Pausen im aktiven Takt. Ist er voll, blinkt er, und nichts wird verschoben.`],
+    ['Noten ändern', `- **Tonhöhe**: Note ziehen, oder \`↑\` \`↓\`, mit \`Strg\` eine Oktave.
+- **Wert**: Note wählen, neuen Wert antippen. Kürzer lässt Pausen stehen, länger nimmt Platz dahinter. Die Takte bleiben heil.
+- **Löschen**: Aus der Note wird eine Pause.
+- **Schnell ändern**: Rechtsklick oder langes Drücken öffnet ein kleines Fenster mit allem auf einmal.
+- **Zurück**: \`Strg\` + \`Z\` oder der Pfeil oben.`],
+    ['Einzelne Töne und mehrere Noten', `- Akkord antippen, dann noch einmal auf einen Kopf tippen: nur dieser Ton.
+- **Mehrere** oder \`Strg\` + Klick: Noten dazu wählen.
+- Über freie Fläche ziehen: alles im Rahmen.
+
+Die Leiste zur Auswahl verschiebt, verdoppelt, halbiert, spiegelt und löscht alles gemeinsam.`],
+    ['Akkorde, Stimmen, Triolen', `- **Akkord**: Akkord-Modus einschalten (\`N\`) oder mit \`Shift\` einen Ton dazusetzen.
+- **Stimmen**: bis zu vier je Zeile, unten wählbar. Das Lautsprecher-Zeichen schaltet stumm.
+- **Triole**: Knopf **3** oder \`Strg\` + \`3\`. Quintolen und andere: \`Strg\` + \`5\`, \`6\`, \`7\` oder unter **Mehr**.`],
+    ['Vorschläge und Assistent', 'Die Zeile bei den Stimmen schlägt passende Töne und Akkorde vor. Antippen übernimmt. Der **Assistent** erstellt Akkorde, eine zweite Stimme, Begleitung, Chorsatz oder Klavierauszug und prüft das Stück. Du hörst alles erst an.'],
+    ['Lange Stücke', 'Bei langen Stücken zeichnet der Notensatz einen Ausschnitt um die Stelle, an der du arbeitest. So bleibt er schnell. Mit ‹ und › unten gehst du weiter, **Alle** zeigt das ganze Stück.'],
+  ] },
+  { id: 'edit2', ico: 'text', name: 'Notensatz: Zeichen, Text, Ausgabe', sub: 'Vortrag, Liedtext, Takte, Drucken', tab: 'edit', items: [
+    ['Fünf Reiter', `- **Noten**: Werte, Pausen, Vorzeichen, Bögen
+- **Vortrag**: Dynamik, Gabeln, Artikulation, Verzierungen, Pedal
+- **Text**: Liedtext, Akkordsymbole, Ausdruck
+- **Takt**: Tonart, Taktart, Tempo, Schlüssel, Wiederholungen, Sprünge, Takte
+- **Auswahl**: auswählen, kopieren, umformen, Werkzeuge
+
+Am Handy und Tablet zeigt langes Drücken, was ein Knopf tut.`, ['Notensatz öffnen', 'edit']],
+    ['Liedtext', `Note wählen, \`L\` drücken oder **Text → Liedtext**. Silben mit Bindestrich trennen, \`Enter\` geht zur nächsten Note. Mehrere Strophen wählst du daneben. Ein ganzer Text lässt sich auch auf einmal einfügen.`],
+    ['Takte, Tonart, Wiederholungen', 'Im Reiter **Takt** änderst du Tonart, Taktart und Tempo ab jeder Stelle. Hier stehen auch Auftakt, Wiederholungen, Klammern, D. C. und D. S., Umbrüche und Takte einfügen oder löschen.'],
+    ['Seite & Druck', '**Stück → Seite & Druck** zeigt eine Vorschau: Takte je Zeile, Zeilen je Seite, Größe, Abstände, Ränder, Titel und Fußzeile. Vorlagen gibt es zum Beispiel für Großdruck und Chorheft A5. Was nicht passt, wird von selbst kleiner.'],
+    ['Exportieren', `**Stück → Datei & Export**:
+
+- **PDF**, Partitur oder Einzelstimmen
+- **MusicXML** für MuseScore, Sibelius, Dorico und andere
+- **MIDI**
+- **MP3 oder WAV**, auch als Übe-Dateien je Stimme
+
+Als Ziel wählst du das Gerät, die Dateien von Cantoro oder beides.`],
+    ['Frühere Stände', '**Stück → Versionen** zeigt frühere Fassungen des Stücks. Du kannst sie ansehen, vergleichen und zurückholen.'],
+  ] },
+  { id: 'scan', ico: 'omr', name: 'Noten erkennen', sub: 'Aus Foto oder PDF werden spielbare Noten', tab: 'scan', items: [
+    ['So geht es', `1. **Editor → Noten erkennen** öffnen.
+2. **Kamera**, **Foto / PDF** oder **Einfügen** (Zwischenablage) wählen.
+3. Seiten auswählen, die gelesen werden sollen.
+4. Erkennung starten. Du kannst die App solange weiter benutzen.
+5. Unsichere Takte prüfen, dann öffnen.
+
+Alles wird auf deinem Gerät gelesen, ohne Internet.`, ['Noten erkennen öffnen', 'scan']],
+    ['Gute Vorlagen', `- Am besten: ein PDF aus einem Notenprogramm oder ein Scan mit 300 dpi.
+- Beim Foto: Blatt flach, gerade von oben, gleichmäßiges Licht, kein Schatten.
+- Die **Automatik** löst aus, sobald das ganze Blatt ruhig und scharf im Bild liegt.
+- Ins Bild tippen stellt scharf.
+
+Handschrift wird nicht erkannt.`],
+    ['Prüfen', `Die App zeigt den Ausschnitt vom Blatt und darunter, was sie gelesen hat.
+
+- Stimmt beides überein? **Passt so**.
+- Sonst einen Vorschlag antippen oder Noten direkt ändern: Tonhöhe, Wert, Pause, Triole, Bogen, Reihenfolge.
+- Gleiche oder sehr ähnliche Stellen werden mitkorrigiert.
+
+Taktart und Auftakt änderst du auch dort, für einen Takt oder ab hier. Fertige Seiten kannst du schon prüfen, während die nächsten gelesen werden.`],
+    ['Vergleichen', 'Unter **Gescannte Noten** bleiben Original und gelesene Noten zusammen gespeichert. **Vergleichen** zeigt sie unter- oder nebeneinander.'],
+    ['Was oft schiefgeht', `Schwierig sind gemischte Triolen, Quintolen, sehr kurze Bögen, dichte Klaviersätze und die letzten Noten einer Seite. Höre das Stück nach dem Erkennen einmal an, Fehler fallen so am schnellsten auf.
+
+Mit deiner Zustimmung helfen berichtigte Takte, die Erkennung zu verbessern. Das stellst du unter Einstellungen → Datenschutz ein.`],
+    ['Lange Dokumente', 'Jede gelesene Seite wird sofort gesichert. Nach einem Abbruch geht es unter **Weiterlesen** genau dort weiter. **Anhalten** stoppt sofort, ✕ verwirft den Scan.'],
+    ['Nur ein PDF machen', '**Neu → Mit der Kamera scannen** macht aus Notenblättern ein sauberes PDF: gerade, zugeschnitten, ohne Schatten. Noten erkennen kannst du später immer noch.'],
+    ['Aus einer Aufnahme', 'Im Notensatz unter **Eingabe** wandelst du eine Aufnahme oder Audiodatei in Noten um. Am besten geht ein einzelnes Klavier oder eine einzelne Stimme.'],
+  ] },
+  { id: 'arr', ico: 'spark', name: 'Arrangieren', sub: 'Für Chor, Klavier oder Ensemble setzen', tab: 'arrange', items: [
+    ['Ein Stück neu setzen', `1. **Mehr → Arrangieren**, Stück wählen.
+2. Besetzung und Stil wählen, zum Beispiel vierstimmiger Chor, klassisch.
+3. Anhören. Der Cursor läuft in den Noten und im Bild mit, Antippen springt.
+4. Einen Abschnitt antippen und für ihn einen anderen Satz wählen.
+5. **Andere Fassung** zeigt weitere Lösungen. Gefällt es, als neues Stück übernehmen.
+
+Akkorde lassen sich ändern, Stimmen beim Anhören stumm schalten.`, ['Arrangieren öffnen', 'arrange']],
+  ] },
+  { id: 'tools', ico: 'metro', name: 'Tools', sub: 'Gesang, Training, Stimmgerät, Metronom, Gitarre', tab: 'voice', items: [
+    ['Gesang', 'Tonhöhe sehen, Einsingen mit Übungen, Referenzton und Bordun, Intonation auswerten, Stimmumfang messen.', ['Gesang öffnen', 'voice']],
+    ['Training', 'Noten lesen und Gehörbildung: Töne, Intervalle und Akkorde erkennen oder nachsingen.', ['Training öffnen', 'trainer']],
+    ['Stimmgerät', 'Chromatisch oder nach Instrument: Gitarre, Bass, Ukulele, Geige, Bratsche, Cello und mehr. Die Saite wird von selbst erkannt. **Für die ganze App übernehmen** überträgt Kammerton und Stimmung auf Klavier und Noten.', ['Stimmgerät öffnen', 'tune']],
+    ['Metronom', '1 bis 12 Schläge, Unterteilungen, Betonungen, Tempo-Trainer und Lücken-Training. Die App erkennt auch das Tempo von Klatschen oder Musik.', ['Metronom öffnen', 'tools']],
+    ['Gitarre', 'Ein Kurs in 14 Schritten, Griffe, Griff-Trainer, Lieder zum Begleiten und Tonleitern auf dem Griffbrett.', ['Gitarre öffnen', 'guitar']],
+  ] },
+  { id: 'data', ico: 'lock', name: 'Sichern & mehrere Geräte', sub: 'Wo deine Noten liegen und wie sie sicher sind', items: [
+    ['Wo alles liegt', `Deine Noten liegen auf deinem Gerät, im Speicher des Browsers oder der App. Es gibt kein Konto. **Löschst du die Browserdaten, sind sie weg.** Richte deshalb eine Sicherung ein.`, ['Einstellungen', 'settings']],
+    ['Ordner auf dem Gerät', `Einstellungen → Daten & Speicherort → **Ordner wählen**. Danach liegt alles zusätzlich als normale Dateien im Ordner „Cantoro“ und wird automatisch aktuell gehalten. Noten, die du dort hineinlegst, übernimmt die App.
+
+Du kannst alles **nach Art** ablegen oder in **einem Ordner je Lied** mit Original, MusicXML, PDF und Scan. Der Browser fragt manchmal neu nach der Erlaubnis. Die Android-App fragt nur einmal.`],
+    ['ZIP-Datei', '**ZIP sichern** packt alles in eine Datei: Noten, Eingezeichnetes, Setlisten, Aufnahmen, Einstellungen. **Laden** holt es zurück, auch auf einem anderen Gerät.'],
+    ['Abgleich zwischen Geräten', 'Mit **Google Drive**, **WebDAV** (zum Beispiel Nextcloud) oder einer **Synology** bleiben Handy, Tablet und PC gleich. Die Anleitung steht jeweils direkt daneben in den Einstellungen.'],
+    ['Datenschutz', 'Noten, Aufnahmen und Mikrofon bleiben auf dem Gerät. Nur wenn du zustimmst, werden berichtigte Takte mit ihrem Ausschnitt vom Blatt hochgeladen. Das kannst du jederzeit ändern.'],
+  ] },
+  { id: 'help', ico: 'help', name: 'Wenn etwas nicht geht', sub: 'Häufige Fragen', items: [
+    ['Kein Ton', `- Einmal auf den Bildschirm tippen. Browser spielen erst nach einer Berührung.
+- iPhone: den Stummschalter an der Seite prüfen.
+- Lautstärke in Einstellungen → Klang prüfen.
+- Bluetooth-Kopfhörer kurz trennen und wieder verbinden.`],
+    ['Es knackt oder stockt', 'Einstellungen → Klang → Audio-Wiedergabe auf **Stabil** stellen. Andere Apps und viele offene Browser-Tabs schließen.'],
+    ['Nach einem Update sieht etwas falsch aus', '**Mehr → Neu laden**. Welche Version läuft, steht unten im Menü und in den Einstellungen.'],
+    ['Die Kamera geht nicht', 'Erlaubnis im Browser prüfen und andere Apps schließen, die die Kamera benutzen. Blitz und Zoom gibt es nur, wenn Browser und Gerät sie anbieten.'],
+    ['Datei lässt sich nicht öffnen', 'Prüfe die Endung. Aus Sibelius, Finale oder Dorico exportierst du am besten **MusicXML**.'],
+    ['Etwas aus Versehen gelöscht', '`Strg` + `Z` oder der Pfeil im Notensatz. Einen geschlossenen Tab holst du mit `Alt` + `Shift` + `T` zurück, ältere Fassungen über **Stück → Versionen**.'],
+    ['Der Stift radiert nicht', 'Die Taste drücken und **halten**, dann über das Blatt fahren. In den Einstellungen des Radierers steht, ob Cantoro die Taste schon erkannt hat. In den S-Pen-Einstellungen von Android darf die Taste nicht anders belegt sein.'],
+    ['Alle Tasten und Gesten', 'Die Übersicht mit allen Tastenkürzeln und Fingergesten. Am PC auch mit `?`.', ['Kürzel & Gesten', 'keys']],
+  ] },
+];

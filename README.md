@@ -4,6 +4,8 @@
 
 **Live:** https://piano.daeubler.eu/
 
+> Ausführliche Anleitung: in der App unter **Mehr → Handbuch** (mit Suche, auch offline).
+
 ## Daten, Sicherung & Speicherort
 - **Wo:** Bibliothek (Originaldateien + Ordner, Favoriten, Tempo, Mixer), Notensatz-Tabs, Aufnahmen und Einstellungen liegen im Browser-Speicher (IndexedDB). Die App bittet den Browser um *dauerhaften* Speicher (Status unter Einstellungen → Daten & Speicherort).
 - **Versioniertes Datenformat (`js/schema.js`):** jeder Datensatz, jede Projektdatei und jede Sicherung trägt eine Formatversion. Ältere Daten werden beim Lesen schrittweise auf den aktuellen Stand gehoben, unbekannte Felder bleiben erhalten. `node tests/schema.test.mjs` prüft mit Beispieldateien aller alten Formate (`tests/fixtures/`), dass sie lesbar bleiben.

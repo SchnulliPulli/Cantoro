@@ -128,6 +128,19 @@ engine.onSampleProgress = (done, total, state) => {
 };
 if (settings.instrument === 'grand') engine.prefetchSamples();
 const unlock = () => { engine.init(); };
+// the manual (js/handbuch.js) comes on demand; while it is open every key belongs to it, so this listener stands before all others
+let hb = null, hbMod = null;
+const loadHb = () => (hbMod = hbMod || import('./handbuch.js').then((m) => (hb = m), (e) => { hbMod = null; throw e; }));
+window.addEventListener('keydown', (e) => { if (hb && hb.isOpen()) hb.key(e); }, { capture: true });
+async function openManual(chapter, i) {
+  try { await loadHb(); } catch (e) { toast('Das Handbuch konnte nicht geladen werden.'); return; }
+  toggleHelp(false); hb.open({ ico, tab: activeTab, go: manualGo }, chapter, i); layerSync();
+}
+function manualGo(to) {
+  if (to === 'keys') toggleHelp(true); else if (to === 'find') openCmd(); else if (to === 'tour') runTour();
+  else if (to === 'files') { navTo('score'); $('library').classList.remove('hidden'); renderLibrary(); } else navTo(to);
+  layerSync();
+}
 window.addEventListener('pointerdown', unlock, { capture: true });
 window.addEventListener('keydown', unlock, { capture: true });
 
@@ -2768,7 +2781,7 @@ function ownBack() { ownBacks++; history.back(); }
 // Topmost first: [element, how to close it]
 const hideEl = (id) => () => $(id).classList.add('hidden');
 const LAYERS = [
-  ['#popMenu', () => closePop()], ['#dtMenu', hideEl('dtMenu')], ['#edCtx', () => closeEdCtx()], ['#cmdPal', () => closeCmd()],
+  ['#handbuch', () => hb.back()], ['#popMenu', () => closePop()], ['#dtMenu', hideEl('dtMenu')], ['#edCtx', () => closeEdCtx()], ['#cmdPal', () => closeCmd()],
   ['.lib-dlg', () => { const d = [...document.querySelectorAll('.lib-dlg')].pop(), x = d.querySelector('[data-x]'); if (x) x.click(); else d.remove(); }],
   ['#menu', () => openMenu(false)], ['#help', () => toggleHelp(false)], ['#verDlg', () => closeVersions()], ['#a2n', () => $('a2nX').click()], ['#edNewDlg', hideEl('edNewDlg')],
   ['#edKeyDlg', () => closeKeyDlg()], ['#edProps', () => openProps(false)], ['#docView.edit', () => docView.setEdit(false)], ['#docView.stage', () => (docView.over ? docView.setOver(false) : docView.perf ? docView.setPerf(false) : singHome())], ['#viewMenu', () => viewMenu(false)], ['#moreRow', () => showOpts(false)],
@@ -2994,6 +3007,7 @@ $('menu').onclick = async (e) => {
     case 'stop': stopEverything(); break;
     case 'install': doInstall(); break;
     case 'help': toggleHelp(true); break;
+    case 'manual': openManual(); break;
     case 'tour': runTour(); break;
     case 'reload': reloadApp(); break;
     default:
@@ -4469,6 +4483,7 @@ $('helpBtn2').onclick = () => toggleHelp(true);
 $('keyTestBtn').onclick = $('keyTestBtn2').onclick = () => { toggleHelp(false); keyTest(); };
 $('sPcLay').innerHTML = pcLayOptions();
 $('sPcLay').onchange = (e) => pickPcLayout(e.target.value);
+$('helpBook').onclick = () => openManual();
 $('help').onclick = (e) => { if (e.target.id === 'help' || e.target.dataset.close != null) toggleHelp(false); };
 
 // quick metronome from the keyboard bar (uses the tools metronome settings)
@@ -6753,9 +6768,11 @@ function searchItems(recs) {
   it.push(go('x-backup', 'Daten', 'Sicherung speichern (ZIP)', () => $('backupBtn').click(), 'Backup'), go('x-restore', 'Daten', 'Sicherung laden …', () => $('restoreInput').click(), 'Backup wiederherstellen'), go('x-ms', 'Daten', 'MobileSheets-Sicherung übernehmen …', msPick, 'msb msf Import Umzug'));
   recs.sort((a, b) => b.opened - a.opened).forEach((r) => it.push(go('p-' + r.id, 'Stück', r.name, () => { navTo('score'); openStored(r.id); }, folderPath(r.folder))));
   DEMOS.forEach((d) => it.push(go('d-' + d.id, 'Übungsstück', d.title, () => { navTo('score'); openScore(simpleToMusicXML(d), { id: d.id, kind: 'demo', name: d.title }); }, d.composer)));
+  it.push(...hbItems());
   setRows().forEach((r, i) => it.push(go('s-' + i, 'Einstellung', r.label, () => { navTo('settings'); showSetting(r.el); }, r.group + ' ' + r.text)));
   return it;
 }
+const hbItems = () => (hb ? hb.entries().map((x) => ({ id: `hb-${x.c}-${x.i}`, g: 'Handbuch', label: x.name, more: x.sub, run: () => openManual(x.c, x.i) })) : []);
 const setRows = () => [...document.querySelectorAll('#tab-settings .srow')].map((el) => {
   const c = el.cloneNode(true); c.querySelectorAll('select, input, button, .rng, small').forEach((x) => x.remove());
   const g = el.closest('.sgroup');
@@ -6783,6 +6800,7 @@ function openCmd() {
   const own = activeTab === 'edit' ? CMDS : [];
   cmdAll = [...own, ...searchItems([])];
   renderCmd();
+  if (!hb) loadHb().then(() => { if (!$('cmdPal').classList.contains('hidden')) { cmdAll.push(...hbItems()); renderCmd(); } }, () => {});
   store.list().then((recs) => { cmdAll = [...own, ...searchItems(recs)]; renderCmd(); }).catch(() => {});
   setTimeout(() => $('cmdIn').focus(), 20);
 }

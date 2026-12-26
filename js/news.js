@@ -1,6 +1,10 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 148, items: [
+    'Neu: das Handbuch, direkt in der App (Mehr → Handbuch). 15 Kapitel von den ersten Schritten bis zur Fehlersuche, mit Suche und Knöpfen, die gleich an die richtige Stelle führen. Geht auch ohne Internet.',
+    'Die Suche (Lupe, Strg+K) findet jetzt auch die Abschnitte des Handbuchs.',
+  ] },
   { v: 147, items: [
     'Notensatz: Noten setzen und ändern geht 2- bis 3-mal so schnell. Es wird nur noch die Zeile neu gezeichnet, in der sich etwas ändert – der Rest des Blatts bleibt ruhig stehen.',
     'Große Stücke im Notensatz: Der Ausschnitt zeigt nach einem Wechsel von Tonart oder Schlüssel jetzt immer die richtigen Vorzeichen und Schlüssel.',
