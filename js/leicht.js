@@ -5,7 +5,7 @@ export const easy = () => !!(S && S.easy);
 export const onEasy = (f) => after.push(f);
 
 const OUT = `
-  [data-tab=edit]:is(.tab, .bn), #findBtn, .menu-find, #menu [data-tab=arrange], #menu [data-tab=guitar], #menu [data-act=mic], #menu [data-act=stop], #menu [data-act=piano], #menu [data-act=fs], #menu [data-act=help],
+  [data-tab=edit]:is(.tab, .bn), #findBtn, .menu-find, #menu [data-tab=arrange], #menu [data-tab=voice], #menu [data-tab=guitar], #menu [data-act=mic], #menu [data-act=stop], #menu [data-act=piano], #menu [data-act=fs], #menu [data-act=help],
   #tab-play .quick .stepper, #tab-play .quick #qScale, #scrollLock, #kbMetro, #helpBtn, #kbPc,
   #dtAdd, #dtMore, #dtSide, #miniBtn, #tab-score .sel-wrap.mode, #measureMapRow,
   #libTabs [data-sec=col], #libFilterBtn, #libWhere, #libReg, #libFolders,

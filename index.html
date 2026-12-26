@@ -104,6 +104,7 @@
   <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></symbol>
   <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-toro" viewBox="0 0 24 24"><path d="M7.2 7.4C4.6 7 3 5.200 3 2.600 4.200 4.300 6 5 8.700 5.200M16.800 7.400C19.400 7 21 5.200 21 2.600 19.800 4.300 18 5 15.300 5.200"/><path d="M12 5c3.600 0 5.600 2 5.600 5.200 0 2.400-1 3.900-1.500 5.600-.600 2.400-2 4.200-4.100 4.200s-3.500-1.800-4.100-4.200C7.400 14.100 6.400 12.600 6.400 10.200 6.400 7 8.400 5 12 5z"/><path d="M9.700 10.200v.6M14.300 10.200v.6M8.300 15.400c2.200-1.300 5.200-1.300 7.400 0M10.700 17.200v.2M13.300 17.200v.2"/></symbol>
   <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></symbol>
   <symbol id="i-logo" viewBox="0 0 512 512"><rect width="512" height="512" rx="120" fill="url(#g-brand)" stroke="none"/><g stroke="#fff" stroke-width="30" stroke-linecap="round" fill="none"><path d="M130 300V230M190 330V170M250 300V210M310 270V240"/></g><circle cx="364" cy="318" r="40" fill="#fff" stroke="none"/><path d="M392 318V140l-44 20" fill="none" stroke="#fff" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/><rect x="96" y="372" width="320" height="64" rx="14" fill="#fff" stroke="none"/><g fill="#4f5bd8" stroke="none"><rect x="146" y="372" width="22" height="38" rx="4"/><rect x="206" y="372" width="22" height="38" rx="4"/><rect x="290" y="372" width="22" height="38" rx="4"/><rect x="346" y="372" width="22" height="38" rx="4"/></g></symbol>
 </svg>
@@ -126,6 +127,7 @@ window.bootNav = (q) => { const t = document.documentElement.dataset.boot; if (t
       <button class="tab" data-tab="score" role="tab" title="Üben: anhören, mitsingen, mitspielen (Alt+2)"><svg class="i"><use href="#i-music"/></svg><span class="tl">Üben</span></button>
       <button class="tab active" data-tab="play" role="tab" title="Klavier (Alt+1)"><svg class="i"><use href="#i-piano"/></svg><span class="tl">Klavier</span></button>
       <button class="tab" data-tab="edit" role="tab" aria-haspopup="menu" title="Editor: Notensatz (Alt+7) oder Noten erkennen (Alt+0)"><svg class="i"><use href="#i-pen"/></svg><span class="tl">Editor</span><svg class="i sm tab-caret"><use href="#i-down"/></svg></button>
+      <button class="tab lite-on" data-tab="voice" role="tab" title="Coach: singen üben mit Toro"><svg class="i"><use href="#i-toro"/></svg><span class="tl">Coach</span></button>
       <button class="tab" id="tabMore" role="tab" aria-haspopup="menu" title="Mehr: Tools, Einstellungen, Klang, Hilfe"><svg class="i"><use href="#i-menu"/></svg><span class="tl">Mehr</span></button>
     </nav><script>bootNav('.tabs');</script>
     <div class="top-actions">
@@ -155,7 +157,7 @@ window.bootNav = (q) => { const t = document.documentElement.dataset.boot; if (t
   </div></div>
   <div id="popMenu" class="dt-menu pop-menu hidden" role="menu"></div>
   <nav id="toolsBar" class="tools-bar" aria-label="Tools">
-    <button data-tab="voice"><svg class="i"><use href="#i-mic"/></svg><span>Gesang</span></button>
+    <button data-tab="voice"><svg class="i"><use href="#i-toro"/></svg><span>Coach</span></button>
     <button data-tab="trainer"><svg class="i"><use href="#i-target"/></svg><span>Training</span></button>
     <button data-tab="tune"><svg class="i"><use href="#i-fork"/></svg><span>Stimmgerät</span></button>
     <button data-tab="tools"><svg class="i"><use href="#i-metro"/></svg><span>Metronom</span></button>
@@ -815,7 +817,9 @@ window.bootNav = (q) => { const t = document.documentElement.dataset.boot; if (t
     <!-- VOICE -->
     <section id="tab-voice" class="panel">
       <div class="voice">
-        <div class="tuner-card card">
+        <div id="coach" class="coach card"></div>
+        <div class="co-tools-h pro"><h3>Werkzeuge</h3></div>
+        <div class="tuner-card card pro">
           <div class="tuner">
             <div id="vNote" class="vnote">–</div>
             <div class="cents"><div class="cscale"><span>−50</span><span>−25</span><span>0</span><span>+25</span><span>+50</span></div><div class="ctrack"><div class="czone"></div><div id="vNeedle" class="needle"></div></div>
@@ -823,8 +827,8 @@ window.bootNav = (q) => { const t = document.documentElement.dataset.boot; if (t
           </div>
           <button id="vMic" class="btn primary"><svg class="i"><use href="#i-mic"/></svg> Mikrofon starten</button>
         </div>
-        <canvas id="vTrace" class="trace"></canvas>
-        <div class="cards">
+        <canvas id="vTrace" class="trace pro"></canvas>
+        <div class="cards pro">
           <div class="card warm">
             <h3><svg class="i"><use href="#i-spark"/></svg> Einsingen</h3>
             <p class="muted small">Klavier spielt die Übung vor und rückt halbtonweise durch deinen Stimmumfang – mit Mikrofon wird jede Stufe auf Intonation geprüft.</p>
@@ -877,7 +881,7 @@ window.bootNav = (q) => { const t = document.documentElement.dataset.boot; if (t
             <div class="row-inline"><button class="btn" id="rReset">Neu messen</button><span class="muted small">Gehaltene Töne werden erfasst und gespeichert – Cantoro wählt damit deine Stimme in Chorsätzen und den Bereich fürs Einsingen.</span></div>
           </div>
         </div>
-        <p class="muted small tip">Tipp: Für Noten-Übungen mit Begleitung Kopfhörer benutzen, damit das Mikrofon nur deine Stimme hört. Das Mikrofon-Symbol oben schaltet das Mikrofon als Eingabe für Noten und Trainer ein.</p>
+        <p class="muted small tip pro">Tipp: Für Noten-Übungen mit Begleitung Kopfhörer benutzen, damit das Mikrofon nur deine Stimme hört. Das Mikrofon-Symbol oben schaltet das Mikrofon als Eingabe für Noten und Trainer ein.</p>
       </div>
     </section>
 
@@ -1373,6 +1377,7 @@ window.bootNav = (q) => { const t = document.documentElement.dataset.boot; if (t
           <h3><svg class="i"><use href="#i-gear"/></svg> App</h3>
           <div class="slist">
             <label class="srow sw"><span>Einsteiger-Modus <small class="muted">nur das Wichtigste zeigen</small></span><input type="checkbox" id="sEasy"></label>
+            <label class="srow sw" data-lite><span>Tipps von Toro <small class="muted">kurze Hinweise beim ersten Besuch eines Bereichs</small></span><input type="checkbox" id="sToro"></label>
             <label class="srow sw"><span>Bildschirm beim Üben anlassen</span><input type="checkbox" id="sWake"></label>
             <label class="srow">Design <select id="sTheme"><option value="dark">Dunkel</option><option value="light">Hell</option></select></label>
             <div class="srow"><span>Einführung <small class="muted">kurze Tour durch alle Bereiche</small></span><button class="btn" id="tourBtn"><svg class="i"><use href="#i-spark"/></svg> Tour starten</button></div>
@@ -1480,6 +1485,7 @@ window.bootNav = (q) => { const t = document.documentElement.dataset.boot; if (t
     <button class="bn" data-tab="score"><svg class="i"><use href="#i-music"/></svg>Üben</button>
     <button class="bn" data-tab="play"><svg class="i"><use href="#i-piano"/></svg>Klavier</button>
     <button class="bn" data-tab="edit" aria-haspopup="menu"><svg class="i"><use href="#i-pen"/></svg>Editor</button>
+    <button class="bn lite-on" data-tab="voice"><svg class="i"><use href="#i-toro"/></svg>Coach</button>
     <button class="bn" id="bnMore" aria-haspopup="menu"><svg class="i"><use href="#i-menu"/></svg>Mehr</button>
   </nav><script>bootNav('#bottomNav');</script>
 </div>
@@ -1493,7 +1499,7 @@ window.bootNav = (q) => { const t = document.documentElement.dataset.boot; if (t
     <div class="menu-list"><button class="ml" data-tab="settings"><svg class="i"><use href="#i-gear"/></svg>Einstellungen</button></div>
     <div class="menu-sec">Tools</div>
     <div class="menu-list menu-tools">
-      <button class="ml" data-tab="voice"><svg class="i"><use href="#i-mic"/></svg>Gesang</button>
+      <button class="ml" data-tab="voice"><svg class="i"><use href="#i-toro"/></svg>Coach</button>
       <button class="ml" data-tab="trainer"><svg class="i"><use href="#i-target"/></svg>Training</button>
       <button class="ml" data-tab="tune"><svg class="i"><use href="#i-fork"/></svg>Stimmgerät</button>
       <button class="ml" data-tab="tools"><svg class="i"><use href="#i-metro"/></svg>Metronom</button>

@@ -1,11 +1,12 @@
 // "Mitsingen" in the player: the app plays, hears the singer in spite of its own speaker (echo.js) and says how it was (mitsing.js).
+import { toro } from './toro.js';
 import { words, fit, drawWords } from './mittext.js';
 import { judge, summary, deviation, LEVELS, VERDICT } from './mitsing.js';
 
 const COL = { ok: '#17a34a', high: '#e08600', low: '#2f7de1', other: '#dc2626', none: '#9aa0ac' };
 export const DEF = { level: 'leicht', own: 0.4, oct: true, lane: true, paint: true, echo: true, lag: null, voice: '' };
 
-export function setupMitsing({ box, score, engine, settings, save, toast, esc, ico, noteName, dialog, transpose, practise, again, log, stopOther }) {
+export function setupMitsing({ box, score, engine, settings, save, toast, esc, ico, noteName, dialog, transpose, practise, again, log, stopOther, coach }) {
   const S = settings.mit = { ...DEF, ...(settings.mit || {}) }; let mic = null, run = null, raf = 0, idle = 0;
   const lane = document.createElement('div'); lane.className = 'mit-lane hidden'; lane.innerHTML = '<canvas aria-hidden="true"></canvas><div class="mit-now" role="status"></div><button class="mit-v hidden" title="Andere Strophe"></button>'; box.appendChild(lane); lane.view = { score, get run() { return run; }, get mic() { return mic; }, get text() { return T; } }; const cv = lane.querySelector('canvas'), now = lane.querySelector('.mit-now'), vb = lane.querySelector('.mit-v');
   // the words of the voice; found anew when the piece, the voice, the verse or the order of the bars changes
@@ -59,8 +60,8 @@ export function setupMitsing({ box, score, engine, settings, save, toast, esc, i
   function ended() { if (!run || !run.live) return; run.live = false; run.end = engine.now; run.N = run.N.filter((n) => n.a < run.end - 0.15); setTimeout(() => { if (run && !run.live && !run.done) finish(); }, 1200); clearTimeout(idle); idle = setTimeout(close, 60000); }
   function finish() { if (!run || run.done) return; run.done = true; if (run.R.length >= 4) result(run); }
   function result(q) {
-    const s = summary(q.R), old = log(s.pct), w = s.none > s.n * 0.6 ? null : s.worst, row = (k, n) => (n ? `<span style="--c:${COL[k]}"><b>${n}</b> ${VERDICT[k]}</span>` : '');
-    const d = dialog('Dein Ergebnis', `<div class="mit-res"><div class="mit-pct" style="--p:${s.pct}"><b>${s.pct} %</b><small>getroffen</small></div><div class="mit-n">${row('ok', s.ok)}${row('high', s.high)}${row('low', s.low)}${row('other', s.other)}${row('none', s.none)}</div></div>${old != null ? `<p class="muted small">Letztes Mal ${old} %${s.pct > old ? ', diesmal besser.' : '.'}</p>` : ''}${s.tips.map((t) => `<p>${esc(t)}</p>`).join('')}${w ? `<button class="btn" data-w>${ico('repeat')} Takt ${w.a + 1}${w.b > w.a ? '–' + (w.b + 1) : ''} üben</button>` : ''}`, () => again()); d.classList.add('mit-dlg'); d.querySelector('[data-x]').textContent = 'Schließen'; d.querySelector('[data-ok]').textContent = 'Noch einmal'; const b = d.querySelector('[data-w]'); if (b) b.onclick = () => { d.remove(); practise(w.a + 1, w.b + 1); };
+    const s = summary(q.R), ex = coach && s.pct < 85 && s.none <= s.n * 0.6 ? (Math.abs(s.drift) > 14 || s.high + s.low > s.other ? ['hold', 'Töne halten mit Toro'] : ['hit', 'Töne treffen mit Toro']) : null, old = log(s.pct), w = s.none > s.n * 0.6 ? null : s.worst, row = (k, n) => (n ? `<span style="--c:${COL[k]}"><b>${n}</b> ${VERDICT[k]}</span>` : '');
+    const d = dialog('Dein Ergebnis', `<div class="mit-res"><div class="mit-pct" style="--p:${s.pct}"><b>${s.pct} %</b><small>getroffen</small></div><div class="mit-n">${row('ok', s.ok)}${row('high', s.high)}${row('low', s.low)}${row('other', s.other)}${row('none', s.none)}</div></div>${old != null ? `<p class="muted small">Letztes Mal ${old} %${s.pct > old ? ', diesmal besser.' : '.'}</p>` : ''}<div class="to-say">${toro(s.pct >= 80 ? 'cheer' : s.none > s.n * 0.6 ? 'sorry' : s.pct >= 45 ? 'happy' : 'think')}<div>${(s.tips.length ? s.tips : ['Das klingt gut. Weiter so!']).map((t) => `<p>${esc(t)}</p>`).join('')}</div></div>${ex ? `<button class="btn" data-co>${ico('toro')} ${ex[1]}</button>` : ''}${w ? `<button class="btn" data-w>${ico('repeat')} Takt ${w.a + 1}${w.b > w.a ? '–' + (w.b + 1) : ''} üben</button>` : ''}`, () => again()); d.classList.add('mit-dlg'); d.querySelector('[data-x]').textContent = 'Schließen'; d.querySelector('[data-ok]').textContent = 'Noch einmal'; const co = d.querySelector('[data-co]'); if (co) co.onclick = () => { d.remove(); close(); coach(ex[0]); }; const b = d.querySelector('[data-w]'); if (b) b.onclick = () => { d.remove(); practise(w.a + 1, w.b + 1); };
   }
 
   // ---------- colours in the sheet ----------
