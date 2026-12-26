@@ -1,6 +1,11 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 142, items: [
+    'Arrangieren als Bild: Abschnitte, Akkorde und jede Stimme in ihrer Farbe auf einen Blick. Einen Abschnitt antippen und den Satz dafür aus Bildkacheln wählen.',
+    'Ein Cursor läuft beim Abspielen in den Noten und im Bild mit. Antippen setzt ihn woanders hin, auch mitten im Spielen.',
+    'Stimmen beim Anhören stumm schalten (doppelt tippen: nur diese), Tempo ändern, zur vorigen Fassung zurück. Änderungen klingen sofort an derselben Stelle weiter.',
+  ] },
   { v: 141, items: [
     'MuseScore-Dateien (.mscz und .mscx) lassen sich direkt öffnen, mit Stimmen, Liedtext, Akkorden, Wiederholungen und Angaben.',
     'Neue Stücke: Beim Öffnen fragt ein Fenster nach Titel, Ordner, Setliste, Komponist und mehr. Bei mehreren Dateien gilt es für alle. Abschaltbar unter Einstellungen → Daten.',

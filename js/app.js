@@ -462,6 +462,7 @@ function shortcut(e) {
 window.addEventListener('keydown', (e) => {
   if (inField(e) || rollTest) return;
   if (activeTab === 'scan' && !(e.altKey && /^Digit/.test(e.code))) { if (e.code === 'Escape') { if (scanCmp) scanShut(); else if (omr.crop) omrCropEnd(); else if (omr.stream) $('omrCamEnd').onclick(); e.preventDefault(); } else if (e.code === 'Space' && omr.stream) { e.preventDefault(); if (document.activeElement) document.activeElement.blur(); if (!e.repeat) omrShoot(); } return; } // Ctrl+V belongs to the dialog
+  if (activeTab === 'arrange' && arr && arr.key(e)) { e.preventDefault(); return; }
   if (activeTab === 'edit' && edGlobalKey(e)) { e.preventDefault(); return; }
   if (activeTab === 'edit' && !$('edKeyDlg').classList.contains('hidden')) { if (e.code === 'Escape') { closeKeyDlg(); e.preventDefault(); } return; }
   if (activeTab === 'edit' && $('edProps').classList.contains('hidden') && $('edNewDlg').classList.contains('hidden') && $('help').classList.contains('hidden') && (!editor.rec || e.code === 'Escape' || e.code === 'Space')) {
