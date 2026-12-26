@@ -1562,9 +1562,23 @@ const sets = setupSetlists({
   box: $('setBox'), pill: $('setPill'), recs: () => store.all('scores').catch(() => []), pop: (b, l) => popMenu(b, l), dialog: libDialog, toast: (m, ms) => toast(m, ms), esc, ico, line: (r) => metaLine(r), ended: () => renderDocTabs(), book: (l, n) => bookDialog(l, n),
   open: async (id, x = {}) => {
     const r = await store.get('scores', id); if (!r) return; if (score.playing) stopEverything();
-    if (docView.open_) docView.flush(); const q = docView.rec && docView.rec.id === id ? await store.get('scores', id) : r; q.dvPage = 0; if (docView.open_ && docView.rec.id === id) docView.goTo(0, 0, true); await singOpen(q, x.mk ? { n: x.mk } : null); placeSet(); // a performance begins on the first page
+    if (docView.open_) docView.flush(); const q = docView.rec && docView.rec.id === id ? await store.get('scores', id) : r; q.dvPage = 0; if (docView.open_ && docView.rec.id === id) docView.goTo(0, 0, true); await singOpen(q, x.mk ? { n: x.mk } : null); placeSet(); warmSoon(); // a performance begins on the first page
   },
 });
+// the neighbours in the set list are got ready while nothing is playing: the change is a matter of a moment
+let warmT = 0;
+function warmSoon(ms = 600) { clearTimeout(warmT); warmT = setTimeout(warmNear, ms); }
+async function warmNear() {
+  for (const id of sets.near()) {
+    if (activeTab !== 'sing' || !docView.open_) return; if (stage.run.on || docView.penDown) { warmSoon(3000); return; }
+    const now = sets.piece(); await new Promise((r) => (window.requestIdleCallback ? requestIdleCallback(r, { timeout: 1500 }) : setTimeout(r, 50))); const rec = await store.get('scores', id).catch(() => null); if (!rec || sets.piece() !== now) return;
+    try {
+      const kind = docKind(rec); if (kind === 'text') continue; if (kind !== 'score') { await docView.preload(rec); continue; }
+      const sc = fromMusicXML(await fileToMusicXML(rec.data, rec.file)); if (rec.name && (!sc.title || sc.title === 'Importiert')) sc.title = rec.name;
+      const s = await singSheet(sc, { ...((rec.view || {}).sheet || {}), size: singSize(), screen: singFit() ? [innerWidth, innerHeight] : null }); await docView.prime(rec, s.src);
+    } catch (e) { console.warn('Vorladen:', e); }
+  }
+}
 // ----- a button of the MIDI instrument opens a piece -----
 let midiLearn = null;
 const midiName = (k) => (/^pc/.test(k) ? `Programm ${+k.slice(2) + 1}` : `Regler ${k.slice(2)}`);
@@ -2010,7 +2024,7 @@ function checkBackupNag() {
   $('backupNag').classList.remove('hidden');
 }
 // the reminder makes room for every window; looked up only while it is there
-const NAG_OFF = '.ed-props:not(.hidden), .tour, #plausCard, dialog[open], .lib-dlg, #menu:not(.hidden), #app:is([data-tab="edit"], [data-tab="scan"]), #app[data-tab="score"]:not(.lib-open), :is(#popMenu, #dtMenu, #toolsPop, #cmdPal, #help, #a2n, #verDlg):not(.hidden)';
+const NAG_OFF = '.ed-props:not(.hidden), .tour, #plausCard, dialog[open], .lib-dlg, #menu:not(.hidden), #app:is([data-tab="edit"], [data-tab="scan"]), #app[data-tab="score"]:not(.lib-open), #app.sing-stage, :is(#popMenu, #dtMenu, #toolsPop, #cmdPal, #help, #a2n, #verDlg):not(.hidden)';
 const nagRoom = () => { const n = $('backupNag'), on = !n.classList.contains('hidden'); if (on) n.classList.toggle('wait', !!document.querySelector(NAG_OFF)); clearTimeout(nagRoom.t); if (on) nagRoom.t = setTimeout(nagRoom, 250); };
 new MutationObserver(nagRoom).observe($('backupNag'), { attributes: true, attributeFilter: ['class'] }); ['click', 'keyup'].forEach((ev) => document.addEventListener(ev, () => { if (!$('backupNag').classList.contains('hidden')) setTimeout(nagRoom); }, true));
 $('backupNagGo').onclick = async () => {

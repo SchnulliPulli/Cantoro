@@ -65,7 +65,7 @@ export class DocView {
   constructor(root, { onSave, toast, onClose, onOmr, onEnd, onEsc } = {}) {
     this.root = root;
     this.onSave = onSave; this.toast = toast || (() => {}); this.onClose = onClose; this.onOmr = onOmr; this.onEnd = onEnd; this.onEsc = onEsc;
-    this.mode = localStorage.getItem('cantoro-dv-mode') || 'scroll'; // scroll | page | half (the next page comes in halves) | two
+    this.mode = localStorage.getItem('cantoro-dv-mode') || 'scroll'; // scroll | page | split (between two pages: the lower half of this one above the upper half of the next) | half (the next page covers the upper half) | two
     this.pos = 0; this.half = false; this.stage = false; this.view = {};
     this.extra = null; // stage.js: { menu(btn), marks(btn), run(), key(e) }
     this.rec = null; this.pdf = null; this.img = null;
@@ -76,7 +76,8 @@ export class DocView {
     this.color = COLORS[0]; this.width = 2.2; this.stamp = 'mf'; this.shape = 'cresc'; this.sel = null;
     this.zoom = 1;
     this.fit = localStorage.getItem('cantoro-dv-fit') || 'page'; // page = whole page visible (turn with a pedal), width = page width
-    this.penSeen = false;
+    this.penOnly = false; this.penDown = false; this.penAt = -1e9; // the drawing layer was opened by the pen: fingers and the palm do nothing on the sheet
+    this.stock = new Map(); // files read ahead or a moment ago
     this.build();
   }
 
@@ -180,49 +181,32 @@ export class DocView {
     });
     { let t = 0; const stop = () => clearInterval(t); r.querySelector('.dv-pick').addEventListener('pointerdown', (e) => { const b = e.target.closest('[data-p]'), k = b && b.dataset.p; stop(); if (/^(left|right|up|down)$/.test(k || '')) { let n = 0; t = setInterval(() => { if (++n > 4) this.nudge(k, true); }, 90); } }); for (const n of ['pointerup', 'pointercancel', 'pointerleave']) r.querySelector('.dv-pick').addEventListener(n, stop); }
     this.scroller.addEventListener('scroll', () => { this.updatePageNo(); this.lazyRender(); }, { passive: true });
-    new ResizeObserver(() => { const s = this.scroller; if (this.rec && s.clientWidth && (Math.abs(s.clientWidth - (this.lastW || 0)) > 20 || (this.fit === 'page' && Math.abs(s.clientHeight - (this.lastH || 0)) > 20))) { const at = this.cur || 0; this.layout(); if (this.fit === 'page' || this.paged) this.goTo(at, 0, true); } }).observe(this.scroller);
+    new ResizeObserver(() => { const s = this.scroller; if (this.penDown) { this.wait = true; return; } if (this.rec && s.clientWidth && (Math.abs(s.clientWidth - (this.lastW || 0)) > 20 || (this.fit === 'page' && Math.abs(s.clientHeight - (this.lastH || 0)) > 20))) { const at = this.cur || 0; this.layout(); if (this.fit === 'page' || this.paged) this.goTo(at, 0, true); } }).observe(this.scroller);
     this.keyH = (e) => this.onKey(e);
-    this.bindTaps(); this.bindPinch();
+    this.bindPen(); this.bindTaps(); this.bindPinch();
   }
 
   async open(rec) {
-    if (this.rec) this.close(true);
+    if (this.rec) { this.hold(); this.close(true); }
     this.rec = rec;
     this.ann = rec.ann && typeof rec.ann === 'object' ? JSON.parse(JSON.stringify(rec.ann)) : {};
     this.view = rec.view && typeof rec.view === 'object' ? JSON.parse(JSON.stringify(rec.view)) : {};
     this.undo = []; this.redo = []; this.sel = null; this.clips = new Map();
     this.root.classList.toggle('sheet', !!rec.sheet); this.root.classList.toggle('songtext', !!rec.words);
     this.root.classList.remove('hidden');
-    this.root.querySelector('.dv-busy').classList.remove('hidden');
+    clearTimeout(this.busyT); this.busyT = setTimeout(() => this.root.querySelector('.dv-busy').classList.remove('hidden'), this.held ? 500 : 0);
     document.addEventListener('keydown', this.keyH, true);
     this.pagesEl.innerHTML = '';
     this.pages = []; this.src = []; this.pdf = null; this.img = null; this.zoom = 1; this.cur = 0; this.pos = 0; this.half = false;
     this.setTool('none');
     const src = [], mine = () => this.rec === rec;
     try {
-      const kind = rec.sheet ? 'sheet' : docKind(rec);
-      const buf = rec.data instanceof ArrayBuffer ? rec.data : rec.data && rec.data.buffer ? rec.data.buffer : rec.data;
-      if (kind === 'sheet') { // notes or a text with chords: engraved into pages (sing.js)
+      if (rec.sheet) { // notes or a text with chords: engraved into pages (sing.js)
         src.push(...await rec.sheet()); if (!mine()) return;
         if (rec.placed) rec.placed(this);
-      } else if (kind === 'pdf') {
-        const pdfjs = await loadPdfjs();
-        const pdf = await pdfjs.getDocument({ data: new Uint8Array(buf.slice(0)), isEvalSupported: false }).promise;
-        if (!mine()) { pdf.destroy(); return; }
-        this.pdf = pdf;
-        for (let i = 1; i <= pdf.numPages; i++) {
-          const pg = await pdf.getPage(i); if (!mine()) return;
-          const vp = pg.getViewport({ scale: 1 });
-          src.push({ ratio: vp.width / vp.height, pg });
-        }
       } else {
-        const url = URL.createObjectURL(new Blob([buf], { type: rec.mime || 'image/*' }));
-        const img = new Image();
-        img.decoding = 'async';
-        await new Promise((ok, no) => { img.onload = ok; img.onerror = () => no(new Error('Bild konnte nicht gelesen werden')); img.src = url; });
-        if (!mine()) { URL.revokeObjectURL(url); return; }
-        this.img = img;
-        src.push({ ratio: img.naturalWidth / img.naturalHeight, img });
+        const q = await this.fetch(rec); if (!mine()) { this.keep(rec, q); return; }
+        this.pdf = q.pdf; this.img = q.img; src.push(...q.src);
       }
       this.src = src;
       this.buildPages(rec.dvPage || 0);
@@ -232,9 +216,53 @@ export class DocView {
       this.toast('Dokument konnte nicht geöffnet werden: ' + e.message, 5000);
       this.close();
     } finally {
-      if (mine() || !this.rec) this.root.querySelector('.dv-busy').classList.add('hidden');
+      if (mine() || !this.rec) { clearTimeout(this.busyT); this.root.querySelector('.dv-busy').classList.add('hidden'); }
     }
   }
+  // ----- quick changes from one piece to the next: neighbours in a set list are read before they are needed -----
+  stockKey(rec) { const d = rec.data; return `${rec.id}|${(d && d.byteLength) || 0}|${rec.edited || ''}`; }
+  async load(rec) {
+    const buf = rec.data instanceof ArrayBuffer ? rec.data : rec.data && rec.data.buffer ? rec.data.buffer : rec.data;
+    if (docKind(rec) === 'pdf') {
+      const pdfjs = await loadPdfjs(), pdf = await pdfjs.getDocument({ data: new Uint8Array(buf.slice(0)), isEvalSupported: false }).promise, src = [];
+      for (let i = 1; i <= pdf.numPages; i++) { const pg = await pdf.getPage(i), vp = pg.getViewport({ scale: 1 }); src.push({ ratio: vp.width / vp.height, pg }); }
+      return { pdf, img: null, src };
+    }
+    const img = new Image(); img.decoding = 'async';
+    await new Promise((ok, no) => { img.onload = ok; img.onerror = () => no(new Error('Bild konnte nicht gelesen werden')); img.src = URL.createObjectURL(new Blob([buf], { type: rec.mime || 'image/*' })); });
+    return { pdf: null, img, src: [{ ratio: img.naturalWidth / img.naturalHeight, img }] };
+  }
+  fetch(rec) { const k = this.stockKey(rec), s = this.stock.get(k); if (s) { this.stock.delete(k); return s; } return this.load(rec); }
+  keep(rec, q) { this.stock.set(this.stockKey(rec), Promise.resolve(q)); this.thin(3); }
+  thin(n) { for (const [k, s] of this.stock) { if (this.stock.size <= n) break; this.stock.delete(k); s.then((q) => this.letGo(q)).catch(() => {}); } }
+  letGo(q) { if (q.img && q.img.src.startsWith('blob:')) URL.revokeObjectURL(q.img.src); if (q.pdf) { try { q.pdf.destroy(); } catch (e) { /* ignore */ } } }
+  async preload(rec) {
+    const k = this.stockKey(rec); if (this.rec && this.stockKey(this.rec) === k) return;
+    if (!this.stock.has(k)) { const s = this.load(rec); s.catch(() => this.stock.delete(k)); this.stock.set(k, s); this.thin(3); }
+    const s = this.stock.get(k); if (s) await this.prime(rec, (await s).src);
+  }
+  // the first page (or two) is painted beforehand, in the size it will have
+  async prime(rec, src) {
+    const l = (((rec.view || {}).pages) || []).filter((q) => !q.off && q.p >= 0 && q.p < src.length), two = this.mode === 'two' && this.scroller.clientWidth > this.scroller.clientHeight;
+    for (const q of (l.length ? l : src.map((_, p) => ({ p }))).slice(0, two ? 2 : 1)) {
+      const S = src[q.p], rot = ((q.r || 0) % 360 + 360) % 360, c = q.c || [0, 0, 1, 1], ratio = ((rot % 180 ? 1 / S.ratio : S.ratio) * Math.max(0.05, c[2] - c[0])) / Math.max(0.05, c[3] - c[1]), w = this.pageW(ratio, two ? 2 : 1); if (!(w > 0)) return;
+      const d = this.dpr(), pw = Math.round(w * d), ph = Math.round(Math.round(w / ratio) * d), k = [pw, ph, rot, c].join(), cv = document.createElement('canvas'); if (S.pre && S.pre.k === k) continue;
+      await this.paint(cv, S, rot, c, pw, ph); S.pre = { k, cv };
+    }
+  }
+  dpr() { return Math.min(window.devicePixelRatio || 1, 2.5); }
+  // the page that was there stays until the next one is painted
+  hold() {
+    const sc = this.scroller, R = sc.getBoundingClientRect(); this.unhold(true); if (!R.width) return; const cv = document.createElement('canvas'), d = Math.min(this.dpr(), 2), g = cv.getContext('2d'); let n = 0;
+    cv.className = 'dv-hold'; cv.width = Math.round(R.width * d); cv.height = Math.round(R.height * d); cv.style.cssText = `left:${sc.offsetLeft}px;top:${sc.offsetTop}px;width:${R.width}px;height:${R.height}px`; g.scale(d, d);
+    for (const P of this.pages) {
+      if (!P.cv.width || P.el.classList.contains('dv-off') || !this.onScreen(P)) continue; const r = P.el.getBoundingClientRect(), cut = parseFloat(P.el.style.getPropertyValue('--cut')) / 100 || 0.5, C = P.el.classList; g.save(); g.beginPath();
+      g.rect(r.left - R.left, r.top - R.top + (C.contains('dv-low') ? cut * r.height : 0), r.width, r.height * (C.contains('dv-low') ? 1 - cut : C.contains('dv-next2') ? cut : C.contains('dv-over') ? 0.5 : 1)); g.clip();
+      g.fillStyle = '#fff'; g.fillRect(r.left - R.left, r.top - R.top, r.width, r.height); g.drawImage(P.cv, r.left - R.left, r.top - R.top, r.width, r.height); if (P.an.width) g.drawImage(P.an, r.left - R.left, r.top - R.top, r.width, r.height); g.restore(); n++;
+    }
+    if (!n) return; this.held = cv; this.root.appendChild(cv); this.heldT = setTimeout(() => this.unhold(), 8000);
+  }
+  unhold(now = false) { const h = this.held; clearTimeout(this.heldT); if (!h) return; this.held = null; if (now) h.remove(); else { h.classList.add('go'); setTimeout(() => h.remove(), 180); } }
   // the pages in the order, turned and cut as the user wants them; without own order all pages of the file
   pageList() { const n = this.src.length, l = (this.view.pages || []).filter((q) => q.p >= 0 && q.p < n); return l.some((q) => !q.off) ? l : this.src.map((_, p) => ({ p })); }
   buildPages(at = this.cur || 0) {
@@ -250,10 +278,10 @@ export class DocView {
     this.extra && this.extra.closing && this.extra.closing();
     this.flush();
     document.removeEventListener('keydown', this.keyH, true);
-    if (!next) { this.root.classList.add('hidden'); this.setStage(false); }
+    if (!next) { this.unhold(true); this.root.classList.add('hidden'); this.setStage(false); }
     this.pagesEl.innerHTML = '';
-    if (this.img && this.img.src.startsWith('blob:')) URL.revokeObjectURL(this.img.src);
-    if (this.pdf) { try { this.pdf.destroy(); } catch (e) { /* ignore */ } }
+    if (this.painting && this.painting.task) { try { this.painting.task.cancel(); } catch (e) { /* done */ } }
+    if ((this.pdf || this.img) && this.src.length) { const q = { pdf: this.pdf, img: this.img, src: this.src }; if (next) this.keep(this.rec, q); else this.letGo(q); } if (!next) this.thin(0);
     this.pdf = null; this.img = null; this.pages = [];
     const rec = this.rec; this.rec = null;
     if (!next && this.onClose) this.onClose(rec);
@@ -261,6 +289,7 @@ export class DocView {
   get open_() { return !!this.rec; }
 
   get paged() { return this.mode !== 'scroll'; }
+  get halves() { return this.mode === 'half' || this.mode === 'split'; }
   addPage(q) {
     const i = this.pages.length, S = this.src[q.p], rot = ((q.r || 0) % 360 + 360) % 360, c = q.c || [0, 0, 1, 1];
     const el = document.createElement('div');
@@ -277,6 +306,7 @@ export class DocView {
   // a point of the file's page → where it stands on the shown page (0..1), and back
   fwd(P, x, y) { const [a, b] = P.rot === 90 ? [1 - y, x] : P.rot === 180 ? [1 - x, 1 - y] : P.rot === 270 ? [y, 1 - x] : [x, y]; return [(a - P.c[0]) / P.cw, (b - P.c[1]) / P.ch]; }
   inv(P, u, v) { const a = u * P.cw + P.c[0], b = v * P.ch + P.c[1]; return P.rot === 90 ? [b, 1 - a] : P.rot === 180 ? [1 - a, 1 - b] : P.rot === 270 ? [1 - b, a] : [a, b]; }
+  pageW(ratio, cols = 1, zoom = 1) { const W = this.scroller.clientWidth, H = this.scroller.clientHeight, room = (W - 16 - (cols - 1) * 4) / cols; return Math.round((this.fit === 'page' && H ? Math.min(room, (H - (this.paged ? 8 : 20)) * ratio) : Math.min(room, 1400)) * zoom); }
   layout() {
     const W = this.scroller.clientWidth;
     if (!W) return;
@@ -286,10 +316,8 @@ export class DocView {
     this.root.querySelector('.dv-fit').textContent = this.fit === 'page' ? '↔' : '↕';
     this.root.querySelector('.dv-fit').title = this.fit === 'page' ? 'Seitenbreite' : 'Ganze Seite';
     this.cols = this.mode === 'two' && W > H ? 2 : 1;
-    const room = (W - 16 - (this.cols - 1) * 4) / this.cols;
     for (const P of this.pages) {
-      const full = this.fit === 'page' && H ? Math.min(room, (H - (paged ? 8 : 20)) * P.ratio) : Math.min(room, 1400);
-      const w = Math.round(full * this.zoom);
+      const w = this.pageW(P.ratio, this.cols, this.zoom);
       P.w = w; P.h = Math.round(w / P.ratio);
       P.el.style.width = w + 'px'; P.el.style.height = P.h + 'px';
       if (!this.live && P.rendered !== w) P.rendered = 0;
@@ -303,8 +331,23 @@ export class DocView {
   show() {
     for (const P of this.pages) {
       const on = !this.paged || (P.i >= this.pos && P.i < this.pos + this.cols), over = this.paged && this.half && P.i === this.pos + 1;
-      P.el.classList.toggle('dv-off', !on && !over); P.el.classList.toggle('dv-over', over);
+      const sp = this.mode === 'split'; P.el.classList.toggle('dv-off', !on && !over); P.el.classList.toggle('dv-over', over && !sp); P.el.classList.toggle('dv-next2', over && sp); P.el.classList.toggle('dv-low', on && sp && this.half && this.cols === 1);
     }
+    const cut = this.mode === 'split' && this.half && this.cols === 1; this.pagesEl.classList.toggle('dv-split', cut); if (cut) this.cutSplit();
+  }
+  // where a page is cut: in the white between two lines of notes, as close to the middle as possible
+  gap(P, from, to) {
+    const k = P.rendered && P.cv.width ? `${from}|${to}|${P.cv.width}` : ''; if (!k) return (from + to) / 2; if (P.gapK === k) return P.gapV;
+    const c = document.createElement('canvas'), w = c.width = 90, h = c.height = 700, g = c.getContext('2d', { willReadFrequently: true }); g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.drawImage(P.cv, 0, 0, w, h);
+    const d = g.getImageData(0, 0, w, h).data, a = Math.round(from * h), b = Math.round(to * h), ink = []; for (let y = a; y <= b; y++) { let s = 0; for (let x = 0; x < w; x++) s += 255 - d[(y * w + x) * 4 + 1]; ink.push(s / 255); }
+    let best = 1e9, at = 0; for (let i = 0; i < ink.length; i++) { let s = 0; for (let j = -5; j <= 5; j++) s += ink[Math.max(0, Math.min(ink.length - 1, i + j))]; s += Math.abs(i - (ink.length - 1) / 2) * 0.02; if (s < best) { best = s; at = i; } }
+    P.gapK = k; return (P.gapV = (a + at) / h);
+  }
+  cutSplit() {
+    const A = this.pages[this.pos], B = this.pages[this.pos + 1]; if (!A || !B) return;
+    const a = this.gap(A, 0.4, 0.6), low = (1 - a) * A.h, room = Math.max(this.scroller.clientHeight - 12, A.h), most = Math.min(0.62, (room - low) / B.h), b = this.gap(B, Math.min(0.38, most - 0.06), most);
+    A.el.style.setProperty('--cut', (a * 100).toFixed(2) + '%'); B.el.style.setProperty('--cut', (b * 100).toFixed(2) + '%'); B.el.style.setProperty('--low', Math.round(low + 4) + 'px');
+    this.pagesEl.style.setProperty('--sh', Math.round(low + b * B.h + 8) + 'px'); this.pagesEl.style.setProperty('--sw', Math.max(A.w, B.w) + 'px');
   }
   visiblePages() {
     if (this.paged) return this.pages.filter((P) => P.i >= this.pos - this.cols && P.i < this.pos + 2 * this.cols).sort((a, b) => Math.abs(a.i - this.pos) - Math.abs(b.i - this.pos));
@@ -351,19 +394,19 @@ export class DocView {
   async renderPage(P) {
     const w = P.w, h = P.h;
     P.rendered = w;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+    const dpr = this.dpr();
     const pw = Math.round(w * dpr), ph = Math.round(h * dpr);
     try {
       if (P.task) { try { P.task.cancel(); } catch (e) { /* ignore */ } }
-      const tmp = document.createElement('canvas');
-      await this.paint(tmp, P.S, P.rot, P.c, pw, ph, P);
+      let tmp = P.S.pre && P.S.pre.k === [pw, ph, P.rot, P.c].join() ? P.S.pre.cv : null; P.S.pre = null;
+      if (!tmp) { tmp = document.createElement('canvas'); await this.paint(tmp, P.S, P.rot, P.c, pw, ph, P); }
       P.task = null;
       if (P.rendered !== w) return; // re-laid out meanwhile
       P.cv.width = pw; P.cv.height = ph;
-      P.cv.getContext('2d').drawImage(tmp, 0, 0); P.el.classList.remove('dv-wait');
+      P.cv.getContext('2d').drawImage(tmp, 0, 0); P.el.classList.remove('dv-wait'); if (this.mode === 'split' && this.half && (P.i === this.pos || P.i === this.pos + 1)) this.cutSplit();
     } catch (e) { if (P.rendered === w) P.rendered = 0; if (e && e.name !== 'RenderingCancelledException') { P.bad = w; console.warn(e); } return; }
     P.an.width = pw; P.an.height = ph;
-    this.drawAnn(P);
+    this.drawAnn(P); if (this.held && this.pages.includes(P) && this.onScreen(P)) this.unhold();
   }
   // the current page as a sharp picture for the note recognition (about 1800 px wide, white background)
   async pageImage(i = this.srcNow()) {
@@ -409,7 +452,7 @@ export class DocView {
   // one step on or back. Returns false at the end of the piece
   step(d) {
     const n = this.pages.length, by = this.bookStep ? this.bookStep() : 1; // two devices as a book: two pages at once
-    if (this.mode === 'half' && this.cols === 1 && by === 1) {
+    if (this.halves && this.cols === 1 && by === 1) {
       if (d > 0) { if (this.half) { this.half = false; this.pos++; } else if (this.pos + 1 < n) this.half = true; else return false; }
       else if (this.half) this.half = false; else if (this.pos > 0) { this.pos--; this.half = true; } else return false;
     } else { const p = d < 0 && this.pos > 0 ? Math.max(0, this.pos - this.cols * by) : this.pos + d * this.cols * by; if (p < 0 || p >= n) return false; this.pos = p; }
@@ -438,16 +481,38 @@ export class DocView {
   // mode everything but turning is locked
   setEdit(on, tool = null) {
     on = !!on; if (this.perf && on || !!this.edit === on) return; if (on && this.over) this.setOver(false);
-    this.edit = on; this.root.classList.toggle('edit', on); this.setTool(on ? tool || this.lastTool || 'pen' : 'none'); if (this.extra && this.extra.edited) this.extra.edited(on);
+    this.edit = on; clearTimeout(this.penT); this.setPenOnly(on && this.penNear()); this.penShut = on ? 0 : performance.now(); this.root.classList.toggle('edit', on); this.setTool(on ? tool || this.lastTool || 'pen' : 'none'); if (this.extra && this.extra.edited) this.extra.edited(on);
+  }
+  // ----- the pen -----
+  // over the sheet or on it a moment ago: what touches the glass now is the palm
+  penNear(ms = 700) { return this.penDown || performance.now() - this.penAt < ms; }
+  setPenOnly(on) { this.penOnly = !!on; this.root.classList.toggle('pen-only', this.penOnly); }
+  penOpens() { return !this.edit && !this.perf && this.tool === 'none' && !(this.extra && this.extra.penStay && this.extra.penStay()); }
+  bindPen() {
+    const sc = this.scroller; let over = 0, away = 0;
+    const near = (on) => this.root.classList.toggle('pen-near', on);
+    const seen = (e) => {
+      if (e.pointerType !== 'pen') return; const t = performance.now(), gone = t - this.penAt > 700; this.penAt = t; near(true); clearTimeout(away); away = setTimeout(() => near(this.penDown), 900);
+      if (e.type === 'pointerdown') { this.penDown = true; this.live = false; clearTimeout(this.penT); } else if (!e.buttons) this.penDown = false;
+      if (this.edit && !this.penOnly) this.setPenOnly(true);
+      if (e.type === 'pointermove' && !e.buttons && !this.penDown) { // held over the sheet: the layer opens before the first stroke
+        if (gone) { over = t; if (t - (this.penShut || 0) > 1500) this.penShut = 0; } else if (!this.penShut && over && t - over > 180 && this.penOpens()) { over = 0; this.setEdit(true, 'pen'); }
+      }
+    };
+    for (const n of ['pointerdown', 'pointermove', 'pointerup']) sc.addEventListener(n, seen, true);
+    for (const n of ['pointerup', 'pointercancel']) addEventListener(n, (e) => { if (e.pointerType === 'pen') this.penDown = false; }, true);
+    // while the pen writes the browser must not start to move the sheet: that would end the stroke
+    sc.addEventListener('touchstart', (e) => { if ((this.penOnly || this.penNear()) && !e.target.closest('.dv-pin, .dv-sb') && e.cancelable) e.preventDefault(); }, { passive: false, capture: true });
+    sc.addEventListener('contextmenu', (e) => { if (this.penOnly || this.penNear()) { e.preventDefault(); e.stopPropagation(); } }, true);
   }
   setOver(on) { if (on) this.setEdit(false); this.over = on; this.root.classList.toggle('over', on); if (this.extra && this.extra.over) this.extra.over(on); }
   setPerf(on) { if (this.perf === on) return; this.setEdit(false); if (on) this.setStage(true); this.perf = on; this.root.classList.toggle('perf', on); if (on) { this.setOver(false); if (this.zoom !== 1) this.setZoom(1); this.toast('Aufführmodus: Tippen blättert weiter, am linken Rand zurück. Der Knopf unten rechts zeigt die Schnellwahl.', 4500); } else this.toast('Aufführmodus beendet', 1200); if (this.extra && this.extra.perfed) this.extra.perfed(on); }
-  setStage(on) { if (this.stage === on) return; this.setEdit(false); if (!on) { this.perf = false; this.root.classList.remove('perf'); } this.stage = on; this.root.classList.toggle('stage', on); this.setOver(false); if (on) { this.setTool('none'); const n = +localStorage.getItem('cantoro-dv-hint2') || 0; if (n < 3) { localStorage.setItem('cantoro-dv-hint2', n + 1); this.toast('Rand: blättern · Mitte: Übersicht · Stift oder zwei Finger: Einzeichnen', 3200); } } if (this.extra && this.extra.staged) this.extra.staged(on); }
+  setStage(on) { if (this.stage === on) return; this.setEdit(false); if (!on) { this.perf = false; this.root.classList.remove('perf'); } this.stage = on; this.root.classList.toggle('stage', on); this.setOver(false); if (on) { this.setTool('none'); const n = +localStorage.getItem('cantoro-dv-hint2') || 0; if (n < 3) { localStorage.setItem('cantoro-dv-hint2', n + 1); this.toast('Rand: blättern · Mitte: Übersicht · Stift darüberhalten oder zwei Finger: Einzeichnen', 3200); } } if (this.extra && this.extra.staged) this.extra.staged(on); }
   // taps at the left and right edge turn the page, a tap in the middle hides or shows the controls; swiping turns, too
   bindTaps() {
     const sc = this.scroller; let d = null, drawn = 0;
     const at = (x, y) => { const r = sc.getBoundingClientRect(), u = (x - r.left) / r.width; if (this.extra && this.extra.zone && this.extra.zone(u, (y - r.top) / r.height)) return; if (this.perf) this.turn(u < 0.25 ? -1 : 1); else if ((this.paged || this.stage) && (u < 0.25 || u > 0.75)) this.turn(u < 0.5 ? -1 : 1); else if (this.edit) return; else if (this.stage) this.setOver(!this.over); else this.setStage(true); };
-    const free = (e) => this.tool === 'none' || (this.penSeen && this.edit && e.pointerType === 'touch'); // with a pen around, fingers turn and move
+    const free = (e) => this.tool === 'none' && !this.penOnly && !this.penNear(); // the palm never turns a page
     sc.addEventListener('pointerdown', (e) => { if (e.pointerType === 'pen') drawn = e.timeStamp; d = d && d.id !== e.pointerId && e.timeStamp - d.at < 600 ? { many: true, id: e.pointerId, at: e.timeStamp } : { id: e.pointerId, x: e.clientX, y: e.clientY, at: e.timeStamp, touch: e.pointerType === 'touch' }; }, true);
     sc.addEventListener('pointerup', (e) => {
       const q = d; d = null; if (!q || q.many || this.live || q.id !== e.pointerId || !free(e) || !q.touch) return;
@@ -457,7 +522,7 @@ export class DocView {
       if (this.paged && Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5 && sc.scrollWidth <= sc.clientWidth + 2) { this.swiped = e.timeStamp; this.turn(dx < 0 ? 1 : -1); }
     }, true);
     sc.addEventListener('click', (e) => {
-      if (e.target.closest('.dv-pin, .dv-sb') || e.timeStamp - drawn < 700 || e.pointerType === 'pen' || e.timeStamp - (this.swiped || -1e4) < 60 || performance.now() - (this.pinched || -1e4) < 350) return;
+      if (e.target.closest('.dv-pin, .dv-sb') || this.penOnly || this.penNear() || e.timeStamp - drawn < 700 || e.pointerType === 'pen' || e.timeStamp - (this.swiped || -1e4) < 60 || performance.now() - (this.pinched || -1e4) < 350) return;
       if (this.tool === 'link') { const P = this.pages.find((x) => x.an === e.target); if (P && this.onPick) { const r = P.an.getBoundingClientRect(); this.onPick(P, this.inv(P, (e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height)); } return; }
       if (this.tool !== 'none' || performance.now() - (this.tapped || -1e4) < 700 || (!this.paged && !this.stage)) return;
       at(e.clientX, e.clientY);
@@ -465,12 +530,12 @@ export class DocView {
   }
   bindPinch() {
     const sc = this.scroller, two = (e) => { const [a, b] = e.touches; return { d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2 }; }; let g = null, raf = 0, fin = 0, t0 = 0;
-    sc.addEventListener('touchstart', (e) => { if (e.touches.length > 1) { fin = Math.max(fin, e.touches.length); t0 = fin === 2 ? performance.now() : t0; } if (e.touches.length !== 2) return; e.preventDefault(); if (this.perf) { this.pinched = performance.now(); return; } g = { ...two(e), z: this.zoom }; this.live = true; }, { passive: false });
+    sc.addEventListener('touchstart', (e) => { if (e.touches.length > 1) { fin = Math.max(fin, e.touches.length); t0 = fin === 2 ? performance.now() : t0; } if (e.touches.length !== 2) return; e.preventDefault(); if (this.penNear(this.penOnly ? 1200 : 700)) { fin = 0; return; } if (this.perf) { this.pinched = performance.now(); return; } g = { ...two(e), z: this.zoom }; this.live = true; }, { passive: false });
     sc.addEventListener('touchmove', (e) => {
-      if (!g || e.touches.length < 2) return; e.preventDefault(); const n = two(e);
+      if (!g || e.touches.length < 2) return; e.preventDefault(); if (this.penDown) return; const n = two(e);
       if (!raf) raf = requestAnimationFrame(() => { raf = 0; if (!g) return; sc.scrollLeft -= n.x - g.x; sc.scrollTop -= n.y - g.y; g.x = n.x; g.y = n.y; this.setZoom((g.z * n.d) / g.d, n.x, n.y); });
     }, { passive: false });
-    const end = (e) => { if (!e.touches.length && fin) { const n = fin, z = !g || Math.abs(this.zoom - g.z) < 0.02; fin = 0; if (z && performance.now() - t0 < 300 && (this.tool === 'none' || this.penSeen && this.edit)) { this.pinched = performance.now(); if (this.extra && this.extra.fingers) this.extra.fingers(n); } } if (!g || e.touches.length > 1) return; g = null; cancelAnimationFrame(raf); raf = 0; this.live = false; this.pinched = performance.now(); this.layout(); };
+    const end = (e) => { if (!e.touches.length && fin) { const n = fin, z = !g || Math.abs(this.zoom - g.z) < 0.02; fin = 0; if (z && performance.now() - t0 < 300 && this.tool === 'none' && !this.penOnly && !this.penNear()) { this.pinched = performance.now(); if (this.extra && this.extra.fingers) this.extra.fingers(n); } } if (!g || e.touches.length > 1) return; g = null; cancelAnimationFrame(raf); raf = 0; this.live = false; this.pinched = performance.now(); this.layout(); };
     sc.addEventListener('touchend', end); sc.addEventListener('touchcancel', end);
   }
   // jump marks on the pages: a tap on the first of a pair leads to the second
@@ -646,7 +711,7 @@ export class DocView {
     this.dirtyMeta = this.dirtyView = false;
     this.onSave && this.onSave(this.rec);
   }
-  drawAnn(P, live = null) {
+  drawAnn(P, live = P.now || null) {
     const c = P.an.getContext('2d');
     const W = P.an.width, H = P.an.height;
     if (!W) return;
@@ -719,13 +784,13 @@ export class DocView {
     const an = P.an;
     let cur = null, pid = null;
     an.addEventListener('pointerdown', (e) => {
-      if (e.pointerType === 'pen' && !this.penSeen) { this.penSeen = true; this.root.classList.add('penned'); }
       const penBtn = e.pointerType === 'pen' && ((e.buttons & 32) || (e.buttons & 2));
       let tool = penBtn ? 'erase' : this.tool;
-      // the pen draws even in "Ansehen" (a pen is for writing); with a pen around, fingers only scroll
+      // the pen draws even in "Ansehen" (a pen is for writing); in a layer it has opened, fingers and the palm do not count
       if (tool === 'none' && e.pointerType === 'pen' && !this.perf) tool = 'pen'; if (this.perf) tool = 'none';
       if (tool === 'none' || tool === 'link') return;
-      if (e.pointerType === 'touch' && this.penSeen) return;
+      const pen = e.pointerType === 'pen'; if (!pen && (this.penOnly || this.penNear()) && e.pointerType === 'touch') return;
+      if (cur && !pen) return; // one stroke at a time
       e.preventDefault();
       try { an.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
       const [x, y] = this.rel(P, e);
@@ -743,11 +808,11 @@ export class DocView {
       }
       if (tool === 'shape') { if (this.shape === 'clip' && this.rec.sheet) { this.toast('Ausschnitte gehen in PDFs und Bildern. Noten kopierst du im Editor.', 3200); pid = null; return; } const v = [+x.toFixed(4), +y.toFixed(4)]; cur = { t: 'shape', s: this.shape, c: this.color, w: this.width, p: [...v, ...v] }; return; }
       cur = { t: tool, c: tool === 'hl' ? (this.color === '#111111' ? '#f59e0b' : this.color) : this.color, w: tool === 'hl' ? 14 : this.width * (e.pointerType === 'pen' && e.pressure ? 0.6 + e.pressure * 0.8 : 1), p: [+x.toFixed(4), +y.toFixed(4)] };
-      this.drawAnn(P, cur);
+      P.now = cur; this.drawAnn(P, cur);
     });
     an.addEventListener('pointermove', (e) => {
       if (pid !== e.pointerId || !cur) return;
-      if (this.live && !cur.erase && !cur.drag) { cur = null; pid = null; this.drawAnn(P); return; } // a second finger: zooming, not writing
+      if (this.live && e.pointerType === 'touch' && !cur.erase && !cur.drag) { cur = null; pid = null; P.now = null; this.drawAnn(P); return; } // a second finger: zooming, not writing
       e.preventDefault();
       if (cur.drag || cur.t === 'shape') {
         const [x, y] = this.rel(P, e); if (cur.drag) { if (!cur.moved) { if (Math.hypot(x - cur.x, (y - cur.y) / P.own) < 0.006) return; cur.moved = true; this.pushUndo(); } this.move(cur.drag, x - cur.x, y - cur.y); cur.x = x; cur.y = y; } else { cur.p[2] = +x.toFixed(4); cur.p[3] = +y.toFixed(4); if (/^(line|arrow)$/.test(cur.s) && Math.abs(cur.p[3] - cur.p[1]) < 0.012) cur.p[3] = cur.p[1]; }
@@ -767,7 +832,11 @@ export class DocView {
     });
     const end = (e) => {
       if (pid !== e.pointerId) return;
-      pid = null; if (e.pointerType === 'pen' && !this.edit && !this.perf && !(this.extra && this.extra.penStay && this.extra.penStay())) setTimeout(() => { if (this.rec && !this.edit) this.setEdit(true, 'pen'); }, 0); // the pen opens the drawing layer once the first stroke is done
+      pid = null; P.now = null;
+      if (e.pointerType === 'pen') { // the tools come once the pen rests: the sheet must not move between two strokes
+        clearTimeout(this.penT); if (this.wait) { this.wait = false; this.penT = setTimeout(() => { this.layout(); this.goTo(this.cur || 0, 0, true); }, 700); }
+        else if (this.penOpens()) this.penT = setTimeout(() => { if (this.rec && !this.penDown && this.penOpens()) this.setEdit(true, 'pen'); }, 600);
+      }
       if (cur && cur.erase) { if (this.erasing) this.save(); this.erasing = false; cur = null; return; }
       if (cur && cur.drag) { if (cur.moved) { this.save(); this.redraw(P.src); } cur = null; return; }
       if (cur && cur.t === 'shape' && Math.hypot(cur.p[2] - cur.p[0], (cur.p[3] - cur.p[1]) / P.own) < 0.012) { cur = null; this.drawAnn(P); return; }
@@ -782,6 +851,6 @@ export class DocView {
     };
     an.addEventListener('pointerup', end);
     an.addEventListener('pointercancel', end);
-    an.addEventListener('contextmenu', (e) => { if (this.tool !== 'none' || this.penSeen) e.preventDefault(); });
+    an.addEventListener('contextmenu', (e) => { if (this.tool !== 'none') e.preventDefault(); });
   }
 }
