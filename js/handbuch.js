@@ -1,5 +1,6 @@
 // The manual inside the app: chapters on the left (on phones: first the list, then the chapter), search over everything
 import { BUCH } from './handbuchtext.js';
+import { demo } from './vorfuehrung.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const inline = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/`(.+?)`/g, '<kbd>$1</kbd>');
@@ -36,8 +37,11 @@ export function back() {
   if (small() && el.classList.contains('in')) { el.classList.remove('in'); el.querySelector('.hb-nav').focus(); return true; }
   close(); return true;
 }
-export function close() { if (!el) return; el.remove(); el = null; q = ''; if (H && H.focus && H.focus.isConnected) H.focus.focus({ preventScroll: true }); }
-const section = (c, i) => { const [h, t, a] = c.items[i]; return `<section id="hb-${c.id}-${i}"><h3>${esc(h)}</h3>${html(t)}${a ? `<button class="btn" data-go="${a[1]}">${esc(a[0])}</button>` : ''}</section>`; };
+export function close() { if (!el) return; run.forEach((d) => d.stop()); run = []; el.remove(); el = null; q = ''; if (H && H.focus && H.focus.isConnected) H.focus.focus({ preventScroll: true }); }
+// sections with a demonstration without words
+const DEMO = { 'Das erste Stück öffnen': 'datei', 'Ein Stück zeigen': 'blaettern', Loslegen: 'zeichnen', 'Setliste anlegen': 'setliste', Abspielen: 'hoeren', Tempo: 'tempo', 'Stimmen lauter, leiser, stumm': 'stimmen', Schleife: 'schleife', Tonspur: 'mitsingen', 'Tonspur und Text': 'mitsingen', Spielen: 'klavier', 'Noten eingeben': 'schreiben', 'Gute Vorlagen': 'kamera', Prüfen: 'erkennen' };
+let run = []; const demos = (m) => { run.forEach((d) => d.stop()); run = [...m.querySelectorAll('[data-demo]')].map((e) => demo(e, e.dataset.demo)); };
+const section = (c, i) => { const [h, t, a] = c.items[i], d = DEMO[h]; return `<section id="hb-${c.id}-${i}"><h3>${esc(h)}</h3>${d ? `<div class="hb-demo" data-demo="${d}"></div>` : ''}${html(t)}${a ? `<button class="btn" data-go="${a[1]}">${esc(a[0])}</button>` : ''}</section>`; };
 function mark(root) {
   const W = plain(q).split(/\s+/).filter((w) => w.length > 1); if (!W.length) return;
   const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), T = []; while (w.nextNode()) if (!w.currentNode.parentElement.closest('button')) T.push(w.currentNode);
@@ -55,14 +59,14 @@ function draw(at = 0) {
   if (q) {
     const R = search(q);
     main.innerHTML = R.length ? `<p class="muted small">${R.length === 1 ? '1 Abschnitt' : R.length + ' Abschnitte'} gefunden</p>${R.slice(0, 25).map((r) => `<div class="hb-hit"><button class="hb-from" data-c="${r.c}" data-i="${r.i}">${H.ico(BUCH[r.c].ico)}${esc(BUCH[r.c].name)}</button>${section(BUCH[r.c], r.i)}</div>`).join('')}` : `<p>Dazu steht nichts im Handbuch. Versuche ein kürzeres oder anderes Wort.</p>`;
-    mark(main); main.scrollTop = 0; return;
+    mark(main); demos(main); main.scrollTop = 0; return;
   }
   const n = BUCH[cur + 1], p = BUCH[cur - 1];
   main.innerHTML = `<h2>${H.ico(c.ico)}<span>${esc(c.name)}</span></h2><p class="muted hb-sub">${esc(c.sub)}</p>`
     + (c.items.length > 3 ? `<div class="hb-toc">${c.items.map(([h], i) => `<button data-i="${i}">${esc(h)}</button>`).join('')}</div>` : '')
     + c.items.map((_, i) => section(c, i)).join('')
     + `<div class="hb-step">${p ? `<button class="btn" data-c="${cur - 1}">‹ ${esc(p.name)}</button>` : '<i></i>'}${n ? `<button class="btn" data-c="${cur + 1}">${esc(n.name)} ›</button>` : ''}</div>`;
-  main.scrollTop = 0; if (at) jump(at);
+  demos(main); main.scrollTop = 0; if (at) jump(at);
 }
 function jump(i) { const s = el.querySelector(`#hb-${BUCH[cur].id}-${i}`); if (s) { s.scrollIntoView({ block: 'start' }); s.classList.add('hb-flash'); } }
 function goto(c, i = 0) { cur = c; q = ''; el.querySelector('input').value = ''; el.classList.add('in'); draw(i); }

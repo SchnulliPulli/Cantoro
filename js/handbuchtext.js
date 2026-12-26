@@ -33,7 +33,7 @@ Das sehr alte capella-Format .cap geht nicht. Speichere es in capella als .capx.
 - **Fertige Android-App**: Sie liegt auf der GitHub-Seite von Cantoro unter „Releases“ und fragt nur einmal nach dem Speicherzugriff.
 
 Danach startet Cantoro ohne Browserleiste und geht auch ohne Internet. Eine neue Version lädt die App von selbst und zeigt danach, was neu ist.`],
-    ['Rundgang', 'Die Tour zeigt die wichtigsten Knöpfe direkt am Bildschirm. Es gibt eigene Touren für die App, den Notensatz, den Player und Noten erkennen.', ['Tour starten', 'tour']],
+    ['Rundgang', '**Mehr → Kurz gezeigt** führt die wichtigsten Funktionen ohne Worte vor: Eine Hand macht jeden Schritt vor. Die Tour zeigt die wichtigsten Knöpfe direkt am Bildschirm. Es gibt eigene Touren für die App, den Notensatz, den Player und Noten erkennen.', ['Tour starten', 'tour']],
   ] },
   { id: 'files', ico: 'folder', name: 'Dateien', sub: 'Ordnen, suchen, sortieren, senden', items: [
     ['Die vier Reiter', `- **Verlauf**: was zuletzt offen war, Stücke und Setlisten.

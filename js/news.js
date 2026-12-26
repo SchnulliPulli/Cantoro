@@ -1,6 +1,10 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 155, items: [
+    'Die Tour zeigt jetzt kleine Vorführungen: Eine Hand macht jede Funktion ohne Worte vor. Im Einsteiger-Modus führt Toro durch die App.',
+    'Neu unter Mehr → Kurz gezeigt: 13 Vorführungen, vom Blättern bis zur Setliste. Im Handbuch stehen sie direkt beim passenden Abschnitt.',
+  ] },
   { v: 154, items: [
     'Toro kann jetzt auch zusehen: Mit eingeschalteter Kamera achtet er auf Mund, Kinn, Kopf und Schultern und gibt dazu Tipps.',
     'Das Bild wird nur auf deinem Gerät ausgewertet und nicht gespeichert. Die Kamera ist aus, bis du sie im Coach einschaltest.',

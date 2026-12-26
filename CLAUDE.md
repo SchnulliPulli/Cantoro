@@ -47,6 +47,7 @@ Bekannte Schwächen: gemischte Triolen, Quintolen und Sextolen, sehr kurze Böge
 - Menüs und Fenster überdecken sich nicht. Einfach und Profi gibt es nur in den Übe-Optionen (Presets oder alle Einstellungen).
 - Einsteiger-Modus für die ganze App (`js/leicht.js`): blendet nur aus, umschaltbar unter „Mehr“ und in den Einstellungen. Neue Knöpfe, die kein Anfänger braucht, dort in `OUT` eintragen.
 - Nach dem Scan so wenige Fragen wie möglich. Der Prüfdialog zeigt immer Blatt und gelesenen Takt zusammen.
+- Vorführungen ohne Worte: `js/vorfuehrung.js` (Szenen für Tour, Handbuch und „Kurz gezeigt“). Neue Hauptfunktion = möglichst neue Szene.
 - Tasten, die beim Abspielen gedrückt werden, erzeugen keine Noten.
 
 ## Gesangscoach Toro
