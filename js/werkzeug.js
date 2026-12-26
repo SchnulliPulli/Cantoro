@@ -1,3 +1,4 @@
+import { btnSeen } from './stiftknopf.js';
 // Settings of the drawing tools in the viewer (docview.js): every tool keeps its own colour, width, strength …;
 // a second tap on the tool shows them. Also here: rubbing out only a part of a line, and scratching out with the pen.
 export const TOOLDEF = {
@@ -21,7 +22,7 @@ export function setHtml(t, o, { press = true } = {}) {
   if (t === 'shape') return head + range('w', 'Stärke', 0.6, 12, 0.2, o.w, '') + range('o', 'Deckkraft', 20, 100, 5, o.o, ' %') + seg('d', 'Linie', o.d, [['', 'durchgezogen'], ['dash', 'gestrichelt'], ['dot', 'gepunktet']]);
   if (t === 'text') return head + range('z', 'Größe', 14, 100, 2, o.z, '') + seg('k', 'Schrift', o.k, [['', 'normal'], ['b', '<b>fett</b>'], ['i', '<i>kursiv</i>'], ['bi', '<b><i>beides</i></b>']]);
   if (t === 'erase') return head + range('r', 'Größe', 5, 60, 1, o.r, '') + seg('how', 'Löscht', o.how, [['', 'ganze Striche'], ['part', 'nur die Stelle']]) + seg('only', 'Nur', o.only, [['', 'alles'], ['pen', 'Stift'], ['hl', 'Marker']]) + tick('two', 'Doppelt tippen mit dem Stift: Stift ↔ Radierer', o.two)
-    + (/Android/i.test(navigator.userAgent) ? '<p class="muted small ds-n">Die Taste am S Pen gibt Chrome auf Android nicht an Apps im Browser weiter. Tippe stattdessen mit dem Stift zweimal kurz auf das Blatt, oder halte mit einem Finger „Radierer“ gedrückt.</p>' : seg('btn', 'Stift-Taste', o.btn, [['erase', 'radiert'], ['hl', 'markiert'], ['none', 'nichts']]));
+    + (/Android/i.test(navigator.userAgent) ? seg('btn', 'Stift-Taste', o.btn === 'none' ? 'none' : 'erase', [['erase', 'radiert'], ['none', 'nichts']]) + `<p class="muted small ds-n">Taste halten und über das Blatt fahren radiert, auch knapp über dem Glas. Kurz drücken wechselt zwischen Stift und Radierer. ${btnSeen() ? '<b>Die Taste wurde auf diesem Gerät erkannt.</b>' : 'Auf diesem Gerät kam die Taste bisher noch nicht an.'}</p>` : seg('btn', 'Stift-Taste', o.btn, [['erase', 'radiert'], ['hl', 'markiert'], ['none', 'nichts']]));
   return '';
 }
 /** how it will look on the sheet */

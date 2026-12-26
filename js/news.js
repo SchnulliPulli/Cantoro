@@ -1,6 +1,9 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 145, items: [
+    'S Pen: Taste halten und über das Blatt fahren radiert jetzt auch in Chrome und in der Android-App. Kurz drücken wechselt zwischen Stift und Radierer.',
+  ] },
   { v: 144, items: [
     'Klavier: Stücke aus den Dateien lassen sich über den Tasten öffnen (⋯ am Stück → „Am Klavier öffnen“ oder der Knopf „Noten“). Das Blatt läuft mit deinem Spiel mit oder im eingestellten Tempo.',
     'Neu laden: Waren die Dateien offen, kommen wieder die Dateien und kein Stück.',
