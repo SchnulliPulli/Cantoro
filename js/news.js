@@ -1,6 +1,12 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 140, items: [
+    'Noten schließen führt direkt zurück zu den Dateien.',
+    'Einzeichnen: Werkzeug noch einmal antippen öffnet seine Einstellungen (Stärke, Deckkraft, Linie, Schrift …). Jedes Werkzeug merkt sich Farbe und Größe.',
+    'Radierer: Der Kreis zeigt, wie weit er reicht. Wahlweise ganze Striche oder nur die Stelle, nur Stift oder nur Marker. Zweimal kurz mit dem Stift tippen wechselt zwischen Stift und Radierer.',
+    'Dateien: neue kompakte Liste neben Kacheln und Ordnerbaum.',
+  ] },
   { v: 139, items: [
     'Noten senden: ein Stück, mehrere, eine Setliste oder ein ganzer Ordner. Direkt an ein anderes Gerät mit Cantoro, mit einer App (Quick Share, AirDrop, WhatsApp, E-Mail) oder als eine Datei mit allem.',
     'Zu finden im Menü ⋯ von Stück, Ordner und Setliste, nach dem Auswählen mehrerer Stücke und beim Singen unter „Mehr“. Empfangen: Neu → „Von einem Gerät empfangen“.',

@@ -42,6 +42,7 @@ Bekannte Schwächen: gemischte Triolen, Quintolen und Sextolen, sehr kurze Böge
 - Üben: oben die Abspielknöpfe, daneben Einfach/Profi, darunter „Meine Stimme“ und die Übungsarten.
 - Dateien: oben genau vier Reiter (Verlauf, Meine Stücke, Setlisten, Sammlungen). Übungsstücke und IMSLP stehen unter „Neu“.
 - Beim ersten Öffnen: erst Willkommen, dann Datenschutz-Hinweis.
+- Singen: Noten schließen führt direkt zu den Dateien. Einzeichnen: Werkzeug noch einmal antippen öffnet seine Einstellungen (`js/werkzeug.js`).
 - Handy hochkant: wenige, kleine Knöpfe, möglichst viel Platz für Noten.
 - Menüs und Fenster überdecken sich nicht. Einfach und Profi gibt es nur in den Übe-Optionen (Presets oder alle Einstellungen), sonst nirgends.
 - Nach dem Scan so wenige Fragen wie möglich. Der Prüfdialog zeigt immer Blatt und gelesenen Takt zusammen.

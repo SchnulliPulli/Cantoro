@@ -284,7 +284,7 @@ export function setupStage({ view: V, engine, store, pieces, settings, save, pop
   let taking = null; const playUi = () => {};
   // an action in the viewer; true = done
   function act(a) {
-    if (a === 'next') V.turn(1); else if (a === 'prev') V.turn(-1); else if (a === 'play') toggle(); else if (a === 'stage') V.setStage(!V.stage); else if (a === 'song') song(1); else if (a === 'back') song(-1);
+    if (a === 'next') V.turn(1); else if (a === 'prev') V.turn(-1); else if (a === 'play') toggle(); else if (a === 'stage') { if (V.stage) V.leave(); else V.setStage(true); } else if (a === 'song') song(1); else if (a === 'back') song(-1);
     else if (a === 'link') { const L = V.view.links || [], c = V.srcNow(), k = L.findIndex((x) => x.a[0] === c); if (k < 0) toast('Auf dieser Seite ist kein Sprung.', 1500); else V.jump(L.length > 1 && L.filter((x) => x.a[0] === c).length > 1 ? nextLink(L, c) : k); }
     else return more.doAct(a);
     return true;
@@ -327,6 +327,7 @@ export function setupStage({ view: V, engine, store, pieces, settings, save, pop
   const more = setupMore({ pieces, V, R, act, small, metro, bpm, beats, hush, tonesNow: () => { const S = sheet(); return S ? sing.tones(S.sc, tb.classList.contains('hidden') ? 0 : tm) : (V.view.tones || []).map(([name, midi]) => ({ name, midi })); }, nameOf, ring, store, settings, save, pop, dialog, toast, esc, ico, look, song, sing: { ...sing, actions: () => ACTIONS }, playTrack, pedalDialog });
   more.order = () => pagesDialog();
   V.extra = {
+    bare: () => full(), press: (on) => { settings.penPress = on; save(); },
     overview: more.overview, layers: more.layers, use: more.use, sets: more.sets, files: more.files, note: more.note, btns: more.btns, send: more.send, find: more.find, penStay: more.penStay, act: (a) => act(a), edited: (on) => { more.edited(); if (on) { box.classList.add('hidden'); tb.classList.add('hidden'); } }, over: more.over, zone: more.zone, fingers: more.fingers, face: more.face, pageNo: more.pageNo, perfed: more.perfed,
     tones: tonesPanel, voice, view, marks, run: () => { if (box.classList.toggle('hidden')) return; tb.classList.add('hidden'); draw(); },
     key: (e) => { const a = !e.ctrlKey && !e.metaKey && !e.altKey && keys()[e.key]; return a ? e.repeat || twice(a) || act(a) : false; }, twice,

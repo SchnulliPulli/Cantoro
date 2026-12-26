@@ -8,6 +8,7 @@
 //            links: [{ a: [page, x, y], b: [page, x, y] }], marks: [{ n: name, p, y }], … (stage.js) }
 // Annotations, marks and links always belong to the page of the file and its uncut, unturned picture.
 
+import { TOOLDEF, loadOpts, saveOpts, setHtml, sample, cutLine, scratch } from './werkzeug.js';
 const PDFJS = new URL('../vendor/pdfjs/pdf.min.mjs', import.meta.url).href;
 const PDFJS_WORKER = new URL('../vendor/pdfjs/pdf.worker.min.mjs', import.meta.url).href;
 let pdfjsP = null;
@@ -64,11 +65,11 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 /** a cut-out [l, t, r, b] on a page turned by r degrees */
 export const turned = (c, r) => { for (let k = ((r % 360) + 360) % 360; k > 0; k -= 90) c = [1 - c[3], c[0], 1 - c[1], c[2]].map((v) => +v.toFixed(4)); return c; };
 // the eraser end of a pen, or its button held down (S Pen, Wacom, Surface)
-const rubs = (e) => e.pointerType === 'pen' && !!((e.buttons & 34) || e.button === 5);
+const rubs = (e) => e.pointerType === 'pen' && !!((e.buttons & 62) || e.button === 5 || e.button === 2);
 // pressure 0..100 for every point (f); the line is as thick as chosen at a normal pressure of one half
 const press = (e) => Math.round(100 * (e.pressure || 0.5)), thick = (f) => 0.2 + 1.2 * (f / 100) ** 0.6;
 /** pens without a sensor always report the same: then a plain line is enough */
-const even = (a) => { if (a.f && a.f.every((x) => Math.abs(x - a.f[0]) < 3)) delete a.f; return a; };
+const even = (a) => { delete a.far; if (a.f && a.f.every((x) => Math.abs(x - a.f[0]) < 3)) delete a.f; return a; };
 function inkLine(c, p, f) {
   const w = c.lineWidth; let x = p[0], y = p[1];
   for (let k = 2; k < p.length; k += 2) {
@@ -88,7 +89,7 @@ export class DocView {
     this.ann = {};
     this.undo = []; this.redo = [];
     this.tool = 'none'; // none | pen | hl | erase | stamp | text | shape | pick
-    this.color = COLORS[0]; this.width = 2.2; this.stamp = 'mf'; this.shape = 'cresc'; this.sel = null;
+    this.opt = loadOpts(); this.stamp = 'mf'; this.shape = 'cresc'; this.sel = null;
     this.zoom = 1;
     this.fit = localStorage.getItem('cantoro-dv-fit') || 'page'; // page = whole page visible (turn with a pedal), width = page width
     this.penOnly = false; this.penDown = false; this.penAt = -1e9; // the drawing layer was opened by the pen: fingers and the palm do nothing on the sheet
@@ -96,6 +97,11 @@ export class DocView {
     this.build();
   }
 
+  // colour and width belong to the tool
+  optOf() { return this.opt[/^(none|link|pick|erase)$/.test(this.tool) ? (this.opt[this.lastTool] && this.lastTool) || 'pen' : this.tool]; }
+  get color() { return this.optOf().c; }
+  set color(c) { this.optOf().c = c; saveOpts(this.opt); this.optDraw(); }
+  get width() { return this.optOf().w || 2.2; }
   build() {
     const r = this.root; r.view = this;
     r.className = 'docview hidden';
@@ -130,17 +136,17 @@ export class DocView {
             <button class="dv-t" data-t="stamp" title="Musik-Zeichen setzen"><span class="dv-stamp-l">mf</span><span>Zeichen</span></button>
             <button class="dv-t" data-t="shape" title="Linien, Pfeile, Kästen, Gabeln"><span class="dv-shape-l">${shapeIco(SHAPES[4][2])}</span><span>Form</span></button>
             <button class="dv-t" data-t="text" title="Text">${ico('text')}<span>Text</span></button>
-            <button class="dv-t" data-t="erase" title="Radierer (auch: Stift-Taste / Stift-Rückseite)">${ico('eraser')}<span>Radierer</span></button>
+            <button class="dv-t" data-t="erase" title="Radierer (auch: zweimal kurz mit dem Stift tippen, Stift-Taste oder Stift-Rückseite)">${ico('eraser')}<span>Radierer</span></button>
             <button class="dv-t" data-t="pick" title="Eingezeichnetes antippen: verschieben, ändern, löschen">${ico('pointer')}<span>Auswahl</span></button>
           </div>
           <div class="dt-c">
             <span class="dv-colors">${COLORS.map((c, i) => `<button class="dv-c${i ? '' : ' on'}" data-c="${c}" style="--c:${c}" title="Farbe"></button>`).join('')}<label class="dv-c dv-own" title="Eigene Farbe"><input type="color" value="#8b5cf6" aria-label="Eigene Farbe"></label></span>
-            <select class="dv-w" title="Strichstärke, Größe von Zeichen und Text"><option value="1.2">fein</option><option value="2.2" selected>mittel</option><option value="4">dick</option></select>
+            <button class="dv-b dv-w" data-a="set" title="Stärke, Deckkraft und mehr (auch: Werkzeug noch einmal antippen)"></button>
             <button class="dv-b dv-star" data-a="keep" title="Dieses Werkzeug mit Farbe und Stärke als Favorit merken">☆</button><span class="dv-favs"></span>
           </div>
         </div>
       </div>
-      <div class="dv-stamps hidden"></div>
+      <div class="dv-stamps hidden"></div><div class="dv-set hidden"></div><div class="dv-rub hidden"></div>
       <div class="dv-stamps dv-shapes hidden">${SHAPES.map(([s, t, d]) => `<button data-s="${s}" title="${t}">${shapeIco(d)}</button>`).join('')}</div>
       <div class="dv-pick hidden"><button data-p="less" title="Kleiner">−</button><button data-p="more" title="Größer">+</button><button data-p="text" title="Text ändern">${ico('text')}</button><button data-p="copy" title="Verdoppeln">2×</button><button data-p="clip" title="Kopieren, auch für eine andere Seite (Strg+C)">${ico('copy')}</button><button data-p="cut" title="Ausschneiden (Strg+X)">${ico('cut')}</button><button data-p="left" title="Ein wenig nach links">${ico('left')}</button><button data-p="up" title="Ein wenig nach oben">${ico('up')}</button><button data-p="down" title="Ein wenig nach unten">${ico('down')}</button><button data-p="right" title="Ein wenig nach rechts">${ico('right')}</button><button data-p="del" title="Löschen">${ico('trash')}</button></div>
       <div class="dv-scroll"><div class="dv-pages"></div></div>
@@ -169,14 +175,13 @@ export class DocView {
     for (const b of ['.dv-top', '.dv-foot']) r.querySelector(b).addEventListener('click', (e) => { const a = e.target.closest('[data-a]'); if (a) this.action(a.dataset.a, a); });
     r.querySelector('.dv-tools').addEventListener('click', (e) => {
       const t = e.target.closest('[data-t]');
-      if (t) { if (t.dataset.t === 'erase' && performance.now() - (this.rubbed || -1e4) < 400) return; this.setTool(t.dataset.t); if (t.dataset.t === 'stamp') this.stampPicker(true); if (t.dataset.t === 'shape') this.shapePicker(true); return; }
+      if (t) { if (t.dataset.t === 'erase' && performance.now() - (this.rubbed || -1e4) < 400) return; const k = t.dataset.t, same = this.tool === k && performance.now() - (this.rubDown || -1e4) > 1000, open = !this.root.querySelector('.dv-set').classList.contains('hidden'); this.setTool(k); this.rubDown = 0; if (same && this.opt[k]) { this.setPanel(!open); return; } if (k === 'stamp') this.stampPicker(true); if (k === 'shape') this.shapePicker(true); return; }
       const c = e.target.closest('[data-c]');
       if (c) { this.color = c.dataset.c; this.colorOn(); if (this.sel) this.change((a) => { a.c = this.color; }); else if (this.tool === 'none' || this.tool === 'erase') this.setTool('pen'); return; }
       const a = e.target.closest('[data-a]'); if (a) this.action(a.dataset.a, a);
     });
-    r.querySelector('.dv-w').onchange = (e) => { this.width = +e.target.value; };
-    this.stampDraw(); this.favDraw();
-    r.querySelector('.dv-own input').oninput = (e) => { this.color = e.target.value; const l = e.target.parentElement; l.style.setProperty('--c', this.color); this.colorOn(); if (this.sel) this.change((a) => { a.c = this.color; }); else if (this.tool === 'none' || this.tool === 'erase') this.setTool('pen'); };
+    this.stampDraw(); this.favDraw(); this.bindSet();
+    r.querySelector('.dv-own input').oninput = (e) => { this.color = e.target.value; this.colorOn(); if (this.sel) this.change((a) => { a.c = this.color; }); else if (this.tool === 'none' || this.tool === 'erase') this.setTool('pen'); };
     r.querySelector('.dv-stamps').addEventListener('click', (e) => {
       const b = e.target.closest('[data-s]'); if (!b) return; let s = b.dataset.s;
       if (s === '+') { s = (prompt('Eigenes Zeichen (kurzer Text):', '') || '').trim().slice(0, 24); if (!s) return; if (!STAMPS.some((x) => x[0] === s)) localStorage.setItem('cantoro-dv-stamps', JSON.stringify([...ownStamps().filter((x) => x !== s), s].slice(-24))); this.stampDraw(); }
@@ -527,7 +532,7 @@ export class DocView {
     for (const n of ['pointerdown', 'pointermove', 'pointerup']) sc.addEventListener(n, (e) => { seen(e); if (e.pointerType === 'pen') this.root.classList.toggle('pen-rub', rubs(e)); }, true);
     // for pens without a button (Apple Pencil): the eraser works as long as a finger holds its button
     const rb = this.root.querySelector('.dv-t[data-t=erase]'); let held = 0, was = '';
-    rb.addEventListener('pointerdown', () => { held = performance.now(); was = this.tool === 'erase' ? '' : this.tool; if (was) this.setTool('erase'); });
+    rb.addEventListener('pointerdown', () => { held = performance.now(); was = this.tool === 'erase' ? '' : this.tool; if (was) { this.setTool('erase'); this.rubDown = held; } });
     for (const n of ['pointerup', 'pointercancel']) rb.addEventListener(n, () => { if (was && was !== 'none' && performance.now() - held > 450) { const t = was; setTimeout(() => this.setTool(t), 0); this.rubbed = performance.now(); } });
     for (const n of ['pointerup', 'pointercancel']) addEventListener(n, (e) => { if (e.pointerType === 'pen') this.penDown = false; }, true);
     // while the pen writes the browser must not start to move the sheet: that would end the stroke
@@ -536,6 +541,8 @@ export class DocView {
   }
   setOver(on) { if (on) this.setEdit(false); this.over = on; this.root.classList.toggle('over', on); if (this.extra && this.extra.over) this.extra.over(on); }
   setPerf(on) { if (this.perf === on) return; this.setEdit(false); if (on) this.setStage(true); this.perf = on; this.root.classList.toggle('perf', on); if (on) { this.setOver(false); if (this.zoom !== 1) this.setZoom(1); this.toast('Aufführmodus: Tippen blättert weiter, am linken Rand zurück. Der Knopf unten rechts zeigt die Schnellwahl.', 4500); } else this.toast('Aufführmodus beendet', 1200); if (this.extra && this.extra.perfed) this.extra.perfed(on); }
+  /** out of the full screen: straight back to the files, unless pieces are not to open in full screen */
+  leave() { if (this.perf) this.setPerf(false); if (this.extra && this.extra.bare && this.extra.bare()) this.extra.files(); else this.setStage(false); }
   setStage(on) { if (this.stage === on) return; this.setEdit(false); if (!on) { this.perf = false; this.root.classList.remove('perf'); } this.stage = on; this.root.classList.toggle('stage', on); this.setOver(false); if (on) { this.setTool('none'); const n = +localStorage.getItem('cantoro-dv-hint2') || 0; if (n < 3) { localStorage.setItem('cantoro-dv-hint2', n + 1); this.toast('Rand: blättern · Mitte: Übersicht · Stift darüberhalten oder zwei Finger: Einzeichnen', 3200); } } if (this.extra && this.extra.staged) this.extra.staged(on); }
   // taps at the left and right edge turn the page, a tap in the middle hides or shows the controls; swiping turns, too
   bindTaps() {
@@ -596,13 +603,15 @@ export class DocView {
     else if (a === 'redo') this.doUndo(true);
     else if (a === 'paste') this.paste();
     else if (a === 'keep') this.keepTool();
+    else if (a === 'set') this.setPanel(this.root.querySelector('.dv-set').classList.contains('hidden'));
     else if (a === 'omr') this.pageImage().then((c) => { if (c && this.onOmr) this.onOmr(c, { name: this.rec.name || 'Dokument', page: this.srcNow() + 1, id: this.rec.id, count: this.src.length, pageImage: (i) => this.pageImage(i) }); });
-    else if (a === 'stage') this.setStage(!this.stage);
+    else if (a === 'stage') { if (this.stage) this.leave(); else this.setStage(true); }
     else if (a === 'draw') this.setEdit(!this.edit);
     else if (a === 'done') this.setEdit(false);
     else if (a === 'klav') { if (this.extra && this.extra.act) this.extra.act('klav'); }
     else if (/^(metro|rec|song|back)$/.test(a)) { if (this.extra) this.extra.act(a); }
-    else if (a === 'show') { this.setStage(!this.stage); if (this.stage && this.onShow) this.onShow(); }
+    else if (a === 'show' && this.stage) this.leave();
+    else if (a === 'show') { this.setStage(true); if (this.stage && this.onShow) this.onShow(); }
     else if (a === 'perf') { this.setPerf(true); if (this.onShow) this.onShow(); }
     else if (this.extra && typeof this.extra[a] === 'function' && /^(view|marks|run|tones|voice|layers|overview|lock|note|btns|recs|find|files|use|send|sets)$/.test(a)) this.extra[a](btn);
     else if (a === 'clear') {
@@ -630,7 +639,26 @@ export class DocView {
     this.root.querySelectorAll('.dv-t').forEach((b) => b.classList.toggle('on', b.dataset.t === t));
     this.root.classList.toggle('drawing', t !== 'none' && t !== 'link'); this.root.classList.toggle('picking', t === 'link');
     if (t !== 'stamp') this.stampPicker(false); if (t !== 'shape') this.shapePicker(false); if (t !== 'pick') this.select(null);
+    this.setPanel(false); this.colorOn(); this.optDraw(); if (t !== 'erase') this.rubAt(null);
   }
+  // ----- settings of a tool: a second tap on it -----
+  setTab() { return this.opt[this.tool] ? this.tool : this.opt[this.lastTool] ? this.lastTool : 'pen'; }
+  optDraw() { const b = this.root.querySelector('.dv-w'); if (b) { const t = this.setTab(); b.innerHTML = sample(t, this.opt[t]); b.parentElement.querySelector('.dv-own').style.setProperty('--c', COLORS.includes(this.color) ? '' : this.color); } const p = this.root.querySelector('.ds-p'); if (p) p.innerHTML = sample(this.setTab(), this.opt[this.setTab()]); }
+  setPanel(on) { const b = this.root.querySelector('.dv-set'); if (on) { this.stampPicker(false); this.shapePicker(false); const t = this.setTab(); b.dataset.t = t; b.innerHTML = setHtml(t, this.opt[t], { press: !this.noPress }) + (t === 'stamp' || t === 'shape' ? `<button class="btn" data-ds="more">${t === 'stamp' ? 'Anderes Zeichen …' : 'Andere Form …'}</button>` : ''); } b.classList.toggle('hidden', !on); }
+  bindSet() {
+    const b = this.root.querySelector('.dv-set'), put = (k, v) => { const t = b.dataset.t; this.opt[t][k] = v; saveOpts(this.opt); this.optDraw(); if (this.sel && t !== 'erase') { /* the chosen mark stays as it is */ } };
+    b.addEventListener('input', (e) => { const k = e.target.dataset.o; if (!k) return; put(k, +e.target.value); const o = e.target.nextElementSibling; o.textContent = e.target.value.replace('.', ',') + (k === 'o' ? ' %' : ''); });
+    b.addEventListener('change', (e) => { const k = e.target.dataset.on; if (!k) return; if (k === 'press') { this.noPress = !e.target.checked; if (this.extra && this.extra.press) this.extra.press(e.target.checked); } else put(k, e.target.checked ? 1 : 0); });
+    b.addEventListener('click', (e) => {
+      const g = e.target.closest('[data-ok]'), d = e.target.closest('[data-ds]'); if (g) { put(g.dataset.ok, g.dataset.v); g.parentElement.querySelectorAll('.segb').forEach((x) => x.classList.toggle('active', x === g)); } if (!d) return;
+      const t = b.dataset.t; if (d.dataset.ds === 'x') this.setPanel(false); else if (d.dataset.ds === 'std') { this.opt[t] = { ...TOOLDEF[t] }; saveOpts(this.opt); this.colorOn(); this.optDraw(); this.setPanel(true); } else { this.setPanel(false); if (t === 'stamp') this.stampPicker(true); else this.shapePicker(true); }
+    });
+    this.scroller.addEventListener('pointerdown', () => { if (!b.classList.contains('hidden')) this.setPanel(false); }, true);
+    // the eraser shows how far it reaches: while it rubs, and when a mouse or a pen is held over the sheet
+    this.scroller.addEventListener('pointermove', (e) => { if (e.buttons || e.pointerType === 'touch') return; const by = e.pointerType === 'pen' && (e.buttons & 62); this.rubAt((this.tool === 'erase' || by) && e.target.classList.contains('dv-an') ? e : null); });
+    this.scroller.addEventListener('pointerleave', () => this.rubAt(null));
+  }
+  rubAt(e) { const o = this.root.querySelector('.dv-rub'); if (!o) return; o.classList.toggle('hidden', !e); if (!e) return; const r = this.opt.erase.r; o.style.width = o.style.height = 2 * r + 'px'; o.style.left = e.clientX - r + 'px'; o.style.top = e.clientY - r + 'px'; }
   colorOn() { this.root.querySelectorAll('.dv-c').forEach((b) => b.classList.toggle('on', b.dataset.c ? b.dataset.c === this.color : !COLORS.includes(this.color))); }
   stampDraw() { this.root.querySelector('.dv-stamps').innerHTML = STAMPS.map(([s, t]) => `<button data-s="${esc(s)}" title="${esc(t || s)}">${stampFace(s)}</button>`).join('') + ownStamps().map((s) => `<button class="own" data-s="${esc(s)}" title="${esc(s)} (lange drücken: entfernen)">${esc(s)}</button>`).join('') + '<button data-s="+" title="Eigenes Zeichen">+</button>'; }
   // favourites: a tool with its colour, width and sign
@@ -638,10 +666,10 @@ export class DocView {
   favDraw() { const I = { pen: ico('pen'), hl: ico('marker'), text: ico('text') }; this.root.querySelector('.dv-favs').innerHTML = this.favs().map((f, i) => `<button class="dv-f" data-i="${i}" style="--c:${esc(f.c)}" title="Favorit (lange drücken: entfernen)">${f.t === 'stamp' ? stampFace(f.s) : f.t === 'shape' ? shapeIco((SHAPES.find((q) => q[0] === f.s) || SHAPES[0])[2]) : I[f.t] || ''}</button>`).join(''); }
   keepTool() {
     const t = this.tool; if (!/^(pen|hl|stamp|shape|text)$/.test(t)) { this.toast('Wähle zuerst ein Werkzeug, eine Farbe und die Stärke. Der Stern merkt sie sich.', 3000); return; }
-    const f = { t, c: this.color, w: this.width, ...(t === 'stamp' ? { s: this.stamp } : t === 'shape' ? { s: this.shape } : {}) }, l = this.favs(), k = JSON.stringify(f); if (l.some((x) => JSON.stringify(x) === k)) { this.toast('Das ist schon ein Favorit.', 1500); return; }
+    const f = { t, c: this.color, o: { ...this.opt[t] }, ...(t === 'stamp' ? { s: this.stamp } : t === 'shape' ? { s: this.shape } : {}) }, l = this.favs(), k = JSON.stringify(f); if (l.some((x) => JSON.stringify(x) === k)) { this.toast('Das ist schon ein Favorit.', 1500); return; }
     localStorage.setItem('cantoro-dv-favs', JSON.stringify([...l, f].slice(-10))); this.favDraw(); this.toast('Als Favorit gemerkt. Lange drücken entfernt ihn wieder.', 2200);
   }
-  useTool(f) { if (!f) return; this.color = f.c; this.width = f.w; const w = this.root.querySelector('.dv-w'); w.value = String(f.w); if (f.t === 'stamp') this.stamp = f.s; if (f.t === 'shape') this.shape = f.s; if (!COLORS.includes(f.c)) this.root.querySelector('.dv-own').style.setProperty('--c', f.c); this.colorOn(); this.setTool(f.t); }
+  useTool(f) { if (!f) return; this.opt[f.t] = { ...this.opt[f.t], ...(f.o || { c: f.c, ...(f.t === 'pen' || f.t === 'shape' ? { w: f.w } : {}) }) }; saveOpts(this.opt); if (f.t === 'stamp') this.stamp = f.s; if (f.t === 'shape') this.shape = f.s; this.setTool(f.t); }
   // copying a mark to another page or another piece
   toClip(cut) {
     if (!this.sel) return; const [p, a] = this.sel; this.clip = { a: JSON.parse(JSON.stringify(a)), rec: this.rec.id }; delete this.clip.a.l; this.root.querySelector('.dv-paste').classList.remove('hidden');
@@ -659,15 +687,15 @@ export class DocView {
     o.wait = this.paint(cv, S, 0, a.r, w, h).then(() => { o.ok = true; if (this.clips.get(k) === o) this.pages.forEach((P) => P.rendered && (this.ann[P.src] || []).some((x) => x.s === 'clip') && this.drawAnn(P)); }).catch(() => { this.clips.delete(k); }); return o;
   }
   clipsReady(p) { return Promise.all((this.ann[p] || []).filter((a) => a.s === 'clip').map((a) => this.clipPic(a).wait)); }
-  shapePicker(on) { this.root.querySelector('.dv-shapes').classList.toggle('hidden', !on); if (on) this.stampPicker(false); }
-  stampPicker(on) { if (on) this.shapePicker(false); this.root.querySelector('.dv-stamps').classList.toggle('hidden', !on); }
+  shapePicker(on) { this.root.querySelector('.dv-shapes').classList.toggle('hidden', !on); if (on) { this.stampPicker(false); this.setPanel(false); } }
+  stampPicker(on) { if (on) { this.shapePicker(false); this.setPanel(false); } this.root.querySelector('.dv-stamps').classList.toggle('hidden', !on); }
   onKey(e) {
     if (!this.rec || !this.root.offsetWidth || e.altKey && /^Digit/.test(e.code)) return;
     if (e.defaultPrevented || (e.target.closest && e.target.closest('input, textarea, select')) || document.querySelector('.lib-dlg, #popMenu:not(.hidden)')) return;
     if (this.extra && this.extra.key && this.extra.key(e)) { e.preventDefault(); e.stopPropagation(); return; }
     const k = e.key;
     let used = true;
-    if (k === 'Escape') { if (!this.root.querySelector('.dv-stamps').classList.contains('hidden')) this.stampPicker(false); else if (!this.root.querySelector('.dv-shapes').classList.contains('hidden')) this.shapePicker(false); else if (this.sel) this.select(null); else if (this.edit) this.setEdit(false); else if (this.tool !== 'none') this.setTool('none'); else if (this.extra && this.extra.esc && this.extra.esc()) { /* a panel */ } else if (this.perf) this.setPerf(false); else if (this.over) this.setOver(false); else if (this.stage) this.setStage(false); else if (this.onEsc) this.onEsc(); else this.close(); }
+    if (k === 'Escape') { if (!this.root.querySelector('.dv-set').classList.contains('hidden')) this.setPanel(false); else if (!this.root.querySelector('.dv-stamps').classList.contains('hidden')) this.stampPicker(false); else if (!this.root.querySelector('.dv-shapes').classList.contains('hidden')) this.shapePicker(false); else if (this.sel) this.select(null); else if (this.edit) this.setEdit(false); else if (this.tool !== 'none') this.setTool('none'); else if (this.extra && this.extra.esc && this.extra.esc()) { /* a panel */ } else if (this.perf) this.setPerf(false); else if (this.over) this.setOver(false); else if (this.stage) this.leave(); else if (this.onEsc) this.onEsc(); else this.close(); }
     else if (this.sel && /^Arrow/.test(k) && !e.altKey) this.nudge(k.slice(5).toLowerCase());
     // the keys pedals send. A key that is held turns one page, not many; in the performance view the arrows up and down turn, too
     else if (['PageDown', 'ArrowRight', ' '].includes(k) || (k === 'Enter' && !(e.target.closest && e.target.closest('button, a, [tabindex]'))) || k === 'ArrowDown' && (e.altKey || this.paged || this.stage)) { if (!e.repeat && !(this.extra && this.extra.twice && this.extra.twice('next'))) this.turn(1); }
@@ -699,12 +727,13 @@ export class DocView {
     if (a.p) { const X = a.p.filter((_, i) => !(i % 2)), Y = a.p.filter((_, i) => i % 2); return [Math.min(...X), Math.min(...Y), Math.max(...X), Math.max(...Y)]; }
     const L = String(a.s).split('\n'), w = (a.z / 1000) * Math.max(0.6, Math.max(...L.map((s) => s.length)) * (a.s.length > 3 ? 0.3 : 0.5)), h = ((a.z / 1000) * own * (a.s.length > 3 ? 0.6 : 1) * L.length); return [a.x - w / 2, a.y - h / 2, a.x + w / 2, a.y + h / 2];
   }
-  hit(P, x, y) {
-    const rx = 0.014, ry = rx * P.own; let best = null, bd = 1;
-    for (const a of (this.ann[P.src] || []).slice().reverse()) {
+  hit(P, x, y, rx = 0.014, one = null) {
+    const ry = rx * P.own; let best = null, bd = 1;
+    for (const a of one ? [one] : (this.ann[P.src] || []).slice().reverse()) {
       if (this.hidden(a)) continue; let d = 9;
       if (a.t === 'stamp' || /^(fill|cover|clip|staff|grand)$/.test(a.s)) { const b = this.box(a, P.own); d = Math.max(b[0] - x, x - b[2], 0) / rx + Math.max(b[1] - y, y - b[3], 0) / ry; }
       else for (const l of this.lines(a)) for (let k = 0; k < l.length - 2 || k === 0; k += 2) { const ax = l[k] / rx, ay = l[k + 1] / ry, bx = (l[k + 2] ?? l[k]) / rx, by = (l[k + 3] ?? l[k + 1]) / ry, L = (bx - ax) ** 2 + (by - ay) ** 2, t = L ? Math.max(0, Math.min(1, ((x / rx - ax) * (bx - ax) + (y / ry - ay) * (by - ay)) / L)) : 0; d = Math.min(d, Math.hypot(x / rx - ax - t * (bx - ax), y / ry - ay - t * (by - ay))); }
+      if (one && /^(pen|hl)$/.test(a.t) && this.opt.erase.how !== 'part') d -= a.w / 2000 / rx;
       if (d < bd) { bd = d; best = a; }
     }
     return best;
@@ -752,7 +781,7 @@ export class DocView {
     for (const a of list) {
       if (a.t === 'pen' || a.t === 'hl') {
         c.save();
-        c.globalAlpha = a.t === 'hl' ? 0.35 : 1;
+        c.globalAlpha = a.o ? a.o / 100 : a.t === 'hl' ? 0.35 : 1;
         c.globalCompositeOperation = a.t === 'hl' ? 'multiply' : 'source-over';
         c.strokeStyle = a.c; c.lineWidth = Math.max(1, (a.w / 1000) * U);
         c.lineCap = a.t === 'hl' ? 'butt' : 'round'; c.lineJoin = 'round';
@@ -769,7 +798,7 @@ export class DocView {
         c.stroke();
         c.restore();
       } else if (a.t === 'shape') {
-        c.save(); c.strokeStyle = c.fillStyle = a.c; c.lineWidth = Math.max(1, (a.w / 1000) * U); c.lineCap = c.lineJoin = 'round';
+        c.save(); c.strokeStyle = c.fillStyle = a.c; c.lineWidth = Math.max(1, (a.w / 1000) * U); c.lineCap = c.lineJoin = 'round'; if (a.o) c.globalAlpha = a.o / 100; if (a.d) c.setLineDash(a.d === 'dash' ? [c.lineWidth + U * 0.008, c.lineWidth + U * 0.006] : [0.1, c.lineWidth * 1.9]);
         if (/^(fill|cover|clip)$/.test(a.s)) {
           const [x, y, u, v] = this.box(a), A = at(x, y), B = at(u, y), D = at(x, v), C = at(u, v), way = () => { c.beginPath(); [A, B, C, D].forEach((q, i) => c[i ? 'lineTo' : 'moveTo'](...q)); c.closePath(); };
           if (a.s === 'clip' && a.r) { const o = this.clipPic(a); if (o.ok) { const n = o.cv; c.setTransform((B[0] - A[0]) / n.width, (B[1] - A[1]) / n.width, (D[0] - A[0]) / n.height, (D[1] - A[1]) / n.height, A[0], A[1]); c.drawImage(n, 0, 0); c.setTransform(1, 0, 0, 1, 0, 0); } }
@@ -778,7 +807,7 @@ export class DocView {
         }
         if (/^(staff|grand)$/.test(a.s)) c.lineWidth = Math.max(1, U * 0.0011);
         for (const l of this.lines(a)) { c.beginPath(); for (let k = 0; k < l.length; k += 2) c.lineTo(...at(l[k], l[k + 1])); c.stroke(); }
-        if (a.s === 'arrow') { const [x, y] = at(a.p[2], a.p[3]), [x0, y0] = at(a.p[0], a.p[1]), t = Math.atan2(y - y0, x - x0), h = (0.006 + a.w / 250) * U; c.beginPath(); c.moveTo(x + h * 0.2 * Math.cos(t), y + h * 0.2 * Math.sin(t)); for (const s of [-1, 1]) c.lineTo(x - h * Math.cos(t + s * 0.45), y - h * Math.sin(t + s * 0.45)); c.closePath(); c.fill(); }
+        if (a.s === 'arrow') { c.setLineDash([]); const [x, y] = at(a.p[2], a.p[3]), [x0, y0] = at(a.p[0], a.p[1]), t = Math.atan2(y - y0, x - x0), h = (0.006 + a.w / 250) * U; c.beginPath(); c.moveTo(x + h * 0.2 * Math.cos(t), y + h * 0.2 * Math.sin(t)); for (const s of [-1, 1]) c.lineTo(x - h * Math.cos(t + s * 0.45), y - h * Math.sin(t + s * 0.45)); c.closePath(); c.fill(); }
         c.restore();
       } else if (a.t === 'stamp') {
         const size = (a.z / 1000) * U;
@@ -793,7 +822,8 @@ export class DocView {
           const k = size / 26; c.translate(x - 12 * k, y - 12 * k); c.scale(k, k); c.lineWidth = 2.2; c.lineCap = c.lineJoin = 'round'; c.stroke(new Path2D(DRAWN[a.s]));
         } else {
           const dyn = /^(p{1,3}|mp|mf|f{1,3}|sfz|fp)$/.test(a.s);
-          c.font = `${dyn ? 'italic bold ' : a.s.length > 2 ? 'italic ' : 'bold '}${Math.round(size * (a.s.length > 3 ? 0.6 : 1))}px ${dyn || a.s.length > 2 ? 'Georgia, "Times New Roman", serif' : 'system-ui, sans-serif'}`;
+          if (a.k != null) c.font = `${/i/.test(a.k) ? 'italic ' : ''}${/b/.test(a.k) ? 'bold ' : ''}${Math.round(size * (a.s.length > 3 ? 0.6 : 1))}px Georgia, "Times New Roman", serif`;
+          else c.font = `${dyn ? 'italic bold ' : a.s.length > 2 ? 'italic ' : 'bold '}${Math.round(size * (a.s.length > 3 ? 0.6 : 1))}px ${dyn || a.s.length > 2 ? 'Georgia, "Times New Roman", serif' : 'system-ui, sans-serif'}`;
           const T = String(a.s).split('\n'), lh = size * (a.s.length > 3 ? 0.6 : 1) * 1.2; T.forEach((s, i) => c.fillText(s, x, y + (i - (T.length - 1) / 2) * lh));
         }
         c.restore();
@@ -803,21 +833,22 @@ export class DocView {
   }
   // point on the page of the file in 0..1
   rel(P, e) { const r = P.an.getBoundingClientRect(); return this.inv(P, (e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height); }
+  /** the reach of the eraser as a part of the page's width */
+  rubR(P) { return this.opt.erase.r / (P.rot % 180 ? P.h / P.ch : P.w / P.cw); }
   eraseAt(P, x, y) {
-    const list = this.ann[P.src];
-    if (!list || !list.length) return false;
-    const h = this.hit(P, x, y); if (!h) return false; const keep = list.filter((a) => a !== h);
+    const list = this.ann[P.src], O = this.opt.erase, R = this.rubR(P); if (!list || !list.length) return false;
+    const gone = list.filter((a) => a !== this.spare && (!O.only || a.t === O.only) && this.hit(P, x, y, R, a)); if (!gone.length) return false; let keep = list;
+    if (O.how === 'part') { keep = list.flatMap((a) => (!gone.includes(a) ? [a] : a.t === 'pen' || a.t === 'hl' ? cutLine(a, x, y, R, P.own) || [a] : [])); if (keep.length === list.length && keep.every((a, i) => a === list[i])) return false; }
+    else keep = list.filter((a) => !gone.includes(a));
     if (!this.erasing) { this.pushUndo(); this.erasing = true; }
-    this.ann[P.src] = keep;
-    this.drawAnn(P);
-    return true;
+    this.ann[P.src] = keep; this.drawAnn(P); return true;
   }
   bindDraw(P) {
     const an = P.an;
-    let cur = null, pid = null;
+    let cur = null, pid = null, down = null;
     an.addEventListener('pointerdown', (e) => {
       const penBtn = rubs(e);
-      let tool = penBtn ? 'erase' : this.tool;
+      let tool = penBtn && this.opt.erase.btn !== 'none' ? this.opt.erase.btn : this.tool;
       // the pen draws even in "Ansehen" (a pen is for writing); in a layer it has opened, fingers and the palm do not count
       if (tool === 'none' && e.pointerType === 'pen' && !this.perf) tool = 'pen'; if (this.perf) tool = 'none';
       if (tool === 'none' || tool === 'link') return;
@@ -826,28 +857,28 @@ export class DocView {
       e.preventDefault();
       try { an.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
       const [x, y] = this.rel(P, e);
-      pid = e.pointerId;
+      pid = e.pointerId; down = { t: performance.now(), x: e.clientX, y: e.clientY, n: this.undo.length };
       if (tool === 'pick') { const a = this.hit(P, x, y); this.select(a ? [P.src, a] : null); cur = a ? { drag: a, x, y } : null; if (!a) pid = null; return; }
-      if (tool === 'erase') { this.erasing = false; this.eraseAt(P, x, y); cur = { erase: true }; return; }
-      const own = pen && !this.noPress && tool === 'pen'; // the line follows the pressure of the pen
+      if (tool === 'erase') { this.erasing = false; this.rubAt(e); this.eraseAt(P, x, y); cur = { erase: true, x, y }; return; }
+      const own = pen && !this.noPress && tool === 'pen' && this.opt.pen.o === 100; // the line follows the pressure of the pen
       if (tool === 'stamp' || tool === 'text') {
         let s = this.stamp;
         if (tool === 'text') { s = prompt('Text für die Anmerkung ( | beginnt eine neue Zeile):', ''); if (!s) { pid = null; return; } s = s.slice(0, 200).replace(/\s*\|\s*/g, '\n'); }
         this.pushUndo();
-        this.add(P.src, { t: 'stamp', s, x: +x.toFixed(4), y: +y.toFixed(4), z: (tool === 'text' ? 28 : 34) * (this.width < 2 ? 0.75 : this.width > 3 ? 1.45 : 1), c: this.color });
+        this.add(P.src, { t: 'stamp', s, x: +x.toFixed(4), y: +y.toFixed(4), z: this.opt[tool].z, c: this.opt[tool].c, ...(tool === 'text' ? { k: this.opt.text.k } : {}) });
         this.drawAnn(P); this.save();
         pid = null;
         return;
       }
-      if (tool === 'shape') { if (this.shape === 'clip' && this.rec.sheet) { this.toast('Ausschnitte gehen in PDFs und Bildern. Noten kopierst du im Editor.', 3200); pid = null; return; } const v = [+x.toFixed(4), +y.toFixed(4)]; cur = { t: 'shape', s: this.shape, c: this.color, w: this.width, p: [...v, ...v] }; return; }
-      cur = { t: tool, c: tool === 'hl' ? (this.color === '#111111' ? '#f59e0b' : this.color) : this.color, w: tool === 'hl' ? 14 : this.width, p: [+x.toFixed(4), +y.toFixed(4)], ...(own ? { f: [press(e)] } : {}) };
+      if (tool === 'shape') { if (this.shape === 'clip' && this.rec.sheet) { this.toast('Ausschnitte gehen in PDFs und Bildern. Noten kopierst du im Editor.', 3200); pid = null; return; } const v = [+x.toFixed(4), +y.toFixed(4)]; const O = this.opt.shape; cur = { t: 'shape', s: this.shape, c: O.c, w: O.w, ...(O.o < 100 ? { o: O.o } : {}), ...(O.d && !/^(fill|cover|clip|staff|grand)$/.test(this.shape) ? { d: O.d } : {}), p: [...v, ...v] }; return; }
+      const O = this.opt[tool]; cur = { t: tool, c: O.c, w: O.w, ...(tool === 'hl' || O.o < 100 ? { o: O.o } : {}), p: [+x.toFixed(4), +y.toFixed(4)], ...(own ? { f: [press(e)] } : {}) };
       P.now = cur; this.drawAnn(P, cur);
     });
     an.addEventListener('pointermove', (e) => {
       if (pid !== e.pointerId || !cur) return;
       if (this.live && e.pointerType === 'touch' && !cur.erase && !cur.drag) { cur = null; pid = null; P.now = null; this.drawAnn(P); return; } // a second finger: zooming, not writing
-      e.preventDefault();
-      if (!cur.erase && /^(pen|hl)$/.test(cur.t) && rubs(e)) { const a = cur; cur = { erase: true }; P.now = null; if (a.p.length > 4) { this.pushUndo(); this.add(P.src, even(a)); this.save(); } this.erasing = false; this.redraw(P.src); } // the button was pressed while writing
+      e.preventDefault(); if (down) cur.far = Math.max(cur.far || 0, Math.hypot(e.clientX - down.x, e.clientY - down.y));
+      if (!cur.erase && /^(pen|hl)$/.test(cur.t) && this.opt.erase.btn === 'erase' && rubs(e)) { const a = cur; cur = { erase: true }; P.now = null; if (a.p.length > 4) { this.pushUndo(); this.add(P.src, even(a)); this.save(); this.spare = a; } this.erasing = false; this.redraw(P.src); } // the button was pressed while writing
       if (cur.drag || cur.t === 'shape') {
         const [x, y] = this.rel(P, e); if (cur.drag) { if (!cur.moved) { if (Math.hypot(x - cur.x, (y - cur.y) / P.own) < 0.006) return; cur.moved = true; this.pushUndo(); } this.move(cur.drag, x - cur.x, y - cur.y); cur.x = x; cur.y = y; } else { cur.p[2] = +x.toFixed(4); cur.p[3] = +y.toFixed(4); if (/^(line|arrow)$/.test(cur.s) && Math.abs(cur.p[3] - cur.p[1]) < 0.012) cur.p[3] = cur.p[1]; }
         if (!this.raf) this.raf = requestAnimationFrame(() => { this.raf = null; this.drawAnn(P, cur && cur.t === 'shape' ? cur : null); }); return;
@@ -855,8 +886,8 @@ export class DocView {
       const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
       for (const ev of evs.length ? evs : [e]) {
         const [x, y] = this.rel(P, ev);
-        if (cur.erase) { this.eraseAt(P, x, y); continue; }
-        const n = cur.p.length;
+        if (cur.erase) { this.rubAt(ev); const R = this.rubR(P), n = Math.min(40, Math.ceil(Math.hypot(x - (cur.x ?? x), (y - (cur.y ?? y)) / P.own) / (R * 0.8))) || 1; for (let j = 1; j <= n; j++) this.eraseAt(P, cur.x == null ? x : cur.x + ((x - cur.x) * j) / n, cur.y == null ? y : cur.y + ((y - cur.y) * j) / n); cur.x = x; cur.y = y; continue; }
+        const n = cur.p.length; if (cur.t === 'hl' && this.opt.hl.flat) { cur.p = [cur.p[0], cur.p[1], +(P.rot % 180 ? cur.p[0] : x).toFixed(4), +(P.rot % 180 ? y : cur.p[1]).toFixed(4)]; continue; }
         if (Math.abs(cur.p[n - 2] - x) + Math.abs(cur.p[n - 1] - y) < 0.0015) continue;
         cur.p.push(+x.toFixed(4), +y.toFixed(4)); if (cur.f) cur.f.push(Math.round((cur.f[cur.f.length - 1] * 2 + press(ev)) / 3)); // a little smoothed
       }
@@ -866,14 +897,27 @@ export class DocView {
     });
     const end = (e) => {
       if (pid !== e.pointerId) return;
-      pid = null; P.now = null;
+      // two quick taps with the pen: from the pen to the eraser and back. The dot of the first tap goes again
+      if (e.pointerType === 'pen' && e.type === 'pointerup' && this.edit && this.opt.erase.two && cur && !cur.drag && (cur.erase ? this.tool === 'erase' : /^(pen|hl)$/.test(cur.t))) {
+        const T = this.tapAt, now = performance.now(), tap = down && now - down.t < 220 && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 7 && (cur.far || 0) < 7;
+        if (tap && T && now - T.t < 420 && Math.hypot(e.clientX - T.x, e.clientY - T.y) < 16) {
+          this.tapAt = null; if (this.undo.length > T.n) { this.undo.length = T.n + 1; this.doUndo(); this.redo = []; } this.erasing = false; pid = null; cur = null; P.now = null; this.rubAt(null); this.redraw(P.src);
+          const to = this.tool === 'erase' ? (/^(pen|hl)$/.test(this.lastTool) ? this.lastTool : 'pen') : 'erase'; this.setTool(to); this.toast(to === 'erase' ? 'Radierer' : to === 'hl' ? 'Marker' : 'Stift', 900); return;
+        }
+        this.tapAt = tap ? { t: now, x: e.clientX, y: e.clientY, n: down.n } : null;
+      }
+      pid = null; P.now = null; this.rubAt(null);
       if (e.pointerType === 'pen') { // the tools come once the pen rests: the sheet must not move between two strokes
         clearTimeout(this.penT); if (this.wait) { this.wait = false; this.penT = setTimeout(() => { this.layout(); this.goTo(this.cur || 0, 0, true); }, 700); }
         else if (this.penOpens()) this.penT = setTimeout(() => { if (this.rec && !this.penDown && this.penOpens()) this.setEdit(true, 'pen'); }, 600);
       }
-      if (cur && cur.erase) { if (this.erasing) this.save(); this.erasing = false; cur = null; return; }
+      if (cur && cur.erase) { if (this.erasing) this.save(); this.erasing = false; this.spare = null; cur = null; return; }
       if (cur && cur.drag) { if (cur.moved) { this.save(); this.redraw(P.src); } cur = null; return; }
       if (cur && cur.t === 'shape' && Math.hypot(cur.p[2] - cur.p[0], (cur.p[3] - cur.p[1]) / P.own) < 0.012) { cur = null; this.drawAnn(P); return; }
+      const box = cur && cur.t === 'pen' && this.opt.pen.scr && scratch(cur.p, P.own); if (box) {
+        const in_ = (x, y) => x >= box[0] && x <= box[2] && y >= box[1] && y <= box[3], gone = (this.ann[P.src] || []).filter((a) => !this.hidden(a) && (a.p ? this.lines(a).flatMap((l) => { const o = []; for (let k = 0; k < l.length; k += 2) o.push(in_(l[k], l[k + 1])); return o; }).filter(Boolean).length >= Math.max(1, a.p.length * 0.15) || this.hit(P, (box[0] + box[2]) / 2, (box[1] + box[3]) / 2) === a : in_(a.x, a.y)));
+        if (gone.length) { this.pushUndo(); this.ann[P.src] = this.ann[P.src].filter((a) => !gone.includes(a)); cur = null; this.save(); this.redraw(P.src); return; }
+      }
       if (cur && cur.p.length >= 2) {
         this.pushUndo();
         if (cur.s === 'clip') { const b = this.box(cur); if (b[2] - b[0] < 0.01 || b[3] - b[1] < 0.005) { cur = null; this.redraw(P.src); return; } cur.p = b.slice(); cur.r = b.slice(); cur.q = P.src; }
