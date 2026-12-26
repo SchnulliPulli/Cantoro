@@ -174,7 +174,6 @@ window.bootNav = (q) => { const t = document.documentElement.dataset.boot; if (t
           <div id="chordName" class="chord">Spiel ein paar Töne …</div>
           <div id="noteNames" class="notes"></div>
           <button id="keyBadge" class="key-badge hidden" title="Erkannte Tonart – antippen, um die Tonleiter auf den Tasten zu zeigen"></button>
-          <div id="home" class="home" aria-label="Schnellstart"><div class="home-in"></div></div>
         </div>
         <div class="quick">
           <button class="chip" id="qNoten" title="Ein Stück aus den Dateien über den Tasten zeigen"><svg class="i"><use href="#i-music"/></svg> Noten</button>
@@ -1419,7 +1418,7 @@ window.bootNav = (q) => { const t = document.documentElement.dataset.boot; if (t
               <div class="lib-row"><button class="lib-where" id="libWhere" aria-haspopup="menu" title="Was soll die Liste zeigen? Register und Ordner"><span></span><svg class="i"><use href="#i-down"/></svg></button><i></i><span class="lib-srt" id="libSrt"><select id="libSort" aria-label="Sortieren nach"><option value="recent">Zuletzt geöffnet</option><option value="az">Titel</option><option value="who">Komponist</option><option value="new">Hinzugefügt</option><option value="folder">Ordner</option><option value="genre">Art</option><option value="key">Tonart</option><option value="sec">Dauer</option><option value="year">Jahr</option><option value="lvl">Schwierigkeit</option><option value="stars">Bewertung</option><option value="kind">Dateityp</option></select><button id="libDir" class="tbtn"><svg class="i"><use href="#i-up"/></svg></button></span><div class="lib-how" id="libHow" role="radiogroup" aria-label="Darstellung"><button data-how="list" role="radio" title="Kacheln" aria-label="Kacheln"><svg class="i"><use href="#i-grid"/></svg></button><button data-how="rows" role="radio" title="Kompakte Liste" aria-label="Kompakte Liste"><svg class="i"><use href="#i-list"/></svg></button><button data-how="tree" role="radio" title="Als Baum mit Ordnern und Unterordnern" aria-label="Als Baum mit Ordnern"><svg class="i"><use href="#i-folder"/></svg></button></div></div>
               <button class="lib-go hidden" id="libGo" title="Weiter mit dem Stück oder der Setliste, die zuletzt offen war"><svg class="i"><use href="#i-play"/></svg><span></span></button>
               <div class="lib-chips hidden" id="libChips"></div>
-              <div class="lib-wrap"><div id="libList" class="lib-list"><p class="muted small">Noch keine eigenen Stücke – öffne eine Datei.</p></div><nav id="libAz" class="lib-az hidden" aria-label="Buchstaben"></nav></div>
+              <div id="libOpen" class="lib-open-one hidden"></div><div class="lib-wrap"><div id="libList" class="lib-list"><p class="muted small">Noch keine eigenen Stücke – öffne eine Datei.</p></div><nav id="libAz" class="lib-az hidden" aria-label="Buchstaben"></nav></div>
               <div class="lib-selbar hidden" id="libSel" role="toolbar" aria-label="Ausgewählte Stücke"></div>
             </section>
             <section class="lib-sec hidden" id="libSecDemos">

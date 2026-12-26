@@ -317,7 +317,6 @@ function onUserNote(midi) {
 function updateNow() {
   if (activeTab !== 'play') return;
   const ms = [...held.keys()].sort((a, b) => a - b);
-  homeIdle(ms.length > 0);
   $('chordName').textContent = ms.length ? chordName(ms.map((m) => m + settings.transpose), settings.naming) : ' ';
   $('noteNames').textContent = ms.map((m) => noteName(m + settings.transpose, settings.naming)).join('  ');
 }
@@ -339,26 +338,6 @@ const reader = setupReader({
 $('qNoten').onclick = () => reader.picker();
 /** a piece of the files onto the desk above the keys */
 function readAtKeys(r) { if (pianoMode) setPianoMode(false); $('library').classList.add('hidden'); showTab('play'); reader.open(r.id); $('app').classList.remove('folded'); syncFold(); setTimeout(() => kbs.forEach((k) => k.clampScroll()), 50); }
-// start tiles above the keys: visible while nothing is played, gone as soon as you play
-const HOME = [['open', 'folder', 'Datei öffnen', 'MuseScore, capella, MusicXML, PDF'], ['scan', 'omr', 'Noten erkennen', 'Foto oder PDF wird spielbar'], ['new', 'pen', 'Noten schreiben', 'Neues Stück im Notensatz'], ['train', 'target', 'Training', 'Gehör, Noten lesen, Plan']];
-async function renderHome() {
-  let recs = [];
-  try { recs = await store.list(); } catch (e) { /* private mode */ }
-  recs = recs.sort((x, y) => (y.opened || 0) - (x.opened || 0)).slice(0, 4);
-  // somebody with own pieces goes on where they were; scanning and writing have their place in the navigation
-  const l = lastPiece(), at = (x) => (l && l.id === x.id && l.bar > 1 ? `Weiter ab Takt ${l.bar}` : 'Zuletzt geöffnet');
-  $('home').firstElementChild.innerHTML = `<div class="home-t">${recs.slice(0, 2).map((x) => `<button data-rec="${esc(x.id)}" title="${esc(x.name)}">${ico('play')}<b>${esc(x.name)}</b><small>${at(x)}</small></button>`).join('')}${HOME.filter((q) => !recs.length || q[0] === 'open' || q[0] === 'train').map(([id, ic, n, d]) => `<button data-home="${id}"${id === 'scan' || id === 'new' ? ' class="pro"' : ''}>${ico(ic)}<b>${n}</b><small>${d}</small></button>`).join('')}</div>`;
-}
-$('home').addEventListener('click', (e) => {
-  const rec = e.target.closest('[data-rec]'), b = e.target.closest('[data-home]');
-  if (rec) { const l = lastPiece(); if (l && l.id === rec.dataset.rec) resumeLast(); else { navTo('score'); openStored(rec.dataset.rec); } return; }
-  if (b) ({ open: () => { navTo('score'); $('fileInput').click(); }, scan: () => openScan(), new: () => libBlank(), train: () => navTo('trainer') })[b.dataset.home]();
-});
-let homeT = 0;
-function homeIdle(playing) {
-  clearTimeout(homeT);
-  if (playing) $('home').classList.add('off'); else if ($('home').classList.contains('off')) homeT = setTimeout(() => $('home').classList.remove('off'), 6000);
-}
 
 // pedal
 function setPedal(on) {
@@ -699,9 +678,11 @@ $('scrollLock').onclick = () => {
 // ---------------- tabs ----------------
 // navigation by the user: "Klavier" opens the keys-only view – on phones in real fullscreen,
 // on tablets and computers it fills the app window (the window itself stays as it is)
+/** beginner mode: "Üben" begins with the files, one piece is open at a time */
+function filesFirst() { if (score.playing) score.pause(); $('library').classList.remove('hidden'); renderLibrary(); }
 function navTo(t) {
   if (inNotes(t) && inNotes() && (t !== activeTab || t === 'sing')) { if (t !== 'sing' && activeTab !== 'sing') $('library').classList.add('hidden'); notesView(t); return; } // the same piece in another view
-  showTab(t); if (t === 'sing') singHome();
+  showTab(t); if (t === 'sing') singHome(); else if (t === 'score' && easy()) filesFirst();
   if (t === 'play' && isPhone && settings.playKeys && !pianoMode && !reader.on()) setPianoMode(true); // keys-only fullscreen: phones only
 }
 const mini = setupMini({ settings, save: () => saveSettings(), down: (m, v) => userDown(m, v), up: (m) => userUp(m), nameOf: (m) => noteName(m, settings.naming), ico, where: () => activeTab === 'sing' || activeTab === 'score', onChange: (on) => { document.querySelectorAll('[data-mini]').forEach((b) => b.classList.toggle('on', on)); } });
@@ -725,7 +706,7 @@ function showTab(t) {
   if (t === 'arrange') setTimeout(() => { if (activeTab === 'arrange') openArrange(); }, 0); else if (was === 'arrange' && arr) arr.halt();
   if (t === 'scan') omrEnter(was); else if (was === 'scan') omrLeave();
   $('app').dataset.tab = t;
-  if (t === 'play' && was !== 'play') renderHome(); if (t === 'play') setTimeout(() => { if (activeTab === 'play') reader.show(); }, 0); else reader.halt();
+  if (t === 'play') setTimeout(() => { if (activeTab === 'play') reader.show(); }, 0); else reader.halt();
   plog.area = t === 'trainer' ? trainerMode : t;
   if (t === 'trainer' && trainerMode === 'dash') renderDash();
   $('pageTitle').textContent = TITLES[t] || '';
@@ -926,7 +907,7 @@ let scoreTrans = 0;
 const scoreInto = { n: 0, ok: 0, sum: 0, cur: null }; // intonation while singing along
 
 function updateScoreUI() {
-  if (scoreFocus) { syncFocusBar(); fbWake(); }
+  if (scoreFocus) fbWake(); syncFocusBar();
   syncSkipRest();
   $('playBtn').innerHTML = ico(score.playing ? 'pause' : 'play');
   $('playBtn').classList.toggle('on', score.playing);
@@ -1174,7 +1155,7 @@ function showOpts(on = $('moreRow').classList.contains('hidden')) {
   box.classList.toggle('hidden', !on);
   $('moreBtn').classList.toggle('on', on);
   $('app').classList.toggle('opts-open', on);
-  if (on) fitOpts();
+  if (on) { toroOff(); fitOpts(); }
 }
 function fitOpts() {
   const box = $('moreRow');
@@ -1194,13 +1175,19 @@ mit = setupMitsing({
   stopOther: () => setMic(false), again: () => { score.seek(score.loop.on ? score.loopRange()[0] : 0); $('playBtn').click(); }, practise: (a, b) => { ueben.part(a, b); score.gotoMeasure(a); },
   log: (p) => { const k = currentPiece && currentPiece.settings, l = (k && k.sung) || []; savePieceSettings({ sung: [...l, p].slice(-20) }); return l.length ? l[l.length - 1] : null; },
 });
-ueben = setupUeben({ root: $('moreRow'), score, settings, save: saveSettings, mit, ico, esc, toast: (m, ms) => toast(m, ms), setMode, setTempo: setPct, tempo: () => +$('tempo').value, check: setCheck, bar: () => score.currentMeasure(), fit: fitOpts, start: (same) => { if (!$('app').classList.contains('side')) showOpts(same ? undefined : true); },
+/** where the play controls stand. "Einfach": they float over the lower edge of the sheet, the panel keeps only the
+    ways to practise. "Profi": the bar above the sheet; on an upright phone most of it is in the options */
+const uePhone = matchMedia('(max-width: 700px) and (orientation: portrait)'), ueParts = [['.mode', 'p'], ['.tempo', 'p'], ['#startToneBtn', 'pf'], ['#moreBtn', 'f'], ['#focusBtn', 'f'], ['#singLive', 'f'], ['#scoreStats', 'f'], ['#playChipsRow', 'p'], ['#seekRow', 'pf']].map(([q, w]) => { const e = document.querySelector('#tab-score ' + q), m = document.createComment(''); e.before(m); return [e, m, w]; });
+let ueFl = null;
+function ueFloat(on) { const k = on + '|' + uePhone.matches; if (ueFl === k) return; ueFl = k; $('app').classList.toggle('uefloat', on); $('optPlay').classList.toggle('hidden', !uePhone.matches || on); for (const [e, m, w] of ueParts) if (on && w.includes('f')) $('focusBar').append(e); else if (!on && uePhone.matches && w[0] === 'p') $('optPlay').append(e); else m.after(e); }
+uePhone.addEventListener('change', () => ueFloat(ueFl.startsWith('true')));
+ueben = setupUeben({ float: ueFloat, done: () => { if (!$('app').classList.contains('side')) showOpts(false); }, easy, root: $('moreRow'), score, settings, save: saveSettings, mit, ico, esc, toast: (m, ms) => toast(m, ms), setMode, setTempo: setPct, tempo: () => +$('tempo').value, check: setCheck, bar: () => score.currentMeasure(), fit: fitOpts, start: (same) => { if (!$('app').classList.contains('side')) showOpts(same ? undefined : true); },
   worst: () => { const p = problemSpots(score.measStats)[0]; return p ? [p.a, p.b] : null; }, setLoop: (r) => { $('loopOn').checked = !!r; if (r) { $('loopA').value = r[0]; $('loopB').value = r[1]; } applyLoop(); if (r) score.gotoMeasure(r[0]); } });
 $('moreBtn').onclick = () => showOpts();
-$('playBtn').addEventListener('click', () => { if (!$('app').classList.contains('side')) showOpts(false); }); // the sheet is needed now
+$('playBtn').addEventListener('click', () => { toroOff(); if (!$('app').classList.contains('side')) showOpts(false); }); // the sheet is needed now
 $('moreX').onclick = () => showOpts(false);
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('moreRow').classList.contains('hidden')) showOpts(false); });
-document.addEventListener('pointerdown', (e) => { if (!$('moreRow').classList.contains('hidden') && e.target.closest('.score-area')) showOpts(false); }, true);
+document.addEventListener('pointerdown', (e) => { if (!$('moreRow').classList.contains('hidden') && e.target.closest('.score-area') && !e.target.closest('#moreBtn')) showOpts(false); }, true);
 $('accomp').onchange = () => { score.accomp = $('accomp').checked; };
 $('countIn').onchange = () => { score.countIn = $('countIn').checked; };
 score.skipRests = !!settings.skipRests;
@@ -1927,6 +1914,7 @@ async function renderLibrary() {
   let recs = [];
   try { recs = await store.list(); } catch (e) { /* private mode */ }
   const every = recs, stand = singName(), go = verlauf.last(every) || (stand ? { name: stand } : null); $('libGo').classList.toggle('hidden', !go); if (go) { $('libGo').lastElementChild.innerHTML = `Weiter: <b>${esc(go.name)}</b>${go.t === 's' ? ` <small>${go.n}/${go.of} · ${esc(go.song)}</small>` : ''}`; $('libGo').firstElementChild.firstElementChild.setAttribute('href', go.t === 's' ? '#i-rows' : '#i-play'); } if ($('library').dataset.sec === 'hist') verlauf.draw(every);
+  { const open = easy() && activeTab !== 'sing' ? docs.order.filter((id) => unsaved(docs.meta[id] || {}) && (id !== docs.active || isRef(id) || !docBlank())) : []; $('libOpen').classList.toggle('hidden', !open.length); $('libOpen').innerHTML = open.map((id) => `<button data-id="${id}">${ico('pen')}<span><b>${esc(docTitle(id))}</b><small>Noch nicht in den Dateien gespeichert</small></span></button>`).join(''); }
   libTabsSync(); renderFolders(recs); if (recs.some(stale)) setTimeout(metaFill, 300);
   const q = $('libSearch').value.trim().toLowerCase(), words = q.split(/\s+/).filter(Boolean);
   recs = recs.filter((r) => { if (!q) return true; const t = [r.name, folderPath(r.folder), metaText(r.meta), library.words(r)].join(' ').toLowerCase(); return words.every((w) => t.includes(w)); });
@@ -2929,33 +2917,36 @@ function setScoreFocus(on) {
 function syncFocusBar() {
   $('fbPlay').innerHTML = ico(score.playing ? 'pause' : 'play');
   $('fbPlay').classList.toggle('on', score.playing);
-  $('fbBar').textContent = score.steps.length ? `Takt ${score.currentMeasure()} / ${score.measureCount}` : '';
+  $('fbBar').innerHTML = score.steps.length ? `<span>Takt </span>${score.currentMeasure()} / ${score.measureCount}` : '';
 }
+const fbKey = () => (scoreFocus ? 'fbPos' : 'uePos'); // the fullscreen and the simple view each keep a place of their own
 // the bar can be dragged anywhere over the score; the place is kept as a share of the free room, so it
 // also fits after turning the phone
 function placeFocusBar() {
-  const b = $('focusBar'), a = b.parentElement, p = settings.fbPos;
-  if (!scoreFocus) return;
-  const w = a.clientWidth - b.offsetWidth, h = a.clientHeight - b.offsetHeight;
+  const b = $('focusBar'), a = b.parentElement, p = settings[fbKey()];
+  if (!b.offsetWidth) return;
+  const w = a.clientWidth - b.offsetWidth, h = a.clientHeight - b.offsetHeight, pill = $('viewPill').offsetWidth;
+  a.style.setProperty('--fbh', b.offsetHeight + 'px'); a.classList.toggle('fb-over', !scoreFocus && !p && w < pill + 34); a.classList.toggle('fb-own', !!p);
   // without a place of its own: bottom centre, where the sheet is empty most of the time
-  const x = Math.round(Math.max(0, w) * (p ? p.x : 0.5)), y = Math.round(p ? Math.max(0, h) * p.y : Math.max(0, h - 10));
+  const x = Math.round(p ? Math.max(0, w) * p.x : scoreFocus || w < pill + 34 ? Math.max(0, w) / 2 : Math.min(w / 2, w - pill - 26)), y = Math.round(p ? Math.max(0, h) * p.y : Math.max(0, h - 10));
   Object.assign(b.style, { left: x + 'px', top: y + 'px', bottom: 'auto' });
+  document.documentElement.style.setProperty('--uep', Math.round(innerHeight - a.getBoundingClientRect().bottom + b.offsetHeight + (a.classList.contains('fb-over') ? 74 : 22)) + 'px'); // Toro speaks above it
 }
 {
   const b = $('focusBar'); let d = null;
-  b.addEventListener('pointerdown', (e) => { if (e.button) return; d = { id: e.pointerId, x: e.clientX, y: e.clientY, l: b.offsetLeft, t: b.offsetTop, on: false }; });
+  b.addEventListener('pointerdown', (e) => { if (e.button || e.target.closest('input')) return; d = { id: e.pointerId, x: e.clientX, y: e.clientY, l: b.offsetLeft, t: b.offsetTop, on: false }; });
   window.addEventListener('pointermove', (e) => {
     if (!d || e.pointerId !== d.id) return;
     const dx = e.clientX - d.x, dy = e.clientY - d.y;
     if (!d.on) { if (Math.hypot(dx, dy) < 7) return; d.on = true; b.classList.add('drag'); try { b.setPointerCapture(d.id); } catch (err) { /* gone */ } }
     const a = b.parentElement, w = Math.max(1, a.clientWidth - b.offsetWidth), h = Math.max(1, a.clientHeight - b.offsetHeight);
-    settings.fbPos = { x: Math.max(0, Math.min(1, (d.l + dx) / w)), y: Math.max(0, Math.min(1, (d.t + dy) / h)) };
+    settings[fbKey()] = { x: Math.max(0, Math.min(1, (d.l + dx) / w)), y: Math.max(0, Math.min(1, (d.t + dy) / h)) };
     placeFocusBar(); fbWake();
   });
   const end = (e) => { if (!d || e.pointerId !== d.id) return; if (d.on) { b.classList.remove('drag'); saveSettings(); d.moved = true; b.addEventListener('click', stop, { capture: true, once: true }); setTimeout(() => b.removeEventListener('click', stop, true), 60); } d = null; };
   const stop = (e) => { e.stopPropagation(); e.preventDefault(); }; // letting go over a button presses nothing
   window.addEventListener('pointerup', end); window.addEventListener('pointercancel', end);
-  $('fbGrip').ondblclick = () => { delete settings.fbPos; saveSettings(); placeFocusBar(); };
+  $('fbGrip').ondblclick = () => { delete settings[fbKey()]; saveSettings(); placeFocusBar(); };
   new ResizeObserver(placeFocusBar).observe(b.parentElement);
   new ResizeObserver(placeFocusBar).observe(b);
 }
@@ -3062,14 +3053,6 @@ pitch.on((ev) => {
   } else if (ev.type === 'noteoff') { markAll(ev.midi, 'sing', false); if (activeTab === 'edit') editor.noteOff(ev.midi - settings.transpose, 'mic'); }
 });
 $('micBtn').onclick = () => setMic(!pitch.running);
-// phone portrait: the score toolbar keeps only the essentials; this toggle shows the rest
-// phone portrait: one row with the player, everything else is in the options behind it
-{
-  const mq = matchMedia('(max-width: 700px) and (orientation: portrait)'), els = ['.mode', '.tempo', '#startToneBtn', '#playChipsRow', '#seekRow'].map((q) => document.querySelector('#tab-score ' + q)), home = els.map((e) => { const c = document.createComment(''); e.before(c); return c; });
-  const put = () => { $('optPlay').classList.toggle('hidden', !mq.matches); els.forEach((e, i) => (mq.matches ? $('optPlay').append(e) : home[i].after(e))); };
-  put(); mq.addEventListener('change', put);
-}
-
 // ================= tempo detection (metronome) =================
 const beat = new BeatDetector();
 let beatBpm = null, beatMul = 1, beatFlash = 0;
@@ -5985,7 +5968,9 @@ function linkTab(piece) {
     id = newDocId();
     if (isRef(docs.active) || !docBlank()) docs.order.splice(docs.order.indexOf(docs.active) + 1, 0, id);
     else { const old = docs.active; docs.order.splice(docs.order.indexOf(old), 1, id); delete docs.meta[old]; docDel(old); docs.active = null; }
-    docs.meta[id] = { ref, name: piece.name || 'Stück' };
+    docs.meta[id] = { ref, name: piece.name || 'Stück', ...(easy() ? { one: 1 } : {}) };
+    // beginner mode: there are no tabs, so the piece opened before goes. Tabs of the full mode and own notes stay
+    if (easy()) for (const x of [...docs.order]) if (x !== id && isRef(x) && docs.meta[x].one) { docs.order.splice(docs.order.indexOf(x), 1); delete docs.meta[x]; }
   }
   piece.tab = id;
   activateDoc(id, { sync: false });
@@ -8833,7 +8818,6 @@ buildKeyboards();
 renderLibrary();
 updateNow();
 $('chordName').textContent = '';
-renderHome();
 
 $('app').dataset.sub = trainerMode;
 // Toro: the coach, and a hint at the first visit to an area
@@ -8844,7 +8828,7 @@ function toroHint(t) {
     can: (a) => activeTab === (a === 'files' ? 'score' : a) && easy() && !score.playing && !pianoMode && !tourRunning() && !openLayers().some((l) => l[0] !== '#library') && !document.querySelector('.modal:not(.hidden), .news-card, .to-peek') && !docView.pages.length });
 }
 $('sToro').checked = settings.toro !== false; $('sToro').onchange = () => { settings.toro = $('sToro').checked; settings.toroSeen = {}; saveSettings(); };
-onEasy((on) => {
+onEasy((on) => { if (ueben) ueben.draw();
   $('sEasy').checked = on; document.querySelector('.easy-sw span').textContent = on ? 'Alle Funktionen zeigen' : 'Einsteiger-Modus: nur das Wichtigste';
   if (on) { settings.ueHow = 'easy'; if (ueben) ueben.draw(); if (['edit', 'scan', 'arrange', 'guitar'].includes(activeTab)) showTab('score'); }
 });
@@ -8914,9 +8898,9 @@ function tourSteps(which) {
     { title: 'Leg los', text: `Jeder Schritt lässt sich mit ↶ zurücknehmen, gespeichert wird von selbst.${touch ? '' : ' <b>Strg+K</b> findet jede Funktion.'}` },
   ];
   if (which === 'score') return [
-    { el: shownEl('.score-toolbar .transport'), demo: 'hoeren', title: 'Abspielen', text: 'Start, Stopp und Takt vor oder zurück. <b>Antippen im Blatt</b> springt an eine Stelle.', before: player },
-    { el: shownEl('#modeSel', '#moreBtn'), demo: 'mitsingen', title: 'Übungsart', text: '<b>Anhören</b>, <b>Mitsingen</b> (Cantoro spielt und hört dir zu), <b>Mitspielen</b> oder <b>Warte-Modus</b>: Die Noten gehen erst weiter, wenn du den richtigen Ton spielst.', before: player },
-    { el: shownEl('#moreBtn', '.score-toolbar'), demo: 'tempo', title: 'Übe-Optionen', text: '<b>Einfach</b> hat fertige Übungsarten zum Antippen. <b>Profi</b> zeigt alle Einstellungen: Stimmen, Tempo, Schleife, Mitsingen.', before: player },
+    { el: shownEl('.score-toolbar .transport', '#focusBar'), demo: 'hoeren', title: 'Abspielen', text: 'Start und Takt vor oder zurück. Die kleine Leiste lässt sich <b>verschieben</b>. <b>Antippen im Blatt</b> springt an eine Stelle.', before: player },
+    { el: shownEl('#modeSel', '.ue-pre', '#moreBtn'), demo: 'mitsingen', title: 'Übungsart', text: '<b>Anhören</b>, <b>Mitsingen</b> (Cantoro spielt und hört dir zu), <b>Mitspielen</b> oder <b>Warte-Modus</b>: Die Noten gehen erst weiter, wenn du den richtigen Ton spielst.', before: player },
+    { el: shownEl('.ue-how', '#moreBtn', '.score-toolbar'), demo: 'tempo', title: 'Übe-Optionen', text: '<b>Einfach</b> hat fertige Übungsarten zum Antippen. <b>Profi</b> zeigt alle Einstellungen: Stimmen, Tempo, Schleife, Mitsingen.', before: player },
     { el: shownEl('#osmd', '#sheetWrap', '#tab-score'), title: 'Lebendig statt mechanisch', text: 'Dynamik, Bögen und Betonungen klingen mit. Wie stark, stellst du in den Übe-Optionen (Regler-Symbol) bei <b>Lebendigkeit</b> ein.', before: player },
     { el: navEl('edit'), title: 'Etwas ändern?', text: 'Hier öffnest du dasselbe Stück im <b>Notensatz</b>.' },
   ];
@@ -8927,7 +8911,7 @@ function tourSteps(which) {
     { title: 'Fertig', text: 'Das Ergebnis liegt als normales Stück im Notensatz: anhören, ändern, transponieren, drucken.' },
   ];
   return [
-    { el: navEl('play'), demo: 'klavier', title: 'Klavier', text: `${isPhone ? 'Öffnet die <b>Tasten im Vollbild</b>. Hochkant siehst du zwei Reihen, quer eine breite Klaviatur; ✕ führt zurück.' : 'Spielen mit Maus, Fingern, Computer-Tastatur oder USB-Klavier.'} Über den Tasten: dein <b>Schnellstart</b>.`, before: tab('play') },
+    { el: navEl('play'), demo: 'klavier', title: 'Klavier', text: `${isPhone ? 'Öffnet die <b>Tasten im Vollbild</b>. Hochkant siehst du zwei Reihen, quer eine breite Klaviatur; ✕ führt zurück.' : 'Spielen mit Maus, Fingern, Computer-Tastatur oder USB-Klavier.'} <b>Noten</b> legt ein Stück aus deinen Dateien über die Tasten.`, before: tab('play') },
     { el: shownEl('.kb-bar'), title: 'Klaviatur-Leiste', text: 'Oktave verschieben, Tasten größer oder kleiner, Metronom und <b>Pedal</b>. Der Streifen darüber ändert die Höhe.', before: tab('play') },
     { el: navEl('sing'), demo: 'blaettern', title: 'Singen', text: 'Nur das Blatt, für Probe und Auftritt. Am Rand tippen <b>blättert</b>, in der Mitte tippen zeigt die Knöpfe. Mit dem Stift <b>zeichnest</b> du ein.', before: tab('sing') },
     { el: navEl('score'), demo: 'hoeren', title: 'Üben', text: 'Ein Stück <b>anhören, mitsingen und üben</b>, langsamer, in Schleifen oder nur mit deiner Stimme.', before: files(true) },
@@ -9140,7 +9124,7 @@ document.addEventListener('keydown', (e) => {
 
 // shared bar of the "Noten" area: view switch and the common file browser
 function notesView(t) {
-  if (t === 'sing') { if (activeTab !== 'sing') slotFromTab(); } else { const files = activeTab === 'sing' && !$('library').classList.contains('hidden'); if (!slotToTab(t)) return; if (files && (isRef(docs.active) || !docBlank())) $('library').classList.add('hidden'); }
+  if (t === 'sing') { if (activeTab !== 'sing') slotFromTab(); } else { const files = activeTab === 'sing' && !$('library').classList.contains('hidden'); if (!slotToTab(t)) return; if (files && t === 'score' && easy()) { showTab(t); filesFirst(); return; } if (files && (isRef(docs.active) || !docBlank())) $('library').classList.add('hidden'); }
   const from = activeTab === 'score' && t === 'edit' && score.steps.length ? score.currentMeasure() - 1 : 0;
   showTab(t); if (t === 'sing') { singHome(); return; }
   // "Bearbeiten" opens at the bar shown in the reader
@@ -9154,6 +9138,7 @@ $('dtFiles').onclick = () => {
   lib.classList.toggle('hidden');
   if (!lib.classList.contains('hidden')) renderLibrary();
 };
+$('libOpen').onclick = (e) => { const b = e.target.closest('[data-id]'); if (!b) return; $('library').classList.add('hidden'); if (b.dataset.id !== docs.active) activateDoc(b.dataset.id); else viewSync(); };
 const libBlank = () => { $('library').classList.add('hidden'); openNewDlg(); };
 $('libNew').onclick = (e) => popMenu(e.currentTarget, [
   ['pen', 'Leeres Notenblatt …', 'Alt+N', libBlank], ['camera', 'Mit der Kamera scannen (PDF) …', '', () => openCam()], ['omr', 'Noten erkennen (Foto, PDF) …', '', () => openScan()], ['mic', 'Aus einer Aufnahme …', '', () => $('edA2N').click()], '-',

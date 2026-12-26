@@ -948,7 +948,7 @@ export class ScorePlayer {
     for (const n of s.notes) {
       if (n.tied) continue;
       const sing = this.mode === 'sing', practice = sing ? this.isMine(n, s) : !n.cue && this.isPractice(n.staff);
-      const lead = sing ? (practice ? this.singOwn : 1) : this.mode === 'listen' && this.lead && this.sing ? (this.isMine(n, s) ? 1.15 : 0.3) : 1; // one voice in front of the others
+      const lead = sing ? (practice ? this.singOwn : this.singOwn > 1 ? 0.35 : 1) : this.mode === 'listen' && this.lead && this.sing ? (this.isMine(n, s) ? 1.15 : 0.3) : 1; // one voice in front of the others
       if (practice && skipPractice) continue;
       const gain = this.staffGain(n.staff);
       const audible = (!practice || this.mode === 'listen') && (practice || this.mode === 'listen' || this.accomp) && gain > 0 || (sing && practice && lead > 0);

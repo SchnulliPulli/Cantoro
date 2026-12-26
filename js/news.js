@@ -1,6 +1,12 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 159, items: [
+    'Üben (Einfach): Die Abspielknöpfe schweben als kleine Leiste unten über den Noten. Daneben stehen nur noch deine Stimme und die Übungsarten, neu geordnet.',
+    'Mitsingen: Deine Stimme spielt jetzt lauter als die anderen. Unter Profi → „Sie spielt“ kannst du das ändern.',
+    'Einsteiger-Modus: Üben beginnt bei den Dateien, immer nur ein Stück ist offen, ohne Tabs. Und es gibt nur noch drei Übungsarten.',
+    'Klavier: Die Schnellstart-Kacheln über den Tasten sind weg.',
+  ] },
   { v: 158, items: [
     'Radierer mit der Taste am Stift: Er erscheint sofort beim Drücken, löscht vom ersten Millimeter an und hängt nicht mehr.',
     'Noten erkennen: Der Balken zeigt Prozent und läuft gleichmäßig, passend zur wirklichen Dauer. „Noten üben“ wird frei, sobald alles eingescannt ist.',
