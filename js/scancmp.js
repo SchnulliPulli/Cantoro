@@ -46,12 +46,12 @@ export const draw = (sc, m0, m1) => (line = line.catch(() => {}).then(async () =
   if (!host) { host = document.createElement('div'); host.setAttribute('aria-hidden', 'true'); host.style.cssText = 'position:absolute;left:-9999px;top:0;width:6000px;height:400px;overflow:hidden;visibility:hidden;contain:strict'; document.body.append(host); }
   if (!osmd) osmd = new lib.OpenSheetMusicDisplay(host, { backend: 'svg', autoResize: false, drawTitle: false, drawSubtitle: false, drawComposer: false, drawLyricist: false, drawCredits: false, drawPartNames: false, drawMeasureNumbers: false, autoBeam: false, coloringMode: 0, renderSingleHorizontalStaffline: true });
   osmd.EngravingRules.MetronomeMarksDrawn = false; await osmd.load(toMusicXML(part, {})); osmd.zoom = 1; osmd.render();
-  const svg = host.querySelector('svg'), bars = [], L = osmd.GraphicSheet.MeasureList || []; if (!svg) return null; let staff = 40;
-  for (const row of L) { const gm = (row || []).find(Boolean); if (!gm) { bars.push(null); continue; } const p = gm.PositionAndShape, x = p.AbsolutePosition.x * 10; bars.push([x, x + p.Size.width * 10]); }
+  const svg = host.querySelector('svg'), bars = [], pts = [], L = osmd.GraphicSheet.MeasureList || []; if (!svg) return null; let staff = 40;
+  for (const row of L) { const gm = (row || []).find(Boolean), P = new Map(); for (const g of row || []) for (const e of (g && g.staffEntries) || []) { const t = Math.round(e.relInMeasureTimestamp.RealValue * 192), a = e.PositionAndShape.AbsolutePosition.x * 10; if (!P.has(t) || a < P.get(t)) P.set(t, a); } pts.push([...P].sort((a, b) => a[0] - b[0])); if (!gm) { bars.push(null); continue; } const p = gm.PositionAndShape, x = p.AbsolutePosition.x * 10; bars.push([x, x + p.Size.width * 10]); }
   let bb = null; for (const g of svg.children) { const r = g.getBBox && g.getBBox(); if (!r || !r.width || !r.height) continue; const z = bb || (bb = { a: 1e9, b: 1e9, c: -1e9, d: -1e9 }); z.a = Math.min(z.a, r.x); z.b = Math.min(z.b, r.y); z.c = Math.max(z.c, r.x + r.width); z.d = Math.max(z.d, r.y + r.height); }
   if (!bb) return null; const x = bb.a - 6, y = bb.b - 6, w = bb.c - bb.a + 12, h = bb.d - bb.b + 12, out = svg.cloneNode(true); svg.remove();
   out.removeAttribute('style'); out.setAttribute('viewBox', `${x} ${y} ${w} ${h}`); out.setAttribute('width', '100%'); out.setAttribute('height', '100%');
-  return { svg: out, w, h, staff, bars: bars.map((b) => b && [(b[0] - x) / w, (b[1] - x) / w]) };
+  return { svg: out, w, h, staff, bars: bars.map((b) => b && [(b[0] - x) / w, (b[1] - x) / w]), pts: pts.map((l) => l.map(([t, a]) => [t, (a - x) / w])) }; // pts: [ticks from the bar line, place] of everything that sounds or rests
 }));
 
 const el = (tag, cls, html) => { const n = document.createElement(tag); if (cls) n.className = cls; if (html != null) n.innerHTML = html; return n; };
