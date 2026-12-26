@@ -2657,3 +2657,7 @@ body.tm-on :is(#plausCard, #nq) { display: none !important; }
 .lib-dlg .sw input[type=radio] { width: auto; flex: none; margin: 0; } .lib-dlg label.sw:has(> input[type=radio]) { justify-content: flex-start; gap: 10px; }
 #histBox > .btn { grid-column: 1 / -1; justify-self: start; }
 #app.side .docview:not(.stage) .dv-top .dv-b { gap: 6px; padding: 0 6px; min-width: 0; }
+/* sending pieces */
+.sn-w, .sn-o { display: grid; gap: 10px; } :is(.sn-w, .sn-o).hidden { display: none; } .sn-o > .btn { justify-content: center; } :is(.sn-w, .sn-o).off { opacity: .55; pointer-events: none; } .sn-w > button[data-go] { display: flex; align-items: center; gap: 12px; text-align: left; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel2); color: var(--ink); cursor: pointer; font: inherit; }
+.sn-w > button[data-go]:hover { border-color: var(--accent); } .sn-w > button[data-go] > svg { flex: none; width: 22px; height: 22px; color: var(--accent); } .sn-w b { display: block; font-size: 15px; } .sn-w small { color: var(--muted); font-size: 12.5px; line-height: 1.35; } .sn-w > p { margin: 0; overflow-wrap: anywhere; } .sn-w > .btn { justify-content: center; }
+.sn-as { display: flex; } .sn-as .segb { flex: 1; justify-content: center; font-size: 13px; padding: 9px 6px; } .sn-say { margin: 0; min-height: 1.2em; font-size: 13px; color: var(--muted); } .sn-ann.hidden { display: none; } .pa-dlg progress { width: 100%; }

@@ -56,9 +56,10 @@ import { startTour, tourRunning } from './tour.js';
 import { pdfPages, DocView, docKind, isText } from './docview.js';
 import { songPages } from './songtext.js';
 import { setupStage, LOOKS } from './stage.js';
+import { setupSend } from './senden.js';
 import { setupPieces } from './seiten.js';
 import { setupVerlauf } from './verlauf.js';
-import { setupSetlists } from './setlist.js';
+import { setupSetlists, saveLists } from './setlist.js';
 import { initData, configureData, docGet, docPut, docDel, docsIndexGet, docsIndexSet, flushData, storageInfo, requestPersist, backupBlob, backupName, restoreBackup, isCantoroBackup, folderSupported, folderInApp, folderInit, folderChoose, folderReconnect, folderForget, folderState, scheduleSync, syncNow, songDirs, setSongDirs, keepPdf, markChanged, backupDue, backupDone, backupSnooze } from './data.js';
 import { SCHEMA, migrateRecord } from './schema.js';
 // data first: editor tabs live in IndexedDB (older data is moved there once, see data.js)
@@ -1540,7 +1541,7 @@ const stage = setupStage({ view: docView, engine, store, pieces, settings, save:
     prev: () => { const s = docs.singPrev, now = slotId(); return slotOk(s) && slotId(s) !== now && !sets.running() ? { name: slotName(s), go: () => { docView.flush(); slotSet(s); syncSing(); } } : null; },
     open: async (id, pg = null) => { const r = await store.get('scores', id); if (!r) { toast('Dieses Stück gibt es nicht mehr.'); return; } if (docView.open_) docView.flush(); if (pg != null) r.dvPage = pg; await singOpen(r); },
     text: () => textDialog(docView.rec.id), pair: () => paar.panel(),
-    copy: async ({ name, pages, ann, open }) => { const r = await store.get('scores', docView.rec.id); if (!r) return; const n = { ...r, id: 's' + Date.now() + Math.random().toString(36).slice(2, 7), name, added: Date.now(), opened: Date.now(), fav: false, settings: {}, ann, view: { pages }, dvPage: 0, meta: undefined }; if (docKind(r) !== 'score') try { Object.assign(n, await pieces.excerpt(r, pages, ann, true)); n.file = name.replace(/[\\/:*?"<>|]/g, '') + '.pdf'; } catch (e) { console.warn('Auszug:', e); } await store.put('scores', n); renderLibrary(); toast(`„${name}“ liegt in den Dateien.`, 2200); if (open) await singOpen(n); },
+    send: () => sendOpen(), copy: async ({ name, pages, ann, open }) => { const r = await store.get('scores', docView.rec.id); if (!r) return; const n = { ...r, id: 's' + Date.now() + Math.random().toString(36).slice(2, 7), name, added: Date.now(), opened: Date.now(), fav: false, settings: {}, ann, view: { pages }, dvPage: 0, meta: undefined }; if (docKind(r) !== 'score') try { Object.assign(n, await pieces.excerpt(r, pages, ann, true)); n.file = name.replace(/[\\/:*?"<>|]/g, '') + '.pdf'; } catch (e) { console.warn('Auszug:', e); } await store.put('scores', n); renderLibrary(); toast(`„${name}“ liegt in den Dateien.`, 2200); if (open) await singOpen(n); },
     // pages as pictures → paper, device or files
     out: async (P, how, rec) => {
       const base = String(rec.name || 'Noten').replace(/[\\/:*?"<>|]/g, '');
@@ -1577,6 +1578,7 @@ const verlauf = setupVerlauf({ box: $('histBox'), esc, ico, pop: (b, l) => popMe
   }, edit: (id) => { libTab('sets'); sets.edit(id); } });
 const sets = setupSetlists({
   box: $('setBox'), pill: $('setPill'), recs: () => store.list().catch(() => []), pop: (b, l) => popMenu(b, l), dialog: libDialog, toast: (m, ms) => toast(m, ms), esc, ico, line: (r) => metaLine(r), log: (x) => verlauf.add({ t: 's', ...x }), ended: () => renderDocTabs(), book: (l, n) => bookDialog(l, n),
+  send: (s) => sendList(s),
   open: async (id, x = {}) => {
     const r = await store.get('scores', id); if (!r) return; if (score.playing) stopEverything();
     if (docView.open_) docView.flush(); const q = docView.rec && docView.rec.id === id ? await store.get('scores', id) : r; if (!x.stay) { q.dvPage = 0; if (docView.open_ && docView.rec.id === id) docView.goTo(0, 0, true); } await singOpen(q, x.mk && !x.stay ? { n: x.mk } : null); placeSet(); warmSoon(); // a performance begins on the first page
@@ -1619,6 +1621,7 @@ const einlesen = setupEinlesen({
 { const b = document.createElement('button'); b.className = 'btn primary dv-leer'; b.innerHTML = `${ico('plus')} Noten hinzufügen`; b.onclick = async () => { const r = await store.get('scores', docView.rec.id); if (r) einlesen.fill(r); }; docView.root.appendChild(b); }
 // ----- several devices side by side -----
 const paar = setupPaar({
+  receive: (h) => senden.receive(h),
   V: docView, store, dialog: libDialog, toast: (m, ms) => toast(m, ms), esc, ico, sets: () => (sets.running() ? sets.pos() : null), open: async (r) => { await singOpen(r); if (docView.setOver) docView.setOver(false); },
   // what the other device gets: the file itself, or the notes of a tab that is not saved
   share: async (id) => {
@@ -1627,6 +1630,16 @@ const paar = setupPaar({
     const r = await store.get('scores', id); if (!r) return null; return { ...clean(r), rev: r.data.byteLength + ':' + (r.edited || 0), data: r.data };
   },
 });
+// ----- sending pieces to other devices, apps and people (senden.js) -----
+const senden = setupSend({
+  store, dialog: libDialog, toast: (m, ms) => toast(m, ms), esc, ico, folders: () => libFolders, setFolders: (l) => { libFolders = l; saveFolders(); }, download: (b, n) => download(b, n), pieces, kind: docKind, redraw: () => renderLibrary(), paar,
+  booklet: async (...a) => (await import('./heft.js')).booklet(...a), openSheet: (r) => sheetRec(r), lists: () => sets.lists(), setLists: (l) => { saveLists(l); sets.draw(); }, show: () => { if (activeTab !== 'sing') showTab('sing'); $('library').classList.remove('hidden'); libSection('mine'); },
+});
+/** the piece on the stand */
+async function sendOpen() { docView.flush(); await dvSaved; const r = docView.rec && !docView.rec.home && await store.get('scores', docView.rec.id); if (r) senden.open([r]); else toast('Speichere das Stück zuerst in den Dateien, dann lässt es sich senden.', 3500); }
+async function sendList(s) { const all = await store.list(), L = [...new Set(s.items.filter((x) => !x.brk).map((x) => x.id))].map((id) => all.find((r) => r.id === id)).filter(Boolean); senden.open(L, { name: s.name, list: s }); }
+/** a folder with everything below it */
+async function sendFolder(id) { const f = libFolders.find((x) => x.id === id), under = (q) => { for (let n = 0; q && n < 50; n++) { if (q === id) return true; q = (libFolders.find((x) => x.id === q) || {}).parent; } return false; }; if (f) senden.open((await store.list()).filter((r) => under(r.folder)), { name: f.name, folder: id }); }
 // ----- library -----
 let importing = 0;
 async function importFiles(files) {
@@ -1636,6 +1649,7 @@ async function importFiles(files) {
 const niceName = (n) => (/IMSLP\d+-/i.test(n) && ofFileName(n).title) || n.replace(/\.[^.]+$/, '').replace(/_/g, ' ');
 async function importFilesNow(files) {
   if (files.some(isMs)) { msImport(files); return; }
+  for (const f of files.filter((q) => /\.zip$/i.test(q.name))) { const b = await f.arrayBuffer(); if (senden.isPack(b)) { files = files.filter((q) => q !== f); await senden.openPack(b); } } if (!files.length) return;
   const sf = files.filter((f) => /\.sf[23]$/i.test(f.name));
   if (sf.length) { importFonts(sf); files = files.filter((f) => !sf.includes(f)); if (!files.length) return; }
   let last = null;
@@ -1718,10 +1732,10 @@ function renderFolders(recs) {
   const chips = [...(nFav || libSel === 'fav' ? [['fav', 'star', 'Favoriten', nFav]] : []), ...libFolders.map((f) => ({ f, p: folderPath(f.id) })).sort((a, b) => a.p.localeCompare(b.p, 'de')).map(({ f, p }) => [f.id, 'folder', p, n(f.id)])];
   if (!chips.some((c) => c[0] === libSel)) libSel = 'all';
   const on = libHow !== 'tree' && library.reg() === 'all' ? libSel : '', mine = libFolders.some((f) => f.id === on);
-  $('libFolders').innerHTML = chips.length ? '<h3>Ordner</h3>' + chips.map(([id, ic, nm, c]) => `<button class="${id === on ? 'on' : ''}" data-f="${id}">${ic === 'star' ? '<i class="st">★</i>' : ico(ic)}<span>${esc(nm)}</span> <small>${c}</small></button>`).join('') + (mine ? `<button data-f="edit" class="more">${ico('pen')} Ordner bearbeiten …</button>` : '') : '';
+  $('libFolders').innerHTML = chips.length ? '<h3>Ordner</h3>' + chips.map(([id, ic, nm, c]) => `<button class="${id === on ? 'on' : ''}" data-f="${id}">${ic === 'star' ? '<i class="st">★</i>' : ico(ic)}<span>${esc(nm)}</span> <small>${c}</small></button>`).join('') + (mine ? `<button data-f="edit" class="more">${ico('pen')} Ordner bearbeiten …</button><button data-f="send" class="more">${ico('share')} Ordner senden …</button>` : '') : '';
   $('libFolders').insertAdjacentHTML('beforeend', `<h3>Liste</h3><button data-f="names" class="more">${ico('pen')}<span>Anzeige der Namen …</span></button>${recs.length > 1 ? `<button data-f="twice" class="more">${ico('copy')}<span>Doppelte suchen …</span></button>` : ''}`);
   const [t, ic] = library.cur(), w = $('libWhere'); w.firstElementChild.innerHTML = libHow === 'tree' ? `${ico('folder')} Alle Ordner` : library.reg() !== 'all' ? `${ico(ic)} ${t}` : libSel === 'all' ? `${ico('music')} Alle Stücke` : libSel === 'fav' ? '★ Favoriten' : `${ico('folder')} ${esc(folderPath(libSel).split(' / ').pop())}`;
-  w.onclick = () => popMenu(w, [['music', 'Alle Stücke', String(recs.length), () => library.go('all'), libHow !== 'tree' && library.reg() === 'all' && libSel === 'all'], ...chips.map(([id, , nm, c]) => [id === 'fav' ? 'spark' : 'folder', esc(nm), String(c), () => pickFolder(id), id === on]), ...(mine ? [['pen', 'Diesen Ordner bearbeiten …', '', () => pickFolder('edit')]] : []), ['plus', 'Neuer Ordner …', '', () => newFolder()],
+  w.onclick = () => popMenu(w, [['music', 'Alle Stücke', String(recs.length), () => library.go('all'), libHow !== 'tree' && library.reg() === 'all' && libSel === 'all'], ...chips.map(([id, , nm, c]) => [id === 'fav' ? 'spark' : 'folder', esc(nm), String(c), () => pickFolder(id), id === on]), ...(mine ? [['pen', 'Diesen Ordner bearbeiten …', '', () => pickFolder('edit')], ['share', 'Diesen Ordner senden …', '', () => sendFolder(on)]] : []), ['plus', 'Neuer Ordner …', '', () => newFolder()],
     'Nach Angaben', ...library.regs().slice(1).filter(([k]) => k !== 'col').map(([k, nm, i]) => [i, nm, '', () => library.go(k), libHow !== 'tree' && library.reg() === k]), ['gear', 'Weitere Angaben …', '', () => library.go('+')], '-', ['pen', 'Anzeige der Namen …', '', () => nameDialog()], ...(recs.length > 1 ? [['copy', 'Doppelte suchen …', '', () => einlesen.doubles()]] : [])]);
 }
 function newFolder() {
@@ -1736,7 +1750,7 @@ function newFolder() {
 }
 $('libFolders').onclick = (e) => { const b = e.target.closest('[data-f]'); if (b) pickFolder(b.dataset.f); };
 function pickFolder(id) {
-  if (id === 'names') { nameDialog(); return; } if (id === 'twice') { einlesen.doubles(); return; }
+  if (id === 'names') { nameDialog(); return; } if (id === 'send') { sendFolder(libSel); return; } if (id === 'twice') { einlesen.doubles(); return; }
   if (id === 'edit') {
     const f = libFolders.find((x) => x.id === libSel);
     const d = libDialog('Ordner bearbeiten', `<label class="srow">Name <input id="fdName" maxlength="80" value="${esc(f.name)}"></label><label class="srow">In Ordner <select id="fdParent">${folderOptions(f.parent, f.id)}</select></label><button class="btn danger" id="fdDel">Ordner löschen (Stücke bleiben erhalten)</button>`, (dd) => {
@@ -1769,7 +1783,7 @@ async function pieceDrop(r) { if (confirm(`„${r.name}“ aus den Dateien lösc
 let libHow = localStorage.getItem('cantoro-libhow') || 'list';
 const libTree = setupTree({
   box: $('libList'), ico, esc, toast, folders: () => libFolders, setFolders: (l) => { libFolders = l; }, save: saveFolders, dialog: libDialog, options: folderOptions, pop: popAt,
-  row: (r) => libRow(r), put: (r) => store.put('scores', r), all: () => store.list(), redraw: () => renderLibrary(),
+  row: (r) => libRow(r), put: (r) => store.put('scores', r), all: () => store.list(), redraw: () => renderLibrary(), send: (id) => sendFolder(id),
 });
 const syncHow = () => document.querySelectorAll('#libHow [data-how]').forEach((b) => { b.classList.toggle('on', b.dataset.how === libHow); b.setAttribute('aria-checked', b.dataset.how === libHow); });
 $('libHow').onclick = (e) => { const b = e.target.closest('[data-how]'); if (!b) return; libHow = b.dataset.how; localStorage.setItem('cantoro-libhow', libHow); syncHow(); renderLibrary(); };
@@ -1778,7 +1792,7 @@ syncHow();
 const library = setupRegister({
   folder: () => libSel !== 'all', plain: (k) => { if (libHow === 'tree') { libHow = 'list'; localStorage.setItem('cantoro-libhow', libHow); syncHow(); } if (k === 'all') { libSel = 'all'; localStorage.setItem('cantoro-libsel', libSel); } },
   box: $('libList'), reg: $('libReg'), bar: $('libSel'), az: $('libAz'), fbtn: $('libFilterBtn'), chips: $('libChips'), esc, ico, pop: (b, l) => popMenu(b, l), dialog: libDialog, toast: (m, ms) => toast(m, ms), store, shown, sets, docKind, stale, metaRead,
-  folders: () => folderOptions(null), redraw: () => renderLibrary(), top: () => { $('library').scrollTop = 0; }, join: (l) => pieces.join(l), download, zip: async (f) => (await import('./export.js')).zip(f), open: (r) => openStored(r.id), openAt: (r, m) => singOpen(r, m), book: (l, n) => bookDialog(l, n),
+  folders: () => folderOptions(null), redraw: () => renderLibrary(), send: (l) => senden.open(l), top: () => { $('library').scrollTop = 0; }, join: (l) => pieces.join(l), download, zip: async (f) => (await import('./export.js')).zip(f), open: (r) => openStored(r.id), openAt: (r, m) => singOpen(r, m), book: (l, n) => bookDialog(l, n),
 });
 $('libPick').onclick = () => (library.selecting() ? library.stop() : library.start());
 /** another file for the same piece: what is drawn, noted and set up stays */
@@ -1851,7 +1865,7 @@ async function renderLibrary() {
   const box = $('libList'); box.classList.toggle('ft', tree && !$('library').classList.contains('lib-none'));
   if (!recs.length && $('library').classList.contains('lib-none')) {
     const c = (id, ic, t, d) => `<button data-start="${id}">${ico(ic)}<b>${t}</b><small>${d}</small></button>`;
-    box.innerHTML = `<div class="lib-start">${c('open', 'folder', 'Datei öffnen', 'capella, MusicXML, MIDI, PDF, Foto')}${c('scan', 'omr', 'Noten erkennen', 'Aus Foto oder PDF wird ein spielbares Stück')}${c('cam', 'camera', 'Mit der Kamera scannen', 'Notenblätter werden ein sauberes PDF')}${c('new', 'pen', 'Selbst schreiben', 'Neues Stück im Notensatz')}${c('demos', 'piano', 'Übungsstück spielen', 'Lieder und Chorsätze zum Ausprobieren')}${c('dir', 'folder', 'Ganzen Ordner einlesen', 'Viele Noten auf einmal, mit Unterordnern')}${c('ms', 'upload', 'Umzug von MobileSheets', 'Sicherung mit Noten und Setlisten')}${c('imslp', 'search', 'Freie Noten suchen', 'In der Sammlung IMSLP')}</div>`;
+    box.innerHTML = `<div class="lib-start">${c('open', 'folder', 'Datei öffnen', 'capella, MusicXML, MIDI, PDF, Foto')}${c('scan', 'omr', 'Noten erkennen', 'Aus Foto oder PDF wird ein spielbares Stück')}${c('cam', 'camera', 'Mit der Kamera scannen', 'Notenblätter werden ein sauberes PDF')}${c('new', 'pen', 'Selbst schreiben', 'Neues Stück im Notensatz')}${c('demos', 'piano', 'Übungsstück spielen', 'Lieder und Chorsätze zum Ausprobieren')}${c('dir', 'folder', 'Ganzen Ordner einlesen', 'Viele Noten auf einmal, mit Unterordnern')}${c('get', 'plug', 'Von einem Gerät empfangen', 'Noten aus Cantoro auf einem anderen Gerät')}${c('ms', 'upload', 'Umzug von MobileSheets', 'Sicherung mit Noten und Setlisten')}${c('imslp', 'search', 'Freie Noten suchen', 'In der Sammlung IMSLP')}</div>`;
     return;
   }
   if (tree) { libTree.draw(recs, q); library.after(recs, q, null); library.ticks(); return; }
@@ -1896,7 +1910,7 @@ function libRow(r) {
       if (a === 'fav') { r.fav = !r.fav; store.put('scores', r).then(renderLibrary); return; }
       if (a === 'more') {
         popMenu(at, [['mic', 'Singen & Aufführen', '', () => singOpen(r)], ...(kind === 'pdf' || kind === 'img' ? [['omr', 'Noten erkennen …', '', () => recoFile(r)]] : []), ...(kind === 'score' ? [['play', 'Üben', '', async () => { if (activeTab !== 'score') showTab('score'); await openStored(r.id); }], ['pen', 'Im Editor öffnen', '', async () => { if (activeTab !== 'score') showTab('score'); await openStored(r.id); notesView('edit'); }]] : []),
-          '-', ['rows', 'In Setliste aufnehmen …', '', () => sets.addTo(r, at)], ['layers', 'In Sammlung aufnehmen …', '', () => setTimeout(() => library.colMenu([r], at))], ['pen', 'Name, Ordner, Angaben …', '', () => pieceDialog(r)], ['check', 'Auswählen', '', () => library.start([r])], ['plus', 'Mit anderen zusammenfügen …', '', () => { library.start([r]); toast('Wähle die anderen Stücke und tippe unten auf „Zusammenfügen“.', 3400); }], '-', ['copy', 'Verdoppeln', '', () => pieceTwin(r)], r.leer ? ['plus', 'Noten hinzufügen …', '', () => einlesen.fill(r)] : ['repeat', 'Datei austauschen …', '', () => pieceSwap(r)], ['plug', 'Per MIDI öffnen …', '', () => midiOpenDialog(r)], ['download', 'Originaldatei speichern', '', async () => { const x = await store.full(r); if (x) download(new Blob([x.data]), x.file, 'application/octet-stream'); }], ['trash', 'Löschen', '', () => pieceDrop(r)]]);
+          '-', ['rows', 'In Setliste aufnehmen …', '', () => sets.addTo(r, at)], ['layers', 'In Sammlung aufnehmen …', '', () => setTimeout(() => library.colMenu([r], at))], ['share', 'Senden …', '', () => senden.open([r])], ['pen', 'Name, Ordner, Angaben …', '', () => pieceDialog(r)], ['check', 'Auswählen', '', () => library.start([r])], ['plus', 'Mit anderen zusammenfügen …', '', () => { library.start([r]); toast('Wähle die anderen Stücke und tippe unten auf „Zusammenfügen“.', 3400); }], '-', ['copy', 'Verdoppeln', '', () => pieceTwin(r)], r.leer ? ['plus', 'Noten hinzufügen …', '', () => einlesen.fill(r)] : ['repeat', 'Datei austauschen …', '', () => pieceSwap(r)], ['plug', 'Per MIDI öffnen …', '', () => midiOpenDialog(r)], ['download', 'Originaldatei speichern', '', async () => { const x = await store.full(r); if (x) download(new Blob([x.data]), x.file, 'application/octet-stream'); }], ['trash', 'Löschen', '', () => pieceDrop(r)]]);
         return;
       }
       if (r.leer) { einlesen.fill(r); return; }
@@ -1907,7 +1921,7 @@ function libRow(r) {
 $('libSearch').oninput = renderLibrary;
 $('libList').addEventListener('click', (e) => {
   const b = e.target.closest('[data-start]'); if (!b) return;
-  ({ open: () => $('fileInput').click(), scan: () => openScan(), cam: () => openCam(), new: () => libBlank(), demos: () => libSection('demos'), ms: () => msPick(), dir: () => einlesen.pickFolder(), imslp: () => { libSection('imslp'); $('imQ').focus(); } })[b.dataset.start]();
+  ({ open: () => $('fileInput').click(), scan: () => openScan(), cam: () => openCam(), new: () => libBlank(), demos: () => libSection('demos'), get: () => paar.get(), ms: () => msPick(), dir: () => einlesen.pickFolder(), imslp: () => { libSection('imslp'); $('imQ').focus(); } })[b.dataset.start]();
 });
 // sections of the file browser and the kind of files shown
 // four tabs; the collections are a register of the pieces. Exercises and IMSLP open from "Neu" and have no tab
@@ -2294,6 +2308,7 @@ $('restoreInput').onchange = async (e) => {
   try {
     const buf = await f.arrayBuffer();
     if (isZipBuf(buf)) {
+      if (senden.isPack(buf)) { await senden.openPack(buf); return; }
       if (isCantoroBackup(unzip(buf).names)) {
         if (!confirm('Sicherung wiederherstellen? Stücke, Notensatz-Tabs und Aufnahmen werden ergänzt (gleiche Stücke ersetzt), Einstellungen übernommen. Danach lädt die App neu.')) return;
         flushData();
@@ -8971,7 +8986,7 @@ $('dtFiles').onclick = () => {
 const libBlank = () => { $('library').classList.add('hidden'); openNewDlg(); };
 $('libNew').onclick = (e) => popMenu(e.currentTarget, [
   ['pen', 'Leeres Notenblatt …', 'Alt+N', libBlank], ['camera', 'Mit der Kamera scannen (PDF) …', '', () => openCam()], ['omr', 'Noten erkennen (Foto, PDF) …', '', () => openScan()], ['mic', 'Aus einer Aufnahme …', '', () => $('edA2N').click()], '-',
-  ['text', 'Liedtext mit Akkorden …', '', () => textDialog()], ['rows', 'Notenpapier …', '', () => paperDialog()], ['plus', 'Platzhalter (Noten kommen später) …', '', () => einlesen.placeholders()], ['layers', 'Ein Stück aus mehreren Dateien …', '', async () => { const l = await pieces.files('.pdf,image/*,.musicxml,.mxl,.xml,.capx'); if (l.length === 1) toast('Wähle im Fenster mehrere Dateien auf einmal.', 3000); else if (l.length) pieces.join(l, { fresh: true }); }], ['folder', 'Neuer Ordner …', '', () => newFolder()], '-', ['upload', 'Ganzen Ordner einlesen …', '', () => einlesen.pickFolder()], ['upload', 'Aus MobileSheets übernehmen …', '', msPick], '-', ['search', 'Freie Noten suchen (IMSLP) …', '', () => { libSection('imslp'); $('imQ').focus(); }], ['piano', 'Übungsstücke, Tonleitern …', '', () => libSection('demos')],
+  ['text', 'Liedtext mit Akkorden …', '', () => textDialog()], ['rows', 'Notenpapier …', '', () => paperDialog()], ['plus', 'Platzhalter (Noten kommen später) …', '', () => einlesen.placeholders()], ['layers', 'Ein Stück aus mehreren Dateien …', '', async () => { const l = await pieces.files('.pdf,image/*,.musicxml,.mxl,.xml,.capx'); if (l.length === 1) toast('Wähle im Fenster mehrere Dateien auf einmal.', 3000); else if (l.length) pieces.join(l, { fresh: true }); }], ['folder', 'Neuer Ordner …', '', () => newFolder()], '-', ['plug', 'Von einem Gerät empfangen …', '', () => paar.get()], ['upload', 'Ganzen Ordner einlesen …', '', () => einlesen.pickFolder()], ['upload', 'Aus MobileSheets übernehmen …', '', msPick], '-', ['search', 'Freie Noten suchen (IMSLP) …', '', () => { libSection('imslp'); $('imQ').focus(); }], ['piano', 'Übungsstücke, Tonleitern …', '', () => libSection('demos')],
 ]);
 $('libClose').onclick = () => $('library').classList.add('hidden');
 document.addEventListener('keydown', (e) => {
@@ -8994,6 +9009,6 @@ window.__editor = editor; window.__score = score; // used by the checks in tests
 
 // ----- right-click menus everywhere (js/kontext.js) -----
 initKontext({
-  folder: (id) => libTree.menuOf(id), pop: popAt, toast, score, touch: isTouchDev, noteBar: (m) => m + 1, edit: () => notesView('edit'), find: () => openCmd(),
+  folder: (id) => libTree.menuOf(id), send: () => sendOpen(), pop: popAt, toast, score, touch: isTouchDev, noteBar: (m) => m + 1, edit: () => notesView('edit'), find: () => openCmd(),
   playing: () => !!(score.playing || editor.play || editor.rec), full: () => toggleFullscreen(), reload: reloadApp, tab: (t) => showTab(t),
 });

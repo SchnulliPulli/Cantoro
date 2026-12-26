@@ -17,7 +17,7 @@ export function unpack(text) {
 }
 const gathered = (pc) => new Promise((ok) => { if (pc.iceGatheringState === 'complete') ok(); else { const t = setTimeout(ok, 2500); pc.addEventListener('icegatheringstatechange', () => { if (pc.iceGatheringState === 'complete') { clearTimeout(t); ok(); } }); } });
 
-export function setupPaar({ V, store, dialog, toast, esc, ico, open, share, sets }) {
+export function setupPaar({ V, store, dialog, toast, esc, ico, open, share, sets, receive }) {
   let role = '', peers = [], opt = { alle: true, buch: false, side: 'l', first: 'l', ...JSON.parse(localStorage.getItem(KEY) || '{}') }, D = null, cam = null, last = '', here = null, was = null, spread = 0, moving = false, lost = 0, opening = '', wanted = '';
   const save = () => localStorage.setItem(KEY, JSON.stringify(opt)), live = () => peers.filter((p) => p.ch && p.ch.readyState === 'open');
   const chip = document.createElement('button'); chip.className = 'pa-chip hidden'; chip.title = 'Verbundene Geräte'; V.root.appendChild(chip); chip.onclick = () => panel();
@@ -44,7 +44,7 @@ export function setupPaar({ V, store, dialog, toast, esc, ico, open, share, sets
   // ---------- the leading device ----------
   const revOf = (r) => r && r.rv ? r.rv : (r && r.data ? r.data.byteLength : 0) + ':' + ((r && r.edited) || 0);
   function state() {
-    const r = V.rec; if (!r || !V.pages.length) return null; const P = V.pages[V.cur || 0], y = V.paged ? 0 : Math.max(0, Math.min(1, (V.scroller.scrollTop + V.scroller.clientHeight * 0.25 - P.el.offsetTop) / P.h)), s = sets();
+    const r = V.rec; if (only || !r || !V.pages.length) return null; const P = V.pages[V.cur || 0], y = V.paged ? 0 : Math.max(0, Math.min(1, (V.scroller.scrollTop + V.scroller.clientHeight * 0.25 - P.el.offsetTop) / P.h)), s = sets();
     return { t: 'at', id: r.id, n: r.name || '', rev: revOf(r), p: V.cur || 0, of: V.pages.length, y: +y.toFixed(2), h: V.paged && V.half ? 1 : 0, w: V.paged ? V.cols : 1, b: opt.buch ? 1 : 0, k: spread, sd: opt.side, f: opt.first, a: opt.alle || opt.buch ? 1 : 0, s: s ? `${s.name} · ${s.n} / ${s.of}` : '' };
   }
   let due = 0; const send = () => { if (role !== 'lead' || due) return; due = setTimeout(() => { due = 0; const s = state(), k = JSON.stringify(s); if (s && k !== last) { last = k; tell(s); } }, 90); };
@@ -71,27 +71,58 @@ export function setupPaar({ V, store, dialog, toast, esc, ico, open, share, sets
   V.remote = (d) => { if (role === 'lead' && book()) { leaf(d); return true; } if (role !== 'follow' || !live().length || !here || !here.a) return false; tell({ t: 'turn', d }); return true; };
   V.onMove = () => { if (moving) return; if (role === 'lead' && book() && V.cur !== pageOf(spread, opt.side, opt.first) && !(spreadOf(V.cur, opt.first) === spread && !end.classList.contains('hidden')) || book() && role === 'lead' && V.mode !== 'page') align(); send(); };
 
+  // ---------- pieces from one device to the other, in both directions; no page is followed when the connection is only for that ----------
+  let G = null, only = false; // G: what is to be sent
+  function gift(g) { G = g; if (live().length) { hand(); return; } if (!window.RTCPeerConnection) { G = null; toast('Dieser Browser kann Geräte nicht verbinden. Nimm „Mit einer App teilen“.', 4000); return; } only = true; lead1(); }
+  /** bytes in small pieces, without filling the memory; false: the connection is gone */
+  async function flow(p, u, at = () => {}) { for (let k = 0; k < u.length; k += CH) { while (p.ch.readyState === 'open' && p.ch.bufferedAmount > 1e6) await new Promise((r) => setTimeout(r, 20)); if (p.ch.readyState !== 'open') return false; p.ch.send(u.slice(k, k + CH)); if (!(k % (CH * 16))) at(k / u.length); } return true; }
+  /** a message of any length: one with many drawings is too long for a single one */
+  async function big(p, m) { const u = new TextEncoder().encode(JSON.stringify(m)); tell({ t: 'big', size: u.length }, [p]); return flow(p, u); }
+  /** the sender: offer, wait for the answer, then one piece after the other */
+  async function hand() {
+    const g = G; G = null; const d = sheet('gift', `${esc(g.title)} senden`, '<p class="pa-say" role="status">Warte auf „Übernehmen“ am anderen Gerät …</p><progress max="1" value="0"></progress>'), say = (t) => { d.querySelector('.pa-say').textContent = t; }, to = live(); let sent = 0, no = 0, lost0 = 0;
+    await Promise.all(to.map(async (p) => {
+      const a = await new Promise((ok) => { p.take = ok; big(p, g.head); }); p.take = null; if (!a) { lost0++; return; } if (!a.ok) { no++; return; } const skip = new Set(a.skip || []);
+      for (let i = 0; i < g.n; i++) {
+        if (skip.has(g.id(i))) continue; if (p.ch.readyState !== 'open' || !d.isConnected) { lost0++; return; } const x = await g.each(i); if (!x) continue; if (to.length === 1) { say(`${g.n > 1 ? `${i + 1} von ${g.n}: ` : ''}${x.meta.name}`); }
+        const u = new Uint8Array(x.data); if (!(await big(p, { t: 'file', gift: 1, meta: x.meta, size: u.length })) || !(await flow(p, u, (f) => { if (to.length === 1) d.querySelector('progress').value = (i + f) / g.n; }))) { lost0++; return; }
+      }
+      const end = new Promise((ok) => { p.take = ok; }); tell({ t: 'gave' }, [p]); say('Wird drüben gespeichert …'); if (await end) sent++; else lost0++; p.take = null;
+    }));
+    if (D === d) shut(); toast(sent ? `Gesendet${to.length > 1 ? ` an ${sent} Geräte` : ''}.` : no ? 'Das andere Gerät hat abgelehnt.' : 'Die Verbindung ist abgebrochen. Es ist nicht alles angekommen.', 3500); if (only) { only = false; stop(); }
+  }
+  // the receiver: pieces are stored one by one, in the order they come
+  const taking = new WeakMap();
+  async function gifted(p, m) {
+    if (m.t === 'gift') { const x = { q: Promise.resolve() }; taking.set(p, x); if (D) shut(); const T = await receive(m); x.T = T; tell({ t: 'take', ok: !!T, skip: T ? (m.ids || []).filter((id) => !T.want(id)) : [] }, [p]); if (T && D == null) { x.d = sheet('gift', 'Noten empfangen', '<p class="pa-say" role="status">Einen Moment …</p><progress></progress>'); x.n = m.n; x.k = 0; } }
+    else if (m.t === 'gave') { const x = taking.get(p); if (!x || !x.T) return; await x.q; taking.delete(p); if (D && D === x.d) shut(); p.quiet = !here; tell({ t: 'got' }, [p]); x.T.done(); }
+  }
+  function store1(p, meta, data) { const x = taking.get(p); if (!x || !x.T) return; x.k++; if (x.d && x.d.isConnected) x.d.querySelector('.pa-say').textContent = `${x.n > 1 ? `${x.k} von ${x.n}: ` : ''}${meta.name}`; x.q = x.q.then(async () => x.T.put(meta, await data)).catch((e) => toast(`„${meta.name}“ ließ sich nicht speichern: ${e.message}`, 4000)); }
+
   // ---------- connection ----------
   function wire(p) {
     let inc = null; const ch = p.ch; ch.binaryType = 'arraybuffer';
-    ch.onopen = () => { p.up = true; if (role === 'lead') { settle(); joined(); } else { shut(); toast('Verbunden. Dieses Gerät folgt jetzt.', 2500); } mark(); };
+    ch.onopen = () => { p.up = true; if (G) { hand(); mark(); return; } if (role === 'lead') { settle(); joined(); } else { shut(); toast('Verbunden.', 2000); } mark(); };
     ch.onclose = () => drop(p);
     ch.onmessage = async (e) => {
-      if (typeof e.data !== 'string') { if (!inc) return; inc.parts.push(e.data); inc.got += e.data.byteLength; if (inc.got < inc.size) return; const { meta } = inc, data = await new Blob(inc.parts).arrayBuffer(); inc = null; const own = String(meta.id).startsWith('tab:'), r = { ...meta, from: meta.id, id: own ? 'g' + Date.now().toString(36) : meta.id, data, added: Date.now(), opened: Date.now(), fav: false, folder: '' };
+      let m = null; if (inc && inc.big && typeof e.data !== 'string') { inc.big.set(new Uint8Array(e.data), inc.got); inc.got += e.data.byteLength; if (inc.got < inc.size) return; const t = new TextDecoder().decode(inc.big); inc = null; m = JSON.parse(t); }
+      if (!m && typeof e.data !== 'string') { if (!inc) return; inc.parts.push(e.data); inc.got += e.data.byteLength; if (inc.got < inc.size) return; if (inc.gift) { const g = inc; inc = null; store1(p, g.meta, new Blob(g.parts).arrayBuffer()); return; } const { meta } = inc, data = await new Blob(inc.parts).arrayBuffer(); inc = null; const own = String(meta.id).startsWith('tab:'), r = { ...meta, from: meta.id, id: own ? 'g' + Date.now().toString(36) : meta.id, data, added: Date.now(), opened: Date.now(), fav: false, folder: '' };
         if (own) for (const x of await store.list()) if (x.from === meta.id) { r.id = x.id; r.folder = x.folder; } await store.put('scores', r); wanted = ''; if (here) follow(here); return; }
-      let m; try { m = JSON.parse(e.data); } catch (x) { return; }
+      if (!m) try { m = JSON.parse(e.data); } catch (x) { return; }
+      if (m.t === 'big') { if (m.size > 0 && m.size < 2e8) inc = { big: new Uint8Array(m.size), size: m.size, got: 0 }; return; }
+      if (m.t === 'gift' || m.t === 'gave') { gifted(p, m); return; } if (m.t === 'take' || m.t === 'got') { if (p.take) p.take(m); return; } if (m.t === 'file' && m.gift) { inc = { meta: m.meta, size: m.size, parts: [], got: 0, gift: 1 }; if (!m.size) { inc = null; store1(p, m.meta, new ArrayBuffer(0)); } return; }
       if (role === 'lead') { if (m.t === 'need') give(p, m.id); else if (m.t === 'turn' && (opt.alle || opt.buch)) { const d = m.d > 0 ? 1 : -1, i = (V.cur || 0) + d; if (opt.buch) leaf(d); else if (V.paged ? !V.step(d) : i < 0 || i >= V.pages.length) V.atEnd(d); else if (!V.paged) V.goTo(i); } else if (m.t === 'side') { opt.side = m.v === 'l' ? 'r' : 'l'; save(); settle(); if (D && D.dataset.k === 'panel') panel(); } } /* always a whole page, even if this device shows only a part of it */
       else if (m.t === 'at') follow(m); else if (m.t === 'file') inc = { meta: m.meta, size: m.size, parts: [], got: 0 }; else if (m.t === 'none') toast('Dieses Stück konnte nicht übertragen werden.', 3000); else if (m.t === 'bye') { p.bye = true; drop(p); }
     };
     p.pc.onconnectionstatechange = () => { const s = p.pc.connectionState; clearTimeout(lost); if (s === 'failed' || s === 'closed') drop(p); else if (s === 'disconnected') lost = setTimeout(() => { if (p.pc.connectionState !== 'connected') drop(p); }, 12000); };
   }
-  function drop(p) { if (!peers.includes(p)) return; peers = peers.filter((x) => x !== p); try { p.pc.close(); } catch (e) { /* closed */ } if (p.up) toast(p.bye ? 'Das führende Gerät hat die Verbindung beendet.' : 'Verbindung zu einem Gerät beendet.', 3500); if (role === 'follow') stop(false); else if (p.up && !live().length && !D) stop(false); mark(); if (D && D.dataset.k === 'panel') panel(); }
+  function drop(p) { if (!peers.includes(p)) return; peers = peers.filter((x) => x !== p); if (p.take) p.take(null); { const x = taking.get(p); if (x) { taking.delete(p); if (D && D === x.d) shut(); if (x.T && x.k) x.q.then(() => x.T.done()); } } try { p.pc.close(); } catch (e) { /* closed */ } if (p.up && !p.quiet) toast(p.bye ? 'Das führende Gerät hat die Verbindung beendet.' : 'Verbindung zu einem Gerät beendet.', 3500); if (role === 'follow') stop(false); else if (p.up && !live().length && !D) stop(false); mark(); if (D && D.dataset.k === 'panel') panel(); }
   function stop(say = true) { if (say) tell({ t: 'bye' }); const l = peers; peers = []; setTimeout(() => l.forEach((p) => { try { p.pc.close(); } catch (e) { /* closed */ } }), say ? 200 : 0); role = ''; here = null; wanted = ''; back(); end.classList.add('hidden'); mark(); }
   const peer = () => { const pc = new RTCPeerConnection({ iceServers: [] }), p = { pc, ch: null, up: false }; peers.push(p); return p; };
 
   // ---------- camera and codes ----------
   const shut = () => { if (cam) { cam.stop(); cam = null; } if (D) { const d = D; D = null; d.remove(); } };
-  function sheet(kind, title, html) { shut(); D = dialog(title, html, () => { close(); return false; }); D.dataset.k = kind; D.classList.add('pa-dlg'); const d = D, ok = d.querySelector('[data-ok]'), x = d.querySelector('[data-x]'), close = () => { shut(); if (role && !live().length) stop(false); else peers.filter((p) => !p.up).forEach((p) => { p.pc.close(); peers = peers.filter((q) => q !== p); }); }; ok.classList.add('hidden'); x.textContent = 'Schließen'; x.onclick = close; d.onclick = (e) => { if (e.target === d && kind === 'panel') close(); }; return d; }
+  function sheet(kind, title, html) { shut(); D = dialog(title, html, () => { close(); return false; }); D.dataset.k = kind; D.classList.add('pa-dlg'); const d = D, ok = d.querySelector('[data-ok]'), x = d.querySelector('[data-x]'), close = () => { shut(); if (!live().length) { only = false; G = null; } if (role && !live().length) stop(false); else peers.filter((p) => !p.up).forEach((p) => { p.pc.close(); peers = peers.filter((q) => q !== p); }); }; ok.classList.add('hidden'); x.textContent = 'Schließen'; x.onclick = close; d.onclick = (e) => { if (e.target === d && kind === 'panel') close(); }; return d; }
   async function qr(box, text) { const Q = (await import('../vendor/qr/qrcode.js')).default, q = Q(0, 'L'); q.addData(text); q.make(); const n = q.getModuleCount(), k = 4; let d = ''; for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.isDark(y, x)) d += `M${x + k} ${y + k}h1v1h-1z`; box.innerHTML = `<svg viewBox="0 0 ${n + 2 * k} ${n + 2 * k}" shape-rendering="crispEdges" role="img" aria-label="QR-Code"><path fill="#fff" d="M0 0h${n + 2 * k}v${n + 2 * k}H0z"/><path fill="#000" d="${d}"/></svg>`; }
   const typed = '<details class="pa-txt"><summary>Ohne Kamera</summary><p class="muted small">Den Code des anderen Geräts hier einfügen, zum Beispiel aus einer Nachricht.</p><textarea rows="3" aria-label="Code" spellcheck="false"></textarea></details>', copy = '<button class="mini" data-copy>Code kopieren</button>';
   const copies = (d, text) => { d.querySelector('[data-copy]').onclick = async () => { try { await navigator.clipboard.writeText(text); toast('Kopiert.', 1200); } catch (e) { prompt('Code:', text); } }; };
@@ -125,7 +156,7 @@ export function setupPaar({ V, store, dialog, toast, esc, ico, open, share, sets
     d.querySelector('[data-l]').onclick = () => { opt.buch = true; opt.side = 'l'; save(); lead1(); }; d.querySelector('[data-r]').onclick = () => follow1(); d.querySelector('[data-lead]').onclick = () => { opt.buch = false; save(); lead1(); }; d.querySelector('[data-fol]').onclick = () => follow1();
   }
   async function lead1() {
-    role = 'lead'; const p = peer(), d = sheet('lead', 'Dieses Gerät führt', `<p><b>1.</b> Öffne auf dem anderen Gerät „Geräte verbinden“, wähle „${opt.buch ? 'Rechts' : 'Folgen'}“ und scanne diesen Code.</p><div class="pa-qr"></div><div class="row-inline"><button class="btn primary" data-go>Weiter</button>${copy}</div>`), s = await address();
+    role = 'lead'; const p = peer(), d = sheet('lead', says(), `<p><b>1.</b> ${only ? 'Öffne auf dem anderen Gerät Cantoro und dort in den Dateien <b>Neu → Von einem Gerät empfangen</b>. Scanne damit diesen Code.' : `Öffne auf dem anderen Gerät „Geräte verbinden“, wähle „${opt.buch ? 'Rechts' : 'Folgen'}“ und scanne diesen Code.`}</p><div class="pa-qr"></div><div class="row-inline"><button class="btn primary" data-go>Weiter</button>${copy}</div>`), s = await address();
     try { p.ch = p.pc.createDataChannel('cantoro'); wire(p); await p.pc.setLocalDescription(await p.pc.createOffer()); await gathered(p.pc); } catch (e) { toast('Verbinden geht hier nicht: ' + e.message, 4000); shut(); return; } finally { if (s) s.getTracks().forEach((x) => x.stop()); }
     if (D !== d) return; const id = String(Math.floor(Math.random() * 9000) + 1000), text = `${location.origin}${location.pathname}#paar=${pack(p.pc.localDescription.sdp, 'a' + id)}`; await qr(d.querySelector('.pa-qr'), text); copies(d, text);
     d.querySelector('[data-go]').onclick = () => {
@@ -134,15 +165,16 @@ export function setupPaar({ V, store, dialog, toast, esc, ico, open, share, sets
   }
   function sheet2(kind, title, text) { return sheet(kind, title, `${text}<video playsinline muted></video><p class="pa-hint muted small" role="status">Der Code wird von selbst erkannt.</p>${typed}`); }
   const late = (p, d) => setTimeout(() => { if (!p.up && D === d) d.querySelector('.pa-hint').innerHTML = 'Keine Verbindung. Sind beide Geräte im selben WLAN? Gäste-Netze trennen Geräte oft voneinander, dann hilft der Hotspot eines Handys.'; }, 12000);
+  const says = () => (only ? 'Noten senden' : 'Dieses Gerät führt');
   const joined = () => { if (D) panel(); toast('Verbunden.', 1500); };
-  function follow1(code = '') {
-    if (role) stop(); role = 'follow'; if (code) { answer(code); return; } const d = sheet2('follow', 'Dieses Gerät folgt', '<p><b>1.</b> Das führende Gerät (beim Buch das andere Tablet) zeigt einen Code. Halte die Kamera darauf.</p>'); scan(d, (t) => answer(t));
+  function follow1(code = '', get = false) {
+    if (role) stop(); role = 'follow'; if (code) { answer(code); return; } const d = sheet2('follow', get ? 'Noten empfangen' : 'Dieses Gerät folgt', get ? '<p><b>1.</b> Tippe auf dem anderen Gerät bei den Noten auf <b>Senden → An ein anderes Gerät</b>. Halte die Kamera auf den Code, der dort erscheint.</p>' : '<p><b>1.</b> Das führende Gerät (beim Buch das andere Tablet) zeigt einen Code. Halte die Kamera darauf.</p>'); scan(d, (t) => answer(t));
   }
   async function answer(t) {
     const o = unpack(t); if (!o || o.kind[0] !== 'a') return false; const s = await address(), p = peer(); p.pc.ondatachannel = (e) => { p.ch = e.channel; wire(p); if (p.ch.readyState === 'open') p.ch.onopen(); };
     try { await p.pc.setRemoteDescription({ type: 'offer', sdp: o.sdp }); await p.pc.setLocalDescription(await p.pc.createAnswer()); await gathered(p.pc); } finally { if (s) s.getTracks().forEach((x) => x.stop()); }
-    const d = sheet('follow', 'Dieses Gerät folgt', `<p><b>2.</b> Tippe auf dem führenden Gerät auf „Weiter“ und scanne dort diesen Code.</p><div class="pa-qr"></div><div class="row-inline">${copy}</div><p class="muted small">Sobald beide verbunden sind, schließt sich das Fenster.</p>`), text = pack(p.pc.localDescription.sdp, 'b' + o.kind.slice(1)); await qr(d.querySelector('.pa-qr'), text); copies(d, text); return true;
+    const d = sheet('follow', 'Verbinden', `<p><b>2.</b> Tippe auf dem anderen Gerät auf „Weiter“ und scanne dort diesen Code.</p><div class="pa-qr"></div><div class="row-inline">${copy}</div><p class="muted small">Sobald beide verbunden sind, schließt sich das Fenster.</p>`), text = pack(p.pc.localDescription.sdp, 'b' + o.kind.slice(1)); await qr(d.querySelector('.pa-qr'), text); copies(d, text); return true;
   }
   addEventListener('pagehide', () => { if (role) tell({ t: 'bye' }); });
-  return { panel, follow: follow1, on: () => !!role && live().length > 0, role: () => role };
+  return { panel, gift, get: () => follow1('', true), follow: follow1, on: () => !!role && live().length > 0, role: () => role };
 }

@@ -1,6 +1,10 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 139, items: [
+    'Noten senden: ein Stück, mehrere, eine Setliste oder ein ganzer Ordner. Direkt an ein anderes Gerät mit Cantoro, mit einer App (Quick Share, AirDrop, WhatsApp, E-Mail) oder als eine Datei mit allem.',
+    'Zu finden im Menü ⋯ von Stück, Ordner und Setliste, nach dem Auswählen mehrerer Stücke und beim Singen unter „Mehr“. Empfangen: Neu → „Von einem Gerät empfangen“.',
+  ] },
   { v: 138, items: [
     'Dateien: Neuer erster Reiter „Verlauf“ mit den Stücken und Setlisten, die zuletzt offen waren. „Weiter“ macht dort weiter, wo du aufgehört hast, auch mitten in einer Setliste.',
     'Mehrere PDFs, Bilder oder Stücke zu einem Stück zusammenfügen: Stücke auswählen → „Zusammenfügen“, oder Neu → „Ein Stück aus mehreren Dateien“.',

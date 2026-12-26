@@ -27,7 +27,7 @@ export function setupTree(H) {
       const on = new Set([...d.querySelectorAll('.ft-pick input:checked')].map((i) => i.value)); for (const r of L) if (on.has(r.id) !== (r.folder === f.id)) { r.folder = on.has(r.id) ? f.id : ''; await H.put(r); } open.add(f.id); keep(); H.redraw();
     });
   }
-  const menu = (f) => [[open.has(f.id) ? 'up' : 'down', open.has(f.id) ? 'Zuklappen' : 'Aufklappen', '', () => flip(f.id)], '-', ['check', 'Stücke hineinlegen …', '', () => fill(f)], ['plus', 'Neuer Unterordner …', '', () => add(f.id)], '-', ['pen', 'Umbenennen, verschieben …', '', () => change(f)], ['trash', 'Ordner löschen', '', () => drop(f)]];
+  const menu = (f) => [[open.has(f.id) ? 'up' : 'down', open.has(f.id) ? 'Zuklappen' : 'Aufklappen', '', () => flip(f.id)], '-', ['check', 'Stücke hineinlegen …', '', () => fill(f)], ['plus', 'Neuer Unterordner …', '', () => add(f.id)], '-', ['share', 'Ordner senden …', '', () => H.send(f.id)], ['pen', 'Umbenennen, verschieben …', '', () => change(f)], ['trash', 'Ordner löschen', '', () => drop(f)]];
   const flip = (id) => { if (open.has(id)) open.delete(id); else open.add(id); keep(); H.redraw(); };
   function draw(recs, find) {
     const n = (id) => recs.filter((r) => r.folder && under(r.folder, id)).length, known = new Set(H.folders().map((f) => f.id)), top = document.createDocumentFragment();
