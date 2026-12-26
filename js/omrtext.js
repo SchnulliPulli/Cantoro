@@ -341,7 +341,7 @@ function heading(L, res, S, out) {
   const cand = rest.filter((l) => letters(l.t) >= 3 && !/©|copyright|verlag|verlag|www\.|isbn/i.test(l.t) && !(out.composer && famous(l.t) && letters(l.t) < famous(l.t).length + 8)); // the name once more is no title
   cand.forEach((l) => { l.s = cap(l) * (1 + 0.35 * (1 - Math.min(1, Math.abs(cx(l) - mid) / (W * 0.5)))) * (right(l) ? 0.6 : 1); });
   const ti = cand.sort((a, b) => b.s - a.s)[0];
-  if (ti && (ti.s > S * 1.1 || cand.length === 1 || !right(ti))) { out.title = ti.t; rest = rest.filter((l) => l !== ti); }
+  if (ti && (ti.s > S * 1.1 || cand.length === 1 || !right(ti))) { out.title = ti.t.replace(/(\p{L}{2,})- (?=\p{Lu}\p{L})/gu, '$1-'); rest = rest.filter((l) => l !== ti); }
   // composer: at the right; years below the name belong to it
   const rs = rest.filter((l) => right(l) && !/©|copyright/i.test(l.t) && !(ti && l.y > ti.y + S * 40)).sort((a, b) => a.y - b.y);
   if (!out.composer) { const c = rs.find((l) => letters(l.t) >= 4 && !/^(\d\d?\.?\s*)?(\p{L}+\.?\s*)?1[4-9]\d\d\.?$/u.test(l.t)); if (c) { out.composer = name(c.t); out.cl = c; rest = rest.filter((l) => l !== c); } }

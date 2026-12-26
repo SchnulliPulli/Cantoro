@@ -6955,6 +6955,7 @@ $('eaPat').innerHTML = Object.entries(PATTERNS).map(([k, n]) => `<option value="
 $('eaTr').innerHTML = Array.from({ length: 23 }, (_, i) => i - 11).filter((v) => v).map((v) => `<option value="${v}" ${v === 2 ? 'selected' : ''}>${v > 0 ? '+' : ''}${v} Halbtöne</option>`).join('');
 const openAssist = (on) => { $('edAssist').classList.toggle('hidden', !on); syncEditorUI(); setTimeout(() => editor.osmd && editor.render(), 50); };
 $('edAssistBtn').onclick = () => openAssist($('edAssist').classList.contains('hidden'));
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('edAssist').classList.contains('hidden') && document.activeElement?.closest('#edAssist, #edAssistBtn') && $('popMenu')?.classList.contains('hidden') !== false) { openAssist(false); $('edAssistBtn').focus(); e.preventDefault(); e.stopImmediatePropagation(); } }, true);
 $('edAssistX').onclick = () => openAssist(false);
 function assistTab(t) {
   if (!$('eaTabs').querySelector(`[data-ea="${t}"]`)) t = 'chords';
