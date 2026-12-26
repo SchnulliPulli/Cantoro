@@ -6,7 +6,7 @@ import { perform } from './express.js';
 // field, label, hint
 export const FIELDS = [
   ['composer', 'Komponist', 'z. B. Johann Sebastian Bach'], ['arranger', 'Bearbeitung / Satz', ''], ['lyricist', 'Text', 'Dichter oder Quelle'],
-  ['opus', 'Werknummer', 'z. B. BWV 227 oder op. 27'], ['year', 'Jahr', ''], ['genre', 'Art', 'z. B. Motette, Lied, Sonate'],
+  ['opus', 'Werknummer', 'z. B. BWV 227 oder op. 27'], ['year', 'Jahr', ''], ['genre', 'Art', 'z. B. Motette, Lied, Sonate'], ['key', 'Tonart', 'z. B. G-Dur'], ['album', 'Buch / Album', ''],
   ['publisher', 'Verlag / Ausgabe', ''], ['editor', 'Herausgeber', ''], ['tags', 'Stichwörter', 'mit Komma getrennt'],
 ];
 const KEYS = FIELDS.map((f) => f[0]);

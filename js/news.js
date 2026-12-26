@@ -1,6 +1,13 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 150, items: [
+    '„Neues Stück“ ist jetzt aufgebaut wie bei MobileSheets: vier Reiter für Angaben, Seiten, Audio und MIDI.',
+    'Angaben: Sterne, Setlisten und Sammlungen zum Antippen, dazu Tonart und Buch oder Album.',
+    'Seiten: Vorschau, drehen, zuschneiden, weglassen, Reihenfolge eintippen, weitere Dateien anhängen.',
+    'Audio: Tonspur mit Anfang, Ende, Tempo und Lautstärke, auf Wunsch spielt sie beim Öffnen gleich los. MIDI: Befehle vom Gerät lernen.',
+    'Dasselbe Fenster gibt es auch später: beim Stück über ⋯ → Bearbeiten.',
+  ] },
   { v: 149, items: [
     'Singen: Blättern geht jetzt sofort, auch bei großen Scans. Die App bereitet alle Seiten im Hintergrund vor.',
     'Singen hängt nicht mehr: Lädt eine Seite nicht, wird sie von selbst neu geholt. Der Speicher bleibt auch bei langen PDFs und starkem Zoom begrenzt.',

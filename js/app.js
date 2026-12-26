@@ -1723,8 +1723,8 @@ async function importFilesNow(files) {
   }
   renderLibrary(); let to = null;
   if (fresh.length && settings.newAsk !== false) {
-    scoreBusy(false); to = await (await import('./neustueck.js')).newPieces({ store, dialog: libDialog, esc, ico, folderOptions, addFolder: (n) => { const q = { id: 'f' + Date.now().toString(36), name: n, parent: null }; libFolders.push(q); saveFolders(); return q.id; },
-      fields: (r) => library.fields(r), readFields: (d, r) => library.readFields(d, r), metaRead: (r) => metaRead(r), shown, docKind, sing: activeTab === 'sing', keepAsking: (on) => { if ((settings.newAsk !== false) !== on) { settings.newAsk = on; saveSettings(); $('sNewAsk').checked = on; if (!on) toast('Neue Stücke werden ohne Nachfrage abgelegt. Ändern unter Einstellungen → Daten.', 3500); } } }, fresh);
+    scoreBusy(false); to = await (await import('./neustueck.js')).newPieces(pieceHooks(), fresh);
+    if (to === 'gone') { renderLibrary(); return; }
     renderLibrary();
     if (to === 'keep') { $('library').classList.remove('hidden'); if (!inNotes(activeTab)) { showTab('sing'); singHome(); } toast(fresh.length === 1 ? `„${fresh[0].name}“ liegt jetzt in den Dateien.` : `${fresh.length} Stücke liegen jetzt in den Dateien.`, 2500); return; }
     if (to === 'scan' && lastDoc) { const r = lastDoc; navTo('scan'); omrFiles([new File([r.data], r.file, { type: r.mime || (docKind(r) === 'pdf' ? 'application/pdf' : 'image/jpeg') })]); return; }
@@ -1826,16 +1826,15 @@ function pickFolder(id) {
   if (libHow === 'tree') { libHow = flatHow(); localStorage.setItem('cantoro-libhow', libHow); syncHow(); }
   libSel = id; localStorage.setItem('cantoro-libsel', libSel); if (library.reg() !== 'all') library.go('all', 1); else renderLibrary();
 }
-async function pieceDialog(r) {
-  if (stale(r)) r = (await store.full(r)) || r;
-  if (stale(r)) await metaRead(r); const v = shown(r.meta), f = r.meta.f;
-  libDialog('Name, Ordner und Angaben', `<label class="srow">Titel <input id="pdName" maxlength="200" value="${esc(r.name)}"></label><label class="srow">Ordner <select id="pdFolder">${folderOptions(r.folder)}</select></label>${library.fields(r)}${metaForm(v, { facts: f })}`, async (dd) => {
-    r.name = dd.querySelector('#pdName').value.trim() || r.name; r.folder = dd.querySelector('#pdFolder').value; library.readFields(dd, r); const n = readMeta(dd), own = {};
-    for (const k in n) if (n[k] !== (r.meta[k] || '')) own[k] = n[k]; if (Object.keys(own).length) r.meta.own = own; else delete r.meta.own;
-    await store.put('scores', r);
-    if (currentPiece && currentPiece.id === r.id) { currentPiece.name = r.name; }
-    renderLibrary();
-  });
+// what the dialog for a piece (js/neustueck.js) needs from the app
+const pieceHooks = () => ({ store, dialog: libDialog, esc, ico, toast: (m, ms) => toast(m, ms), pop: (b, l) => popMenu(b, l), folderOptions, addFolder: (n) => { const q = { id: 'f' + Date.now().toString(36), name: n, parent: null }; libFolders.push(q); saveFolders(); return q.id; },
+  metaRead: (r) => metaRead(r), shown, docKind, sing: activeTab === 'sing', pieces, autoTrim: () => settings.autoTrim !== false, drop: async (l) => { for (const r of l) await store.del('scores', r.id); renderLibrary(); },
+  doc: { load: (r) => docView.fetch(r), paint: (...a) => docView.paint(...a), keep: (r, q) => docView.keep(r, q), letGo: (q) => docView.letGo(q) }, midi: { send: (l) => midiSend(l), learn: (cb) => { if (cb) connectMidi().catch(() => 0); midiLearn = cb; }, openBy: (r) => midiOpenDialog(r) },
+  keepAsking: (on) => { if ((settings.newAsk !== false) !== on) { settings.newAsk = on; saveSettings(); $('sNewAsk').checked = on; if (!on) toast('Neue Stücke werden ohne Nachfrage abgelegt. Ändern unter Einstellungen → Daten.', 3500); } } });
+async function pieceDialog(r, tab) {
+  r = (await store.full(r)) || r; if (stale(r)) await metaRead(r); if (docView.open_ && docView.rec.id === r.id) { docView.flush(); await dvSaved; r = (await store.get('scores', r.id)) || r; }
+  if (!await (await import('./neustueck.js')).newPieces(pieceHooks(), [r], { edit: true, tab })) return;
+  if (currentPiece && currentPiece.id === r.id) currentPiece.name = r.name; renderLibrary(); if (docView.open_ && docView.rec.id === r.id) { singKey = ''; docView.dirtyView = docView.dirtyMeta = false; await singOpen(r); }
 }
 async function pieceDrop(r) { if (confirm(`„${r.name}“ aus den Dateien löschen?`)) { await store.del('scores', r.id); renderLibrary(); } }
 // all pieces at once or a tree with folders in folders
@@ -1978,7 +1977,7 @@ function libRow(r) {
       if (a === 'fav') { r.fav = !r.fav; store.put('scores', r).then(renderLibrary); return; }
       if (a === 'more') {
         popMenu(at, [['mic', 'Singen & Aufführen', '', () => singOpen(r)], ...(kind !== 'score' && !r.leer ? [['piano', 'Am Klavier öffnen', '', () => readAtKeys(r)]] : []), ...(kind === 'pdf' || kind === 'img' ? [['omr', 'Noten erkennen …', '', () => recoFile(r)]] : []), ...(kind === 'score' ? [['play', 'Üben', '', async () => { if (activeTab !== 'score') showTab('score'); await openStored(r.id); }], ['piano', 'Am Klavier öffnen', '', () => readAtKeys(r)], ['pen', 'Im Editor öffnen', '', async () => { if (activeTab !== 'score') showTab('score'); await openStored(r.id); notesView('edit'); }]] : []),
-          '-', ['rows', 'In Setliste aufnehmen …', '', () => sets.addTo(r, at)], ['layers', 'In Sammlung aufnehmen …', '', () => setTimeout(() => library.colMenu([r], at))], ['share', 'Senden …', '', () => senden.open([r])], ['pen', 'Name, Ordner, Angaben …', '', () => pieceDialog(r)], ['check', 'Auswählen', '', () => library.start([r])], ['plus', 'Mit anderen zusammenfügen …', '', () => { library.start([r]); toast('Wähle die anderen Stücke und tippe unten auf „Zusammenfügen“.', 3400); }], '-', ['copy', 'Verdoppeln', '', () => pieceTwin(r)], r.leer ? ['plus', 'Noten hinzufügen …', '', () => einlesen.fill(r)] : ['repeat', 'Datei austauschen …', '', () => pieceSwap(r)], ['plug', 'Per MIDI öffnen …', '', () => midiOpenDialog(r)], ['download', 'Originaldatei speichern', '', async () => { const x = await store.full(r); if (x) download(new Blob([x.data]), x.file, 'application/octet-stream'); }], ['trash', 'Löschen', '', () => pieceDrop(r)]]);
+          '-', ['rows', 'In Setliste aufnehmen …', '', () => sets.addTo(r, at)], ['layers', 'In Sammlung aufnehmen …', '', () => setTimeout(() => library.colMenu([r], at))], ['share', 'Senden …', '', () => senden.open([r])], ['pen', 'Bearbeiten: Angaben, Seiten, Audio …', '', () => pieceDialog(r)], ['check', 'Auswählen', '', () => library.start([r])], ['plus', 'Mit anderen zusammenfügen …', '', () => { library.start([r]); toast('Wähle die anderen Stücke und tippe unten auf „Zusammenfügen“.', 3400); }], '-', ['copy', 'Verdoppeln', '', () => pieceTwin(r)], r.leer ? ['plus', 'Noten hinzufügen …', '', () => einlesen.fill(r)] : ['repeat', 'Datei austauschen …', '', () => pieceSwap(r)], ['plug', 'Per MIDI öffnen …', '', () => midiOpenDialog(r)], ['download', 'Originaldatei speichern', '', async () => { const x = await store.full(r); if (x) download(new Blob([x.data]), x.file, 'application/octet-stream'); }], ['trash', 'Löschen', '', () => pieceDrop(r)]]);
         return;
       }
       if (r.leer) { einlesen.fill(r); return; }

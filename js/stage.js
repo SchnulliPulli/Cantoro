@@ -28,6 +28,25 @@ export function inkBox(cv) {
   const c = q.map((v) => +v.toFixed(4)); return (c[2] - c[0]) * (c[3] - c[1]) > 0.97 ? null : c;
 }
 
+/** the frame around what is to be seen of a page. full = the picture of the whole page */
+export function cutDialog(q, ok, full) {
+  const d = document.createElement('div'); let c = (q.c || [0, 0, 1, 1]).slice(), g = null; d.className = 'modal lib-dlg cut-dlg';
+  d.innerHTML = `<div class="modal-card"><h3>Zuschneiden</h3><p class="muted small">Ziehe die Ränder oder Ecken des Rahmens.</p><div class="cut-box"><div class="cut-fr"><i></i><i></i><i></i><i></i></div></div><label class="sw"><input type="checkbox" data-all> <span>Für alle Seiten übernehmen</span></label><div class="row-inline end"><button class="btn" data-auto>Automatisch</button><button class="btn" data-full>Ganze Seite</button><span style="flex:1"></span><button class="btn" data-x>Abbrechen</button><button class="btn primary" data-ok>Übernehmen</button></div></div>`;
+  document.body.appendChild(d); const B = d.querySelector('.cut-box'), F = d.querySelector('.cut-fr'); B.prepend(full); const show = () => { F.style.cssText = `left:${c[0] * 100}%;top:${c[1] * 100}%;width:${(c[2] - c[0]) * 100}%;height:${(c[3] - c[1]) * 100}%`; }; show();
+  const at = (e) => { const r = B.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height, r]; };
+  B.onpointerdown = (e) => { const [x, y, r] = at(e), nx = 34 / r.width, ny = 34 / r.height, dl = Math.abs(x - c[0]), dr = Math.abs(x - c[2]), dt = Math.abs(y - c[1]), db = Math.abs(y - c[3]); g = { h: Math.min(dl, dr) < nx ? (dl < dr ? 0 : 2) : null, v: Math.min(dt, db) < ny ? (dt < db ? 1 : 3) : null, x, y, c: c.slice() }; B.setPointerCapture(e.pointerId); e.preventDefault(); };
+  B.onpointermove = (e) => {
+    if (!g) return; const [x, y] = at(e), dx = x - g.x, dy = y - g.y, lim = (v) => Math.max(0, Math.min(1, v)); c = g.c.slice();
+    if (g.h == null && g.v == null) { const mx = Math.max(-c[0], Math.min(1 - c[2], dx)), my = Math.max(-c[1], Math.min(1 - c[3], dy)); c = [c[0] + mx, c[1] + my, c[2] + mx, c[3] + my]; }
+    if (g.h === 0) c[0] = Math.min(lim(c[0] + dx), c[2] - 0.1); if (g.h === 2) c[2] = Math.max(lim(c[2] + dx), c[0] + 0.1); if (g.v === 1) c[1] = Math.min(lim(c[1] + dy), c[3] - 0.08); if (g.v === 3) c[3] = Math.max(lim(c[3] + dy), c[1] + 0.08); show();
+  };
+  B.onpointerup = B.onpointercancel = () => { g = null; };
+  d.onclick = (e) => {
+    if (e.target.closest('[data-x]')) d.remove(); else if (e.target.closest('[data-full]')) { c = [0, 0, 1, 1]; show(); } else if (e.target.closest('[data-auto]')) { c = inkBox(full) || [0, 0, 1, 1]; show(); }
+    else if (e.target.closest('[data-ok]')) { const n = c.map((v) => +v.toFixed(4)); d.remove(); ok(n[0] < 0.004 && n[1] < 0.004 && n[2] > 0.996 && n[3] > 0.996 ? null : n, d.querySelector('[data-all]').checked); }
+  };
+}
+
 export function setupStage({ view: V, engine, store, pieces, settings, save, pop, dialog, toast, esc, ico, look, song, sing }) {
   const root = V.root, own = () => (V.view.pages && V.pageList() === V.view.pages ? V.view.pages : V.src.map((_, p) => ({ p })));
   // ---------- order, turn, cut ----------
@@ -59,7 +78,7 @@ export function setupStage({ view: V, engine, store, pieces, settings, save, pop
   function trimMenu(btn) {
     const on = V.trims(V.view), hand = own().some((q) => q.c); pop(btn, ['Ränder', ['crop', 'Automatisch abschneiden', '', () => setTrim(true), on && !hand], ['pointer', 'Von Hand zuschneiden …', '', trimHand, hand], ['expand', 'Ganze Seiten zeigen', '', () => setTrim(false), !on && !hand], '-', ['check', 'Neue Stücke automatisch zuschneiden', '', () => { settings.autoTrim = settings.autoTrim === false; save(); toast(settings.autoTrim === false ? 'Neue Stücke zeigen die ganze Seite.' : 'Neue Stücke werden automatisch zugeschnitten.', 2000); }, settings.autoTrim !== false]]);
   }
-  function trimHand() { const l = own().map((q) => ({ ...q })), P = V.pages[V.cur || 0], q = l.filter((x) => !x.off)[P.i]; cutDialog({ p: P.src, r: P.rot, c: P.c }, (c, all) => { for (const x of all ? l : [q]) x.c = (c || [0, 0, 1, 1]).slice(); setPages(l); }); }
+  function trimHand() { const l = own().map((q) => ({ ...q })), P = V.pages[V.cur || 0], q = l.filter((x) => !x.off)[P.i]; small({ p: P.src, r: P.rot, c: [0, 0, 1, 1] }, 900).then((full) => cutDialog({ p: P.src, r: P.rot, c: P.c }, (c, all) => { for (const x of all ? l : [q]) x.c = (c || [0, 0, 1, 1]).slice(); setPages(l); }, full)); }
   // ---------- pages: order, turn, cut, take out, put in ----------
   function pagesDialog(put = null) {
     const l = own().map((q) => ({ ...q })), d = document.createElement('div'), rec = V.rec, SRC = V.src.slice(), base = SRC.length, neu = [], sel = new Set(), can = !rec.sheet && !rec.home; d.className = 'modal lib-dlg pg-dlg pe-dlg';
@@ -116,23 +135,6 @@ export function setupStage({ view: V, engine, store, pieces, settings, save, pop
       else if (a === 'cut') pic({ p: S[0].p, r: S[0].r, c: [0, 0, 1, 1] }, 900).then((full) => cutDialog({ ...S[0], c: cut(S[0]) }, (c, all) => { for (const x of all ? l : S) x.c = (c || [0, 0, 1, 1]).slice(); draw(); }, full));
     };
     draw(); if (put) add(put);
-  }
-  async function cutDialog(q, ok, full = null) {
-    full = full || await small({ p: q.p, r: q.r, c: [0, 0, 1, 1] }, 900); const d = document.createElement('div'); let c = (q.c || [0, 0, 1, 1]).slice(), g = null; d.className = 'modal lib-dlg cut-dlg';
-    d.innerHTML = `<div class="modal-card"><h3>Zuschneiden</h3><p class="muted small">Ziehe die Ränder oder Ecken des Rahmens.</p><div class="cut-box"><div class="cut-fr"><i></i><i></i><i></i><i></i></div></div><label class="sw"><input type="checkbox" data-all> <span>Für alle Seiten übernehmen</span></label><div class="row-inline end"><button class="btn" data-auto>Automatisch</button><button class="btn" data-full>Ganze Seite</button><span style="flex:1"></span><button class="btn" data-x>Abbrechen</button><button class="btn primary" data-ok>Übernehmen</button></div></div>`;
-    document.body.appendChild(d); const B = d.querySelector('.cut-box'), F = d.querySelector('.cut-fr'); B.prepend(full); const show = () => { F.style.cssText = `left:${c[0] * 100}%;top:${c[1] * 100}%;width:${(c[2] - c[0]) * 100}%;height:${(c[3] - c[1]) * 100}%`; }; show();
-    const at = (e) => { const r = B.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height, r]; };
-    B.onpointerdown = (e) => { const [x, y, r] = at(e), nx = 34 / r.width, ny = 34 / r.height, dl = Math.abs(x - c[0]), dr = Math.abs(x - c[2]), dt = Math.abs(y - c[1]), db = Math.abs(y - c[3]); g = { h: Math.min(dl, dr) < nx ? (dl < dr ? 0 : 2) : null, v: Math.min(dt, db) < ny ? (dt < db ? 1 : 3) : null, x, y, c: c.slice() }; B.setPointerCapture(e.pointerId); e.preventDefault(); };
-    B.onpointermove = (e) => {
-      if (!g) return; const [x, y] = at(e), dx = x - g.x, dy = y - g.y, lim = (v) => Math.max(0, Math.min(1, v)); c = g.c.slice();
-      if (g.h == null && g.v == null) { const mx = Math.max(-c[0], Math.min(1 - c[2], dx)), my = Math.max(-c[1], Math.min(1 - c[3], dy)); c = [c[0] + mx, c[1] + my, c[2] + mx, c[3] + my]; }
-      if (g.h === 0) c[0] = Math.min(lim(c[0] + dx), c[2] - 0.1); if (g.h === 2) c[2] = Math.max(lim(c[2] + dx), c[0] + 0.1); if (g.v === 1) c[1] = Math.min(lim(c[1] + dy), c[3] - 0.08); if (g.v === 3) c[3] = Math.max(lim(c[3] + dy), c[1] + 0.08); show();
-    };
-    B.onpointerup = B.onpointercancel = () => { g = null; };
-    d.onclick = (e) => {
-      if (e.target.closest('[data-x]')) d.remove(); else if (e.target.closest('[data-full]')) { c = [0, 0, 1, 1]; show(); } else if (e.target.closest('[data-auto]')) { c = inkBox(full) || [0, 0, 1, 1]; show(); }
-      else if (e.target.closest('[data-ok]')) { const n = c.map((v) => +v.toFixed(4)); d.remove(); ok(n[0] < 0.004 && n[1] < 0.004 && n[2] > 0.996 && n[3] > 0.996 ? null : n, d.querySelector('[data-all]').checked); }
-    };
   }
   // ---------- places and jumps ----------
   const sheet = () => (V.rec && V.rec.sheet ? V.rec.S : null); // notes, not a PDF
@@ -200,8 +202,9 @@ export function setupStage({ view: V, engine, store, pieces, settings, save, pop
   const tickUi = () => { playUi(); if (box.classList.contains('hidden')) return; const d = dur(), t = now(); q('.dr-t').textContent = `${mmss(t)} / ${mmss(d)}`; if (document.activeElement !== q('[data-r=pos]')) q('[data-r=pos]').value = d ? (t / d) * 1000 : 0; };
   async function loadAudio() {
     dropAudio(); const id = V.view.audio, rec = V.rec; if (!id) return; const r = await store.get('recordings', id).catch(() => null); if (V.rec !== rec) return; if (!r || !r.blob) { V.saveView({ audio: null, audioName: null }); return; }
-    R.url = URL.createObjectURL(r.blob); R.audio = new Audio(R.url); R.audio.preservesPitch = true; R.audio.playbackRate = V.view.rate || 1; R.audio.onloadedmetadata = draw; R.audio.onended = () => stop(true);
+    R.url = URL.createObjectURL(r.blob); R.audio = new Audio(R.url); R.audio.preservesPitch = true; R.audio.playbackRate = V.view.rate || 1; R.audio.volume = V.view.vol ?? 1; if (part().a) R.audio.currentTime = part().a; R.audio.onloadedmetadata = draw; R.audio.onended = () => stop(true);
   }
+  const part = () => (!R.made && (V.view.tracks || []).find((t) => t.id === V.view.audio)) || {}; // only a part of the recording: { a, b } in seconds
   // the accompaniment, played from the notes: everything, the own voice louder, or without it
   function makeDialog() {
     const S = sheet(), voc = S.own, L = [['', 'Alle Stimmen gleich laut'], ...(voc ? [['loud', `${esc(voc.name)} lauter`], ['minus', `ohne ${esc(voc.name)} (selbst singen)`]] : [])];
@@ -233,12 +236,12 @@ export function setupStage({ view: V, engine, store, pieces, settings, save, pop
   }
   function loop() {
     if (!R.on) return; const n = performance.now(), dt = Math.min(1, (n - R.last) / 1000); R.last = n; if (!R.audio) R.t += dt;
-    let t = now(); if (R.b != null && t >= R.b) { seek(R.a || 0); t = now(); } follow(t, dt * (R.audio ? R.audio.playbackRate : 1)); tickUi(); if (!R.audio && t >= dur()) { stop(true); return; } raf = requestAnimationFrame(loop);
+    let t = now(); if (R.b != null && t >= R.b) { seek(R.a || 0); t = now(); } if (R.audio && part().b && t >= part().b) { stop(true); return; } follow(t, dt * (R.audio ? R.audio.playbackRate : 1)); tickUi(); if (!R.audio && t >= dur()) { stop(true); return; } raf = requestAnimationFrame(loop);
   }
   const seek = (t) => { R.pg = null; if (R.audio) R.audio.currentTime = t; else R.t = t; };
   function begin() { cueAt = null; if (now() < 0.05 && !R.learn && V.view.follow !== false) V.goTo(0, 0, true); R.on = true; R.pg = null; R.last = performance.now(); if (R.audio) R.audio.play().catch((e) => { stop(); toast('Tonspur: ' + e.message, 3000); }); cancelAnimationFrame(raf); raf = requestAnimationFrame(loop); draw(); }
   function start() { const c = R.made ? '' : V.view.click; if (c && !metro.running) { metro.bpm = bpm(); metro.setBeats(beats()); quiet(); metro.accents[0] = 2; R.wait = true; metro.start(); return; } begin(); }
-  function stop(end = false) { const was = R.on || R.wait; R.on = R.wait = false; cancelAnimationFrame(raf); if (R.audio) R.audio.pause(); hush(); if (end) { seek(0); markBar(null); if (R.learn) learnt(); } if (was && V.rec) draw(); }
+  function stop(end = false) { const was = R.on || R.wait; R.on = R.wait = false; cancelAnimationFrame(raf); if (R.audio) R.audio.pause(); hush(); if (end) { seek(part().a || 0); markBar(null); if (R.learn) learnt(); } if (was && V.rec) draw(); }
   const toggle = () => { if (R.on || R.wait) stop(); else start(); playUi(); };
   function learnt() { const l = R.learn; R.learn = null; if (l && l.length > 1) { V.saveView({ turns: l }); toast(`${l.length - 1} Umblätter-Stellen gemerkt.`, 2400); } }
   box.addEventListener('click', (e) => {
@@ -332,7 +335,7 @@ export function setupStage({ view: V, engine, store, pieces, settings, save, pop
     tones: tonesPanel, voice, view, marks, run: () => { if (box.classList.toggle('hidden')) return; tb.classList.add('hidden'); draw(); },
     key: (e) => { const a = !e.ctrlKey && !e.metaKey && !e.altKey && keys()[e.key]; return a ? e.repeat || twice(a) || act(a) : false; }, twice,
     esc: () => { if (pick) { pick = null; V.onPick = null; } if (!tb.classList.contains('hidden')) { tb.classList.add('hidden'); return true; } if (box.classList.contains('hidden')) return false; box.classList.add('hidden'); return true; },
-    ready, opened: () => { clean(); more.opened(); trimRest(); V.enter(); V.toWant(); tb.classList.add('hidden'); R.t = 0; R.pg = null; R.learn = null; loadAudio().then(() => { if (!box.classList.contains('hidden')) draw(); }); },
+    ready, opened: () => { clean(); more.opened(); trimRest(); V.enter(); V.toWant(); tb.classList.add('hidden'); R.t = 0; R.pg = null; R.learn = null; loadAudio().then(() => { if (!box.classList.contains('hidden')) draw(); if (V.view.autoplay && R.audio && !R.on) start(); }); },
     closing: () => { more.closing(); stop(); R.learn = null; dropAudio(); pick = null; V.onPick = null; },
     halt: stop, staged: (on) => { more.quickHide(); more.over(false); if (on) { box.classList.add('hidden'); tb.classList.add('hidden'); } sing.stage(on); },
     turned: (cur) => { more.turned(); if (R.learn && R.on) R.learn.push({ t: +now().toFixed(2), pg: cur, ...(V.half ? { h: 1 } : {}) }); },

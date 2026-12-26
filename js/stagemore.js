@@ -7,6 +7,14 @@ const BTN = [['play', 'Mitlaufen: Start / Pause', 'play'], ['track', 'Tonspur ab
 /** pages from a text like "1, 3, 5-7" (counted from 1) */
 export function ranges(t, n) { const o = []; for (const q of String(t).split(/[,;\s]+/).filter(Boolean)) { const m = /^(\d+)(?:[-–](\d+))?$/.exec(q); if (!m) return null; const a = +m[1], b = +(m[2] || m[1]); if (a < 1 || b < 1 || a > n || b > n) return null; for (let i = a; a <= b ? i <= b : i >= b; i += a <= b ? 1 : -1) o.push(i - 1); } return o.length ? o : null; }
 
+/** the lines for MIDI commands that are sent when a piece opens */
+export function midiRows(ico) {
+  const num = (k, v, lo, hi, t) => `<label>${t}<input type="number" data-k="${k}" min="${lo}" max="${hi}" value="${v ?? ''}"></label>`;
+  const row = (q) => `<div class="mi-r"><select data-k="t" aria-label="Art"><option value="pc"${q.t === 'pc' ? ' selected' : ''}>Klang (Programm)</option><option value="cc"${q.t === 'cc' ? ' selected' : ''}>Regler</option></select>${num('ch', q.ch || 1, 1, 16, 'Kanal')}${q.t === 'pc' ? num('v', q.v || 1, 1, 128, 'Programm') + num('msb', q.msb, 0, 127, 'Bank MSB') + num('lsb', q.lsb, 0, 127, 'LSB') : num('no', q.no ?? 7, 0, 127, 'Regler') + num('v', q.v ?? 100, 0, 127, 'Wert')}<button class="mini" data-del title="Entfernen">${ico('trash')}</button></div>`;
+  const read = (d) => [...d.querySelectorAll('.mi-r')].map((r) => { const o = {}; r.querySelectorAll('[data-k]').forEach((x) => { if (x.value !== '') o[x.dataset.k] = x.dataset.k === 't' ? x.value : +x.value; }); return o; }).filter((o) => o.v != null);
+  const bind = (L) => { L.addEventListener('click', (e) => { if (e.target.closest('[data-del]')) e.target.closest('.mi-r').remove(); }); L.addEventListener('change', (e) => { if (e.target.dataset.k === 't') e.target.closest('.mi-r').outerHTML = row(e.target.value === 'pc' ? { t: 'pc', ch: 1, v: 1 } : { t: 'cc', ch: 1, no: 7, v: 100 }); }); };
+  return { row, read, bind };
+}
 export function setupMore({ pieces, V, R, act, small, metro, bpm, beats, hush, tonesNow, nameOf, ring, store, settings, save, pop, dialog, toast, esc, ico, look, song, sing, playTrack, pedalDialog }) {
   const root = V.root, el = (cls, html = '') => { const d = document.createElement('div'); d.className = cls; d.innerHTML = html; root.appendChild(d); return d; }, q = (s) => root.querySelector(s);
   // ---------- overview: slider with a look ahead ----------
@@ -43,12 +51,8 @@ export function setupMore({ pieces, V, R, act, small, metro, bpm, beats, hush, t
   }
   // ---------- programs of a keyboard or synthesizer that belong to the piece ----------
   function midiDialog() {
-    const num = (k, v, lo, hi, t) => `<label>${t}<input type="number" data-k="${k}" min="${lo}" max="${hi}" value="${v ?? ''}"></label>`;
-    const row = (q) => `<div class="mi-r"><select data-k="t" aria-label="Art"><option value="pc"${q.t === 'pc' ? ' selected' : ''}>Klang (Programm)</option><option value="cc"${q.t === 'cc' ? ' selected' : ''}>Regler</option></select>${num('ch', q.ch || 1, 1, 16, 'Kanal')}${q.t === 'pc' ? num('v', q.v || 1, 1, 128, 'Programm') + num('msb', q.msb, 0, 127, 'Bank MSB') + num('lsb', q.lsb, 0, 127, 'LSB') : num('no', q.no ?? 7, 0, 127, 'Regler') + num('v', q.v ?? 100, 0, 127, 'Wert')}<button class="mini" data-del title="Entfernen">${ico('trash')}</button></div>`;
-    const read = (d) => [...d.querySelectorAll('.mi-r')].map((r) => { const o = {}; r.querySelectorAll('[data-k]').forEach((x) => { if (x.value !== '') o[x.dataset.k] = x.dataset.k === 't' ? x.value : +x.value; }); return o; }).filter((o) => o.v != null);
-    const L0 = V.view.midi && V.view.midi.length ? V.view.midi : [{ t: 'pc', ch: 1, v: 1 }], d = dialog('MIDI beim Öffnen senden', `<p class="muted small">Stellt am angeschlossenen Klavier oder Synthesizer den passenden Klang ein, sobald dieses Stück aufgeht.</p><div class="mi-l">${L0.map(row).join('')}</div><div class="row-inline"><button class="mini" data-add>${ico('plus')} Befehl</button><button class="mini" data-try>${ico('play')} Jetzt senden</button></div>`, (x) => { const l = read(x); V.saveView({ midi: l.length ? l : null }); });
-    d.addEventListener('click', async (e) => { const r = e.target.closest('.mi-r'); if (e.target.closest('[data-add]')) d.querySelector('.mi-l').insertAdjacentHTML('beforeend', row({ t: 'pc', ch: 1, v: 1 })); else if (r && e.target.closest('[data-del]')) r.remove(); else if (e.target.closest('[data-try]')) { const n = await sing.midi(read(d)).catch(() => 0); toast(n ? 'Gesendet.' : 'Kein MIDI-Gerät mit Eingang gefunden.', 2200); } });
-    d.addEventListener('change', (e) => { if (e.target.dataset.k === 't') { const r = e.target.closest('.mi-r'); r.outerHTML = row(e.target.value === 'pc' ? { t: 'pc', ch: 1, v: 1 } : { t: 'cc', ch: 1, no: 7, v: 100 }); } });
+    const M = midiRows(ico), L0 = V.view.midi && V.view.midi.length ? V.view.midi : [{ t: 'pc', ch: 1, v: 1 }], d = dialog('MIDI beim Öffnen senden', `<p class="muted small">Stellt am angeschlossenen Klavier oder Synthesizer den passenden Klang ein, sobald dieses Stück aufgeht.</p><div class="mi-l">${L0.map(M.row).join('')}</div><div class="row-inline"><button class="mini" data-add>${ico('plus')} Befehl</button><button class="mini" data-try>${ico('play')} Jetzt senden</button></div>`, (x) => { const l = M.read(x); V.saveView({ midi: l.length ? l : null }); });
+    M.bind(d.querySelector('.mi-l')); d.addEventListener('click', async (e) => { if (e.target.closest('[data-add]')) d.querySelector('.mi-l').insertAdjacentHTML('beforeend', M.row({ t: 'pc', ch: 1, v: 1 })); else if (e.target.closest('[data-try]')) { const n = await sing.midi(M.read(d)).catch(() => 0); toast(n ? 'Gesendet.' : 'Kein MIDI-Gerät mit Eingang gefunden.', 2200); } });
   }
   // ---------- all pages ----------
   function overview() {
