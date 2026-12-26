@@ -2,7 +2,7 @@
 import { judge, summary, deviation, LEVELS, VERDICT } from './mitsing.js';
 
 const COL = { ok: '#17a34a', high: '#e08600', low: '#2f7de1', other: '#dc2626', none: '#9aa0ac' };
-export const DEF = { level: 'normal', own: 0.4, oct: true, lane: true, paint: true, echo: true, lag: null, voice: '' };
+export const DEF = { level: 'leicht', own: 0.4, oct: true, lane: true, paint: true, echo: true, lag: null, voice: '' };
 
 export function setupMitsing({ box, score, engine, settings, save, toast, esc, ico, noteName, dialog, transpose, practise, again, log, stopOther }) {
   const S = settings.mit = { ...DEF, ...(settings.mit || {}) }; let mic = null, run = null, raf = 0, idle = 0;
@@ -43,7 +43,7 @@ export function setupMitsing({ box, score, engine, settings, save, toast, esc, i
     if (!run) return; const L = lag(), t = f.t - L; while (run.N.length && run.N[0].b + 0.08 < t) check(run.N.shift(), L); if (run.live) return; if (!run.N.length || t > run.end + 0.4) finish();
   }
   function check(n, L) {
-    if (n.b - n.a < 0.09) return; if (run.end != null && n.a > run.end - 0.15) return; const F = mic.F.filter((f) => f.t >= n.a + L - 0.12 && f.t <= Math.min(n.b, run.end ?? 1e9) + L).map((f) => ({ ...f, t: f.t - L })), r = { ...judge(F, n, opts()), meas: n.meas, n: n.src, m: n.m }; run.R.push(r);
+    if (n.b - n.a < 0.09) return; if (run.end != null && n.a > run.end - 0.15) return; const F = mic.F.filter((f) => f.t >= n.a + L - 0.12 && f.t <= Math.min(n.b, run.end ?? 1e9) + L).map((f) => ({ ...f, t: f.t - L })), r = { ...judge(F, n, opts()), meas: n.meas, n: n.src, m: n.m, F: F.map(({ t, f, c, alt, lev, floor, y }) => ({ t, f, c, alt, lev, floor, y })), at: n }; run.R.push(r);
     if (S.paint) paint(r); score.sungNote(r.v, n.meas);
   }
   const opts = () => ({ level: S.level, octave: S.oct, hz: (m) => engine.freq(m) });
@@ -56,10 +56,11 @@ export function setupMitsing({ box, score, engine, settings, save, toast, esc, i
 
   // ---------- colours in the sheet ----------
   let map = null;
-  function elOf(src) { const get = () => { const g = map && map.get(src); if (!g) return null; try { const e = g.vfnote && g.vfnote[0].getAttribute('el'); return e && e.isConnected !== false && e.querySelectorAll ? [e, g.vfnoteIndex || 0] : g.getSVGGElement ? [g.getSVGGElement(), 0] : null; } catch (e) { return null; } }; let e = get(); if (e && e[0] && e[0].isConnected) return e; map = new Map(); for (const row of (score.osmd && score.osmd.GraphicSheet && score.osmd.GraphicSheet.MeasureList) || []) for (const m of row || []) for (const se of (m && m.staffEntries) || []) for (const ve of se.graphicalVoiceEntries || []) for (const g of ve.notes || []) if (g.sourceNote) map.set(g.sourceNote, g); e = get(); return e && e[0] ? e : null; }
+  function elOf(src) { const get = () => { const g = map && map.get(src); if (!g) return null; try { const e = g.vfnote && g.vfnote[0].getAttribute('el'); return e && e.isConnected !== false && e.querySelectorAll ? [e, g.vfnoteIndex || 0] : g.getSVGGElement ? [g.getSVGGElement(), 0] : null; } catch (e) { return null; } }; let e = get(); if (e && e[0] && e[0].isConnected) return e; if (map && map.fresh) return null; map = new Map(); map.fresh = true; setTimeout(() => { if (map) map.fresh = false; }, 0); for (const row of (score.osmd && score.osmd.GraphicSheet && score.osmd.GraphicSheet.MeasureList) || []) for (const m of row || []) for (const se of (m && m.staffEntries) || []) for (const ve of se.graphicalVoiceEntries || []) for (const g of ve.notes || []) if (g.sourceNote) map.set(g.sourceNote, g); e = get(); return e && e[0] ? e : null; }
   function tint(src, c) { const e = elOf(src); if (!e) return; const H = e[0].querySelectorAll('.vf-notehead'), h = H.length > 1 ? H[e[1]] || H[0] : H[0] || e[0]; for (const p of h.querySelectorAll('path')) { p.style.fill = c; if (c) p.style.stroke = c; else p.style.removeProperty('stroke'); } }
   const paint = (r) => { if (r.n) tint(r.n, COL[r.v]); }, wipe = (q) => q.R.forEach((r) => r.n && tint(r.n, ''));
-  function repaint() { if (run && S.paint) run.R.forEach(paint); }
+  /** the sheet was drawn anew (zoom, turned device): the colours belong on the new notes */
+  function repaint() { map = null; if (run && S.paint) run.R.forEach(paint); }
 
   // ---------- the lane: what comes, what was sung ----------
   function show() { const on = S.lane && score.mode === 'sing' && score.steps.length > 0; lane.classList.toggle('hidden', !on); box.classList.toggle('mit-on', on); if (on && !raf) raf = requestAnimationFrame(draw); }
@@ -75,9 +76,9 @@ export function setupMitsing({ box, score, engine, settings, save, toast, esc, i
     for (const n of N) { const on = cur >= n.a && cur < n.b, v = n.b < cur ? seen.get(n.n) : null; g.fillStyle = v ? COL[v] : on ? css.getPropertyValue('--accent') : css.getPropertyValue('--muted'); g.globalAlpha = v || on ? 1 : 0.55; g.beginPath(); g.roundRect(x(n.a) + 1, y(n.m) - bh / 2, Math.max(4, x(n.b) - x(n.a) - 3), bh, bh / 2); g.fill(); g.globalAlpha = 1; if (n.a > cur && x(n.b) - x(n.a) > 24) { g.fillStyle = css.getPropertyValue('--text') || '#fff'; g.fillText(noteName(n.m), x(n.a) + 3, y(n.m) - bh / 2 - 8); } }
     g.fillStyle = css.getPropertyValue('--text') || '#fff'; g.globalAlpha = 0.5; g.fillRect(0.3 * w, 0, 1.5, h); g.globalAlpha = 1; let near = null, px = null; g.lineWidth = 3; g.lineCap = 'round';
     for (const f of F) { const t = f.t - L - score.t0, n = N.find((q) => t >= q.a - 0.1 && t < q.b) || null, d = n ? deviation(f, n.m, { ...opts(), others: [] }) : null; if (d == null) { px = null; continue; } const p = [x(t), Math.max(3, Math.min(h - 3, y(n.m + d / 100)))]; g.strokeStyle = Math.abs(d) <= LEVELS[S.level].tol ? COL.ok : Math.abs(d) < 130 ? (d > 0 ? COL.high : COL.low) : COL.other; g.beginPath(); g.moveTo(...(px || [p[0] - 1, p[1]])); g.lineTo(...p); g.stroke(); px = p; near = { d, n, t }; }
-    const txt = !score.playing ? 'Drück ▶ und sing mit' : near && cur - near.t < 0.6 ? (Math.abs(near.d) <= LEVELS[S.level].tol ? ['passt', COL.ok] : near.d > 0 ? ['zu hoch', Math.abs(near.d) < 130 ? COL.high : COL.other] : ['zu tief', Math.abs(near.d) < 130 ? COL.low : COL.other]) : N.some((n) => cur > n.a + 0.5 && cur < n.b) ? 'Ich höre dich nicht' : ''; const t = Array.isArray(txt) ? txt[0] : txt; if (now.textContent !== t) now.textContent = t; now.style.color = Array.isArray(txt) ? txt[1] : '';
+    const txt = !score.playing ? 'Drück ▶ und sing mit' : mic && mic.last && mic.last.mic > 0.35 ? ['zu laut fürs Mikrofon', COL.high] : near && cur - near.t < 0.6 ? (Math.abs(near.d) <= LEVELS[S.level].tol ? ['passt', COL.ok] : near.d > 0 ? ['zu hoch', Math.abs(near.d) < 130 ? COL.high : COL.other] : ['zu tief', Math.abs(near.d) < 130 ? COL.low : COL.other]) : N.some((n) => cur > n.a + 0.5 && cur < n.b) ? 'Ich höre dich nicht' : ''; const t = Array.isArray(txt) ? txt[0] : txt; if (now.textContent !== t) now.textContent = t; now.style.color = Array.isArray(txt) ? txt[1] : '';
   }
-  function set(p) { Object.assign(S, p); save(); aim(); if ('echo' in p && mic) mic.W.postMessage({ cancel: S.echo }); if ('paint' in p && run) { if (S.paint) repaint(); else wipe(run); } show(); }
+  function set(p) { Object.assign(S, p); save(); aim(); if ('level' in p && run && run.R.length) { for (const r of run.R) if (r.F) Object.assign(r, judge(r.F, r.at, opts())); repaint(); } if ('echo' in p && mic) mic.W.postMessage({ cancel: S.echo }); if ('paint' in p && run) { if (S.paint) repaint(); else wipe(run); } show(); }
   function state() { if (!mic) return 'Das Mikrofon geht an, wenn du startest.'; const f = mic.last || {}; return `Mikrofon ${f.mic > 0.05 ? 'laut' : f.mic > 0.008 ? 'gut' : 'leise'} · ${S.echo ? (f.delay != null ? `Lautsprecher erkannt, Verzögerung ${Math.round(f.delay * 1000)} ms` : 'kein Lautsprecher zu hören (Kopfhörer)') : 'Lautsprecher wird nicht herausgerechnet'}`; }
   return { S, voices, voice, setVoice, set, aim, begin, plan, ended, close, show, repaint, state, clear: () => { if (run) wipe(run); run = null; draw.c = null; }, get last() { return run && run.R; }, get mic() { return mic; } };
 }

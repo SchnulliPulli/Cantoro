@@ -53,7 +53,7 @@ export function initKontext(H) {
     if (f && touch) return; // the handles for marking text on phones and tablets
     e.preventDefault(); const { clientX: x, clientY: y } = e;
     if (f) { H.pop(x, y, field(f)); return; }
-    if (t.closest('#popMenu, #edCtx, #dtMenu, #toolsPop')) return;
+    if (t.closest('#popMenu, #edCtx, #dtMenu')) return;
     const A = AREAS.find(([s]) => t.closest(s));
     if (touch && !(A && A[1])) return;
     let items = A ? await A[2](t.closest(A[0]), x, y) : t.closest('dialog, .modal, .ed-props, .nq, .plaus, #cmdPal, .tour, #edSheet, .kb-bar') ? null : general();

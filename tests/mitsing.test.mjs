@@ -21,4 +21,7 @@ const falsch=mel.map((m,i)=>i%3===1?m+2:m),luecke=mel.map((m,i)=>i%4===2?0:m);
 
 let F=0;const min=(o,name,want)=>{const n=judge(o,name);if(n<want){F++;console.log('FEHLER: erwartet mindestens',want)}};
 min({},'alles richtig gesungen',23);min({sung:null},'niemand singt',22);min({sung:falsch},'jeder 3. Ton falsch',22);min({sung:luecke},'jeder 4. Ton fehlt',22);min({echo:1.2,dist:5},'verzerrender Lautsprecher',22);min({echo:1.2,dist:5,sung:null},'dito, niemand singt',21);min({echo:0,lag:2400},'Kopfhoerer',22);min({vg:.04},'leise gesungen',22);
+// die fuenf Stufen: derselbe Ton, verschieden weit daneben
+{const st=['anfang','leicht','normal','genau','profi'],got=c=>st.filter(l=>judgeN(Array.from({length:40},(_,i)=>({t:i*.016,f:hz(60)*2**(c/1200),c:.95,alt:[],lev:.05,floor:.0001,y:0})),{m:60,a:0,b:.64},{level:l}).v==='ok').length;
+const G=[0,20,-33,55,-80,100,200].map(got);console.log('Stufen bei 0, 20, -33, 55, -80, 100, 200 Cent:',G.join(' '));if(G.join()!=='5,4,3,2,1,0,0'){F++;console.log('FEHLER Stufen')}}
 if(F){console.log(F,'Fehler');process.exit(1)}console.log('Mitsingen ok');
