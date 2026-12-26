@@ -23,6 +23,7 @@
   </defs>
   <symbol id="i-piano" viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="16" rx="2.5"/><path d="M8.5 13v7M15.5 13v7M12 13v7"/><rect x="6.6" y="4" width="3.6" height="9" rx=".6" fill="currentColor" stroke="none"/><rect x="13.8" y="4" width="3.6" height="9" rx=".6" fill="currentColor" stroke="none"/></symbol>
   <symbol id="i-music" viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></symbol>
+  <symbol id="i-sing" viewBox="0 0 24 24"><circle cx="9.7" cy="13.8" r="7.2"/><path d="M5.9 12.3q1.2-1.5 2.4 0M11.1 12.3q1.2-1.5 2.4 0"/><ellipse cx="9.7" cy="16.8" rx="1.7" ry="2"/><path d="M19.2 8.6V2.4l3 1.4"/><circle cx="17.9" cy="8.6" r="1.3" fill="currentColor"/></symbol>
   <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M19 10v1a7 7 0 0 1-14 0v-1"/><path d="M12 18v4"/></symbol>
   <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="12" r="5.5"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/></symbol>
   <symbol id="i-metro" viewBox="0 0 24 24"><path d="M9.2 3h5.6L19 21H5L9.2 3z"/><path d="M12 15l5-9"/><path d="M7.2 15h9.6"/></symbol>
@@ -114,10 +115,11 @@ try { const p = new URLSearchParams(location.search), s = JSON.parse(localStorag
     <div class="brand" title="Cantoro"><svg class="logo"><use href="#i-logo"/></svg><span class="brand-text">Cantoro</span></div>
     <div id="pageTitle" class="page-title">Klavier</div>
     <nav class="tabs" role="tablist">
+      <button class="tab" data-tab="sing" role="tab" title="Singen: Noten vom Blatt, für Probe und Auftritt"><svg class="i"><use href="#i-sing"/></svg><span class="tl">Singen</span></button>
+      <button class="tab" data-tab="score" role="tab" title="Üben: anhören, mitsingen, mitspielen (Alt+2)"><svg class="i"><use href="#i-music"/></svg><span class="tl">Üben</span></button>
       <button class="tab active" data-tab="play" role="tab" title="Klavier (Alt+1)"><svg class="i"><use href="#i-piano"/></svg><span class="tl">Klavier</span></button>
-      <button class="tab" data-tab="score" role="tab" title="Noten: singen, üben, Editor mit Scannen (Alt+2 / Alt+7 / Alt+0)"><svg class="i"><use href="#i-music"/></svg><span class="tl">Noten</span></button>
-      <button class="tab" data-tab="tools" data-group="tools" id="toolsTabBtn" role="tab" aria-haspopup="menu" title="Tools: Gesang, Training, Stimmgerät, Metronom, Gitarre"><svg class="i"><use href="#i-grid"/></svg><span class="tl">Tools</span><svg class="i sm tab-caret"><use href="#i-down"/></svg></button>
-      <button class="tab" data-tab="settings" role="tab" title="Einstellungen (Alt+6)"><svg class="i"><use href="#i-gear"/></svg><span class="tl">Einstellungen</span></button>
+      <button class="tab" data-tab="edit" role="tab" aria-haspopup="menu" title="Editor: Notensatz (Alt+7) oder Scannen (Alt+0)"><svg class="i"><use href="#i-pen"/></svg><span class="tl">Editor</span><svg class="i sm tab-caret"><use href="#i-down"/></svg></button>
+      <button class="tab" id="tabMore" role="tab" aria-haspopup="menu" title="Mehr: Tools, Einstellungen, Klang, Hilfe"><svg class="i"><use href="#i-menu"/></svg><span class="tl">Mehr</span></button>
     </nav>
     <div class="top-actions">
       <span id="streakBadge" class="streak-badge hidden" title="Übe-Serie"></span>
@@ -125,7 +127,6 @@ try { const p = new URLSearchParams(location.search), s = JSON.parse(localStorag
       <button id="findBtn" class="icon-btn" title="Suchen: Stück, Funktion, Einstellung (Strg+K)" aria-label="Suchen"><svg class="i"><use href="#i-search"/></svg></button>
       <button id="micBtn" class="icon-btn" title="Mikrofon hört zu – ausschalten"><svg class="i"><use href="#i-mic"/></svg></button>
       <button id="reloadBtn" class="icon-btn desk-only" title="Neu laden"><svg class="i"><use href="#i-reload"/></svg></button>
-      <button id="menuBtn" class="icon-btn" title="Menü"><svg class="i"><use href="#i-menu"/></svg></button>
     </div>
   </header>
   <div id="docTabs" class="doctabs" role="tablist" aria-label="Geöffnete Stücke">
@@ -134,15 +135,6 @@ try { const p = new URLSearchParams(location.search), s = JSON.parse(localStorag
     <button id="dtSave" class="dt-save hidden" title="Stück in „Dateien“ speichern (Strg+S)"><svg class="i"><use href="#i-download"/></svg><span>Speichern</span></button>
     <button id="dtAdd" class="dt-add" title="Neues Stück in neuem Tab (Alt+N)"><svg class="i"><use href="#i-plus"/></svg></button>
     <button id="dtMore" class="dt-add" title="Tab-Menü: duplizieren, umbenennen, schließen, alle Tabs"><svg class="i"><use href="#i-down"/></svg></button>
-    <div id="edPart" class="dt-view ed-part" role="group" aria-label="Editor">
-      <button data-part="edit" title="Notensatz: Noten schreiben und ändern (Alt+7)"><svg class="i"><use href="#i-pen"/></svg><span>Notensatz</span></button>
-      <button data-part="scan" title="Scannen: Foto, Kamera oder PDF wird zu Noten (Alt+0)"><svg class="i"><use href="#i-camera"/></svg><span>Scannen</span></button>
-    </div>
-    <div id="dtView" class="dt-view" role="radiogroup" aria-label="Ansicht">
-      <button data-view="sing" title="Singen, proben und aufführen: nur das Blatt, mit Anfangstönen, Begleitung und Blättern"><svg class="i"><use href="#i-mic"/></svg><span>Singen<i class="dt-w"> &amp; Aufführen</i></span></button>
-      <button data-view="score" title="Ansehen, anhören und üben (Alt+2)"><svg class="i"><use href="#i-music"/></svg><span>Ansehen &amp; Üben</span></button>
-      <button data-view="edit" title="Editor: Noten schreiben, ändern und scannen (Alt+7)"><svg class="i"><use href="#i-pen"/></svg><span>Editor</span></button>
-    </div>
     <button id="dtSide" class="dt-add dt-side" aria-haspopup="menu" title="Bedienung oben oder neben den Noten" aria-label="Bedienung oben oder neben den Noten"><svg class="i"><use href="#i-cols"/></svg></button>
   </div>
   <div id="dtMenu" class="dt-menu hidden"></div>
@@ -155,14 +147,6 @@ try { const p = new URLSearchParams(location.search), s = JSON.parse(localStorag
     </div>
   </div></div>
   <div id="popMenu" class="dt-menu pop-menu hidden" role="menu"></div>
-  <div id="toolsPop" class="tools-pop hidden" role="menu">
-    <button class="tp-i" data-tab="voice" role="menuitem"><svg class="i"><use href="#i-mic"/></svg><span><b>Gesang</b><small>Stimme, Tonhöhe, Singen nach Noten</small></span><kbd>Alt+3</kbd></button>
-    <button class="tp-i" data-tab="trainer" role="menuitem"><svg class="i"><use href="#i-target"/></svg><span><b>Training</b><small>Gehör, Noten lesen, Übungsplan</small></span><kbd>Alt+4</kbd></button>
-    <button class="tp-i" data-tab="tune" role="menuitem"><svg class="i"><use href="#i-fork"/></svg><span><b>Stimmgerät</b><small>Instrument und Stimme stimmen</small></span><kbd>Alt+9</kbd></button>
-    <button class="tp-i" data-tab="tools" role="menuitem"><svg class="i"><use href="#i-metro"/></svg><span><b>Metronom</b><small>Takt, Tempo, Taktarten</small></span><kbd>Alt+5</kbd></button>
-    <button class="tp-i" data-tab="arrange" role="menuitem"><svg class="i"><use href="#i-arr"/></svg><span><b>Arrangieren</b><small>Stück für Chor, Klavier, Ensemble</small></span></button>
-    <button class="tp-i" data-tab="guitar" role="menuitem"><svg class="i"><use href="#i-guitar"/></svg><span><b>Gitarre</b><small>Griffe, Lehrer, Griffbrett</small></span><kbd>Alt+8</kbd></button>
-  </div>
   <nav id="toolsBar" class="tools-bar" aria-label="Tools">
     <button data-tab="voice"><svg class="i"><use href="#i-mic"/></svg><span>Gesang</span></button>
     <button data-tab="trainer"><svg class="i"><use href="#i-target"/></svg><span>Training</span></button>
@@ -217,6 +201,7 @@ try { const p = new URLSearchParams(location.search), s = JSON.parse(localStorag
           </select></div>
           <div class="tempo" title="Tempo"><svg class="i"><use href="#i-clock"/></svg><input type="range" id="tempo" min="25" max="200" value="100" step="any" aria-label="Tempo in Prozent"><button id="tempoVal" class="tempo-b" aria-haspopup="dialog" title="Tempo genau einstellen: BPM oder Prozent"><b id="tempoBpm">♩ = –</b><small id="tempoPct">100 %</small></button></div>
           <button id="startToneBtn" class="btn icon ghost" title="Anfangston: Tonika-Akkord + erster Ton deiner Stimme (Enter)"><svg class="i"><use href="#i-fork"/></svg></button>
+          <button id="miniBtn" data-mini class="btn icon ghost" title="Kleines Klavier über den Noten: verschieben und beliebig groß ziehen"><svg class="i"><use href="#i-piano"/></svg></button>
           <button id="focusBtn" class="btn icon ghost" title="Vollbild zum Üben: nur Noten und Klavier (F)"><svg class="i"><use href="#i-expand"/></svg></button>
           <button id="moreBtn" class="btn icon ghost" title="Übe-Optionen"><svg class="i"><use href="#i-sliders"/></svg></button>
           <span id="singLive" class="sing-live hidden"></span>
@@ -1455,6 +1440,7 @@ try { const p = new URLSearchParams(location.search), s = JSON.parse(localStorag
       <button class="kb-btn" id="scrollLock" title="Schiebe-Modus: Wischen verschiebt die Tastatur statt zu spielen"><svg class="i"><use href="#i-move"/></svg></button>
       <button class="kb-btn pm-only" id="pmDual" title="Zwei Tastaturen übereinander"><svg class="i"><use href="#i-layers"/></svg></button>
       <button class="kb-btn" id="kbMetro" title="Metronom an/aus (Einstellungen unter Metronom)"><svg class="i"><use href="#i-metro"/></svg></button>
+      <button class="kb-btn kb-pc hidden" id="kbPc"></button>
       <button class="kb-btn desk" id="helpBtn" title="Tastenkürzel (F1 / ?)"><svg class="i"><use href="#i-keyboard"/></svg></button>
       <span class="kb-info" id="kbInfo"></span>
       <button class="kb-btn pedal" id="pedalBtn" title="Haltepedal (Sustain)">Pedal</button>
@@ -1464,11 +1450,11 @@ try { const p = new URLSearchParams(location.search), s = JSON.parse(localStorag
 
   <div id="backupNag" class="backup-nag hidden" role="status"><svg class="i"><use href="#i-download"/></svg><span id="backupNagTxt">Zeit für eine Sicherung deiner Noten.</span><button class="btn primary" id="backupNagGo">Sichern</button><button class="btn ghost" id="backupNagLater">Später</button></div>
   <nav id="bottomNav" class="bottom-nav">
-    <button class="bn" data-tab="play"><svg class="i"><use href="#i-piano"/></svg>Klavier</button>
-    <button class="bn" data-tab="sing"><svg class="i"><use href="#i-mic"/></svg>Singen</button>
+    <button class="bn" data-tab="sing"><svg class="i"><use href="#i-sing"/></svg>Singen</button>
     <button class="bn" data-tab="score"><svg class="i"><use href="#i-music"/></svg>Üben</button>
-    <button class="bn" data-tab="edit"><svg class="i"><use href="#i-pen"/></svg>Editor</button>
-    <button class="bn" id="bnMore"><svg class="i"><use href="#i-menu"/></svg>Mehr</button>
+    <button class="bn" data-tab="play"><svg class="i"><use href="#i-piano"/></svg>Klavier</button>
+    <button class="bn" data-tab="edit" aria-haspopup="menu"><svg class="i"><use href="#i-pen"/></svg>Editor</button>
+    <button class="bn" id="bnMore" aria-haspopup="menu"><svg class="i"><use href="#i-menu"/></svg>Mehr</button>
   </nav>
 </div>
 <div id="toast" class="toast hidden"></div>
@@ -1478,9 +1464,9 @@ try { const p = new URLSearchParams(location.search), s = JSON.parse(localStorag
     <div class="menu-grip"></div>
     <div class="menu-head"><svg class="logo"><use href="#i-logo"/></svg><div><b>Cantoro</b><span class="muted small" id="menuSub">Klavier · Noten · Stimme</span></div></div>
     <button class="menu-find" data-act="find" data-dup="#findBtn"><svg class="i"><use href="#i-search"/></svg><span>Stück, Funktion oder Einstellung suchen …</span></button>
-    <div class="menu-list" data-dup=".tabs [data-tab=settings]"><button class="ml" data-tab="settings"><svg class="i"><use href="#i-gear"/></svg>Einstellungen</button></div>
+    <div class="menu-list"><button class="ml" data-tab="settings"><svg class="i"><use href="#i-gear"/></svg>Einstellungen</button></div>
     <div class="menu-sec">Tools</div>
-    <div class="menu-list menu-tools" data-dup="#toolsTabBtn">
+    <div class="menu-list menu-tools">
       <button class="ml" data-tab="voice"><svg class="i"><use href="#i-mic"/></svg>Gesang</button>
       <button class="ml" data-tab="trainer"><svg class="i"><use href="#i-target"/></svg>Training</button>
       <button class="ml" data-tab="tune"><svg class="i"><use href="#i-fork"/></svg>Stimmgerät</button>

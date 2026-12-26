@@ -23,6 +23,7 @@ import { audioExport, voicesOf } from './audiofile.js';
 import { layWords, cleanLay, LAY0 } from './pagelay.js';
 import { setupEinlesen } from './einlesen.js';
 import { listName, PARTS as NAME_PARTS, READY as NAME_READY } from './listname.js';
+import { setupMini } from './miniklavier.js';
 import { start as spendeStart, fresh as spendeFresh, canGive, gives, decide } from './spende.js';
 import { privacy, privacyFirst } from './datenschutz.js';
 import { setupPaar } from './paar.js';
@@ -603,7 +604,7 @@ $('kbFold').onclick = () => {
   // opened or folded by hand stays that way, for reading and for editing on its own
   if (inNotes()) { settings.kbOpen = { ...settings.kbOpen, [activeTab]: !f }; saveSettings(); }
   else if (isPhone && !isPortrait() && activeTab !== 'play') { settings.kbOpenL = !f; saveSettings(); }
-  applyKbH();
+  applyKbH(); if (activeTab === 'edit') pcAuto();
   if (!f) setTimeout(() => kbs.forEach((k) => k.clampScroll()), 50);
 };
 const octave = (d) => (rowsLinked() ? kbs.slice(1) : kbs).forEach((k) => k.scrollOctave(d));
@@ -654,28 +655,17 @@ $('scrollLock').onclick = () => {
 // navigation by the user: "Klavier" opens the keys-only view – on phones in real fullscreen,
 // on tablets and computers it fills the app window (the window itself stays as it is)
 function navTo(t) {
-  // two entries of their own at the bottom of the phone; "Noten" in the top bar opens the view that was used last
-  if (getComputedStyle($('bottomNav')).display !== 'none') { if (inNotes(t) && inNotes() && (t !== activeTab || t === 'sing')) { if (t !== 'sing' && activeTab !== 'sing') $('library').classList.add('hidden'); notesView(t); return; } }
-  else if (activeTab === 'sing' && inNotes(t) && t !== 'sing') { notesView(t); return; } // the piece on the stand comes along
-  else if (t === 'score' && !inNotes() && ['edit', 'sing'].includes(settings.notenView)) t = settings.notenView;
+  if (inNotes(t) && inNotes() && (t !== activeTab || t === 'sing')) { if (t !== 'sing' && activeTab !== 'sing') $('library').classList.add('hidden'); notesView(t); return; } // the same piece in another view
   showTab(t); if (t === 'sing') singHome();
   if (t === 'play' && isPhone && settings.playKeys && !pianoMode) setPianoMode(true); // keys-only fullscreen: phones only
 }
+const mini = setupMini({ settings, save: () => saveSettings(), down: (m, v) => userDown(m, v), up: (m) => userUp(m), nameOf: (m) => noteName(m, settings.naming), ico, where: () => activeTab === 'sing' || activeTab === 'score', onChange: (on) => { document.querySelectorAll('[data-mini]').forEach((b) => b.classList.toggle('on', on)); } });
 const TOOL_TABS = ['voice', 'trainer', 'tune', 'tools', 'arrange', 'guitar'];
-document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => { if (b.dataset.group) openToolsPop(); else navTo(b.dataset.tab); }));
-// "Tools" in the top bar: a small menu with tuner, metronome & recordings, guitar
-function openToolsPop(on = $('toolsPop').classList.contains('hidden')) {
-  const pop = $('toolsPop');
-  pop.classList.toggle('hidden', !on);
-  if (!on) return;
-  const r = $('toolsTabBtn').getBoundingClientRect();
-  pop.style.top = Math.round(r.bottom + 6) + 'px';
-  pop.style.left = Math.round(Math.max(8, Math.min(r.left, innerWidth - pop.offsetWidth - 8))) + 'px';
-  pop.querySelectorAll('.tp-i').forEach((b) => b.classList.toggle('on', b.dataset.tab === activeTab));
+document.querySelectorAll('.tab[data-tab], #bottomNav [data-tab]').forEach((b) => b.addEventListener('click', () => { if (b.dataset.tab === 'edit') editorMenu(b); else navTo(b.dataset.tab); }));
+/** "Editor" has two parts, chosen in a small menu under the entry */
+function editorMenu(b) {
+  popMenu(b, [['pen', '<b>Notensatz</b>', 'Alt+7', () => navTo('edit'), activeTab === 'edit' || null], ['camera', omr.busy ? '<b>Scannen</b> <em class="pm-run">läuft</em>' : '<b>Scannen</b>', 'Alt+0', () => navTo('scan'), activeTab === 'scan' || null]]);
 }
-$('toolsPop').onclick = (e) => { const b = e.target.closest('[data-tab]'); if (b) { openToolsPop(false); navTo(b.dataset.tab); } };
-document.addEventListener('pointerdown', (e) => { if (!$('toolsPop').classList.contains('hidden') && !e.target.closest('#toolsPop, #toolsTabBtn')) openToolsPop(false); }, true);
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('toolsPop').classList.contains('hidden')) openToolsPop(false); });
 $('toolsBar').onclick = (e) => { const b = e.target.closest('[data-tab]'); if (b) navTo(b.dataset.tab); };
 document.addEventListener('visibilitychange', () => { if (document.hidden && mit && !score.playing) mit.close(); });
 window.__showTab = (t) => showTab(t); // used by the layout checks in tests
@@ -693,20 +683,17 @@ function showTab(t) {
   plog.area = t === 'trainer' ? trainerMode : t;
   if (t === 'trainer' && trainerMode === 'dash') renderDash();
   $('pageTitle').textContent = TITLES[t] || '';
-  const navT = inNotes(t) || t === 'scan' ? 'score' : t, ed = t === 'scan' ? 'edit' : t; // "Noten" = singing, practising and the editor; writing and scanning are the two halves of the editor
-  document.querySelectorAll('#bottomNav [data-tab]').forEach((b) => b.classList.toggle('active', b.dataset.tab === ed));
-  document.querySelectorAll('#edPart [data-part]').forEach((b) => { b.classList.toggle('on', b.dataset.part === t); b.setAttribute('aria-pressed', b.dataset.part === t); });
-  $('bnMore').classList.toggle('active', TOOL_TABS.includes(t) || t === 'settings');
+  const ed = t === 'scan' ? 'edit' : t; // writing and scanning are the two parts of the editor
+  document.querySelectorAll('#bottomNav [data-tab], .tabs [data-tab]').forEach((b) => b.classList.toggle('active', b.dataset.tab === ed));
+  ['bnMore', 'tabMore'].forEach((id) => $(id).classList.toggle('active', TOOL_TABS.includes(t) || t === 'settings'));
   document.querySelectorAll('#menu [data-tab]').forEach((b) => b.classList.toggle('on', b.dataset.tab === t));
   if (TOOL_TABS.includes(t) && settings.lastTool !== t) { settings.lastTool = t; saveSettings(); }
-  document.querySelectorAll('#dtView [data-view]').forEach((b) => b.classList.toggle('on', b.dataset.view === ed));
   if (was === 'sing' && t !== 'sing') singLeave();
   if (inNotes(t)) { if (settings.notenView !== t) { settings.notenView = t; saveSettings(); } }
   else $('library').classList.add('hidden');
   if (t !== 'tune' && typeof tuner !== 'undefined' && tuner.running) tnStop();
   if (t !== 'guitar' && typeof chordL !== 'undefined') gStopAll();
-  foldFor(was); applyKbH();
-  document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b.dataset.group ? TOOL_TABS.includes(navT) : b.dataset.tab === navT));
+  foldFor(was); applyKbH(); mini.sync(); if (t === 'edit' || was === 'edit') pcAuto();
   document.querySelectorAll('#toolsBar [data-tab]').forEach((b) => b.classList.toggle('on', b.dataset.tab === t));
   document.querySelectorAll('.panel').forEach((p) => p.classList.toggle('active', p.id === 'tab-' + t));
   if (t !== 'score' && score.playing) score.pause();
@@ -1159,9 +1146,10 @@ mit = setupMitsing({
   stopOther: () => setMic(false), again: () => { score.seek(score.loop.on ? score.loopRange()[0] : 0); $('playBtn').click(); }, practise: (a, b) => { ueben.part(a, b); score.gotoMeasure(a); },
   log: (p) => { const k = currentPiece && currentPiece.settings, l = (k && k.sung) || []; savePieceSettings({ sung: [...l, p].slice(-20) }); return l.length ? l[l.length - 1] : null; },
 });
-ueben = setupUeben({ root: $('moreRow'), score, settings, save: saveSettings, mit, ico, esc, toast: (m, ms) => toast(m, ms), setMode, setTempo: setPct, tempo: () => +$('tempo').value, check: setCheck, bar: () => score.currentMeasure(), fit: fitOpts, start: () => { if (matchMedia('(max-width: 700px)').matches || !$('app').classList.contains('side')) showOpts(false); $('playBtn').click(); },
+ueben = setupUeben({ root: $('moreRow'), score, settings, save: saveSettings, mit, ico, esc, toast: (m, ms) => toast(m, ms), setMode, setTempo: setPct, tempo: () => +$('tempo').value, check: setCheck, bar: () => score.currentMeasure(), fit: fitOpts, start: (same) => { if (!$('app').classList.contains('side')) showOpts(same ? undefined : true); },
   worst: () => { const p = problemSpots(score.measStats)[0]; return p ? [p.a, p.b] : null; }, setLoop: (r) => { $('loopOn').checked = !!r; if (r) { $('loopA').value = r[0]; $('loopB').value = r[1]; } applyLoop(); if (r) score.gotoMeasure(r[0]); } });
 $('moreBtn').onclick = () => showOpts();
+$('playBtn').addEventListener('click', () => { if (!$('app').classList.contains('side')) showOpts(false); }); // the sheet is needed now
 $('moreX').onclick = () => showOpts(false);
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('moreRow').classList.contains('hidden')) showOpts(false); });
 document.addEventListener('pointerdown', (e) => { if (!$('moreRow').classList.contains('hidden') && e.target.closest('.score-area')) showOpts(false); }, true);
@@ -1365,6 +1353,7 @@ function renderPlayChips() {
   $('playChipsRow').classList.toggle('hidden', !st.length);
   if (!st.length) return;
   const all = st.every((_, i) => chipOn(i));
+  $('playChipsRow').classList.toggle('all-on', all);
   $('playChips').innerHTML = `<button class="pchip mix" data-pc="mix" title="Lautstärke jeder Stimme, Solo, Klang">${ico('sliders')}<span>Lautstärke</span></button>` + (st.length < 2 ? '' : `<button class="pchip all${all ? ' on' : ''}" data-pc="all" title="Alle Stimmen abspielen"><i></i>Alle</button>` + st.map((s, i) => `<button class="pchip${chipOn(i) ? ' on' : ''}" data-pc="${i}" title="Antippen: an/aus · Doppelt tippen: nur diese Stimme"><i></i>${esc(s.label)}${chipOn(i) && Math.abs(score.staffMix[i].vol - 0.8) > 0.01 ? ` <small>${Math.round(score.staffMix[i].vol / 0.008)} %</small>` : ''}</button>`).join(''))
     + (hasAcc ? `<button class="pchip acc${settings.acc.style !== 'off' ? ' on' : ''}" data-pc="acc" title="Auto-Begleitung aus Akkorden / Generalbass (K) – Einstellungen unter Übe-Optionen"><i></i>Begleitung</button>` : '');
 }
@@ -1518,6 +1507,7 @@ function inKey(n, m) {
 }
 const stage = setupStage({ view: docView, engine, store, settings, save: saveSettings, pop: (b, l) => popMenu(b, l), dialog: libDialog, toast: (m, ms) => toast(m, ms), esc, ico, look: setPaper,
   sing: {
+    mini: () => mini.show(), miniOn: () => mini.on(),
     fit: singFit, paper: (k) => { singLs('paper', k); syncSing(); }, size: (v) => { if (v != null) { singLs('size', Math.max(0.5, Math.min(2, Math.round(v * 100) / 100))); syncSing(); } return singSize(); }, again: () => syncSing(),
     tones: singTones, times: (sc) => singTimes(sc, { on: settings.expr.on, human: settings.expr.human, beat: settings.expr.beat }), note: (m) => inKey(noteName(m, settings.naming === 'en' ? 'en' : 'de'), m),
     stage: (on) => { $('app').classList.toggle('sing-stage', on); if (!on && document.fullscreenElement && !scoreFocus) toggleFullscreen(false); },
@@ -2026,7 +2016,7 @@ function checkBackupNag() {
   $('backupNag').classList.remove('hidden');
 }
 // the reminder makes room for every window; looked up only while it is there
-const NAG_OFF = '#dsDlg, .ed-props:not(.hidden), .tour, #plausCard, dialog[open], .lib-dlg, #menu:not(.hidden), #app:is([data-tab="edit"], [data-tab="scan"]), #app[data-tab="score"]:not(.lib-open), #app.sing-stage, :is(#popMenu, #dtMenu, #toolsPop, #cmdPal, #help, #a2n, #verDlg):not(.hidden)';
+const NAG_OFF = '#dsDlg, .ed-props:not(.hidden), .tour, #plausCard, dialog[open], .lib-dlg, #menu:not(.hidden), #app:is([data-tab="edit"], [data-tab="scan"]), #app[data-tab="score"]:not(.lib-open), #app.sing-stage, :is(#popMenu, #dtMenu, #cmdPal, #help, #a2n, #verDlg):not(.hidden)';
 const nagRoom = () => { const n = $('backupNag'), on = !n.classList.contains('hidden'); if (on) n.classList.toggle('wait', !!document.querySelector(NAG_OFF)); clearTimeout(nagRoom.t); if (on) nagRoom.t = setTimeout(nagRoom, 250); };
 new MutationObserver(nagRoom).observe($('backupNag'), { attributes: true, attributeFilter: ['class'] }); ['click', 'keyup'].forEach((ev) => document.addEventListener(ev, () => { if (!$('backupNag').classList.contains('hidden')) setTimeout(nagRoom); }, true));
 $('backupNagGo').onclick = async () => {
@@ -2656,7 +2646,7 @@ function ownBack() { ownBacks++; history.back(); }
 // Topmost first: [element, how to close it]
 const hideEl = (id) => () => $(id).classList.add('hidden');
 const LAYERS = [
-  ['#popMenu', () => closePop()], ['#dtMenu', hideEl('dtMenu')], ['#edCtx', () => closeEdCtx()], ['#toolsPop', () => openToolsPop(false)], ['#cmdPal', () => closeCmd()],
+  ['#popMenu', () => closePop()], ['#dtMenu', hideEl('dtMenu')], ['#edCtx', () => closeEdCtx()], ['#cmdPal', () => closeCmd()],
   ['.lib-dlg', () => { const d = [...document.querySelectorAll('.lib-dlg')].pop(), x = d.querySelector('[data-x]'); if (x) x.click(); else d.remove(); }],
   ['#menu', () => openMenu(false)], ['#help', () => toggleHelp(false)], ['#verDlg', () => closeVersions()], ['#a2n', () => $('a2nX').click()], ['#edNewDlg', hideEl('edNewDlg')],
   ['#edKeyDlg', () => closeKeyDlg()], ['#edProps', () => openProps(false)], ['#docView.edit', () => docView.setEdit(false)], ['#docView.stage', () => (docView.over ? docView.setOver(false) : docView.perf ? docView.setPerf(false) : singHome())], ['#viewMenu', () => viewMenu(false)], ['#moreRow', () => showOpts(false)],
@@ -2823,7 +2813,7 @@ function placeFocusBar() {
   new ResizeObserver(placeFocusBar).observe(b.parentElement);
   new ResizeObserver(placeFocusBar).observe(b);
 }
-$('focusBtn').onclick = () => setScoreFocus(true);
+$('miniBtn').onclick = () => mini.show(); $('miniBtn').classList.toggle('on', mini.on()); $('focusBtn').onclick = () => setScoreFocus(true);
 $('fbExit').onclick = () => setScoreFocus(false);
 $('fbPlay').onclick = () => { $('playBtn').click(); fbWake(); };
 $('fbPrev').onclick = () => { $('prevBar').click(); fbWake(); };
@@ -2837,6 +2827,7 @@ const TITLES = { sing: 'Noten · Singen', edit: 'Editor · Notensatz', play: 'Kl
 function openMenu(on) {
   $('menu').classList.toggle('hidden', !on);
   if (on) {
+    const at = $('tabMore').getBoundingClientRect(); $('menu').style.setProperty('--mx', (at.width ? Math.max(8, Math.min(at.left, innerWidth - 340)) : 8) + 'px'); // under its entry
     $('mlMic').textContent = pitch.running ? 'Mikrofon ausschalten' : 'Mikrofon einschalten';
     // only what has no button on the screen right now
     const seen = (q) => { const e = document.querySelector(q), r = e && e.getClientRects()[0]; return !!r && r.width > 0 && getComputedStyle(e).visibility !== 'hidden'; };
@@ -2849,7 +2840,7 @@ function reloadApp() {
   $('ptr').className = 'ptr show ready spin';
   setTimeout(() => location.reload(), 120);
 }
-$('menuBtn').onclick = () => openMenu($('menu').classList.contains('hidden'));
+$('tabMore').onclick = () => openMenu($('menu').classList.contains('hidden'));
 $('bnMore').onclick = () => openMenu(true);
 $('reloadBtn').onclick = reloadApp;
 $('menu').onclick = async (e) => {
@@ -2872,7 +2863,6 @@ $('menu').onclick = async (e) => {
     default:
   }
 };
-document.querySelectorAll('#bottomNav [data-tab]').forEach((b) => b.addEventListener('click', () => navTo(b.dataset.tab)));
 
 // ---------------- microphone input (pitch) ----------------
 const pitch = new PitchInput();
@@ -5156,7 +5146,7 @@ function popMenu(btn, items) {
   M.classList.remove('hidden');
   popFor = btn; btn.classList.add('open'); btn.setAttribute('aria-expanded', 'true');
   const b = btn.getBoundingClientRect(), w = M.offsetWidth, h = M.offsetHeight;
-  const [x, y] = popXY || [b.left, b.bottom + 5];
+  const [x, y] = popXY || [b.left, b.bottom + 5 + h > innerHeight - 6 && b.top - h - 5 > 0 ? b.top - h - 5 : b.bottom + 5];
   M.style.left = Math.max(6, Math.min(innerWidth - w - 6, x)) + 'px';
   M.style.top = Math.max(6, Math.min(innerHeight - h - 6, y)) + 'px';
 }
@@ -5192,7 +5182,7 @@ $('edInBtn').onclick = (e) => popMenu(e.currentTarget, [
   ['rec', 'Zum Metronom spielen oder singen', '', () => $('edRec').click(), $('edRec').classList.contains('rec')],
   ['hand', 'Frei am Klavier spielen (ohne Metronom)', '', () => freePlay()],
   ['mic', 'Singen: Ton für Ton übernehmen', '', () => $('edMicStep').click(), !!editor.micStep],
-  !isTouchDev && ['keyboard', 'PC-Tastatur als Klavier', 'F2', () => $('edPianoBtn').click(), edPianoOn],
+  ['keyboard', 'PC-Tastatur als Klavier (Y X C V …)', 'F2', () => $('edPianoBtn').click(), edPianoOn],
   ['music', 'Akkorde per Name oder Stufe', 'F3', () => $('edChordBarBtn').click(), $('edChordBarBtn').classList.contains('on')],
   'Vorlage übernehmen',
   ['headphones', 'Aufnahme oder Audiodatei in Noten', '', () => $('edA2N').click()],
@@ -5646,14 +5636,20 @@ $('trApply').onclick = () => {
 // ================= piano input (PC keyboard + on-screen piano) =================
 let edPianoOn = false;
 let edPianoLabels = null;
+// on phones and tablets the key names appear only when there is a real keyboard
+let hwKeys = false; document.addEventListener('keydown', (e) => { if (!hwKeys && isTouchDev && e.isTrusted && KEYMAP[e.code] != null) { hwKeys = true; if (edPianoOn) setEdPiano(true, true); syncPc(); } }, true);
+const syncPc = () => { $('kbPc').classList.toggle('hidden', activeTab !== 'edit' || (isTouchDev && !hwKeys)); $('kbPc').classList.toggle('on', edPianoOn); $('kbPc').textContent = edPianoOn ? 'Y X C V' : 'C D E F'; $('kbPc').title = edPianoOn ? 'PC-Tastatur liegt wie ein Klavier (Y X C V B N M). Antippen: wieder Buchstaben C D E F G A H (F2)' : 'PC-Tastatur schreibt Buchstaben C D E F G A H. Antippen: wie ein Klavier (Y X C V B N M) (F2)'; };
+/** the piano is opened under the sheet: the PC keyboard lies like a piano, too; folded, the letters are note names again */
+function pcAuto() { const open = activeTab === 'edit' && !$('app').classList.contains('folded'), on = open || (activeTab === 'edit' && !!settings.edPiano); if (on !== edPianoOn) setEdPiano(on, true); syncPc(); }
+$('kbPc').onclick = () => setEdPiano();
 function setEdPiano(on = !edPianoOn, quiet = false) {
   edPianoOn = on;
   if (!quiet && !!settings.edPiano !== on) { settings.edPiano = on; saveSettings(); if ($('sEdPiano')) $('sEdPiano').checked = on; }
   $('edPianoBtn').classList.toggle('on', on);
-  $('edPianoHint').classList.toggle('hidden', !on);
-  if (on && settings.labels !== 'pc') { edPianoLabels = settings.labels; settings.labels = 'pc'; kbs.forEach((k) => k.updateLabels()); }
+  $('edPianoHint').classList.toggle('hidden', !on || (isTouchDev && !hwKeys)); syncPc();
+  if (on && (!isTouchDev || hwKeys) && settings.labels !== 'pc') { edPianoLabels = settings.labels; settings.labels = 'pc'; kbs.forEach((k) => k.updateLabels()); }
   if (!on && edPianoLabels != null) { settings.labels = edPianoLabels; edPianoLabels = null; kbs.forEach((k) => k.updateLabels()); }
-  if (on) { keysEnsure([kbdBase, kbdBase + 28]); if (!quiet) toast('Klavier-Eingabe an – die PC-Tastatur spielt und schreibt Noten (bleibt an, F2 = aus)', 2400); }
+  if (on && (!isTouchDev || hwKeys)) { keysEnsure([kbdBase, kbdBase + 28]); if (!quiet) toast('Klavier-Eingabe an – die PC-Tastatur spielt und schreibt Noten (bleibt an, F2 = aus)', 2400); }
 }
 // extra keys while piano input is on (letters and most digits are piano keys)
 function edPianoKey(e) {
@@ -6472,7 +6468,7 @@ function drawHeads(osmd) {
   const o = { names: !!settings.headNames, colors: !!settings.headColors }; if (!o.names && !o.colors) return;
   if (headsMod) headsMod.heads(osmd, o, (m) => noteName(m, settings.naming, false)); else import('./extra.js').then((M) => { headsMod = M; drawHeads(osmd); });
 }
-score.onDrawn = drawHeads;
+score.onDrawn = (o) => { drawHeads(o); mit.repaint(); };
 const syncHeads = () => { $('vmNames').checked = !!settings.headNames; $('vmColors').checked = !!settings.headColors; };
 const extra = setupExtra({ fresh: (sc) => { newDoc(sc); toast('Neues Stück mit gleicher Besetzung.', 1800); }, editor, dialog: libDialog, toast, esc, cmd, settings, download, save: saveSettings, redraw: () => { syncHeads(); editor.drawnKey = ''; if (editor.sc) editor.render(); if (score.steps.length) score.rerender(true); } });
 $('vmNames').onchange = () => extra.headSet({ headNames: $('vmNames').checked }); $('vmColors').onchange = () => extra.headSet({ headColors: $('vmColors').checked }); syncHeads();
@@ -7542,7 +7538,7 @@ function omrLeave() {
   if (!omr.byBack && history.state && history.state.om) ownBack();
 }
 // the menu entry shows that pages are being read or that something is ready
-function omrMark(how) { document.querySelectorAll('.tab[data-tab="score"], .bn[data-tab="edit"], #edPart [data-part="scan"]').forEach((b) => { b.dataset.scan = how; }); }
+function omrMark(how) { document.querySelectorAll('.tab[data-tab="edit"], .bn[data-tab="edit"]').forEach((b) => { b.dataset.scan = how; }); }
 new ResizeObserver(([e]) => { if (e.contentRect.height) $('tab-scan').style.setProperty('--omr-h', $('tab-scan').clientHeight + 'px'); }).observe($('tab-scan'));
 function omrStopCam() {
   omr.camRun = (omr.camRun || 0) + 1; // a camera that is still being opened is not wanted any more
@@ -7945,7 +7941,7 @@ $('omrPdf').onclick = async () => {
     }
     const name = omr.title || 'Fotografierte Noten', blob = X.imagesPdf(imgs, { title: name });
     await store.put('scores', { id: 's' + Date.now() + Math.random().toString(36).slice(2, 7), name, file: name.replace(/[\\/:*?"<>|]/g, '') + '.pdf', mime: 'application/pdf', data: await blob.arrayBuffer(), added: Date.now(), opened: Date.now(), fav: false, settings: {}, ann: {}, folder: '' });
-    renderLibrary(); toast(`„${name}“ liegt als PDF unter Noten → Dateien`, 3500);
+    renderLibrary(); toast(`„${name}“ liegt als PDF unter Üben → Dateien`, 3500);
   } catch (e) { console.error(e); toast('Das PDF ließ sich nicht erstellen: ' + e.message, 4000); } finally { if (omr.run === run) { omr.busy = false; bar.classList.add('hidden'); omrTray(); } }
 };
 // an opened PDF: its pages are drawn one at a time when they are needed
@@ -8670,10 +8666,10 @@ function tourSteps(which) {
     { el: shownEl('#modeSel', '#moreBtn'), title: 'Übungsart', text: '<b>Anhören</b>, <b>Mitsingen</b> (Cantoro spielt und hört dir zu), <b>Mitspielen</b> oder <b>Warte-Modus</b>: Die Noten gehen erst weiter, wenn du den richtigen Ton spielst.', before: player },
     { el: shownEl('#moreBtn', '.score-toolbar'), title: 'Übe-Optionen', text: '<b>Einfach</b> hat fertige Übungsarten zum Antippen. <b>Profi</b> zeigt alle Einstellungen: Stimmen, Tempo, Schleife, Mitsingen.', before: player },
     { el: shownEl('#osmd', '#sheetWrap', '#tab-score'), title: 'Lebendig statt mechanisch', text: 'Dynamik, Bögen und Betonungen klingen mit. Wie stark, stellst du in den Übe-Optionen (Regler-Symbol) bei <b>Lebendigkeit</b> ein.', before: player },
-    { el: shownEl('#dtView', '#bottomNav [data-tab="edit"]'), title: 'Etwas ändern?', text: 'Hier öffnest du dasselbe Stück im <b>Notensatz</b>.' },
+    { el: navEl('edit'), title: 'Etwas ändern?', text: 'Hier öffnest du dasselbe Stück im <b>Notensatz</b>.' },
   ];
   if (which === 'scan') return [
-    { el: shownEl('#edPart [data-part="scan"]'), title: 'Scannen starten', text: 'Scannen gehört zum <b>Editor</b>. Kamera, Bild, PDF oder Zwischenablage. Während gelesen wird, kannst du die App weiter benutzen.', before: tab('scan') },
+    { el: navEl('edit'), title: 'Scannen starten', text: 'Scannen liegt im Menü <b>Editor</b>. Kamera, Bild, PDF oder Zwischenablage. Während gelesen wird, kannst du die App weiter benutzen.', before: tab('scan') },
     { title: 'Gute Fotos', text: 'Blatt <b>flach</b>, gerade von oben, gleichmäßiges Licht, Notenlinien scharf. Mehrere Seiten kommen nacheinander in die Ablage. Ein PDF oder Scanner-Bild wird am genauesten.' },
     { title: 'Kurz prüfen', text: 'Unsichere Takte zeigt Cantoro mit dem <b>Ausschnitt des Blatts</b>. Du korrigierst direkt daneben; gleiche Stellen werden mit angepasst.' },
     { title: 'Fertig', text: 'Das Ergebnis liegt als normales Stück im Notensatz: anhören, ändern, transponieren, drucken.' },
@@ -8681,15 +8677,14 @@ function tourSteps(which) {
   return [
     { el: navEl('play'), title: 'Klavier', text: `${isPhone ? 'Öffnet die <b>Tasten im Vollbild</b>. Hochkant siehst du zwei Reihen, quer eine breite Klaviatur; ✕ führt zurück.' : 'Spielen mit Maus, Fingern, Computer-Tastatur oder USB-Klavier.'} Über den Tasten: dein <b>Schnellstart</b>.`, before: tab('play') },
     { el: shownEl('.kb-bar'), title: 'Klaviatur-Leiste', text: 'Oktave verschieben, Tasten größer oder kleiner, Metronom und <b>Pedal</b>. Der Streifen darüber ändert die Höhe.', before: tab('play') },
-    { el: navEl('score'), title: 'Noten', text: 'Hier liegt alles rund ums Stück: <b>anhören, üben und selbst schreiben</b>.', before: files(true) },
+    { el: navEl('score'), title: 'Üben', text: 'Ein Stück <b>anhören, mitsingen und üben</b>. <b>Singen</b> daneben zeigt nur das Blatt, für Probe und Auftritt.', before: files(true) },
     { el: shownEl('#library', '#libList'), title: 'Deine Dateien', text: 'capella, MusicXML, MIDI, PDF und Fotos – in Ordnern sortiert, mit Suche in <b>IMSLP</b>.', before: files(true) },
-    { el: shownEl('#dtView', '#bottomNav [data-tab="edit"]', '#docTabs'), title: 'Singen, üben, Editor', text: 'Ein Stück, drei Ansichten: <b>Singen</b> zeigt nur das Blatt, für Probe und Auftritt. <b>Üben</b> hat den Player, im <b>Editor</b> schreibst und scannst du. Oben bleiben Stücke als <b>Tabs</b> offen.', before: files(false) },
+    { el: navEl('edit'), title: 'Editor', text: 'Ein Menü mit zwei Teilen: im <b>Notensatz</b> schreibst du Noten, <b>Scannen</b> macht aus Foto oder PDF spielbare Noten. Das offene Stück kommt beim Wechsel mit.', before: files(false) },
     { el: shownEl('#edTabs'), title: 'Notensatz', text: 'Fünf Reiter führen zu allen Zeichen. Eine eigene Tour dazu findest du dort unter <b>Ansicht</b> (Auge).', before: reg('notes') },
-    { el: shownEl('#edPart [data-part="scan"]'), title: 'Noten scannen', text: 'Der zweite Teil des Editors: Foto oder PDF rein, <b>spielbare Noten</b> raus.', before: tab('scan') },
-    { el: shownEl('#toolsTabBtn', '#bnMore'), title: 'Tools', text: '<b>Gesang</b>, <b>Training</b> (Gehör, Noten lesen), <b>Stimmgerät</b>, <b>Metronom</b>, <b>Gitarre</b>.', before: tab('play') },
+    { el: shownEl('#tabMore', '#bnMore'), title: 'Mehr', text: 'Einstellungen und Tools: <b>Gesang</b>, <b>Training</b> (Gehör, Noten lesen), <b>Stimmgerät</b>, <b>Metronom</b>, <b>Gitarre</b>.', before: tab('play') },
     { el: shownEl('#findBtn', '.top [data-act="find"]'), title: 'Suchen', text: `Findet Stücke, Funktionen und Einstellungen${touch ? '' : ' – auch mit <b>Strg+K</b>'}. Schneller als jedes Menü.`, before: tab('play') },
     { el: shownEl('#dataCard'), title: 'Deine Daten', text: 'Alles bleibt auf deinem Gerät. Hier sicherst du als ZIP und gleichst mehrere Geräte ab.', before: () => { showTab('settings'); const c = $('dataCard'); if (c) c.scrollIntoView({ block: 'start' }); } },
-    { title: 'Viel Spaß!', text: `Alle Touren findest du wieder unter <b>${phone ? 'Mehr' : '☰'} → Tour starten</b>.`, before: tab('play') },
+    { title: 'Viel Spaß!', text: `Alle Touren findest du wieder unter <b>Mehr → Tour starten</b>.`, before: tab('play') },
   ];
 }
 function runTour(which) {
@@ -8885,8 +8880,6 @@ function notesView(t) {
   // "Bearbeiten" opens at the bar shown in the reader
   if (isRef(docs.active)) editFrom = from; else if (from > 0) editorAtBar(from);
 }
-document.querySelectorAll('#dtView [data-view]').forEach((b) => b.addEventListener('click', () => notesView(b.dataset.view)));
-$('edPart').onclick = (e) => { const b = e.target.closest('[data-part]'); if (b && b.dataset.part !== activeTab) showTab(b.dataset.part); };
 
 $('dtFiles').onclick = () => {
   if (score.playing) score.pause();

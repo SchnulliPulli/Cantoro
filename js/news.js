@@ -1,6 +1,13 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 134, items: [
+    'Neues Menü, auf allen Geräten gleich: Singen, Üben, Klavier, Editor, Mehr. „Editor“ klappt auf: Notensatz oder Scannen. Tools und Einstellungen stehen unter „Mehr“.',
+    'Üben aufgeräumt: oben die Abspielknöpfe, daneben Einfach und Profi, darunter deine Stimme und die Übungsarten.',
+    'Mitsingen: fünf Stufen von Anfänger (ungefähr genügt) bis Profi (fast genau). Leise Mikrofone werden besser gehört. Die Farben bleiben beim Zoomen.',
+    'Kleines Klavier über den Noten beim Üben und Singen: frei verschieben und beliebig groß ziehen, eine oder zwei Oktaven.',
+    'Notensatz: Klappst du unten das Klavier auf, liegt die PC-Tastatur wie ein Klavier (Y X C V B N M). Zugeklappt schreibt sie wieder C D E F G A H.',
+  ] },
   { v: 133, items: [
     'Stift: Hältst du ihn über das Blatt, öffnet sich das Einzeichnen von selbst. Dann zählt nur der Stift, Handballen und Finger malen und blättern nicht. Die Linie bricht nicht mehr ab.',
     'Halbe Seiten: Oben steht die untere Hälfte dieser Seite, unten die obere Hälfte der nächsten. Noch ein Tipp zeigt die nächste Seite ganz (Singen → Ansicht).',
