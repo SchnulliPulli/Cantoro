@@ -1,5 +1,8 @@
 // A short guided tour: each step highlights one element and explains it in a speech bubble.
+// demo: a demonstration without words (js/vorfuehrung.js), toro: the coach stands beside the title.
 // Steps whose element is not visible on this device are shown in the middle of the screen.
+import { demo } from './vorfuehrung.js';
+import { toro } from './toro.js';
 let cur = null;
 
 const visible = (el) => { if (!el) return null; const r = el.getBoundingClientRect(); return r.width > 2 && r.height > 2 && r.bottom > 0 && r.top < innerHeight ? r : null; };
@@ -9,11 +12,11 @@ export function startTour(steps, { onEnd } = {}) {
   const root = document.createElement('div');
   root.className = 'tour';
   root.innerHTML = `<div class="tour-hole"></div><div class="tour-bubble" role="dialog" aria-live="polite">
-    <div class="tour-step"></div><h3></h3><p></p><div class="tour-pick"></div>
+    <div class="tour-demo"></div><div class="tour-txt"><div class="tour-step"></div><span class="tour-toro"></span><h3></h3><p></p></div><div class="tour-pick"></div>
     <div class="tour-btns"><button class="tour-skip">Überspringen</button><span class="tour-dots"></span><button class="tour-back">Zurück</button><button class="tour-next primary">Weiter</button></div></div>`;
   document.body.appendChild(root);
   const hole = root.querySelector('.tour-hole'), bub = root.querySelector('.tour-bubble');
-  let i = 0, late = 0;
+  let i = 0, late = 0, D = null;
   const show = () => {
     const s = steps[i];
     if (s.before) try { s.before(); } catch (e) { /* ignore */ }
@@ -22,6 +25,7 @@ export function startTour(steps, { onEnd } = {}) {
     bub.querySelector('.tour-step').textContent = `${i + 1} / ${steps.length}`.repeat(steps.length > 1 ? 1 : 0);
     bub.querySelector('h3').textContent = s.title;
     bub.querySelector('p').innerHTML = s.text;
+    if (D) { D.stop(); D = null; } const dm = bub.querySelector('.tour-demo'); dm.replaceChildren(); if (s.demo) D = demo(dm, s.demo); bub.classList.toggle('has-demo', !!s.demo); bub.querySelector('.tour-toro').innerHTML = s.toro ? toro(s.toro) : ''; bub.classList.toggle('has-toro', !!s.toro);
     const pick = bub.querySelector('.tour-pick'), ch = s.choices || [];
     pick.innerHTML = ch.map((c, k) => `<button data-k="${k}">${c.html}</button>`).join('');
     pick.onclick = (e) => { const b = e.target.closest('[data-k]'); if (b) { end(true); ch[+b.dataset.k].run(); } };
@@ -39,7 +43,7 @@ export function startTour(steps, { onEnd } = {}) {
     const pad = 6;
     if (r) Object.assign(hole.style, { left: r.left - pad + 'px', top: r.top - pad + 'px', width: r.width + pad * 2 + 'px', height: r.height + pad * 2 + 'px' });
     else Object.assign(hole.style, { left: innerWidth / 2 + 'px', top: innerHeight / 2 + 'px', width: '0px', height: '0px' });
-    const bw = Math.min(360, innerWidth - 24);
+    const bw = Math.min(s.demo && innerHeight < 560 ? 620 : 360, innerWidth - 24);
     bub.style.width = bw + 'px';
     const bh = bub.offsetHeight;
     let top, left;
@@ -63,7 +67,7 @@ export function startTour(steps, { onEnd } = {}) {
   const end = (done) => {
     removeEventListener('resize', onResize);
     document.removeEventListener('keydown', onKey, true);
-    root.remove();
+    if (D) D.stop(); root.remove();
     cur = null;
     if (onEnd) onEnd(done);
   };

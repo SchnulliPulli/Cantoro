@@ -27,6 +27,7 @@ import { setupMini } from './miniklavier.js';
 import { start as spendeStart, fresh as spendeFresh, canGive, gives, decide } from './spende.js';
 import { privacy, privacyFirst } from './datenschutz.js';
 import { setupCoach } from './coach.js';
+import { gallery } from './vorfuehrung.js';
 import { toro, guide, peek, hide as toroOff } from './toro.js';
 import { setupEasy, setEasy, easy, onEasy, thin } from './leicht.js';
 import { setupPaar } from './paar.js';
@@ -2791,7 +2792,7 @@ function ownBack() { ownBacks++; history.back(); }
 // Topmost first: [element, how to close it]
 const hideEl = (id) => () => $(id).classList.add('hidden');
 const LAYERS = [
-  ['#coRun', () => coach.close()], ['#handbuch', () => hb.back()], ['#popMenu', () => closePop()], ['#dtMenu', hideEl('dtMenu')], ['#edCtx', () => closeEdCtx()], ['#cmdPal', () => closeCmd()],
+  ['#demoDlg', () => document.querySelector('#demoDlg [data-x]').click()], ['#coRun', () => coach.close()], ['#handbuch', () => hb.back()], ['#popMenu', () => closePop()], ['#dtMenu', hideEl('dtMenu')], ['#edCtx', () => closeEdCtx()], ['#cmdPal', () => closeCmd()],
   ['.lib-dlg', () => { const d = [...document.querySelectorAll('.lib-dlg')].pop(), x = d.querySelector('[data-x]'); if (x) x.click(); else d.remove(); }],
   ['#menu', () => openMenu(false)], ['#help', () => toggleHelp(false)], ['#verDlg', () => closeVersions()], ['#a2n', () => $('a2nX').click()], ['#edNewDlg', hideEl('edNewDlg')],
   ['#edKeyDlg', () => closeKeyDlg()], ['#edProps', () => openProps(false)], ['#docView.edit', () => docView.setEdit(false)], ['#docView.stage', () => (docView.over ? docView.setOver(false) : docView.perf ? docView.setPerf(false) : singHome())], ['#viewMenu', () => viewMenu(false)], ['#moreRow', () => showOpts(false)],
@@ -3021,6 +3022,7 @@ $('menu').onclick = async (e) => {
     case 'legal': openLegal(); break;
     case 'easy': easySwitch(!easy()); break;
     case 'tour': runTour(); break;
+    case 'demos': gallery(ico); break;
     case 'reload': reloadApp(); break;
     default:
   }
@@ -8878,6 +8880,7 @@ const TOURS = {
   edit: ['pen', 'Notensatz', 'Schreiben, gestalten, abspielen'],
   score: ['play', 'Player', 'Anhören, mitspielen, üben'],
   scan: ['omr', 'Noten erkennen', 'Aus Papier werden Noten'],
+  demo: ['play', 'Kurz gezeigt', 'Vorführungen ohne Worte'],
 };
 function tourSteps(which) {
   const phone = matchMedia('(max-width: 700px)').matches || isPhone, touch = matchMedia('(pointer: coarse)').matches;
@@ -8887,15 +8890,16 @@ function tourSteps(which) {
   // the player is explained with a piece in it: without one, a practice piece is opened
   const player = () => { tab('score')(); $('library').classList.add('hidden'); if (!score.steps.length) openScore(simpleToMusicXML(DEMOS[0]), { id: DEMOS[0].id, kind: 'demo', name: DEMOS[0].title }); };
   if (which === 'easy') return [
-    { el: navEl('sing'), title: 'Singen', text: 'Hier liegen deine <b>Noten</b>. Antippen öffnet das Blatt: am Rand tippen <b>blättert</b>, in der Mitte tippen zeigt die Knöpfe.', before: tab('sing') },
-    { el: shownEl('#library .lib-start', '#library .btn.primary', '#library'), title: 'Noten hereinholen', text: 'Öffne eine <b>Datei</b> oder fotografiere ein <b>Notenblatt</b>. Zum Ausprobieren gibt es Übungsstücke.', before: tab('sing') },
-    { el: navEl('score'), title: 'Üben', text: 'Cantoro <b>spielt dir das Stück vor</b> und hört dir beim Singen zu. Langsamer geht auch.', before: files(true) },
-    { el: navEl('play'), title: 'Klavier', text: 'Einen Ton suchen oder einfach spielen.', before: tab('play') },
-    { el: shownEl('#tabMore', '#bnMore'), title: 'Mehr', text: 'Stimmgerät, Metronom, Handbuch. Hier schaltest du auch <b>alle Funktionen</b> ein.', before: tab('play') },
+    { el: navEl('sing'), demo: 'blaettern', toro: 'show', title: 'Singen', text: 'Hier liegen deine <b>Noten</b>. Antippen öffnet das Blatt: am Rand tippen <b>blättert</b>, in der Mitte tippen zeigt die Knöpfe.', before: tab('sing') },
+    { el: shownEl('#library .lib-start', '#library .btn.primary', '#library'), demo: 'datei', toro: 'happy', title: 'Noten hereinholen', text: 'Öffne eine <b>Datei</b> oder fotografiere ein <b>Notenblatt</b>. Zum Ausprobieren gibt es Übungsstücke.', before: tab('sing') },
+    { el: navEl('score'), demo: 'hoeren', toro: 'listen', title: 'Üben', text: 'Cantoro <b>spielt dir das Stück vor</b> und hört dir beim Singen zu. Langsamer geht auch.', before: files(true) },
+    { el: navEl('play'), demo: 'klavier', toro: 'idle', title: 'Klavier', text: 'Einen Ton suchen oder einfach spielen.', before: tab('play') },
+    { el: navEl('voice'), demo: 'mitsingen', toro: 'sing', title: 'Coach', text: 'Ich bin <b>Toro</b>. Mit mir übst du Atem und Töne. Ich höre zu und sage dir, was schon klingt.', before: tab('voice') },
+    { el: shownEl('#tabMore', '#bnMore'), toro: 'happy', title: 'Mehr', text: 'Stimmgerät, Metronom, Handbuch. Hier schaltest du auch <b>alle Funktionen</b> ein.', before: tab('play') },
   ];
   if (which === 'edit') return [
     { el: shownEl('#edTabs'), title: 'Fünf Reiter, mehr nicht', text: 'Alle Werkzeuge liegen in <b>Noten · Vortrag · Text · Takt · Auswahl</b>. Darunter siehst du nur, was gerade dazugehört.', before: reg('notes') },
-    { el: shownEl('#edTools'), title: 'Noten', text: `Erst den <b>Notenwert</b> wählen, dann ins Blatt tippen oder unten das <b>Klavier</b> aufklappen und spielen. <b>Mehr</b> am Ende der Reihe zeigt seltene Zeichen. ${touch ? 'Die Reihe lässt sich wischen; <b>lange drücken</b> zeigt den Namen eines Knopfs.' : 'Buchstaben <b>C–H</b> schreiben Töne, <b>1–7</b> wählt den Wert.'}`, before: reg('notes') },
+    { el: shownEl('#edTools'), demo: 'schreiben', title: 'Noten', text: `Erst den <b>Notenwert</b> wählen, dann ins Blatt tippen oder unten das <b>Klavier</b> aufklappen und spielen. <b>Mehr</b> am Ende der Reihe zeigt seltene Zeichen. ${touch ? 'Die Reihe lässt sich wischen; <b>lange drücken</b> zeigt den Namen eines Knopfs.' : 'Buchstaben <b>C–H</b> schreiben Töne, <b>1–7</b> wählt den Wert.'}`, before: reg('notes') },
     { el: shownEl('#edSheet'), title: 'Im Blatt', text: `Antippen wählt eine Note, Ziehen verschiebt sie. Mehrere wählst du mit „Mehrfachauswahl“${touch ? '' : ' oder Strg+Klick; Rechtsklick öffnet ein Menü'}.`, before: reg('notes') },
     { el: shownEl('#edTools'), title: 'Vortrag', text: 'Lautstärke von <b>ppp</b> bis <b>fff</b>, Gabeln, Bögen, Artikulation. Alles ist beim Abspielen <b>zu hören</b>.', before: reg('lines') },
     { el: shownEl('#edTools'), title: 'Text', text: 'Liedtext Silbe für Silbe (<b>Enter</b> = nächste Note, <b>-</b> = Silbentrennung), Akkordsymbole und Angaben wie <i>rit.</i> oder <i>dolce</i>.', before: reg('text') },
@@ -8907,29 +8911,30 @@ function tourSteps(which) {
     { title: 'Leg los', text: `Jeder Schritt lässt sich mit ↶ zurücknehmen, gespeichert wird von selbst.${touch ? '' : ' <b>Strg+K</b> findet jede Funktion.'}` },
   ];
   if (which === 'score') return [
-    { el: shownEl('.score-toolbar .transport'), title: 'Abspielen', text: 'Start, Stopp und Takt vor oder zurück. <b>Antippen im Blatt</b> springt an eine Stelle.', before: player },
-    { el: shownEl('#modeSel', '#moreBtn'), title: 'Übungsart', text: '<b>Anhören</b>, <b>Mitsingen</b> (Cantoro spielt und hört dir zu), <b>Mitspielen</b> oder <b>Warte-Modus</b>: Die Noten gehen erst weiter, wenn du den richtigen Ton spielst.', before: player },
-    { el: shownEl('#moreBtn', '.score-toolbar'), title: 'Übe-Optionen', text: '<b>Einfach</b> hat fertige Übungsarten zum Antippen. <b>Profi</b> zeigt alle Einstellungen: Stimmen, Tempo, Schleife, Mitsingen.', before: player },
+    { el: shownEl('.score-toolbar .transport'), demo: 'hoeren', title: 'Abspielen', text: 'Start, Stopp und Takt vor oder zurück. <b>Antippen im Blatt</b> springt an eine Stelle.', before: player },
+    { el: shownEl('#modeSel', '#moreBtn'), demo: 'mitsingen', title: 'Übungsart', text: '<b>Anhören</b>, <b>Mitsingen</b> (Cantoro spielt und hört dir zu), <b>Mitspielen</b> oder <b>Warte-Modus</b>: Die Noten gehen erst weiter, wenn du den richtigen Ton spielst.', before: player },
+    { el: shownEl('#moreBtn', '.score-toolbar'), demo: 'tempo', title: 'Übe-Optionen', text: '<b>Einfach</b> hat fertige Übungsarten zum Antippen. <b>Profi</b> zeigt alle Einstellungen: Stimmen, Tempo, Schleife, Mitsingen.', before: player },
     { el: shownEl('#osmd', '#sheetWrap', '#tab-score'), title: 'Lebendig statt mechanisch', text: 'Dynamik, Bögen und Betonungen klingen mit. Wie stark, stellst du in den Übe-Optionen (Regler-Symbol) bei <b>Lebendigkeit</b> ein.', before: player },
     { el: navEl('edit'), title: 'Etwas ändern?', text: 'Hier öffnest du dasselbe Stück im <b>Notensatz</b>.' },
   ];
   if (which === 'scan') return [
-    { el: navEl('edit'), title: 'Noten erkennen', text: '<b>Noten erkennen</b> liegt im Menü <b>Editor</b>. Kamera, Bild, PDF oder Zwischenablage. Während gelesen wird, kannst du die App weiter benutzen.', before: tab('scan') },
-    { title: 'Gute Fotos', text: 'Blatt <b>flach</b>, gerade von oben, gleichmäßiges Licht, Notenlinien scharf. Mehrere Seiten kommen nacheinander in die Ablage. Ein PDF oder Scanner-Bild wird am genauesten.' },
+    { el: navEl('edit'), demo: 'erkennen', title: 'Noten erkennen', text: '<b>Noten erkennen</b> liegt im Menü <b>Editor</b>. Kamera, Bild, PDF oder Zwischenablage. Während gelesen wird, kannst du die App weiter benutzen.', before: tab('scan') },
+    { demo: 'kamera', title: 'Gute Fotos', text: 'Blatt <b>flach</b>, gerade von oben, gleichmäßiges Licht, Notenlinien scharf. Mehrere Seiten kommen nacheinander in die Ablage. Ein PDF oder Scanner-Bild wird am genauesten.' },
     { title: 'Kurz prüfen', text: 'Unsichere Takte zeigt Cantoro mit dem <b>Ausschnitt des Blatts</b>. Du korrigierst direkt daneben; gleiche Stellen werden mit angepasst.' },
     { title: 'Fertig', text: 'Das Ergebnis liegt als normales Stück im Notensatz: anhören, ändern, transponieren, drucken.' },
   ];
   return [
-    { el: navEl('play'), title: 'Klavier', text: `${isPhone ? 'Öffnet die <b>Tasten im Vollbild</b>. Hochkant siehst du zwei Reihen, quer eine breite Klaviatur; ✕ führt zurück.' : 'Spielen mit Maus, Fingern, Computer-Tastatur oder USB-Klavier.'} Über den Tasten: dein <b>Schnellstart</b>.`, before: tab('play') },
+    { el: navEl('play'), demo: 'klavier', title: 'Klavier', text: `${isPhone ? 'Öffnet die <b>Tasten im Vollbild</b>. Hochkant siehst du zwei Reihen, quer eine breite Klaviatur; ✕ führt zurück.' : 'Spielen mit Maus, Fingern, Computer-Tastatur oder USB-Klavier.'} Über den Tasten: dein <b>Schnellstart</b>.`, before: tab('play') },
     { el: shownEl('.kb-bar'), title: 'Klaviatur-Leiste', text: 'Oktave verschieben, Tasten größer oder kleiner, Metronom und <b>Pedal</b>. Der Streifen darüber ändert die Höhe.', before: tab('play') },
-    { el: navEl('score'), title: 'Üben', text: 'Ein Stück <b>anhören, mitsingen und üben</b>. <b>Singen</b> daneben zeigt nur das Blatt, für Probe und Auftritt.', before: files(true) },
-    { el: shownEl('#library', '#libList'), title: 'Deine Dateien', text: 'MuseScore, capella, MusicXML, MIDI, PDF und Fotos – in Ordnern sortiert, in Setlisten und Sammlungen. Unter <b>Neu</b> findest du auch freie Noten (IMSLP).', before: files(true) },
-    { el: navEl('edit'), title: 'Editor', text: 'Ein Menü mit zwei Teilen: im <b>Notensatz</b> schreibst du Noten, <b>Noten erkennen</b> macht aus Foto oder PDF spielbare Noten. Das offene Stück kommt beim Wechsel mit.', before: files(false) },
-    { el: shownEl('#edTabs'), title: 'Notensatz', text: 'Fünf Reiter führen zu allen Zeichen. Eine eigene Tour dazu findest du dort unter <b>Ansicht</b> (Auge).', before: reg('notes') },
-    { el: shownEl('#tabMore', '#bnMore'), title: 'Mehr', text: 'Einstellungen und Tools: der <b>Gesangscoach</b> Toro, <b>Training</b> (Gehör, Noten lesen), <b>Stimmgerät</b>, <b>Metronom</b>, <b>Gitarre</b>.', before: tab('play') },
+    { el: navEl('sing'), demo: 'blaettern', title: 'Singen', text: 'Nur das Blatt, für Probe und Auftritt. Am Rand tippen <b>blättert</b>, in der Mitte tippen zeigt die Knöpfe. Mit dem Stift <b>zeichnest</b> du ein.', before: tab('sing') },
+    { el: navEl('score'), demo: 'hoeren', title: 'Üben', text: 'Ein Stück <b>anhören, mitsingen und üben</b>, langsamer, in Schleifen oder nur mit deiner Stimme.', before: files(true) },
+    { el: shownEl('#library', '#libList'), demo: 'datei', title: 'Deine Dateien', text: 'MuseScore, capella, MusicXML, MIDI, PDF und Fotos – in Ordnern sortiert, in Setlisten und Sammlungen. Unter <b>Neu</b> findest du auch freie Noten (IMSLP).', before: files(true) },
+    { el: navEl('edit'), demo: 'erkennen', title: 'Editor', text: 'Ein Menü mit zwei Teilen: im <b>Notensatz</b> schreibst du Noten, <b>Noten erkennen</b> macht aus Foto oder PDF spielbare Noten. Das offene Stück kommt beim Wechsel mit.', before: files(false) },
+    { el: shownEl('#edTabs'), demo: 'schreiben', title: 'Notensatz', text: 'Fünf Reiter führen zu allen Zeichen. Eine eigene Tour dazu findest du dort unter <b>Ansicht</b> (Auge).', before: reg('notes') },
+    { el: shownEl('#tabMore', '#bnMore'), demo: 'mitsingen', toro: 'happy', title: 'Mehr', text: 'Einstellungen und Tools: der <b>Gesangscoach</b> Toro, <b>Training</b> (Gehör, Noten lesen), <b>Stimmgerät</b>, <b>Metronom</b>, <b>Gitarre</b>.', before: tab('play') },
     { el: shownEl('#findBtn', '.top [data-act="find"]'), title: 'Suchen', text: `Findet Stücke, Funktionen und Einstellungen${touch ? '' : ' – auch mit <b>Strg+K</b>'}. Schneller als jedes Menü.`, before: tab('play') },
     { el: shownEl('#dataCard'), title: 'Deine Daten', text: 'Alles bleibt auf deinem Gerät. Hier sicherst du als ZIP und gleichst mehrere Geräte ab.', before: () => { showTab('settings'); const c = $('dataCard'); if (c) c.scrollIntoView({ block: 'start' }); } },
-    { title: 'Viel Spaß!', text: `Alle Touren findest du wieder unter <b>Mehr → Tour starten</b>.`, before: tab('play') },
+    { toro: 'cheer', title: 'Viel Spaß!', text: `Alle Touren findest du unter <b>Mehr → Tour starten</b>, dazu <b>Kurz gezeigt</b>: jede Funktion als kleine Vorführung.`, before: tab('play') },
   ];
 }
 function runTour(which) {
@@ -8939,11 +8944,12 @@ function runTour(which) {
   const from = activeTab, et = edTab(), lib = $('library').classList.contains('hidden');
   const back = (t) => { $('library').classList.toggle('hidden', lib); setEdTab(et); showTab(t); };
   const end = (w) => () => { localStorage.setItem('cantoro-tour', '1'); if (w === 'edit' || w === 'scan') setEdTab('notes'); else back(w === 'app' ? 'play' : from === 'edit' ? 'edit' : 'score'); };
+  if (which === 'demo') { gallery(ico); return; }
   if (TOURS[which]) { startTour(tourSteps(which), { onEnd: end(which) }); return; }
   const later = (f) => privacyFirst().then(() => { dsSync(); setTimeout(f, 50); });
   if (which === 'easy') { startTour(tourSteps('easy'), { onEnd: end('app') }); return; }
   if (!localStorage.getItem('cantoro-tour')) { // the very first start: how much of the app shall be there?
-    startTour([{ title: 'Willkommen bei Cantoro', text: 'Noten zeigen, singen, üben, Klavier spielen. <b>Wie möchtest du anfangen?</b> Du kannst es später unter „Mehr“ ändern.',
+    startTour([{ toro: 'cheer', title: 'Willkommen bei Cantoro', text: 'Noten zeigen, singen, üben, Klavier spielen. <b>Wie möchtest du anfangen?</b> Du kannst es später unter „Mehr“ ändern.',
       choices: [{ html: `${ico('spark')}<b>Einfach</b><small>Nur das Wichtigste, ein kurzer Rundgang</small>`, run: () => { localStorage.setItem('cantoro-tour', '1'); setEasy(true); later(() => runTour('easy')); } },
         { html: `${ico('sliders')}<b>Alle Funktionen</b><small>Auch Notensatz, Noten erkennen, Arrangieren …</small>`, run: () => { localStorage.setItem('cantoro-tour', '1'); setEasy(false); later(() => runTour()); } }] }],
     { onEnd: (picked) => { if (!picked) { localStorage.setItem('cantoro-tour', '1'); privacyFirst().then(dsSync); } } });
@@ -8951,7 +8957,7 @@ function runTour(which) {
   }
   if (easy() && !which) { runTour('easy'); return; }
   startTour([{
-    title: 'Willkommen bei Cantoro', text: 'Klavier spielen, Noten lesen und schreiben, singen, üben. <b>Was möchtest du kennenlernen?</b>',
+    toro: 'cheer', title: 'Willkommen bei Cantoro', text: 'Klavier spielen, Noten lesen und schreiben, singen, üben. <b>Was möchtest du kennenlernen?</b>',
     choices: Object.entries(TOURS).map(([id, [ic, n, d]]) => ({ html: `${ico(ic)}<b>${n}</b><small>${d}</small>`, run: () => privacyFirst().then(() => setTimeout(() => runTour(id), 50)) })),
   }], { onEnd: (picked) => { localStorage.setItem('cantoro-tour', '1'); if (!picked) privacyFirst().then(dsSync); } });
 }
