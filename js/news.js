@@ -1,6 +1,10 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 158, items: [
+    'Radierer mit der Taste am Stift: Er erscheint sofort beim Drücken, löscht vom ersten Millimeter an und hängt nicht mehr.',
+    'Noten erkennen: Der Balken zeigt Prozent und läuft gleichmäßig, passend zur wirklichen Dauer. „Noten üben“ wird frei, sobald alles eingescannt ist.',
+  ] },
   { v: 157, items: [
     'Singen: Die Uhrzeit ist jetzt aus. Einschalten kannst du sie im Menü unter „Uhrzeit beim Aufführen“.',
   ] },

@@ -2675,7 +2675,7 @@ body.tm-on :is(#plausCard, #nq) { display: none !important; }
 .dv-set { position: absolute; z-index: 9; left: var(--mid); transform: translateX(-50%); top: calc(8px + var(--dv-top, 0px)); width: min(420px, calc(100% - var(--sl) - var(--sr) - 16px)); max-height: min(400px, 60dvh); overflow-y: auto; box-sizing: border-box; padding: 10px 14px 14px; display: grid; gap: 10px; border-radius: 14px; background: var(--panel); border: 1px solid var(--line2); box-shadow: 0 16px 40px #000a; } .dv-set.hidden, .dv-rub.hidden { display: none; }
 .ds-h { display: flex; align-items: center; gap: 8px; } .ds-h b { flex: 1; font-size: 16px; } .ds-p, .dv-w { background: #fff; border-radius: 9px; } .ds-p svg { display: block; width: 90px; height: 36px; } .docview .dv-w { width: 62px; min-width: 62px; height: 34px; padding: 2px; border: 1px solid var(--line); } .dv-w svg { width: 100%; height: 100%; display: block; }
 .ds-r { display: flex; align-items: center; gap: 10px; font-size: 14px; } .ds-r > span:first-child { flex: 0 0 84px; color: var(--muted); } .ds-r input { flex: 1; min-width: 0; height: 32px; } .ds-r output { flex: 0 0 48px; text-align: right; font-variant-numeric: tabular-nums; } .ds-r .seg { flex: 1; display: flex; } .ds-r .segb { flex: 1 1 auto; justify-content: center; padding: 9px 6px; font-size: 13px; } .dv-set .ds-s { font-size: 14px; }
-.dv-rub { position: fixed; z-index: 12; pointer-events: none; box-sizing: border-box; border: 2px solid #6d5efc; border-radius: 50%; background: #8b7cff2e; box-shadow: 0 0 0 1px #fff; }
+.dv-rub { position: fixed; left: 0; top: 0; will-change: transform; z-index: 12; pointer-events: none; box-sizing: border-box; border: 2px solid #6d5efc; border-radius: 50%; background: #8b7cff2e; box-shadow: 0 0 0 1px #fff; }
 @media (max-width: 760px) { .dv-set { top: auto; bottom: calc(8px + var(--dv-foot, 0px)); } }
 /* the files as a compact list: one line for each piece */
 .library.compact, #library.compact { --rowh: 40px; } #library.compact :is(#libList, #histBox) .item { min-height: var(--rowh); padding: 2px 4px 2px 8px; gap: 10px; border-radius: 0; border: 0; border-bottom: 1px solid var(--line); background: none; } #library.compact :is(#libList, #histBox) .item:is(:hover, :focus-within) { background: var(--panel); }
@@ -2836,3 +2836,7 @@ body.tm-on :is(#plausCard, #nq) { display: none !important; }
 .ar-pre.leer > :not(.ar-n) { display: none; } .ar-pre.leer .ar-n { padding: 18px 6px; text-align: center; font-size: 14px; }
 @media (max-width: 520px) { .scale-gen { display: grid; grid-template-columns: 1fr 1fr; } .scale-gen select { width: 100%; min-width: 0; } .scale-gen .btn { grid-column: 1 / 3; } }
 #omr .form-grid .omr-lyr { grid-column: 1 / -1; flex-direction: row; align-items: center; justify-content: flex-start; gap: 10px; color: var(--ink); font-size: 13.5px; min-height: 38px; }
+.omr-pc { flex: none; min-width: 42px; text-align: right; font: 700 13px system-ui, sans-serif; font-variant-numeric: tabular-nums; } .omr-pc:empty { display: none; }
+:is(.omr-busy, .scan-run) .a2n-bar i { transition: width .3s linear; }
+.plaus .btn:disabled { background: var(--panel2); color: var(--muted); box-shadow: none; opacity: .55; cursor: not-allowed; }
+@media (max-width: 700px) { .omr-busy .a2n-bar { flex: 1 1 60%; } }

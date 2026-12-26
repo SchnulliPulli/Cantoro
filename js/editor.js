@@ -2210,7 +2210,8 @@ export class Editor {
     const air = penButton(el, {
       on: () => !this.play && !dn,
       start: () => { this.penSeen(); this.lastErase = null; },
-      rub: (e) => { this.penHover({ x: e.clientX, y: e.clientY, erase: true }); this.penErase(e.clientX, e.clientY, true); },
+      aim: (e) => this.penHover({ x: e.clientX, y: e.clientY, erase: true }),
+      rub: (e) => this.penErase(e.clientX, e.clientY, true),
       end: () => this.penHover(null),
       click: () => { this.penSeen(); this.setPenTool('erase'); },
     });
