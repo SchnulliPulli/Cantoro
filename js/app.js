@@ -132,6 +132,7 @@ const unlock = () => { engine.init(); };
 let hb = null, hbMod = null;
 const loadHb = () => (hbMod = hbMod || import('./handbuch.js').then((m) => (hb = m), (e) => { hbMod = null; throw e; }));
 window.addEventListener('keydown', (e) => { if (hb && hb.isOpen()) hb.key(e); }, { capture: true });
+const openLegal = (tab) => import('./legal.js').then((m) => m.legal(tab)).catch(() => toast('Das Impressum konnte nicht geladen werden.'));
 async function openManual(chapter, i) {
   try { await loadHb(); } catch (e) { toast('Das Handbuch konnte nicht geladen werden.'); return; }
   toggleHelp(false); hb.open({ ico, tab: activeTab, go: manualGo }, chapter, i); layerSync();
@@ -3010,6 +3011,7 @@ $('menu').onclick = async (e) => {
     case 'install': doInstall(); break;
     case 'help': toggleHelp(true); break;
     case 'manual': openManual(); break;
+    case 'legal': openLegal(); break;
     case 'tour': runTour(); break;
     case 'reload': reloadApp(); break;
     default:
@@ -8918,6 +8920,8 @@ const greet = !localStorage.getItem('cantoro-tour') && !params.has('tab') && !pa
 const dsDone = new Promise((r) => setTimeout(r, 500)).then(() => (greet ? false : privacyFirst())); spendeStart();
 const dsSync = () => { $('dsRow').classList.toggle('hidden', !canGive()); $('dsUp').checked = gives(); };
 $('dsUp').onchange = () => { decide($('dsUp').checked); toast($('dsUp').checked ? 'Danke! Berichtigte Takte helfen jetzt beim Training.' : 'Es wird nichts mehr hochgeladen.', 2200); };
+for (const h of ['impressum', 'datenschutz', 'nutzung', 'lizenzen']) if (location.hash === '#' + h) openLegal(h); // a link right to it
+$('lgBtn').onclick = () => openLegal();
 $('dsBtn').onclick = () => privacy({ onDone: dsSync }); dsDone.then(dsSync);
 if (greet) setTimeout(() => { if (!localStorage.getItem('cantoro-tour')) runTour(); }, 900);
 
@@ -8950,7 +8954,7 @@ function newsCard(list, ready = false) {
   $('verTxt').textContent = 'Version ' + v;
   $('newsBtn').onclick = () => newsCard(NEWS.slice(0, 3));
   // the version at the bottom of the settings and of the menu; a tap shows what is new
-  document.querySelectorAll('.ver-line').forEach((b) => { b.textContent = `Cantoro · Version ${v}`; b.title = 'Neuerungen anzeigen'; b.onclick = () => { openMenu(false); newsCard(NEWS.slice(0, 3)); }; });
+  document.querySelectorAll('.ver-line:not(.lg-line)').forEach((b) => { b.textContent = `Cantoro · Version ${v}`; b.title = 'Neuerungen anzeigen'; b.onclick = () => { openMenu(false); newsCard(NEWS.slice(0, 3)); }; });
   // new users get the tour instead
   if (seen < v && localStorage.getItem('cantoro-tour')) dsDone.then(() => setTimeout(() => newsCard(NEWS.filter((n) => n.v > seen).slice(0, 3)), 400));
   localStorage.setItem('cantoro-ver', v);

@@ -1,6 +1,9 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 151, items: [
+    'Impressum, Datenschutzerklärung, Nutzungshinweise und Lizenzen stehen jetzt in der App: unten im Menü und in den Einstellungen.',
+  ] },
   { v: 150, items: [
     '„Neues Stück“ ist jetzt aufgebaut wie bei MobileSheets: vier Reiter für Angaben, Seiten, Audio und MIDI.',
     'Angaben: Sterne, Setlisten und Sammlungen zum Antippen, dazu Tonart und Buch oder Album.',
