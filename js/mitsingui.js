@@ -43,7 +43,7 @@ export function setupMitsing({ box, score, engine, settings, save, toast, esc, i
   }
   function close() { clearTimeout(idle); if (!mic) return; const m = mic; mic = null; m.own.forEach((n) => { try { n.disconnect(m.node); } catch (e) { /* already apart */ } }); try { m.src.disconnect(); } catch (e) { /* already apart */ } m.node.port.postMessage({ stop: 1 }); m.stream.getTracks().forEach((t) => t.stop()); m.W.terminate(); }
   /** from the moment a note is played to the moment the answer of the singer is in the microphone */
-  const lag = () => (S.lag != null ? S.lag / 1000 : mic && mic.last && mic.last.delay != null ? mic.last.delay : (engine.ctx.outputLatency || engine.ctx.baseLatency || 0.02) + 0.04);
+  const lag = () => (S.lag != null ? S.lag / 1000 : mic && mic.last && mic.last.delay != null ? mic.last.delay : ((engine.ctx && (engine.ctx.outputLatency || engine.ctx.baseLatency)) || 0.02) + 0.04);
 
   // ---------- one run ----------
   async function begin() {
@@ -78,6 +78,7 @@ export function setupMitsing({ box, score, engine, settings, save, toast, esc, i
 
   // ---------- the lane: what comes, what was sung ----------
   function show() { const on = S.lane && score.mode === 'sing' && score.steps.length > 0; lane.classList.toggle('hidden', !on); box.classList.toggle('mit-on', on); if (on) text(); if (on && !raf) raf = requestAnimationFrame(draw); }
+  new ResizeObserver(() => { if (!raf && !lane.classList.contains('hidden')) raf = requestAnimationFrame(draw); }).observe(lane); // turned device: drawn anew, not stretched
   function draw() {
     raf = 0; if (lane.classList.contains('hidden') || !lane.offsetWidth) return; if (score.playing || (run && !run.done)) raf = requestAnimationFrame(draw);
     const W = text(), w = lane.clientWidth, h0 = lane.clientHeight, h = W.list.length ? h0 - 28 : h0, D = Math.min(2, devicePixelRatio || 1); if (cv.width !== Math.round(w * D) || cv.height !== Math.round(h0 * D)) { cv.width = Math.round(w * D); cv.height = Math.round(h0 * D); } const g = cv.getContext('2d'); g.setTransform(D, 0, 0, D, 0, 0); g.clearRect(0, 0, w, h0); if (W.list.length && (W.w !== w || W.rate !== score.rate)) { g.font = FONT(); W.w = w; W.rate = score.rate; W.sec = fit(W.list, score.rate, w, (t) => g.measureText(t).width, w < 500 ? 5 : 8, w < 500 ? 2.6 : 4.5); }

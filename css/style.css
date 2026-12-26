@@ -2815,7 +2815,7 @@ body.tm-on :is(#plausCard, #nq) { display: none !important; }
 .focus-bar .seek-row { order: -1; flex: 1 0 100%; min-width: 0; padding: 2px 8px 0; } .focus-bar .seek-row input { cursor: pointer; touch-action: none; }
 #app.scorefocus .focus-bar :is(.seek-row, .stats, .sing-live, .btn.icon) { display: none; }
 #app.uefloat.side #moreBtn, #app.lib-open .focus-bar { display: none !important; }
-#app.uefloat:not(.scorefocus) .fb-over .view-pill, #app.uefloat:not(.scorefocus) .score-area > .set-pill { bottom: calc(var(--fbh, 60px) + 18px); }
+#app.uefloat:not(.scorefocus) .fb-over .view-pill { bottom: var(--fbo, 78px); } #app.uefloat:not(.scorefocus) .score-area > .set-pill { bottom: calc(var(--fbh, 60px) + 18px); }
 #app.uefloat:not(.scorefocus) .skip-rest { bottom: calc(var(--fbh, 60px) + 22px); }
 #app.uefloat:not(.scorefocus) .fb-over .skip-rest { bottom: calc(var(--fbh, 60px) + 72px); }
 #app.uefloat #osmd { padding-bottom: 96px; }
@@ -2834,3 +2834,4 @@ body:has(> #app.uefloat[data-tab=score]:not(.lib-open)) > .to-peek { bottom: var
   .uefloat .focus-bar .btn.icon { width: 35px; } #app.uefloat:not(.scorefocus) .focus-bar .stats, #app.uefloat:not(.scorefocus) .fb-bar span { display: none; } #app.uefloat:not(.scorefocus) .focus-bar { gap: 0; padding: 4px; }
 }
 @media (max-width: 379px) { #app.uefloat:not(.scorefocus) :is(#fbGrip, #fbPrev) { display: none; } }
+#app .score-area .focus-bar { z-index: 7; }

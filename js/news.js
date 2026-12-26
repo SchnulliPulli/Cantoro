@@ -1,6 +1,10 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 161, items: [
+    '„Klavier“ öffnet am Handy nicht mehr von selbst im Vollbild. Dafür gibt es den Knopf über den Tasten.',
+    'Üben: Die Leiste mit den Abspielknöpfen kann nicht mehr hinter der Tonspur verschwinden, und beim Drehen passt sich alles an.',
+  ] },
   { v: 160, items: [
     'Noten erkennen: Wenn du möchtest, helfen deine berichtigten Takte, die Erkennung zu verbessern. Hochgeladen wird nur, wenn du im Datenschutz-Hinweis zustimmst. Unter Einstellungen → Datenschutz kannst du das jederzeit ändern.',
   ] },

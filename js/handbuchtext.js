@@ -195,7 +195,7 @@ Cantoro spielt über den Lautsprecher und hört gleichzeitig zu. Mit Kopfhörern
   { id: 'piano', ico: 'piano', name: 'Klavier', sub: 'Tasten, PC-Tastatur, MIDI, Noten darüber', tab: 'play', items: [
     ['Spielen', `Mit Fingern, Maus, PC-Tastatur oder MIDI-Klavier. In der Leiste über den Tasten stehen Oktave, Tastengröße, Schieben, Metronom und Pedal. Tippst du weiter unten auf die Taste, wird der Ton lauter (abschaltbar).
 
-Am Handy öffnet sich das Klavier im Vollbild, hochkant mit zwei Reihen. ✕ führt zurück.`, ['Klavier öffnen', 'play']],
+Der Vollbild-Knopf in der Leiste zeigt nur die Klaviatur, am Handy hochkant mit zwei Reihen. ✕ führt zurück. Unter Einstellungen kannst du festlegen, dass „Klavier“ immer im Vollbild aufgeht.`, ['Klavier öffnen', 'play']],
     ['Noten über den Tasten', 'Der Knopf **Noten** öffnet ein Stück aus deinen Dateien über den Tasten. Das Blatt läuft mit deinem Spiel mit oder im eingestellten Tempo.'],
     ['PC-Tastatur', `Die untere Reihe (\`Y\` \`X\` \`C\` \`V\` …) und die obere (\`Q\` \`W\` \`E\` \`R\` …) liegen wie zwei Klaviaturen, die Reihen dazwischen sind die schwarzen Tasten.
 

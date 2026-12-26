@@ -81,7 +81,7 @@ const DEFAULTS = {
   keysL: isPhone ? 10 : isTablet ? 15 : 24, keysP: isPhone ? 7 : isTablet ? 11 : 16,
   kbHNoten: isPhone ? 52 : 42, kbHNotenP: isPhone ? 38 : 32, kbHPlay: isPhone ? 72 : isTablet ? 64 : 58, kbHPlayP: isPhone ? 50 : 48, kbH: isPhone ? 46 : 40, kbHScoreP: 22, kbHEditP: 28,
   labels: 'c', naming: 'de', dual: false, rowsLinked: true, follow: false, theme: 'dark', pedalMode: 'auto',
-  a4: 440, temper: 'equal', temperRoot: 0, wake: true, vibrate: matchMedia('(pointer: coarse)').matches, pinchKeys: true, scale: '', startKeys: isTouchDev, playKeys: isTouchDev, edHints: true, autoBackup: 'weekly', scoreFmt: 'Endless', scoreFit: 'width', autoScroll: true, expr: { on: true, human: 0.5, beat: 'auto' }, skipRests: false, acc: { style: 'off', last: 'auto', src: 'auto', inst: 'auto', v: 2, vol: 0.6, bass: true, show: false },
+  a4: 440, temper: 'equal', temperRoot: 0, wake: true, vibrate: matchMedia('(pointer: coarse)').matches, pinchKeys: true, scale: '', startKeys: isTouchDev, playKeys: false, edHints: true, autoBackup: 'weekly', scoreFmt: 'Endless', scoreFit: 'width', autoScroll: true, expr: { on: true, human: 0.5, beat: 'auto' }, skipRests: false, acc: { style: 'off', last: 'auto', src: 'auto', inst: 'auto', v: 2, vol: 0.6, bass: true, show: false },
 };
 const settings = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('webpiano-settings') || '{}') };
 settings.expr = { ...DEFAULTS.expr, ...(settings.expr || {}) };
@@ -98,6 +98,8 @@ if (settings.v !== 2) { // migrate from v1 (pixel key width) to bigger, count-ba
   delete settings.keyW;
 }
 // computers: "Klavier" and the start no longer jump into the keys-only fullscreen (once for existing installs)
+// "Klavier" opens the normal view; the fullscreen has its button (once for existing installs)
+if (!settings.playKeysV) { settings.playKeysV = 1; settings.playKeys = false; }
 if (!settings.pcKeysV) { settings.pcKeysV = 1; if (!isTouchDev) { settings.startKeys = false; settings.playKeys = false; } }
 if ((settings.hv || 0) < 1) { settings.hv = 1; settings.vibrate = DEFAULTS.vibrate; } // haptic key strike on by default on touch
 const isPortrait = () => window.innerHeight > window.innerWidth;
@@ -2926,9 +2928,10 @@ function placeFocusBar() {
   const b = $('focusBar'), a = b.parentElement, p = settings[fbKey()];
   if (!b.offsetWidth) return;
   const w = a.clientWidth - b.offsetWidth, h = a.clientHeight - b.offsetHeight, pill = $('viewPill').offsetWidth;
-  a.style.setProperty('--fbh', b.offsetHeight + 'px'); a.classList.toggle('fb-over', !scoreFocus && !p && w < pill + 34); a.classList.toggle('fb-own', !!p);
+  a.style.setProperty('--fbh', b.offsetHeight + 'px'); 
   // without a place of its own: bottom centre, where the sheet is empty most of the time
-  const x = Math.round(p ? Math.max(0, w) * p.x : scoreFocus || w < pill + 34 ? Math.max(0, w) / 2 : Math.min(w / 2, w - pill - 26)), y = Math.round(p ? Math.max(0, h) * p.y : Math.max(0, h - 10));
+  const x = Math.round(p ? Math.max(0, w) * p.x : scoreFocus || w < pill + 34 ? Math.max(0, w) / 2 : Math.min(w / 2, w - pill - 26)), lane = a.querySelector('.mit-lane:not(.hidden)'), top = lane ? lane.offsetHeight + 6 : 0, y = Math.round(Math.max(Math.min(top, Math.max(0, h)), p ? h * p.y : h - 10)); // never behind the lane of the singer
+  a.style.setProperty('--fbo', a.clientHeight - y + 8 + 'px'); a.classList.toggle('fb-over', !scoreFocus && y + b.offsetHeight > a.clientHeight - 64 && x + b.offsetWidth > a.clientWidth - pill - 18);
   Object.assign(b.style, { left: x + 'px', top: y + 'px', bottom: 'auto' });
   document.documentElement.style.setProperty('--uep', Math.round(innerHeight - a.getBoundingClientRect().bottom + b.offsetHeight + (a.classList.contains('fb-over') ? 74 : 22)) + 'px'); // Toro speaks above it
 }
@@ -2947,7 +2950,7 @@ function placeFocusBar() {
   const stop = (e) => { e.stopPropagation(); e.preventDefault(); }; // letting go over a button presses nothing
   window.addEventListener('pointerup', end); window.addEventListener('pointercancel', end);
   $('fbGrip').ondblclick = () => { delete settings[fbKey()]; saveSettings(); placeFocusBar(); };
-  new ResizeObserver(placeFocusBar).observe(b.parentElement);
+  new ResizeObserver(placeFocusBar).observe(b.parentElement); new ResizeObserver(placeFocusBar).observe(document.querySelector('.mit-lane'));
   new ResizeObserver(placeFocusBar).observe(b);
 }
 $('miniBtn').onclick = () => mini.show(); $('miniBtn').classList.toggle('on', mini.on()); $('focusBtn').onclick = () => setScoreFocus(true);
@@ -8911,7 +8914,7 @@ function tourSteps(which) {
     { title: 'Fertig', text: 'Das Ergebnis liegt als normales Stück im Notensatz: anhören, ändern, transponieren, drucken.' },
   ];
   return [
-    { el: navEl('play'), demo: 'klavier', title: 'Klavier', text: `${isPhone ? 'Öffnet die <b>Tasten im Vollbild</b>. Hochkant siehst du zwei Reihen, quer eine breite Klaviatur; ✕ führt zurück.' : 'Spielen mit Maus, Fingern, Computer-Tastatur oder USB-Klavier.'} <b>Noten</b> legt ein Stück aus deinen Dateien über die Tasten.`, before: tab('play') },
+    { el: navEl('play'), demo: 'klavier', title: 'Klavier', text: `${isPhone ? 'Spielen mit den Fingern. Der Vollbild-Knopf über den Tasten zeigt <b>nur die Klaviatur</b>, hochkant mit zwei Reihen; ✕ führt zurück.' : 'Spielen mit Maus, Fingern, Computer-Tastatur oder USB-Klavier.'} <b>Noten</b> legt ein Stück aus deinen Dateien über die Tasten.`, before: tab('play') },
     { el: shownEl('.kb-bar'), title: 'Klaviatur-Leiste', text: 'Oktave verschieben, Tasten größer oder kleiner, Metronom und <b>Pedal</b>. Der Streifen darüber ändert die Höhe.', before: tab('play') },
     { el: navEl('sing'), demo: 'blaettern', title: 'Singen', text: 'Nur das Blatt, für Probe und Auftritt. Am Rand tippen <b>blättert</b>, in der Mitte tippen zeigt die Knöpfe. Mit dem Stift <b>zeichnest</b> du ein.', before: tab('sing') },
     { el: navEl('score'), demo: 'hoeren', title: 'Üben', text: 'Ein Stück <b>anhören, mitsingen und üben</b>, langsamer, in Schleifen oder nur mit deiner Stimme.', before: files(true) },
