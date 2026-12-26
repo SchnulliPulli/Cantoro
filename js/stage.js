@@ -325,7 +325,7 @@ export function setupStage({ view: V, engine, store, pieces, settings, save, pop
       'Tonhöhe', ['up', 'Halbton höher', '', () => set({ tr: Math.min(12, (o.tr || 0) + 1) })], ['down', 'Halbton tiefer', '', () => set({ tr: Math.max(-12, (o.tr || 0) - 1) })], ...(o.tr ? [['reload', `Wie notiert (jetzt ${o.tr > 0 ? '+' : ''}${o.tr})`, '', () => set({ tr: null })]] : [])]);
   }
   // ---------- clock ----------
-  const clockOn = () => settings.singClock !== false, clock2 = document.createElement('div'); clock2.className = 'dv-time'; root.appendChild(clock2);
+  const clockOn = () => settings.singClock === true, clock2 = document.createElement('div'); clock2.className = 'dv-time'; root.appendChild(clock2);
   const tick = () => { const t = new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }); clock2.textContent = t; clock2.classList.toggle('hidden', !clockOn()); }; tick(); setInterval(tick, 5000);
   const more = setupMore({ pieces, V, R, act, small, metro, bpm, beats, hush, tonesNow: () => { const S = sheet(); return S ? sing.tones(S.sc, tb.classList.contains('hidden') ? 0 : tm) : (V.view.tones || []).map(([name, midi]) => ({ name, midi })); }, nameOf, ring, store, settings, save, pop, dialog, toast, esc, ico, look, song, sing: { ...sing, actions: () => ACTIONS }, playTrack, pedalDialog });
   more.order = () => pagesDialog();
