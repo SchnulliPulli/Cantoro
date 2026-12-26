@@ -451,16 +451,16 @@ export class DocView {
   }
   // one step on or back. Returns false at the end of the piece
   step(d) {
-    const n = this.pages.length, by = this.bookStep ? this.bookStep() : 1; // two devices as a book: two pages at once
-    if (this.halves && this.cols === 1 && by === 1) {
+    const n = this.pages.length;
+    if (this.halves && this.cols === 1) {
       if (d > 0) { if (this.half) { this.half = false; this.pos++; } else if (this.pos + 1 < n) this.half = true; else return false; }
       else if (this.half) this.half = false; else if (this.pos > 0) { this.pos--; this.half = true; } else return false;
-    } else { const p = d < 0 && this.pos > 0 ? Math.max(0, this.pos - this.cols * by) : this.pos + d * this.cols * by; if (p < 0 || p >= n) return false; this.pos = p; }
+    } else { const p = d < 0 && this.pos > 0 ? Math.max(0, this.pos - this.cols) : this.pos + d * this.cols; if (p < 0 || p >= n) return false; this.pos = p; }
     this.show(); this.scroller.scrollTop = d > 0 || this.scroller.scrollHeight <= this.scroller.clientHeight + 2 ? 0 : this.scroller.scrollHeight;
     this.updatePageNo(); this.lazyRender(); return true;
   }
   turn(d) {
-    if (this.remote && this.remote(d)) return; // follows another device, which turns the page
+    if (this.remote && this.remote(d)) return; // several devices side by side (js/paar.js)
     const sc = this.scroller, P = this.pages[this.cur || 0];
     if (!P) return;
     const viewBottom = sc.scrollTop + sc.clientHeight, H = sc.clientHeight * 0.85;
@@ -472,7 +472,7 @@ export class DocView {
     }
     if (d > 0 && P.el.offsetTop + P.h > viewBottom + 30) { sc.scrollBy({ top: H, behavior: 'smooth' }); return; }
     if (d < 0 && P.el.offsetTop < sc.scrollTop - 30) { sc.scrollBy({ top: -H, behavior: 'smooth' }); return; }
-    const i = P.i + d * (this.bookStep ? this.bookStep() : 1); if (i < 0 || i >= this.pages.length) this.atEnd(d); else this.goTo(i);
+    const i = P.i + d; if (i < 0 || i >= this.pages.length) this.atEnd(d); else this.goTo(i);
   }
   atEnd(d) { if (this.onEnd) this.onEnd(d); }
   setMode(m) { const at = this.cur || 0; this.mode = m; localStorage.setItem('cantoro-dv-mode', m); this.half = false; this.pos = m === 'two' ? at - (at % 2) : at; this.layout(); this.goTo(at, 0, true); }
@@ -638,13 +638,14 @@ export class DocView {
     const k = e.key;
     let used = true;
     if (k === 'Escape') { if (!this.root.querySelector('.dv-stamps').classList.contains('hidden')) this.stampPicker(false); else if (!this.root.querySelector('.dv-shapes').classList.contains('hidden')) this.shapePicker(false); else if (this.sel) this.select(null); else if (this.edit) this.setEdit(false); else if (this.tool !== 'none') this.setTool('none'); else if (this.extra && this.extra.esc && this.extra.esc()) { /* a panel */ } else if (this.perf) this.setPerf(false); else if (this.over) this.setOver(false); else if (this.stage) this.setStage(false); else if (this.onEsc) this.onEsc(); else this.close(); }
-    else if (k === 'PageDown' || k === 'ArrowRight' || k === ' ' || k === 'ArrowDown' && e.altKey) this.turn(1);
-    else if (k === 'PageUp' || k === 'ArrowLeft' || k === 'ArrowUp' && e.altKey) this.turn(-1);
+    else if (this.sel && /^Arrow/.test(k) && !e.altKey) this.nudge(k.slice(5).toLowerCase());
+    // the keys pedals send. A key that is held turns one page, not many; in the performance view the arrows up and down turn, too
+    else if (['PageDown', 'ArrowRight', ' '].includes(k) || (k === 'Enter' && !(e.target.closest && e.target.closest('button, a, [tabindex]'))) || k === 'ArrowDown' && (e.altKey || this.paged || this.stage)) { if (!e.repeat && !(this.extra && this.extra.twice && this.extra.twice('next'))) this.turn(1); }
+    else if (k === 'PageUp' || k === 'ArrowLeft' || k === 'ArrowUp' && (e.altKey || this.paged || this.stage)) { if (!e.repeat && !(this.extra && this.extra.twice && this.extra.twice('prev'))) this.turn(-1); }
     else if (k === 'Home') this.goTo(0);
     else if (k === 'End') this.goTo(this.pages.length - 1);
     else if ((e.ctrlKey || e.metaKey) && (k === 'z' || k === 'Z')) this.doUndo(e.shiftKey);
     else if ((e.ctrlKey || e.metaKey) && (k === 'y' || k === 'Y')) this.doUndo(true);
-    else if (this.sel && /^Arrow/.test(k)) this.nudge(k.slice(5).toLowerCase());
     else if ((e.ctrlKey || e.metaKey) && /^[cx]$/i.test(k) && this.sel) this.toClip(/x/i.test(k));
     else if ((e.ctrlKey || e.metaKey) && /^v$/i.test(k) && this.clip) this.paste();
     else if ((k === 'Delete' || k === 'Backspace') && this.sel) this.root.querySelector('[data-p=del]').click();

@@ -1,6 +1,6 @@
 // Offline support: app shell (stale-while-revalidate), vendored notation library,
 // and the Android share target (files shared into the app).
-const VERSION = 'webpiano-v135';
+const VERSION = 'webpiano-v136';
 const SHELL = [
   './', 'index.html', 'css/style.css', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
   'js/app.js', 'js/news.js', 'js/spende.js', 'js/miniklavier.js', 'js/datenschutz.js', 'js/audio.js', 'js/sounds.js', 'js/sf2.js', 'js/harmony.js', 'js/osmdfast.js', 'js/pagescan.js', 'js/echo.js', 'js/echoworker.js', 'js/micworklet.js', 'js/mitsing.js', 'js/mitsingui.js', 'js/ueben.js', 'js/heft.js', 'js/hints.js', 'js/data.js', 'js/appdir.js', 'js/schema.js', 'js/navorder.js', 'js/rhythm.js', 'js/singcap.js', 'js/syncore.js', 'js/cloudsync.js', 'js/tour.js', 'js/docview.js', 'js/keyboard.js', 'js/theory.js', 'js/score.js', 'js/musicxml.js', 'js/pitch.js', 'js/transpose.js',

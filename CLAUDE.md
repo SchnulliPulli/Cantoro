@@ -40,6 +40,8 @@ Bekannte Schwächen: gemischte Triolen, Quintolen und Sextolen, sehr kurze Böge
 - Menü auf allen Geräten gleich, Reihenfolge: Singen, Üben, Klavier, Editor, Mehr (Handy unten, sonst oben). „Editor“ klappt ein kleines Menü auf: Notensatz oder Scannen. Keine Unter-Reiter.
 - Klavier unter dem Notensatz aufgeklappt = PC-Tastatur liegt wie ein Klavier (Y X C V …), zugeklappt = Buchstaben C–H.
 - Üben: oben die Abspielknöpfe, daneben Einfach/Profi, darunter „Meine Stimme“ und die Übungsarten.
+- Dateien: oben genau drei Reiter (Meine Stücke, Setlisten, Sammlungen). Übungsstücke und IMSLP stehen unter „Neu“.
+- Beim ersten Öffnen: erst Willkommen, dann Datenschutz-Hinweis.
 - Handy hochkant: wenige, kleine Knöpfe, möglichst viel Platz für Noten.
 - Menüs und Fenster überdecken sich nicht. Einfach und Profi gibt es nur in den Übe-Optionen (Presets oder alle Einstellungen), sonst nirgends.
 - Nach dem Scan so wenige Fragen wie möglich. Der Prüfdialog zeigt immer Blatt und gelesenen Takt zusammen.

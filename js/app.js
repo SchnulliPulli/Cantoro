@@ -1538,7 +1538,7 @@ const stage = setupStage({ view: docView, engine, store, settings, save: saveSet
     },
     use: async (t) => { const S = docView.rec.S, bar = S ? S.geo.findIndex((b) => b && b.p === docView.srcNow()) : -1; if (t !== 'score' && t !== 'edit') { if (t === 'arrange' && !slotToTab('edit')) return; docView.setStage(false); showTab(t); return; } docView.setStage(false); notesView(t); if (t === 'score' && bar > 0) for (let i = 0; i < 60; i++) { await new Promise((r) => setTimeout(r, 150)); if (activeTab !== 'score') return; if (score.steps.length && score.measureCount > bar && $('scoreLoading').classList.contains('hidden')) { score.gotoMeasure(bar + 1); return; } } },
   }, song: (d) => sets.running() ? sets.step(d) : toast('Gerade läuft keine Setliste.', 1500) });
-$('pedalBtn').onclick = () => stage.pedalDialog();
+$('turnBtn').onclick = () => stage.pedalDialog();
 // pedal and assigned keys in the notes; the viewer listens for itself
 function pedalAct(a) {
   if (singOn()) return stage.act(a);
@@ -1547,7 +1547,7 @@ function pedalAct(a) {
   else if (a === 'play') $('playBtn').click(); else if (a === 'stage') setScoreFocus(!scoreFocus); else if (a === 'song' || a === 'back') { if (!sets.running()) return false; sets.step(a === 'song' ? 1 : -1); } else return false;
   return true;
 }
-addEventListener('keydown', (e) => { if (singOn() || inField(e) || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('.lib-dlg, #popMenu:not(.hidden)')) return; const a = stage.actionOf(e.key); if (a && (e.repeat ? activeTab === 'score' : pedalAct(a))) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+addEventListener('keydown', (e) => { if (singOn() || inField(e) || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('.lib-dlg, #popMenu:not(.hidden)')) return; const a = stage.actionOf(e.key); if (a && (e.repeat ? activeTab === 'score' : stage.twice(a) || pedalAct(a))) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
 const midiSwitch = (k) => { if (midiLearn) { midiLearn(k); return; } if (stage.midi(k)) return; const to = (settings.midiOpen || {})[k]; if (to) { store.get('scores', to).then((r) => (r ? singOpen(r) : toast('Das Stück zu diesem MIDI-Knopf gibt es nicht mehr.', 2500))); return; } const a = stage.actionOf(k); if (a) pedalAct(a); };
 // the set list that is being played: its buttons stand on the sheet, in the notes and in the viewer
 const placeSet = () => { const home = activeTab === 'sing' ? $('docView') : document.querySelector('#tab-score .score-area'); if ($('setPill').parentElement !== home) home.appendChild($('setPill')); };
@@ -1698,7 +1698,7 @@ function renderFolders(recs) {
   $('libFolders').insertAdjacentHTML('beforeend', `<h3>Liste</h3><button data-f="names" class="more">${ico('pen')}<span>Anzeige der Namen …</span></button>${recs.length > 1 ? `<button data-f="twice" class="more">${ico('copy')}<span>Doppelte suchen …</span></button>` : ''}`);
   const [t, ic] = library.cur(), w = $('libWhere'); w.firstElementChild.innerHTML = libHow === 'tree' ? `${ico('folder')} Alle Ordner` : library.reg() !== 'all' ? `${ico(ic)} ${t}` : libSel === 'all' ? `${ico('music')} Alle Stücke` : libSel === 'fav' ? '★ Favoriten' : `${ico('folder')} ${esc(folderPath(libSel).split(' / ').pop())}`;
   w.onclick = () => popMenu(w, [['music', 'Alle Stücke', String(recs.length), () => library.go('all'), libHow !== 'tree' && library.reg() === 'all' && libSel === 'all'], ...chips.map(([id, , nm, c]) => [id === 'fav' ? 'spark' : 'folder', esc(nm), String(c), () => pickFolder(id), id === on]), ...(mine ? [['pen', 'Diesen Ordner bearbeiten …', '', () => pickFolder('edit')]] : []), ['plus', 'Neuer Ordner …', '', () => newFolder()],
-    'Nach Angaben', ...library.regs().slice(1).map(([k, nm, i]) => [i, nm, '', () => library.go(k), libHow !== 'tree' && library.reg() === k]), ['gear', 'Weitere Angaben …', '', () => library.go('+')], '-', ['pen', 'Anzeige der Namen …', '', () => nameDialog()], ...(recs.length > 1 ? [['copy', 'Doppelte suchen …', '', () => einlesen.doubles()]] : [])]);
+    'Nach Angaben', ...library.regs().slice(1).filter(([k]) => k !== 'col').map(([k, nm, i]) => [i, nm, '', () => library.go(k), libHow !== 'tree' && library.reg() === k]), ['gear', 'Weitere Angaben …', '', () => library.go('+')], '-', ['pen', 'Anzeige der Namen …', '', () => nameDialog()], ...(recs.length > 1 ? [['copy', 'Doppelte suchen …', '', () => einlesen.doubles()]] : [])]);
 }
 function newFolder() {
   if (libHow === 'tree') { libTree.add(); return; }
@@ -1815,7 +1815,7 @@ async function renderLibrary() {
   let recs = [];
   try { recs = await store.list(); } catch (e) { /* private mode */ }
   const every = recs, go = singName(); $('libGo').classList.toggle('hidden', !go); if (go) $('libGo').lastElementChild.textContent = 'Weiter: ' + go;
-  renderFolders(recs); if (recs.some(stale)) setTimeout(metaFill, 300);
+  libTabsSync(); renderFolders(recs); if (recs.some(stale)) setTimeout(metaFill, 300);
   const q = $('libSearch').value.trim().toLowerCase(), words = q.split(/\s+/).filter(Boolean);
   recs = recs.filter((r) => { if (!q) return true; const t = [r.name, folderPath(r.folder), metaText(r.meta), library.words(r)].join(' ').toLowerCase(); return words.every((w) => t.includes(w)); });
   $('libSort').classList.toggle('hidden', recs.length < 6 && !q);
@@ -1827,7 +1827,7 @@ async function renderLibrary() {
   const box = $('libList'); box.classList.toggle('ft', tree && !$('library').classList.contains('lib-none'));
   if (!recs.length && $('library').classList.contains('lib-none')) {
     const c = (id, ic, t, d) => `<button data-start="${id}">${ico(ic)}<b>${t}</b><small>${d}</small></button>`;
-    box.innerHTML = `<div class="lib-start">${c('open', 'folder', 'Datei öffnen', 'capella, MusicXML, MIDI, PDF, Foto')}${c('scan', 'camera', 'Noten scannen', 'Notenblatt fotografieren und abspielen')}${c('new', 'pen', 'Selbst schreiben', 'Neues Stück im Notensatz')}${c('demos', 'piano', 'Übungsstück spielen', 'Lieder und Chorsätze zum Ausprobieren')}${c('ms', 'upload', 'Umzug von MobileSheets', 'Sicherung mit Noten und Setlisten')}</div>`;
+    box.innerHTML = `<div class="lib-start">${c('open', 'folder', 'Datei öffnen', 'capella, MusicXML, MIDI, PDF, Foto')}${c('scan', 'camera', 'Noten scannen', 'Notenblatt fotografieren und abspielen')}${c('new', 'pen', 'Selbst schreiben', 'Neues Stück im Notensatz')}${c('demos', 'piano', 'Übungsstück spielen', 'Lieder und Chorsätze zum Ausprobieren')}${c('dir', 'folder', 'Ganzen Ordner einlesen', 'Viele Noten auf einmal, mit Unterordnern')}${c('ms', 'upload', 'Umzug von MobileSheets', 'Sicherung mit Noten und Setlisten')}${c('imslp', 'search', 'Freie Noten suchen', 'In der Sammlung IMSLP')}</div>`;
     return;
   }
   if (tree) { libTree.draw(recs, q); library.after(recs, q, null); library.ticks(); return; }
@@ -1883,16 +1883,23 @@ function libRow(r) {
 $('libSearch').oninput = renderLibrary;
 $('libList').addEventListener('click', (e) => {
   const b = e.target.closest('[data-start]'); if (!b) return;
-  ({ open: () => $('fileInput').click(), scan: () => openScan(), new: () => libBlank(), demos: () => libSection('demos'), ms: () => msPick() })[b.dataset.start]();
+  ({ open: () => $('fileInput').click(), scan: () => openScan(), new: () => libBlank(), demos: () => libSection('demos'), ms: () => msPick(), dir: () => einlesen.pickFolder(), imslp: () => { libSection('imslp'); $('imQ').focus(); } })[b.dataset.start]();
 });
 // sections of the file browser and the kind of files shown
+// three tabs; the collections are a register of the pieces. Exercises and IMSLP open from "Neu" and have no tab
+function libTabsSync() { const s = $('library').dataset.sec, on = s === 'mine' && library.reg() === 'col' ? 'col' : s; document.querySelectorAll('#libTabs [data-sec]').forEach((b) => { b.classList.toggle('on', b.dataset.sec === on); b.setAttribute('aria-selected', b.dataset.sec === on); }); }
+let colTree = false;
+function libTab(k) {
+  libSection(k === 'col' ? 'mine' : k);
+  if (k === 'col') { if (library.reg() !== 'col') { colTree = libHow === 'tree'; library.go('col'); } }
+  else if (k === 'mine' && library.reg() === 'col') { library.go('all'); if (colTree) { colTree = false; libHow = 'tree'; localStorage.setItem('cantoro-libhow', libHow); syncHow(); renderLibrary(); } }
+}
 function libSection(sec) {
   if (sec === 'gen') sec = 'demos';
-  document.querySelectorAll('#libTabs [data-sec]').forEach((b) => b.classList.toggle('on', b.dataset.sec === sec));
   $('libSecMine').classList.toggle('hidden', sec !== 'mine');
   $('libSecDemos').classList.toggle('hidden', sec !== 'demos');
   $('libSecSets').classList.toggle('hidden', sec !== 'sets'); if (sec === 'sets') sets.draw();
-  $('libSecImslp').classList.toggle('hidden', sec !== 'imslp'); $('library').dataset.sec = sec;
+  $('libSecImslp').classList.toggle('hidden', sec !== 'imslp'); $('library').dataset.sec = sec; libTabsSync();
   localStorage.setItem('cantoro-libsec', sec);
 }
 // ----- IMSLP: search here, the scores open on imslp.org -----
@@ -1916,8 +1923,8 @@ async function imSearch(q) {
 $('imForm').onsubmit = (e) => { e.preventDefault(); imSearch($('imQ').value); };
 $('imOpen').onclick = () => $('fileInput').click();
 $('imScan').onclick = () => openScan();
-$('libTabs').onclick = (e) => { const b = e.target.closest('[data-sec]'); if (b) libSection(b.dataset.sec); };
-libSection(localStorage.getItem('cantoro-libsec') || 'mine');
+$('libTabs').onclick = (e) => { const b = e.target.closest('[data-sec]'); if (b) libTab(b.dataset.sec); };
+libSection(localStorage.getItem('cantoro-libsec') === 'sets' ? 'sets' : 'mine');
 // while the file browser is open the keyboard steps aside (more room for the list)
 new MutationObserver(() => { const on = !$('library').classList.contains('hidden'); $('app').classList.toggle('lib-open', on); $('dtFiles').setAttribute('aria-pressed', on); $('dtList').querySelectorAll('.dt.on').forEach((t) => t.setAttribute('aria-selected', !on)); if (!on) { library.stop(); if (activeTab === 'sing') setTimeout(() => { if (activeTab === 'sing' && !singWait) syncSing(); }, 40); } }).observe($('library'), { attributes: true, attributeFilter: ['class'] });
 
@@ -8686,7 +8693,7 @@ function tourSteps(which) {
     { el: navEl('play'), title: 'Klavier', text: `${isPhone ? 'Öffnet die <b>Tasten im Vollbild</b>. Hochkant siehst du zwei Reihen, quer eine breite Klaviatur; ✕ führt zurück.' : 'Spielen mit Maus, Fingern, Computer-Tastatur oder USB-Klavier.'} Über den Tasten: dein <b>Schnellstart</b>.`, before: tab('play') },
     { el: shownEl('.kb-bar'), title: 'Klaviatur-Leiste', text: 'Oktave verschieben, Tasten größer oder kleiner, Metronom und <b>Pedal</b>. Der Streifen darüber ändert die Höhe.', before: tab('play') },
     { el: navEl('score'), title: 'Üben', text: 'Ein Stück <b>anhören, mitsingen und üben</b>. <b>Singen</b> daneben zeigt nur das Blatt, für Probe und Auftritt.', before: files(true) },
-    { el: shownEl('#library', '#libList'), title: 'Deine Dateien', text: 'capella, MusicXML, MIDI, PDF und Fotos – in Ordnern sortiert, mit Suche in <b>IMSLP</b>.', before: files(true) },
+    { el: shownEl('#library', '#libList'), title: 'Deine Dateien', text: 'capella, MusicXML, MIDI, PDF und Fotos – in Ordnern sortiert, in Setlisten und Sammlungen. Unter <b>Neu</b> findest du auch freie Noten (IMSLP).', before: files(true) },
     { el: navEl('edit'), title: 'Editor', text: 'Ein Menü mit zwei Teilen: im <b>Notensatz</b> schreibst du Noten, <b>Scannen</b> macht aus Foto oder PDF spielbare Noten. Das offene Stück kommt beim Wechsel mit.', before: files(false) },
     { el: shownEl('#edTabs'), title: 'Notensatz', text: 'Fünf Reiter führen zu allen Zeichen. Eine eigene Tour dazu findest du dort unter <b>Ansicht</b> (Auge).', before: reg('notes') },
     { el: shownEl('#tabMore', '#bnMore'), title: 'Mehr', text: 'Einstellungen und Tools: <b>Gesang</b>, <b>Training</b> (Gehör, Noten lesen), <b>Stimmgerät</b>, <b>Metronom</b>, <b>Gitarre</b>.', before: tab('play') },
@@ -8898,7 +8905,7 @@ $('dtFiles').onclick = () => {
 const libBlank = () => { $('library').classList.add('hidden'); openNewDlg(); };
 $('libNew').onclick = (e) => popMenu(e.currentTarget, [
   ['pen', 'Leeres Notenblatt …', 'Alt+N', libBlank], ['camera', 'Noten scannen (Foto, PDF)', '', () => openScan()], ['mic', 'Aus einer Aufnahme …', '', () => $('edA2N').click()], '-',
-  ['text', 'Liedtext mit Akkorden …', '', () => textDialog()], ['rows', 'Notenpapier …', '', () => paperDialog()], ['plus', 'Platzhalter (Noten kommen später) …', '', () => einlesen.placeholders()], ['folder', 'Neuer Ordner …', '', () => newFolder()], '-', ['upload', 'Ganzen Ordner einlesen …', '', () => einlesen.pickFolder()], ['upload', 'Aus MobileSheets übernehmen …', '', msPick],
+  ['text', 'Liedtext mit Akkorden …', '', () => textDialog()], ['rows', 'Notenpapier …', '', () => paperDialog()], ['plus', 'Platzhalter (Noten kommen später) …', '', () => einlesen.placeholders()], ['folder', 'Neuer Ordner …', '', () => newFolder()], '-', ['upload', 'Ganzen Ordner einlesen …', '', () => einlesen.pickFolder()], ['upload', 'Aus MobileSheets übernehmen …', '', msPick], '-', ['search', 'Freie Noten suchen (IMSLP) …', '', () => { libSection('imslp'); $('imQ').focus(); }], ['piano', 'Übungsstücke, Tonleitern …', '', () => libSection('demos')],
 ]);
 $('libClose').onclick = () => $('library').classList.add('hidden');
 document.addEventListener('keydown', (e) => {
