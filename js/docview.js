@@ -61,6 +61,19 @@ const shapeIco = (d) => `<svg class="i" viewBox="0 0 24 24" fill="none" stroke="
 const ico = (n) => `<svg class="i"><use href="#i-${n}"/></svg>`;
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+// the eraser end of a pen, or its button held down (S Pen, Wacom, Surface)
+const rubs = (e) => e.pointerType === 'pen' && !!((e.buttons & 34) || e.button === 5);
+// pressure 0..100 for every point (f); the line is as thick as chosen at a normal pressure of one half
+const press = (e) => Math.round(100 * (e.pressure || 0.5)), thick = (f) => 0.2 + 1.2 * (f / 100) ** 0.6;
+/** pens without a sensor always report the same: then a plain line is enough */
+const even = (a) => { if (a.f && a.f.every((x) => Math.abs(x - a.f[0]) < 3)) delete a.f; return a; };
+function inkLine(c, p, f) {
+  const w = c.lineWidth; let x = p[0], y = p[1];
+  for (let k = 2; k < p.length; k += 2) {
+    const i = k / 2, last = k + 2 >= p.length, mx = last ? p[k] : (p[k] + p[k + 2]) / 2, my = last ? p[k + 1] : (p[k + 1] + p[k + 3]) / 2;
+    c.lineWidth = Math.max(0.6, w * thick(f[i] ?? 50)); c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(p[k], p[k + 1], mx, my); c.stroke(); x = mx; y = my;
+  }
+}
 export class DocView {
   constructor(root, { onSave, toast, onClose, onOmr, onEnd, onEsc } = {}) {
     this.root = root;
@@ -153,7 +166,7 @@ export class DocView {
     for (const b of ['.dv-top', '.dv-foot']) r.querySelector(b).addEventListener('click', (e) => { const a = e.target.closest('[data-a]'); if (a) this.action(a.dataset.a, a); });
     r.querySelector('.dv-tools').addEventListener('click', (e) => {
       const t = e.target.closest('[data-t]');
-      if (t) { this.setTool(t.dataset.t); if (t.dataset.t === 'stamp') this.stampPicker(true); if (t.dataset.t === 'shape') this.shapePicker(true); return; }
+      if (t) { if (t.dataset.t === 'erase' && performance.now() - (this.rubbed || -1e4) < 400) return; this.setTool(t.dataset.t); if (t.dataset.t === 'stamp') this.stampPicker(true); if (t.dataset.t === 'shape') this.shapePicker(true); return; }
       const c = e.target.closest('[data-c]');
       if (c) { this.color = c.dataset.c; this.colorOn(); if (this.sel) this.change((a) => { a.c = this.color; }); else if (this.tool === 'none' || this.tool === 'erase') this.setTool('pen'); return; }
       const a = e.target.closest('[data-a]'); if (a) this.action(a.dataset.a, a);
@@ -499,7 +512,11 @@ export class DocView {
         if (gone) { over = t; if (t - (this.penShut || 0) > 1500) this.penShut = 0; } else if (!this.penShut && over && t - over > 180 && this.penOpens()) { over = 0; this.setEdit(true, 'pen'); }
       }
     };
-    for (const n of ['pointerdown', 'pointermove', 'pointerup']) sc.addEventListener(n, seen, true);
+    for (const n of ['pointerdown', 'pointermove', 'pointerup']) sc.addEventListener(n, (e) => { seen(e); if (e.pointerType === 'pen') this.root.classList.toggle('pen-rub', rubs(e)); }, true);
+    // for pens without a button (Apple Pencil): the eraser works as long as a finger holds its button
+    const rb = this.root.querySelector('.dv-t[data-t=erase]'); let held = 0, was = '';
+    rb.addEventListener('pointerdown', () => { held = performance.now(); was = this.tool === 'erase' ? '' : this.tool; if (was) this.setTool('erase'); });
+    for (const n of ['pointerup', 'pointercancel']) rb.addEventListener(n, () => { if (was && was !== 'none' && performance.now() - held > 450) { const t = was; setTimeout(() => this.setTool(t), 0); this.rubbed = performance.now(); } });
     for (const n of ['pointerup', 'pointercancel']) addEventListener(n, (e) => { if (e.pointerType === 'pen') this.penDown = false; }, true);
     // while the pen writes the browser must not start to move the sheet: that would end the stroke
     sc.addEventListener('touchstart', (e) => { if ((this.penOnly || this.penNear()) && !e.target.closest('.dv-pin, .dv-sb') && e.cancelable) e.preventDefault(); }, { passive: false, capture: true });
@@ -728,6 +745,7 @@ export class DocView {
         c.lineCap = a.t === 'hl' ? 'butt' : 'round'; c.lineJoin = 'round';
         c.beginPath();
         const p = []; for (let k = 0; k < a.p.length; k += 2) p.push(...at(a.p[k], a.p[k + 1]));
+        if (a.f && p.length > 2) { inkLine(c, p, a.f); c.restore(); continue; }
         c.moveTo(p[0], p[1]);
         if (p.length === 2) c.lineTo(p[0] + 0.1, p[1]);
         for (let k = 2; k < p.length; k += 2) {
@@ -785,7 +803,7 @@ export class DocView {
     const an = P.an;
     let cur = null, pid = null;
     an.addEventListener('pointerdown', (e) => {
-      const penBtn = e.pointerType === 'pen' && ((e.buttons & 32) || (e.buttons & 2));
+      const penBtn = rubs(e);
       let tool = penBtn ? 'erase' : this.tool;
       // the pen draws even in "Ansehen" (a pen is for writing); in a layer it has opened, fingers and the palm do not count
       if (tool === 'none' && e.pointerType === 'pen' && !this.perf) tool = 'pen'; if (this.perf) tool = 'none';
@@ -798,6 +816,7 @@ export class DocView {
       pid = e.pointerId;
       if (tool === 'pick') { const a = this.hit(P, x, y); this.select(a ? [P.src, a] : null); cur = a ? { drag: a, x, y } : null; if (!a) pid = null; return; }
       if (tool === 'erase') { this.erasing = false; this.eraseAt(P, x, y); cur = { erase: true }; return; }
+      const own = pen && !this.noPress && tool === 'pen'; // the line follows the pressure of the pen
       if (tool === 'stamp' || tool === 'text') {
         let s = this.stamp;
         if (tool === 'text') { s = prompt('Text für die Anmerkung ( | beginnt eine neue Zeile):', ''); if (!s) { pid = null; return; } s = s.slice(0, 200).replace(/\s*\|\s*/g, '\n'); }
@@ -808,13 +827,14 @@ export class DocView {
         return;
       }
       if (tool === 'shape') { if (this.shape === 'clip' && this.rec.sheet) { this.toast('Ausschnitte gehen in PDFs und Bildern. Noten kopierst du im Editor.', 3200); pid = null; return; } const v = [+x.toFixed(4), +y.toFixed(4)]; cur = { t: 'shape', s: this.shape, c: this.color, w: this.width, p: [...v, ...v] }; return; }
-      cur = { t: tool, c: tool === 'hl' ? (this.color === '#111111' ? '#f59e0b' : this.color) : this.color, w: tool === 'hl' ? 14 : this.width * (e.pointerType === 'pen' && e.pressure ? 0.6 + e.pressure * 0.8 : 1), p: [+x.toFixed(4), +y.toFixed(4)] };
+      cur = { t: tool, c: tool === 'hl' ? (this.color === '#111111' ? '#f59e0b' : this.color) : this.color, w: tool === 'hl' ? 14 : this.width, p: [+x.toFixed(4), +y.toFixed(4)], ...(own ? { f: [press(e)] } : {}) };
       P.now = cur; this.drawAnn(P, cur);
     });
     an.addEventListener('pointermove', (e) => {
       if (pid !== e.pointerId || !cur) return;
       if (this.live && e.pointerType === 'touch' && !cur.erase && !cur.drag) { cur = null; pid = null; P.now = null; this.drawAnn(P); return; } // a second finger: zooming, not writing
       e.preventDefault();
+      if (!cur.erase && /^(pen|hl)$/.test(cur.t) && rubs(e)) { const a = cur; cur = { erase: true }; P.now = null; if (a.p.length > 4) { this.pushUndo(); this.add(P.src, even(a)); this.save(); } this.erasing = false; this.redraw(P.src); } // the button was pressed while writing
       if (cur.drag || cur.t === 'shape') {
         const [x, y] = this.rel(P, e); if (cur.drag) { if (!cur.moved) { if (Math.hypot(x - cur.x, (y - cur.y) / P.own) < 0.006) return; cur.moved = true; this.pushUndo(); } this.move(cur.drag, x - cur.x, y - cur.y); cur.x = x; cur.y = y; } else { cur.p[2] = +x.toFixed(4); cur.p[3] = +y.toFixed(4); if (/^(line|arrow)$/.test(cur.s) && Math.abs(cur.p[3] - cur.p[1]) < 0.012) cur.p[3] = cur.p[1]; }
         if (!this.raf) this.raf = requestAnimationFrame(() => { this.raf = null; this.drawAnn(P, cur && cur.t === 'shape' ? cur : null); }); return;
@@ -825,7 +845,7 @@ export class DocView {
         if (cur.erase) { this.eraseAt(P, x, y); continue; }
         const n = cur.p.length;
         if (Math.abs(cur.p[n - 2] - x) + Math.abs(cur.p[n - 1] - y) < 0.0015) continue;
-        cur.p.push(+x.toFixed(4), +y.toFixed(4));
+        cur.p.push(+x.toFixed(4), +y.toFixed(4)); if (cur.f) cur.f.push(Math.round((cur.f[cur.f.length - 1] * 2 + press(ev)) / 3)); // a little smoothed
       }
       if (!cur.erase) {
         if (!this.raf) this.raf = requestAnimationFrame(() => { this.raf = null; if (cur && !cur.erase) this.drawAnn(P, cur); });
@@ -844,7 +864,7 @@ export class DocView {
       if (cur && cur.p.length >= 2) {
         this.pushUndo();
         if (cur.s === 'clip') { const b = this.box(cur); if (b[2] - b[0] < 0.01 || b[3] - b[1] < 0.005) { cur = null; this.redraw(P.src); return; } cur.p = b.slice(); cur.r = b.slice(); cur.q = P.src; }
-        this.add(P.src, cur);
+        this.add(P.src, even(cur));
         this.save(); if (cur.s === 'clip') { const a = cur; this.move(a, 0.012, 0.012); this.setTool('pick'); this.select([P.src, a]); this.toast('Kopie liegt oben auf: ziehen, oder „Kopieren“ und auf einer anderen Seite einfügen.', 3600); }
       }
       cur = null;

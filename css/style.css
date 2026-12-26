@@ -2505,6 +2505,7 @@ body.tm-on :is(#plausCard, #nq) { display: none !important; }
 .dv-stamps { position: absolute; z-index: 9; left: var(--mid); transform: translateX(-50%); top: calc(8px + var(--dv-top, 0px)); display: grid; grid-template-columns: repeat(auto-fill, minmax(54px, 1fr)); gap: 6px; width: min(560px, calc(100% - var(--sl) - var(--sr) - 16px)); max-height: min(330px, 50dvh); box-sizing: border-box; padding: 10px; border-radius: 14px; background: var(--panel); border: 1px solid var(--line2); box-shadow: 0 16px 40px #000a; } .dv-shapes { width: min(380px, calc(100% - 16px)); }
 .dv-pick { flex-wrap: wrap; justify-content: center; width: max-content; max-width: min(520px, calc(100% - var(--sl) - var(--sr) - 16px)); }
 /* a pen writes: fingers move the sheet */
+.docview.pen-rub .dv-t[data-t=erase] { outline: 2px solid var(--accent); outline-offset: -2px; }
 .docview:is(.pen-only, .pen-near) :is(.dv-scroll, .dv-an, .dv-page-el) { touch-action: none !important; }
 /* full screen: nothing but the sheet until a layer is called */
 .docview.stage:not(.over) :is(.dv-top, .dv-foot) { display: none; }

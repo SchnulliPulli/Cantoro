@@ -4474,7 +4474,7 @@ async function restoreSession() {
 
 (() => {
   const ind = $('ptr');
-  let st = null;
+  let st = null, penSeen = -1e4; for (const n of ['pointerdown', 'pointermove']) addEventListener(n, (e) => { if (e.pointerType === 'pen') penSeen = performance.now(); }, { capture: true, passive: true });
   const THRESH = 80;
   const scroller = (el) => {
     for (; el && el !== document.body; el = el.parentElement) {
@@ -4487,7 +4487,8 @@ async function restoreSession() {
     st = null;
     if (e.touches.length !== 1) return;
     const t = e.target;
-    if (t.closest('#piano, #resizer, .omr.omr-pages, .omr.omr-cam, input[type=range], select, .trace, #help, .fretpad')) return;
+    // only from the title bar: on a sheet, a list or the keys a pull is writing, scrolling or playing, never "reload"
+    if (!t.closest('.topbar, .lib-head') || t.closest('input, select, button') || e.touches[0].touchType === 'stylus' || performance.now() - penSeen < 1500) return;
     const sc = scroller(t);
     if (sc && sc.scrollTop > 0) return;
     st = { y0: e.touches[0].clientY, x0: e.touches[0].clientX, sc, pull: 0, active: false };
