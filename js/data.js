@@ -2,7 +2,7 @@
 // read them synchronously), one-time moves of older data, persistent storage, the complete
 // backup (ZIP with plain MusicXML / original files + versioned JSON), a mirror into a folder
 // of the user's choice (desktop Chrome / Edge) and the backup reminder.
-import { store } from './tools.js';
+import { store, sig } from './tools.js';
 import { SCHEMA, FORMATS, migrateScore, migrateRecord, migrateRecording, projectObj, readProjectObj, manifest, checkManifest, safeName } from './schema.js';
 import { toMusicXML, hasTrans, scoreInView } from './editor.js';
 import { zip, crc32 } from './export.js';
@@ -58,7 +58,7 @@ async function moveV0() {
   let ix = null;
   try { ix = JSON.parse(localStorage.getItem(OLD_DOCS) || 'null'); } catch (e) { ix = null; }
   if (ix) await store.put('kv', { k: 'docs', val: ix });
-  for (const r of await store.all('scores')) if (!r.v) try { await store.put('scores', migrateRecord(r)); } catch (e) { /* keep as is */ }
+  for (const l of await store.list()) if (!l.v) try { await store.put('scores', migrateRecord(await store.full(l))); } catch (e) { /* keep as is */ }
   for (const r of await store.all('recordings')) if (!r.v) try { await store.put('recordings', migrateRecording(r)); } catch (e) { /* keep as is */ }
   // only now – everything is safely in IndexedDB – free the small storage
   keys.forEach((k) => localStorage.removeItem(k));
@@ -182,7 +182,7 @@ export async function collectFiles({ musicxml = true, scans = ctx.scans() } = {}
   const used = new Set();
   const folders = ctx.getFolders() || [];
   // library
-  const recs = await store.all('scores');
+  const recs = await store.list();
   const plan = songPlan(recs, folders), pieces = [];
   for (const r0 of recs) {
     const r = migrateRecord(r0);
@@ -190,7 +190,7 @@ export async function collectFiles({ musicxml = true, scans = ctx.scans() } = {}
     const path = plan ? plan.rec(r) : unique(used, 'Bibliothek/' + (dir ? dir + '/' : '') + safeName(r.file || r.name));
     const { data, ...meta } = r;
     pieces.push({ ...meta, path });
-    if (data) files.push({ name: path, data: new Uint8Array(data), kind: 'piece', id: r.id });
+    if (data) files.push({ name: path, sig: data.sig, size: data.byteLength, load: async () => new Uint8Array(((await store.get('scores', r.id)) || { data: new ArrayBuffer(0) }).data), kind: 'piece', id: r.id }); // read only when it is written
   }
   files.push({ name: 'Bibliothek/bibliothek.json', data: JSON.stringify({ format: FORMATS.library, v: SCHEMA, folders, pieces }, null, 1) });
   // notation editor tabs
@@ -261,7 +261,7 @@ Wiederherstellen: Cantoro → Noten → Bibliothek → „Laden“ und diese ZIP
 
 export async function backupBlob() {
   const files = await collectFiles();
-  const out = []; for (const f of files) out.push({ name: 'Cantoro/' + f.name, data: f.data, ...(f.data instanceof Blob ? { crc: crc32(new Uint8Array(await f.data.arrayBuffer())) } : {}) }); // one picture at a time in memory
+  const out = []; for (const f of files) { const u = f.load ? await f.load() : null, data = u ? new Blob([u]) : f.data; out.push({ name: 'Cantoro/' + f.name, data, ...(data instanceof Blob ? { crc: crc32(u || new Uint8Array(await data.arrayBuffer())) } : {}) }); } // one file at a time in memory
   return zip(out);
 }
 export const backupName = () => `Cantoro-Sicherung-${new Date().toISOString().slice(0, 10)}.zip`;
@@ -413,7 +413,6 @@ export async function folderForget() {
   Object.assign(fsState, { status: 'none', name: '', last: 0, error: '' }); emit();
 }
 export function scheduleSync(ms = 4000) { clearTimeout(syncT); syncT = setTimeout(() => syncNow().catch(() => {}), ms); }
-function sig(u8) { let h = 0x811c9dc5; for (let i = 0; i < u8.length; i++) { h ^= u8[i]; h = Math.imul(h, 0x01000193); } return u8.length + ':' + (h >>> 0).toString(36); }
 async function fileAt(root, path, create) {
   const parts = path.split('/');
   let d = root;
@@ -452,14 +451,14 @@ export async function syncNow() {
         if (known && state.paths[path] && file.lastModified <= (state.time || 0)) continue;
         const u8 = new Uint8Array(await file.arrayBuffer());
         const s = sig(u8);
-        if (known && (state.paths[path] === s || sig(known.data) === s)) { state.paths[path] = s; continue; }
+        if (known && (state.paths[path] === s || known.sig === s)) { state.paths[path] = s; continue; }
         if (known) {
           // edited outside Cantoro: take the new content
           const r = await store.get('scores', known.id);
           if (r) { r.data = u8.buffer; r.opened = Date.now(); await store.put('scores', migrateRecord(r)); res.updated++; }
         } else if (!state.paths[path]) {
           // left over from the other layout: the library has it already
-          if (top !== mine) { sums = sums || new Set(before.map((f) => sig(f.data))); if (sums.has(s)) { state.twins[path] = file.lastModified; continue; } }
+          if (top !== mine) { sums = sums || new Set(before.map((f) => f.sig)); if (sums.has(s)) { state.twins[path] = file.lastModified; continue; } }
           // a new file: into the library, in the folder of the same name; below Lieder/ the last folder is the song
           const segs = path.split('/').slice(1, -1), name = path.split('/').pop(); let song = '';
           if (top === 'Lieder' && segs.length && !isFolder(segs)) song = segs.pop();
@@ -484,7 +483,7 @@ export async function syncNow() {
       if (state.paths[f.name] === s) continue;
       const fh = await fileAt(dir, f.name, true);
       const w = await fh.createWritable();
-      await w.write(f.data); await w.close();
+      await w.write(f.load ? await f.load() : f.data); await w.close();
       state.paths[f.name] = s; res.written++;
     }
     // ---- files Cantoro wrote before that are gone now (deleted piece / tab): remove them if unchanged
@@ -561,18 +560,18 @@ export const syncLocal = {
   async items() {
     flushData();
     const m = new Map();
-    const add = (k, meta, bytes, path, dh) => {
-      const d = bytes ? dh || sig(bytes) : undefined;
-      m.set(k, { meta, dh: d, h: hashItem(meta, d), path, type: path && mimeOf(path), getData: async () => bytes });
+    const add = (k, meta, bytes, path, dh, load = null) => {
+      const d = bytes || load ? dh || sig(bytes) : undefined;
+      m.set(k, { meta, dh: d, h: hashItem(meta, d), path, type: path && mimeOf(path), getData: load || (async () => bytes) });
     };
     const folders = ctx.getFolders() || [];
     add('folders', folders);
-    const recs = await store.all('scores'), plan = songPlan(recs, folders);
+    const recs = await store.list(), plan = songPlan(recs, folders);
     for (const r0 of recs) {
       const r = migrateRecord(r0);
       const { data, ...meta } = r;
       const dir = folderPath(folders, r.folder);
-      add('p:' + r.id, meta, data ? new Uint8Array(data) : null, data ? plan ? plan.rec(r) : 'Bibliothek/' + (dir ? dir + '/' : '') + safeName(r.file || r.name) : undefined);
+      add('p:' + r.id, meta, null, data ? plan ? plan.rec(r) : 'Bibliothek/' + (dir ? dir + '/' : '') + safeName(r.file || r.name) : undefined, data ? data.sig : undefined, data ? async () => new Uint8Array(((await store.get('scores', r.id)) || { data: new ArrayBuffer(0) }).data) : null);
     }
     for (const [id, sc] of docCache) {
       if (blankDoc(sc)) continue;

@@ -1,6 +1,13 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 135, items: [
+    'Ordner einlesen: auch mit Hunderten Dateien und vielen Unterordnern. Ein gesperrter Ordner hält nichts mehr auf, und am Ende steht, was nicht gelesen wurde und warum. Mehrere Ordner auf einmal ins Fenster ziehen geht auch.',
+    'Gibt Android einen Ordner nicht frei, sagt Cantoro es und bietet an, die Dateien selbst auszuwählen.',
+    'Große Bibliotheken: Die Dateien-Ansicht lädt nur noch Namen und Angaben, keine ganzen PDFs. Das spart viel Speicher auf Handy und Tablet.',
+    'MobileSheets: gleichnamige Dateien aus verschiedenen Ordnern werden auseinandergehalten. Versteht Cantoro eine Sicherung nicht, erklärt es den Weg über den Ordner.',
+    'Beim ersten Öffnen kommt erst das Willkommen, danach der Datenschutz-Hinweis.',
+  ] },
   { v: 134, items: [
     'Neues Menü, auf allen Geräten gleich: Singen, Üben, Klavier, Editor, Mehr. „Editor“ klappt auf: Notensatz oder Scannen. Tools und Einstellungen stehen unter „Mehr“.',
     'Üben aufgeräumt: oben die Abspielknöpfe, daneben Einfach und Profi, darunter deine Stimme und die Übungsarten.',

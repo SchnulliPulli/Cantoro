@@ -46,6 +46,7 @@ export function openSql(d) {
 
 // ---------- what is known about the songs ----------
 const val = (r, ...n) => { for (const k of n) if (r[k] != null && r[k] !== '') return r[k]; return null; };
+const dirOf = (p) => (String(p || '').split(/[\\/]/).slice(-2, -1)[0] || '').toLowerCase().normalize('NFC');
 const baseOf = (p) => String(p || '').split(/[\\/]/).pop().trim();
 const extOf = (n) => (/\.([a-z0-9]{1,8})$/i.exec(n) || [, ''])[1].toLowerCase();
 const SHEET = /^(pdf|jpe?g|png|webp|gif|bmp|txt|cho|crd|chordpro|chopro|pro|onsong|tab|musicxml|mxl|xml|mid|midi)$/, SOUND = /^(mp3|m4a|aac|ogg|oga|opus|wav|flac|wma|mp4|3gp|amr)$/, TEXT = /^(txt|cho|crd|chordpro|chopro|pro|onsong|tab)$/;
@@ -102,13 +103,15 @@ function namesBefore(d, known) {
       else if (cut < 0 && w === 1) { // a byte with the length may look like a letter
         const by = new TextEncoder().encode(name); for (let i = 1; i < Math.min(5, by.length); i++) if (d[a + i - 1] === by.length - i) { full = utf8.decode(by.subarray(i)); break; } name = full;
       }
-      out.push({ name, gap: (t.length - z) * w });
+      out.push({ name, dir: dirOf(dec), gap: (t.length - z) * w });
     }
   } return out.sort((p, q) => p.gap - q.gap);
 }
 const STOP = (sig) => { if (sig && sig.aborted) throw new DOMException('Abgebrochen', 'AbortError'); };
 /** find the files: known = Map(name in small letters -> { size }) or null; skip = [[from, to]] (the database) */
-async function findFiles(b, known, skip, { tell = () => {}, signal } = {}) {
+async function findFiles(b, known, skip, { tell = () => {}, signal, multi = new Map() } = {}) {
+  // files with the same name in several folders are told apart by the folder
+  const keyOf = (x) => { const m = multi.get(x.name); if (!m) return x.name; const free = m.filter((q) => !found.has(q.key)); return (free.find((q) => q.dir === x.dir) || free[0] || m[0]).key; };
   const found = new Map(), used = [...skip], CH = 4 << 20, BACK = 1200; let pos = 0, buf = null, at = 0; const learnt = new Map();
   let open = null; // a file whose end is not known yet: it reaches to the next one
   const close = async (z) => {
@@ -124,11 +127,11 @@ async function findFiles(b, known, skip, { tell = () => {}, signal } = {}) {
     if (hit < 0) { pos = Math.min(at + Math.max(i, 1), stop); if (pos === at + n && at + n >= b.size) break; continue; }
     const p = at + hit, near = await (p - BACK >= at ? buf.subarray(hit - BACK, hit) : read(b, p - BACK, p)), weak = kind === 'mp3' && buf[hit] === 0xff || kind === 'bmp' || kind === 'zip', step = () => { pos = p + (kind === 'mp4' ? 9 : 1); };
     if (kind === 'sql' || !near.subarray(weak ? -100 : 0).includes(0x2e)) { step(); continue; }
-    const L = namesBefore(near, known).filter((x) => (FITS[kind] || []).includes(extOf(x.name)) && !found.has(x.name) && x.gap < (weak ? 48 : known ? 900 : 300)), x = L[0]; if (!x) { step(); continue; }
-    const key = x.name, want = known && known.get(key), tail = near.subarray(near.length - Math.min(near.length, x.gap + (known ? 0 : 0))); let size = 0;
+    const L = namesBefore(near, known).filter((x) => (FITS[kind] || []).includes(extOf(x.name)) && !found.has(keyOf(x)) && x.gap < (weak ? 48 : known ? 900 : 300)), x = L[0]; if (!x) { step(); continue; }
+    const key = keyOf(x), want = known && known.get(key), tail = near.subarray(near.length - Math.min(near.length, x.gap + (known ? 0 : 0))); let size = 0;
     // the size: as in the database, or a number that stands between the name and the file (or before the name)
     if (want && want.size && (await endsAt(b, kind, p + want.size)) !== false) size = want.size;
-    if (!size) for (const [area, off] of [[tail, 0], [near.subarray(Math.max(0, near.length - x.gap - key.length * 2 - 16)), 0]]) {
+    if (!size) for (const [area, off] of [[tail, 0], [near.subarray(Math.max(0, near.length - x.gap - x.name.length * 2 - 16)), 0]]) {
       const c = new DataView(area.buffer, area.byteOffset, area.byteLength), cand = []; for (let q = area.length - 4; q >= off; q--) for (const le of [false, true]) { cand.push(c.getUint32(q, le)); if (q + 8 <= area.length) { const hi = c.getUint32(le ? q + 4 : q, le), lo = c.getUint32(le ? q : q + 4, le); if (hi < 256) cand.push(hi * 4294967296 + lo); } }
       const good = [...new Set(cand)].filter((s) => s > 60 && p + s <= b.size).sort((u, v) => v - u); for (const s of good.slice(0, 60)) { const e = await endsAt(b, kind, p + s, true); if (e || (e === null && (p + s === b.size || (await headAfter(b, p + s, known))))) { size = s; break; } } if (size) break;
     }
@@ -179,15 +182,25 @@ export async function openBackup(list, o = {}) {
   if (files.length > 1) { for (const f of files) { const h = await read(f, 0, 16); if (!db && lat.decode(h) === SQL_HEAD) { const q = await findDb(f, o); if (q) { db = q; continue; } } if (!db && /\.ms[bfs]$/i.test(f.name || '')) { main = f; continue; } loose.set(baseOf(f.name).toLowerCase().normalize('NFC'), f); } } else main = files[0];
   if (!db && main) db = await findDb(main, { ...o, tell: (x) => o.tell && o.tell(x * 0.3) }); const found = new Map(); let songs, sets = [];
   if (db) { ({ songs, sets } = songsOf(db.db)); } else if (!main) throw new Error('Darin ist keine Datenbank von MobileSheets.');
-  const known = db ? new Map() : null; if (known) for (const s of songs) for (const f of [...s.files, ...s.audio]) known.set(f.name.toLowerCase().normalize('NFC'), { size: f.size, name: f.name });
+  const known = db ? new Map() : null, byName = new Map(); if (known) for (const s of songs) for (const f of [...s.files, ...s.audio]) {
+    const n = f.name.toLowerCase().normalize('NFC'), p = f.path.toLowerCase().normalize('NFC'), l = byName.get(n) || []; let e = l.find((q) => q.path === p); if (!e) { e = { path: p, dir: dirOf(p), key: l.length ? n + '\n' + p : n }; l.push(e); byName.set(n, l); }
+    f.key = e.key; known.set(e.key, { size: f.size, name: f.name });
+  }
+  const multi = new Map([...byName].filter(([, l]) => l.length > 1));
   for (const [n, f] of loose) if (!known || known.has(n)) found.set(n, f);
-  if (main && (!known || [...known.keys()].some((n) => !found.has(n)))) for (const [n, f] of await findFiles(main, known, db && files.length === 1 ? [db.range] : [], { ...o, tell: (x) => o.tell && o.tell(0.3 + x * 0.7) })) found.set(n, f.blob);
+  if (main && (!known || [...known.keys()].some((n) => !found.has(n)))) for (const [n, f] of await findFiles(main, known, db && files.length === 1 ? [db.range] : [], { ...o, multi, tell: (x) => o.tell && o.tell(0.3 + x * 0.7) })) found.set(n, f.blob);
   if (!db) { // only names: every sheet is a song, a sound file belongs to the sheet with the same name
     const all = [...found.keys()], stem = (n) => n.replace(/\.[^.]+$/, '').toLowerCase(); songs = all.filter((n) => SHEET.test(extOf(n))).map((n, i) => ({ id: i + 1, title: n.replace(/\.[^.]+$/, '').replace(/_/g, ' '), files: [{ name: n, path: n, order: '' }], audio: all.filter((x) => SOUND.test(extOf(x)) && stem(x) === stem(n)).map((x) => ({ name: x, title: x.replace(/\.[^.]+$/, '') })), marks: [], notes: [], people: {}, col: [], custom: [], tags: '' }));
     if (!songs.length) throw new Error('Darin sind keine Noten zu finden. Ist das eine Sicherung von MobileSheets?');
   }
-  const get = (n) => found.get(n) || found.get(n.toLowerCase().normalize('NFC')), missing = []; for (const s of songs) { const l = s.files.filter((f) => SHEET.test(extOf(f.name))); s.lost = !l.length || l.some((f) => !get(f.name)); if (s.lost) missing.push(s.title); }
-  return { songs, sets, get, missing, db: !!db, sounds: songs.reduce((n, s) => n + s.audio.filter((a) => get(a.name)).length, 0) };
+  const get = (n) => { const k = n && n.key; if (k) return found.get(k); n = n.name || n; return found.get(n) || found.get(n.toLowerCase().normalize('NFC')); }, missing = []; for (const s of songs) { const l = s.files.filter((f) => SHEET.test(extOf(f.name))); s.lost = !l.length || l.some((f) => !get(f)); if (s.lost) missing.push(s.title); }
+  return { songs, sets, get, missing, db: !!db, sounds: songs.reduce((n, s) => n + s.audio.filter((a) => get(a)).length, 0) };
+}
+/** what a file looks like from outside, for looking into a backup that was not understood. A few bytes between the files are in it, which can hold parts of file names */
+export async function describe(f, signal) {
+  const hex = (d) => [...d].map((x) => x.toString(16).padStart(2, '0')).join(' '), n = {}, at = []; const CH = 4 << 20;
+  for (let a = 0; a < Math.min(f.size, 256 << 20); a += CH) { STOP(signal); const d = await read(f, a, a + CH + 16); for (let i = 0; i < Math.min(CH, d.length - 16); i++) if (START[d[i]] && d[i] !== 0xff && d[i] !== 0x42) { const k = begins(d, i); if (k) { n[k] = (n[k] || 0) + 1; if (at.length < 6) at.push([k, a + i]); } } }
+  const L = [`Endung ${extOf(f.name || '')}, ${f.size} Bytes`, 'Anfang ' + hex(await read(f, 0, 48)), 'Gefunden ' + (Object.entries(n).map((x) => x.join(' ')).join(', ') || 'nichts')]; for (const [k, p] of at) L.push(`${k} bei ${p}, davor ${hex(await read(f, p - 24, p))}`); return L.join('\n');
 }
 
 // ---------- into the files of Cantoro ----------
@@ -197,20 +210,20 @@ const hash = (t) => { let a = 0x811c9dc5, b = 5381; for (let i = 0; i < t.length
 export async function takeOver(P, H) {
   const res = { pieces: 0, had: 0, books: 0, sounds: 0, sets: 0, failed: [] }, of = new Map(), seen = new Set(), had = async (kind, id) => seen.has(id) || (!!(await H.store.get(kind, id)) && !!seen.add(id)), now = Date.now(); let n = 0;
   // several songs out of one PDF: one piece with a mark for each of them, not a copy of the whole book each time
-  const byFile = new Map(); for (const s of P.songs) { const f = s.files.length === 1 && extOf(s.files[0].name) === 'pdf' && s.files[0].name.toLowerCase(); if (f) byFile.set(f, [...(byFile.get(f) || []), s]); }
+  const byFile = new Map(); for (const s of P.songs) { const f = s.files.length === 1 && extOf(s.files[0].name) === 'pdf' && (s.files[0].key || s.files[0].name.toLowerCase()); if (f) byFile.set(f, [...(byFile.get(f) || []), s]); }
   const put = async (rec, own) => { rec.meta = { own }; if (!Object.keys(own).length) delete rec.meta; try { await H.metaRead(rec); } catch (e) { /* later */ } await H.store.put('scores', rec); seen.add(rec.id); };
   const info = (s) => { const q = s.people, own = {}, a = (l) => [...new Set(l || [])].join(', '); if (a(q.composer)) own.composer = a(q.composer); if (a(q.artist)) { if (!own.composer) own.composer = a(q.artist); else own.arranger = a(q.artist); } if (a(q.genre)) own.genre = a(q.genre); if (a(q.year)) own.year = a(q.year); if (a(q.book)) own.publisher = a(q.book); const t = a([...String(s.tags || '').split(/[,;]/), ...(q.source || []), ...(q.group || []), ...(q.key || []).map((k) => 'Tonart ' + k), ...(s.custom || [])].map((x) => x.trim()).filter(Boolean)); if (t) own.tags = t; return own; };
   const base = (s, file, mime, data, name) => ({ name: (name || s.title).slice(0, 120), file, mime, data, added: now - n, opened: 0, fav: false, settings: {}, ann: {}, folder: H.folder, ...(s.stars ? { stars: Math.max(1, Math.min(5, Math.round(s.stars))) } : {}), ...(s.lvl ? { lvl: Math.max(1, Math.min(5, Math.round(s.lvl))) } : {}), ...(s.people && s.people.col ? { col: [...new Set(s.people.col)] } : {}) });
   const clean = (t) => String(t).replace(/[\\/:*?"<>|\x00-\x1f]/g, '').trim().slice(0, 100) || 'Noten';
   async function extras(s) { // sound tracks, note, tempo
-    const v = {}, tr = []; if (H.sounds) for (const a of s.audio) { const b = P.get(a.name); if (!b) continue; const id = 'a' + hash(a.name + b.size); if (!(await had('recordings', id))) { await H.store.put('recordings', { id, kind: 'audio', name: a.title, blob: new Blob([await b.arrayBuffer()], { type: MIME[extOf(a.name)] || 'audio/mpeg' }), mime: MIME[extOf(a.name)] || 'audio/mpeg', created: now }); seen.add(id); res.sounds++; } tr.push({ id, name: a.title }); }
+    const v = {}, tr = []; if (H.sounds) for (const a of s.audio) { const b = P.get(a); if (!b) continue; const id = 'a' + hash(a.name + b.size); if (!(await had('recordings', id))) { await H.store.put('recordings', { id, kind: 'audio', name: a.title, blob: new Blob([await b.arrayBuffer()], { type: MIME[extOf(a.name)] || 'audio/mpeg' }), mime: MIME[extOf(a.name)] || 'audio/mpeg', created: now }); seen.add(id); res.sounds++; } tr.push({ id, name: a.title }); }
     if (tr.length) { v.tracks = tr; v.audio = tr[0].id; v.audioName = tr[0].name; } if (s.notes.length) v.note = { t: s.notes.join('\n\n').slice(0, 4000), show: 1, s: 0 }; if (s.bpm) v.bpm = s.bpm; if (s.beats) v.beats = s.beats; const d = s.dur > 36000 ? s.dur / 1000 : s.dur; if (d >= 5 && d < 36000) v.dur = Math.round(d); return v;
   }
   const done = new Set();
   for (const s of P.songs) {
     STOP(H.signal); H.tell && H.tell(n++ / P.songs.length, s.title); if (done.has(s)) continue; done.add(s);
     try {
-      const files = s.files.filter((f) => SHEET.test(extOf(f.name)) && P.get(f.name)), f0 = files[0]; if (!f0) { res.failed.push(s.title); continue; } const same = byFile.get(f0.name.toLowerCase()) || [s], b0 = P.get(f0.name), id0 = 'ms' + hash(f0.name + '|' + b0.size + (same.length > 1 ? '' : '|' + s.title));
+      const files = s.files.filter((f) => SHEET.test(extOf(f.name)) && P.get(f)), f0 = files[0]; if (!f0) { res.failed.push(s.title); continue; } const same = byFile.get(f0.key || f0.name.toLowerCase()) || [s], b0 = P.get(f0), id0 = 'ms' + hash(f0.name + '|' + b0.size + (same.length > 1 ? '' : '|' + s.title));
       if (same.length > 1 && files.length === 1) {
         same.forEach((q) => { done.add(q); of.set(q.id, { id: id0, name: q.title, mk: q.title.slice(0, 60) }); }); if (await had('scores', id0)) { res.had += same.length; continue; }
         const marks = []; let notes = [], tr = {}; for (const q of same) { const o = pageOrder(q.files[0].order), a = o.length ? o[0] : 0; marks.push({ n: q.title.slice(0, 60), p: a }); q.marks.forEach((m) => marks.push({ n: `${q.title}: ${m.n}`.slice(0, 60), p: o.length ? o[Math.min(o.length - 1, Math.max(0, m.p - 1))] : Math.max(0, m.p - 1) })); const e = await extras(q); if (e.note) notes.push(q.title + ': ' + e.note.t); if (e.tracks) tr = { tracks: [...(tr.tracks || []), ...e.tracks], audio: tr.audio || e.audio, audioName: tr.audioName || e.audioName }; }
@@ -221,8 +234,8 @@ export async function takeOver(P, H) {
       const own = info(s), view = await extras(s), pics = files.filter((f) => /^(jpe?g|png|webp|gif|bmp)$/.test(extOf(f.name))); let k = 0;
       const jobs = pics.length > 1 && pics.length === files.length ? ['pics'] : files;
       for (const f of jobs) {
-        let rec; if (f === 'pics') { const L = []; for (const q of pics) L.push(await H.picture(P.get(q.name))); rec = base(s, clean(s.title) + '.pdf', 'application/pdf', await H.imagesPdf(L, { title: s.title, composer: own.composer || '' }).arrayBuffer()); }
-        else { const e = extOf(f.name), txt = TEXT.test(e); rec = base(s, clean(txt || jobs.length < 2 ? s.title : s.title + ' ' + (k + 1)) + '.' + (txt && e !== 'txt' ? 'cho' : e), MIME[e] || (txt ? 'text/plain' : ''), await P.get(f.name).arrayBuffer(), k ? `${s.title} (${k + 1})` : ''); }
+        let rec; if (f === 'pics') { const L = []; for (const q of pics) L.push(await H.picture(P.get(q))); rec = base(s, clean(s.title) + '.pdf', 'application/pdf', await H.imagesPdf(L, { title: s.title, composer: own.composer || '' }).arrayBuffer()); }
+        else { const e = extOf(f.name), txt = TEXT.test(e); rec = base(s, clean(txt || jobs.length < 2 ? s.title : s.title + ' ' + (k + 1)) + '.' + (txt && e !== 'txt' ? 'cho' : e), MIME[e] || (txt ? 'text/plain' : ''), await P.get(f).arrayBuffer(), k ? `${s.title} (${k + 1})` : ''); }
         const v = k ? {} : { ...view }, o = f === 'pics' ? [] : pageOrder(f.order); if (o.length && !(f.count && o.length === f.count && o.every((p, i) => p === i)) && extOf(f.name) === 'pdf') v.pages = o.map((p) => ({ p }));
         if (!k && s.marks.length) v.marks = s.marks.map((m) => ({ n: m.n, p: o.length ? o[Math.min(o.length - 1, Math.max(0, m.p - 1))] : Math.max(0, m.p - 1) })); if (Object.keys(v).length) rec.view = v; await put({ id: k ? id0 + '-' + k : id0, ...rec }, { ...own }); k++;
       } res.pieces++;

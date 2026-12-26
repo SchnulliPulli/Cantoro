@@ -302,7 +302,7 @@ function updateNow() {
 const HOME = [['open', 'folder', 'Datei öffnen', 'capella, MusicXML, MIDI, PDF'], ['scan', 'camera', 'Noten scannen', 'Foto oder PDF wird spielbar'], ['new', 'pen', 'Noten schreiben', 'Neues Stück im Notensatz'], ['train', 'target', 'Training', 'Gehör, Noten lesen, Plan']];
 async function renderHome() {
   let recs = [];
-  try { recs = await store.all('scores'); } catch (e) { /* private mode */ }
+  try { recs = await store.list(); } catch (e) { /* private mode */ }
   recs = recs.sort((x, y) => (y.opened || 0) - (x.opened || 0)).slice(0, 4);
   // somebody with own pieces goes on where they were; scanning and writing have their place in the navigation
   const l = lastPiece(), at = (x) => (l && l.id === x.id && l.bar > 1 ? `Weiter ab Takt ${l.bar}` : 'Zuletzt geöffnet');
@@ -1451,6 +1451,7 @@ async function singOpen(rec, mark = null) {
 }
 let singWait = 0;
 async function singOpenNow(rec) {
+  rec = await store.full(rec); if (!rec) { toast('Dieses Stück gibt es nicht mehr.'); return; }
   $('library').classList.add('hidden'); slotSet({ ref: { kind: 'file', id: rec.id, ...(docKind(rec) !== 'score' ? { doc: 1 } : {}) }, name: rec.name });
   if (activeTab !== 'sing') showTab('sing');
   rec.opened = rec.sung = Date.now(); store.put('scores', rec); await syncSing();
@@ -1518,7 +1519,7 @@ const stage = setupStage({ view: docView, engine, store, settings, save: saveSet
       const pcm = await render(engine, sc, { expr: { on: settings.expr.on, human: settings.expr.human, beat: settings.expr.beat }, chordTones, countIn: count, mix: (gi) => ({ gain: !how ? 1 : how === 'loud' ? (own.includes(gi) ? 1 : 0.35) : own.includes(gi) ? 0 : 1, pan: 0 }) }, show); if (stop()) return null;
       return { blob: wav(pcm), lead: 0.15 + (count ? (k + (up ? k - up : 0)) * bt * comp : 0) };
     },
-    kind: (r) => (r.words ? 'text' : r.sheet ? 'score' : docKind(r)), next: () => (sets.running() ? sets.next() : null), setPos: () => (sets.running() ? sets.pos() : null), setPiece: () => (sets.running() ? sets.piece() : null), sets: (b) => sets.menu(b), recs: () => store.all('scores').catch(() => []), line: (r) => metaLine(r), files: () => singHome(), midi: (l) => midiSend(l), names: () => store.all('scores'),
+    kind: (r) => (r.words ? 'text' : r.sheet ? 'score' : docKind(r)), next: () => (sets.running() ? sets.next() : null), setPos: () => (sets.running() ? sets.pos() : null), setPiece: () => (sets.running() ? sets.piece() : null), sets: (b) => sets.menu(b), recs: () => store.list().catch(() => []), line: (r) => metaLine(r), files: () => singHome(), midi: (l) => midiSend(l), names: () => store.list(),
     prev: () => { const s = docs.singPrev, now = slotId(); return slotOk(s) && slotId(s) !== now && !sets.running() ? { name: slotName(s), go: () => { docView.flush(); slotSet(s); syncSing(); } } : null; },
     open: async (id, pg = null) => { const r = await store.get('scores', id); if (!r) { toast('Dieses Stück gibt es nicht mehr.'); return; } if (docView.open_) docView.flush(); if (pg != null) r.dvPage = pg; await singOpen(r); },
     text: () => textDialog(docView.rec.id), pair: () => paar.panel(),
@@ -1551,7 +1552,7 @@ const midiSwitch = (k) => { if (midiLearn) { midiLearn(k); return; } if (stage.m
 // the set list that is being played: its buttons stand on the sheet, in the notes and in the viewer
 const placeSet = () => { const home = activeTab === 'sing' ? $('docView') : document.querySelector('#tab-score .score-area'); if ($('setPill').parentElement !== home) home.appendChild($('setPill')); };
 const sets = setupSetlists({
-  box: $('setBox'), pill: $('setPill'), recs: () => store.all('scores').catch(() => []), pop: (b, l) => popMenu(b, l), dialog: libDialog, toast: (m, ms) => toast(m, ms), esc, ico, line: (r) => metaLine(r), ended: () => renderDocTabs(), book: (l, n) => bookDialog(l, n),
+  box: $('setBox'), pill: $('setPill'), recs: () => store.list().catch(() => []), pop: (b, l) => popMenu(b, l), dialog: libDialog, toast: (m, ms) => toast(m, ms), esc, ico, line: (r) => metaLine(r), ended: () => renderDocTabs(), book: (l, n) => bookDialog(l, n),
   open: async (id, x = {}) => {
     const r = await store.get('scores', id); if (!r) return; if (score.playing) stopEverything();
     if (docView.open_) docView.flush(); const q = docView.rec && docView.rec.id === id ? await store.get('scores', id) : r; q.dvPage = 0; if (docView.open_ && docView.rec.id === id) docView.goTo(0, 0, true); await singOpen(q, x.mk ? { n: x.mk } : null); placeSet(); warmSoon(); // a performance begins on the first page
@@ -1589,7 +1590,7 @@ async function midiOpenDialog(r) {
 const fresher = (id, to) => { for (const x of docs.order) { const m = docs.meta[x]; if (m && m.ref && m.ref.kind === 'file' && m.ref.id === id && to) { m.ref = { kind: 'file', id: to.id, ...(docKind(to) !== 'score' ? { doc: 1 } : {}) }; m.name = to.name; } } const s = slot(); if (s && s.ref && s.ref.kind === 'file' && s.ref.id === id) docs.sing = to ? { ref: { kind: 'file', id: to.id, ...(docKind(to) !== 'score' ? { doc: 1 } : {}) }, name: to.name } : null; saveDocs(); renderDocTabs(); if (docView.open_ && docView.rec.id === id) { docView.dirtyView = docView.dirtyMeta = false; docView.close(true); singKey = ''; if (to) syncSing(); } };
 const einlesen = setupEinlesen({
   store, dialog: libDialog, toast: (m, ms) => toast(m, ms), esc, ico, docKind, niceName: (n) => niceName(n), folders: () => libFolders, saveFolders: () => saveFolders(), folderPath: (id) => folderPath(id), folder: () => (libFolders.some((f) => f.id === libSel) ? libSel : ''),
-  who: (r) => { const m = shown(r.meta); return m.composer || m.arranger || ''; }, redraw: () => { renderLibrary(); if ($('library').dataset.sec === 'sets') sets.draw(); }, swap: (r) => pieceSwap(r), gone: (id, to) => fresher(id, to),
+  who: (r) => { const m = shown(r.meta); return m.composer || m.arranger || ''; }, redraw: () => { renderLibrary(); if ($('library').dataset.sec === 'sets') sets.draw(); }, swap: (r) => pieceSwap(r), ms: (l) => msImport(l), gone: (id, to) => fresher(id, to),
 });
 { const b = document.createElement('button'); b.className = 'btn primary dv-leer'; b.innerHTML = `${ico('plus')} Noten hinzufügen`; b.onclick = async () => { const r = await store.get('scores', docView.rec.id); if (r) einlesen.fill(r); }; docView.root.appendChild(b); }
 // ----- several devices side by side -----
@@ -1720,7 +1721,7 @@ function pickFolder(id) {
     d.querySelector('#fdDel').onclick = async () => {
       if (!confirm(`Ordner „${f.name}“ löschen? Die Stücke wandern eine Ebene nach oben.`)) return;
       for (const x of libFolders) if (x.parent === f.id) x.parent = f.parent;
-      for (const r of await store.all('scores')) if (r.folder === f.id) { r.folder = f.parent || ''; await store.put('scores', r); }
+      for (const r of await store.list()) if (r.folder === f.id) { r.folder = f.parent || ''; await store.put('scores', r); }
       libFolders = libFolders.filter((x) => x.id !== f.id); saveFolders(); libSel = 'all'; d.remove(); renderLibrary();
     };
     return;
@@ -1729,6 +1730,7 @@ function pickFolder(id) {
   libSel = id; localStorage.setItem('cantoro-libsel', libSel); if (library.reg() !== 'all') library.go('all', 1); else renderLibrary();
 }
 async function pieceDialog(r) {
+  if (stale(r)) r = (await store.full(r)) || r;
   if (stale(r)) await metaRead(r); const v = shown(r.meta), f = r.meta.f;
   libDialog('Name, Ordner und Angaben', `<label class="srow">Titel <input id="pdName" maxlength="200" value="${esc(r.name)}"></label><label class="srow">Ordner <select id="pdFolder">${folderOptions(r.folder)}</select></label>${library.fields(r)}${metaForm(v, { facts: f })}`, async (dd) => {
     r.name = dd.querySelector('#pdName').value.trim() || r.name; r.folder = dd.querySelector('#pdFolder').value; library.readFields(dd, r); const n = readMeta(dd), own = {};
@@ -1743,7 +1745,7 @@ async function pieceDrop(r) { if (confirm(`„${r.name}“ aus den Dateien lösc
 let libHow = localStorage.getItem('cantoro-libhow') || 'list';
 const libTree = setupTree({
   box: $('libList'), ico, esc, toast, folders: () => libFolders, setFolders: (l) => { libFolders = l; }, save: saveFolders, dialog: libDialog, options: folderOptions, pop: popAt,
-  row: (r) => libRow(r), put: (r) => store.put('scores', r), all: () => store.all('scores'), redraw: () => renderLibrary(),
+  row: (r) => libRow(r), put: (r) => store.put('scores', r), all: () => store.list(), redraw: () => renderLibrary(),
 });
 const syncHow = () => document.querySelectorAll('#libHow [data-how]').forEach((b) => { b.classList.toggle('on', b.dataset.how === libHow); b.setAttribute('aria-checked', b.dataset.how === libHow); });
 $('libHow').onclick = (e) => { const b = e.target.closest('[data-how]'); if (!b) return; libHow = b.dataset.how; localStorage.setItem('cantoro-libhow', libHow); syncHow(); renderLibrary(); };
@@ -1762,7 +1764,7 @@ function pieceSwap(r) {
     try { const data = await f.arrayBuffer(); if (!doc(n)) await fileToMusicXML(data, f.name); const now = await store.get('scores', r.id); Object.assign(now, { data, file: f.name, mime: f.type || (now.leer ? '' : now.mime) || '', edited: Date.now() }); const free = now.leer; delete now.leer; if (docView.open_ && docView.rec.id === r.id) { docView.close(true); singKey = ''; } if (free) { now.ann = {}; delete now.view; now.meta = now.meta && now.meta.own ? { own: now.meta.own } : undefined; } await store.put('scores', now); if (free) fresher(now.id, now); renderLibrary(); toast(free ? 'Die Noten sind da.' : 'Datei ausgetauscht. Eingezeichnetes und Angaben sind geblieben.', 2600); } catch (e) { toast(`${f.name}: ${e.message}`, 4500); }
   }; i.click();
 }
-async function pieceTwin(r) { const n = { ...r, id: 's' + Date.now() + Math.random().toString(36).slice(2, 7), name: r.name + ' (Kopie)', added: Date.now(), opened: Date.now() }; await store.put('scores', n); renderLibrary(); }
+async function pieceTwin(r) { r = await store.full(r); if (!r) return; const n = { ...r, id: 's' + Date.now() + Math.random().toString(36).slice(2, 7), name: r.name + ' (Kopie)', added: Date.now(), opened: Date.now() }; await store.put('scores', n); renderLibrary(); }
 /** empty staves to write on */
 function paperDialog() {
   import('./paper.js').then(({ PAPERS, paperPdf }) => libDialog('Notenpapier', `<label class="srow">Titel <input data-n maxlength="100" placeholder="z. B. Skizzen"></label><label class="srow">Linien <select data-k>${PAPERS.map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select></label><label class="srow">Seiten <input data-p type="number" min="1" max="50" value="2"></label><label class="srow">Format <select data-w><option value="">Hochformat</option><option value="1">Querformat</option></select></label><p class="muted small">Zum Beschreiben mit dem Stift. Auch als Platzhalter, bis die richtige Datei da ist (⋯ am Stück, „Datei austauschen“).</p>`, async (d) => {
@@ -1772,7 +1774,7 @@ function paperDialog() {
 }
 /** a set list or chosen files as one PDF with contents */
 async function bookDialog(items, name) {
-  const all = new Map((await store.all('scores')).map((r) => [r.id, r])), L = items.map((x) => ({ ...x, rec: all.get(x.id) })).filter((x) => x.rec && !x.rec.leer).map((x) => { const m = shown(x.rec.meta); return { ...x, name: x.mk || x.rec.name, who: x.mk ? '' : m.composer || m.arranger || '' }; }), skip = items.length - L.length;
+  const all = new Map((await store.list()).map((r) => [r.id, r])), L = items.map((x) => ({ ...x, rec: all.get(x.id) })).filter((x) => x.rec && !x.rec.leer).map((x) => { const m = shown(x.rec.meta); return { ...x, name: x.mk || x.rec.name, who: x.mk ? '' : m.composer || m.arranger || '' }; }), skip = items.length - L.length;
   if (!L.length) { toast('Hier sind noch keine Noten.'); return; } let run = false, off = false;
   const d = libDialog('Notenheft (PDF)', `<p class="muted small">${L.length} ${L.length === 1 ? 'Stück' : 'Stücke'} hintereinander in einem PDF.${skip ? ` ${skip} ohne Noten ${skip === 1 ? 'fehlt' : 'fehlen'}.` : ''}</p><label class="srow">Titel <input data-n maxlength="100" value="${esc(name)}"></label><label class="sw"><input type="checkbox" data-c checked> <span>Mit Inhaltsverzeichnis</span></label><label class="sw"><input type="checkbox" data-p checked> <span>Seitenzahlen unten</span></label><label class="sw"><input type="checkbox" data-a checked> <span>Mit Eingezeichnetem</span></label><p class="muted small" data-t aria-live="polite"></p><div class="row-inline wrap"><button class="btn" data-go="dev">${ico('download')} Auf das Gerät</button><button class="btn primary" data-go="lib">${ico('folder')} In die Dateien</button></div>`, () => {});
   d.querySelector('[data-ok]').remove(); d.querySelector('[data-x]').onclick = () => { off = true; d.remove(); }; const is = (k) => d.querySelector(`[data-${k}]`).checked, say = (t) => { d.querySelector('[data-t]').textContent = t; };
@@ -1787,6 +1789,7 @@ async function bookDialog(items, name) {
 }
 /** a record of the files as the viewer wants it, always as sheets of paper */
 async function sheetRec(rec) {
+  rec = await store.full(rec); if (!rec) throw new Error('Ein Stück gibt es nicht mehr.');
   const k = docKind(rec), R = { ...rec, dvPage: 0 }, o = { ...((rec.view || {}).sheet || {}), size: 1, screen: null }; if (k === 'text') { R.words = true; R.sheet = async () => (await songPages(new TextDecoder().decode(rec.data), o)).src; return R; } if (k !== 'score') return R;
   const sc = fromMusicXML(await fileToMusicXML(rec.data, rec.file)); if (!sc.title || sc.title === 'Importiert') sc.title = rec.name; R.sheet = async () => { R.S = await singSheet(sc, o); return R.S.src; }; R.placed = (V) => singUntie(V, R.S); return R;
 }
@@ -1802,7 +1805,7 @@ function rowName(r, fmt = settings.listName) {
   return listName(fmt, { titel: r.name, komponist: who, nachname: who.replace(/\s*\(.*\)$/, '').split(' ').pop(), satz: m.arranger, opus: m.opus, tonart: f.key, takt: f.time, besetzung: f.cast, gattung: m.genre, jahr: m.year, dauer: f.sec ? lenText(f.sec) : '', ordner: r.folder ? folderPath(r.folder) : '', sammlung: (r.col || []).join(', ') });
 }
 async function nameDialog() {
-  const all = await store.all('scores'), ex = all.filter((r) => shown(r.meta).composer).concat(all).slice(0, 3), own = !NAME_READY.some((x) => x[0] === (settings.listName || ''));
+  const all = await store.list(), ex = all.filter((r) => shown(r.meta).composer).concat(all).slice(0, 3), own = !NAME_READY.some((x) => x[0] === (settings.listName || ''));
   const d = libDialog('Anzeige der Namen', `<label class="srow">So steht ein Stück in der Liste <select>${NAME_READY.map(([v, t]) => `<option value="${esc(v)}"${v === (settings.listName || '') ? ' selected' : ''}>${esc(t)}</option>`).join('')}<option value="+"${own ? ' selected' : ''}>Eigene Reihenfolge …</option></select></label><div class="nm-own${own ? '' : ' hidden'}"><input maxlength="200" aria-label="Eigene Reihenfolge" value="${esc(settings.listName || '{titel}')}"><div class="nm-p">${NAME_PARTS.map(([k, t]) => `<button class="mini" data-p="${k}">${t}</button>`).join('')}</div></div><div class="nm-ex"></div><p class="muted small">Was bei einem Stück fehlt, wird weggelassen.</p>`, () => { settings.listName = val(); saveSettings(); renderLibrary(); });
   const s = d.querySelector('select'), i = d.querySelector('input'), val = () => (s.value === '+' ? i.value.trim() : s.value), show = () => { d.querySelector('.nm-own').classList.toggle('hidden', s.value !== '+'); d.querySelector('.nm-ex').innerHTML = ex.map((r) => `<div>${esc(rowName(r, val()))}</div>`).join(''); };
   s.onchange = () => { if (s.value !== '+' && s.value) i.value = s.value; show(); }; i.oninput = show; d.querySelector('.nm-p').onclick = (e) => { const b = e.target.closest('[data-p]'); if (!b) return; const at = i.selectionStart ?? i.value.length, t = `{${b.dataset.p}}`; i.value = i.value.slice(0, at) + t + i.value.slice(i.selectionEnd ?? at); i.focus(); i.selectionStart = i.selectionEnd = at + t.length; show(); }; show();
@@ -1810,7 +1813,7 @@ async function nameDialog() {
 const whoKey = (r) => { const m = shown(r.meta), w = (m.composer || m.arranger || '').split(' '); return w[0] ? w[w.length - 1] + ' ' + w.join(' ') : '\uffff'; }; // by surname, unknown ones last
 async function renderLibrary() {
   let recs = [];
-  try { recs = await store.all('scores'); } catch (e) { /* private mode */ }
+  try { recs = await store.list(); } catch (e) { /* private mode */ }
   const every = recs, go = singName(); $('libGo').classList.toggle('hidden', !go); if (go) $('libGo').lastElementChild.textContent = 'Weiter: ' + go;
   renderFolders(recs); if (recs.some(stale)) setTimeout(metaFill, 300);
   const q = $('libSearch').value.trim().toLowerCase(), words = q.split(/\s+/).filter(Boolean);
@@ -1840,7 +1843,7 @@ let metaRun = false;
 async function metaFill() {
   if (metaRun) return; metaRun = true; let n = 0;
   try {
-    const ids = (await store.all('scores')).filter(stale).map((r) => r.id);
+    const ids = (await store.list()).filter(stale).map((r) => r.id);
     for (const id of ids) {
       while (score.playing || importing || $('library').classList.contains('hidden')) { if (!importing && !score.playing) return; await new Promise((ok) => setTimeout(ok, 800)); }
       await new Promise((ok) => (window.requestIdleCallback ? requestIdleCallback(ok, { timeout: 1500 }) : setTimeout(ok, 200)));
@@ -1850,6 +1853,7 @@ async function metaFill() {
   } catch (e) { console.warn('Angaben:', e); } finally { metaRun = false; if (n >= 1e3) renderLibrary(); }
 }
 async function metaRead(r, xml) {
+  if (r.data && r.data.light && docKind(r) === 'score' && !xml) { const x = await store.full(r); if (x) { await metaRead(x); r.meta = x.meta; return r.meta; } }
   let m = {}; try { if (docKind(r) === 'score') m = metaXml(xml || (await fileToMusicXML(r.data, r.file)), r.file); else { m = ofFileName(r.file); delete m.title; } } catch (e) { m = {}; }
   r.meta = fresh(r, m); return r.meta;
 }
@@ -1868,7 +1872,7 @@ function libRow(r) {
       if (a === 'fav') { r.fav = !r.fav; store.put('scores', r).then(renderLibrary); return; }
       if (a === 'more') {
         popMenu(at, [['mic', 'Singen & Aufführen', '', () => singOpen(r)], ...(kind === 'score' ? [['play', 'Üben', '', async () => { if (activeTab !== 'score') showTab('score'); await openStored(r.id); }], ['pen', 'Im Editor öffnen', '', async () => { if (activeTab !== 'score') showTab('score'); await openStored(r.id); notesView('edit'); }]] : []),
-          '-', ['rows', 'In Setliste aufnehmen …', '', () => sets.addTo(r, at)], ['layers', 'In Sammlung aufnehmen …', '', () => setTimeout(() => library.colMenu([r], at))], ['pen', 'Name, Ordner, Angaben …', '', () => pieceDialog(r)], ['check', 'Auswählen', '', () => library.start([r])], '-', ['copy', 'Verdoppeln', '', () => pieceTwin(r)], r.leer ? ['plus', 'Noten hinzufügen …', '', () => einlesen.fill(r)] : ['repeat', 'Datei austauschen …', '', () => pieceSwap(r)], ['plug', 'Per MIDI öffnen …', '', () => midiOpenDialog(r)], ['download', 'Originaldatei speichern', '', () => download(new Blob([r.data]), r.file, 'application/octet-stream')], ['trash', 'Löschen', '', () => pieceDrop(r)]]);
+          '-', ['rows', 'In Setliste aufnehmen …', '', () => sets.addTo(r, at)], ['layers', 'In Sammlung aufnehmen …', '', () => setTimeout(() => library.colMenu([r], at))], ['pen', 'Name, Ordner, Angaben …', '', () => pieceDialog(r)], ['check', 'Auswählen', '', () => library.start([r])], '-', ['copy', 'Verdoppeln', '', () => pieceTwin(r)], r.leer ? ['plus', 'Noten hinzufügen …', '', () => einlesen.fill(r)] : ['repeat', 'Datei austauschen …', '', () => pieceSwap(r)], ['plug', 'Per MIDI öffnen …', '', () => midiOpenDialog(r)], ['download', 'Originaldatei speichern', '', async () => { const x = await store.full(r); if (x) download(new Blob([x.data]), x.file, 'application/octet-stream'); }], ['trash', 'Löschen', '', () => pieceDrop(r)]]);
         return;
       }
       if (r.leer) { einlesen.fill(r); return; }
@@ -2244,7 +2248,11 @@ async function msImport(files) {
         box.innerHTML = `<p><b>${r.pieces} ${r.pieces === 1 ? 'Stück' : 'Stücke'} übernommen</b>${r.sets ? `, ${r.sets} Setliste${r.sets > 1 ? 'n' : ''}` : ''}${r.sounds ? `, ${r.sounds} Tonspur${r.sounds > 1 ? 'en' : ''}` : ''}.</p>${r.had ? `<p>${r.had} waren schon da.</p>` : ''}${r.books ? `<p class="muted small">${r.books === 1 ? 'Ein PDF enthält' : r.books + ' PDFs enthalten'} mehrere Lieder. Sie liegen einmal in den Dateien, jedes Lied ist dort ein Lesezeichen.</p>` : ''}${r.failed.length ? `<details class="muted small"><summary>${r.failed.length} nicht übernommen</summary>${r.failed.slice(0, 200).map(esc).join('<br>')}</details>` : ''}`; okB.classList.remove('hidden'); okB.textContent = 'Fertig'; D.querySelector('[data-x]').classList.add('hidden'); markChanged(); renderLibrary();
       } catch (e) { renderLibrary(); if (e.name === 'AbortError') toast('Angehalten. Was schon übernommen ist, bleibt.', 3000); else box.innerHTML = `<p>${esc(/quota/i.test(e.name + e.message) ? 'Der Speicher ist voll. Was schon übernommen ist, bleibt.' : 'Fehler: ' + e.message)}</p>`; }
     };
-  } catch (e) { if (e.name !== 'AbortError') { console.warn('MobileSheets', e); box.innerHTML = `<p>${esc(e.message)}</p>`; } }
+  } catch (e) {
+    if (e.name === 'AbortError') return; console.warn('MobileSheets', e);
+    box.innerHTML = `<p>${esc(e.message)}</p><details class="small"><summary>So geht es trotzdem</summary><p>Lege deine Noten in einen eigenen Ordner auf dem Gerät und wähle in den Dateien „Ordner einlesen“. Unterordner werden dabei übernommen.</p></details><p class="muted small">Damit Cantoro diese Sicherung verstehen lernt, hilft eine Beschreibung ihres Aufbaus. Noten sind nicht darin, höchstens Bruchstücke von Dateinamen.</p><button class="mini">Beschreibung kopieren</button>`;
+    box.querySelector('button').onclick = async (q) => { const b = q.currentTarget; b.disabled = true; b.textContent = 'Wird gelesen …'; try { const t = await (await import('./msb.js')).describe(files[0], stop.signal); try { await navigator.clipboard.writeText(t); b.textContent = 'Kopiert'; } catch (x) { const a = document.createElement('textarea'); a.className = 'nt-t'; a.rows = 7; a.value = t; b.replaceWith(a); a.select(); } } catch (x) { b.textContent = 'Nicht lesbar'; } };
+  }
 }
 $('msBtn').onclick = msPick; $('dirBtn').onclick = () => einlesen.pickFolder(); $('twiceBtn').onclick = () => einlesen.doubles();
 $('restoreInput').onchange = async (e) => {
@@ -2284,8 +2292,8 @@ window.addEventListener('drop', (e) => {
   e.preventDefault();
   dragDepth = 0;
   $('dropHint').classList.add('hidden');
-  const dirs = activeTab === 'scan' ? [] : [...(e.dataTransfer.items || [])].filter((i) => i.webkitGetAsEntry && (i.webkitGetAsEntry() || {}).isDirectory);
-  if (dirs.length && dirs[0].getAsFileSystemHandle) { dirs[0].getAsFileSystemHandle().then(async (h) => einlesen.ask(await (await import('./einlesen.js')).walk(h), h.name)).catch((x) => toast('Der Ordner lässt sich nicht lesen: ' + x.message, 4000)); return; }
+  const dirs = activeTab !== 'scan' && [...(e.dataTransfer.items || [])].some((i) => i.webkitGetAsEntry && (i.webkitGetAsEntry() || {}).isDirectory);
+  if (dirs) { einlesen.drop(e.dataTransfer.items); return; }
   if (e.dataTransfer.files.length) { if (activeTab === 'scan') omrFiles(e.dataTransfer.files); else importFiles([...e.dataTransfer.files]); }
 });
 
@@ -5248,7 +5256,7 @@ $('edOpen').onchange = async (e) => {
 let editorPieceId = null; // library id of the piece in the active tab (set by the tab manager)
 // the first time: name and folder are asked, after that saving is one press
 async function askSave(name, meta = {}, facts = null) {
-  const all = await store.all('scores').catch(() => []), last = localStorage.getItem('cantoro-savein') || '';
+  const all = await store.list().catch(() => []), last = localStorage.getItem('cantoro-savein') || '';
   return new Promise((ok) => {
     let done = false; const d = libDialog('In Dateien speichern', `<label class="srow">Titel <input id="svName" maxlength="200" value="${esc(name)}"></label><label class="srow">Ordner <select id="svFolder">${folderOptions(last)}<option value="+">Neuer Ordner …</option></select></label><label class="srow hidden" id="svNew">Name des Ordners <input id="svFolderNew" maxlength="80" placeholder="z. B. Weihnachten"></label><p class="muted small" id="svHint"></p>${metaForm(meta, { facts })}`, (x) => {
       const t = x.querySelector('#svName').value.trim(); let f = x.querySelector('#svFolder').value; if (!t) return false;
@@ -6645,7 +6653,7 @@ function openCmd() {
   const own = activeTab === 'edit' ? CMDS : [];
   cmdAll = [...own, ...searchItems([])];
   renderCmd();
-  store.all('scores').then((recs) => { cmdAll = [...own, ...searchItems(recs)]; renderCmd(); }).catch(() => {});
+  store.list().then((recs) => { cmdAll = [...own, ...searchItems(recs)]; renderCmd(); }).catch(() => {});
   setTimeout(() => $('cmdIn').focus(), 20);
 }
 const closeCmd = () => $('cmdPal').classList.add('hidden');
@@ -8697,18 +8705,17 @@ function runTour(which) {
   if (TOURS[which]) { startTour(tourSteps(which), { onEnd: end(which) }); return; }
   startTour([{
     title: 'Willkommen bei Cantoro', text: 'Klavier spielen, Noten lesen und schreiben, singen, üben. <b>Was möchtest du kennenlernen?</b>',
-    choices: Object.entries(TOURS).map(([id, [ic, n, d]]) => ({ html: `${ico(ic)}<b>${n}</b><small>${d}</small>`, run: () => runTour(id) })),
-  }], { onEnd: () => localStorage.setItem('cantoro-tour', '1') });
+    choices: Object.entries(TOURS).map(([id, [ic, n, d]]) => ({ html: `${ico(ic)}<b>${n}</b><small>${d}</small>`, run: () => privacyFirst().then(() => setTimeout(() => runTour(id), 50)) })),
+  }], { onEnd: (picked) => { localStorage.setItem('cantoro-tour', '1'); if (!picked) privacyFirst().then(dsSync); } });
 }
 $('tourBtn').onclick = () => runTour();
-// first the privacy notice, then the tour or what is new
-const dsDone = new Promise((r) => setTimeout(r, 500)).then(privacyFirst); spendeStart();
+// a new user: the welcome, right after it the privacy notice, then the chosen tour. Everybody else: the notice (if not answered yet), then what is new
+const greet = !localStorage.getItem('cantoro-tour') && !params.has('tab') && !params.has('shared') && !params.has('resume');
+const dsDone = new Promise((r) => setTimeout(r, 500)).then(() => (greet ? false : privacyFirst())); spendeStart();
 const dsSync = () => { $('dsRow').classList.toggle('hidden', !canGive()); $('dsUp').checked = gives(); };
 $('dsUp').onchange = () => { decide($('dsUp').checked); toast($('dsUp').checked ? 'Danke! Berichtigte Takte helfen jetzt beim Training.' : 'Es wird nichts mehr hochgeladen.', 2200); };
 $('dsBtn').onclick = () => privacy({ onDone: dsSync }); dsDone.then(dsSync);
-if (!localStorage.getItem('cantoro-tour') && !params.has('tab') && !params.has('shared') && !params.has('resume')) {
-  dsDone.then(() => setTimeout(() => { if (!localStorage.getItem('cantoro-tour')) runTour(); }, 900));
-}
+if (greet) setTimeout(() => { if (!localStorage.getItem('cantoro-tour')) runTour(); }, 900);
 
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   const hadController = !!navigator.serviceWorker.controller;

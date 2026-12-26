@@ -156,10 +156,11 @@ function db() {
   if (!dbp) {
     dbp = new Promise((res, rej) => {
       // v1: scores, recordings · v2: docs (notation editor tabs), kv (app data: tab list, folder handle …)
-      const r = indexedDB.open(DB, 2);
+      // v3: scorelist (the pieces without the content of their files)
+      const r = indexedDB.open(DB, 3);
       r.onupgradeneeded = () => {
         const d = r.result;
-        for (const [name, opt] of [['scores', { keyPath: 'id' }], ['recordings', { keyPath: 'id' }], ['docs', { keyPath: 'id' }], ['kv', { keyPath: 'k' }]]) {
+        for (const [name, opt] of [['scores', { keyPath: 'id' }], ['recordings', { keyPath: 'id' }], ['docs', { keyPath: 'id' }], ['kv', { keyPath: 'k' }], ['scorelist', { keyPath: 'id' }]]) {
           if (!d.objectStoreNames.contains(name)) d.createObjectStore(name, opt);
         }
       };
@@ -178,16 +179,36 @@ async function tx(store, mode, fn) {
     const r = fn(s);
     t.oncomplete = () => res(r && r.result);
     t.onerror = () => rej(t.error);
+    t.onabort = () => rej(t.error || new DOMException('Speichern abgebrochen', 'AbortError')); // a full disk ends here, not in onerror
   });
 }
 // changes are announced (folder sync, backup reminder listen to them)
 const changed = (name, id) => { if (name !== 'kv') try { window.dispatchEvent(new CustomEvent('cantoro-data', { detail: { store: name, id } })); } catch (e) { /* ignore */ } };
+/** checksum of a file, also used to compare folders (js/data.js) */
+export function sig(u8) { let h = 0x811c9dc5; for (let i = 0; i < u8.length; i++) { h ^= u8[i]; h = Math.imul(h, 0x01000193); } return u8.length + ':' + (h >>> 0).toString(36); }
+// Hundreds of PDFs do not fit into the memory: lists work with "light" pieces. Their data is { light, byteLength, sig } instead of the content.
+const bytesOf = (d) => (d instanceof ArrayBuffer ? new Uint8Array(d) : ArrayBuffer.isView(d) ? new Uint8Array(d.buffer, d.byteOffset, d.byteLength) : new Uint8Array(0));
+const lighten = (r) => { const u = bytesOf(r.data); return { ...r, data: { light: 1, byteLength: u.length, sig: sig(u) } }; };
+const isLight = (r) => !!(r && r.data && r.data.light);
+const both = async (fn) => { const d = await db(); return new Promise((res, rej) => { const t = d.transaction(['scores', 'scorelist'], 'readwrite'); t.oncomplete = () => res(); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error || new DOMException('Speichern abgebrochen', 'AbortError')); fn(t.objectStore('scores'), t.objectStore('scorelist')); }); };
+/** a light piece keeps the content that is there; a piece deleted in the meantime does not come back */
+const putScore = (r) => { const l = isLight(r) ? null : lighten(r); return both((S, L) => { if (l) { S.put(r); L.put(l); return; } const q = S.get(r.id); q.onsuccess = () => { if (!q.result) return; const full = { ...r, data: q.result.data }; S.put(full); L.put(lighten(full)); }; }); };
+let building = null;
+async function list() {
+  const [a, b] = await Promise.all([tx('scores', 'readonly', (s) => s.count()), tx('scorelist', 'readonly', (s) => s.count())]);
+  if (a !== b) { building = building || both((S, L) => { L.clear(); const c = S.openCursor(); c.onsuccess = () => { const q = c.result; if (!q) return; L.put(lighten(q.value)); q.continue(); }; }).finally(() => { building = null; }); await building; } // once, one piece after the other
+  return tx('scorelist', 'readonly', (s) => s.getAll());
+}
 export const store = {
+  /** all pieces without the content of their files */
+  list,
+  /** the same piece with its content */
+  full: async (r) => (isLight(r) ? tx('scores', 'readonly', (s) => s.get(r.id)) : r),
   all: (name) => tx(name, 'readonly', (s) => s.getAll()),
   get: (name, id) => tx(name, 'readonly', (s) => s.get(id)),
-  put: (name, obj) => tx(name, 'readwrite', (s) => s.put(obj)).then((r) => { changed(name, obj && (obj.id || obj.k)); return r; }),
-  del: (name, id) => tx(name, 'readwrite', (s) => s.delete(id)).then((r) => { changed(name, id); return r; }),
-  clear: (name) => tx(name, 'readwrite', (s) => s.clear()).then((r) => { changed(name, null); return r; }),
+  put: (name, obj) => (name === 'scores' ? putScore(obj) : tx(name, 'readwrite', (s) => s.put(obj))).then((r) => { changed(name, obj && (obj.id || obj.k)); return r; }),
+  del: (name, id) => (name === 'scores' ? both((S, L) => { S.delete(id); L.delete(id); }) : tx(name, 'readwrite', (s) => s.delete(id))).then((r) => { changed(name, id); return r; }),
+  clear: (name) => (name === 'scores' ? both((S, L) => { S.clear(); L.clear(); }) : tx(name, 'readwrite', (s) => s.clear())).then((r) => { changed(name, null); return r; }),
 };
 
 export function download(data, name, type = 'application/octet-stream') {
