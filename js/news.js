@@ -1,6 +1,10 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 147, items: [
+    'Notensatz: Noten setzen und ändern geht 2- bis 3-mal so schnell. Es wird nur noch die Zeile neu gezeichnet, in der sich etwas ändert – der Rest des Blatts bleibt ruhig stehen.',
+    'Große Stücke im Notensatz: Der Ausschnitt zeigt nach einem Wechsel von Tonart oder Schlüssel jetzt immer die richtigen Vorzeichen und Schlüssel.',
+  ] },
   { v: 146, items: [
     'Mitsingen: Unter der Tonspur läuft jetzt der Liedtext mit, Silbe für Silbe unter dem passenden Ton. Mit mehreren Strophen wählst du oben rechts, welche.',
   ] },
