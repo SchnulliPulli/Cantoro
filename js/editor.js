@@ -3,6 +3,7 @@
 import { penButton } from './stiftknopf.js';
 import { soundFor } from './sounds.js';
 import { loadOSMD } from './score.js';
+import { split, changes, redraw, patchDrawer, fromBar } from './satzzeile.js';
 import { playOrder } from './navorder.js';
 import { perform, voiced, drumVel } from './express.js';
 import { quantiseTake, takeLatency } from './rhythm.js';
@@ -1782,6 +1783,39 @@ export class Editor {
     const marks = this.pre.ev.map((_, i) => ({ gi: this.staff, ei: at + i, v: this.voice, color: PRE_COLOR }));
     return { sc, marks: this.marks.concat(marks) };
   }
+  engraver(lib, el) {
+    return new lib.OpenSheetMusicDisplay(el, { percussionOneLineCutoff: 0,
+      autoResize: false, backend: 'svg', drawTitle: true, drawSubtitle: true, drawComposer: true, drawLyricist: true, drawCredits: false,
+      newSystemFromXML: true, newPageFromXML: true, drawMeasureNumbers: true, autoGenerateMultipleRestMeasuresFromRestMeasures: false,
+      drawPartNames: true, autoBeam: false, pageBackgroundColor: '#ffffff', coloringMode: 0,
+      followCursor: true, cursorsOptions: [{ type: 0, color: '#ff8a3d', alpha: 0.55, follow: true }],
+    });
+  }
+  setRules(R) {
+    R.MinMeasureToDrawNumber = 0; R.MaxMeasureToDrawNumber = 0;
+    R.RenderSingleHorizontalStaffline = this.view.mode === 'line';
+    R.RenderXMeasuresPerLineAkaSystem = this.view.mpl || 0;
+    R.CompactMode = !!this.view.compact;
+  }
+  // only the line with the changed bars (js/satzzeile.js); false = everything has to be drawn
+  async renderLine(lib, bars) {
+    if (this.noLines || !this.bars || this.view.mode === 'line') return false;
+    const ch = changes(this.bars, bars); if (!ch || !ch.length) return false;
+    try {
+      if (!this.lineHost || !this.lineHost.isConnected) {
+        this.lineHost = document.createElement('div'); this.lineHost.className = 'ed-linehost'; this.lineHost.setAttribute('aria-hidden', 'true');
+        this.lineHost.style.cssText = 'position:absolute;left:0;top:0;height:0;overflow:hidden;visibility:hidden;pointer-events:none';
+        this.el.append(this.lineHost); this.lineOsmd = null;
+      }
+      this.lineHost.style.width = this.el.offsetWidth + 'px';
+      if (!this.lineOsmd) { this.lineOsmd = this.engraver(lib, this.lineHost); this.lineOsmd.setOptions({ drawTitle: false, drawSubtitle: false, drawComposer: false, drawLyricist: false, newSystemFromXML: false, newPageFromXML: false }); }
+      const L = this.lay;
+      const got = await redraw({ osmd: this.osmd, second: this.lineOsmd, S: bars, ch, win: this.win, zoom: this.zoom, rules: (R) => this.setRules(R), tick: (m) => L.mStart[m] });
+      if (!got) return false;
+      if (Array.isArray(got) && this.hooks.onDrawn) got.forEach((rows) => this.hooks.onDrawn({ GraphicSheet: { MeasureList: rows } }));
+      return true;
+    } catch (e) { console.warn('Zeile', e); this.lineOsmd = null; if (this.lineHost) { this.lineHost.remove(); this.lineHost = null; } return false; }
+  }
   async render() {
     if (this.away && !this.el.offsetWidth) { this.lay = layout(this.viewScore().sc); this.drawnW = 0; return; } // checked on the scan page: drawn when the sheet is shown again
     this.dirty = true;
@@ -1794,12 +1828,7 @@ export class Editor {
         await new Promise((r) => { if (document.hidden) { r(); return; } const c = this.yieldCh || (this.yieldCh = new MessageChannel()); c.port1.onmessage = () => r(); c.port2.postMessage(0); });
         this.dirty = false;
         if (!this.osmd) {
-          this.osmd = new lib.OpenSheetMusicDisplay(this.el, { percussionOneLineCutoff: 0,
-            autoResize: false, backend: 'svg', drawTitle: true, drawSubtitle: true, drawComposer: true, drawLyricist: true, drawCredits: false,
-            newSystemFromXML: true, newPageFromXML: true, drawMeasureNumbers: true, autoGenerateMultipleRestMeasuresFromRestMeasures: false,
-            drawPartNames: true, autoBeam: false, pageBackgroundColor: '#ffffff', coloringMode: 0,
-            followCursor: true, cursorsOptions: [{ type: 0, color: '#ff8a3d', alpha: 0.55, follow: true }],
-          });
+          this.osmd = this.engraver(lib, this.el);
           // a new width is drawn again, but never while another area is open: that would leave an empty sheet
           let rt = 0; new ResizeObserver(() => {
             const w = this.el.offsetWidth; clearTimeout(rt); if (w && Math.abs(w - this.drawnW) >= 8) rt = setTimeout(() => { if (this.el.offsetWidth) this.render(); }, this.drawnW ? 180 : 0);
@@ -1828,26 +1857,32 @@ export class Editor {
           this.drawFocus();
           continue;
         }
+        const same = this.drawnBase === this.baseKey() && Math.abs(this.el.offsetWidth - this.drawnW) < 8 && this.osmd.GraphicSheet && this.el.querySelector('svg') && !this.play;
+        const bars = split(xml);
+        if (same && await this.renderLine(lib, bars)) {
+          this.bars = bars; this.drawnKey = key; this.exchanged = true; this.items = null; this.painted = [];
+          this.paintSel(domSel); this.scrollToSel(); this.drawFocus();
+          continue;
+        }
         if (JSON.stringify(this.win) !== win0) y = 0;
+        this.bars = null; this.exchanged = false;
         try {
           const R = this.osmd.EngravingRules;
           // section of measures to draw (indices; the "number" fields stay off so a pickup does not shift it);
           // set before reading: the bars are laid out for the first time while the piece is read
-          R.MinMeasureToDrawNumber = 0; R.MaxMeasureToDrawNumber = 0;
+          this.setRules(R);
           R.MinMeasureToDrawIndex = this.win ? this.win.a : 0;
           R.MaxMeasureToDrawIndex = this.win ? this.win.b : Number.MAX_VALUE;
-          R.RenderSingleHorizontalStaffline = this.view.mode === 'line';
-          R.RenderXMeasuresPerLineAkaSystem = this.view.mpl || 0;
-          R.CompactMode = !!this.view.compact;
         } catch (e) { /* older OSMD */ }
-        await this.osmd.load(xml);
+        await this.osmd.load(this.win ? fromBar(xml, this.win.a) : xml);
         this.osmd.setOptions({ newSystemFromXML: !this.sc.flow, newPageFromXML: !this.sc.flow }); // flow: a scan keeps the lines of the sheet, but they are not forced here
         this.osmd.zoom = this.zoom; this.drawnW = this.el.offsetWidth;
         const tr0 = performance.now();
+        patchDrawer(this.osmd);
         this.osmd.render();
-        const bars = this.win ? this.win.b - this.win.a + 1 : (this.lay ? this.lay.nMeas : 0);
-        if (bars >= 4 && !this.view.compact) { const per = (performance.now() - tr0) / bars; this.msPerBar = this.msPerBar ? this.msPerBar * 0.6 + per * 0.4 : per; }
-        this.drawnKey = key; this.drawnZoom = this.zoom;
+        const nBars = this.win ? this.win.b - this.win.a + 1 : (this.lay ? this.lay.nMeas : 0);
+        if (nBars >= 4 && !this.view.compact) { const per = (performance.now() - tr0) / nBars; this.msPerBar = this.msPerBar ? this.msPerBar * 0.6 + per * 0.4 : per; }
+        this.drawnKey = key; this.drawnBase = this.baseKey(); this.bars = bars; this.drawnZoom = this.zoom;
         this.items = null; // note positions are collected again on demand
         if (this.hooks.onDrawn) this.hooks.onDrawn(this.osmd);
         this.painted = [];
@@ -1861,6 +1896,8 @@ export class Editor {
     } catch (e) { console.error(e); this.hooks.toast && this.hooks.toast('Notensatz-Fehler: ' + e.message); }
     this.rendering = false;
   }
+  // everything besides the notes that decides about the picture
+  baseKey() { return JSON.stringify([!!this.sc.flow, this.zoom, this.view, this.win]); }
   setFlow(on) { this.snapshot(); if (on) this.sc.flow = true; else delete this.sc.flow; this.changed(); }
   // ----- drawn section of a big piece -----
   measDrawn(m) { return !this.win || (m >= this.win.a && m <= this.win.b); }
@@ -1991,8 +2028,8 @@ export class Editor {
         if (gi < 0) continue; // tablature staff
         const own = this.lay && this.lay.staves[gi]; // a note on the other staff of the piano belongs to its voice
         if (own) { const g2 = gi - own.si + ((vid - 1) >> 2); if (this.lay.staves[g2] && this.lay.staves[g2].pi === own.pi) gi = g2; }
-        let y = p.y; try { const b = gn.vfnote[0].getYs()[gn.vfnoteIndex || 0] / 10; if (isFinite(b)) y = b; } catch (e) { /* not drawn */ } // where the head really is
-        out.push({ x: p.x, y, gi, v: (vid - 1) % 4, g: !!(ve && ve.IsGrace), t: Math.round(sn.getAbsoluteTimestamp().RealValue * 4 * DIV), gn });
+        let y = p.y; try { const b = gn.vfnote[0].getYs()[gn.vfnoteIndex || 0] / 10 + (gm.__dy || 0); if (isFinite(b)) y = b; } catch (e) { /* not drawn */ } // where the head really is
+        out.push({ x: p.x, y, gi, v: (vid - 1) % 4, g: !!(ve && ve.IsGrace), t: Math.round(sn.getAbsoluteTimestamp().RealValue * 4 * DIV) + (gm.__t || 0), gn });
       }
     }
     this.items = { gs, list: out };
@@ -3977,6 +4014,7 @@ export class Editor {
     await this.engine.ensure([...snd, this.engine.instrument].filter((x) => x !== 'grand'));
     if (this.play) return;
     if (this.pre) { this.pre = null; this.render(); this.hooks.onPre && this.hooks.onPre(); }
+    if (this.exchanged) { this.drawnKey = this.drawnBase = ''; await this.render(); if (this.play) return; } // the cursor runs through the whole sheet
     const L = layout(this.sc);
     const M = this.sc.meas || {};
     const range = fromSel && this.isRange;
