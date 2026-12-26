@@ -1,6 +1,11 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 137, items: [
+    'Nach unten ziehen lädt die Seite nicht mehr versehentlich neu. Das geht nur noch auf der Titelleiste, nie beim Zeichnen, Blättern, Spielen oder Scrollen.',
+    'Stift: Fester drücken schreibt dicker (S Pen, Apple Pencil). Abschalten: Singen → ☰ → Einrichten.',
+    'Radieren mit dem Stift: Taste halten, auch mitten im Schreiben, oder den Stift umdrehen. Beim Apple Pencil hältst du den Radierer-Knopf mit dem Finger, solange du radierst.',
+  ] },
   { v: 136, items: [
     'Zwei Tablets als Buch (Singen → ☰): Links steht immer die linke Seite, rechts die rechte. Blättern geht auf beiden, auch mit dem Pedal. Seiten tauschen und „Seite 1 rechts“ sind einstellbar.',
     'Bluetooth-Pedal (Singen → ☰): Anleitung zum Verbinden und ein Test, der zeigt, was dein Pedal sendet. Ein Tipp belegt es. Doppelte Tritte werden ignoriert.',
