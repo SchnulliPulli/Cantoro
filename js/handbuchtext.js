@@ -11,6 +11,11 @@ export const BUCH = [
 - **Mehr**: Tools, Klang, Hilfe und Einstellungen.
 
 Dasselbe Stück kannst du in Singen, Üben und im Editor öffnen. Beim Wechsel zwischen Üben und Editor kommt es mit.`],
+    ['Einsteiger-Modus', `Im Einsteiger-Modus siehst du nur das Wichtigste: Singen, Üben, Klavier und wenige Knöpfe. Editor, Sammlungen, Filter, Lesezeichen und die meisten Einstellungen sind ausgeblendet, aber nicht weg.
+
+Umschalten: **Mehr → Einsteiger-Modus** oder **Mehr → Alle Funktionen zeigen**, auch unter Einstellungen → App. Deine Noten und Einstellungen bleiben dabei gleich.
+
+Dieses Handbuch beschreibt alle Funktionen. Findest du einen Knopf nicht, schalte zuerst alle Funktionen ein.`],
     ['Das erste Stück öffnen', `1. Tippe auf **Singen** oder **Üben** und dann auf **Dateien**.
 2. Wähle **Datei öffnen** oder **Neu**.
 3. Ein Fenster fragt nach Titel, Setlisten, Seiten und weiteren Angaben. Was die App schon kennt, steht drin.

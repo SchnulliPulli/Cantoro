@@ -2803,3 +2803,8 @@ body.tm-on :is(#plausCard, #nq) { display: none !important; }
 .lg { font-size: 14.5px; line-height: 1.55; outline: none; } .lg h3 { margin: 16px 0 4px; font-size: 15px; } .lg p { margin: 6px 0; } .lg ul { margin: 8px 0; padding-left: 20px; display: grid; gap: 7px; } .lg a { color: var(--accent2, var(--accent)); overflow-wrap: anywhere; } .lg-st { color: var(--muted); font-size: 12.5px; } .lg-miss { padding: 10px 12px; border: 1px dashed var(--line); border-radius: 10px; color: var(--muted); }
 .lg-dlg .ns-h h3 { text-align: left; padding-left: 4px; } .lg-line { padding-bottom: 2px; } .lg-line + .ver-line { padding-top: 6px; }
 @media (max-width: 420px) { .lg-dlg .ns-tabs button { font-size: 12.5px; } }
+/* ---------- beginner mode (js/leicht.js) ---------- */
+.lite .pro { display: none !important; } .lite .ue-how, .lite .ns-tabs :is([data-tab2=sound], [data-tab2=midi]), .lite .np [data-p=info] details, .lite .np .ns-col { display: none !important; }
+.easy-sw { width: 100%; margin-top: 10px; }
+.lite .menu-list.menu-tools { grid-template-columns: repeat(4, 1fr) !important; } .lite .menu-tools .ml { padding: 8px 0; min-width: 0; }
+.lite .ue-wide #moreBtn { display: inline-flex !important; }

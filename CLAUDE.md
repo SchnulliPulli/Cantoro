@@ -44,7 +44,8 @@ Bekannte Schwächen: gemischte Triolen, Quintolen und Sextolen, sehr kurze Böge
 - Beim ersten Öffnen: erst Willkommen, dann Datenschutz-Hinweis.
 - Singen: Noten schließen führt direkt zu den Dateien. Einzeichnen: Werkzeug noch einmal antippen öffnet seine Einstellungen (`js/werkzeug.js`).
 - Handy hochkant: wenige, kleine Knöpfe, möglichst viel Platz für Noten.
-- Menüs und Fenster überdecken sich nicht. Einfach und Profi gibt es nur in den Übe-Optionen (Presets oder alle Einstellungen), sonst nirgends.
+- Menüs und Fenster überdecken sich nicht. Einfach und Profi gibt es nur in den Übe-Optionen (Presets oder alle Einstellungen).
+- Einsteiger-Modus für die ganze App (`js/leicht.js`): blendet nur aus, umschaltbar unter „Mehr“ und in den Einstellungen. Neue Knöpfe, die kein Anfänger braucht, dort in `OUT` eintragen.
 - Nach dem Scan so wenige Fragen wie möglich. Der Prüfdialog zeigt immer Blatt und gelesenen Takt zusammen.
 - Tasten, die beim Abspielen gedrückt werden, erzeugen keine Noten.
 

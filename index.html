@@ -112,6 +112,7 @@
 <script>
 // start in the area of the last time at once, not in "Klavier" first (js/app.js takes over)
 try { const p = new URLSearchParams(location.search), s = JSON.parse(localStorage.getItem('webpiano-session') || '{}'), t = p.has('tab') ? p.get('tab') : p.has('shared') || p.has('resume') ? 'score' : s && s.tab, A = document.getElementById('app');
+  try { if (JSON.parse(localStorage.getItem('webpiano-settings') || '{}').easy) document.documentElement.classList.add('lite'); } catch (e) { /* damaged */ }
   if (/^(sing|score|edit|scan|arrange|voice|trainer|tune|guitar|tools|settings)$/.test(t)) { document.documentElement.dataset.boot = t; A.dataset.tab = t; }
   // the same look as before the reload: keyboard folded away, controls at the side
   if (s && s.look && (!t || t === s.tab) && s.look.w === innerWidth) { A.classList.add(...s.look.c); if (s.look.sub) A.dataset.sub = s.look.sub; } } catch (e) { /* first start */ }
@@ -1328,7 +1329,7 @@ window.bootNav = (q) => { const t = document.documentElement.dataset.boot; if (t
         <div class="sgroup" id="dataCard">
           <h3><svg class="i"><use href="#i-folder"/></svg> Daten &amp; Speicherort</h3>
           <div class="slist">
-            <label class="sw"><input type="checkbox" id="sNewAsk"><span>Bei neuen Stücken nach Titel, Ordner und Angaben fragen</span></label>
+            <label class="srow sw" data-lite><span>Bei neuen Stücken nach Titel, Ordner und Angaben fragen</span><input type="checkbox" id="sNewAsk"></label>
             <div class="srow"><span>Speicher <small class="muted" id="dataUse"></small></span><span id="dataPersist" class="data-badge">…</span></div>
             <div class="srow" id="dataFolderRow"><span>Speicherort-Ordner <small class="muted" id="dataFolderTxt">Alles zusätzlich als normale Dateien in einem Ordner deiner Wahl – wird automatisch abgeglichen.</small></span>
               <span class="data-btns"><button class="btn" id="dataFolderPick"><svg class="i"><use href="#i-folder"/></svg> Ordner wählen</button><button class="btn hidden" id="dataFolderSync">Abgleichen</button><button class="btn hidden" id="dataFolderRe">Wieder verbinden</button><button class="btn ghost hidden" id="dataFolderOff">Trennen</button></span></div>
@@ -1336,7 +1337,7 @@ window.bootNav = (q) => { const t = document.documentElement.dataset.boot; if (t
             <label class="srow"><span>Ablage der Dateien <small class="muted">Je Lied: Original, MusicXML, erstelltes PDF, Scan und Tonspuren liegen zusammen in einem Ordner. Gilt im Ordner, in der ZIP-Datei und beim Abgleich.</small></span> <select id="sLayout"><option value="kind">Nach Art getrennt</option><option value="song">Ein Ordner je Lied</option></select></label>
             <label class="srow" id="sAutoRow">Ans Sichern erinnern <select id="sAutoBackup"><option value="daily">Täglich</option><option value="weekly">Wöchentlich</option><option value="monthly">Monatlich</option></select></label>
             <label class="srow sw"><span>Scans mitsichern <small class="muted">Originale, Seiten und gelesene Noten: im Ordner, beim Abgleich (z. B. Google Drive) und in der ZIP-Datei</small></span><input type="checkbox" id="sScans"></label>
-            <div class="srow"><span>Sicherung <small class="muted">Bibliothek, Notensatz-Tabs, Scans, Aufnahmen, Einstellungen</small></span>
+            <div class="srow" data-lite><span>Sicherung <small class="muted">Bibliothek, Notensatz-Tabs, Scans, Aufnahmen, Einstellungen</small></span>
               <span class="data-btns"><button class="btn primary" id="dataBackup"><svg class="i"><use href="#i-download"/></svg> ZIP sichern</button><button class="btn hidden" id="dataShare">Teilen …</button><label class="btn"><svg class="i"><use href="#i-upload"/></svg> Laden<input type="file" id="dataRestore" accept=".zip,.json" hidden></label></span></div>
             <div class="srow"><span>Ganzen Ordner einlesen <small class="muted">Alle Noten samt Unterordnern. Ordnernamen werden zu Ordner, Komponist oder Sammlung</small></span><button class="btn" id="dirBtn"><svg class="i"><use href="#i-folder"/></svg> Auswählen</button></div>
             <div class="srow"><span>Doppelte Stücke <small class="muted">Gleiche Dateien finden und aufräumen</small></span><button class="btn" id="twiceBtn"><svg class="i"><use href="#i-copy"/></svg> Suchen</button></div>
@@ -1371,6 +1372,7 @@ window.bootNav = (q) => { const t = document.documentElement.dataset.boot; if (t
         <div class="sgroup">
           <h3><svg class="i"><use href="#i-gear"/></svg> App</h3>
           <div class="slist">
+            <label class="srow sw"><span>Einsteiger-Modus <small class="muted">nur das Wichtigste zeigen</small></span><input type="checkbox" id="sEasy"></label>
             <label class="srow sw"><span>Bildschirm beim Üben anlassen</span><input type="checkbox" id="sWake"></label>
             <label class="srow">Design <select id="sTheme"><option value="dark">Dunkel</option><option value="light">Hell</option></select></label>
             <div class="srow"><span>Einführung <small class="muted">kurze Tour durch alle Bereiche</small></span><button class="btn" id="tourBtn"><svg class="i"><use href="#i-spark"/></svg> Tour starten</button></div>
@@ -1518,6 +1520,7 @@ window.bootNav = (q) => { const t = document.documentElement.dataset.boot; if (t
       <button class="ml hidden" data-act="install" id="mlInstall"><svg class="i"><use href="#i-download"/></svg>Als App installieren</button>
       <button class="ml" data-act="reload" data-dup="#reloadBtn"><svg class="i"><use href="#i-reload"/></svg>Neu laden</button>
     </div>
+    <button class="ml easy-sw" data-act="easy"><svg class="i"><use href="#i-spark"/></svg><span></span></button>
     <button class="ver-line lg-line" data-act="legal">Impressum &amp; Datenschutz</button>
     <button class="ver-line ver-no"></button>
     <button class="menu-close" data-close>Schließen</button>
