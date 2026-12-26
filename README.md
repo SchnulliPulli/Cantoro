@@ -183,7 +183,7 @@
 ## PDFs und Fotos mit Anmerkungen
 - **Dateien → Datei öffnen** nimmt jetzt auch PDFs und Fotos/Bilder von Noten auf (auch über den Speicherort-Ordner und den Abgleich).
 - Eigener Betrachter: ganze Seite oder Seitenbreite, Zoom, Blättern mit ‹ ›, Bild↑/↓, Pfeiltasten, Leertaste oder Bluetooth-Fußpedal (Page-Turner); die zuletzt gelesene Seite wird gemerkt.
-- **Mit dem Stift beschriften:** Stift, Textmarker, Radierer (auch Stift-Taste / Stift-Rückseite), Farben, Strichstärke, Text und Musik-Stempel (Atemzeichen, Fermate, p–ff, cresc., dim., rit., a tempo, ♯ ♭ ♮, Fingersatz 1–5, 👓 Aufpassen …), Rückgängig, Seite leeren. Ein aktiver Stift schreibt auch im Ansehen-Modus, Finger blättern dann nur (Handballen-Erkennung).
+- **Mit dem Stift beschriften:** Stift, Textmarker, Radierer (auch Stift-Taste / Stift-Rückseite; S Pen in Chrome: Taste halten und wischen, kurz drücken wechselt das Werkzeug), Farben, Strichstärke, Text und Musik-Stempel (Atemzeichen, Fermate, p–ff, cresc., dim., rit., a tempo, ♯ ♭ ♮, Fingersatz 1–5, 👓 Aufpassen …), Rückgängig, Seite leeren. Ein aktiver Stift schreibt auch im Ansehen-Modus, Finger blättern dann nur (Handballen-Erkennung).
 - **Blättern** (`js/docview.js`): untereinander, Seite für Seite, halbe Seiten oder zwei nebeneinander. Rand antippen oder wischen blättert, die Mitte blendet die Bedienung aus.
 - **Seiten und Mitlaufen** (`js/stage.js`): Seiten ordnen, verdoppeln, drehen, zuschneiden, ausblenden; Stellen und Sprünge; von selbst blättern nach Zeit, Tonspur oder gelernten Umblätter-Zeiten; Metronom; Fußpedal, Tasten und MIDI-Schalter frei belegbar.
 - **Setlisten** (`js/setlist.js`): Dateien → Setlisten. Noten, PDFs und Bilder in einer Reihenfolge mit Notizen und Pausen.

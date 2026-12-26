@@ -1,5 +1,6 @@
 // Cantoro notation editor: fast step entry (PC keys, touch piano, MIDI, singing),
 // real-time note recognition (play or sing to a metronome, quantised), MusicXML in/out.
+import { penButton } from './stiftknopf.js';
 import { soundFor } from './sounds.js';
 import { loadOSMD } from './score.js';
 import { playOrder } from './navorder.js';
@@ -2166,8 +2167,16 @@ export class Editor {
     el.addEventListener('touchcancel', endTouch);
 
     const isPen = (e) => e.pointerType === 'pen';
-    const penErase = (e) => isPen(e) && ((e.buttons & 2) || (e.buttons & 32) || e.button === 2 || e.button === 5 || this.pen.tool === 'erase');
+    const penErase = (e) => isPen(e) && ((e.buttons & 2) || (e.buttons & 32) || e.button === 2 || e.button === 5 || air.held() || this.pen.tool === 'erase');
     let hoverRaf = 0;
+    // the S Pen's button in Chrome on Android: held = wipe over notes, a click in the air = eraser on / off
+    const air = penButton(el, {
+      on: () => !this.play && !dn,
+      start: () => { this.penSeen(); this.lastErase = null; },
+      rub: (e) => { this.penHover({ x: e.clientX, y: e.clientY, erase: true }); this.penErase(e.clientX, e.clientY, true); },
+      end: () => this.penHover(null),
+      click: () => { this.penSeen(); this.setPenTool('erase'); },
+    });
     const penNear = (e) => { if (isPen(e)) this.penNearT = performance.now(); };
     // no browser text selection / callout on the sheet (a long press would select the part name "Klavier")
     el.addEventListener('selectstart', (e) => e.preventDefault());

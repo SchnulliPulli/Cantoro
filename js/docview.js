@@ -8,6 +8,7 @@
 //            links: [{ a: [page, x, y], b: [page, x, y] }], marks: [{ n: name, p, y }], … (stage.js) }
 // Annotations, marks and links always belong to the page of the file and its uncut, unturned picture.
 
+import { penButton } from './stiftknopf.js';
 import { TOOLDEF, loadOpts, saveOpts, setHtml, sample, cutLine, scratch } from './werkzeug.js';
 const PDFJS = new URL('../vendor/pdfjs/pdf.min.mjs', import.meta.url).href;
 const PDFJS_WORKER = new URL('../vendor/pdfjs/pdf.worker.min.mjs', import.meta.url).href;
@@ -530,6 +531,21 @@ export class DocView {
       }
     };
     for (const n of ['pointerdown', 'pointermove', 'pointerup']) sc.addEventListener(n, (e) => { seen(e); if (e.pointerType === 'pen') this.root.classList.toggle('pen-rub', rubs(e)); }, true);
+    // the S Pen's button in Chrome on Android (stiftknopf.js): rubs out while it is held, a click in the air changes the tool
+    let at = null; const page = (e) => this.pages.find((P) => { if (!P.rendered) return false; const r = P.an.getBoundingClientRect(); return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; });
+    this.air = penButton(sc, {
+      on: () => !!this.rec && !this.perf && this.opt.erase.btn !== 'none',
+      start: () => { this.erasing = false; at = null; this.root.classList.add('pen-rub'); },
+      rub: (e) => {
+        this.rubAt(e); const P = page(e); if (!P) { at = null; return; } const [x, y] = this.rel(P, e), R = this.rubR(P), o = at && at.P === P ? at : { x, y };
+        const n = Math.min(40, Math.ceil(Math.hypot(x - o.x, (y - o.y) / P.own) / (R * 0.8))) || 1; for (let j = 1; j <= n; j++) this.eraseAt(P, o.x + ((x - o.x) * j) / n, o.y + ((y - o.y) * j) / n); at = { P, x, y };
+      },
+      end: () => { if (this.erasing) this.save(); this.erasing = false; at = null; this.rubAt(null); this.root.classList.remove('pen-rub'); },
+      click: () => {
+        const T = this.opt.erase.btn, to = this.edit && this.tool === T ? (T !== 'pen' && /^(pen|hl)$/.test(this.lastTool) && this.lastTool !== T ? this.lastTool : 'pen') : T;
+        if (this.edit) this.setTool(to); else { this.setEdit(true, to); this.setPenOnly(true); } this.toast(to === 'erase' ? 'Radierer' : to === 'hl' ? 'Marker' : 'Stift', 900);
+      },
+    });
     // for pens without a button (Apple Pencil): the eraser works as long as a finger holds its button
     const rb = this.root.querySelector('.dv-t[data-t=erase]'); let held = 0, was = '';
     rb.addEventListener('pointerdown', () => { held = performance.now(); was = this.tool === 'erase' ? '' : this.tool; if (was) { this.setTool('erase'); this.rubDown = held; } });
@@ -847,7 +863,7 @@ export class DocView {
     const an = P.an;
     let cur = null, pid = null, down = null;
     an.addEventListener('pointerdown', (e) => {
-      const penBtn = rubs(e);
+      const penBtn = rubs(e) || (e.pointerType === 'pen' && this.air.held());
       let tool = penBtn && this.opt.erase.btn !== 'none' ? this.opt.erase.btn : this.tool;
       // the pen draws even in "Ansehen" (a pen is for writing); in a layer it has opened, fingers and the palm do not count
       if (tool === 'none' && e.pointerType === 'pen' && !this.perf) tool = 'pen'; if (this.perf) tool = 'none';
