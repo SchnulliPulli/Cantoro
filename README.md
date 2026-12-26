@@ -118,6 +118,7 @@
 ## Noten (capella .capx, MuseScore .mscz/.mscx, MusicXML .musicxml/.xml/.mxl)
 - **Arrangieren (`js/arrange.js`, `js/arrangeui.js`, `js/arrmap.js`):** Bild mit Abschnitten, Akkorden und farbigen Stimmen, mitlaufender Cursor zum Antippen, Satzart je Abschnitt als Bildkachel, Stimmen stumm schalten, Tempo.
 - **Ordner (`js/filetree.js`, `js/ziehen.js`):** ein Ordner nach dem anderen mit Weg zurück, auf breiten Bildschirmen dazu der Baum links. Stücke und Ordner lassen sich in jeder Ansicht hinein- und herausziehen (Maus sofort, Finger nach kurzem Halten).
+- **Noten am Klavier (`js/klavnoten.js`):** ein Stück aus den Dateien über den Tasten. Der Cursor folgt den gespielten Tönen (auch bei nur einer Hand, falschen Tönen und Sprüngen) oder läuft im Tempo; PDF und Bilder laufen gleichmäßig.
 - **MuseScore-Import (`js/mscz.js`):** Dateien aus MuseScore 1 bis 4 mit Stimmen, Triolen, Bögen, Liedtext, Akkordsymbolen, Wiederholungen, Sprüngen und Angaben. Test: `node tests/mscz.test.mjs`.
 - **Neue Stücke (`js/neustueck.js`):** Nach dem Öffnen fragt ein Fenster nach Titel, Ordner, Setliste und Angaben, bei mehreren Dateien für alle zusammen (abschaltbar).
 - **Spätere Lesefehler (`js/nachtrag.js`):** Geänderte Takte eines gescannten Stücks lassen sich mit ihrem Ausschnitt vom Blatt als Trainingspaar ablegen, egal wo sie berichtigt wurden (nachfragen, automatisch oder aus).

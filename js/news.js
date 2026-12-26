@@ -1,6 +1,10 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 144, items: [
+    'Klavier: Stücke aus den Dateien lassen sich über den Tasten öffnen (⋯ am Stück → „Am Klavier öffnen“ oder der Knopf „Noten“). Das Blatt läuft mit deinem Spiel mit oder im eingestellten Tempo.',
+    'Neu laden: Waren die Dateien offen, kommen wieder die Dateien und kein Stück.',
+  ] },
   { v: 143, items: [
     'Dateien: Stücke und Ordner lassen sich in jeder Ansicht in Ordner ziehen und wieder heraus. Am Handy und Tablet kurz gedrückt halten, dann ziehen. Mehrere ausgewählte Stücke wandern zusammen.',
     'Die Ordneransicht ist aufgeräumt: Du siehst immer nur einen Ordner, darüber den Weg zurück. Auf Tablet und PC stehen alle Ordner links als Baum.',
