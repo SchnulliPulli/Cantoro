@@ -27,7 +27,7 @@ export async function pdfPages(buf, { max = 150, width = 2000, onCount } = {}) {
   pages.close = () => pdf.destroy();
   return pages;
 }
-function loadPdfjs() {
+export function loadPdfjs() {
   if (!pdfjsP) {
     pdfjsP = import(PDFJS).then((m) => { m.GlobalWorkerOptions.workerSrc = PDFJS_WORKER; return m; });
     pdfjsP.catch(() => { pdfjsP = null; });
@@ -61,6 +61,8 @@ const shapeIco = (d) => `<svg class="i" viewBox="0 0 24 24" fill="none" stroke="
 const ico = (n) => `<svg class="i"><use href="#i-${n}"/></svg>`;
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+/** a cut-out [l, t, r, b] on a page turned by r degrees */
+export const turned = (c, r) => { for (let k = ((r % 360) + 360) % 360; k > 0; k -= 90) c = [1 - c[3], c[0], 1 - c[1], c[2]].map((v) => +v.toFixed(4)); return c; };
 // the eraser end of a pen, or its button held down (S Pen, Wacom, Surface)
 const rubs = (e) => e.pointerType === 'pen' && !!((e.buttons & 34) || e.button === 5);
 // pressure 0..100 for every point (f); the line is as thick as chosen at a normal pressure of one half
@@ -102,7 +104,8 @@ export class DocView {
         <button class="dv-b dv-files" data-a="files" title="Zu den Dateien">${ico('folder')}</button>
         <div class="dv-title"><b></b><small></small></div>
         <button class="dv-b" data-a="draw" title="Einzeichnen: Stift, Marker, Zeichen, Text (auch: Stift aufsetzen oder mit zwei Fingern tippen)">${ico('pen')}<span>Einzeichnen</span></button>
-        <button class="dv-b" data-a="marks" title="Stellen und Sprünge">${ico('pin')}<span>Stellen</span></button>
+        <button class="dv-b" data-a="marks" title="Lesezeichen und Sprünge">${ico('pin')}<span>Lesezeichen</span></button>
+        <button class="dv-b" data-a="klav" title="Kleines Klavier auf dem Blatt">${ico('piano')}<span>Klavier</span></button>
         <button class="dv-b" data-a="view" title="Ansicht und Seiten">${ico('eye')}<span>Ansicht</span></button>
         <button class="dv-b dv-more" data-a="use" title="Notiz, Knöpfe, Drucken, Noten erkennen, Üben, Stimmgerät …">${ico('menu')}<span>Mehr</span></button>
         <button class="dv-b dv-full" data-a="show" title="Vollbild">${ico('expand')}</button>
@@ -221,7 +224,8 @@ export class DocView {
         const q = await this.fetch(rec); if (!mine()) { this.keep(rec, q); return; }
         this.pdf = q.pdf; this.img = q.img; src.push(...q.src);
       }
-      this.src = src;
+      this.src = src; this.auto = null;
+      if (this.extra && this.extra.ready) { await this.extra.ready(); if (!mine()) return; }
       this.buildPages(rec.dvPage || 0);
       this.extra && this.extra.opened && this.extra.opened(); if (this.onMove) this.onMove();
     } catch (e) {
@@ -258,7 +262,7 @@ export class DocView {
   async prime(rec, src) {
     const l = (((rec.view || {}).pages) || []).filter((q) => !q.off && q.p >= 0 && q.p < src.length), two = this.mode === 'two' && this.scroller.clientWidth > this.scroller.clientHeight;
     for (const q of (l.length ? l : src.map((_, p) => ({ p }))).slice(0, two ? 2 : 1)) {
-      const S = src[q.p], rot = ((q.r || 0) % 360 + 360) % 360, c = q.c || [0, 0, 1, 1], ratio = ((rot % 180 ? 1 / S.ratio : S.ratio) * Math.max(0.05, c[2] - c[0])) / Math.max(0.05, c[3] - c[1]), w = this.pageW(ratio, two ? 2 : 1); if (!(w > 0)) return;
+      const S = src[q.p], rot = ((q.r || 0) % 360 + 360) % 360, c = this.cutOf(q, rec.view || {}), ratio = ((rot % 180 ? 1 / S.ratio : S.ratio) * Math.max(0.05, c[2] - c[0])) / Math.max(0.05, c[3] - c[1]), w = this.pageW(ratio, two ? 2 : 1); if (!(w > 0)) return;
       const d = this.dpr(), pw = Math.round(w * d), ph = Math.round(Math.round(w / ratio) * d), k = [pw, ph, rot, c].join(), cv = document.createElement('canvas'); if (S.pre && S.pre.k === k) continue;
       await this.paint(cv, S, rot, c, pw, ph); S.pre = { k, cv };
     }
@@ -277,6 +281,14 @@ export class DocView {
   }
   unhold(now = false) { const h = this.held; clearTimeout(this.heldT); if (!h) return; this.held = null; if (now) h.remove(); else { h.classList.add('go'); setTimeout(() => h.remove(), 180); } }
   // the pages in the order, turned and cut as the user wants them; without own order all pages of the file
+  // what is shown of a page: cut by hand, or the white margins taken off by itself (stage.js finds them)
+  cutOf(q, v = this.view) { if (q.c) return q.c; const b = this.trims && this.trims(v) ? ((v === this.view && this.auto) || v.auto || {})[q.p] : null; return b ? turned(b, q.r || 0) : [0, 0, 1, 1]; }
+  // new margins for pages that are already standing there; the place being read stays where it is
+  recut(list) {
+    const at = this.pages[this.cur || 0], sc = this.scroller, d = at && at.h ? (sc.scrollTop - at.el.offsetTop) / at.h : 0; let n = 0;
+    for (const P of this.pages) if (!P.q.c && list.includes(P.src)) { const c = this.cutOf(P.q); if (c.join() === P.c.join()) continue; P.c = c; P.cw = c[2] - c[0]; P.ch = c[3] - c[1]; P.ratio = ((P.rot % 180 ? 1 / P.own : P.own) * P.cw) / P.ch; P.auto = true; P.rendered = 0; P.gapK = null; n++; }
+    if (!n) return; this.restoring = true; this.layout(); this.placePins(); if (!this.paged && at) sc.scrollTop = at.el.offsetTop + d * at.h; this.restoring = false; this.lazyRender();
+  }
   pageList() { const n = this.src.length, l = (this.view.pages || []).filter((q) => q.p >= 0 && q.p < n); return l.some((q) => !q.off) ? l : this.src.map((_, p) => ({ p })); }
   buildPages(at = this.cur || 0) {
     this.pagesEl.innerHTML = ''; this.pages = [];
@@ -304,7 +316,7 @@ export class DocView {
   get paged() { return this.mode !== 'scroll'; }
   get halves() { return this.mode === 'half' || this.mode === 'split'; }
   addPage(q) {
-    const i = this.pages.length, S = this.src[q.p], rot = ((q.r || 0) % 360 + 360) % 360, c = q.c || [0, 0, 1, 1];
+    const i = this.pages.length, S = this.src[q.p], rot = ((q.r || 0) % 360 + 360) % 360, c = this.cutOf(q);
     const el = document.createElement('div');
     el.className = 'dv-page-el dv-wait';
     const cv = document.createElement('canvas'); cv.className = 'dv-cv';
@@ -312,7 +324,7 @@ export class DocView {
     el.append(cv, an);
     this.pagesEl.appendChild(el);
     const cw = Math.max(0.05, c[2] - c[0]), ch = Math.max(0.05, c[3] - c[1]);
-    const P = { i, src: q.p, rot, c, cw, ch, el, cv, an, own: S.ratio, ratio: ((rot % 180 ? 1 / S.ratio : S.ratio) * cw) / ch, S, rendered: 0 };
+    const P = { i, q, auto: !q.c && c.join() !== '0,0,1,1', src: q.p, rot, c, cw, ch, el, cv, an, own: S.ratio, ratio: ((rot % 180 ? 1 / S.ratio : S.ratio) * cw) / ch, S, rendered: 0 };
     this.pages.push(P);
     this.bindDraw(P);
   }
@@ -447,7 +459,7 @@ export class DocView {
     if (!this.pages.length) return;
     let cur = 0;
     if (this.paged) cur = Math.min(this.pos + (this.half ? 1 : 0), this.pages.length - 1);
-    else { const mid = this.scroller.scrollTop + this.scroller.clientHeight * 0.35; for (const P of this.pages) if (P.el.offsetTop <= mid) cur = P.i; }
+    else { const mid = this.scroller.scrollTop + this.scroller.clientHeight * 0.35; if (this.scroller.scrollTop > 2) for (const P of this.pages) if (P.el.offsetTop <= mid) cur = P.i; }
     const was = this.cur; this.cur = cur;
 
     if (this.extra && this.extra.pageNo) this.extra.pageNo(cur);
@@ -588,6 +600,7 @@ export class DocView {
     else if (a === 'stage') this.setStage(!this.stage);
     else if (a === 'draw') this.setEdit(!this.edit);
     else if (a === 'done') this.setEdit(false);
+    else if (a === 'klav') { if (this.extra && this.extra.act) this.extra.act('klav'); }
     else if (/^(metro|rec|song|back)$/.test(a)) { if (this.extra) this.extra.act(a); }
     else if (a === 'show') { this.setStage(!this.stage); if (this.stage && this.onShow) this.onShow(); }
     else if (a === 'perf') { this.setPerf(true); if (this.onShow) this.onShow(); }

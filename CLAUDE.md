@@ -37,10 +37,10 @@ Bekannte Schwächen: gemischte Triolen, Quintolen und Sextolen, sehr kurze Böge
 
 ## Bedienung, die so bleiben soll
 - Das Klavier öffnet nur auf dem Handy von selbst im Vollbild. Die Klaviatur verschiebt sich nie von allein.
-- Menü auf allen Geräten gleich, Reihenfolge: Singen, Üben, Klavier, Editor, Mehr (Handy unten, sonst oben). „Editor“ klappt ein kleines Menü auf: Notensatz oder Scannen. Keine Unter-Reiter.
+- Menü auf allen Geräten gleich, Reihenfolge: Singen, Üben, Klavier, Editor, Mehr (Handy unten, sonst oben). „Editor“ klappt ein kleines Menü auf: Notensatz oder Noten erkennen. „Mit der Kamera scannen“ (Dateien → Neu) macht nur ein PDF. Keine Unter-Reiter.
 - Klavier unter dem Notensatz aufgeklappt = PC-Tastatur liegt wie ein Klavier (Y X C V …), zugeklappt = Buchstaben C–H.
 - Üben: oben die Abspielknöpfe, daneben Einfach/Profi, darunter „Meine Stimme“ und die Übungsarten.
-- Dateien: oben genau drei Reiter (Meine Stücke, Setlisten, Sammlungen). Übungsstücke und IMSLP stehen unter „Neu“.
+- Dateien: oben genau vier Reiter (Verlauf, Meine Stücke, Setlisten, Sammlungen). Übungsstücke und IMSLP stehen unter „Neu“.
 - Beim ersten Öffnen: erst Willkommen, dann Datenschutz-Hinweis.
 - Handy hochkant: wenige, kleine Knöpfe, möglichst viel Platz für Noten.
 - Menüs und Fenster überdecken sich nicht. Einfach und Profi gibt es nur in den Übe-Optionen (Presets oder alle Einstellungen), sonst nirgends.

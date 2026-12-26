@@ -1572,7 +1572,7 @@ body.nq-on .backup-nag, .backup-nag.wait { display: none; }
 @media (pointer: coarse) { .ed-pal .pal-card .pbtn { min-width: 42px; height: 40px; } .pal-tabs button { padding: 9px 11px; } }
 
 /* --- drop-down menus --- */
-.pop-menu { z-index: 500; min-width: 250px; max-width: min(92vw, 380px); max-height: calc(100dvh - 12px); overflow: auto; }
+.pop-menu { z-index: 620; min-width: 250px; max-width: min(92vw, 380px); max-height: calc(100dvh - 12px); overflow: auto; }
 .pop-menu button { justify-content: flex-start; align-items: center; gap: 11px; }
 .pop-menu button span { flex: 1; }
 .pop-menu button svg.i { width: 18px; height: 18px; color: var(--muted); flex: none; }
@@ -2639,3 +2639,21 @@ body.tm-on :is(#plausCard, #nq) { display: none !important; }
 @media (min-width: 701px), (max-height: 500px) { .menu { justify-content: flex-start; padding-left: var(--mx, 8px); } }
 @media (max-height: 500px) and (orientation: landscape) { #tab-score .score-toolbar .tempo input[type=range] { width: 56px; } .ue-easy .row.main .ue-how button { padding: 0 9px; font-size: 12.5px; } }
 #app.opts-open:not(.side) .mit-lane { visibility: hidden; } @media (min-width: 701px) and (max-width: 900px) { .ue-easy .row.main .tempo input[type=range] { display: none; } }
+/* arranging pages */
+.pe-dlg .modal-card { display: flex; flex-direction: column; } .pe-dlg .pg-grid { position: relative; flex: 1 1 auto; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 10px; align-content: start; } .pe-dlg .pg-i { font: inherit; color: var(--ink); cursor: grab; padding: 6px; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; } .pe-dlg .pg-pic, .pe-dlg .pg-pic img { pointer-events: none; } .pe-dlg .pg-i .pg-n { position: absolute; left: 10px; top: 10px; display: grid; place-items: center; font-size: 13px; } .pe-dlg .pg-i.sel { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); } .pe-dlg .pg-i.neu .pg-n { background: #15803d; } .pe-dlg .drag { cursor: grabbing; } .pe-dlg .drag .sel { opacity: .45; }
+.pe-line { position: absolute; width: 4px; border-radius: 2px; background: var(--accent); pointer-events: none; z-index: 2; }
+.pe-bar { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 4px; } .pe-bar button { flex: 1 1 auto; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 38px; padding: 0 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel2); color: var(--ink); font: inherit; font-size: 13px; white-space: nowrap; cursor: pointer; } .pe-bar button:disabled { opacity: .35; } .pe-bar svg.i { width: 16px; height: 16px; }
+.jn-l { display: grid; gap: 4px; max-height: 46vh; overflow-y: auto; overscroll-behavior: contain; margin: 6px 0 10px; } .jn-r { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 10px; } .jn-r > b { min-width: 18px; color: var(--muted); } .jn-r > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.lib-go small { opacity: .8; } .lib-go > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #histBox .rg-t:first-child { margin-top: 0; }
+@media (max-width: 480px) { .pe-bar { display: grid; grid-template-columns: repeat(5, 1fr); } .pe-bar button { flex-direction: column; gap: 2px; padding: 5px 2px; font-size: 11px; white-space: normal; line-height: 1.15; } }
+@media (max-width: 420px) { .lib-tabs button { padding: 0 3px; font-size: 13px; letter-spacing: -.01em; } }
+/* scan with the camera only: the pages become a clean PDF */
+.omr-fine { display: none; } .omr.omr-plain.omr-pages:not(.omr-cam):not(.omr-crop) .omr-fine { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 10px; }
+.omr-plain :is(#omrPdf, .omr-res, #omrInfo, .omr-docs, #scanKeep, #omrLive), .omr:not(.omr-plain) #omrReco, .omr:not(.omr-pages) #omrReco, .omr.omr-cam #omrReco { display: none !important; }
+.omr-fine.off { opacity: .5; pointer-events: none; } .of-look { flex: 1 1 300px; display: flex; } .of-look .segb { flex: 1 1 auto; justify-content: center; padding: 9px 8px; font-size: 13.5px; }
+.omr-fine label { display: flex; align-items: center; gap: 8px; font-size: 13.5px; } .of-pow { flex: 1 1 180px; } .of-pow input { flex: 1; min-width: 80px; } .of-pow.off { opacity: .35; pointer-events: none; }
+.of-name { flex: 1 1 220px; } .of-name.hidden { display: none; } .of-name input { flex: 1; min-width: 0; font: inherit; font-size: 16px; padding: 9px 11px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel2); color: var(--ink); } #ofSave { flex: 1 1 200px; justify-content: center; }
+@media (max-width: 480px) { .omr-plain.omr-pages .omr-main .btn { flex: 1 1 auto; padding: 0 10px; font-size: 13.5px; } .of-look .segb { padding: 9px 4px; font-size: 12.5px; } }
+.lib-dlg .sw input[type=radio] { width: auto; flex: none; margin: 0; } .lib-dlg label.sw:has(> input[type=radio]) { justify-content: flex-start; gap: 10px; }
+#histBox > .btn { grid-column: 1 / -1; justify-self: start; }
+#app.side .docview:not(.stage) .dv-top .dv-b { gap: 6px; padding: 0 6px; min-width: 0; }

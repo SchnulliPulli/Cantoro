@@ -1,6 +1,16 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 138, items: [
+    'Dateien: Neuer erster Reiter „Verlauf“ mit den Stücken und Setlisten, die zuletzt offen waren. „Weiter“ macht dort weiter, wo du aufgehört hast, auch mitten in einer Setliste.',
+    'Mehrere PDFs, Bilder oder Stücke zu einem Stück zusammenfügen: Stücke auswählen → „Zusammenfügen“, oder Neu → „Ein Stück aus mehreren Dateien“.',
+    'Seiten ordnen neu: Seiten ziehen, mehrere auf einmal wählen, entfernen, drehen und Seiten aus anderen Dateien einfügen.',
+    'Weiße Ränder von PDFs und Bildern werden automatisch abgeschnitten. Von Hand oder ganze Seite: Ansicht → Ränder.',
+    'Bringt ein PDF Lesezeichen mit, fragt Cantoro beim Öffnen, ob du sie übernehmen willst. „Stellen“ heißt jetzt „Lesezeichen“. Ein Buch lässt sich daran in einzelne Stücke teilen.',
+    'Neu → „Mit der Kamera scannen“: Notenblätter werden ohne Erkennung ein sauberes PDF. Fotografiert von allein, stellt gerade, entfernt Schatten und Tisch, schneidet die Ränder und macht die Noten schwarz.',
+    '„Scannen“ heißt jetzt „Noten erkennen“. Das geht auch direkt beim Singen (Blatt lange drücken oder Rechtsklick, oder „Mehr“), im Menü einer Datei und nach dem Scannen mit der Kamera.',
+    'Singen: Knopf für das kleine Klavier zwischen Lesezeichen und Ansicht.',
+  ] },
   { v: 137, items: [
     'Nach unten ziehen lädt die Seite nicht mehr versehentlich neu. Das geht nur noch auf der Titelleiste, nie beim Zeichnen, Blättern, Spielen oder Scrollen.',
     'Stift: Fester drücken schreibt dicker (S Pen, Apple Pencil). Abschalten: Singen → ☰ → Einrichten.',

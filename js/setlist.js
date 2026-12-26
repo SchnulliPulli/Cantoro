@@ -4,7 +4,7 @@ const KEY = 'cantoro-setlists';
 export const lists = () => { try { const l = JSON.parse(localStorage.getItem(KEY) || '[]'); return Array.isArray(l) ? l : []; } catch (e) { return []; } };
 export const saveLists = (l) => { localStorage.setItem(KEY, JSON.stringify(l)); try { window.dispatchEvent(new CustomEvent('cantoro-data', { detail: { store: 'setlists' } })); } catch (e) { /* tests */ } };
 
-export function setupSetlists({ box, pill, recs, open, pop, dialog, toast, esc, ico, line, ended = () => {}, book = null }) {
+export function setupSetlists({ box, pill, recs, open, pop, dialog, toast, esc, ico, line, ended = () => {}, book = null, log = () => {} }) {
   let cur = null, R = new Map(); // the list that is open for editing · pieces by id
   let run = null; // { id, i } the list that is being played
   let tmp = null; // pieces one after the other without a list of their own
@@ -61,7 +61,14 @@ export function setupSetlists({ box, pill, recs, open, pop, dialog, toast, esc, 
     pill.innerHTML = `<button data-s="-1" title="Voriges Stück" aria-label="Voriges Stück">${ico('prev')}</button><button data-s="0" title="Setliste">${n}/${songs(s)}</button><button data-s="1" title="Nächstes Stück" aria-label="Nächstes Stück">${ico('next')}</button>`;
   }
   async function start(id, i = 0) { R = new Map((await recs()).map((r) => [r.id, r])); const s = get(id), k = s.items.findIndex((x, j) => j >= i && !x.brk && R.has(x.id)); if (k < 0) { toast('In dieser Setliste ist kein Stück, das noch da ist.'); return; } run = { id, i: k }; await go(); }
-  async function go(brk = '') { const s = at(); if (!s) { end(); return; } const x = s.items[run.i]; show(); await open(x.id, x); show(); toast([brk, title(x), x.note].filter(Boolean).join(' · '), x.note || brk ? 4500 : 1800); }
+  async function go(brk = '', stay = false) { const s = at(); if (!s) { end(); return; } const x = s.items[run.i]; show(); log({ id: s.id, name: s.name, i: run.i, song: title(x), n: s.items.slice(0, run.i + 1).filter((q) => !q.brk).length, of: songs(s), ...(s.id === 'tmp' ? { items: s.items } : {}) }); await open(x.id, stay ? { ...x, stay } : x); show(); toast([brk, title(x), x.note].filter(Boolean).join(' · '), x.note || brk ? 4500 : 1800); }
+  /** goes on where a list was left; false when it is gone */
+  async function resume(h, first = false) {
+    if (at() && run.id === h.id && !first && (h.id !== 'tmp' || tmp.name === h.name)) { await go('', true); return true; } if (h.id === 'tmp') tmp = { id: 'tmp', name: h.name, items: h.items || [] }; const s = get(h.id); if (!s || !songs(s)) return false;
+    if (first) { await start(h.id); return true; } R = new Map((await recs()).map((r) => [r.id, r])); let i = Math.min(h.i || 0, s.items.length - 1); if ((s.items[i].mk ? s.items[i].name : (R.get(s.items[i].id) || {}).name) !== h.song) { const k = s.items.findIndex((x) => !x.brk && title(x) === h.song); if (k >= 0) i = k; }
+    if (s.items[i].brk || !R.has(s.items[i].id)) { await start(h.id, i); return true; } run = { id: h.id, i }; await go('', true); return true;
+  }
+  const edit = (id) => { cur = id; return draw(); };
   let busy = false;
   async function step(d) {
     const s = at(); if (!s || busy) return false; let j = run.i + d, brk = ''; for (; j >= 0 && j < s.items.length; j += d) { const x = s.items[j]; if (x.brk) brk = x.brk; else if (R.has(x.id)) break; }
@@ -83,5 +90,5 @@ export function setupSetlists({ box, pill, recs, open, pop, dialog, toast, esc, 
   const menu = (b) => { if (at()) { show(); list(b); return; } const L = lists(); if (!L.length) { toast('Noch keine Setliste. Du legst sie in den Dateien unter „Setlisten“ an.', 2600); return; } pop(b, ['Setliste starten', ...L.map((s) => ['rows', esc(s.name), count(songs(s)), () => start(s.id)])]); };
   // the pieces before and after the one on the stand
   const near = () => { const s = at(); if (!s) return []; const f = (l) => (l.find((q) => !q.brk && R.has(q.id)) || {}).id; return [f(s.items.slice(run.i + 1)), f(s.items.slice(0, run.i).reverse())].filter((x, i, a) => x && a.indexOf(x) === i); };
-  return { near, next, menu, draw, lists, newFrom, startItems, step, end, addTo, start, running: () => !!at(), pos: () => { const s = at(); return s ? { name: s.name, song: title(s.items[run.i]), n: s.items.slice(0, run.i + 1).filter((x) => !x.brk).length, of: songs(s) } : null; }, piece: () => { const s = at(); return s ? s.items[run.i].id : null; } };
+  return { resume, edit, near, next, menu, draw, lists, newFrom, startItems, step, end, addTo, start, running: () => !!at(), pos: () => { const s = at(); return s ? { name: s.name, song: title(s.items[run.i]), n: s.items.slice(0, run.i + 1).filter((x) => !x.brk).length, of: songs(s) } : null; }, piece: () => { const s = at(); return s ? s.items[run.i].id : null; } };
 }
