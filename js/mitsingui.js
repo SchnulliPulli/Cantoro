@@ -1,4 +1,5 @@
 // "Mitsingen" in the player: the app plays, hears the singer in spite of its own speaker (echo.js) and says how it was (mitsing.js).
+import { words, fit, drawWords } from './mittext.js';
 import { judge, summary, deviation, LEVELS, VERDICT } from './mitsing.js';
 
 const COL = { ok: '#17a34a', high: '#e08600', low: '#2f7de1', other: '#dc2626', none: '#9aa0ac' };
@@ -6,14 +7,22 @@ export const DEF = { level: 'leicht', own: 0.4, oct: true, lane: true, paint: tr
 
 export function setupMitsing({ box, score, engine, settings, save, toast, esc, ico, noteName, dialog, transpose, practise, again, log, stopOther }) {
   const S = settings.mit = { ...DEF, ...(settings.mit || {}) }; let mic = null, run = null, raf = 0, idle = 0;
-  const lane = document.createElement('div'); lane.className = 'mit-lane hidden'; lane.innerHTML = '<canvas aria-hidden="true"></canvas><div class="mit-now" role="status"></div>'; box.appendChild(lane); lane.view = { score, get run() { return run; }, get mic() { return mic; } }; const cv = lane.querySelector('canvas'), now = lane.querySelector('.mit-now');
+  const lane = document.createElement('div'); lane.className = 'mit-lane hidden'; lane.innerHTML = '<canvas aria-hidden="true"></canvas><div class="mit-now" role="status"></div><button class="mit-v hidden" title="Andere Strophe"></button>'; box.appendChild(lane); lane.view = { score, get run() { return run; }, get mic() { return mic; }, get text() { return T; } }; const cv = lane.querySelector('canvas'), now = lane.querySelector('.mit-now'), vb = lane.querySelector('.mit-v');
+  // the words of the voice; found anew when the piece, the voice, the verse or the order of the bars changes
+  let T = null, verse = 0, piece = null; const FONT = () => `600 ${lane.clientWidth < 500 ? 15 : 17}px Inter, system-ui, sans-serif`;
+  function text() {
+    if (piece !== score.osmd?.Sheet) { piece = score.osmd?.Sheet; verse = 0; } const g = score.sing || {}, k = [g.staff, g.v, verse].join();
+    if (!T || T.st !== score.steps || T.k !== k) { let W = { list: [], max: 0 }; try { W = words(score, verse); } catch (e) { /* no words, the lane works without */ } T = { ...W, st: score.steps, k }; lane.classList.toggle('mit-text', T.list.length > 0); box.classList.toggle('mit-text', T.list.length > 0); vb.classList.toggle('hidden', T.max < 2); vb.textContent = verse + 1 + '. Strophe'; }
+    return T;
+  }
+  vb.onclick = () => { verse = (verse + 1) % T.max; text(); if (!raf) raf = requestAnimationFrame(draw); };
 
   // ---------- which voice ----------
   function voices() {
     const out = []; for (const s of score.staves || []) { const V = (score.staffVoices && score.staffVoices[s.id]) || []; if (V.length > 1 && s.role !== 'Instrument') V.slice(0, 2).forEach((v, i) => out.push({ k: s.id + ':' + v, staff: s.id, v, label: `${s.label} · ${i ? 'untere' : 'obere'} Stimme` })); else out.push({ k: s.id + ':', staff: s.id, v: null, label: s.label, inst: s.role === 'Instrument' }); } return out;
   }
   const voice = () => { const l = voices(); return l.find((x) => x.k === S.voice) || l.find((x) => !x.inst) || l[0]; };
-  function setVoice(k) { S.voice = k; save(); aim(); }
+  function setVoice(k) { S.voice = k; save(); aim(); show(); }
   function aim() { const v = voice(); score.sing = v ? { staff: v.staff, v: v.v } : null; score.singOwn = S.own; }
 
   // ---------- microphone ----------
@@ -63,17 +72,18 @@ export function setupMitsing({ box, score, engine, settings, save, toast, esc, i
   function repaint() { map = null; if (run && S.paint) run.R.forEach(paint); }
 
   // ---------- the lane: what comes, what was sung ----------
-  function show() { const on = S.lane && score.mode === 'sing' && score.steps.length > 0; lane.classList.toggle('hidden', !on); box.classList.toggle('mit-on', on); if (on && !raf) raf = requestAnimationFrame(draw); }
+  function show() { const on = S.lane && score.mode === 'sing' && score.steps.length > 0; lane.classList.toggle('hidden', !on); box.classList.toggle('mit-on', on); if (on) text(); if (on && !raf) raf = requestAnimationFrame(draw); }
   function draw() {
     raf = 0; if (lane.classList.contains('hidden') || !lane.offsetWidth) return; if (score.playing || (run && !run.done)) raf = requestAnimationFrame(draw);
-    const w = lane.clientWidth, h = lane.clientHeight, D = Math.min(2, devicePixelRatio || 1); if (cv.width !== Math.round(w * D) || cv.height !== Math.round(h * D)) { cv.width = Math.round(w * D); cv.height = Math.round(h * D); } const g = cv.getContext('2d'); g.setTransform(D, 0, 0, D, 0, 0); g.clearRect(0, 0, w, h);
-    const st = score.steps, T = score.playing ? engine.now : null, cur = T == null ? (st[score.pos] || { t: 0 }).t / score.rate : T - score.t0, sec = w < 500 ? 5 : 8, x = (s) => (0.3 + (s - cur) / sec) * w, N = [], tr = transpose();
+    const W = text(), w = lane.clientWidth, h0 = lane.clientHeight, h = W.list.length ? h0 - 28 : h0, D = Math.min(2, devicePixelRatio || 1); if (cv.width !== Math.round(w * D) || cv.height !== Math.round(h0 * D)) { cv.width = Math.round(w * D); cv.height = Math.round(h0 * D); } const g = cv.getContext('2d'); g.setTransform(D, 0, 0, D, 0, 0); g.clearRect(0, 0, w, h0); if (W.list.length && (W.w !== w || W.rate !== score.rate)) { g.font = FONT(); W.w = w; W.rate = score.rate; W.sec = fit(W.list, score.rate, w, (t) => g.measureText(t).width, w < 500 ? 5 : 8, w < 500 ? 2.6 : 4.5); }
+    const st = score.steps, T = score.playing ? engine.now : null, cur = T == null ? (st[score.pos] || { t: 0 }).t / score.rate : T - score.t0, sec = W.list.length ? W.sec : w < 500 ? 5 : 8, x = (s) => (0.3 + (s - cur) / sec) * w, N = [], tr = transpose();
     for (let i = Math.max(0, score.pos - 40); i < st.length; i++) { const s = st[i], a = s.t / score.rate; if (a > cur + sec) break; for (const n of s.notes) if (score.isMine(n, s)) { const b = a + (n.len * s.spw) / score.rate; if (b > cur - sec) N.push({ m: n.midi + tr, a, b, n: n.src }); } }
     const L = lag(), F = mic && score.playing ? mic.F.filter((f) => f.t - L > T - sec * 0.32) : []; if (N.length) { draw.c = draw.c ?? N[0].m; const ms = N.map((n) => n.m), mid = (Math.min(...ms) + Math.max(...ms)) / 2; draw.c += (mid - draw.c) * (T == null ? 1 : 0.12); const r = Math.max(10, Math.max(...ms) - Math.min(...ms) + 5); draw.r = T == null || !draw.r ? r : draw.r + (r - draw.r) * 0.12; }
     const c = draw.c ?? 60, R = draw.r || 12, y = (m) => 26 + (h - 34) * (0.5 - (m - c) / R), bh = Math.max(6, Math.min(12, ((h - 34) / R) * 1.3)), css = getComputedStyle(lane);
     g.fillStyle = css.getPropertyValue('--line') || '#444'; for (let m = Math.ceil(c - R / 2); m <= c + R / 2; m++) if ([0, 5].includes(((m % 12) + 12) % 12)) g.fillRect(0, y(m), w, 1);
     const seen = new Map((run ? run.R : []).slice(-40).map((r) => [r.n, r.v])); g.font = '600 11px Inter, system-ui, sans-serif'; g.textBaseline = 'middle';
     for (const n of N) { const on = cur >= n.a && cur < n.b, v = n.b < cur ? seen.get(n.n) : null; g.fillStyle = v ? COL[v] : on ? css.getPropertyValue('--accent') : css.getPropertyValue('--muted'); g.globalAlpha = v || on ? 1 : 0.55; g.beginPath(); g.roundRect(x(n.a) + 1, y(n.m) - bh / 2, Math.max(4, x(n.b) - x(n.a) - 3), bh, bh / 2); g.fill(); g.globalAlpha = 1; if (n.a > cur && x(n.b) - x(n.a) > 24) { g.fillStyle = css.getPropertyValue('--text') || '#fff'; g.fillText(noteName(n.m), x(n.a) + 3, y(n.m) - bh / 2 - 8); } }
+    if (W.list.length) { g.font = FONT(); W.now = drawWords(g, W.list, { x, cur, rate: score.rate, w, y: h + 13, line: 0.3 * w, colors: { text: css.getPropertyValue('--text') || '#fff', on: css.getPropertyValue('--accent') } }); }
     g.fillStyle = css.getPropertyValue('--text') || '#fff'; g.globalAlpha = 0.5; g.fillRect(0.3 * w, 0, 1.5, h); g.globalAlpha = 1; let near = null, px = null; g.lineWidth = 3; g.lineCap = 'round';
     for (const f of F) { const t = f.t - L - score.t0, n = N.find((q) => t >= q.a - 0.1 && t < q.b) || null, d = n ? deviation(f, n.m, { ...opts(), others: [] }) : null; if (d == null) { px = null; continue; } const p = [x(t), Math.max(3, Math.min(h - 3, y(n.m + d / 100)))]; g.strokeStyle = Math.abs(d) <= LEVELS[S.level].tol ? COL.ok : Math.abs(d) < 130 ? (d > 0 ? COL.high : COL.low) : COL.other; g.beginPath(); g.moveTo(...(px || [p[0] - 1, p[1]])); g.lineTo(...p); g.stroke(); px = p; near = { d, n, t }; }
     const txt = !score.playing ? 'Drück ▶ und sing mit' : mic && mic.last && mic.last.mic > 0.35 ? ['zu laut fürs Mikrofon', COL.high] : near && cur - near.t < 0.6 ? (Math.abs(near.d) <= LEVELS[S.level].tol ? ['passt', COL.ok] : near.d > 0 ? ['zu hoch', Math.abs(near.d) < 130 ? COL.high : COL.other] : ['zu tief', Math.abs(near.d) < 130 ? COL.low : COL.other]) : N.some((n) => cur > n.a + 0.5 && cur < n.b) ? 'Ich höre dich nicht' : ''; const t = Array.isArray(txt) ? txt[0] : txt; if (now.textContent !== t) now.textContent = t; now.style.color = Array.isArray(txt) ? txt[1] : '';

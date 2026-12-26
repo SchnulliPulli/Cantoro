@@ -1,6 +1,9 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 146, items: [
+    'Mitsingen: Unter der Tonspur läuft jetzt der Liedtext mit, Silbe für Silbe unter dem passenden Ton. Mit mehreren Strophen wählst du oben rechts, welche.',
+  ] },
   { v: 145, items: [
     'S Pen: Taste halten und über das Blatt fahren radiert jetzt auch in Chrome und in der Android-App. Kurz drücken wechselt zwischen Stift und Radierer.',
   ] },
