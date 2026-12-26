@@ -1,6 +1,10 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 152, items: [
+    'Neu: Einsteiger-Modus. Du siehst dann nur noch das Wichtigste, also Singen, Üben, Klavier und wenige Knöpfe. Einschalten unter Mehr oder in den Einstellungen, zurück geht es an derselben Stelle.',
+    'Beim ersten Start fragt Cantoro, ob es einfach oder mit allen Funktionen losgehen soll.',
+  ] },
   { v: 151, items: [
     'Impressum, Datenschutzerklärung, Nutzungshinweise und Lizenzen stehen jetzt in der App: unten im Menü und in den Einstellungen.',
   ] },

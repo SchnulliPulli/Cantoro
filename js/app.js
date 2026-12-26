@@ -26,6 +26,7 @@ import { listName, PARTS as NAME_PARTS, READY as NAME_READY } from './listname.j
 import { setupMini } from './miniklavier.js';
 import { start as spendeStart, fresh as spendeFresh, canGive, gives, decide } from './spende.js';
 import { privacy, privacyFirst } from './datenschutz.js';
+import { setupEasy, setEasy, easy, onEasy, thin } from './leicht.js';
 import { setupPaar } from './paar.js';
 import { sheet as singSheet, tie as singTie, untie as singUntie, tones as singTones, times as singTimes } from './sing.js';
 import { _render, FORMATS, exportAs, readProject, PAGE_FORMATS, layoutOf, partLayoutOf, partUnits, partScore } from './export.js';
@@ -343,7 +344,7 @@ async function renderHome() {
   recs = recs.sort((x, y) => (y.opened || 0) - (x.opened || 0)).slice(0, 4);
   // somebody with own pieces goes on where they were; scanning and writing have their place in the navigation
   const l = lastPiece(), at = (x) => (l && l.id === x.id && l.bar > 1 ? `Weiter ab Takt ${l.bar}` : 'Zuletzt geöffnet');
-  $('home').firstElementChild.innerHTML = `<div class="home-t">${recs.slice(0, 2).map((x) => `<button data-rec="${esc(x.id)}" title="${esc(x.name)}">${ico('play')}<b>${esc(x.name)}</b><small>${at(x)}</small></button>`).join('')}${HOME.filter((q) => !recs.length || q[0] === 'open' || q[0] === 'train').map(([id, ic, n, d]) => `<button data-home="${id}">${ico(ic)}<b>${n}</b><small>${d}</small></button>`).join('')}</div>`;
+  $('home').firstElementChild.innerHTML = `<div class="home-t">${recs.slice(0, 2).map((x) => `<button data-rec="${esc(x.id)}" title="${esc(x.name)}">${ico('play')}<b>${esc(x.name)}</b><small>${at(x)}</small></button>`).join('')}${HOME.filter((q) => !recs.length || q[0] === 'open' || q[0] === 'train').map(([id, ic, n, d]) => `<button data-home="${id}"${id === 'scan' || id === 'new' ? ' class="pro"' : ''}>${ico(ic)}<b>${n}</b><small>${d}</small></button>`).join('')}</div>`;
 }
 $('home').addEventListener('click', (e) => {
   const rec = e.target.closest('[data-rec]'), b = e.target.closest('[data-home]');
@@ -1932,7 +1933,7 @@ async function renderLibrary() {
   const by = (a, b) => { const x = M.get(a), y = M.get(b); if (x === '' || y === '') return x === y ? az(a, b) : x === '' ? 1 : -1; return (sort === 'recent' && b.fav - a.fav) || (typeof x === 'number' ? x - y : String(x).localeCompare(String(y), 'de', { numeric: true })) * (down ? -1 : 1) || az(a, b); }; recs.sort(by);
   const box = $('libList'); box.classList.toggle('ft', tree && !$('library').classList.contains('lib-none'));
   if (!recs.length && $('library').classList.contains('lib-none')) {
-    const c = (id, ic, t, d) => `<button data-start="${id}">${ico(ic)}<b>${t}</b><small>${d}</small></button>`;
+    const c = (id, ic, t, d) => `<button data-start="${id}"${/^(open|cam|demos|imslp)$/.test(id) ? '' : ' class="pro"'}>${ico(ic)}<b>${t}</b><small>${d}</small></button>`;
     box.innerHTML = `<div class="lib-start">${c('open', 'folder', 'Datei öffnen', 'MuseScore, capella, MusicXML, MIDI, PDF, Foto')}${c('scan', 'omr', 'Noten erkennen', 'Aus Foto oder PDF wird ein spielbares Stück')}${c('cam', 'camera', 'Mit der Kamera scannen', 'Notenblätter werden ein sauberes PDF')}${c('new', 'pen', 'Selbst schreiben', 'Neues Stück im Notensatz')}${c('demos', 'piano', 'Übungsstück spielen', 'Lieder und Chorsätze zum Ausprobieren')}${c('dir', 'folder', 'Ganzen Ordner einlesen', 'Viele Noten auf einmal, mit Unterordnern')}${c('get', 'plug', 'Von einem Gerät empfangen', 'Noten aus Cantoro auf einem anderen Gerät')}${c('ms', 'upload', 'Umzug von MobileSheets', 'Sicherung mit Noten und Setlisten')}${c('imslp', 'search', 'Freie Noten suchen', 'In der Sammlung IMSLP')}</div>`;
     return;
   }
@@ -3012,6 +3013,7 @@ $('menu').onclick = async (e) => {
     case 'help': toggleHelp(true); break;
     case 'manual': openManual(); break;
     case 'legal': openLegal(); break;
+    case 'easy': easySwitch(!easy()); break;
     case 'tour': runTour(); break;
     case 'reload': reloadApp(); break;
     default:
@@ -5289,11 +5291,12 @@ const openProps = (on, tab = 'piece') => { $('edProps').classList.toggle('hidden
 // drop-down menu below a button: [icon, text, shortcut, action, on?] · '-' = line · string = heading
 let popFor = null, popActs = [], popXY = null;
 function popMenu(btn, items) {
+  items = thin(items.filter(Boolean));
   const M = $('popMenu');
   if (popFor === btn && !popXY) { closePop(); return; }
   closePop();
   popActs = [];
-  M.innerHTML = items.filter(Boolean).map((it) => {
+  M.innerHTML = items.map((it) => {
     if (it === '-') return '<hr>';
     if (typeof it === 'string') return `<h4>${it}</h4>`;
     popActs.push(it[3]);
@@ -8822,6 +8825,13 @@ $('chordName').textContent = '';
 renderHome();
 
 $('app').dataset.sub = trainerMode;
+onEasy((on) => {
+  $('sEasy').checked = on; document.querySelector('.easy-sw span').textContent = on ? 'Alle Funktionen zeigen' : 'Einsteiger-Modus: nur das Wichtigste';
+  if (on) { settings.ueHow = 'easy'; if (ueben) ueben.draw(); if (['edit', 'scan', 'arrange', 'guitar'].includes(activeTab)) showTab('score'); }
+});
+setupEasy(settings, saveSettings);
+function easySwitch(on) { setEasy(on); openMenu(false); toast(on ? 'Einsteiger-Modus: Du siehst nur das Wichtigste. Zurück geht es unter „Mehr“.' : 'Jetzt siehst du alle Funktionen.', 3200); }
+$('sEasy').onchange = () => easySwitch($('sEasy').checked);
 showTab(document.documentElement.dataset.boot || activeTab); // the area of the last time, see index.html
 delete document.documentElement.dataset.boot;
 const params = new URLSearchParams(location.search);
@@ -8862,6 +8872,13 @@ function tourSteps(which) {
   const reg = (t) => () => { tab('edit')(); $('library').classList.add('hidden'); setEdTab(t); };
   // the player is explained with a piece in it: without one, a practice piece is opened
   const player = () => { tab('score')(); $('library').classList.add('hidden'); if (!score.steps.length) openScore(simpleToMusicXML(DEMOS[0]), { id: DEMOS[0].id, kind: 'demo', name: DEMOS[0].title }); };
+  if (which === 'easy') return [
+    { el: navEl('sing'), title: 'Singen', text: 'Hier liegen deine <b>Noten</b>. Antippen öffnet das Blatt: am Rand tippen <b>blättert</b>, in der Mitte tippen zeigt die Knöpfe.', before: tab('sing') },
+    { el: shownEl('#library .lib-start', '#library .btn.primary', '#library'), title: 'Noten hereinholen', text: 'Öffne eine <b>Datei</b> oder fotografiere ein <b>Notenblatt</b>. Zum Ausprobieren gibt es Übungsstücke.', before: tab('sing') },
+    { el: navEl('score'), title: 'Üben', text: 'Cantoro <b>spielt dir das Stück vor</b> und hört dir beim Singen zu. Langsamer geht auch.', before: files(true) },
+    { el: navEl('play'), title: 'Klavier', text: 'Einen Ton suchen oder einfach spielen.', before: tab('play') },
+    { el: shownEl('#tabMore', '#bnMore'), title: 'Mehr', text: 'Stimmgerät, Metronom, Handbuch. Hier schaltest du auch <b>alle Funktionen</b> ein.', before: tab('play') },
+  ];
   if (which === 'edit') return [
     { el: shownEl('#edTabs'), title: 'Fünf Reiter, mehr nicht', text: 'Alle Werkzeuge liegen in <b>Noten · Vortrag · Text · Takt · Auswahl</b>. Darunter siehst du nur, was gerade dazugehört.', before: reg('notes') },
     { el: shownEl('#edTools'), title: 'Noten', text: `Erst den <b>Notenwert</b> wählen, dann ins Blatt tippen oder unten das <b>Klavier</b> aufklappen und spielen. <b>Mehr</b> am Ende der Reihe zeigt seltene Zeichen. ${touch ? 'Die Reihe lässt sich wischen; <b>lange drücken</b> zeigt den Namen eines Knopfs.' : 'Buchstaben <b>C–H</b> schreiben Töne, <b>1–7</b> wählt den Wert.'}`, before: reg('notes') },
@@ -8909,6 +8926,16 @@ function runTour(which) {
   const back = (t) => { $('library').classList.toggle('hidden', lib); setEdTab(et); showTab(t); };
   const end = (w) => () => { localStorage.setItem('cantoro-tour', '1'); if (w === 'edit' || w === 'scan') setEdTab('notes'); else back(w === 'app' ? 'play' : from === 'edit' ? 'edit' : 'score'); };
   if (TOURS[which]) { startTour(tourSteps(which), { onEnd: end(which) }); return; }
+  const later = (f) => privacyFirst().then(() => { dsSync(); setTimeout(f, 50); });
+  if (which === 'easy') { startTour(tourSteps('easy'), { onEnd: end('app') }); return; }
+  if (!localStorage.getItem('cantoro-tour')) { // the very first start: how much of the app shall be there?
+    startTour([{ title: 'Willkommen bei Cantoro', text: 'Noten zeigen, singen, üben, Klavier spielen. <b>Wie möchtest du anfangen?</b> Du kannst es später unter „Mehr“ ändern.',
+      choices: [{ html: `${ico('spark')}<b>Einfach</b><small>Nur das Wichtigste, ein kurzer Rundgang</small>`, run: () => { localStorage.setItem('cantoro-tour', '1'); setEasy(true); later(() => runTour('easy')); } },
+        { html: `${ico('sliders')}<b>Alle Funktionen</b><small>Auch Notensatz, Noten erkennen, Arrangieren …</small>`, run: () => { localStorage.setItem('cantoro-tour', '1'); setEasy(false); later(() => runTour()); } }] }],
+    { onEnd: (picked) => { if (!picked) { localStorage.setItem('cantoro-tour', '1'); privacyFirst().then(dsSync); } } });
+    return;
+  }
+  if (easy() && !which) { runTour('easy'); return; }
   startTour([{
     title: 'Willkommen bei Cantoro', text: 'Klavier spielen, Noten lesen und schreiben, singen, üben. <b>Was möchtest du kennenlernen?</b>',
     choices: Object.entries(TOURS).map(([id, [ic, n, d]]) => ({ html: `${ico(ic)}<b>${n}</b><small>${d}</small>`, run: () => privacyFirst().then(() => setTimeout(() => runTour(id), 50)) })),
@@ -9118,7 +9145,7 @@ window.__editor = editor; window.__score = score; window.__doc = docView; // use
 // ----- settings: links to the sections -----
 {
   const G = [...document.querySelectorAll('#tab-settings .sgroup')];
-  $('setNav').innerHTML = G.map((g, i) => { const h = g.querySelector('h3'); return `<button data-g="${i}">${h.querySelector('svg').outerHTML}<span>${h.textContent.trim().replace(/ \(.*\)/, '')}</span></button>`; }).join('');
+  $('setNav').innerHTML = G.map((g, i) => { const h = g.querySelector('h3'); return `<button data-g="${i}"${g.classList.contains('pro') ? ' class="pro"' : ''}>${h.querySelector('svg').outerHTML}<span>${h.textContent.trim().replace(/ \(.*\)/, '')}</span></button>`; }).join('');
   $('setNav').onclick = (e) => {
     const b = e.target.closest('[data-g]'); if (!b) return;
     if ($('setFind').value) { $('setFind').value = ''; filterSettings(); }
