@@ -117,7 +117,7 @@ export function setupRegister(H) {
   function ticks() { const root = box.closest('.library'); root.classList.toggle('seling', !!sel); bar.classList.toggle('hidden', !sel); box.querySelectorAll('.item[data-rec]').forEach((x) => { const on = !!sel && sel.has(x.dataset.rec); x.classList.toggle('sel', on); if (sel) x.setAttribute('aria-selected', on); else x.removeAttribute('aria-selected'); }); if (!sel) return; const n = sel.size; bar.classList.toggle('none', !n); $(bar, '[data-n]').textContent = n ? `${n} ausgewählt` : 'Tippe Stücke an'; }
   function start(l = []) { sel = new Set(l.map((r) => r.id)); if (cur !== 'all' && grp == null) { cur = 'all'; H.plain('all'); keep(); } H.redraw(); }
   const stop = () => { sel = null; ticks(); };
-  bar.innerHTML = `<b data-n></b><button data-s="all">${ico('check')}<span>Alle</span></button><i></i><button data-s="play">${ico('play')}<span>Öffnen</span></button><button data-s="set">${ico('rows')}<span>Setliste</span></button><button data-s="col">${ico('layers')}<span>Sammlung</span></button><button data-s="edit">${ico('pen')}<span>Angaben</span></button><button data-s="join">${ico('plus')}<span>Zusammenfügen</span></button><button data-s="book">${ico('book')}<span>Notenheft</span></button><button data-s="share">${ico('share')}<span>Teilen</span></button><button data-s="del">${ico('trash')}<span>Löschen</span></button><button data-s="x" title="Auswahl beenden">${ico('x')}</button>`;
+  bar.innerHTML = `<b data-n></b><button data-s="all">${ico('check')}<span>Alle</span></button><i></i><button data-s="play">${ico('play')}<span>Öffnen</span></button><button data-s="set">${ico('rows')}<span>Setliste</span></button><button data-s="col">${ico('layers')}<span>Sammlung</span></button><button data-s="edit">${ico('pen')}<span>Angaben</span></button><button data-s="join">${ico('plus')}<span>Zusammenfügen</span></button><button data-s="book">${ico('book')}<span>Notenheft</span></button><button data-s="share">${ico('share')}<span>Senden</span></button><button data-s="del">${ico('trash')}<span>Löschen</span></button><button data-s="x" title="Auswahl beenden">${ico('x')}</button>`;
   box.addEventListener('click', (e) => { if (!sel) return; const x = e.target.closest('.item[data-rec]'); if (!x) return; e.preventDefault(); e.stopPropagation(); const id = x.dataset.rec; if (sel.has(id)) sel.delete(id); else sel.add(id); ticks(); }, true);
   bar.onclick = async (e) => {
     const b = e.target.closest('[data-s]'), a = b && b.dataset.s; if (!a) return; if (a === 'x') { stop(); return; }
@@ -142,13 +142,7 @@ export function setupRegister(H) {
       await put(L); H.redraw(); toast(`${count(L.length)} geändert.`, 1600);
     });
   }
-  async function share(L) {
-    L = (await Promise.all(L.map((r) => store.full(r)))).filter(Boolean);
-    const used = new Set(), files = L.map((r) => { let n = r.file || r.name; for (let i = 2; used.has(n); i++) n = (r.file || r.name).replace(/(\.[^.]*)?$/, ` (${i})$1`); used.add(n); return new File([r.data], n, { type: r.mime || 'application/octet-stream' }); });
-    if (navigator.canShare && navigator.canShare({ files })) { try { await navigator.share({ files }); return; } catch (e) { if (e.name === 'AbortError') return; } }
-    if (files.length === 1) { H.download(files[0], files[0].name); return; }
-    H.download(await H.zip(L.map((r, i) => ({ name: files[i].name, data: new Uint8Array(r.data) }))), 'Cantoro-Noten.zip'); toast('Als ZIP gespeichert.', 1800);
-  }
+  const share = (L) => H.send(L);
   /** fields in the dialog of one piece */
   const fields = (r) => `<div class="rg-2"><label class="srow">Bewertung <select id="pdStars">${[['', 'keine'], ...[1, 2, 3, 4, 5].map((n) => [n, '★'.repeat(n)])].map(([v, t]) => `<option value="${v}"${(r.stars || '') === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label><label class="srow">Schwierigkeit <select id="pdLvl">${LVL.map((t, i) => `<option value="${i || ''}"${(r.lvl || 0) === i ? ' selected' : ''}>${t || 'keine Angabe'}</option>`).join('')}</select></label></div><label class="srow">Sammlungen <input id="pdCol" list="pdCols" maxlength="300" placeholder="mit Komma getrennt, z. B. Kirchenchor" value="${esc((r.col || []).join(', '))}"><datalist id="pdCols">${colNames().map((n) => `<option value="${esc(n)}">`).join('')}</datalist></label>`;
   const readFields = (d, r) => { const s = +$(d, '#pdStars').value, l = +$(d, '#pdLvl').value, c = [...new Set($(d, '#pdCol').value.split(',').map((x) => x.trim()).filter(Boolean))]; if (s) r.stars = s; else delete r.stars; if (l) r.lvl = l; else delete r.lvl; if (c.length) r.col = c; else delete r.col; };
