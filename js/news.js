@@ -1,6 +1,12 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 153, items: [
+    'Neu: Toro, dein Gesangscoach. Er spielt vor, hört dir über das Mikrofon zu und sagt nach jeder Übung, was schon klingt und was als Nächstes kommt.',
+    'Sechs Übungen: Haltung, Atem, Einsingen, Ton halten, Töne treffen, Vokale. „Heute üben“ stellt sie passend zu deinen letzten Ergebnissen zusammen.',
+    'Gemessen werden Tonhöhe, Ruhe, Lautstärke, Atemlänge und Vibrato, alles auf deinem Gerät.',
+    'Zu finden unter Mehr → Coach, im Einsteiger-Modus direkt unten. Nach dem Mitsingen gibt Toro einen Tipp und die passende Übung.',
+  ] },
   { v: 152, items: [
     'Neu: Einsteiger-Modus. Du siehst dann nur noch das Wichtigste, also Singen, Üben, Klavier und wenige Knöpfe. Einschalten unter Mehr oder in den Einstellungen, zurück geht es an derselben Stelle.',
     'Beim ersten Start fragt Cantoro, ob es einfach oder mit allen Funktionen losgehen soll.',

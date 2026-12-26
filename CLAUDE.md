@@ -37,7 +37,7 @@ Bekannte Schwächen: gemischte Triolen, Quintolen und Sextolen, sehr kurze Böge
 
 ## Bedienung, die so bleiben soll
 - Das Klavier öffnet nur auf dem Handy von selbst im Vollbild. Die Klaviatur verschiebt sich nie von allein.
-- Menü auf allen Geräten gleich, Reihenfolge: Singen, Üben, Klavier, Editor, Mehr (Handy unten, sonst oben). „Editor“ klappt ein kleines Menü auf: Notensatz oder Noten erkennen. „Mit der Kamera scannen“ (Dateien → Neu) macht nur ein PDF. Keine Unter-Reiter.
+- Menü auf allen Geräten gleich, Reihenfolge: Singen, Üben, Klavier, Editor, Mehr (Handy unten, sonst oben); im Einsteiger-Modus Coach statt Editor. „Editor“ klappt ein kleines Menü auf: Notensatz oder Noten erkennen. „Mit der Kamera scannen“ (Dateien → Neu) macht nur ein PDF. Keine Unter-Reiter.
 - Klavier unter dem Notensatz aufgeklappt = PC-Tastatur liegt wie ein Klavier (Y X C V …), zugeklappt = Buchstaben C–H.
 - Üben: oben die Abspielknöpfe, daneben Einfach/Profi, darunter „Meine Stimme“ und die Übungsarten.
 - Dateien: oben genau vier Reiter (Verlauf, Meine Stücke, Setlisten, Sammlungen). Übungsstücke und IMSLP stehen unter „Neu“.
@@ -48,6 +48,9 @@ Bekannte Schwächen: gemischte Triolen, Quintolen und Sextolen, sehr kurze Böge
 - Einsteiger-Modus für die ganze App (`js/leicht.js`): blendet nur aus, umschaltbar unter „Mehr“ und in den Einstellungen. Neue Knöpfe, die kein Anfänger braucht, dort in `OUT` eintragen.
 - Nach dem Scan so wenige Fragen wie möglich. Der Prüfdialog zeigt immer Blatt und gelesenen Takt zusammen.
 - Tasten, die beim Abspielen gedrückt werden, erzeugen keine Noten.
+
+## Gesangscoach Toro
+`js/coach.js` (Übungen, Anzeige), `js/stimmanalyse.js` (Messung, reine Funktionen, Test: `node tests/stimmanalyse.test.mjs`), `js/toro.js` (Figur, Hinweise am Rand). Toro erscheint nie, während Noten in Singen offen sind oder etwas spielt. Alles bleibt auf dem Gerät.
 
 ## Handbuch in der App
 Text: `js/handbuchtext.js` (ein Kapitel je Bereich), Anzeige: `js/handbuch.js`. Ändert sich eine Funktion oder heißt ein Knopf anders, den Text dort mit anpassen.

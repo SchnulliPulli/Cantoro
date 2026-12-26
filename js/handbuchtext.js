@@ -294,8 +294,17 @@ Mit deiner Zustimmung helfen berichtigte Takte, die Erkennung zu verbessern. Das
 
 Akkorde lassen sich ändern, Stimmen beim Anhören stumm schalten.`, ['Arrangieren öffnen', 'arrange']],
   ] },
-  { id: 'tools', ico: 'metro', name: 'Tools', sub: 'Gesang, Training, Stimmgerät, Metronom, Gitarre', tab: 'voice', items: [
-    ['Gesang', 'Tonhöhe sehen, Einsingen mit Übungen, Referenzton und Bordun, Intonation auswerten, Stimmumfang messen.', ['Gesang öffnen', 'voice']],
+  { id: 'tools', ico: 'metro', name: 'Tools', sub: 'Coach, Training, Stimmgerät, Metronom, Gitarre', tab: 'voice', items: [
+    ['Toro, dein Gesangscoach', `Toro führt dich durch kurze Übungen. Er spielt vor, du singst nach, und er sagt dir, was schon gut klingt und was du ändern kannst.
+
+- **Heute üben**: etwa sieben Minuten, zusammengestellt nach deinen letzten Ergebnissen.
+- **Einzeln**: Haltung, Atem, Einsingen, Ton halten, Töne treffen, Vokale.
+- **Farben**: grün = passt, orange = zu hoch, blau = zu tief. Eine andere Oktave zählt mit.
+- **Meine Stimme**: Wähle deine Stimmlage, dann liegen die Übungen bequem.
+- **Toro spricht**: liest die Hinweise vor, wenn dein Gerät eine deutsche Stimme hat.
+
+Die vier Balken zeigen den Schnitt deiner letzten fünf Übungstage. Alles wird auf deinem Gerät ausgewertet, nichts wird aufgenommen. Toro ersetzt keinen Unterricht: Tut etwas weh oder wirst du heiser, mach eine Pause.`, ['Coach öffnen', 'voice']],
+    ['Werkzeuge für die Stimme', 'Unter dem Coach, wenn alle Funktionen eingeschaltet sind: Tonhöhe sehen, Einsingen durch den ganzen Umfang, Referenzton und Bordun, Intonation auswerten, Stimmumfang messen.', ['Coach öffnen', 'voice']],
     ['Training', 'Noten lesen und Gehörbildung: Töne, Intervalle und Akkorde erkennen oder nachsingen.', ['Training öffnen', 'trainer']],
     ['Stimmgerät', 'Chromatisch oder nach Instrument: Gitarre, Bass, Ukulele, Geige, Bratsche, Cello und mehr. Die Saite wird von selbst erkannt. **Für die ganze App übernehmen** überträgt Kammerton und Stimmung auf Klavier und Noten.', ['Stimmgerät öffnen', 'tune']],
     ['Metronom', '1 bis 12 Schläge, Unterteilungen, Betonungen, Tempo-Trainer und Lücken-Training. Die App erkennt auch das Tempo von Klatschen oder Musik.', ['Metronom öffnen', 'tools']],

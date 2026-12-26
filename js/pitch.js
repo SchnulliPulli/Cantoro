@@ -1,11 +1,11 @@
 // Microphone pitch detection (McLeod Pitch Method) for tuner, intonation trace and sung input.
 
-export function detectPitch(buf, sr, minF = 60, maxF = 1400) {
+export function detectPitch(buf, sr, minF = 60, maxF = 1400, gate = 0.008) {
   const n = buf.length;
   let rms = 0;
   for (let i = 0; i < n; i++) rms += buf[i] * buf[i];
   rms = Math.sqrt(rms / n);
-  if (rms < 0.008) return { freq: 0, clarity: 0, rms };
+  if (rms < gate) return { freq: 0, clarity: 0, rms };
   const minTau = Math.max(2, Math.floor(sr / maxF));
   const maxTau = Math.min(Math.floor(n / 2), Math.ceil(sr / minF));
   const nsdf = new Float32Array(maxTau + 1);
@@ -49,6 +49,7 @@ export class PitchInput {
     this.listeners = new Set();
     this.a4 = 440;
     this.minClarity = 0.86;
+    this.gate = 0.008; // quieter than this is silence
     this.history = []; // recent midiFloat
     this.stableMidi = null;
     this.candidate = null;
@@ -91,7 +92,7 @@ export class PitchInput {
     if (!this.running) return;
     this.raf = requestAnimationFrame(() => this.loop());
     this.analyser.getFloatTimeDomainData(this.buf);
-    const { freq, clarity, rms } = detectPitch(this.buf, this.ctx.sampleRate);
+    const { freq, clarity, rms } = detectPitch(this.buf, this.ctx.sampleRate, 60, 1400, this.gate);
     const t = performance.now();
     if (freq > 0 && clarity >= this.minClarity) {
       const mf = this.midiOf(freq);
