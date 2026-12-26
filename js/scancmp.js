@@ -83,7 +83,7 @@ export function openCompare(box, o) {
     const no0 = ++run; show.disconnect(); body.replaceChildren(); body.scrollTop = 0;
     pager();
     const im = o.imgs[page], L = SY.filter((s) => s.page === page);
-    if (o.old) body.append(el('p', 'muted small sc-old', 'Im Stück wurden seit dem Scannen Takte eingefügt oder gelöscht. Hier steht deshalb der Stand direkt nach dem Scannen.'));
+    if (o.old) body.append(el('p', 'muted small sc-old', 'Im Stück wurden seit dem Erkennen Takte eingefügt oder gelöscht. Hier steht deshalb der Stand direkt nach dem Erkennen.'));
     if (!L.length) { const p = el('div', 'sc-sys'); p.append(el('p', 'muted small', 'Auf dieser Seite wurden keine Noten gelesen.')); body.append(p); const c = el('canvas', 'sc-full'); p.append(c); if (im) o.bitmap(im).then((m) => { if (run !== no0) return; c.width = im.w; c.height = im.h; c.getContext('2d').drawImage(m, 0, 0); if (m.close) m.close(); }).catch(() => {}); return; }
     L.forEach((s, i) => {
       const up = i ? (L[i - 1].y1 + s.y0) / 2 : 0, dn = i < L.length - 1 ? (s.y1 + L[i + 1].y0) / 2 : im.h, y0 = Math.max(0, Math.round(two ? up : Math.max(up, s.y0 - s.h * 2.2))), y1 = Math.min(im.h, Math.round(two ? dn : Math.min(dn, s.y1 + s.h * 2.2))), x0 = two ? 0 : Math.max(0, Math.round(s.x0 - s.h * 2.6)), x1 = two ? im.w : Math.min(im.w, Math.round(s.x1 + s.h * 1.2)), W = x1 - x0, H = y1 - y0;

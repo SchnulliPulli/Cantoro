@@ -56,6 +56,8 @@ import { startTour, tourRunning } from './tour.js';
 import { pdfPages, DocView, docKind, isText } from './docview.js';
 import { songPages } from './songtext.js';
 import { setupStage, LOOKS } from './stage.js';
+import { setupPieces } from './seiten.js';
+import { setupVerlauf } from './verlauf.js';
 import { setupSetlists } from './setlist.js';
 import { initData, configureData, docGet, docPut, docDel, docsIndexGet, docsIndexSet, flushData, storageInfo, requestPersist, backupBlob, backupName, restoreBackup, isCantoroBackup, folderSupported, folderInApp, folderInit, folderChoose, folderReconnect, folderForget, folderState, scheduleSync, syncNow, songDirs, setSongDirs, keepPdf, markChanged, backupDue, backupDone, backupSnooze } from './data.js';
 import { SCHEMA, migrateRecord } from './schema.js';
@@ -299,7 +301,7 @@ function updateNow() {
 }
 
 // start tiles above the keys: visible while nothing is played, gone as soon as you play
-const HOME = [['open', 'folder', 'Datei öffnen', 'capella, MusicXML, MIDI, PDF'], ['scan', 'camera', 'Noten scannen', 'Foto oder PDF wird spielbar'], ['new', 'pen', 'Noten schreiben', 'Neues Stück im Notensatz'], ['train', 'target', 'Training', 'Gehör, Noten lesen, Plan']];
+const HOME = [['open', 'folder', 'Datei öffnen', 'capella, MusicXML, MIDI, PDF'], ['scan', 'omr', 'Noten erkennen', 'Foto oder PDF wird spielbar'], ['new', 'pen', 'Noten schreiben', 'Neues Stück im Notensatz'], ['train', 'target', 'Training', 'Gehör, Noten lesen, Plan']];
 async function renderHome() {
   let recs = [];
   try { recs = await store.list(); } catch (e) { /* private mode */ }
@@ -664,7 +666,7 @@ const TOOL_TABS = ['voice', 'trainer', 'tune', 'tools', 'arrange', 'guitar'];
 document.querySelectorAll('.tab[data-tab], #bottomNav [data-tab]').forEach((b) => b.addEventListener('click', () => { if (b.dataset.tab === 'edit') editorMenu(b); else navTo(b.dataset.tab); }));
 /** "Editor" has two parts, chosen in a small menu under the entry */
 function editorMenu(b) {
-  popMenu(b, [['pen', '<b>Notensatz</b>', 'Alt+7', () => navTo('edit'), activeTab === 'edit' || null], ['camera', omr.busy ? '<b>Scannen</b> <em class="pm-run">läuft</em>' : '<b>Scannen</b>', 'Alt+0', () => navTo('scan'), activeTab === 'scan' || null]]);
+  popMenu(b, [['pen', '<b>Notensatz</b>', 'Alt+7', () => navTo('edit'), activeTab === 'edit' || null], ['omr', omr.busy ? '<b>Noten erkennen</b> <em class="pm-run">läuft</em>' : '<b>Noten erkennen</b>', 'Alt+0', () => navTo('scan'), activeTab === 'scan' || null]]);
 }
 $('toolsBar').onclick = (e) => { const b = e.target.closest('[data-tab]'); if (b) navTo(b.dataset.tab); };
 document.addEventListener('visibilitychange', () => { if (document.hidden && mit && !score.playing) mit.close(); });
@@ -1399,12 +1401,13 @@ function savePieceSettings(patch) {
 // ----- PDF / image viewer with annotations (docview.js) -----
 const docView = new DocView($('docView'), {
   toast: (m, ms) => toast(m, ms),
-  onSave: (rec) => { if (rec.home) { const m = docs.meta[rec.home], v = { ann: rec.ann, view: rec.view, dvPage: rec.dvPage }; if (m) m.sing = v; else if (rec.home.startsWith('sing:')) { const all = docs.sheets || (docs.sheets = {}), k = rec.home.slice(5); delete all[k]; all[k] = v; Object.keys(all).slice(0, -30).forEach((x) => delete all[x]); } saveDocs(); return; } store.get('scores', rec.id).then((r) => { if (!r) return; r.ann = rec.ann; r.dvPage = rec.dvPage; if (rec.view && Object.keys(rec.view).length) r.view = rec.view; else delete r.view; return store.put('scores', r); }).catch((e) => toast('Speichern fehlgeschlagen: ' + e.message, 4000)); },
+  onSave: (rec) => { if (rec.home) { const m = docs.meta[rec.home], v = { ann: rec.ann, view: rec.view, dvPage: rec.dvPage }; if (m) m.sing = v; else if (rec.home.startsWith('sing:')) { const all = docs.sheets || (docs.sheets = {}), k = rec.home.slice(5); delete all[k]; all[k] = v; Object.keys(all).slice(0, -30).forEach((x) => delete all[x]); } saveDocs(); return; } dvSaved = store.get('scores', rec.id).then((r) => { if (!r) return; r.ann = rec.ann; r.dvPage = rec.dvPage; if (rec.view && Object.keys(rec.view).length) r.view = rec.view; else delete r.view; return store.put('scores', r); }).catch((e) => toast('Speichern fehlgeschlagen: ' + e.message, 4000)); },
   onEnd: (d) => { if (!sets.running()) toast(d > 0 ? 'Letzte Seite' : 'Erste Seite', 900); else sets.step(d); },
   onClose: () => { singKey = ''; placeSet(); if (omr.fromDoc) return; renderLibrary(); if (inNotes()) $('library').classList.remove('hidden'); },
   onEsc: () => {},
   // "Noten erkennen" in the PDF / picture viewer: a new piece in the editor, the page goes to the recognition
   onOmr: async (canvas, info) => {
+    if (omr.busy) { toast('Es werden gerade schon Noten erkannt. Warte kurz oder halte es unter „Editor → Noten erkennen“ an.', 4000); return; }
     // a PDF with several pages is handed on as a whole; which pages are read is chosen there
     const all = info.count > 1, rec = all ? await store.get('scores', info.id) : null;
     const file = rec && rec.data ? new File([rec.data], 'Seiten.pdf', { type: 'application/pdf' }) : new File([await new Promise((r) => canvas.toBlob(r, 'image/png'))], 'Seite.png', { type: 'image/png' });
@@ -1443,7 +1446,7 @@ function openDocView(rec) { return singOpen(rec); }
 /** "Singen" begins in the files, like a music stand: the piece that was open is one tap away */
 function singHome() { if (docView.stage) docView.setStage(false); if (docView.extra && docView.open_) docView.extra.halt(); const lib = $('library'); if ($('libSecMine').classList.contains('hidden') && $('libSecSets').classList.contains('hidden')) libSection('mine'); lib.classList.remove('hidden'); renderLibrary(); }
 const singName = () => (activeTab === 'sing' ? slotName() : '');
-$('libGo').onclick = () => { docView.wasFull = false; $('library').classList.add('hidden'); };
+$('libGo').onclick = async () => { const x = verlauf.last(await store.list().catch(() => [])); if (x) verlauf.go(x); else { docView.wasFull = false; $('library').classList.add('hidden'); } }; // nothing in the history yet: the piece on the stand
 /** a piece of the files onto the stand, in place of the one that was there */
 async function singOpen(rec, mark = null) {
   if (sets.running() && sets.piece() !== rec.id && !$('library').classList.contains('hidden')) sets.end(); // another piece picked in the files: the row is over
@@ -1454,7 +1457,7 @@ async function singOpenNow(rec) {
   rec = await store.full(rec); if (!rec) { toast('Dieses Stück gibt es nicht mehr.'); return; }
   $('library').classList.add('hidden'); slotSet({ ref: { kind: 'file', id: rec.id, ...(docKind(rec) !== 'score' ? { doc: 1 } : {}) }, name: rec.name });
   if (activeTab !== 'sing') showTab('sing');
-  rec.opened = rec.sung = Date.now(); store.put('scores', rec); await syncSing();
+  if (!sets.running()) verlauf.add({ t: 'p', id: rec.id }); rec.opened = rec.sung = Date.now(); store.put('scores', rec); await syncSing();
 }
 function singLeave() { docView.wasFull = false; docView.setStage(false); if (docView.extra) docView.extra.halt(); docView.flush(); }
 async function syncSing(force = false) {
@@ -1506,7 +1509,21 @@ $('vmPaper').innerHTML = LOOKS.map(([k, t]) => `<option value="${k}">${t}</optio
 function inKey(n, m) {
   const S = docView.rec && docView.rec.S, f = S ? S.sc.fifths || 0 : 0, b = f < 0 ? { 1: 'D♭', 6: 'G♭' } : f > 1 ? { 3: 'D♯', 8: 'G♯' } : {}, w = b[((m % 12) + 12) % 12]; return w ? n.replace(/^[A-H][♯♭]?/, w) : n;
 }
-const stage = setupStage({ view: docView, engine, store, settings, save: saveSettings, pop: (b, l) => popMenu(b, l), dialog: libDialog, toast: (m, ms) => toast(m, ms), esc, ico, look: setPaper,
+// pieces out of several files, pages in and out (seiten.js)
+let dvSaved = Promise.resolve();
+const pieces = { ...setupPieces({ store, dialog: libDialog, toast: (m, ms) => toast(m, ms), esc, ico, open: (r) => sheetRec(r), metaRead: (r) => metaRead(r), redraw: () => renderLibrary(), show: (r, only) => pieceShow(r, only) }), saved: () => dvSaved, show: (r, only) => pieceShow(r, only), camera: (r) => openCam({ id: r.id, name: r.name }),
+  choose: (not, ok) => { // some pieces from the files
+    store.list().then((all) => { const L = all.filter((r) => r.id !== not && !r.leer).sort((a, b) => a.name.localeCompare(b.name, 'de')), on = []; if (!L.length) { toast('Noch keine anderen Stücke in den Dateien.'); return; }
+      const d = libDialog('Stücke einfügen', `<input type="search" placeholder="Suchen …" aria-label="Suchen"><div class="sl-pick">${L.map((r) => `<label class="sw" data-t="${esc((r.name + ' ' + metaLine(r).join(' ')).toLowerCase())}"><input type="checkbox" value="${esc(r.id)}"> <span>${esc(r.name)}<small>${esc(metaLine(r).join(' · '))}</small></span></label>`).join('')}</div>`, () => { if (!on.length) return false; ok(on.map((id) => L.find((r) => r.id === id))); }); d.querySelector('[data-ok]').textContent = 'Einfügen';
+      d.querySelector('[type=search]').oninput = (e) => { const w = e.target.value.toLowerCase().split(/\s+/).filter(Boolean); d.querySelectorAll('.sl-pick label').forEach((l) => l.classList.toggle('hidden', !w.every((x) => l.dataset.t.includes(x)))); }; d.querySelector('.sl-pick').onchange = (e) => { const id = e.target.value; if (e.target.checked) on.push(id); else on.splice(on.indexOf(id), 1); };
+    }).catch((e) => toast(e.message));
+  } };
+/** a piece with a new file is stored and shown. only: it is stored already */
+async function pieceShow(r, only) {
+  if (docView.open_) { if (docView.rec.id === r.id) { docView.dirtyView = docView.dirtyMeta = false; docView.ann = JSON.parse(JSON.stringify(docView.rec.ann || {})); } docView.close(true); singKey = ''; } await dvSaved;
+  if (!only) await store.put('scores', r); renderLibrary(); await singOpen(r);
+}
+const stage = setupStage({ view: docView, engine, store, pieces, settings, save: saveSettings, pop: (b, l) => popMenu(b, l), dialog: libDialog, toast: (m, ms) => toast(m, ms), esc, ico, look: setPaper,
   sing: {
     mini: () => mini.show(), miniOn: () => mini.on(),
     fit: singFit, paper: (k) => { singLs('paper', k); syncSing(); }, size: (v) => { if (v != null) { singLs('size', Math.max(0.5, Math.min(2, Math.round(v * 100) / 100))); syncSing(); } return singSize(); }, again: () => syncSing(),
@@ -1523,7 +1540,7 @@ const stage = setupStage({ view: docView, engine, store, settings, save: saveSet
     prev: () => { const s = docs.singPrev, now = slotId(); return slotOk(s) && slotId(s) !== now && !sets.running() ? { name: slotName(s), go: () => { docView.flush(); slotSet(s); syncSing(); } } : null; },
     open: async (id, pg = null) => { const r = await store.get('scores', id); if (!r) { toast('Dieses Stück gibt es nicht mehr.'); return; } if (docView.open_) docView.flush(); if (pg != null) r.dvPage = pg; await singOpen(r); },
     text: () => textDialog(docView.rec.id), pair: () => paar.panel(),
-    copy: async ({ name, pages, ann, open }) => { const r = await store.get('scores', docView.rec.id); if (!r) return; const n = { ...r, id: 's' + Date.now() + Math.random().toString(36).slice(2, 7), name, added: Date.now(), opened: Date.now(), fav: false, settings: {}, ann, view: { pages }, dvPage: 0, meta: undefined }; await store.put('scores', n); renderLibrary(); toast(`„${name}“ liegt in den Dateien.`, 2200); if (open) await singOpen(n); },
+    copy: async ({ name, pages, ann, open }) => { const r = await store.get('scores', docView.rec.id); if (!r) return; const n = { ...r, id: 's' + Date.now() + Math.random().toString(36).slice(2, 7), name, added: Date.now(), opened: Date.now(), fav: false, settings: {}, ann, view: { pages }, dvPage: 0, meta: undefined }; if (docKind(r) !== 'score') try { Object.assign(n, await pieces.excerpt(r, pages, ann, true)); n.file = name.replace(/[\\/:*?"<>|]/g, '') + '.pdf'; } catch (e) { console.warn('Auszug:', e); } await store.put('scores', n); renderLibrary(); toast(`„${name}“ liegt in den Dateien.`, 2200); if (open) await singOpen(n); },
     // pages as pictures → paper, device or files
     out: async (P, how, rec) => {
       const base = String(rec.name || 'Noten').replace(/[\\/:*?"<>|]/g, '');
@@ -1551,11 +1568,18 @@ addEventListener('keydown', (e) => { if (singOn() || inField(e) || e.ctrlKey || 
 const midiSwitch = (k) => { if (midiLearn) { midiLearn(k); return; } if (stage.midi(k)) return; const to = (settings.midiOpen || {})[k]; if (to) { store.get('scores', to).then((r) => (r ? singOpen(r) : toast('Das Stück zu diesem MIDI-Knopf gibt es nicht mehr.', 2500))); return; } const a = stage.actionOf(k); if (a) pedalAct(a); };
 // the set list that is being played: its buttons stand on the sheet, in the notes and in the viewer
 const placeSet = () => { const home = activeTab === 'sing' ? $('docView') : document.querySelector('#tab-score .score-area'); if ($('setPill').parentElement !== home) home.appendChild($('setPill')); };
+// what was open last: pieces and set lists, the newest first
+const verlauf = setupVerlauf({ box: $('histBox'), esc, ico, pop: (b, l) => popMenu(b, l), toast: (m, ms) => toast(m, ms), row: (r) => libRow(r), lists: () => sets.lists(),
+  open: async (x, first) => {
+    if (x.t === 's') { if (!(await sets.resume(x, first))) toast('Diese Setliste gibt es nicht mehr.'); return; }
+    if (activeTab === 'sing' && docView.open_ && docView.rec.id === x.id) { docView.wasFull = false; $('library').classList.add('hidden'); return; } if (activeTab !== 'sing' && activeTab === 'score' && currentPiece && currentPiece.id === x.id && score.steps.length) { $('library').classList.add('hidden'); return; }
+    await openStored(x.id);
+  }, edit: (id) => { libTab('sets'); sets.edit(id); } });
 const sets = setupSetlists({
-  box: $('setBox'), pill: $('setPill'), recs: () => store.list().catch(() => []), pop: (b, l) => popMenu(b, l), dialog: libDialog, toast: (m, ms) => toast(m, ms), esc, ico, line: (r) => metaLine(r), ended: () => renderDocTabs(), book: (l, n) => bookDialog(l, n),
+  box: $('setBox'), pill: $('setPill'), recs: () => store.list().catch(() => []), pop: (b, l) => popMenu(b, l), dialog: libDialog, toast: (m, ms) => toast(m, ms), esc, ico, line: (r) => metaLine(r), log: (x) => verlauf.add({ t: 's', ...x }), ended: () => renderDocTabs(), book: (l, n) => bookDialog(l, n),
   open: async (id, x = {}) => {
     const r = await store.get('scores', id); if (!r) return; if (score.playing) stopEverything();
-    if (docView.open_) docView.flush(); const q = docView.rec && docView.rec.id === id ? await store.get('scores', id) : r; q.dvPage = 0; if (docView.open_ && docView.rec.id === id) docView.goTo(0, 0, true); await singOpen(q, x.mk ? { n: x.mk } : null); placeSet(); warmSoon(); // a performance begins on the first page
+    if (docView.open_) docView.flush(); const q = docView.rec && docView.rec.id === id ? await store.get('scores', id) : r; if (!x.stay) { q.dvPage = 0; if (docView.open_ && docView.rec.id === id) docView.goTo(0, 0, true); } await singOpen(q, x.mk && !x.stay ? { n: x.mk } : null); placeSet(); warmSoon(); // a performance begins on the first page
   },
 });
 // the neighbours in the set list are got ready while nothing is playing: the change is a matter of a moment
@@ -1660,7 +1684,7 @@ async function openStored(id, extra = {}) {
   await scoreBusy(true, rec.name);
   try {
     const xml = await fileToMusicXML(rec.data, rec.file);
-    rec.opened = Date.now();
+    rec.opened = Date.now(); verlauf.add({ t: 'p', id });
     store.put('scores', rec);
     await openScore(xml, { id, kind: 'file', name: rec.name, settings: rec.settings || {}, ...extra });
   } catch (e) { scoreBusy(false); $('library').classList.remove('hidden'); toast('Fehler: ' + e.message, 5000); }
@@ -1754,7 +1778,7 @@ syncHow();
 const library = setupRegister({
   folder: () => libSel !== 'all', plain: (k) => { if (libHow === 'tree') { libHow = 'list'; localStorage.setItem('cantoro-libhow', libHow); syncHow(); } if (k === 'all') { libSel = 'all'; localStorage.setItem('cantoro-libsel', libSel); } },
   box: $('libList'), reg: $('libReg'), bar: $('libSel'), az: $('libAz'), fbtn: $('libFilterBtn'), chips: $('libChips'), esc, ico, pop: (b, l) => popMenu(b, l), dialog: libDialog, toast: (m, ms) => toast(m, ms), store, shown, sets, docKind, stale, metaRead,
-  folders: () => folderOptions(null), redraw: () => renderLibrary(), top: () => { $('library').scrollTop = 0; }, download, zip: async (f) => (await import('./export.js')).zip(f), open: (r) => openStored(r.id), openAt: (r, m) => singOpen(r, m), book: (l, n) => bookDialog(l, n),
+  folders: () => folderOptions(null), redraw: () => renderLibrary(), top: () => { $('library').scrollTop = 0; }, join: (l) => pieces.join(l), download, zip: async (f) => (await import('./export.js')).zip(f), open: (r) => openStored(r.id), openAt: (r, m) => singOpen(r, m), book: (l, n) => bookDialog(l, n),
 });
 $('libPick').onclick = () => (library.selecting() ? library.stop() : library.start());
 /** another file for the same piece: what is drawn, noted and set up stays */
@@ -1814,7 +1838,7 @@ const whoKey = (r) => { const m = shown(r.meta), w = (m.composer || m.arranger |
 async function renderLibrary() {
   let recs = [];
   try { recs = await store.list(); } catch (e) { /* private mode */ }
-  const every = recs, go = singName(); $('libGo').classList.toggle('hidden', !go); if (go) $('libGo').lastElementChild.textContent = 'Weiter: ' + go;
+  const every = recs, stand = singName(), go = verlauf.last(every) || (stand ? { name: stand } : null); $('libGo').classList.toggle('hidden', !go); if (go) { $('libGo').lastElementChild.innerHTML = `Weiter: <b>${esc(go.name)}</b>${go.t === 's' ? ` <small>${go.n}/${go.of} · ${esc(go.song)}</small>` : ''}`; $('libGo').firstElementChild.firstElementChild.setAttribute('href', go.t === 's' ? '#i-rows' : '#i-play'); } if ($('library').dataset.sec === 'hist') verlauf.draw(every);
   libTabsSync(); renderFolders(recs); if (recs.some(stale)) setTimeout(metaFill, 300);
   const q = $('libSearch').value.trim().toLowerCase(), words = q.split(/\s+/).filter(Boolean);
   recs = recs.filter((r) => { if (!q) return true; const t = [r.name, folderPath(r.folder), metaText(r.meta), library.words(r)].join(' ').toLowerCase(); return words.every((w) => t.includes(w)); });
@@ -1827,7 +1851,7 @@ async function renderLibrary() {
   const box = $('libList'); box.classList.toggle('ft', tree && !$('library').classList.contains('lib-none'));
   if (!recs.length && $('library').classList.contains('lib-none')) {
     const c = (id, ic, t, d) => `<button data-start="${id}">${ico(ic)}<b>${t}</b><small>${d}</small></button>`;
-    box.innerHTML = `<div class="lib-start">${c('open', 'folder', 'Datei öffnen', 'capella, MusicXML, MIDI, PDF, Foto')}${c('scan', 'camera', 'Noten scannen', 'Notenblatt fotografieren und abspielen')}${c('new', 'pen', 'Selbst schreiben', 'Neues Stück im Notensatz')}${c('demos', 'piano', 'Übungsstück spielen', 'Lieder und Chorsätze zum Ausprobieren')}${c('dir', 'folder', 'Ganzen Ordner einlesen', 'Viele Noten auf einmal, mit Unterordnern')}${c('ms', 'upload', 'Umzug von MobileSheets', 'Sicherung mit Noten und Setlisten')}${c('imslp', 'search', 'Freie Noten suchen', 'In der Sammlung IMSLP')}</div>`;
+    box.innerHTML = `<div class="lib-start">${c('open', 'folder', 'Datei öffnen', 'capella, MusicXML, MIDI, PDF, Foto')}${c('scan', 'omr', 'Noten erkennen', 'Aus Foto oder PDF wird ein spielbares Stück')}${c('cam', 'camera', 'Mit der Kamera scannen', 'Notenblätter werden ein sauberes PDF')}${c('new', 'pen', 'Selbst schreiben', 'Neues Stück im Notensatz')}${c('demos', 'piano', 'Übungsstück spielen', 'Lieder und Chorsätze zum Ausprobieren')}${c('dir', 'folder', 'Ganzen Ordner einlesen', 'Viele Noten auf einmal, mit Unterordnern')}${c('ms', 'upload', 'Umzug von MobileSheets', 'Sicherung mit Noten und Setlisten')}${c('imslp', 'search', 'Freie Noten suchen', 'In der Sammlung IMSLP')}</div>`;
     return;
   }
   if (tree) { libTree.draw(recs, q); library.after(recs, q, null); library.ticks(); return; }
@@ -1871,8 +1895,8 @@ function libRow(r) {
       if (a === 'go') { resumeLast(); return; }
       if (a === 'fav') { r.fav = !r.fav; store.put('scores', r).then(renderLibrary); return; }
       if (a === 'more') {
-        popMenu(at, [['mic', 'Singen & Aufführen', '', () => singOpen(r)], ...(kind === 'score' ? [['play', 'Üben', '', async () => { if (activeTab !== 'score') showTab('score'); await openStored(r.id); }], ['pen', 'Im Editor öffnen', '', async () => { if (activeTab !== 'score') showTab('score'); await openStored(r.id); notesView('edit'); }]] : []),
-          '-', ['rows', 'In Setliste aufnehmen …', '', () => sets.addTo(r, at)], ['layers', 'In Sammlung aufnehmen …', '', () => setTimeout(() => library.colMenu([r], at))], ['pen', 'Name, Ordner, Angaben …', '', () => pieceDialog(r)], ['check', 'Auswählen', '', () => library.start([r])], '-', ['copy', 'Verdoppeln', '', () => pieceTwin(r)], r.leer ? ['plus', 'Noten hinzufügen …', '', () => einlesen.fill(r)] : ['repeat', 'Datei austauschen …', '', () => pieceSwap(r)], ['plug', 'Per MIDI öffnen …', '', () => midiOpenDialog(r)], ['download', 'Originaldatei speichern', '', async () => { const x = await store.full(r); if (x) download(new Blob([x.data]), x.file, 'application/octet-stream'); }], ['trash', 'Löschen', '', () => pieceDrop(r)]]);
+        popMenu(at, [['mic', 'Singen & Aufführen', '', () => singOpen(r)], ...(kind === 'pdf' || kind === 'img' ? [['omr', 'Noten erkennen …', '', () => recoFile(r)]] : []), ...(kind === 'score' ? [['play', 'Üben', '', async () => { if (activeTab !== 'score') showTab('score'); await openStored(r.id); }], ['pen', 'Im Editor öffnen', '', async () => { if (activeTab !== 'score') showTab('score'); await openStored(r.id); notesView('edit'); }]] : []),
+          '-', ['rows', 'In Setliste aufnehmen …', '', () => sets.addTo(r, at)], ['layers', 'In Sammlung aufnehmen …', '', () => setTimeout(() => library.colMenu([r], at))], ['pen', 'Name, Ordner, Angaben …', '', () => pieceDialog(r)], ['check', 'Auswählen', '', () => library.start([r])], ['plus', 'Mit anderen zusammenfügen …', '', () => { library.start([r]); toast('Wähle die anderen Stücke und tippe unten auf „Zusammenfügen“.', 3400); }], '-', ['copy', 'Verdoppeln', '', () => pieceTwin(r)], r.leer ? ['plus', 'Noten hinzufügen …', '', () => einlesen.fill(r)] : ['repeat', 'Datei austauschen …', '', () => pieceSwap(r)], ['plug', 'Per MIDI öffnen …', '', () => midiOpenDialog(r)], ['download', 'Originaldatei speichern', '', async () => { const x = await store.full(r); if (x) download(new Blob([x.data]), x.file, 'application/octet-stream'); }], ['trash', 'Löschen', '', () => pieceDrop(r)]]);
         return;
       }
       if (r.leer) { einlesen.fill(r); return; }
@@ -1883,10 +1907,10 @@ function libRow(r) {
 $('libSearch').oninput = renderLibrary;
 $('libList').addEventListener('click', (e) => {
   const b = e.target.closest('[data-start]'); if (!b) return;
-  ({ open: () => $('fileInput').click(), scan: () => openScan(), new: () => libBlank(), demos: () => libSection('demos'), ms: () => msPick(), dir: () => einlesen.pickFolder(), imslp: () => { libSection('imslp'); $('imQ').focus(); } })[b.dataset.start]();
+  ({ open: () => $('fileInput').click(), scan: () => openScan(), cam: () => openCam(), new: () => libBlank(), demos: () => libSection('demos'), ms: () => msPick(), dir: () => einlesen.pickFolder(), imslp: () => { libSection('imslp'); $('imQ').focus(); } })[b.dataset.start]();
 });
 // sections of the file browser and the kind of files shown
-// three tabs; the collections are a register of the pieces. Exercises and IMSLP open from "Neu" and have no tab
+// four tabs; the collections are a register of the pieces. Exercises and IMSLP open from "Neu" and have no tab
 function libTabsSync() { const s = $('library').dataset.sec, on = s === 'mine' && library.reg() === 'col' ? 'col' : s; document.querySelectorAll('#libTabs [data-sec]').forEach((b) => { b.classList.toggle('on', b.dataset.sec === on); b.setAttribute('aria-selected', b.dataset.sec === on); }); }
 let colTree = false;
 function libTab(k) {
@@ -1897,9 +1921,9 @@ function libTab(k) {
 function libSection(sec) {
   if (sec === 'gen') sec = 'demos';
   $('libSecMine').classList.toggle('hidden', sec !== 'mine');
-  $('libSecDemos').classList.toggle('hidden', sec !== 'demos');
+  $('libSecHist').classList.toggle('hidden', sec !== 'hist'); $('libSecDemos').classList.toggle('hidden', sec !== 'demos');
   $('libSecSets').classList.toggle('hidden', sec !== 'sets'); if (sec === 'sets') sets.draw();
-  $('libSecImslp').classList.toggle('hidden', sec !== 'imslp'); $('library').dataset.sec = sec; libTabsSync();
+  $('libSecImslp').classList.toggle('hidden', sec !== 'imslp'); $('library').dataset.sec = sec; libTabsSync(); if (sec === 'hist') store.list().then((l) => verlauf.draw(l)).catch(() => {});
   localStorage.setItem('cantoro-libsec', sec);
 }
 // ----- IMSLP: search here, the scores open on imslp.org -----
@@ -1924,7 +1948,7 @@ $('imForm').onsubmit = (e) => { e.preventDefault(); imSearch($('imQ').value); };
 $('imOpen').onclick = () => $('fileInput').click();
 $('imScan').onclick = () => openScan();
 $('libTabs').onclick = (e) => { const b = e.target.closest('[data-sec]'); if (b) libTab(b.dataset.sec); };
-libSection(localStorage.getItem('cantoro-libsec') === 'sets' ? 'sets' : 'mine');
+libSection(/^(sets|hist)$/.test(localStorage.getItem('cantoro-libsec')) ? localStorage.getItem('cantoro-libsec') : 'mine');
 // while the file browser is open the keyboard steps aside (more room for the list)
 new MutationObserver(() => { const on = !$('library').classList.contains('hidden'); $('app').classList.toggle('lib-open', on); $('dtFiles').setAttribute('aria-pressed', on); $('dtList').querySelectorAll('.dt.on').forEach((t) => t.setAttribute('aria-selected', !on)); if (!on) { library.stop(); if (activeTab === 'sing') setTimeout(() => { if (activeTab === 'sing' && !singWait) syncSing(); }, 40); } }).observe($('library'), { attributes: true, attributeFilter: ['class'] });
 
@@ -1971,7 +1995,7 @@ $('sAutoBackup').onchange = (e) => { settings.autoBackup = e.target.value; saveS
 const keepMode = () => settings.keep || 'folder';
 function syncKeep() {
   const k = keepMode(), f = folderState(); $('sKeep').value = k; $('sAutoBackup').value = settings.autoBackup || 'weekly'; $('sScans').checked = settings.keepScans !== false; $('sLayout').value = songDirs() ? 'song' : 'kind'; $('sAutoRow').classList.toggle('hidden', k === 'off' || (k === 'folder' && f.status === 'ok'));
-  $('sKeepTxt').textContent = k === 'off' ? 'Keine Fragen und keine Erinnerung. Der Abgleich zwischen Geräten läuft davon unabhängig.' : k === 'remind' ? 'Cantoro fragt nicht nach dem Ordner, sondern erinnert dich regelmäßig.' : !folderSupported() ? 'Dieser Browser erlaubt keinen Ordner. Cantoro erinnert dich stattdessen.' : f.status === 'none' ? 'Wähle oben einen Ordner. Bis dahin erinnert dich Cantoro.' : folderInApp() ? 'Nach jeder Änderung, ohne Nachfrage.' : 'Nach jeder Änderung. Fehlt der Zugriff, fragt der Browser beim ersten Klick in Noten oder Scannen.';
+  $('sKeepTxt').textContent = k === 'off' ? 'Keine Fragen und keine Erinnerung. Der Abgleich zwischen Geräten läuft davon unabhängig.' : k === 'remind' ? 'Cantoro fragt nicht nach dem Ordner, sondern erinnert dich regelmäßig.' : !folderSupported() ? 'Dieser Browser erlaubt keinen Ordner. Cantoro erinnert dich stattdessen.' : f.status === 'none' ? 'Wähle oben einen Ordner. Bis dahin erinnert dich Cantoro.' : folderInApp() ? 'Nach jeder Änderung, ohne Nachfrage.' : 'Nach jeder Änderung. Fehlt der Zugriff, fragt der Browser beim ersten Klick in Noten oder „Noten erkennen“.';
   scanKeep();
 }
 $('sKeep').onchange = (e) => { settings.keep = e.target.value; saveSettings(); folderAsked = false; if (keepMode() === 'folder' && folderState().status === 'ok') scheduleSync(300); if (keepMode() === 'off') $('backupNag').classList.add('hidden'); syncKeep(); };
@@ -2009,7 +2033,7 @@ async function syncDataUI() {
   $('dataFolderSync').classList.toggle('hidden', fs.status !== 'ok');
   $('dataFolderRe').classList.toggle('hidden', fs.status !== 'needs-permission');
   $('dataFolderOff').classList.toggle('hidden', fs.status === 'none');
-  $('dataFolderTxt').textContent = fs.status === 'ok' ? `${fs.name} · zuletzt abgeglichen ${ago(fs.last)}${fs.error ? ' · Fehler: ' + fs.error : ''}` : fs.status === 'needs-permission' ? folderInApp() ? 'Wähle den Ordner einmal aus. Danach sichert die App ohne Nachfrage.' : `${fs.name} – der Browser braucht nach dem Neustart deine Erlaubnis (er fragt beim ersten Klick in Noten oder Scannen)` : 'Alles zusätzlich als normale Dateien in einem Ordner deiner Wahl – wird automatisch abgeglichen.';
+  $('dataFolderTxt').textContent = fs.status === 'ok' ? `${fs.name} · zuletzt abgeglichen ${ago(fs.last)}${fs.error ? ' · Fehler: ' + fs.error : ''}` : fs.status === 'needs-permission' ? folderInApp() ? 'Wähle den Ordner einmal aus. Danach sichert die App ohne Nachfrage.' : `${fs.name} – der Browser braucht nach dem Neustart deine Erlaubnis (er fragt beim ersten Klick in Noten oder „Noten erkennen“)` : 'Alles zusätzlich als normale Dateien in einem Ordner deiner Wahl – wird automatisch abgeglichen.';
   $('dataShare').classList.toggle('hidden', !(navigator.canShare && matchMedia('(pointer: coarse)').matches));
   $('dataInfo').textContent = `Letzte Sicherung: ${ago(+(localStorage.getItem('cantoro-lastbackup') || 0))} · Datenformat v${SCHEMA} – ältere Daten und Sicherungen werden automatisch übernommen.`;
 }
@@ -2838,7 +2862,7 @@ $('fbKeys').onclick = () => { $('kbFold').click(); placeFocusBar(); fbWake(); };
 document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && scoreFocus && !pianoMode) setScoreFocus(false); });
 
 // ---------------- menu ----------------
-const TITLES = { sing: 'Noten · Singen', edit: 'Editor · Notensatz', play: 'Klavier', score: 'Noten', scan: 'Editor · Scannen', voice: 'Gesang', trainer: 'Training', tools: 'Metronom', settings: 'Einstellungen', guitar: 'Gitarre', arrange: 'Arrangieren', tune: 'Stimmgerät' };
+const TITLES = { sing: 'Noten · Singen', edit: 'Editor · Notensatz', play: 'Klavier', score: 'Noten', scan: 'Editor · Noten erkennen', voice: 'Gesang', trainer: 'Training', tools: 'Metronom', settings: 'Einstellungen', guitar: 'Gitarre', arrange: 'Arrangieren', tune: 'Stimmgerät' };
 function openMenu(on) {
   $('menu').classList.toggle('hidden', !on);
   if (on) {
@@ -6432,7 +6456,7 @@ cmd('playChords', 'Wiedergabe', 'Akkordsymbole mitspielen an/aus', () => { edito
 cmd('rec', 'Eingabe', 'Erkennen: zum Metronom spielen oder singen', () => $('edRec').click());
 cmd('recFree', 'Eingabe', 'Erkennen: frei am Klavier spielen, ohne Metronom', () => freePlay());
 cmd('sing', 'Eingabe', 'Singen (Vor-Eingabe)', () => $('edMicStep').click());
-cmd('scan', 'Eingabe', 'Noten scannen (Kamera)', openScan);
+cmd('scan', 'Eingabe', 'Noten erkennen (Foto, PDF)', openScan); cmd('camscan', 'Eingabe', 'Mit der Kamera scannen (nur PDF)', () => openCam());
 cmd('a2n', 'Eingabe', 'Aufnahme / Audiodatei in Noten umwandeln', () => $('edA2N').click());
 // piece
 cmd('keyDlg', 'Stück', 'Tonart / Vorzeichen / Tonartwechsel …', () => openKeyDlg('key'), { pal: 'layout', glyph: '<b>♯♭</b>' });
@@ -6620,12 +6644,12 @@ $('edGrace').onclick = () => editor.addGrace(true);
 // one search for everything: areas, pieces, settings and – in the editor – all its functions
 document.body.append($('cmdPal'), $('popMenu')); // the menu lies above every dialog
 let cmdSel = 0, cmdHits = [], cmdAll = [];
-const SEARCH_AREAS = [['play', 'Klavier', 'Tasten spielen'], ['score', 'Noten', 'Partitur ansehen üben'], ['edit', 'Editor: Notensatz', 'Noten bearbeiten schreiben ändern'], ['scan', 'Editor: Scannen', 'Noten scannen Kamera Foto PDF Notenerkennung OMR'], ['voice', 'Gesang', 'singen Stimme Tonhöhe einsingen'], ['trainer', 'Training', 'Üben Gehörbildung Noten lesen Übungsplan'], ['tune', 'Stimmgerät', 'stimmen Kammerton'], ['tools', 'Metronom & Aufnahmen', 'Takt Tempo Aufnahme'], ['arrange', 'Arrangieren', 'Chorsatz SATB Klaviersatz Streichquartett Bläser Leadsheet Begleitung Arrangement'], ['guitar', 'Gitarre', 'Griffe Akkorde Griffbrett'], ['settings', 'Einstellungen', '']];
+const SEARCH_AREAS = [['play', 'Klavier', 'Tasten spielen'], ['score', 'Noten', 'Partitur ansehen üben'], ['edit', 'Editor: Notensatz', 'Noten bearbeiten schreiben ändern'], ['scan', 'Editor: Noten erkennen', 'Noten scannen Kamera Foto PDF Notenerkennung OMR'], ['voice', 'Gesang', 'singen Stimme Tonhöhe einsingen'], ['trainer', 'Training', 'Üben Gehörbildung Noten lesen Übungsplan'], ['tune', 'Stimmgerät', 'stimmen Kammerton'], ['tools', 'Metronom & Aufnahmen', 'Takt Tempo Aufnahme'], ['arrange', 'Arrangieren', 'Chorsatz SATB Klaviersatz Streichquartett Bläser Leadsheet Begleitung Arrangement'], ['guitar', 'Gitarre', 'Griffe Akkorde Griffbrett'], ['settings', 'Einstellungen', '']];
 function searchItems(recs) {
   const go = (id, g, label, run, more = '') => ({ id, g, label, run, more });
   const files = () => { navTo('score'); $('library').classList.remove('hidden'); renderLibrary(); };
   const it = SEARCH_AREAS.map(([t, l, m]) => go('go-' + t, 'Bereich', l, () => navTo(t), m));
-  it.push(go('x-files', 'Noten', 'Dateien und Bibliothek', files, 'Ordner PDF'), go('x-open', 'Noten', 'Datei öffnen …', () => { files(); $('fileInput').click(); }, 'capella MusicXML MIDI PDF Foto'), go('x-scan', 'Noten', 'Noten scannen (Foto, PDF)', () => { omr.title = ''; omrOpen(true); }, 'Kamera Erkennung Bild'), go('x-new', 'Noten', 'Neues Stück schreiben', () => openNewDlg(), 'Notensatz'));
+  it.push(go('x-files', 'Noten', 'Dateien und Bibliothek', files, 'Ordner PDF'), go('x-open', 'Noten', 'Datei öffnen …', () => { files(); $('fileInput').click(); }, 'capella MusicXML MIDI PDF Foto'), go('x-cam', 'Noten', 'Mit der Kamera scannen (PDF)', () => openCam(), 'Scanner abfotografieren einscannen Papier'), go('x-scan', 'Noten', 'Noten erkennen (Foto, PDF)', () => { omr.title = ''; omrOpen(true); }, 'Kamera Erkennung Bild'), go('x-new', 'Noten', 'Neues Stück schreiben', () => openNewDlg(), 'Notensatz'));
   for (const b of document.querySelectorAll('#menu [data-act]:not(.hidden)')) if (b.dataset.act !== 'find') it.push(go('m-' + b.dataset.act, 'Aktion', b.textContent.trim(), () => b.click()));
   it.push(go('x-folder', 'Daten', 'Ganzen Ordner einlesen …', () => einlesen.pickFolder(), 'importieren Unterordner viele Dateien'), go('x-twice', 'Daten', 'Doppelte Stücke suchen …', () => einlesen.doubles(), 'Dubletten Duplikate'), go('x-later', 'Daten', 'Platzhalter anlegen …', () => einlesen.placeholders(), 'fehlende Noten'), go('x-names', 'Daten', 'Anzeige der Namen in den Dateien …', () => nameDialog(), 'Titelformat Liste'), go('x-pair', 'Noten', 'Geräte verbinden (führen, folgen, wie ein Buch) …', () => paar.panel(), 'Tablets koppeln zusammen blättern'));
   it.push(go('x-backup', 'Daten', 'Sicherung speichern (ZIP)', () => $('backupBtn').click(), 'Backup'), go('x-restore', 'Daten', 'Sicherung laden …', () => $('restoreInput').click(), 'Backup wiederherstellen'), go('x-ms', 'Daten', 'MobileSheets-Sicherung übernehmen …', msPick, 'msb msf Import Umzug'));
@@ -7086,7 +7110,7 @@ function tmClick(e) {
   if (t !== 'ok') { tmShow(); return; }
   const at = plaus ? plaus.i : 0, m = tm.m; editor.snapshot(); const r = tmTry(editor.sc), txt = tm.time; tmClose(); editor.sel = Math.min(editor.sel, editor.ev.length - 1); editor.anchor = null; editor.msel = []; editor.changed(); plausOpen({ from: at }).then(() => chkSync(m)); toast(`${txt}${r.changed ? ` · ${r.changed} ${r.changed === 1 ? 'Takt' : 'Takte'} angepasst` : ''}. Rückgängig geht mit dem Pfeil.`, 3000);
 }
-const plausPin = () => { const S = editor.sc.scan; return chkSheetBtn('p') + (scanChk && editor.undoStack.length ? `<button class="btn ghost" data-p="undo" title="Rückgängig" aria-label="Rückgängig">${ico('undo')}</button>` : '') + (S && S.id && S.bars ? `<button class="btn ghost" data-p="pin" title="${scanChk ? 'Im Notensatz weiter prüfen' : 'Fest auf der Scannen-Seite prüfen, neben dem ganzen Blatt'}" aria-label="${scanChk ? 'Im Notensatz weiter prüfen' : 'Auf der Scannen-Seite prüfen'}">${ico(scanChk ? 'pen' : 'pin')}</button>` : ''); };
+const plausPin = () => { const S = editor.sc.scan; return chkSheetBtn('p') + (scanChk && editor.undoStack.length ? `<button class="btn ghost" data-p="undo" title="Rückgängig" aria-label="Rückgängig">${ico('undo')}</button>` : '') + (S && S.id && S.bars ? `<button class="btn ghost" data-p="pin" title="${scanChk ? 'Im Notensatz weiter prüfen' : 'Fest auf der Seite „Noten erkennen“ prüfen, neben dem ganzen Blatt'}" aria-label="${scanChk ? 'Im Notensatz weiter prüfen' : 'Auf der Seite „Noten erkennen“ prüfen'}">${ico(scanChk ? 'pen' : 'pin')}</button>` : ''); };
 const plausSmall = (l) => { const w = l.filter((q) => q.type === 'text').length, n = l.length - w, a = [w && (w === 1 ? 'ein Wort' : w + ' Wörter'), n && (n === 1 ? 'eine einzelne Note' : n + ' einzelne Noten')].filter(Boolean); return `Schlecht zu lesen war${l.length > 1 ? 'en' : ''} noch ${a.join(' und ')}, vermutlich stimmt das meiste.`; };
 // what was put right without asking; a tap shows the place
 const plausAuto = () => { const l = (editor.sc.scan && editor.sc.scan.auto) || []; return l.length ? `<details class="pl-au"><summary>${l.length === 1 ? 'Eine Stelle' : l.length + ' Stellen'} selbst berichtigt</summary><div>${l.map((q, i) => `<button data-p="auto" data-i="${i}">Takt ${q.bar} · ${esc(editor.staffLabel(q.gi))}: ${esc(q.t)}</button>`).join('')}</div></details>` : ''; };
@@ -7528,14 +7552,14 @@ $('omrKey').innerHTML = '<option value="auto">Automatisch</option>' + $('edKey')
 // Scanning is an area of its own. on: a new scan (keep: go on with the pages that are there), off: back to where one came from
 function omrOpen(on, keep = false) {
   if (!on) { if (activeTab === 'scan') { const lib = omr.lib; showTab(omr.from || 'edit'); if (lib) $('library').classList.remove('hidden'); } return; }
-  if (!keep) omrReset();
+  if (!keep || (omr.plain && !omr.toPlain)) omrReset(); omrPlain(!!omr.toPlain); omr.toPlain = false;
   if (activeTab !== 'scan') omr.lib = !$('library').classList.contains('hidden'); $('library').classList.add('hidden');
   if (activeTab === 'scan') omrEnter(omr.from); else showTab('scan');
 }
 function omrReset() {
   if (omr.busy) { omrHalt(); omr.run++; omr.busy = false; $('omrBusy').classList.add('hidden'); scanOn = false; applyWakeLock(); if (omr.job) { omr.job.busy = null; omrKeep(); } } // stays on the list of unfinished scans
   if (omr.crop) omrCropEnd();
-  $('omrNew').disabled = true; omr.title = ''; omr.pages = []; omr.rest = []; omr.results = []; omr.cur = -1; omr.done = false; omr.sc = null; omr.scOf = null; omr.job = null; omr.live = null; omr.look = false; clearTimeout(liveT); liveBar(); omrPdfs.forEach((q) => q.then((l) => l.close()).catch(() => {})); omrPdfs.clear();
+  $('omrNew').disabled = true; omr.title = ''; omr.pages = []; omr.rest = []; omr.results = []; omr.cur = -1; omr.done = false; omr.sc = null; omr.scOf = null; omr.job = null; omr.live = null; omr.look = false; omr.into = null; omrPlain(false); clearTimeout(liveT); liveBar(); omrPdfs.forEach((q) => q.then((l) => l.close()).catch(() => {})); omrPdfs.clear();
   $('omrKey').value = 'auto'; $('omrClef').value = 'auto'; $('omrInfo').textContent = '';
   $('omrCanvas').classList.add('hidden'); $('omrEmpty').classList.remove('hidden'); omrMark('');
 }
@@ -7566,7 +7590,42 @@ function omrStopCam() {
 const scanLib = () => import('./pagescan.js');
 settings.scan = { auto: false, cam: '', ...(settings.scan || {}) };
 // photos that were not turned into a piece yet are still there when the dialog opens again
-function openScan() { omrOpen(true, true); }
+function openScan() { if (omr.plain) { omr.plain = false; } omrOpen(true, true); }
+// ----- scan with the camera only: the pages become a clean PDF, nothing is recognised (js/scanbild.js). into: a piece that gets the pages -----
+const scanFine = () => import('./scanbild.js'), autoOn = () => (omr.plain ? omr.plainAuto : settings.scan.auto);
+settings.scan = { look: 'sw', pow: 50, cut: true, ...settings.scan };
+function openCam(into = null) {
+  if (omr.busy) { toast('Es werden gerade noch Noten erkannt. Danach geht es mit der Kamera weiter.', 3500); return; }
+  const go = omr.plain && omr.pages.length && (omr.into || {}).id === (into || {}).id; if (!go && (omr.pages.length || omr.live)) omrReset(); // what was there stays on the list of unfinished scans
+  omr.toPlain = true; omr.plainAuto = true; omrOpen(true, true); omr.into = into; omrPlain(true); omrTray(); if (!omr.stream) omrStartCam();
+}
+function omrPlain(on) {
+  omr.plain = !!on; $('omr').classList.toggle('omr-plain', !!on); const h = $('omrHead'); h.querySelector('span').textContent = on ? (omr.into ? `Seiten für „${omr.into.name}“` : 'Mit der Kamera scannen') : 'Noten erkennen'; h.querySelector('use').setAttribute('href', on ? '#i-camera' : '#i-omr');
+  $('ofSave').querySelector('span').textContent = omr.into ? 'An das Stück anfügen' : 'Als PDF speichern'; $('omrFine').querySelector('.of-name').classList.toggle('hidden', !!omr.into); if (!on) return;
+  const n = $('ofName'); if (document.activeElement !== n) { n.value = omr.title && omr.title !== 'Fotografierte Noten' ? omr.title : ''; n.placeholder = plainName(); }
+  $('ofPow').value = settings.scan.pow; $('ofCut').checked = settings.scan.cut; $('omrFine').querySelectorAll('.of-look button').forEach((b) => b.classList.toggle('active', b.dataset.k === settings.scan.look)); $('omrFine').querySelector('.of-pow').classList.toggle('off', settings.scan.look === 'foto');
+}
+const plainName = () => 'Scan ' + new Date().toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });
+$('omrFine').querySelector('.of-look').innerHTML = [['sw', 'Schwarz-Weiß'], ['grau', 'Grau'], ['farbe', 'Farbe'], ['foto', 'Original']].map(([k, t]) => `<button class="segb" data-k="${k}">${t}</button>`).join('');
+{
+  const again = () => { saveSettings(); omrPlain(true); clearTimeout(omr.fineT); omr.fineT = setTimeout(() => omrPeek(), 60); };
+  $('omrFine').querySelector('.of-look').onclick = (e) => { const b = e.target.closest('button'); if (b) { settings.scan.look = b.dataset.k; again(); } };
+  $('ofPow').oninput = () => { settings.scan.pow = +$('ofPow').value; again(); }; $('ofCut').onchange = () => { settings.scan.cut = $('ofCut').checked; again(); };
+  $('ofName').oninput = () => { omr.title = $('ofName').value.trim(); }; $('ofName').onchange = () => { if (omr.pages.length) omrKeep(); };
+}
+// one page finished: straight, evened out, turned. { c, box }
+async function finePage(p, max) {
+  const B = await scanFine(), src = await p.get(), had = p.lean, turn = omrTurn(p); if (had == null || p.leanAt !== turn + '|' + JSON.stringify(p.quad) + p.half) p.lean = null;
+  let c; if (p.photo || omr.plain) { c = B.refine(src, { look: settings.scan.look, power: settings.scan.pow / 100, turn, max, lean: p.lean }); } else c = B.refine(src, { look: 'foto', turn, max });
+  if (src !== c) letGo(src); return { c, box: settings.scan.cut ? B.boxOf(c) : null };
+}
+$('omrReco').onclick = () => { if (omr.busy) return; omr.into = null; omrPlain(false); omr.pages.forEach((p) => { p.skip = false; }); omrChanged(); omrKeep(); omrRead(); };
+$('omrPdf').onclick = () => { if (omr.busy || !omr.pages.length) return; omr.plainAuto = true; omrPlain(true); if (omr.cur < 0) omr.cur = 0; omrTray(); omrPeek(); };
+/** a file from the list goes to the recognition */
+async function recoFile(r) {
+  if (omr.busy) { toast('Es werden gerade schon Noten erkannt.', 2500); return; }
+  const x = await store.full(r); if (!x) return; omrOpen(true); omr.title = r.name; omrFiles([new File([x.data], x.file || 'Noten.pdf', { type: x.mime || (docKind(x) === 'pdf' ? 'application/pdf' : 'image/png') })]);
+}
 $('omrCamBtn').onclick = () => { if (!$('omr').classList.contains('omr-opening')) omrStartCam(); };
 async function omrStartCam(id = settings.scan.cam) {
   omrStopCam();
@@ -7591,7 +7650,7 @@ async function omrStartCam(id = settings.scan.cam) {
     // many Android phones only say a moment later what the camera can do
     if (!omr.torch) (async () => { for (const ms of [350, 900]) { await new Promise((q) => setTimeout(q, ms)); if (old() || !omr.stream) return; await omrAbilities(); if (omr.torch) return; } })();
     navigator.mediaDevices.enumerateDevices().then((l) => { const cams = l.filter((d) => d.kind === 'videoinput' && d.deviceId), rear = cams.filter((d) => !/front|vorder|user|facetime/i.test(d.label)); omr.cams = rear.length > 1 ? rear : cams; $('omrSwitch').classList.toggle('hidden', !omr.stream || omr.cams.length < 2); }).catch(() => {});
-    omrAuto(settings.scan.auto);
+    omrAuto(autoOn());
     omrTray(); omrWatch();
   } catch (err) {
     if (old()) { if (mine) mine.getTracks().forEach((t) => t.stop()); return; }
@@ -7675,10 +7734,10 @@ $('omrZoom').onclick = () => { const c = omr.caps.zoom; omrZoomTo(omr.zoom < c.m
 // ----- the outline of the sheet in the live picture, and the automatic shutter -----
 const OMR_HINT = { search: 'Blatt suchen …', near: 'Näher heran', dark: 'Zu dunkel: mehr Licht oder Blitz', focus: 'Stelle scharf …', hold: 'Ruhig halten …', done: 'Aufgenommen – nächste Seite auflegen' };
 function omrAuto(on) {
-  settings.scan.auto = !!on; $('omrAuto').classList.toggle('active', !!on); $('omrAuto').setAttribute('aria-pressed', !!on);
+  if (omr.plain) omr.plainAuto = !!on; else settings.scan.auto = !!on; $('omrAuto').classList.toggle('active', !!on); $('omrAuto').setAttribute('aria-pressed', !!on);
   if (omr.shot) omr.shot.reset(); $('omrShot').style.setProperty('--p', 0);
 }
-$('omrAuto').onclick = () => { omrAuto(!settings.scan.auto); saveSettings(); toast(settings.scan.auto ? 'Automatik an: Leg das Blatt flach hin, das Foto kommt von selbst.' : 'Automatik aus', 2500); };
+$('omrAuto').onclick = () => { omrAuto(!autoOn()); saveSettings(); toast(autoOn() ? 'Automatik an: Leg das Blatt flach hin, das Foto kommt von selbst.' : 'Automatik aus', 2500); };
 function omrGuide(quad, cls = '') {
   const g = $('omrGuide'); g.classList.toggle('hidden', !quad); if (!quad) return;
   const b = omrBox(); g.setAttribute('viewBox', '0 0 1000 1000'); Object.assign(g.style, { left: b.x + 'px', top: b.y + 'px', width: b.w + 'px', height: b.h + 'px' });
@@ -7691,7 +7750,7 @@ async function omrWatch() {
     const t0 = performance.now(); let hint = '';
     if (!omr.shooting && !document.hidden && v.videoWidth) {
       try {
-        const im = S.smallGray(v, 320), f = S.findPage(im), au = settings.scan.auto; let u = null;
+        const im = S.smallGray(v, 320), f = S.findPage(im), au = autoOn(); let u = null;
         if (f && au) {
           // focus is judged on real camera pixels in the middle of the sheet
           const cx = f.quad.reduce((a, q) => a + q[0], 0) / 4, cy = f.quad.reduce((a, q) => a + q[1], 0) / 4, n = Math.min(480, v.videoWidth, v.videoHeight);
@@ -7791,8 +7850,8 @@ async function omrShoot(auto = false) {
     const q = S.sharpness(S.smallGray(pic, 1600), p.quad); p.blur = q.contrast > 25 && q.sharp < OMR_BLUR;
     omr.pages.push(p); omrKeep();
     if (pic.close) pic.close();
-    if (!omr.title) omr.title = 'Fotografierte Noten';
-    if (omr.shot) omr.shot.taken(auto || settings.scan.auto ? omr.sig : null);
+    if (!omr.title && !omr.plain) omr.title = 'Fotografierte Noten';
+    if (omr.shot) omr.shot.taken(auto || autoOn() ? omr.sig : null);
     omrFocusFree(); omrTray(); $('omrTray').scrollLeft = 1e6;
     if (p.blur) toast(`Seite ${omr.pages.length} wirkt unscharf. Am besten löschen und noch einmal aufnehmen.`, 4000);
   } catch (err) { if (omr.shot) omr.shot.reset(); toast('Das Foto hat nicht geklappt: ' + err.message, 3500); } finally { omr.shooting = false; $('omrShot').disabled = false; $('omrShot').style.setProperty('--p', 0); }
@@ -7805,7 +7864,7 @@ $('omrRead').onclick = () => { omrStopCam(); omrRead(); };
 const omrTurn = (p) => (p.turn != null ? p.turn : p.res ? p.res.turn || 0 : 0);
 function omrThDraw(el, p) { const t = omrTurn(p), c = document.createElement('canvas'), q = t % 2, w = p.thumb.width, h = p.thumb.height; c.width = q ? h : w; c.height = q ? w : h; const g = c.getContext('2d'); g.translate(c.width / 2, c.height / 2); g.rotate((t * Math.PI) / 2); g.drawImage(p.thumb, -w / 2, -h / 2); el.replaceChildren(c); }
 function omrTray() {
-  const P = omr.pages, box = $('omrTray'), todo = omrTodo().length, open = P.filter((p) => !p.res && !p.pend).length, tick = P.length > 1 && !omr.busy && !omr.stream;
+  const P = omr.pages, box = $('omrTray'), todo = omrTodo().length, open = P.filter((p) => !p.res && !p.pend).length, tick = P.length > 1 && !omr.busy && !omr.stream && !omr.plain;
   if (omr.cur >= P.length) omr.cur = P.length - 1;
   const left = box.scrollLeft; box.classList.toggle('hidden', !P.length);
   box.innerHTML = '';
@@ -7822,9 +7881,9 @@ function omrTray() {
   $('omrPgNo').textContent = omr.cur >= 0 ? `Seite ${omr.cur + 1}` : '';
   $('omrSplit').classList.toggle('active', !!(P[omr.cur] && P[omr.cur].half != null));
   $('omrPrev').disabled = omr.cur <= 0; $('omrNext').disabled = omr.cur < 0 || omr.cur >= P.length - 1;
-  $('omrRead').classList.toggle('hidden', !open || !!omr.busy); $('omrRead').disabled = !todo;
+  $('omrRead').classList.toggle('hidden', !open || !!omr.busy || !!omr.plain); $('omrRead').disabled = !todo;
   $('omrRead').querySelector('span').textContent = !todo ? 'Keine Seite gewählt' : P.some((p) => p.res) ? `Weiterlesen (${todo} ${todo > 1 ? 'Seiten' : 'Seite'})` : todo < P.length ? `${todo} von ${P.length} Seiten lesen` : todo > 1 ? `${todo} Seiten lesen` : 'Noten lesen';
-  $('omr').classList.toggle('omr-has', P.length > 0 && !omr.busy && !omr.stream && omr.results.length > 0);
+  $('omr').classList.toggle('omr-has', P.length > 0 && !omr.busy && !omr.stream && !omr.plain && omr.results.length > 0);
   $('omr').classList.toggle('omr-pages', P.length > 0); $('omrBin').classList.toggle('hidden', !P.length || !!omr.stream);
   if (!omr.stream) { const tip = $('omr').classList.contains('omr-has') && !omr.busy; $('omrHint').textContent = tip ? 'Falsche Note? Im Bild antippen' : ''; $('omrHint').classList.toggle('hidden', !tip); }
 }
@@ -7834,7 +7893,7 @@ function omrChanged() {
   omrTray(); if (omr.live) liveSoon();
   if (!omr.busy) omrKeep();
   if (!omr.pages.length) { omr.sc = null; $('omrInfo').textContent = ''; $('omrCanvas').classList.add('hidden'); if (!omr.stream) $('omrEmpty').classList.remove('hidden'); return; }
-  if (omr.results.length && !omr.busy && !omr.stream) return omrShow(); if (omr.cur >= 0) omrPeek();
+  if (omr.results.length && !omr.busy && !omr.stream && !omr.plain) return omrShow(); if (omr.cur >= 0) omrPeek();
 }
 // look at another page; while pages are being read the picture then stays on it
 function omrGo(i) { if (!omr.pages[i] || omr.stream || omr.crop) return; omr.look = true; omr.cur = i; omrTray(); omrPeek(); }
@@ -7845,6 +7904,7 @@ function omrDelete(i) { if (omr.busy) { toast('Einen Moment, die Seiten werden n
 async function omrPeek(have = null) {
   if (omr.zoom0) omr.zoom0();
   const p = omr.pages[omr.cur]; if (!p || omr.stream) return;
+  if (omr.plain && !omr.crop) { const no = (omr.drawn = (omr.drawn || 0) + 1), cv = $('omrCanvas'), r = await finePage(p, 1700); if (omr.pages[omr.cur] !== p || omr.stream || omr.crop || omr.drawn !== no) { letGo(r.c); return; } const [q] = (await scanFine()).cuts([{ w: r.c.width, h: r.c.height, box: r.box }]); cv.width = q.w; cv.height = q.h; cv.getContext('2d').drawImage(r.c, -q.x, -q.y); letGo(r.c); cv.classList.remove('hidden'); $('omrEmpty').classList.add('hidden'); return; }
   if (p.res) { omrDraw(p.res); return; }
   const no = (omr.drawn = (omr.drawn || 0) + 1), src = have || await p.get(); if (omr.pages[omr.cur] !== p || omr.stream || omr.drawn !== no) { if (!have) letGo(src); return; }
   const w = src.naturalWidth || src.width, h = src.naturalHeight || src.height, k = Math.min(1, 1600 / Math.max(w, h)), t = omrTurn(p), c = $('omrCanvas');
@@ -7940,25 +8000,30 @@ $('omrCropOk').onclick = async () => {
   omrCropEnd(); for (const q of omr.pages) if (q.raw === p.raw) await omrRenew(q);
 };
 
-// ----- the pages as one PDF among the files, like from a copier -----
-$('omrPdf').onclick = async () => {
+// ----- the pages as one PDF among the files, like from a copier; or at the end of a piece -----
+$('ofSave').onclick = async () => {
   if (omr.busy || !omr.pages.length) return;
-  omr.busy = true; const run = (omr.run = (omr.run || 0) + 1), bar = $('omrBusy'), n = omr.pages.length, imgs = []; bar.classList.remove('hidden'); omrTray();
+  omr.busy = true; const run = (omr.run = (omr.run || 0) + 1), bar = $('omrBusy'), n = omr.pages.length, imgs = [], into = omr.into; bar.classList.remove('hidden'); omrTray(); $('omrFine').classList.add('off');
   try {
-    const S = await scanLib(), X = await import('./export.js');
+    const B = await scanFine(), X = await import('./export.js'), S = [];
     for (let i = 0; i < n; i++) {
       const p = omr.pages[i]; bar.querySelector('b').textContent = n > 1 ? `PDF: Seite ${i + 1} von ${n} …` : 'PDF wird erstellt …'; bar.querySelector('i').style.width = Math.round((i / n) * 100) + '%';
       await new Promise((r) => setTimeout(r, 30));
-      const src = await p.get(); if (omr.run !== run) return;
-      let c = p.photo ? S.cleanPage(src) : src; const t = omrTurn(p);
-      if (t || !c.getContext) { const w = c.naturalWidth || c.width, h = c.naturalHeight || c.height, o = document.createElement('canvas'); o.width = t % 2 ? h : w; o.height = t % 2 ? w : h; const g = o.getContext('2d'); g.translate(o.width / 2, o.height / 2); g.rotate((t * Math.PI) / 2); g.drawImage(c, -w / 2, -h / 2); c = o; }
-      imgs.push({ w: c.width, h: c.height, data: new Uint8Array(await (await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.82))).arrayBuffer()) });
-      if (src.close) src.close();
+      const { c, box } = await finePage(p, 2800); if (omr.run !== run) return;
+      S.push({ w: c.width, h: c.height, box, blob: await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.92)) }); letGo(c); // kept small: only one big picture at a time
     }
-    const name = omr.title || 'Fotografierte Noten', blob = X.imagesPdf(imgs, { title: name });
-    await store.put('scores', { id: 's' + Date.now() + Math.random().toString(36).slice(2, 7), name, file: name.replace(/[\\/:*?"<>|]/g, '') + '.pdf', mime: 'application/pdf', data: await blob.arrayBuffer(), added: Date.now(), opened: Date.now(), fav: false, settings: {}, ann: {}, folder: '' });
-    renderLibrary(); toast(`„${name}“ liegt als PDF unter Üben → Dateien`, 3500);
-  } catch (e) { console.error(e); toast('Das PDF ließ sich nicht erstellen: ' + e.message, 4000); } finally { if (omr.run === run) { omr.busy = false; bar.classList.add('hidden'); omrTray(); } }
+    // all margins are known now: every page is cut to the same measure
+    const C = B.cuts(S);
+    for (let i = 0; i < n; i++) { const m = await createImageBitmap(S[i].blob), c = document.createElement('canvas'), q = C[i]; c.width = q.w; c.height = q.h; c.getContext('2d').drawImage(m, -q.x, -q.y); m.close(); imgs.push({ w: q.w, h: q.h, data: new Uint8Array(await (await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.86))).arrayBuffer()) }); letGo(c); S[i].blob = null; if (omr.run !== run) return; }
+    const name = into ? into.name : omr.title && omr.title !== 'Fotografierte Noten' ? omr.title : plainName(), data = await X.imagesPdf(imgs, { title: name }).arrayBuffer(), view = settings.scan.cut ? { trim: 0 } : {};
+    let rec = { id: 's' + Date.now() + Math.random().toString(36).slice(2, 7), name, file: name.replace(/[\\/:*?"<>|]/g, '') + '.pdf', mime: 'application/pdf', data, added: Date.now(), opened: Date.now(), fav: false, settings: {}, ann: {}, view, folder: libFolders.some((f) => f.id === libSel) ? libSel : '' };
+    const old = into && await store.get('scores', into.id);
+    if (old) rec = { ...old, ...await pieces.compose([await pieces.part(old), { name, bytes: new Uint8Array(data), ann: {}, view: {} }]), file: old.file.replace(/\.[^.]+$/, '') + '.pdf', mime: 'application/pdf', edited: Date.now() };
+    // the photos are not needed any more, except when they belong to a scan whose notes are recognised
+    const job = omr.job, read = omr.pages.some((p) => p.res); omr.busy = false; bar.classList.add('hidden');
+    if (!read) { if (job) { job.gone = true; omr.job = null; } omrReset(); omrTray(); if (job) keepQ = keepQ.then(() => dropJob(job.id)).catch(() => {}); } else omrPlain(false);
+    await pieceShow(rec); toast(old ? `${n > 1 ? n + ' Seiten' : 'Eine Seite'} an „${name}“ angefügt` : `„${name}“ liegt als PDF in den Dateien`, 3500);
+  } catch (e) { console.error(e); toast('Das PDF ließ sich nicht erstellen: ' + e.message, 4000); } finally { if (omr.run === run) { omr.busy = false; bar.classList.add('hidden'); $('omrFine').classList.remove('off'); if (activeTab === 'scan') omrTray(); } }
 };
 // an opened PDF: its pages are drawn one at a time when they are needed
 const omrPdfs = new Map();
@@ -8043,7 +8108,7 @@ function pageSet(s, n) {
 }
 const pageText = (L) => { const out = []; for (let i = 0; i < L.length;) { let j = i; while (L[j + 1] === L[j] + 1) j++; out.push(j > i ? `${L[i]}–${L[j]}` : `${L[i]}`); i = j + 1; } return out.join(', '); };
 function omrPickBar() {
-  const P = omr.pages, open = P.filter((p) => !p.res && !p.pend), on = !omr.busy && !omr.stream && !omr.crop && P.length > 1 && open.length > 0, b = $('omrPick'); b.classList.toggle('hidden', !on); if (!on) return;
+  const P = omr.pages, open = P.filter((p) => !p.res && !p.pend), on = !omr.busy && !omr.stream && !omr.crop && P.length > 1 && open.length > 0 && !omr.plain, b = $('omrPick'); b.classList.toggle('hidden', !on); if (!on) return;
   const i = b.querySelector('input'); if (document.activeElement !== i) { i.value = pageText(P.map((p, k) => (p.res || p.skip ? 0 : k + 1)).filter(Boolean)); i.classList.remove('bad'); }
 }
 const omrPickSet = (f) => { omr.pages.forEach((p, i) => { if (!p.res) p.skip = !f(p, i); }); omrTray(); omrKeep(); };
@@ -8061,10 +8126,10 @@ function omrNext() {
 let keepQ = Promise.resolve();
 function omrKeep(pg = null) {
   const job = omr.job || (omr.pages.length ? (omr.job = newJob()) : null); if (!job) return keepQ;
-  (omr.rest || []).forEach((p) => { p.skip = true; }); const pages = [...omr.pages, ...(omr.rest || [])], title = omr.title;
+  (omr.rest || []).forEach((p) => { p.skip = true; }); const pages = [...omr.pages, ...(omr.rest || [])], title = omr.title, plain = !!omr.plain;
   return (keepQ = keepQ.then(async () => {
     if (job.gone) return; if (!pages.length) { job.gone = true; if (omr.job === job) omr.job = null; await dropJob(job.id); return; }
-    await saveJob(job, pages, title); if (pg && pg.res) await savePage(pg);
+    job.plain = plain; await saveJob(job, pages, title); if (pg && pg.res) await savePage(pg);
   }).catch((e) => { console.warn('Scan sichern:', e); if (!omr.full && /Quota/i.test(e.name + e.message)) { omr.full = true; toast('Der Speicher ist voll: Die Seiten können nicht zwischengespeichert werden.', 4000); } }));
 }
 // closed on purpose, or closed by the system while another app was in front: no crash
@@ -8083,7 +8148,7 @@ async function omrOld() {
     if (!P.length) { toast('Dieser Scan lässt sich nicht mehr laden.', 3000); await dropJob(j.id).catch(() => {}); omrOld(); return; }
     omr.job = { ...newJob(), id: j.id, soft: +(j.soft || 0) };
     if (j.busy && !byPurpose(j.id)) { omr.job.soft++; omr.job.hurt = j.busy; } // the page of the crash is read carefully, after a second crash all of them
-    scanBye(false); omr.title = j.title;
+    scanBye(false); omr.title = j.title; if (j.plain) { omr.plainAuto = true; omrPlain(true); }
     for (const q of P) {
       const p = omrPage(q.page != null ? async (w) => (await omrPdf(q.blob))[q.page](w) : blobPage(q.blob), { photo: q.photo, from: { blob: q.blob, page: q.page } });
       Object.assign(p, { key: q.key, quad: q.quad, half: q.half, turn: q.turn, blur: q.blur, skip: !!q.skip && !q.res, res: q.res });
@@ -8103,7 +8168,7 @@ async function scanStay(sc, imgs, pages) {
   try { await putScan({ id, at: Date.now(), title: sc.title || 'Scan', pages: imgs.length, size, thumb, files, first: s, now: s }); await savePics(id, imgs); }
   catch (e) { // no room for the originals: at least the pages for the check
     console.warn('Scan aufheben:', e); await dropScan(id).catch(() => {}); await savePics(id, imgs).catch(() => {});
-    toast('Der Speicher ist voll: Die Originale dieses Scans konnten nicht aufgehoben werden. Unter „Editor → Scannen“ kannst du ältere Scans löschen.', 5000);
+    toast('Der Speicher ist voll: Die Originale dieses Scans konnten nicht aufgehoben werden. Unter „Editor → Noten erkennen“ kannst du ältere Scans löschen.', 5000);
   }
 }
 const mbOf = (n) => (n > 1e5 ? (n / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.round(n / 1024) + ' KB');
@@ -8261,7 +8326,7 @@ async function omrRead() {
   omr.busy = false; job.busy = null; scanOn = false; applyWakeLock(); bar.classList.add('hidden'); omr.ms = Math.round(performance.now() - t0); omr.msN = Math.round(tNotes); omr.how = net.how();
   if (omr.hold) { const k = omr.pages.findIndex((p) => !p.res && !p.pend); if (k > 0) omr.cur = k - 1; }
   omrMark(''); liveBar(); await omrChanged();
-  if (activeTab !== 'scan' && omr.run === run) { omrMark('ready'); toast(err ? 'Beim Scannen gab es ein Problem. Mehr unter „Editor → Scannen“.' : 'Die Noten sind gelesen. Öffne sie unter „Editor → Scannen“.', 4500); }
+  if (activeTab !== 'scan' && omr.run === run) { omrMark('ready'); toast(err ? 'Beim Erkennen gab es ein Problem. Mehr unter „Editor → Noten erkennen“.' : 'Die Noten sind gelesen. Öffne sie unter „Editor → Noten erkennen“.', 4500); }
   if (err) $('omrInfo').textContent = (omr.results.length ? 'Nicht jede Seite ließ sich lesen: ' : 'Erkennung fehlgeschlagen: ') + err.message;
 }
 // ----- a document that is still being read: its finished pages are a piece already, beside the reading it can be checked and
@@ -8304,7 +8369,7 @@ async function liveStep() {
       while (nq || tm || (editor.play && scanTab(l.id) === docs.active)) { liveWait = true; liveBar(); if (!editor.play && !(nq && nq.draft) && performance.now() - lastTouch > 6000) { tmClose(); nqClose(); await new Promise((ok) => setTimeout(ok, 700)); if (!nq && !tm) break; } await new Promise((ok) => setTimeout(ok, 500)); if (omr.live !== l) { liveWait = false; return; } } liveWait = false;
       await l.kept; const tab = scanTab(l.id), g = liveOld[l.id] || (liveOld[l.id] = { full, base: {} }), rec = await getScan(l.id).catch(() => null), here = tab && tab === docs.active, cur = here ? editor.sc : tab ? readDoc(tab) : rec && JSON.parse(rec.now);
       if (!cur || !cur.scan) { omr.live = null; liveBar(); return; }
-      const k = (cur.scan.from || []).length, sc = liveGrow(cur, full, g.base[k] ? JSON.parse(g.base[k]) : null); if (!sc) { omr.live = null; liveBar(); toast('Die neuen Seiten haben andere Notenzeilen. Du findest sie danach unter „Editor → Scannen“ als eigenes Stück.', 5000); return; }
+      const k = (cur.scan.from || []).length, sc = liveGrow(cur, full, g.base[k] ? JSON.parse(g.base[k]) : null); if (!sc) { omr.live = null; liveBar(); toast('Die neuen Seiten haben andere Notenzeilen. Du findest sie danach unter „Editor → Noten erkennen“ als eigenes Stück.', 5000); return; }
       g.full = full; g.base[R.length] = JSON.stringify({ ...full, scan: { ...full.scan, id: l.id } }); l.full = full; l.res = R; const imgs = R.map((r) => r.img); omrPages[l.id] = imgs;
       if (here) { editor.sc = sc; editor.changed(); } else if (tab) docPut(tab, sc);
       await liveSave(l.id, sc, imgs);
@@ -8655,7 +8720,7 @@ const TOURS = {
   app: ['spark', 'Rundgang', 'Die ganze App in Kürze'],
   edit: ['pen', 'Notensatz', 'Schreiben, gestalten, abspielen'],
   score: ['play', 'Player', 'Anhören, mitspielen, üben'],
-  scan: ['camera', 'Scannen', 'Aus Papier werden Noten'],
+  scan: ['omr', 'Noten erkennen', 'Aus Papier werden Noten'],
 };
 function tourSteps(which) {
   const phone = matchMedia('(max-width: 700px)').matches || isPhone, touch = matchMedia('(pointer: coarse)').matches;
@@ -8685,7 +8750,7 @@ function tourSteps(which) {
     { el: navEl('edit'), title: 'Etwas ändern?', text: 'Hier öffnest du dasselbe Stück im <b>Notensatz</b>.' },
   ];
   if (which === 'scan') return [
-    { el: navEl('edit'), title: 'Scannen starten', text: 'Scannen liegt im Menü <b>Editor</b>. Kamera, Bild, PDF oder Zwischenablage. Während gelesen wird, kannst du die App weiter benutzen.', before: tab('scan') },
+    { el: navEl('edit'), title: 'Noten erkennen', text: '<b>Noten erkennen</b> liegt im Menü <b>Editor</b>. Kamera, Bild, PDF oder Zwischenablage. Während gelesen wird, kannst du die App weiter benutzen.', before: tab('scan') },
     { title: 'Gute Fotos', text: 'Blatt <b>flach</b>, gerade von oben, gleichmäßiges Licht, Notenlinien scharf. Mehrere Seiten kommen nacheinander in die Ablage. Ein PDF oder Scanner-Bild wird am genauesten.' },
     { title: 'Kurz prüfen', text: 'Unsichere Takte zeigt Cantoro mit dem <b>Ausschnitt des Blatts</b>. Du korrigierst direkt daneben; gleiche Stellen werden mit angepasst.' },
     { title: 'Fertig', text: 'Das Ergebnis liegt als normales Stück im Notensatz: anhören, ändern, transponieren, drucken.' },
@@ -8695,7 +8760,7 @@ function tourSteps(which) {
     { el: shownEl('.kb-bar'), title: 'Klaviatur-Leiste', text: 'Oktave verschieben, Tasten größer oder kleiner, Metronom und <b>Pedal</b>. Der Streifen darüber ändert die Höhe.', before: tab('play') },
     { el: navEl('score'), title: 'Üben', text: 'Ein Stück <b>anhören, mitsingen und üben</b>. <b>Singen</b> daneben zeigt nur das Blatt, für Probe und Auftritt.', before: files(true) },
     { el: shownEl('#library', '#libList'), title: 'Deine Dateien', text: 'capella, MusicXML, MIDI, PDF und Fotos – in Ordnern sortiert, in Setlisten und Sammlungen. Unter <b>Neu</b> findest du auch freie Noten (IMSLP).', before: files(true) },
-    { el: navEl('edit'), title: 'Editor', text: 'Ein Menü mit zwei Teilen: im <b>Notensatz</b> schreibst du Noten, <b>Scannen</b> macht aus Foto oder PDF spielbare Noten. Das offene Stück kommt beim Wechsel mit.', before: files(false) },
+    { el: navEl('edit'), title: 'Editor', text: 'Ein Menü mit zwei Teilen: im <b>Notensatz</b> schreibst du Noten, <b>Noten erkennen</b> macht aus Foto oder PDF spielbare Noten. Das offene Stück kommt beim Wechsel mit.', before: files(false) },
     { el: shownEl('#edTabs'), title: 'Notensatz', text: 'Fünf Reiter führen zu allen Zeichen. Eine eigene Tour dazu findest du dort unter <b>Ansicht</b> (Auge).', before: reg('notes') },
     { el: shownEl('#tabMore', '#bnMore'), title: 'Mehr', text: 'Einstellungen und Tools: <b>Gesang</b>, <b>Training</b> (Gehör, Noten lesen), <b>Stimmgerät</b>, <b>Metronom</b>, <b>Gitarre</b>.', before: tab('play') },
     { el: shownEl('#findBtn', '.top [data-act="find"]'), title: 'Suchen', text: `Findet Stücke, Funktionen und Einstellungen${touch ? '' : ' – auch mit <b>Strg+K</b>'}. Schneller als jedes Menü.`, before: tab('play') },
@@ -8905,8 +8970,8 @@ $('dtFiles').onclick = () => {
 };
 const libBlank = () => { $('library').classList.add('hidden'); openNewDlg(); };
 $('libNew').onclick = (e) => popMenu(e.currentTarget, [
-  ['pen', 'Leeres Notenblatt …', 'Alt+N', libBlank], ['camera', 'Noten scannen (Foto, PDF)', '', () => openScan()], ['mic', 'Aus einer Aufnahme …', '', () => $('edA2N').click()], '-',
-  ['text', 'Liedtext mit Akkorden …', '', () => textDialog()], ['rows', 'Notenpapier …', '', () => paperDialog()], ['plus', 'Platzhalter (Noten kommen später) …', '', () => einlesen.placeholders()], ['folder', 'Neuer Ordner …', '', () => newFolder()], '-', ['upload', 'Ganzen Ordner einlesen …', '', () => einlesen.pickFolder()], ['upload', 'Aus MobileSheets übernehmen …', '', msPick], '-', ['search', 'Freie Noten suchen (IMSLP) …', '', () => { libSection('imslp'); $('imQ').focus(); }], ['piano', 'Übungsstücke, Tonleitern …', '', () => libSection('demos')],
+  ['pen', 'Leeres Notenblatt …', 'Alt+N', libBlank], ['camera', 'Mit der Kamera scannen (PDF) …', '', () => openCam()], ['omr', 'Noten erkennen (Foto, PDF) …', '', () => openScan()], ['mic', 'Aus einer Aufnahme …', '', () => $('edA2N').click()], '-',
+  ['text', 'Liedtext mit Akkorden …', '', () => textDialog()], ['rows', 'Notenpapier …', '', () => paperDialog()], ['plus', 'Platzhalter (Noten kommen später) …', '', () => einlesen.placeholders()], ['layers', 'Ein Stück aus mehreren Dateien …', '', async () => { const l = await pieces.files('.pdf,image/*,.musicxml,.mxl,.xml,.capx'); if (l.length === 1) toast('Wähle im Fenster mehrere Dateien auf einmal.', 3000); else if (l.length) pieces.join(l, { fresh: true }); }], ['folder', 'Neuer Ordner …', '', () => newFolder()], '-', ['upload', 'Ganzen Ordner einlesen …', '', () => einlesen.pickFolder()], ['upload', 'Aus MobileSheets übernehmen …', '', msPick], '-', ['search', 'Freie Noten suchen (IMSLP) …', '', () => { libSection('imslp'); $('imQ').focus(); }], ['piano', 'Übungsstücke, Tonleitern …', '', () => libSection('demos')],
 ]);
 $('libClose').onclick = () => $('library').classList.add('hidden');
 document.addEventListener('keydown', (e) => {
