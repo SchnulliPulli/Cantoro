@@ -23,6 +23,8 @@ import { audioExport, voicesOf } from './audiofile.js';
 import { layWords, cleanLay, LAY0 } from './pagelay.js';
 import { setupEinlesen } from './einlesen.js';
 import { listName, PARTS as NAME_PARTS, READY as NAME_READY } from './listname.js';
+import { start as spendeStart, fresh as spendeFresh, canGive, gives, decide } from './spende.js';
+import { privacy, privacyFirst } from './datenschutz.js';
 import { setupPaar } from './paar.js';
 import { sheet as singSheet, tie as singTie, untie as singUntie, tones as singTones, times as singTimes } from './sing.js';
 import { _render, FORMATS, exportAs, readProject, PAGE_FORMATS, layoutOf, partLayoutOf, partUnits, partScore } from './export.js';
@@ -2024,7 +2026,7 @@ function checkBackupNag() {
   $('backupNag').classList.remove('hidden');
 }
 // the reminder makes room for every window; looked up only while it is there
-const NAG_OFF = '.ed-props:not(.hidden), .tour, #plausCard, dialog[open], .lib-dlg, #menu:not(.hidden), #app:is([data-tab="edit"], [data-tab="scan"]), #app[data-tab="score"]:not(.lib-open), #app.sing-stage, :is(#popMenu, #dtMenu, #toolsPop, #cmdPal, #help, #a2n, #verDlg):not(.hidden)';
+const NAG_OFF = '#dsDlg, .ed-props:not(.hidden), .tour, #plausCard, dialog[open], .lib-dlg, #menu:not(.hidden), #app:is([data-tab="edit"], [data-tab="scan"]), #app[data-tab="score"]:not(.lib-open), #app.sing-stage, :is(#popMenu, #dtMenu, #toolsPop, #cmdPal, #help, #a2n, #verDlg):not(.hidden)';
 const nagRoom = () => { const n = $('backupNag'), on = !n.classList.contains('hidden'); if (on) n.classList.toggle('wait', !!document.querySelector(NAG_OFF)); clearTimeout(nagRoom.t); if (on) nagRoom.t = setTimeout(nagRoom, 250); };
 new MutationObserver(nagRoom).observe($('backupNag'), { attributes: true, attributeFilter: ['class'] }); ['click', 'keyup'].forEach((ev) => document.addEventListener(ev, () => { if (!$('backupNag').classList.contains('hidden')) setTimeout(nagRoom); }, true));
 $('backupNagGo').onclick = async () => {
@@ -6931,7 +6933,7 @@ function chkSync(m) { if (!scanChk || !scanCmp) return; if (m != null) scanCmp.a
 // what is put right by hand stays on the device as a pair for training (js/lern.js)
 function lernKeep(list, how, old = null) {
   const S = editor.sc.scan, imgs = S && omrPages[S.id]; if (!imgs || settings.lern === false) return; const sc = editor.sc;
-  import('./lern.js').then((M) => M.keepBars(sc, imgs, old ? M.changedBars(old, sc) : list, how, scanBitmap)).catch((e) => console.warn('Trainingspaare:', e));
+  import('./lern.js').then((M) => M.keepBars(sc, imgs, old ? M.changedBars(old, sc) : list, how, scanBitmap)).then(() => spendeFresh()).catch((e) => console.warn('Trainingspaare:', e));
 }
 function plausPic(box, x, sx = null) { // the bar on the scanned sheet
   const S = editor.sc.scan, im = S && omrPages[S.id], b = S && S.bars && S.bars[x.m];
@@ -8099,7 +8101,7 @@ async function scanList() {
   $('omr').classList.toggle('omr-kept', !!L.length); const sum = L.reduce((a, r) => a + r.size, 0);
   box.innerHTML = L.length ? `<h3>Gescannte Noten <small>${mbOf(sum)} auf diesem Gerät</small></h3>` + L.map((r) => `<div class="od"><button class="od-go" data-go="${r.id}" title="Blatt und gelesene Noten vergleichen">${r.thumb ? `<img src="${url(r.thumb)}" alt="">` : '<span class="od-no"></span>'}<span><b>${esc(r.title)}</b><small>${new Date(r.at).toLocaleDateString('de-DE')} · ${r.pages === 1 ? '1 Seite' : r.pages + ' Seiten'} · ${mbOf(r.size)}</small></span><em>Vergleichen</em></button>
     <details data-id="${r.id}"${was === r.id ? ' open' : ''}><summary title="Mehr" aria-label="Mehr zu ${esc(r.title)}">⋯</summary><div><button data-ck="${r.id}">Prüfen</button><button data-ed="${r.id}">Noten öffnen</button><button data-sv="${r.id}">In Dateien speichern</button><button data-of="${r.id}">Original speichern</button><button data-re="${r.id}">Neu lesen</button><button class="od-x" data-del="${r.id}">Löschen</button></div></details></div>`).join('') : '';
-  const n = await countLern().catch(() => 0); if (L.length || n) box.insertAdjacentHTML('beforeend', `<details class="od-ln"><summary>Berichtigte Takte zum Trainieren <small>${n}</small></summary><p>Jeder Takt, den du beim Prüfen berichtigst oder bestätigst, wird mit seinem Ausschnitt vom Blatt gesammelt. Damit lässt sich die Erkennung am PC weiter trainieren. Alles bleibt auf diesem Gerät, bis du es speicherst.</p><label class="sw"><input type="checkbox" data-lern${settings.lern === false ? '' : ' checked'}><span>Sammeln</span></label><div class="row-inline"><button class="btn" data-ln="zip"${n ? '' : ' disabled'}>${ico('download')} Als Datei speichern</button><button class="btn ghost" data-ln="del"${n ? '' : ' disabled'}>Löschen</button></div></details>`);
+  const n = await countLern().catch(() => 0); if (L.length || n) box.insertAdjacentHTML('beforeend', `<details class="od-ln"><summary>Berichtigte Takte zum Trainieren <small>${n}</small></summary><p>Jeder Takt, den du beim Prüfen berichtigst oder bestätigst, wird mit seinem Ausschnitt vom Blatt gesammelt. Damit lässt sich die Erkennung am PC weiter trainieren. ${gives() ? 'Neue Takte werden im Hintergrund hochgeladen (Einstellungen → Datenschutz).' : 'Alles bleibt auf diesem Gerät, bis du es speicherst.'}</p><label class="sw"><input type="checkbox" data-lern${settings.lern === false ? '' : ' checked'}><span>Sammeln</span></label><div class="row-inline"><button class="btn" data-ln="zip"${n ? '' : ' disabled'}>${ico('download')} Als Datei speichern</button><button class="btn ghost" data-ln="del"${n ? '' : ' disabled'}>Löschen</button></div></details>`);
   box.classList.toggle('hidden', !L.length && !n);
 }
 $('omrDocs').onclick = async (e) => {
@@ -8704,8 +8706,13 @@ function runTour(which) {
   }], { onEnd: () => localStorage.setItem('cantoro-tour', '1') });
 }
 $('tourBtn').onclick = () => runTour();
+// first the privacy notice, then the tour or what is new
+const dsDone = new Promise((r) => setTimeout(r, 500)).then(privacyFirst); spendeStart();
+const dsSync = () => { $('dsRow').classList.toggle('hidden', !canGive()); $('dsUp').checked = gives(); };
+$('dsUp').onchange = () => { decide($('dsUp').checked); toast($('dsUp').checked ? 'Danke! Berichtigte Takte helfen jetzt beim Training.' : 'Es wird nichts mehr hochgeladen.', 2200); };
+$('dsBtn').onclick = () => privacy({ onDone: dsSync }); dsDone.then(dsSync);
 if (!localStorage.getItem('cantoro-tour') && !params.has('tab') && !params.has('shared') && !params.has('resume')) {
-  setTimeout(() => { if (!localStorage.getItem('cantoro-tour')) runTour(); }, 1400);
+  dsDone.then(() => setTimeout(() => { if (!localStorage.getItem('cantoro-tour')) runTour(); }, 900));
 }
 
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
@@ -8738,7 +8745,7 @@ function newsCard(list, ready = false) {
   // the version at the bottom of the settings and of the menu; a tap shows what is new
   document.querySelectorAll('.ver-line').forEach((b) => { b.textContent = `Cantoro · Version ${v}`; b.title = 'Neuerungen anzeigen'; b.onclick = () => { openMenu(false); newsCard(NEWS.slice(0, 3)); }; });
   // new users get the tour instead
-  if (seen < v && localStorage.getItem('cantoro-tour')) setTimeout(() => newsCard(NEWS.filter((n) => n.v > seen).slice(0, 3)), 900);
+  if (seen < v && localStorage.getItem('cantoro-tour')) dsDone.then(() => setTimeout(() => newsCard(NEWS.filter((n) => n.v > seen).slice(0, 3)), 400));
   localStorage.setItem('cantoro-ver', v);
 }
 
