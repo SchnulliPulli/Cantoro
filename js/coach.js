@@ -1,5 +1,6 @@
 // The singing coach: Toro leads through short exercises, listens with the microphone and says what is good and what comes next.
 import { toro } from './toro.js';
+import { rest, seen, praise } from './haltung.js';
 import { tone, breath, marks, stars, quick, advice } from './stimmanalyse.js';
 
 const VOICES = { S: ['Sopran', 62, 74], M: ['Mezzosopran', 59, 71], A: ['Alt', 56, 68], T: ['Tenor', 50, 62], R: ['Bariton', 47, 59], B: ['Bass', 43, 55] };
@@ -35,10 +36,11 @@ export function setupCoach({ root, engine, pitch, setMic, settings, save, ico, t
     root.innerHTML = `<div class="co-hi"><div class="co-fig">${toro(m, { label: 'Toro' })}</div><div class="co-say"><b>Toro</b><p>${t}</p><div class="row-inline"><button class="btn primary" data-co="day">${ico('play')} Heute üben · etwa ${min} Min.</button></div></div></div>
       <div class="co-ex">${Object.entries(EX).map(([k, [n, d, i]]) => `<button data-co="${k}">${ico(i)}<b>${n}</b><small>${d}</small></button>`).join('')}</div>
       ${sk.some((x) => x[2] != null) ? `<div class="co-sk">${sk.map(([, n, v]) => `<div><span>${n}</span><i><b style="width:${v || 0}%"></b></i><em>${v == null ? '–' : v}</em></div>`).join('')}</div>` : ''}
+      <label class="co-camsw"><input type="checkbox" data-co-c${C().cam ? ' checked' : ''}${navigator.mediaDevices ? '' : ' disabled'}><span><b>Mit Kamera</b><small>Toro achtet auch auf Mund, Kopf und Schultern. Das Bild bleibt auf deinem Gerät und wird nicht gespeichert. Lädt einmal etwa 12 MB.</small></span></label>
       <div class="co-set"><label>Meine Stimme <select data-co-v><option value="">${range().lo != null ? 'gemessener Umfang' : 'weiß ich nicht'}</option>${Object.entries(VOICES).map(([k, [n]]) => `<option value="${k}"${C().voice === k ? ' selected' : ''}>${n}</option>`).join('')}</select></label>${speech() ? `<label class="sw"><input type="checkbox" data-co-t${C().talk ? ' checked' : ''}><span>Toro spricht</span></label>` : ''}</div>`;
   }
   root.addEventListener('click', (e) => { const b = e.target.closest('[data-co]'); if (b) lesson(b.dataset.co === 'day' ? plan() : [b.dataset.co]); });
-  root.addEventListener('change', (e) => { if (e.target.matches('[data-co-v]')) C().voice = e.target.value; else if (e.target.matches('[data-co-t]')) { C().talk = e.target.checked; if (C().talk) speak('Gut, dann sage ich dir alles laut.'); else hushSpeech(); } save(); });
+  root.addEventListener('change', (e) => { if (e.target.matches('[data-co-v]')) C().voice = e.target.value; else if (e.target.matches('[data-co-c]')) C().cam = e.target.checked; else if (e.target.matches('[data-co-t]')) { C().talk = e.target.checked; if (C().talk) speak('Gut, dann sage ich dir alles laut.'); else hushSpeech(); } save(); });
 
   // ---------- speaking: only with a voice that works on the device itself ----------
   const speech = () => { try { return speechSynthesis.getVoices().find((v) => /^de/i.test(v.lang) && v.localService) || null; } catch (e) { return null; } }, hushSpeech = () => { try { speechSynthesis.cancel(); } catch (e) { /* none */ } };
@@ -49,13 +51,13 @@ export function setupCoach({ root, engine, pitch, setMic, settings, save, ico, t
   const STOP = new Error('stop');
   function open(ids) {
     const d = document.createElement('div'); d.id = 'coRun'; d.className = 'co-run'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true'); d.setAttribute('aria-label', 'Üben mit Toro');
-    d.innerHTML = `<div class="co-top"><b></b><span class="co-dots">${ids.length > 1 ? ids.map(() => '<i></i>').join('') : ''}</span><button class="icon-btn" data-x title="Beenden (Esc)" aria-label="Beenden">${ico('x')}</button></div><div class="co-stage"><canvas></canvas><div class="co-big"></div></div><div class="co-foot"><div class="co-fig"></div><div class="co-say"><p aria-live="polite"></p><div class="row-inline co-btn"></div></div></div>`;
-    document.body.appendChild(d); L = { d, cv: d.querySelector('canvas'), big: d.querySelector('.co-big'), txt: d.querySelector('.co-say p'), btn: d.querySelector('.co-btn'), F: [], N: [], mode: '', off: [], on: true, sum: {} };
+    d.innerHTML = `<div class="co-top"><b></b><span class="co-dots">${ids.length > 1 ? ids.map(() => '<i></i>').join('') : ''}</span><button class="icon-btn" data-x title="Beenden (Esc)" aria-label="Beenden">${ico('x')}</button></div><div class="co-stage"><canvas></canvas><div class="co-big"></div><div class="co-cam hidden"></div></div><div class="co-foot"><div class="co-fig"></div><div class="co-say"><p aria-live="polite"></p><div class="row-inline co-btn"></div></div></div>`;
+    document.body.appendChild(d); L = { d, cv: d.querySelector('canvas'), big: d.querySelector('.co-big'), txt: d.querySelector('.co-say p'), btn: d.querySelector('.co-btn'), F: [], N: [], see: [], mode: '', off: [], on: true, sum: {} };
     d.querySelector('[data-x]').onclick = close; d.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Escape') close(); }); d.querySelector('[data-x]').focus({ preventScroll: true });
     L.un = pitch.on((ev) => { if (ev.type === 'pitch' && L) L.F.push({ t: ev.t / 1000 - 0.04, m: ev.freq ? ev.midiFloat : null, v: ev.rms, c: ev.clarity }); }); requestAnimationFrame(paint);
   }
   function close() {
-    if (!L) return; const l = L; L = null; l.on = false; l.un(); for (const f of l.off) f(); l.d.remove(); hushSpeech(); if (l.gate != null) pitch.gate = l.gate; if (l.mine) setMic(false); keep(l.sum); home(); const b = root.querySelector('[data-co=day]'); if (b && root.offsetWidth) b.focus({ preventScroll: true });
+    if (!L) return; const l = L; L = null; l.on = false; l.un(); for (const f of l.off) f(); l.d.remove(); hushSpeech(); if (l.gate != null) pitch.gate = l.gate; if (l.cam) l.cam.stop(); if (l.mine) setMic(false); keep(l.sum); home(); const b = root.querySelector('[data-co=day]'); if (b && root.offsetWidth) b.focus({ preventScroll: true });
   }
   function keep(S) { const K = Object.keys(S).filter((k) => S[k].length); if (!K.length) return; const D = C().days, t = D[day()] || (D[day()] = { n: 0 }); for (const k of K) { const v = Math.round(mean(S[k])); t[k] = t[k] == null ? v : Math.round((t[k] + v) / 2); } t.n += K.length; for (const d of days().slice(0, -120)) delete D[d]; save(); }
   const wait = (s) => { const l = L; return new Promise((ok, no) => { const t = setTimeout(() => (l && l.on ? ok() : no(STOP)), s * 1000); l.off.push(() => { clearTimeout(t); no(STOP); }); }); };
@@ -67,20 +69,27 @@ export function setupCoach({ root, engine, pitch, setMic, settings, save, ico, t
     if (pitch.running) return true; await setMic(true); if (!L) throw STOP; if (pitch.running) { L.mine = true; return true; }
     await say('sorry', 'Ich brauche das Mikrofon, um dich zu hören. Erlaube es oben in der Adressleiste und versuche es noch einmal.'); await ask([['ok', 'Verstanden', 1]]); return false;
   }
+  /** switches the camera on and remembers the relaxed look; without a camera the lesson goes on */
+  async function camera() {
+    const l = L; await say('think', 'Ich mache die Kamera bereit. Beim ersten Mal dauert das etwas.', false);
+    try { const { openCam } = await import('./coachcam.js'), c = await openCam(l.d.querySelector('.co-cam')); if (!l.on) { c.stop(); throw STOP; } l.cam = c; } catch (e) { if (e === STOP || !l.on) throw STOP; console.warn(e); await say('sorry', /NotAllowed|Permission/.test(e.name + e.message) ? 'Die Kamera ist nicht erlaubt. Wir üben ohne sie weiter.' : navigator.onLine ? 'Die Kamera geht gerade nicht. Wir üben ohne sie weiter.' : 'Für die Kamera brauche ich beim ersten Mal Internet. Wir üben ohne sie weiter.'); await wait(2.2); return; }
+    l.d.classList.add('cam'); await say('idle', 'Schau geradeaus, Mund locker zu, Schultern hängen lassen.'); for (let i = 0; i < 8 && !l.cam.neutral; i++) { l.cam.F = []; await wait(1.5); l.cam.neutral = rest(l.cam.F); if (!l.cam.neutral && i === 1) await say('think', 'Ich sehe dich noch nicht gut. Stell das Gerät auf Augenhöhe, etwa eine Armlänge entfernt.'); } if (l.cam.neutral) { await say('happy', 'Gut, ich sehe dich.'); await wait(0.8); }
+  }
+  const eyes = (a, b = 1e9) => (L.cam ? L.cam.F.filter((f) => f.t >= a && f.t <= b) : []);
   /** plays a phrase, then listens to it being sung. N: [[steps above root, seconds, syllable]] */
   async function phrase(rootM, N, { hear = true, say: word = 'Jetzt du.', gap = 0 } = {}) {
     let t = 0; L.N = N.map(([st, d, s]) => { const q = { m: rootM + st, a: t, b: t + d, s }; t += d + gap; return q; }); L.T = t; L.big.textContent = ''; L.F = [];
     if (hear) { L.mode = 'hear'; await say('sing', 'Hör zu.', false); L.t0 = now(); for (const n of L.N) { play(n.m, n.b - n.a - 0.04); await wait(n.b - n.a + gap); } }
     L.mode = 'ready'; await say('show', word, false); await wait(1.1); L.mode = 'sing'; await say('listen', L.N.length > 1 ? 'Ich höre zu.' : 'Halte den Ton.', false); L.t0 = now(); L.F = []; await wait(L.T + 0.15);
-    const F = L.F.map((f) => ({ ...f, t: f.t - L.t0 })); L.mode = 'done'; L.done = F; return L.N.map((n) => (n.r = tone(F.filter((f) => f.t >= n.a - 0.05 && f.t < n.b + (L.N.length > 1 ? 0 : 0.1)), n.m, { tol: L.N.length > 5 ? 45 : 35 })));
+    const F = L.F.map((f) => ({ ...f, t: f.t - L.t0 })); L.mode = 'done'; L.done = F; if (L.cam) L.see.push([eyes(L.t0, L.t0 + L.T).map((f) => ({ ...f, t: f.t - L.t0 })), L.N]); return L.N.map((n) => (n.r = tone(F.filter((f) => f.t >= n.a - 0.05 && f.t < n.b + (L.N.length > 1 ? 0 : 0.1)), n.m, { tol: L.N.length > 5 ? 45 : 35 })));
   }
   const word = async (R) => { const bad = R.filter((r) => !r.heard).length, w = R.length === 1 ? quick(R[0]) : bad > R.length / 2 ? ['none', 'Ich habe dich kaum gehört. Sing ruhig lauter.'] : marks.hit(R) > 75 ? ['ok', 'Sauber.'] : quick({ heard: true, off: mean(R.filter((r) => r.heard).map((r) => Math.max(-129, Math.min(129, r.off)))), wobble: 0 }); await say(w[0] === 'ok' ? 'happy' : w[0] === 'none' ? 'sorry' : 'think', w[1]); await wait(C().talk ? 0.3 : 1.3); };
 
   const RUN = {
-    async body() { L.mode = 'text'; L.d.classList.add('solo'); for (const [m, t] of BODY) { L.big.innerHTML = toro(m); await say(m, t); const k = await Promise.race([ask([['ok', 'Weiter', 1]]), wait(C().talk ? 4 : 11)]); if (k) hushSpeech(); } L.d.classList.remove('solo'); return null; },
+    async body() { L.mode = 'text'; L.d.classList.add(L.cam ? 'big' : 'solo'); for (const [m, t] of BODY) { L.big.innerHTML = L.cam ? '' : toro(m); await say(m, t); const k = await Promise.race([ask([['ok', 'Weiter', 1]]), wait(C().talk ? 4 : 11)]); if (k) hushSpeech(); } L.d.classList.remove('solo', 'big'); return null; },
     async air() {
       const R = []; for (let i = 0; i < 3; i++) {
-        L.mode = 'air'; L.air = 'in'; L.t0 = now(); L.F = []; await say('show', i ? 'Noch einmal: tief einatmen.' : 'Atme vier Schläge tief in den Bauch ein.', false); await wait(4); const q = L.F.map((f) => f.v).sort((a, b) => a - b), floor = q[Math.floor(q.length * 0.3)] || 0;
+        L.mode = 'air'; L.air = 'in'; L.t0 = now(); L.F = []; await say('show', i ? 'Noch einmal: tief einatmen.' : 'Atme vier Schläge tief in den Bauch ein.', false); await wait(4); if (L.cam) L.see.push([eyes(L.t0 + 1), []]); const q = L.F.map((f) => f.v).sort((a, b) => a - b), floor = q[Math.floor(q.length * 0.3)] || 0;
         L.air = 'out'; L.t0 = now(); L.F = []; await say('listen', 'Und jetzt lange auf „s“ ausatmen.', false); let len = 0; const gate = Math.max(0.0025, floor * 2.2);
         while (now() - L.t0 < 24) { await wait(0.15); const V = L.F.filter((f) => f.v > gate), z = V.length ? V[V.length - 1].t : L.t0 + 1.8; if (now() - z > 0.9) break; len = z - L.t0; L.len = Math.max(0, len); }
         const b = breath(L.F.map((f) => ({ ...f, t: f.t - L.t0 })), floor); R.push(b); L.air = ''; await say(b.heard ? 'happy' : 'sorry', b.heard ? `${b.len.toFixed(1).replace('.', ',')} Sekunden.` : 'Das „s“ habe ich nicht gehört. Geh etwas näher ans Gerät.'); await wait(1.4);
@@ -96,17 +105,18 @@ export function setupCoach({ root, engine, pitch, setMic, settings, save, ico, t
     const M = MARK[kind].map((k) => [k, Math.round(marks[k](R))]), H = R.filter((r) => r.heard), n = Math.max(H.length ? 1 : 0, stars(mean(M.map((x) => x[1])))), a = advice(kind, R); if (H.length) for (const [k, v] of M) (L.sum[k] || (L.sum[k] = [])).push(v);
     const vib = H.map((r) => r.vib).filter(Boolean), off = H.length && kind !== 'air' ? Math.round(mean(H.map((r) => Math.min(130, Math.abs(r.off))))) : null; L.mode = 'text';
     L.big.innerHTML = `<div class="co-res"><div class="co-stars" aria-label="${n} von 3 Sternen">${[0, 1, 2].map((i) => `<i class="${i < n ? 'on' : ''}">★</i>`).join('')}</div><div class="co-num">${M.map(([k, v]) => `<div><b>${v}</b><span>${SKILL[k][0]}</span></div>`).join('')}${off != null ? `<div><b>±${off}</b><span>Cent daneben</span></div>` : ''}${vib.length ? `<div><b>${mean(vib.map((x) => x.rate)).toFixed(1).replace('.', ',')}</b><span>Vibrato je Sekunde</span></div>` : ''}${kind === 'air' && H.length ? `<div><b>${Math.max(...H.map((r) => r.len)).toFixed(0)} s</b><span>längster Atem</span></div>` : ''}</div></div>`;
-    await say(n > 2 ? 'cheer' : n ? 'happy' : 'sorry', `${a.good} ${a.tip}`.trim()); return ask([['again', `${ico('repeat')} Noch einmal`], ['ok', more ? 'Weiter' : 'Fertig', 1]]);
+    const S = (L.see || []).flatMap(([f, n]) => seen(kind, f, L.cam && L.cam.neutral, n)).sort((x, y) => y[0] - x[0]), see = S.length ? ` ${S[0][1]}` : L.cam ? ` ${praise(L.see.flatMap((x) => x[0]), L.cam.neutral)}` : ''; L.d.classList.add('end');
+    await say(n > 2 ? 'cheer' : n ? 'happy' : 'sorry', `${a.good} ${S.length && S[0][0] > 1.3 && n > 1 ? '' : a.tip}${see}`.replace(/  +/g, ' ').trim()); return ask([['again', `${ico('repeat')} Noch einmal`], ['ok', more ? 'Weiter' : 'Fertig', 1]]);
   }
   async function lesson(ids) {
     if (L) return; quiet(); open(ids); const l = L;
     try {
-      await engine.init(); if (L !== l) return; if (ids.some((k) => k !== 'body') && !(await mic())) { close(); return; } l.gate = pitch.gate; pitch.gate = 0.004;
+      await engine.init(); if (L !== l) return; if (ids.some((k) => k !== 'body') && !(await mic())) { close(); return; } l.gate = pitch.gate; pitch.gate = 0.004; if (C().cam) await camera();
       for (let i = 0; i < ids.length; i++) {
-        const k = ids[i]; l.d.querySelector('.co-top b').textContent = EX[k][0]; l.d.querySelectorAll('.co-dots i').forEach((x, j) => { x.className = j < i ? 'done' : j === i ? 'on' : ''; }); l.btn.innerHTML = ''; l.big.innerHTML = '';
+        const k = ids[i]; l.d.querySelector('.co-top b').textContent = EX[k][0]; l.d.querySelectorAll('.co-dots i').forEach((x, j) => { x.className = j < i ? 'done' : j === i ? 'on' : ''; }); l.btn.innerHTML = ''; l.big.innerHTML = ''; l.see = []; l.d.classList.remove('end');
         const r = await RUN[k](); if (r && (await result(r[0], r[1], i < ids.length - 1)) === 'again') i--;
       }
-      if (ids.length > 1) { const S = Object.entries(l.sum).map(([k, a]) => [k, Math.round(mean(a)), skill(k)]), up = S.find((x) => x[2] != null && x[1] > x[2] + 3); l.big.innerHTML = `<div class="co-end">${toro('cheer')}</div>`; l.d.querySelector('.co-top b').textContent = 'Geschafft'; await say('cheer', `Das war deine Übung für heute.${up ? ` „${SKILL[up[0]][0]}“ war besser als zuletzt.` : ''} Deine Stimme ist jetzt warm.`); const k = await ask([['song', 'Jetzt ein Stück singen'], ['ok', 'Fertig', 1]]); close(); if (k === 'song') go('score'); return; }
+      l.d.classList.add('end'); if (ids.length > 1) { const S = Object.entries(l.sum).map(([k, a]) => [k, Math.round(mean(a)), skill(k)]), up = S.find((x) => x[2] != null && x[1] > x[2] + 3); l.big.innerHTML = `<div class="co-end">${toro('cheer')}</div>`; l.d.querySelector('.co-top b').textContent = 'Geschafft'; await say('cheer', `Das war deine Übung für heute.${up ? ` „${SKILL[up[0]][0]}“ war besser als zuletzt.` : ''} Deine Stimme ist jetzt warm.`); const k = await ask([['song', 'Jetzt ein Stück singen'], ['ok', 'Fertig', 1]]); close(); if (k === 'song') go('score'); return; }
       close();
     } catch (e) { if (e !== STOP) { console.error(e); toast('Die Übung ist abgebrochen: ' + e.message, 4000); if (L === l) close(); } }
   }
@@ -125,7 +135,7 @@ export function setupCoach({ root, engine, pitch, setMic, settings, save, ico, t
     if (L.mode === 'hear' || L.mode === 'sing') { g.fillStyle = ink; g.globalAlpha = 0.6; g.fillRect(x(Math.min(L.T, t)), 8, 2, h - 16); g.globalAlpha = 1; }
     const F = L.mode === 'sing' ? L.F.map((f) => ({ ...f, t: f.t - L.t0 })) : L.mode === 'done' ? L.done : []; let px = null; g.lineWidth = 4;
     // a reading that its neighbours do not share is a slip of the measuring, not of the voice
-    const lone = (i) => { const m = F[i].m, a = F[i - 1], b = F[i + 1], c = F[i + 2], far = (q) => !q || q.m == null || Math.abs(q.m - m) > 1.5; return m != null && (far(b) || far(c)) && (far(a) || i < 2); };
+    const lone = (i) => { const f = F[i]; if (f.m == null) return false; let near = 0, all = 0; for (let j = i - 1; j >= 0 && F[j].t > f.t - 0.12; j--) { all++; if (F[j].m != null && Math.abs(F[j].m - f.m) < 1.2) near++; } let nx = 0, na = 0; for (let j = i + 1; j < F.length && F[j].t < f.t + 0.12; j++) { na++; if (F[j].m != null && Math.abs(F[j].m - f.m) < 1.2) nx++; } return (all ? near / all : 0) < 0.6 && (na ? nx / na : 0) < 0.6; };
     g.lineCap = 'round';
     for (let i = 0; i < F.length; i++) { const f = F[i]; if (lone(i)) continue; const n = N.find((q) => f.t >= q.a - 0.05 && f.t < q.b) || (f.t < L.T + 0.1 ? N[N.length - 1] : null); if (f.m == null || !n || f.t < 0) { px = null; continue; } const d = ((((f.m - n.m) * 100) % 1200) + 1800) % 1200 - 600, p = [x(f.t), Math.max(5, Math.min(h - 5, y(n.m + d / 100)))]; if (px && Math.abs(px[1] - p[1]) > h * 0.35) px = null; g.strokeStyle = Math.abs(d) <= 35 ? COL.ok : d > 0 ? COL.high : COL.low; g.beginPath(); g.moveTo(...(px || [p[0] - 1, p[1]])); g.lineTo(...p); g.stroke(); px = p; }
   }

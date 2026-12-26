@@ -1,6 +1,10 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 154, items: [
+    'Toro kann jetzt auch zusehen: Mit eingeschalteter Kamera achtet er auf Mund, Kinn, Kopf und Schultern und gibt dazu Tipps.',
+    'Das Bild wird nur auf deinem Gerät ausgewertet und nicht gespeichert. Die Kamera ist aus, bis du sie im Coach einschaltest.',
+  ] },
   { v: 153, items: [
     'Neu: Toro, dein Gesangscoach. Er spielt vor, hört dir über das Mikrofon zu und sagt nach jeder Übung, was schon klingt und was als Nächstes kommt.',
     'Sechs Übungen: Haltung, Atem, Einsingen, Ton halten, Töne treffen, Vokale. „Heute üben“ stellt sie passend zu deinen letzten Ergebnissen zusammen.',

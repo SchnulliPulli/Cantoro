@@ -50,7 +50,7 @@ Bekannte Schwächen: gemischte Triolen, Quintolen und Sextolen, sehr kurze Böge
 - Tasten, die beim Abspielen gedrückt werden, erzeugen keine Noten.
 
 ## Gesangscoach Toro
-`js/coach.js` (Übungen, Anzeige), `js/stimmanalyse.js` (Messung, reine Funktionen, Test: `node tests/stimmanalyse.test.mjs`), `js/toro.js` (Figur, Hinweise am Rand). Toro erscheint nie, während Noten in Singen offen sind oder etwas spielt. Alles bleibt auf dem Gerät.
+`js/coach.js` (Übungen, Anzeige), `js/stimmanalyse.js` (Messung, reine Funktionen, Test: `node tests/stimmanalyse.test.mjs`), `js/toro.js` (Figur, Hinweise am Rand), `js/coachcam.js` und `js/haltung.js` (Kamera: Mund, Kopf, Schultern; Test: `node tests/haltung.test.mjs`). `vendor/vision/` ist MediaPipe 0.10.21; neuere Fassungen melden Nutzungsdaten an Google, darum nicht aktualisieren. Toro erscheint nie, während Noten in Singen offen sind oder etwas spielt. Alles bleibt auf dem Gerät.
 
 ## Handbuch in der App
 Text: `js/handbuchtext.js` (ein Kapitel je Bereich), Anzeige: `js/handbuch.js`. Ändert sich eine Funktion oder heißt ein Knopf anders, den Text dort mit anpassen.
