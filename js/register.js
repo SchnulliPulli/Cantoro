@@ -144,6 +144,7 @@ export function setupRegister(H) {
     });
   }
   async function share(L) {
+    L = (await Promise.all(L.map((r) => store.full(r)))).filter(Boolean);
     const used = new Set(), files = L.map((r) => { let n = r.file || r.name; for (let i = 2; used.has(n); i++) n = (r.file || r.name).replace(/(\.[^.]*)?$/, ` (${i})$1`); used.add(n); return new File([r.data], n, { type: r.mime || 'application/octet-stream' }); });
     if (navigator.canShare && navigator.canShare({ files })) { try { await navigator.share({ files }); return; } catch (e) { if (e.name === 'AbortError') return; } }
     if (files.length === 1) { H.download(files[0], files[0].name); return; }

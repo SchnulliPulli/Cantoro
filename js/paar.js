@@ -40,9 +40,9 @@ export function setupPaar({ V, store, dialog, toast, esc, ico, open, share, sets
   async function follow(s) {
     here = s; mark(); if (opening) return; const known = V.rec && (V.rec.id === s.id || V.rec.from === s.id) && (!String(s.id).startsWith('tab:') || V.rec.rev === s.rev);
     if (!known) {
-      const all = await store.all('scores'), r = all.find((x) => x.from === s.id && x.rev === s.rev) || (String(s.id).startsWith('tab:') ? null : all.find((x) => x.id === s.id) || all.find((x) => x.name === s.n && x.data.byteLength === +s.rev.split(':')[0]));
+      const all = await store.list(), r = all.find((x) => x.from === s.id && x.rev === s.rev) || (String(s.id).startsWith('tab:') ? null : all.find((x) => x.id === s.id) || all.find((x) => x.name === s.n && x.data.byteLength === +s.rev.split(':')[0]));
       if (!r) { if (wanted !== s.id + s.rev) { wanted = s.id + s.rev; toast(`„${s.n}“ wird übertragen …`, 2500); tell({ t: 'need', id: s.id }); } return; }
-      wanted = ''; opening = s.id; try { r.dvPage = 0; await open(r); if (V.rec) V.rec.from = s.id, V.rec.rev = s.rev; } finally { opening = ''; } if (here !== s) return follow(here);
+      wanted = ''; opening = s.id; try { r.dvPage = 0; const x = await store.full(r); if (!x) return; x.dvPage = 0; await open(x); if (V.rec) V.rec.from = s.id, V.rec.rev = s.rev; } finally { opening = ''; } if (here !== s) return follow(here);
     }
     place();
   }
@@ -64,7 +64,7 @@ export function setupPaar({ V, store, dialog, toast, esc, ico, open, share, sets
     ch.onclose = () => drop(p);
     ch.onmessage = async (e) => {
       if (typeof e.data !== 'string') { if (!inc) return; inc.parts.push(e.data); inc.got += e.data.byteLength; if (inc.got < inc.size) return; const { meta } = inc, data = await new Blob(inc.parts).arrayBuffer(); inc = null; const own = String(meta.id).startsWith('tab:'), r = { ...meta, from: meta.id, id: own ? 'g' + Date.now().toString(36) : meta.id, data, added: Date.now(), opened: Date.now(), fav: false, folder: '' };
-        if (own) for (const x of await store.all('scores')) if (x.from === meta.id) { r.id = x.id; r.folder = x.folder; } await store.put('scores', r); wanted = ''; if (here) follow(here); return; }
+        if (own) for (const x of await store.list()) if (x.from === meta.id) { r.id = x.id; r.folder = x.folder; } await store.put('scores', r); wanted = ''; if (here) follow(here); return; }
       let m; try { m = JSON.parse(e.data); } catch (x) { return; }
       if (role === 'lead') { if (m.t === 'need') give(p, m.id); else if (m.t === 'turn' && (opt.alle || opt.buch)) { const d = m.d > 0 ? 1 : -1, i = (V.cur || 0) + d * V.bookStep(); if (V.paged ? !V.step(d) : i < 0 || i >= V.pages.length) V.atEnd(d); else if (!V.paged) V.goTo(i); } } /* always a whole page, even if this device shows only a part of it */
       else if (m.t === 'at') follow(m); else if (m.t === 'file') inc = { meta: m.meta, size: m.size, parts: [], got: 0 }; else if (m.t === 'none') toast('Dieses Stück konnte nicht übertragen werden.', 3000); else if (m.t === 'bye') { p.bye = true; drop(p); }

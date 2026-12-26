@@ -1,4 +1,4 @@
-// The privacy notice: shown once before anything else, later under Einstellungen → Datenschutz.
+// The privacy notice: shown once, right after the welcome, later under Einstellungen → Datenschutz.
 import { canGive, gives, asked, decide } from './spende.js';
 
 export const KONTAKT = ''; // who is responsible for the page and how to reach them; shown in the notice when filled in
