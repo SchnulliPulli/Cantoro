@@ -13,7 +13,7 @@ export const BUCH = [
 Dasselbe Stück kannst du in Singen, Üben und im Editor öffnen. Beim Wechsel zwischen Üben und Editor kommt es mit.`],
     ['Das erste Stück öffnen', `1. Tippe auf **Singen** oder **Üben** und dann auf **Dateien**.
 2. Wähle **Datei öffnen** oder **Neu**.
-3. Ein kleines Fenster fragt nach Titel, Ordner und weiteren Angaben. Was die App schon kennt, steht drin.
+3. Ein Fenster fragt nach Titel, Setlisten, Seiten und weiteren Angaben. Was die App schon kennt, steht drin.
 4. Bestätige mit **OK**. Das Stück liegt jetzt in deinen Dateien.
 
 Hast du noch keine Noten zur Hand? Unter **Neu → Übungsstück spielen** gibt es Lieder und Chorsätze zum Ausprobieren.`, ['Dateien öffnen', 'files']],
@@ -40,8 +40,14 @@ Danach startet Cantoro ohne Browserleiste und geht auch ohne Internet. Eine neue
     ['Kacheln, Liste oder Ordner', `Oben schaltest du zwischen Kacheln, kompakter Liste und Ordnern um. In der Ordneransicht siehst du immer einen Ordner, darüber den Weg zurück. Auf Tablet und PC stehen alle Ordner links als Baum.`],
     ['Verschieben und mehrere auswählen', `- **Verschieben**: Stück oder Ordner auf einen Ordner ziehen. Am Handy und Tablet erst kurz gedrückt halten, dann ziehen.
 - **Mehrere**: Stücke auswählen und dann in Ordner, Setliste oder Sammlung legen, Angaben ändern, zusammenfügen, senden oder löschen.`],
+    ['Angaben, Seiten, Audio und MIDI eines Stücks', `Das Fenster kommt bei jedem neuen Stück und später über ⋯ → **Bearbeiten**. Es hat vier Reiter:
+
+- **Angaben**: Titel, Sterne, Setlisten, Sammlungen, Ordner, Komponist, Tonart und mehr.
+- **Seiten** (PDF und Bilder): drehen, zuschneiden, weglassen, weitere Dateien anhängen. Die Reihenfolge kannst du eintippen, zum Beispiel 1-4, 2, 5. Die Datei selbst bleibt unverändert.
+- **Audio**: eine Tonspur mit Anfang, Ende, Tempo und Lautstärke. Auf Wunsch spielt sie beim Öffnen gleich los.
+- **MIDI**: Befehle an dein Keyboard, sobald das Stück aufgeht.`],
     ['Suchen, sortieren, filtern', `Die Suche findet auch Komponist, Tonart, Besetzung und Stichwörter. Sortieren geht nach zwölf Merkmalen, auf- und absteigend. Über die **Register** (Alle Stücke ▾) blätterst du nach Komponisten, Tonarten, Besetzung und mehr. Filter, zum Beispiel nach Bewertung oder Tonspur, lassen sich merken.`],
-    ['Das Menü ⋯ am Stück', `Hier findest du alles zu einem Stück: Singen, Üben, am Klavier öffnen, im Editor öffnen, Angaben, umbenennen, Ordner, senden, Original speichern, löschen. Am PC geht auch ein Rechtsklick.`],
+    ['Das Menü ⋯ am Stück', `Hier findest du alles zu einem Stück: Singen, Üben, am Klavier öffnen, im Editor öffnen, bearbeiten (Angaben, Seiten, Audio, MIDI), senden, Original speichern, löschen. Am PC geht auch ein Rechtsklick.`],
     ['Viele Noten auf einmal', `Unter **Neu → Ganzen Ordner einlesen** kommen Hunderte Dateien samt Unterordnern herein. Unterordner werden auf Wunsch zu Ordnern, Komponisten oder Sammlungen. Doppelte überspringt die App. Am Ende steht, was nicht gelesen werden konnte und warum.
 
 Gibt Android einen Ordner nicht frei, bietet die App an, die Dateien selbst auszuwählen.`],

@@ -10,7 +10,7 @@ const F_GROUPS = ['col', 'composer', 'genre', 'key', 'cast', 'tags', 'lang'], F_
 export function valuesOf(r, k, shown) {
   const m = shown(r.meta), f = (r.meta && r.meta.f) || {};
   if (k === 'col') return r.col || []; if (k === 'stars') return r.stars ? ['★'.repeat(r.stars)] : []; if (k === 'lvl') return r.lvl ? [LVL[r.lvl]] : [];
-  if (k === 'tags') return String(m.tags || '').split(/[,;]/).map((x) => x.trim()).filter(Boolean); if (k === 'key' || k === 'cast' || k === 'lang') return f[k] ? [f[k]] : [];
+  if (k === 'tags') return String(m.tags || '').split(/[,;]/).map((x) => x.trim()).filter(Boolean); if (k === 'key' || k === 'cast' || k === 'lang') return (k === 'key' && m.key) || f[k] ? [(k === 'key' && m.key) || f[k]] : [];
   return m[k] ? [String(m[k])] : [];
 }
 /** does the piece pass? F = { col: { how: 'in' | 'not' | 'none' | 'any', v: [..] }, stars: 3, lvl: 2, audio: 'yes' | 'no' … } */
