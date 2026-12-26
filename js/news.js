@@ -1,6 +1,12 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 143, items: [
+    'Dateien: Stücke und Ordner lassen sich in jeder Ansicht in Ordner ziehen und wieder heraus. Am Handy und Tablet kurz gedrückt halten, dann ziehen. Mehrere ausgewählte Stücke wandern zusammen.',
+    'Die Ordneransicht ist aufgeräumt: Du siehst immer nur einen Ordner, darüber den Weg zurück. Auf Tablet und PC stehen alle Ordner links als Baum.',
+    '„Datei hier ablegen“ bleibt nicht mehr stehen.',
+    'Sind Noten geöffnet oder in Bearbeitung, fragt die App vor dem Neuladen nach.',
+  ] },
   { v: 142, items: [
     'Arrangieren als Bild: Abschnitte, Akkorde und jede Stimme in ihrer Farbe auf einen Blick. Einen Abschnitt antippen und den Satz dafür aus Bildkacheln wählen.',
     'Ein Cursor läuft beim Abspielen in den Noten und im Bild mit. Antippen setzt ihn woanders hin, auch mitten im Spielen.',

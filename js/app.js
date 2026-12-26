@@ -37,6 +37,7 @@ import * as takt from './takt.js';
 import { recogniseSmart, omrReady } from './omr.js';
 import { initKontext } from './kontext.js';
 import { setupTree } from './filetree.js';
+import { setupDrag, setupOutside } from './ziehen.js';
 import { setupRegister } from './register.js';
 import { pack, picture, newJob, saveJob, savePage, dropJob, openJobs, loadJob, savePics, loadPics, putScan, getScan, allScans, dropScan, noteScan, inWorker, countLern, dropLern } from './scanstore.js';
 import { BeatDetector } from './beat.js';
@@ -1748,14 +1749,15 @@ function renderFolders(recs) {
   const chips = [...(nFav || libSel === 'fav' ? [['fav', 'star', 'Favoriten', nFav]] : []), ...libFolders.map((f) => ({ f, p: folderPath(f.id) })).sort((a, b) => a.p.localeCompare(b.p, 'de')).map(({ f, p }) => [f.id, 'folder', p, n(f.id)])];
   if (!chips.some((c) => c[0] === libSel)) libSel = 'all';
   const on = libHow !== 'tree' && library.reg() === 'all' ? libSel : '', mine = libFolders.some((f) => f.id === on);
-  $('libFolders').innerHTML = chips.length ? '<h3>Ordner</h3>' + chips.map(([id, ic, nm, c]) => `<button class="${id === on ? 'on' : ''}" data-f="${id}">${ic === 'star' ? '<i class="st">★</i>' : ico(ic)}<span>${esc(nm)}</span> <small>${c}</small></button>`).join('') + (mine ? `<button data-f="edit" class="more">${ico('pen')} Ordner bearbeiten …</button><button data-f="send" class="more">${ico('share')} Ordner senden …</button>` : '') : '';
+  const tree = libHow === 'tree', here = tree ? treeCur() : on;
+  $('libFolders').innerHTML = chips.length ? '<h3>Ordner</h3>' + (tree ? `<button class="${here ? '' : 'on'}" data-f="top" data-to="">${ico('layers')}<span>Alle Ordner</span></button>` : chips[0][0] === 'fav' ? `<button class="${on === 'fav' ? 'on' : ''}" data-f="fav"><i class="st">★</i><span>Favoriten</span> <small>${nFav}</small></button>` : '') + libTree.side(recs, here) + (mine ? `<button data-f="edit" class="more">${ico('pen')} Ordner bearbeiten …</button><button data-f="send" class="more">${ico('share')} Ordner senden …</button>` : '') : '';
   $('libFolders').insertAdjacentHTML('beforeend', `<h3>Liste</h3><button data-f="names" class="more">${ico('pen')}<span>Anzeige der Namen …</span></button>${recs.length > 1 ? `<button data-f="twice" class="more">${ico('copy')}<span>Doppelte suchen …</span></button>` : ''}`);
-  const [t, ic] = library.cur(), w = $('libWhere'); w.firstElementChild.innerHTML = libHow === 'tree' ? `${ico('folder')} Alle Ordner` : library.reg() !== 'all' ? `${ico(ic)} ${t}` : libSel === 'all' ? `${ico('music')} Alle Stücke` : libSel === 'fav' ? '★ Favoriten' : `${ico('folder')} ${esc(folderPath(libSel).split(' / ').pop())}`;
-  w.onclick = () => popMenu(w, [['music', 'Alle Stücke', String(recs.length), () => library.go('all'), libHow !== 'tree' && library.reg() === 'all' && libSel === 'all'], ...chips.map(([id, , nm, c]) => [id === 'fav' ? 'spark' : 'folder', esc(nm), String(c), () => pickFolder(id), id === on]), ...(mine ? [['pen', 'Diesen Ordner bearbeiten …', '', () => pickFolder('edit')], ['share', 'Diesen Ordner senden …', '', () => sendFolder(on)]] : []), ['plus', 'Neuer Ordner …', '', () => newFolder()],
+  const [t, ic] = library.cur(), w = $('libWhere'); w.firstElementChild.innerHTML = libHow === 'tree' ? `${ico('folder')} Ordner` : library.reg() !== 'all' ? `${ico(ic)} ${t}` : libSel === 'all' ? `${ico('music')} Alle Stücke` : libSel === 'fav' ? '★ Favoriten' : `${ico('folder')} ${esc(folderPath(libSel).split(' / ').pop())}`;
+  w.onclick = () => popMenu(w, [['music', 'Alle Stücke', String(recs.length), () => library.go('all'), libHow !== 'tree' && library.reg() === 'all' && libSel === 'all'], ...chips.map(([id, , nm, c]) => [id === 'fav' ? 'spark' : 'folder', esc(nm), String(c), () => pickFolder(id), id === (tree ? here : on)]), ...(mine ? [['pen', 'Diesen Ordner bearbeiten …', '', () => pickFolder('edit')], ['share', 'Diesen Ordner senden …', '', () => sendFolder(on)]] : []), ['plus', 'Neuer Ordner …', '', () => newFolder()],
     'Nach Angaben', ...library.regs().slice(1).filter(([k]) => k !== 'col').map(([k, nm, i]) => [i, nm, '', () => library.go(k), libHow !== 'tree' && library.reg() === k]), ['gear', 'Weitere Angaben …', '', () => library.go('+')], '-', ['pen', 'Anzeige der Namen …', '', () => nameDialog()], ...(recs.length > 1 ? [['copy', 'Doppelte suchen …', '', () => einlesen.doubles()]] : [])]);
 }
 function newFolder() {
-  if (libHow === 'tree') { libTree.add(); return; }
+  if (libHow === 'tree') { libTree.add(treeCur() || null); return; }
   const inside = libFolders.some((f) => f.id === libSel) ? libSel : '';
   libDialog('Neuer Ordner', `<label class="srow">Name <input id="fdName" maxlength="80" placeholder="z. B. Weihnachten"></label><label class="srow">In Ordner <select id="fdParent">${folderOptions(inside)}</select></label>`, (d) => {
     const name = d.querySelector('#fdName').value.trim();
@@ -1764,7 +1766,10 @@ function newFolder() {
     libFolders.push(f); saveFolders(); libSel = f.id; localStorage.setItem('cantoro-libsel', libSel); renderLibrary();
   });
 }
-$('libFolders').onclick = (e) => { const b = e.target.closest('[data-f]'); if (b) pickFolder(b.dataset.f); };
+$('libFolders').onclick = (e) => { const c = e.target.closest('[data-flip]'), b = e.target.closest('[data-f]'); if (c) libTree.flip(c.dataset.flip); else if (b) pickFolder(b.dataset.f); };
+// the folder that the folder view shows ('' = the top); new pieces go there, too
+const treeCur = () => (libFolders.some((f) => f.id === libSel) ? libSel : '');
+function treeGo(id) { libSel = id || 'all'; localStorage.setItem('cantoro-libsel', libSel); $('libSearch').value = ''; renderLibrary(); $('library').scrollTop = 0; }
 function pickFolder(id) {
   if (id === 'names') { nameDialog(); return; } if (id === 'send') { sendFolder(libSel); return; } if (id === 'twice') { einlesen.doubles(); return; }
   if (id === 'edit') {
@@ -1780,6 +1785,7 @@ function pickFolder(id) {
     };
     return;
   }
+  if (id === 'top') { treeGo(''); return; } if (libHow === 'tree' && id !== 'fav') { treeGo(id); return; }
   if (libHow === 'tree') { libHow = flatHow(); localStorage.setItem('cantoro-libhow', libHow); syncHow(); }
   libSel = id; localStorage.setItem('cantoro-libsel', libSel); if (library.reg() !== 'all') library.go('all', 1); else renderLibrary();
 }
@@ -1799,10 +1805,10 @@ async function pieceDrop(r) { if (confirm(`„${r.name}“ aus den Dateien lösc
 let libHow = localStorage.getItem('cantoro-libhow') || 'list';
 const libTree = setupTree({
   box: $('libList'), ico, esc, toast, folders: () => libFolders, setFolders: (l) => { libFolders = l; }, save: saveFolders, dialog: libDialog, options: folderOptions, pop: popAt,
-  row: (r) => libRow(r), put: (r) => store.put('scores', r), all: () => store.list(), redraw: () => renderLibrary(), send: (id) => sendFolder(id),
+  row: (r) => libRow(r), put: (r) => store.put('scores', r), all: () => store.list(), redraw: () => renderLibrary(), send: (id) => sendFolder(id), cur: () => treeCur(), go: treeGo,
 });
 const flatHow = () => localStorage.getItem('cantoro-libflat') || 'list'; // tiles or compact rows; the tree keeps the look of the last one
-const syncHow = () => { if (libHow !== 'tree') localStorage.setItem('cantoro-libflat', libHow); $('library').classList.toggle('compact', flatHow() === 'rows'); document.querySelectorAll('#libHow [data-how]').forEach((b) => { b.classList.toggle('on', b.dataset.how === libHow); b.setAttribute('aria-checked', b.dataset.how === libHow); }); };
+const syncHow = () => { if (libHow !== 'tree') localStorage.setItem('cantoro-libflat', libHow); $('library').classList.toggle('compact', flatHow() === 'rows'); $('library').classList.toggle('tree', libHow === 'tree'); document.querySelectorAll('#libHow [data-how]').forEach((b) => { b.classList.toggle('on', b.dataset.how === libHow); b.setAttribute('aria-checked', b.dataset.how === libHow); }); };
 $('libHow').onclick = (e) => { const b = e.target.closest('[data-how]'); if (!b) return; libHow = b.dataset.how; localStorage.setItem('cantoro-libhow', libHow); syncHow(); renderLibrary(); };
 syncHow();
 // registers, filters, many pieces at once
@@ -1911,9 +1917,9 @@ async function metaFill() {
       while (score.playing || importing || $('library').classList.contains('hidden')) { if (!importing && !score.playing) return; await new Promise((ok) => setTimeout(ok, 800)); }
       await new Promise((ok) => (window.requestIdleCallback ? requestIdleCallback(ok, { timeout: 1500 }) : setTimeout(ok, 200)));
       const r = await store.get('scores', id); if (!r || !stale(r)) continue; await metaRead(r); const now = await store.get('scores', id); if (!now) continue; now.meta = r.meta; await store.put('scores', now); n++;
-      const el = [...document.querySelectorAll('#libList .item')].find((x) => x.dataset.rec === id); if (el) el.replaceWith(Object.assign(libRow(now), { className: el.className, draggable: el.draggable })); if (el && libHow === 'tree') n = 1e3;
+      const el = [...document.querySelectorAll('#libList .item')].find((x) => x.dataset.rec === id); if (el) el.replaceWith(Object.assign(libRow(now), { className: el.className }));
     }
-  } catch (e) { console.warn('Angaben:', e); } finally { metaRun = false; if (n >= 1e3) renderLibrary(); }
+  } catch (e) { console.warn('Angaben:', e); } finally { metaRun = false; }
 }
 async function metaRead(r, xml) {
   if (r.data && r.data.light && docKind(r) === 'score' && !xml) { const x = await store.full(r); if (x) { await metaRead(x); r.meta = x.meta; return r.meta; } }
@@ -1922,9 +1928,9 @@ async function metaRead(r, xml) {
 }
 function libRow(r) {
     const el = document.createElement('div'), lp = lastPiece();
-    el.className = 'item'; el.dataset.rec = r.id;
+    el.className = 'item'; el.dataset.rec = r.id; el.dataset.in = libFolders.some((f) => f.id === r.folder) ? r.folder : '';
     const ext = (r.file.split('.').pop() || '').toUpperCase();
-    const fp = r.folder && libHow !== 'tree' ? folderPath(r.folder) : '';
+    const fp = r.folder && (libHow !== 'tree' || $('libSearch').value.trim()) ? folderPath(r.folder) : '';
     const kind = docKind(r), nAnn = kind !== 'score' && r.ann ? Object.values(r.ann).reduce((a, l) => a + (l ? l.length : 0), 0) : 0;
     const badge = r.leer ? `<span class="ic leer">${ico('plus')}</span>` : kind === 'pdf' ? '<span class="ic pdf">PDF</span>' : kind === 'img' ? `<span class="ic img">${ico('image')}</span>` : kind === 'text' ? `<span class="ic">TXT</span>` : `<span class="ic ${ext === 'CAPX' ? 'cap' : 'xml'}">${ext === 'CAPX' ? 'CAP' : 'XML'}</span>`;
     el.innerHTML = `${badge}<div class="tx"><div class="t1">${esc(rowName(r))}</div><div class="t2" title="${esc([ext, new Date(r.added).toLocaleDateString('de-DE'), ...metaLine(r, true)].join(' · '))}">${r.leer ? 'Noten fehlen noch · ' : ''}${esc((metaLine(r).length ? metaLine(r) : [ext, new Date(r.added).toLocaleDateString('de-DE')]).join(' · '))}${nAnn ? ` · ✎ ${nAnn} Anmerkung${nAnn > 1 ? 'en' : ''}` : ''}${fp ? ' · 📁 ' + esc(fp) : ''}</div></div>
@@ -1942,6 +1948,26 @@ function libRow(r) {
       openStored(r.id);
     };
     return el;
+}
+// ----- dragging pieces and folders into folders and out of them, in every view of the files -----
+{
+  const all = async (w) => (await store.list()).filter((r) => w.ids.includes(r.id)), where = (to) => (to ? `in „${folderPath(to)}“` : 'aus dem Ordner genommen');
+  const inOf = (id) => { const x = [...document.querySelectorAll('#libList .item')].find((e) => e.dataset.rec === id); return x ? x.dataset.in || '' : null; };
+  setupDrag({
+    root: $('library'), ico, esc, folders: () => [...libFolders].sort((a, b) => folderPath(a.id).localeCompare(folderPath(b.id), 'de')), path: folderPath, browse: () => libHow === 'tree', current: () => (libHow === 'tree' ? treeCur() : ''), go: treeGo,
+    folderOf: (id) => (libFolders.find((f) => f.id === id) || {}).parent || '',
+    picked: (id) => { const l = library.pickedIds(); return l.includes(id) ? l : [id]; },
+    nameOf: (w) => (w.f ? folderPath(w.f).split(' / ').pop() : w.ids.length > 1 ? `${w.ids.length} Stücke` : (document.querySelector(`#libList .item[data-rec="${CSS.escape(w.ids[0])}"] .t1`) || {}).textContent || 'Stück'),
+    canPut: (w, to) => (w.f ? to !== ((libFolders.find((f) => f.id === w.f) || {}).parent || '') && !(to && isUnder(to, w.f)) : w.ids.some((id) => inOf(id) !== to)),
+    put: async (w, to) => {
+      if (w.f) { const f = libFolders.find((x) => x.id === w.f); if (!f || (to && isUnder(to, w.f))) return; f.parent = to || null; saveFolders(); toast(`„${f.name}“ liegt jetzt ${to ? `in „${folderPath(to)}“` : 'ganz oben'}.`, 2200); return; }
+      const L = await all(w); for (const r of L) if ((r.folder || '') !== to) { r.folder = to; await store.put('scores', r); }
+      toast(L.length === 1 ? `„${L[0].name}“ ${to ? 'liegt jetzt ' : ''}${where(to)}.` : `${L.length} Stücke ${to ? 'liegen jetzt ' : ''}${where(to)}.`, 2200);
+    },
+    fresh: (w) => libTree.add(libHow === 'tree' ? treeCur() || null : null, async (f) => { if (w.f) { const x = libFolders.find((q) => q.id === w.f); if (x && !isUnder(f.id, w.f)) x.parent = f.id; saveFolders(); } else for (const r of await all(w)) { r.folder = f.id; await store.put('scores', r); } library.stop(); }),
+    menu: (el, x, y) => popAt(x, y, el.dataset.drag ? libTree.menuOf(el.dataset.drag) : el.querySelector('[data-a=more]')),
+    done: () => { library.stop(); renderLibrary(); },
+  });
 }
 $('libSearch').oninput = renderLibrary;
 $('libList').addEventListener('click', (e) => {
@@ -2143,7 +2169,7 @@ configureCloud({
     const n = r.pulled + r.removedHere;
     if (k.has('ls')) {
       // statistics and app data are read at start: reload right away at start, otherwise offer it
-      if (startup) { reloadApp(); return; }
+      if (startup) { reloadNow(120); return; }
       cloudReloadDue = true; renderCloud();
     }
     toast(`Von anderem Gerät übernommen: ${n} ${n === 1 ? 'Änderung' : 'Änderungen'}`, 2500);
@@ -2188,7 +2214,7 @@ async function renderCloud() {
     $('clOff').onclick = async () => { if (confirm('Abgleich trennen? Die Daten in diesem Browser und im Speicher bleiben erhalten.')) { await cloudDisconnect(); cloudMode = null; renderCloud(); } };
     $('clAuto').onchange = (e) => setAuto(e.target.checked);
     $('clDev').onchange = (e) => renameDevice(e.target.value);
-    if ($('clReload')) $('clReload').onclick = reloadApp;
+    if ($('clReload')) $('clReload').onclick = () => reloadApp();
     bindLogin(st.mode);
     return;
   }
@@ -2339,7 +2365,7 @@ $('restoreInput').onchange = async (e) => {
         flushData();
         const r = await restoreBackup(buf);
         toast(`Wiederhergestellt: ${r.pieces} Stücke, ${r.tabs} Tabs, ${r.recordings} Aufnahmen${r.scans ? `, ${r.scans} Scans` : ''}${r.newer ? ' (Sicherung aus neuerer Cantoro-Version)' : ''} – lädt neu …`, 3000);
-        setTimeout(() => location.reload(), 1600);
+        reloadNow(1600);
         return;
       }
       await importChorfolio(buf); return;
@@ -2355,17 +2381,13 @@ $('restoreInput').onchange = async (e) => {
 };
 
 // drag & drop
-let dragDepth = 0;
-window.addEventListener('dragenter', (e) => { e.preventDefault(); dragDepth++; if (activeTab !== 'scan') $('dropHint').classList.remove('hidden'); });
-window.addEventListener('dragleave', () => { if (--dragDepth <= 0) { dragDepth = 0; $('dropHint').classList.add('hidden'); } });
-window.addEventListener('dragover', (e) => e.preventDefault());
-window.addEventListener('drop', (e) => {
-  e.preventDefault();
-  dragDepth = 0;
-  $('dropHint').classList.add('hidden');
-  const dirs = activeTab !== 'scan' && [...(e.dataTransfer.items || [])].some((i) => i.webkitGetAsEntry && (i.webkitGetAsEntry() || {}).isDirectory);
-  if (dirs) { einlesen.drop(e.dataTransfer.items); return; }
-  if (e.dataTransfer.files.length) { if (activeTab === 'scan') omrFiles(e.dataTransfer.files); else importFiles([...e.dataTransfer.files]); }
+setupOutside({
+  hint: $('dropHint'), skip: () => activeTab === 'scan',
+  drop: (e) => {
+    const dirs = activeTab !== 'scan' && [...(e.dataTransfer.items || [])].some((i) => i.webkitGetAsEntry && (i.webkitGetAsEntry() || {}).isDirectory);
+    if (dirs) { einlesen.drop(e.dataTransfer.items); return; }
+    if (e.dataTransfer.files.length) { if (activeTab === 'scan') omrFiles(e.dataTransfer.files); else importFiles([...e.dataTransfer.files]); }
+  },
 });
 
 // scale generator
@@ -2914,14 +2936,27 @@ function openMenu(on) {
     document.querySelectorAll('#menu .menu-sec').forEach((h) => { const n = h.nextElementSibling; h.classList.toggle('hidden', n.classList.contains('hidden') || (n.classList.contains('menu-list') && !n.querySelector('.ml:not(.hidden)'))); });
   }
 }
-function reloadApp() {
-  saveSession();
-  $('ptr').className = 'ptr show ready spin';
-  setTimeout(() => location.reload(), 120);
+// Loading the page anew: only after a question while notes are open. The browser's own reload (F5, its button) asks with a dialog of the browser
+let leaving = false;
+function reloadNow(ms = 0) { leaving = true; saveSession(); setTimeout(() => location.reload(), ms); }
+/** what would be interrupted: a text for the question, '' = nothing is open */
+function openNow() {
+  if (omr.busy) return 'Die Erkennung läuft noch und wird unterbrochen.'; if (!$('library').classList.contains('hidden')) return '';
+  const m = docs ? docs.meta[docs.active] || {} : {};
+  if (activeTab === 'sing') return docView.open_ && slot() ? `„${slotName()}“ ist gerade geöffnet.` : '';
+  if (activeTab === 'edit') return docBlank() ? '' : `„${editor.sc.title || 'Ohne Titel'}“ ist gerade in Bearbeitung.${m.dirty ? ' Deine Änderungen bleiben im Tab, sind aber noch nicht in den Dateien gespeichert.' : ''}`;
+  if (activeTab === 'score') return score.steps.length ? `„${(currentPiece && currentPiece.name) || 'Das Stück'}“ ist gerade geöffnet.` : '';
+  if (activeTab === 'scan') return omr.pages && omr.pages.length ? 'Auf der Seite „Noten erkennen“ liegen noch Blätter.' : '';
+  if (activeTab === 'arrange') return docBlank() ? '' : 'Du arrangierst gerade ein Stück.'; return '';
 }
+function reloadApp() {
+  const go = () => { $('ptr').className = 'ptr show ready spin'; reloadNow(120); }, why = openNow(); if (!why) { go(); return; } if (document.querySelector('.rl-dlg')) return;
+  const d = libDialog('Seite neu laden?', `<p>${esc(why)}</p><p class="muted small">Danach geht es an derselben Stelle weiter.</p>`, go); d.classList.add('rl-dlg'); d.querySelector('[data-ok]').textContent = 'Neu laden'; d.querySelector('[data-x]').focus();
+}
+addEventListener('beforeunload', (e) => { if (leaving) return; let why = ''; try { why = openNow(); } catch (err) { /* still starting */ } if (why) { saveSession(); e.preventDefault(); e.returnValue = ''; } });
 $('tabMore').onclick = () => openMenu($('menu').classList.contains('hidden'));
 $('bnMore').onclick = () => openMenu(true);
-$('reloadBtn').onclick = reloadApp;
+$('reloadBtn').onclick = () => reloadApp();
 $('menu').onclick = async (e) => {
   if (e.target.id === 'menu' || e.target.closest('[data-close]')) { openMenu(false); return; }
   const t = e.target.closest('[data-tab]');
@@ -4576,9 +4611,7 @@ async function restoreSession() {
     const go = st.active && st.pull >= THRESH * 0.55 + 20;
     st = null;
     if (go) {
-      ind.className = 'ptr show ready spin';
-      saveSession();
-      setTimeout(() => location.reload(), 150);
+      ind.style.transform = ''; ind.className = 'ptr'; reloadApp();
     } else { ind.style.transform = ''; ind.className = 'ptr'; }
   };
   document.addEventListener('touchend', end);
@@ -8851,7 +8884,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     if (!hadController) return;
     // right after the start nothing is lost: take the new version at once (the note about it follows)
-    if (!touched && performance.now() < 15000) { saveSession(); location.reload(); return; }
+    if (!touched && performance.now() < 15000) { reloadNow(); return; }
     import('./news.js?u=' + Date.now()).then((m) => m.NEWS[0], () => null).then((n) => newsCard(n && [n], true));
   });
 }
@@ -8863,7 +8896,7 @@ function newsCard(list, ready = false) {
   c.innerHTML = `<div class="nc-h">${ico('spark')}<b>${ready ? 'Neue Version geladen' : 'Cantoro wurde aktualisiert'}</b><button class="btn ghost nc-x" title="Schließen">${ico('x')}</button></div>`
     + `${ready ? '<p>Ein Neustart der App schaltet sie ein. Deine Stücke bleiben erhalten.</p>' : ''}${items.length ? `<ul>${items.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}`
     + `<div class="row-inline">${ready ? '<button class="btn primary" data-n="go">Jetzt neu starten</button><button class="btn" data-n="x">Später</button>' : '<button class="btn primary" data-n="x">Alles klar</button>'}</div>`;
-  c.onclick = (e) => { if (e.target.closest('[data-n="go"]')) { saveSession(); location.reload(); } else if (e.target.closest('[data-n="x"], .nc-x')) c.remove(); };
+  c.onclick = (e) => { if (e.target.closest('[data-n="go"]')) reloadApp(); else if (e.target.closest('[data-n="x"], .nc-x')) c.remove(); };
   document.body.append(c);
 }
 {

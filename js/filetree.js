@@ -1,14 +1,18 @@
-// The files as a tree: folders and folders inside them, pieces are dragged into them or put there from a menu.
-// H: { box, ico, esc, folders(), setFolders(list), save(), dialog(title, html, onOk), options(sel, skip), pop(x, y, items), row(rec), put(rec), all(), redraw(), toast }
+// The files folder by folder, like in a file manager: the way to where you are, the folders in it, then the pieces in it.
+// On wide screens all folders stand at the side as a tree. Dragging: js/ziehen.js, places to drop have data-to.
+// H: { box, ico, esc, folders(), setFolders(list), save(), dialog(title, html, onOk), options(sel, skip), pop(x, y, items), row(rec), put(rec), all(), redraw(), toast, cur(), go(id), send(id) }
 const KEY = 'cantoro-libopen';
 export function setupTree(H) {
-  const { box, ico, esc } = H; let open = new Set(JSON.parse(localStorage.getItem(KEY) || '[]')), drag = null;
-  const keep = () => localStorage.setItem(KEY, JSON.stringify([...open])), kids = (p) => H.folders().filter((f) => (f.parent || null) === p).sort((a, b) => a.name.localeCompare(b.name, 'de', { numeric: true }));
-  const under = (id, top) => { for (let f = H.folders().find((x) => x.id === id); f; f = H.folders().find((x) => x.id === f.parent)) if (f.id === top) return true; return false; };
+  const { box, ico, esc } = H, open = new Set(JSON.parse(localStorage.getItem(KEY) || '[]'));
+  const keep = () => localStorage.setItem(KEY, JSON.stringify([...open])), find1 = (id) => H.folders().find((x) => x.id === id);
+  const kids = (p) => H.folders().filter((f) => (find1(f.parent) ? f.parent : '') === (p || '')).sort((a, b) => a.name.localeCompare(b.name, 'de', { numeric: true }));
+  const under = (id, top) => { for (let f = find1(id); f; f = find1(f.parent)) if (f.id === top) return true; return false; };
+  const line = (id) => { const o = []; for (let f = find1(id); f; f = find1(f.parent)) o.unshift(f); return o; };
+  const count = (n, a, b) => `${n} ${n === 1 ? a : b}`;
   function add(parent = null, after = null) {
-    H.dialog(parent ? 'Neuer Unterordner' : 'Neuer Ordner', `<label class="srow">Name <input id="fdName" maxlength="80" placeholder="z. B. Weihnachten"></label><label class="srow">In Ordner <select id="fdParent">${H.options(parent)}</select></label>`, (d) => {
+    H.dialog(parent ? 'Neuer Unterordner' : 'Neuer Ordner', `<label class="srow">Name <input id="fdName" maxlength="80" placeholder="z. B. Weihnachten"></label><label class="srow">In Ordner <select id="fdParent">${H.options(parent)}</select></label>`, async (d) => {
       const name = d.querySelector('#fdName').value.trim(); if (!name) return false;
-      const f = { id: 'f' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), name, parent: d.querySelector('#fdParent').value || null }; H.setFolders([...H.folders(), f]); H.save(); if (f.parent) open.add(f.parent); open.add(f.id); keep(); if (after) after(f); H.redraw();
+      const f = { id: 'f' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), name, parent: d.querySelector('#fdParent').value || null }; H.setFolders([...H.folders(), f]); H.save(); if (f.parent) { open.add(f.parent); keep(); } if (after) await after(f); H.redraw();
     });
   }
   function change(f) {
@@ -16,47 +20,44 @@ export function setupTree(H) {
   }
   async function drop(f) {
     if (!confirm(`Ordner „${f.name}“ löschen? Die Stücke und Unterordner darin bleiben erhalten und wandern eine Ebene nach oben.`)) return;
-    for (const x of H.folders()) if (x.parent === f.id) x.parent = f.parent || null;
+    const here = H.cur() === f.id; for (const x of H.folders()) if (x.parent === f.id) x.parent = f.parent || null;
     for (const r of await H.all()) if (r.folder === f.id) { r.folder = f.parent || ''; await H.put(r); }
-    H.setFolders(H.folders().filter((x) => x.id !== f.id)); H.save(); H.redraw();
+    H.setFolders(H.folders().filter((x) => x.id !== f.id)); H.save(); if (here) H.go(f.parent || ''); else H.redraw();
   }
   // many pieces at once
   async function fill(f) {
-    const L = (await H.all()).sort((a, b) => a.name.localeCompare(b.name, 'de')), path = (r) => { const x = H.folders().find((q) => q.id === r.folder); return x ? x.name : ''; };
+    const L = (await H.all()).sort((a, b) => a.name.localeCompare(b.name, 'de')), path = (r) => { const x = find1(r.folder); return x ? x.name : ''; };
     H.dialog(`Stücke in „${esc(f.name)}“`, `<div class="ft-pick">${L.map((r) => `<label class="sw"><input type="checkbox" value="${r.id}"${r.folder === f.id ? ' checked' : ''}><span>${esc(r.name)}${path(r) && r.folder !== f.id ? ` <small>${esc(path(r))}</small>` : ''}</span></label>`).join('') || '<p class="muted small">Noch keine Stücke.</p>'}</div>`, async (d) => {
-      const on = new Set([...d.querySelectorAll('.ft-pick input:checked')].map((i) => i.value)); for (const r of L) if (on.has(r.id) !== (r.folder === f.id)) { r.folder = on.has(r.id) ? f.id : ''; await H.put(r); } open.add(f.id); keep(); H.redraw();
+      const on = new Set([...d.querySelectorAll('.ft-pick input:checked')].map((i) => i.value)); for (const r of L) if (on.has(r.id) !== (r.folder === f.id)) { r.folder = on.has(r.id) ? f.id : ''; await H.put(r); } H.redraw();
     });
   }
-  const menu = (f) => [[open.has(f.id) ? 'up' : 'down', open.has(f.id) ? 'Zuklappen' : 'Aufklappen', '', () => flip(f.id)], '-', ['check', 'Stücke hineinlegen …', '', () => fill(f)], ['plus', 'Neuer Unterordner …', '', () => add(f.id)], '-', ['share', 'Ordner senden …', '', () => H.send(f.id)], ['pen', 'Umbenennen, verschieben …', '', () => change(f)], ['trash', 'Ordner löschen', '', () => drop(f)]];
-  const flip = (id) => { if (open.has(id)) open.delete(id); else open.add(id); keep(); H.redraw(); };
-  function draw(recs, find) {
-    const n = (id) => recs.filter((r) => r.folder && under(r.folder, id)).length, known = new Set(H.folders().map((f) => f.id)), top = document.createDocumentFragment();
-    const part = (p, to, lv) => {
-      for (const f of kids(p)) {
-        const c = n(f.id), hit = find && H.folders().some((x) => x.name.toLowerCase().includes(find) && under(x.id, f.id)); if (find && !c && !hit) continue; const on = find ? true : open.has(f.id), el = document.createElement('div'); el.className = 'ft-f'; el.dataset.f = f.id; el.style.setProperty('--lv', lv); el.draggable = true; el.tabIndex = 0; el.setAttribute('role', 'treeitem'); el.setAttribute('aria-expanded', on);
-        el.innerHTML = `<span class="ft-c">${ico('right')}</span>${ico('folder')}<b>${esc(f.name)}</b><small>${c}</small><button class="act" data-a="fm" title="Unterordner, umbenennen, löschen" aria-label="Menü zu ${esc(f.name)}">⋯</button>`;
-        el.onclick = (e) => { const b = e.target.closest('[data-a]'); if (b) { const r = b.getBoundingClientRect(); H.pop(r.right, r.bottom + 2, menu(f)); } else flip(f.id); };
-        el.onkeydown = (e) => { if (e.target === el && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); flip(f.id); } };
-        to.append(el); if (!on) continue; part(f.id, to, lv + 1); const own = recs.filter((r) => r.folder === f.id); own.forEach((r) => put(r, to, lv + 1));
-        if (!own.length && !kids(f.id).length && !find) { const q = document.createElement('p'); q.className = 'ft-0 muted small'; q.style.setProperty('--lv', lv + 1); q.textContent = 'Noch leer. Stücke hineinziehen oder über ⋯ hineinlegen.'; to.append(q); }
-      }
-    };
-    const put = (r, to, lv) => { const el = H.row(r); el.classList.add('ft-p'); el.dataset.id = r.id; el.dataset.in = known.has(r.folder) ? r.folder : ''; el.style.setProperty('--lv', lv); el.draggable = true; to.append(el); };
-    const bar = document.createElement('div'); bar.className = 'ft-bar'; bar.innerHTML = `<button class="btn" data-a="new">${ico('plus')} Neuer Ordner</button>${H.folders().length ? `<button class="btn ghost" data-a="all">${open.size ? 'Alles zuklappen' : 'Alles aufklappen'}</button>` : ''}`;
-    bar.onclick = (e) => { const a = e.target.closest('[data-a]'); if (!a) return; if (a.dataset.a === 'new') add(); else { open = new Set(open.size ? [] : H.folders().map((f) => f.id)); keep(); H.redraw(); } };
-    top.append(bar); part(null, top, 0); const loose = recs.filter((r) => !r.folder || !known.has(r.folder));
-    if (H.folders().length && !find) { const h = document.createElement('div'); h.className = 'ft-f ft-r'; h.dataset.f = ''; h.innerHTML = `<b>Ohne Ordner</b><small>${loose.length}</small>`; top.append(h); }
-    loose.forEach((r) => put(r, top, 0)); box.replaceChildren(top);
+  const menu = (f) => [...(H.cur() === f.id ? [] : [['folder', 'Öffnen', '', () => H.go(f.id)], '-']), ['check', 'Stücke hineinlegen …', '', () => fill(f)], ['plus', 'Neuer Unterordner …', '', () => add(f.id)], '-', ['share', 'Ordner senden …', '', () => H.send(f.id)], ['pen', 'Umbenennen, verschieben …', '', () => change(f)], ['trash', 'Ordner löschen', '', () => drop(f)]];
+
+  const el = (cls, html) => { const x = document.createElement('div'); x.className = cls; x.innerHTML = html; return x; };
+  function card(f, recs, find) {
+    const n = recs.filter((r) => r.folder && under(r.folder, f.id)).length, k = kids(f.id).length, way = find && f.parent ? line(f.parent).map((x) => x.name).join(' / ') : '';
+    const c = el('ft-f', `<span class="ft-i">${ico('folder')}</span><span class="ft-t"><b>${esc(f.name)}</b><small>${way ? esc(way) : [n ? count(n, 'Stück', 'Stücke') : !k && 'leer', k && count(k, 'Ordner', 'Ordner')].filter(Boolean).join(' · ')}</small></span><button class="act" data-a="fm" title="Unterordner, umbenennen, löschen" aria-label="Menü zu ${esc(f.name)}">⋯</button>`);
+    c.dataset.f = c.dataset.to = c.dataset.drag = f.id; c.tabIndex = 0; c.setAttribute('role', 'button');
+    c.onclick = (e) => { const b = e.target.closest('[data-a]'); if (b) { const r = b.getBoundingClientRect(); H.pop(r.right, r.bottom + 2, menu(f)); } else H.go(f.id); };
+    c.onkeydown = (e) => { if (e.target === c && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); H.go(f.id); } }; return c;
   }
-  // drag a piece or a folder onto a folder
-  const over = (e) => { const t = e.target.closest('.ft-f, .ft-p'); if (!t || !drag) return null; if (t.classList.contains('ft-f')) return t; const r = drag.recs && t.dataset.id; return r ? box.querySelector(`.ft-f[data-f="${t.dataset.in || ''}"]`) : null; };
-  const clear = () => box.querySelectorAll('.ft-on').forEach((x) => x.classList.remove('ft-on'));
-  box.addEventListener('dragstart', (e) => { const p = e.target.closest('.ft-p'), f = e.target.closest('.ft-f[draggable=true]'); if (!p && !f) return; drag = p ? { recs: p.dataset.id } : { f: f.dataset.f }; e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/plain', drag.recs || drag.f); } catch (err) { /* ignore */ } });
-  box.addEventListener('dragover', (e) => { if (!drag) return; clear(); const t = over(e); if (!t || (drag.f && (t.dataset.f === drag.f || (t.dataset.f && under(t.dataset.f, drag.f))))) return; e.preventDefault(); e.stopPropagation(); t.classList.add('ft-on'); });
-  box.addEventListener('drop', async (e) => {
-    if (!drag) return; const t = box.querySelector('.ft-on'), d = drag; drag = null; clear(); if (!t) return; e.preventDefault(); e.stopPropagation(); const to = t.dataset.f;
-    if (d.f) { const f = H.folders().find((x) => x.id === d.f); if (f) f.parent = to || null; H.save(); } else { const r = (await H.all()).find((x) => x.id === d.recs); if (r) { r.folder = to; await H.put(r); } } if (to) { open.add(to); keep(); } H.redraw();
-  });
-  box.addEventListener('dragend', () => { drag = null; clear(); });
-  return { draw, add, menuOf: (id) => { const f = H.folders().find((x) => x.id === id); return f ? menu(f) : [['plus', 'Neuer Ordner …', '', () => add()]]; } };
+  function draw(recs, find) {
+    const here = find ? '' : H.cur(), f = find1(here), top = document.createDocumentFragment(), title = (t, n) => top.append(el('ft-h', `${t}<small>${n}</small>`));
+    const bar = el(f ? 'ft-bar in' : 'ft-bar', `${f ? `<nav class="ft-way" aria-label="Weg zum Ordner"><button data-to="${line(here).at(-2)?.id || ''}" class="ft-up" title="Eine Ebene höher" aria-label="Eine Ebene höher">${ico('left')}</button><button data-to="">Alle Ordner</button>${line(here).slice(0, -1).map((x) => `<i>›</i><button data-to="${x.id}">${esc(x.name)}</button>`).join('')}<i>›</i><b>${esc(f.name)}</b></nav>` : ''}${find ? '' : `<button class="btn" data-a="new">${ico('plus')} <span>Neuer Ordner</span></button>`}${f ? `<button class="btn" data-a="menu" title="Diesen Ordner füllen, umbenennen, senden, löschen" aria-label="Menü zu ${esc(f.name)}">⋯</button>` : ''}`);
+    bar.onclick = (e) => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.a === 'new') add(here || null); else if (b.dataset.a) { const r = b.getBoundingClientRect(); H.pop(r.right, r.bottom + 2, menu(f)); } else H.go(b.dataset.to); };
+    if (bar.children.length) top.append(bar);
+    const F = find ? H.folders().filter((x) => x.name.toLowerCase().includes(find)) : kids(here), P = find ? recs : recs.filter((r) => (find1(r.folder) ? r.folder : '') === here);
+    if (F.length) { title('Ordner', F.length); F.forEach((x) => top.append(card(x, recs, find))); }
+    if (P.length) { title(find ? 'Stücke' : here ? 'Stücke in diesem Ordner' : 'Stücke ohne Ordner', P.length); P.forEach((r) => top.append(H.row(r))); }
+    if (!F.length && !P.length) { const q = el('ft-0', find ? '<p>Nichts gefunden.</p>' : here ? `<p>Dieser Ordner ist noch leer.</p><button class="btn">${ico('check')} Stücke hineinlegen …</button>` : '<p>Hier sind noch keine Stücke.</p>'); if (f) q.lastChild.onclick = () => fill(f); top.append(q); }
+    box.replaceChildren(top);
+  }
+  /** all folders below one another for the side of wide screens; on = the one that is shown */
+  function side(recs, on) {
+    line(on).slice(0, -1).forEach((f) => open.add(f.id)); const n = (id) => recs.filter((r) => r.folder && under(r.folder, id)).length;
+    const part = (p, lv) => kids(p).map((f) => { const k = kids(f.id).length, o = open.has(f.id); return `<div class="ft-n" style="--lv:${lv}">${k ? `<button class="ft-c${o ? ' op' : ''}" data-flip="${f.id}" aria-label="${o ? 'Zuklappen' : 'Aufklappen'}" aria-expanded="${o}">${ico('right')}</button>` : ''}<button class="${f.id === on ? 'on' : ''}" data-f="${f.id}" data-to="${f.id}" title="${esc(f.name)}">${ico('folder')}<span>${esc(f.name)}</span> <small>${n(f.id)}</small></button></div>${k && o ? part(f.id, lv + 1) : ''}`; }).join('');
+    return part('', 0);
+  }
+  const flip = (id) => { if (open.has(id)) open.delete(id); else open.add(id); keep(); H.redraw(); };
+  return { draw, side, flip, add, under, menuOf: (id) => { const f = find1(id); return f ? menu(f) : [['plus', 'Neuer Ordner …', '', () => add()]]; } };
 }
