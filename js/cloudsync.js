@@ -2,7 +2,7 @@
 // Access data (tokens, NAS password) stay in this browser's IndexedDB and are never synced or backed up.
 // The sync itself (what goes where) is in syncore.js; this device's data in data.js (syncLocal).
 import { store } from './tools.js';
-import { syncLocal, flushData } from './data.js';
+import { syncLocal, flushData, onStage } from './data.js';
 import { syncRun } from './syncore.js';
 
 export const cloud = { cfg: null, busy: false, last: 0, error: '', needLogin: false, devices: {}, rev: 0, device: null };
@@ -341,7 +341,7 @@ export async function cloudInit() {
   return cloudState();
 }
 const auto = () => connected() && cloud.cfg.auto !== false && !cloud.needLogin;
-export function scheduleCloud(ms = 5000) { clearTimeout(timer); timer = setTimeout(() => cloudSync().catch(() => {}), ms); }
+export function scheduleCloud(ms = 5000) { clearTimeout(timer); timer = setTimeout(() => (onStage() ? scheduleCloud(20000) : cloudSync().catch(() => {})), ms); }
 // one sync run; returns the result or null (not connected / already running)
 export async function cloudSync() {
   if (!connected()) return null;

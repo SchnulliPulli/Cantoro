@@ -2781,3 +2781,5 @@ body.tm-on :is(#plausCard, #nq) { display: none !important; }
 }
 @media (max-height: 520px) and (min-width: 760px) { .hb { padding: 0; } .hb-box { max-width: none; max-height: none; border: 0; border-radius: 0; } .hb header { padding-block: 4px; } }
 @media (prefers-reduced-motion: reduce) { .hb-flash h3 { animation: none; } }
+#app[data-tab="sing"] #libClose { display: none; }
+.dv-page-el.dv-bad::after { content: 'Diese Seite lädt nicht. Antippen versucht es noch einmal.'; position: absolute; inset: 0; display: grid; place-items: center; padding: 20px; background: #fff; color: #333; text-align: center; }

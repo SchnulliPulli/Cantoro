@@ -68,7 +68,9 @@ Am anderen Gerät: **Neu → Von einem Gerät empfangen**.`],
 - **Rand antippen oder wischen**: blättern.
 - **In die Mitte tippen**: Übersicht zum Blättern und Springen holen oder wegnehmen.
 - **Stift auf das Blatt oder mit zwei Fingern tippen**: Einzeichnen öffnen.
-- **Ordner oben links**: zurück zu den Dateien.`, ['Singen öffnen', 'sing']],
+- **✕, Zurück oder Esc**: zurück zu den Dateien.
+
+Nach dem Öffnen bereitet die App alle Seiten im Hintergrund vor. Öffne ein langes PDF vor einem Auftritt deshalb eine halbe Minute früher. Wird die App mitten im Stück beendet, startet sie wieder auf derselben Seite.`, ['Singen öffnen', 'sing']],
     ['Ansicht einstellen', `Unter **Ansicht** wählst du:
 
 - untereinander rollen, Seite für Seite, halbe Seiten oder zwei Seiten nebeneinander,
