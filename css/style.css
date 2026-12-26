@@ -2251,23 +2251,31 @@ body.tm-on :is(#plausCard, #nq) { display: none !important; }
 .scan-keep { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 10px; margin: 12px 0 0; padding: 10px 12px; border-radius: 14px; background: var(--panel); border: 1px solid var(--line, #0002); } .scan-keep.hidden { display: none; }
 .scan-keep .i { color: var(--accent); flex: none; } .scan-keep > span { flex: 1 1 200px; min-width: 0; line-height: 1.3; } .scan-keep b, .scan-keep small { display: block; } .scan-keep small { opacity: .7; }
 /* files: all at once or as a tree, saving from a tab */
-#libList.ft { display: flex; flex-direction: column; gap: 4px; }
-.ft-bar { display: flex; gap: 8px; margin-bottom: 4px; }
-.ft-f { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 6px 0 10px; margin-left: calc(var(--lv, 0) * clamp(14px, 3vw, 26px)); border: 1px solid transparent; border-radius: 11px; cursor: pointer; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-.ft-f:hover { background: var(--panel2); }
-.ft-f b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ft-f small { color: var(--muted); }
-.ft-f svg.i { flex: none; width: 18px; height: 18px; color: var(--accent); }
-.ft-c { flex: none; display: grid; transition: transform .12s; } .ft-c svg.i { color: var(--muted); width: 15px; height: 15px; } .ft-f[aria-expanded=true] .ft-c { transform: rotate(90deg); }
-.ft-f .act { margin-left: auto; min-width: 40px; min-height: 40px; border: 0; background: transparent; color: var(--muted); font-size: 18px; cursor: pointer; }
-.ft-f.ft-r { cursor: default; min-height: 34px; margin-top: 8px; color: var(--muted); font-size: 13px; }
-.ft-f.ft-on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, var(--panel2)); }
-#libList.ft .item { margin-left: calc(var(--lv, 0) * clamp(14px, 3vw, 26px)); }
-.ft-0 { margin: 2px 0 6px calc(var(--lv, 0) * clamp(14px, 3vw, 26px)); padding-left: 12px; }
+.ft-bar { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 4px; } .ft-bar > .btn[data-a=new] { margin-left: auto; } .ft-bar > .btn:first-child { margin-left: 0; }
+.ft-way { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; min-width: 0; flex: 1 1 200px; } .ft-way i { color: var(--muted); font-style: normal; } .ft-way b { padding: 0 8px; min-width: 0; overflow-wrap: anywhere; }
+.ft-way button { min-height: 38px; padding: 0 8px; border: 1px solid transparent; border-radius: 9px; background: none; color: var(--muted); font: inherit; font-weight: 600; cursor: pointer; } .ft-way button:hover { background: var(--panel2); color: var(--ink); } .ft-way .ft-up { display: grid; place-items: center; width: 40px; padding: 0; margin-right: 2px; background: var(--panel2); color: var(--ink); }
+@media (max-width: 620px) { .ft-bar.in { flex-wrap: nowrap; } .ft-bar.in > .btn { flex: none; width: 42px; padding: 0; justify-content: center; } .ft-bar.in > .btn span { display: none; } .ft-way { flex: 1 1 0; } .ft-way button { padding: 0 5px; } .ft-way b { padding: 0 5px; } }
+.lib-side .lib-folders h3:not(:first-child) { margin-top: 14px; }
+.ft-h { grid-column: 1 / -1; display: flex; align-items: baseline; gap: 8px; margin: 10px 2px 0; font-weight: 700; font-size: 13px; color: var(--muted); } .ft-h small { font-weight: 500; }
+.ft-f { display: flex; align-items: center; gap: 11px; min-height: 58px; min-width: 0; padding: 6px 4px 6px 10px; border: 1px solid transparent; border-radius: var(--r); background: color-mix(in srgb, var(--accent) 9%, var(--panel)); cursor: pointer; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.ft-f:is(:hover, :focus-visible) { border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
+.ft-i { flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 11px; background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--accent); } .ft-i svg.i { width: 21px; height: 21px; }
+.ft-t { flex: 1; min-width: 0; display: grid; } .ft-t :is(b, small) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ft-t small { color: var(--muted); font-size: 12.5px; }
+.ft-f .act { flex: none; min-width: 40px; min-height: 40px; border: 0; background: transparent; color: var(--muted); font-size: 18px; cursor: pointer; }
+.ft-0 { grid-column: 1 / -1; display: grid; justify-items: center; gap: 10px; padding: 34px 12px; color: var(--muted); } .ft-0 p { margin: 0; }
+#library.compact .ft-f { min-height: 42px; padding: 0 0 0 6px; border-radius: 9px; margin-bottom: 3px; } #library.compact .ft-i { width: 30px; height: 30px; border-radius: 8px; } #library.compact .ft-t { display: flex; align-items: baseline; gap: 12px; }
+.ft-n { display: flex; position: relative; padding-left: calc(var(--lv) * 16px); } .lib-side .ft-n > button[data-f] { flex: 1 !important; min-width: 0; width: auto; padding-left: 26px; border: 1px solid transparent; } .lib-side .ft-n > .ft-c { position: absolute; left: calc(var(--lv) * 16px); width: 26px !important; padding: 0 !important; justify-content: center !important; z-index: 1; } .ft-n > .ft-c svg.i { width: 13px; height: 13px; transition: transform .12s; } .ft-n > .ft-c.op svg.i { transform: rotate(90deg); }
+#library.tree .lib-reg { display: none; }
+/* dragging pieces into folders (js/ziehen.js) */
+#library :is(#libList .item, .ft-f) { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; } .dz-up { opacity: .55; outline: 2px solid var(--accent); outline-offset: -2px; } #library.dragging, #library.dragging * { cursor: grabbing !important; }
+.dz-on { background: color-mix(in srgb, var(--accent) 38%, var(--panel2)) !important; border-color: var(--accent) !important; color: var(--ink) !important; box-shadow: 0 0 0 2px var(--accent); }
+.dz-ghost { position: fixed; left: 0; top: 0; z-index: 400; pointer-events: none; display: flex; align-items: center; gap: 8px; max-width: min(260px, 70vw); padding: 9px 13px; border-radius: 12px; background: var(--accent); color: #fff; box-shadow: 0 10px 28px rgba(0,0,0,.4); font-size: 14px; } .dz-ghost b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .dz-ghost svg.i { flex: none; width: 17px; height: 17px; } .dz-ghost i { flex: none; min-width: 22px; padding: 1px 6px; border-radius: 99px; background: #fff; color: #222; font-style: normal; font-weight: 700; text-align: center; font-size: 12px; }
+.dz-tray { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(10px + env(safe-area-inset-bottom)); z-index: 390; width: min(760px, calc(100vw - 16px)); padding: 9px 12px 12px; border-radius: 18px; background: var(--panel); border: 1px solid var(--line2); box-shadow: 0 14px 40px rgba(0,0,0,.45); } .dz-tray p { margin: 0 0 7px; font-size: 12.5px; color: var(--muted); }
+.dz-tray div { display: flex; flex-wrap: wrap; gap: 7px; max-height: 34vh; overflow: auto; } .dz-tray span { display: flex; align-items: center; gap: 7px; min-height: 44px; padding: 0 13px; border-radius: 11px; border: 1px solid var(--line2); background: var(--panel2); font-size: 14px; font-weight: 600; } .dz-tray svg.i { flex: none; width: 17px; height: 17px; color: var(--accent); }
 .ft-pick { max-height: min(50vh, 420px); overflow: auto; display: grid; gap: 2px; } .ft-pick .sw { min-height: 38px; }
 .lib-dlg .srow.hidden { display: none; }
 .dt-save { flex: none; align-self: center; display: inline-flex; align-items: center; gap: 6px; margin: 0 4px 3px; padding: 5px 11px; border-radius: 9px; border: 0; background: var(--accent); color: #fff; font: inherit; font-size: 13px; font-weight: 650; cursor: pointer; white-space: nowrap; }
 .dt-save.hidden { display: none; } .dt-save svg.i { width: 16px; height: 16px; }
-@media (max-width: 480px) { #libList.ft .item .act[data-a=fav] { display: none; } }
 /* controls beside the sheet (tablet and PC), see applySide in js/app.js */
 /* the open pieces take the room, everything from "Speichern" on stays at the right edge */
 .dt-list { flex: 1 1 0 !important; } @media (min-width: 640px) { .dt { max-width: 340px; } }
@@ -2671,9 +2679,9 @@ body.tm-on :is(#plausCard, #nq) { display: none !important; }
 @media (max-width: 760px) { .dv-set { top: auto; bottom: calc(8px + var(--dv-foot, 0px)); } }
 /* the files as a compact list: one line for each piece */
 .library.compact, #library.compact { --rowh: 40px; } #library.compact :is(#libList, #histBox) .item { min-height: var(--rowh); padding: 2px 4px 2px 8px; gap: 10px; border-radius: 0; border: 0; border-bottom: 1px solid var(--line); background: none; } #library.compact :is(#libList, #histBox) .item:is(:hover, :focus-within) { background: var(--panel); }
-#library.compact #libList:not(.ft) { grid-template-columns: minmax(0, 1fr); gap: 0; } #library.compact #libList.ft { gap: 0; } #library.compact #histBox :is(.lib-list, .hist-l) { gap: 0; grid-template-columns: minmax(0, 1fr); }
+#library.compact #libList { grid-template-columns: minmax(0, 1fr); gap: 0; } #library.compact #histBox :is(.lib-list, .hist-l) { gap: 0; grid-template-columns: minmax(0, 1fr); }
 #library.compact .item .ic { width: 32px; height: 22px; border-radius: 6px; font-size: 9px; } #library.compact .item .ic svg.i { width: 14px; height: 14px; } #library.compact .item .tx { display: flex; align-items: baseline; gap: 14px; } #library.compact .item .t1 { flex: 1 1 58%; min-width: 0; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; font-size: 14.5px; } #library.compact .item .t2 { flex: 1 1 42%; min-width: 0; }
-#library.compact .item .act { min-height: 36px; padding: 4px 8px; } #library.compact .item .go-on { height: 28px; } #library.compact .ft-f { min-height: 38px; }
+#library.compact .item .act { min-height: 36px; padding: 4px 8px; } #library.compact .item .go-on { height: 28px; }
 @media (max-width: 620px) { #library.compact .item .t1 { flex-basis: 66%; } #library.compact .item .t2 { flex-basis: 34%; font-size: 11.5px; } #library.compact .item .act[data-a=fav]:not(.fav) { display: none; } }
 .ds-n { margin: 0; }
 
