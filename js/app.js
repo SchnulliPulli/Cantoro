@@ -7204,7 +7204,7 @@ async function plausOpen({ quiet = false, from = 0, keep = false, small = null, 
   let c = document.getElementById('plausCard');
   if (!list.length && sc0.scan && sc0.scan.id) { // a scan: single notes can still be corrected
     plausBox(); plaus = { list, i: 0, sc: sc0, rest: all.small, G, note }; c = document.getElementById('plausCard'); if (inCheck()) { editor.marks = []; editor.render(); } chkSync(); c.classList.add('pl-done'); if (scanChk) scanChk.sheet = false; chkLook(); chkFlags();
-    c.innerHTML = `<div class="pl-h"><b>Prüfung</b><span class="muted small">${liveMore() ? 'bis hierher fertig ✓' : all.small.length ? 'Takte fertig ✓' : 'nichts mehr offen ✓'}</span>${plausPin()}<button class="btn ghost" data-p="x" title="Schließen">${ico('x')}</button></div><div class="pl-t"><span data-run="${liveMore() ? 1 : 0}">${liveMore() ? '<b class="pl-run"><i class="spinner"></i> Die nächsten Seiten werden noch gelesen.</b> Neue Fragen erscheinen hier von selbst. ' : ''}${all.small.length ? 'Keine Fragen zu Takten mehr. ' + plausSmall(all.small) : 'Takte, Töne und Harmonien passen zusammen.'} Ist doch eine Note falsch? Tippe sie an.</span></div>${plausNote()}<canvas class="pl-pic hidden"></canvas><div class="nq-bar hidden"></div>${plausAuto()}<div class="pl-b">${scanChk ? `${tmPill('p', 0)}<button class="btn" data-p="side">${ico('cols')} Mit Original vergleichen</button><button class="btn primary" data-p="out" data-to="score">${ico('play')} Noten üben</button><button class="btn" data-p="out" data-to="edit">${ico('pen')} Bearbeiten</button>` : '<button class="btn primary" data-p="x">Fertig</button>'}${all.small.length ? '<button class="btn" data-p="small">Kleinigkeiten ansehen</button>' : ''}</div>`;
+    c.innerHTML = `<div class="pl-h"><b>Prüfung</b><span class="muted small">${liveMore() ? 'wird noch eingescannt …' : liveHalf() ? 'angehalten, es fehlen Seiten' : 'fertig eingescannt ✓'}</span>${plausPin()}<button class="btn ghost" data-p="x" title="Schließen">${ico('x')}</button></div><div class="pl-t"><span data-run="${liveMore() ? 1 : 0}">${liveMore() ? '<b class="pl-run"><i class="spinner"></i> Die nächsten Seiten werden noch gelesen.</b> Neue Fragen erscheinen hier von selbst. ' : ''}${all.small.length ? 'Keine Fragen zu Takten mehr. ' + plausSmall(all.small) : 'Takte, Töne und Harmonien passen zusammen.'} Ist doch eine Note falsch? Tippe sie an.</span></div>${plausNote()}<canvas class="pl-pic hidden"></canvas><div class="nq-bar hidden"></div>${plausAuto()}<div class="pl-b">${scanChk ? `${tmPill('p', 0)}<button class="btn" data-p="side">${ico('cols')} Mit Original vergleichen</button><button class="btn primary" data-p="out" data-to="score"${liveMore() ? ' disabled title="Geht, sobald alle Seiten eingescannt sind"' : ''}>${ico('play')} Noten üben</button><button class="btn" data-p="out" data-to="edit">${ico('pen')} Bearbeiten</button>` : '<button class="btn primary" data-p="x">Fertig</button>'}${all.small.length ? '<button class="btn" data-p="small">Kleinigkeiten ansehen</button>' : ''}</div>`;
     return 0;
   }
   if (!list.length) { if (c) c.remove(); plaus = null; if (!quiet) toast('Alles stimmig: Takte, Töne, Harmonien und Text passen ✓', 2600); return 0; }
@@ -8151,7 +8151,7 @@ $('ofSave').onclick = async () => {
   try {
     const B = await scanFine(), X = await import('./export.js'), S = [];
     for (let i = 0; i < n; i++) {
-      const p = omr.pages[i]; bar.querySelector('b').textContent = n > 1 ? `PDF: Seite ${i + 1} von ${n} …` : 'PDF wird erstellt …'; bar.querySelector('i').style.width = Math.round((i / n) * 100) + '%';
+      const p = omr.pages[i]; omrAt(Math.round((i / n) * 100), i / n, n > 1 ? `PDF: Seite ${i + 1} von ${n} …` : 'PDF wird erstellt …');
       await new Promise((r) => setTimeout(r, 30));
       const { c, box } = await finePage(p, 2800); if (omr.run !== run) return;
       S.push({ w: c.width, h: c.height, box, blob: await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.92)) }); letGo(c); // kept small: only one big picture at a time
@@ -8404,33 +8404,33 @@ $('omrBin').onclick = async () => {
   omrOld(); toast('Scan verworfen', 1500);
 };
 // read all pages that are not read yet, one after the other
+const omrAt = (pc, x, word) => { const bar = $('omrBusy'); bar.querySelector('b').textContent = word; bar.querySelector('i').style.width = (x * 100).toFixed(1) + '%'; bar.querySelector('em').textContent = pc + ' %'; };
 async function omrRead() {
   if (omr.busy) return;
   const todo = omrTodo(); if (!todo.length) { if (omr.pages.some((p) => p.skip)) toast('Wähle mindestens eine Seite aus.', 2500); omrChanged(); return; }
   omrAside(); omr.th = (omr.th || 0) + 1;
   omr.busy = true; omr.hold = false; omr.look = false; scanOn = true; applyWakeLock(); omrMark('busy');
-  const run = (omr.run = (omr.run || 0) + 1), bar = $('omrBusy'), t0 = performance.now(), n = todo.length, N = omr.pages.length, job = omr.job || (omr.job = newJob()), net = await import('./omrnet.js');
+  const run = (omr.run = (omr.run || 0) + 1), bar = $('omrBusy'), t0 = performance.now(), n = todo.length, N = omr.pages.length, job = omr.job || (omr.job = newJob()), [net, { fortschritt }] = await Promise.all([import('./omrnet.js'), import('./fortschritt.js')]);
   const care = (p) => job.soft > 1 || (!!job.hurt && p.key === job.hurt); net.gentle.lost = false; const held = new Promise((_, no) => { omrHeld = () => { net.halt(); no(new Error('Angehalten')); }; }); held.catch(() => {});
-  // notes and words of all pages together; the bar only ever goes forward
-  const part = todo.map(() => [0, 0]); let far = 0, word = 'Noten werden gelesen …';
-  const show = (i, k, p) => {
-    if (omr.run !== run || omr.hold) return; if (i != null) part[i][k] = Math.max(part[i][k], Math.min(1, p));
-    far = Math.max(far, part.reduce((x, q) => x + q[0] * 0.6 + q[1] * 0.4, 0) / n);
-    const left = ((performance.now() - t0) * (1 - far)) / Math.max(far, 0.01) / 60000;
-    bar.classList.remove('hidden'); bar.querySelector('b').textContent = word + (n > 3 && far > 0.6 / n && far < 1 && left > 0.7 ? ` · noch etwa ${Math.round(left) || 1} min` : ''); bar.querySelector('i').style.width = Math.round(far * 100) + '%'; liveBar();
-  };
-  bar.querySelector('i').style.transition = 'none'; bar.querySelector('i').style.width = '0%'; void bar.offsetWidth; bar.querySelector('i').style.transition = '';
+  // notes and words of all pages together, as a share of the time it takes (js/fortschritt.js); the bar only ever goes forward
+  let word = 'Noten werden gelesen …'; const calm = isTouchDev || job.soft, F = fortschritt({ n, calm, before: omr.pages.filter((p) => p.res).length });
+  const show = (i, k, p) => { if (i != null) F.at(i, k, p); };
+  const paint = () => {
+    if (omr.run !== run || omr.hold || !omr.busy) { clearInterval(beat); return; } const { x, left } = F.tick(), m = left / 60000, pc = Math.floor(x * 100);
+    bar.classList.remove('hidden'); omrAt(pc, x, word + (m > 0.9 && x > 0.04 ? ` · noch etwa ${Math.round(m)} min` : '')); liveBar();
+  }, beat = setInterval(paint, 250);
+  bar.querySelector('i').style.transition = 'none'; bar.querySelector('i').style.width = '0%'; void bar.offsetWidth; bar.querySelector('i').style.transition = ''; paint();
   $('omrInfo').textContent = n > 5 ? 'Jede gelesene Seite wird sofort gesichert. Du kannst jederzeit anhalten oder später weiterlesen.' : ''; ['omrNew', 'omrUse', 'omrSave'].forEach((k) => { $(k).disabled = true; });
   omrTray();
   let err = null, bad = 0, tNotes = 0; const texts = [], late = [], all = [];
   // phones and tablets: one thing after the other. First the notes of two pages, then that memory is given back, then the words
-  const calm = isTouchDev || job.soft, rest = async () => {
+  const rest = async () => {
     net.omrStop(); if (omr.run !== run) return; const w0 = word; if (late.length) word = 'Text und Angaben …';
     for (const w of late.splice(0)) await w.start(); (await import('./omrtext.js')).textStop(); word = w0;
   };
   if (calm) await Promise.all(omr.pages.map((p) => p.pend));
   for (let i = 0; i < n; i++) {
-    while (onStage() && !omr.hold && omr.run === run) { word = 'Wartet, solange Noten offen sind'; show(); await new Promise((r) => setTimeout(r, 1500)); }
+    while (onStage() && !omr.hold && omr.run === run) { word = 'Wartet, solange Noten offen sind'; F.hold(true); await new Promise((r) => setTimeout(r, 1500)); } F.hold(false);
     if (omr.hold || omr.run !== run) break;
     const pg = todo[i], no = omr.pages.indexOf(pg);
     try {
@@ -8461,13 +8461,14 @@ async function omrRead() {
       if (texts.length > 1) await Promise.race([texts[texts.length - 2], held]); // not more than two big pictures at a time
     } catch (e) { if (omr.hold || omr.run !== run) break; console.error(e); err = e; if (++bad > 1) break; }
   }
-  if (omr.run === run && texts.length) { word = 'Text und Angaben …'; show(); }
+  if (omr.run === run && texts.length) word = 'Text und Angaben …';
   const end = Promise.all(texts).then(() => (calm && !omr.hold ? rest() : null)); await Promise.race([end, held]).catch(() => {});
   if (omr.run !== run) return;
   if (omr.hold) { // the words of the last pages are finished without the user waiting for them
     late.length = 0; let q = Promise.resolve();
     for (const { pg, start } of all.filter((w) => !w.pg.res)) { pg.pend = q = q.then(start).catch(() => {}).then(() => { pg.pend = null; if (omr.pages.includes(pg) && !omr.busy) omrChanged(); }); }
   }
+  clearInterval(beat); if (!err && !omr.hold) F.learn();
   omr.busy = false; job.busy = null; scanOn = false; applyWakeLock(); bar.classList.add('hidden'); omr.ms = Math.round(performance.now() - t0); omr.msN = Math.round(tNotes); omr.how = net.how();
   if (omr.hold) { const k = omr.pages.findIndex((p) => !p.res && !p.pend); if (k > 0) omr.cur = k - 1; }
   omrMark(''); liveBar(); await omrChanged();
@@ -8540,11 +8541,12 @@ async function liveSave(id, sc, imgs) {
   await putScan({ ...r, title: sc.title || r.title, pages: imgs.length, size, first: s, now: s }).catch((e) => console.warn('Scan aufheben:', e)); await savePics(id, imgs).catch(() => {});
 }
 // how far the reading is, above the check; and on the scan page the way there
-const liveMore = () => !!(omr.live && omr.live.id && editor.sc.scan && omr.live.id === editor.sc.scan.id && omr.busy && !omr.hold && (omr.live.at || omr.pages.some((p) => !p.res && !p.skip) || omr.live.res.length < liveHead().length));
+const liveMore = () => !!(omr.live && omr.live.id && editor.sc.scan && omr.live.id === editor.sc.scan.id && !omr.hold && (!omr.busy ? omr.results.length > omr.live.res.length : omr.live.at || omr.pages.some((p) => !p.res && !p.skip) || omr.live.res.length < liveHead().length));
+const liveHalf = () => !!(omr.live && omr.live.id && editor.sc.scan && omr.live.id === editor.sc.scan.id && omr.pages.some((p) => !p.res && !p.skip));
 function liveBar() {
   const b = $('scanRun'), todo = omr.pages.filter((p) => !p.res && !p.skip).length, on = !!(scanCmp && omr.live && omr.live.id === scanCmp.id && omr.pages.length && (omr.busy || todo)), go = omr.busy && !omr.hold;
   b.classList.toggle('hidden', !on); $('tab-scan').classList.toggle('run', on);
-  if (on) { b.querySelector('b').textContent = liveWait && liveHead().length > omr.live.res.length ? 'Neue Seite wartet, bis du hier fertig bist' : go ? $('omrBusy').querySelector('b').textContent : `${omr.pages.length - todo} von ${omr.pages.length} Seiten gelesen`; b.querySelector('i').style.width = go ? $('omrBusy').querySelector('i').style.width : Math.round((1 - todo / omr.pages.length) * 100) + '%'; const w = go ? 'Anhalten' : 'Weiterlesen', q = b.querySelector('[data-go]'); if (q.textContent !== w) q.textContent = w; $('runChk').classList.toggle('hidden', !!scanChk); }
+  if (on) { b.querySelector('b').textContent = liveWait && liveHead().length > omr.live.res.length ? 'Neue Seite wartet, bis du hier fertig bist' : go ? $('omrBusy').querySelector('b').textContent : `${omr.pages.length - todo} von ${omr.pages.length} Seiten gelesen`; b.querySelector('i').style.width = go ? $('omrBusy').querySelector('i').style.width : Math.round((1 - todo / omr.pages.length) * 100) + '%'; b.querySelector('em').textContent = go ? $('omrBusy').querySelector('em').textContent : Math.round((1 - todo / omr.pages.length) * 100) + ' %'; const w = go ? 'Anhalten' : 'Weiterlesen', q = b.querySelector('[data-go]'); if (q.textContent !== w) q.textContent = w; $('runChk').classList.toggle('hidden', !!scanChk); }
   const c = $('plausCard'), T = c && c.querySelector('.pl-t > span'); if (T && c.classList.contains('pl-done') && (T.dataset.run === '1') !== liveMore() && !nq && !tm && !liveBar.on) { liveBar.on = true; plausOpen({ quiet: true }).finally(() => { liveBar.on = false; }); } // the card says whether more is coming
   $('omrLive').classList.toggle('hidden', !(omr.busy && omr.pages.length > 1 && !scanCmp && liveHead().some((r) => r.staves.length)));
 }

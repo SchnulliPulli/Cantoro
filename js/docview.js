@@ -81,6 +81,14 @@ function inkLine(c, p, f) {
     c.lineWidth = Math.max(0.6, w * thick(f[i] ?? 50)); c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(p[k], p[k + 1], mx, my); c.stroke(); x = mx; y = my;
   }
 }
+/** the room a drawn line takes, in 0..1 of the page [l, t, r, b]; kept as long as the line is the same */
+const rooms = new WeakMap();
+function room(a) {
+  const p = a.p, n = p.length, o = rooms.get(a); if (o && o.p === p && o.n === n && o.x === p[0] && o.y === p[1] && o.u === p[n - 2] && o.v === p[n - 1]) return o.b;
+  const b = [9, 9, -9, -9]; for (let k = 0; k < n; k += 2) { if (p[k] < b[0]) b[0] = p[k]; if (p[k] > b[2]) b[2] = p[k]; if (p[k + 1] < b[1]) b[1] = p[k + 1]; if (p[k + 1] > b[3]) b[3] = p[k + 1]; }
+  rooms.set(a, { p, n, x: p[0], y: p[1], u: p[n - 2], v: p[n - 1], b }); return b;
+}
+const isLine = (a) => a.t === 'pen' || a.t === 'hl';
 export class DocView {
   constructor(root, { onSave, toast, onClose, onOmr, onEnd, onEsc } = {}) {
     this.root = root;
@@ -576,14 +584,15 @@ export class DocView {
         if (gone) { over = t; if (t - (this.penShut || 0) > 1500) this.penShut = 0; } else if (!this.penShut && over && t - over > 180 && this.penOpens()) { over = 0; this.setEdit(true, 'pen'); }
       }
     };
-    for (const n of ['pointerdown', 'pointermove', 'pointerup']) sc.addEventListener(n, (e) => { seen(e); if (e.pointerType === 'pen') this.root.classList.toggle('pen-rub', rubs(e)); }, true);
+    for (const n of ['pointerdown', 'pointermove', 'pointerup']) sc.addEventListener(n, (e) => { seen(e); if (e.pointerType === 'pen') this.root.classList.toggle('pen-rub', rubs(e) || this.air.busy()); }, true);
     // the S Pen's button in Chrome on Android (stiftknopf.js): rubs out while it is held, a click in the air changes the tool
     let at = null; const page = (e) => this.pages.find((P) => { if (!P.rendered) return false; const r = P.an.getBoundingClientRect(); return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; });
     this.air = penButton(sc, {
       on: () => !!this.rec && !this.perf && this.opt.erase.btn !== 'none',
+      aim: (e) => this.rubAt(e), did: () => this.erasing, back: () => { this.doUndo(); this.redo = []; this.erasing = false; },
       start: () => { this.erasing = false; at = null; this.root.classList.add('pen-rub'); },
       rub: (e) => {
-        this.rubAt(e); const P = page(e); if (!P) { at = null; return; } const [x, y] = this.rel(P, e), R = this.rubR(P), o = at && at.P === P ? at : { x, y };
+        const P = page(e); if (!P) { at = null; return; } const [x, y] = this.rel(P, e), R = this.rubR(P), o = at && at.P === P ? at : { x, y };
         const n = Math.min(40, Math.ceil(Math.hypot(x - o.x, (y - o.y) / P.own) / (R * 0.8))) || 1; for (let j = 1; j <= n; j++) this.eraseAt(P, o.x + ((x - o.x) * j) / n, o.y + ((y - o.y) * j) / n); at = { P, x, y };
       },
       end: () => { if (this.erasing) this.save(); this.erasing = false; at = null; this.rubAt(null); this.root.classList.remove('pen-rub'); },
@@ -721,7 +730,12 @@ export class DocView {
     this.scroller.addEventListener('pointermove', (e) => { if (e.buttons || e.pointerType === 'touch') return; const by = e.pointerType === 'pen' && (e.buttons & 62); this.rubAt((this.tool === 'erase' || by) && e.target.classList.contains('dv-an') ? e : null); });
     this.scroller.addEventListener('pointerleave', () => this.rubAt(null));
   }
-  rubAt(e) { const o = this.root.querySelector('.dv-rub'); if (!o) return; o.classList.toggle('hidden', !e); if (!e) return; const r = this.opt.erase.r; o.style.width = o.style.height = 2 * r + 'px'; o.style.left = e.clientX - r + 'px'; o.style.top = e.clientY - r + 'px'; }
+  /** the ring of the eraser. Only once per picture, and without reading the layout: many points arrive between two pictures */
+  rubAt(e) {
+    const o = this.rubEl || (this.rubEl = this.root.querySelector('.dv-rub')); if (!o) return; if (!e) { this.rubP = null; o.classList.add('hidden'); return; }
+    const first = !this.rubP; this.rubP = [e.clientX, e.clientY]; const put = () => { this.rubRaf = 0; if (!this.rubP) return; const r = this.opt.erase.r; if (o.r !== r) { o.r = r; o.style.width = o.style.height = 2 * r + 'px'; } o.style.transform = `translate3d(${this.rubP[0] - r}px, ${this.rubP[1] - r}px, 0)`; o.classList.remove('hidden'); };
+    if (first) put(); else if (!this.rubRaf) this.rubRaf = requestAnimationFrame(put);
+  }
   colorOn() { this.root.querySelectorAll('.dv-c').forEach((b) => b.classList.toggle('on', b.dataset.c ? b.dataset.c === this.color : !COLORS.includes(this.color))); }
   stampDraw() { this.root.querySelector('.dv-stamps').innerHTML = STAMPS.map(([s, t]) => `<button data-s="${esc(s)}" title="${esc(t || s)}">${stampFace(s)}</button>`).join('') + ownStamps().map((s) => `<button class="own" data-s="${esc(s)}" title="${esc(s)} (lange drücken: entfernen)">${esc(s)}</button>`).join('') + '<button data-s="+" title="Eigenes Zeichen">+</button>'; }
   // favourites: a tool with its colour, width and sign
@@ -834,14 +848,19 @@ export class DocView {
     this.dirtyMeta = this.dirtyView = false;
     this.onSave && this.onSave(this.rec);
   }
-  drawAnn(P, live = P.now || null) {
+  // with the next picture. gone: only these lines went away, so only their place has to be painted again
+  drawSoon(P, gone = null) {
+    if (!gone) P.part = null; else if (!P.soon || P.part) { const B = P.part || [9, 9, -9, -9]; for (const a of gone) { const b = room(a), g = (a.w || 0) / 1000 + 0.004, h = g * P.own; B[0] = Math.min(B[0], b[0] - g); B[1] = Math.min(B[1], b[1] - h); B[2] = Math.max(B[2], b[2] + g); B[3] = Math.max(B[3], b[3] + h); } P.part = B; }
+    if (!P.soon) P.soon = requestAnimationFrame(() => { P.soon = 0; const B = P.part; P.part = null; if (P.rendered) this.drawAnn(P, P.now || null, B); });
+  }
+  drawAnn(P, live = P.now || null, part = null) {
     if (!P.cv.width) return; const some = live || (this.ann[P.src] || []).length || (this.sel && this.sel[0] === P.src);
     if (!some) { if (P.an.width) P.an.width = P.an.height = 0; return; } if (P.an.width !== P.cv.width || P.an.height !== P.cv.height) { P.an.width = P.cv.width; P.an.height = P.cv.height; }
     const c = P.an.getContext('2d'); if (!c) return;
     const W = P.an.width, H = P.an.height;
-    c.clearRect(0, 0, W, H);
-    const list = (this.ann[P.src] || []).filter((a) => !this.hidden(a)).concat(live ? [live] : []);
+    let list = (this.ann[P.src] || []).filter((a) => !this.hidden(a)).concat(live ? [live] : []);
     const U = P.rot % 180 ? H / P.ch : W / P.cw, at = (x, y) => { const q = this.fwd(P, x, y); return [q[0] * W, q[1] * H]; }; // U = width of the whole, unturned page
+    c.save(); if (part) { const a = at(part[0], part[1]), b = at(part[2], part[3]), x = Math.floor(Math.min(a[0], b[0])) - 2, y = Math.floor(Math.min(a[1], b[1])) - 2, w = Math.ceil(Math.max(a[0], b[0])) + 2 - x, h = Math.ceil(Math.max(a[1], b[1])) + 2 - y; c.beginPath(); c.rect(x, y, w, h); c.clip(); c.clearRect(x, y, w, h); list = list.filter((a) => { if (!isLine(a)) return true; const b = room(a), g = (a.w || 0) / 1000 + 0.004, h = g * P.own; return b[0] - g < part[2] && b[2] + g > part[0] && b[1] - h < part[3] && b[3] + h > part[1]; }); } else c.clearRect(0, 0, W, H);
     for (const a of list) {
       if (a.t === 'pen' || a.t === 'hl') {
         c.save();
@@ -894,6 +913,7 @@ export class DocView {
       }
     }
     if (this.sel && this.sel[0] === P.src && !this.printing) { const b = this.box(this.sel[1], P.own), g = 0.008, q = [at(b[0] - g, b[1] - g * P.own), at(b[2] + g, b[3] + g * P.own)]; c.save(); c.setLineDash([U * 0.008, U * 0.005]); c.lineWidth = Math.max(1.5, U * 0.002); c.strokeStyle = '#6d5efc'; c.strokeRect(Math.min(q[0][0], q[1][0]), Math.min(q[0][1], q[1][1]), Math.abs(q[1][0] - q[0][0]), Math.abs(q[1][1] - q[0][1])); c.restore(); }
+    c.restore();
   }
   // point on the page of the file in 0..1
   rel(P, e) { const r = P.an.getBoundingClientRect(); return this.inv(P, (e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height); }
@@ -901,11 +921,12 @@ export class DocView {
   rubR(P) { return this.opt.erase.r / (P.rot % 180 ? P.h / P.ch : P.w / P.cw); }
   eraseAt(P, x, y) {
     const list = this.ann[P.src], O = this.opt.erase, R = this.rubR(P); if (!list || !list.length) return false;
-    const gone = list.filter((a) => a !== this.spare && (!O.only || a.t === O.only) && this.hit(P, x, y, R, a)); if (!gone.length) return false; let keep = list;
+    const far = (a) => { const b = room(a), g = R + (a.w || 0) / 1000 + 0.004, h = g * P.own; return x < b[0] - g || x > b[2] + g || y < b[1] - h || y > b[3] + h; };
+    const gone = list.filter((a) => a !== this.spare && (!O.only || a.t === O.only) && !(isLine(a) && far(a)) && this.hit(P, x, y, R, a)); if (!gone.length) return false; let keep = list;
     if (O.how === 'part') { keep = list.flatMap((a) => (!gone.includes(a) ? [a] : a.t === 'pen' || a.t === 'hl' ? cutLine(a, x, y, R, P.own) || [a] : [])); if (keep.length === list.length && keep.every((a, i) => a === list[i])) return false; }
     else keep = list.filter((a) => !gone.includes(a));
     if (!this.erasing) { this.pushUndo(); this.erasing = true; }
-    this.ann[P.src] = keep; this.drawAnn(P); return true;
+    this.ann[P.src] = keep; this.drawSoon(P, gone.every(isLine) ? gone : null); return true;
   }
   bindDraw(P) {
     const an = P.an;
