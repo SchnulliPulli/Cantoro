@@ -303,7 +303,7 @@ Akkorde lassen sich ändern, Stimmen beim Anhören stumm schalten.`, ['Arrangier
 Du kannst alles **nach Art** ablegen oder in **einem Ordner je Lied** mit Original, MusicXML, PDF und Scan. Der Browser fragt manchmal neu nach der Erlaubnis. Die Android-App fragt nur einmal.`],
     ['ZIP-Datei', '**ZIP sichern** packt alles in eine Datei: Noten, Eingezeichnetes, Setlisten, Aufnahmen, Einstellungen. **Laden** holt es zurück, auch auf einem anderen Gerät.'],
     ['Abgleich zwischen Geräten', 'Mit **Google Drive**, **WebDAV** (zum Beispiel Nextcloud) oder einer **Synology** bleiben Handy, Tablet und PC gleich. Die Anleitung steht jeweils direkt daneben in den Einstellungen.'],
-    ['Datenschutz', 'Noten, Aufnahmen und Mikrofon bleiben auf dem Gerät. Nur wenn du zustimmst, werden berichtigte Takte mit ihrem Ausschnitt vom Blatt hochgeladen. Das kannst du jederzeit ändern.'],
+    ['Datenschutz', 'Noten, Aufnahmen und Mikrofon bleiben auf dem Gerät. Nur wenn du zustimmst, werden berichtigte Takte mit ihrem Ausschnitt vom Blatt hochgeladen. Das kannst du jederzeit ändern. Datenschutzerklärung, Impressum und Lizenzen stehen unten im Menü **Mehr** und in den Einstellungen.'],
   ] },
   { id: 'help', ico: 'help', name: 'Wenn etwas nicht geht', sub: 'Häufige Fragen', items: [
     ['Kein Ton', `- Einmal auf den Bildschirm tippen. Browser spielen erst nach einer Berührung.

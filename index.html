@@ -1365,6 +1365,7 @@ window.bootNav = (q) => { const t = document.documentElement.dataset.boot; if (t
           <div class="slist">
             <label class="srow sw hidden" id="dsRow"><span>Beim Verbessern der Noten-Erkennung helfen <small class="muted">berichtigte Takte im Hintergrund hochladen, ohne Namen und Titel</small></span><input type="checkbox" id="dsUp"></label>
             <div class="srow"><span>Was bleibt auf dem Gerät, was geht nach außen?</span><button class="btn" id="dsBtn">Anzeigen</button></div>
+            <div class="srow"><span>Impressum, Datenschutzerklärung, Lizenzen</span><button class="btn" id="lgBtn">Anzeigen</button></div>
           </div>
         </div>
         <div class="sgroup">
@@ -1517,7 +1518,8 @@ window.bootNav = (q) => { const t = document.documentElement.dataset.boot; if (t
       <button class="ml hidden" data-act="install" id="mlInstall"><svg class="i"><use href="#i-download"/></svg>Als App installieren</button>
       <button class="ml" data-act="reload" data-dup="#reloadBtn"><svg class="i"><use href="#i-reload"/></svg>Neu laden</button>
     </div>
-    <button class="ver-line"></button>
+    <button class="ver-line lg-line" data-act="legal">Impressum &amp; Datenschutz</button>
+    <button class="ver-line ver-no"></button>
     <button class="menu-close" data-close>Schließen</button>
   </div>
 </div>
