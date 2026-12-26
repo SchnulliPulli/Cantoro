@@ -37,8 +37,10 @@ async function fileText(buf, name) {
     if (lower.endsWith('.cap') && !isZip(buf)) throw new Error('Das alte capella-Format .cap (binär) wird nicht unterstützt. Bitte in capella als .capx speichern.');
     return readCapx(buf, name);
   }
+  if (/\.msc[zx]$/.test(lower)) return (await import('./mscz.js')).readMscz(buf);
   if (isZip(buf)) {
     const z = unzip(buf);
+    if (z.find((n) => /\.mscx$/i.test(n))) return (await import('./mscz.js')).readMscz(buf);
     if (z.find((n) => /score\.xml$/i.test(n)) && !z.find((n) => /container\.xml$/i.test(n))) return readCapx(buf, name);
     let root = null;
     const cont = z.find((n) => /META-INF\/container\.xml$/i.test(n));
@@ -52,7 +54,8 @@ async function fileText(buf, name) {
   }
   const text = decodeText(new Uint8Array(buf));
   if (/<score\b[^>]*CapXML/i.test(text.slice(0, 2000))) return readCapx(buf, name);
-  if (!/<score-(partwise|timewise)/.test(text)) throw new Error('Unbekanntes Dateiformat. Unterstützt: MusicXML (.musicxml, .xml, .mxl), capella (.capx) und MIDI (.mid)');
+  if (/<museScore\b/.test(text.slice(0, 2000))) return (await import('./mscz.js')).msToXml(text);
+  if (!/<score-(partwise|timewise)/.test(text)) throw new Error('Unbekanntes Dateiformat. Unterstützt: MusicXML (.musicxml, .xml, .mxl), MuseScore (.mscz, .mscx), capella (.capx) und MIDI (.mid)');
   return text;
 }
 

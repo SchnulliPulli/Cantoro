@@ -30,7 +30,7 @@ Anleitung: `tests/scan/README.md`. Kurz:
 | `js/scancmp.js` | Vergleich: Blatt und gelesene Noten untereinander |
 | `js/omrtext.js`, `js/spell.js` | Titel, Liedtext und Angaben |
 | `js/plausible.js`, `js/plausauto.js`, `js/gleich.js`, `js/lesart.js` | Fragen nach dem Scan, automatische Korrekturen, gleiche Stellen, andere Lesarten |
-| `js/lern.js`, `js/spende.js`, `cloudflare/` | berichtigte Takte sammeln und mit Zustimmung (`js/datenschutz.js`) hochladen |
+| `js/lern.js`, `js/nachtrag.js`, `js/spende.js`, `cloudflare/` | berichtigte Takte sammeln und mit Zustimmung (`js/datenschutz.js`) hochladen |
 | `training/` | Netz nachtrainieren (Python), eigene Anleitung im Ordner |
 
 Bekannte Schwächen: gemischte Triolen, Quintolen und Sextolen, sehr kurze Bögen, letzte Noten einer Seite.
@@ -49,4 +49,4 @@ Bekannte Schwächen: gemischte Triolen, Quintolen und Sextolen, sehr kurze Böge
 - Tasten, die beim Abspielen gedrückt werden, erzeugen keine Noten.
 
 ## Weitere Tests
-`node tests/schema.test.mjs`, `node tests/takt.test.mjs`, `node tests/syncore.test.mjs`, `node tests/rhythm.test.mjs`, `node tests/singcap.test.mjs`, `node tests/spende.test.mjs` (Cloudflare-Worker), `node tests/mitsing.test.mjs` (Mitsingen trotz Lautsprecher: `js/echo.js`, `js/mitsing.js`)
+`node tests/schema.test.mjs`, `node tests/takt.test.mjs`, `node tests/syncore.test.mjs`, `node tests/rhythm.test.mjs`, `node tests/singcap.test.mjs`, `node tests/spende.test.mjs` (Cloudflare-Worker), `node tests/mscz.test.mjs` (MuseScore-Dateien), `node tests/mitsing.test.mjs` (Mitsingen trotz Lautsprecher: `js/echo.js`, `js/mitsing.js`)

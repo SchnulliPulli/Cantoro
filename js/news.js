@@ -1,6 +1,14 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 141, items: [
+    'MuseScore-Dateien (.mscz und .mscx) lassen sich direkt öffnen, mit Stimmen, Liedtext, Akkorden, Wiederholungen und Angaben.',
+    'Neue Stücke: Beim Öffnen fragt ein Fenster nach Titel, Ordner, Setliste, Komponist und mehr. Bei mehreren Dateien gilt es für alle. Abschaltbar unter Einstellungen → Daten.',
+    'Dateien: nach zwölf Merkmalen sortieren, auf- und absteigend. Das Auswählen mehrerer Stücke ist übersichtlicher und hat ein passendes Zeichen.',
+    'Gescannte Noten: Auch Lesefehler, die dir erst später auffallen, lassen sich mit ihrem Ausschnitt vom Blatt fürs Training ablegen. Nach dem Speichern fragt die App danach.',
+    'Noten erkennen: neue Startseite und neues Zeichen. Beim Neuladen erscheint gleich die Seite, auf der du warst.',
+    'Die Klangauswahl oben erscheint nur noch, wo sie gebraucht wird. Einstellungen → Klang gilt für die ganze App.',
+  ] },
   { v: 140, items: [
     'Noten schließen führt direkt zurück zu den Dateien.',
     'Einzeichnen: Werkzeug noch einmal antippen öffnet seine Einstellungen (Stärke, Deckkraft, Linie, Schrift …). Jedes Werkzeug merkt sich Farbe und Größe.',

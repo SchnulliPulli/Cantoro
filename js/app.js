@@ -302,7 +302,7 @@ function updateNow() {
 }
 
 // start tiles above the keys: visible while nothing is played, gone as soon as you play
-const HOME = [['open', 'folder', 'Datei öffnen', 'capella, MusicXML, MIDI, PDF'], ['scan', 'omr', 'Noten erkennen', 'Foto oder PDF wird spielbar'], ['new', 'pen', 'Noten schreiben', 'Neues Stück im Notensatz'], ['train', 'target', 'Training', 'Gehör, Noten lesen, Plan']];
+const HOME = [['open', 'folder', 'Datei öffnen', 'MuseScore, capella, MusicXML, PDF'], ['scan', 'omr', 'Noten erkennen', 'Foto oder PDF wird spielbar'], ['new', 'pen', 'Noten schreiben', 'Neues Stück im Notensatz'], ['train', 'target', 'Training', 'Gehör, Noten lesen, Plan']];
 async function renderHome() {
   let recs = [];
   try { recs = await store.list(); } catch (e) { /* private mode */ }
@@ -730,15 +730,16 @@ instSel.onchange = () => {
   engine.setInstrument(instSel.value);
   engine.init();
   saveSettings();
-  $('mlInstrument').value = instSel.value;
+  $('mlInstrument').value = $('sInst').value = instSel.value;
 };
-$('mlInstrument').innerHTML = instSel.innerHTML;
+$('mlInstrument').innerHTML = $('sInst').innerHTML = instSel.innerHTML; $('sInst').value = settings.instrument;
+$('sInst').onchange = () => { instSel.value = $('sInst').value; instSel.onchange(); };
 $('mlInstrument').value = settings.instrument;
 $('mlInstrument').onchange = () => { instSel.value = $('mlInstrument').value; instSel.onchange(); };
 function refreshSounds() {
   if (!INSTRUMENTS.some((x) => x.id === settings.instrument) && !ownSounds().some((x) => x.id === settings.instrument)) { settings.instrument = 'grand'; engine.setInstrument('grand'); saveSettings(); }
-  instSel.innerHTML = $('mlInstrument').innerHTML = soundOptions(settings.instrument);
-  instSel.value = $('mlInstrument').value = settings.instrument;
+  instSel.innerHTML = $('mlInstrument').innerHTML = $('sInst').innerHTML = soundOptions(settings.instrument);
+  instSel.value = $('mlInstrument').value = $('sInst').value = settings.instrument;
   const a = $('accInst'); a.innerHTML = accSounds(); a.value = settings.acc.inst; if (a.selectedIndex < 0) { a.value = settings.acc.inst = 'auto'; saveSettings(); if (score.acc) score.acc.inst = 'grand'; }
   if (score.staves && score.staves.length) renderMixer();
 }
@@ -1654,7 +1655,7 @@ async function importFilesNow(files) {
   if (sf.length) { importFonts(sf); files = files.filter((f) => !sf.includes(f)); if (!files.length) return; }
   let last = null;
   if (files.length) { readerGen++; $('library').classList.add('hidden'); await scoreBusy(true, files.length > 1 ? files.length + ' Dateien' : files[0].name); }
-  let lastDoc = null, lastProject = false;
+  let lastDoc = null, lastProject = false; const fresh = [];
   for (const f of files) {
     try {
       const buf = await f.arrayBuffer();
@@ -1669,19 +1670,28 @@ async function importFilesNow(files) {
       if (docKind({ file: f.name, mime: f.type }) !== 'score') {
         // PDF / photo of sheet music: kept as it is, opened in the viewer (with pen annotations)
         const rec = { id: 's' + Date.now() + Math.random().toString(36).slice(2, 7), name: niceName(f.name), file: f.name, mime: f.type || '', data: buf, added: Date.now(), opened: Date.now(), fav: false, settings: {}, ann: {}, folder: libFolders.some((x) => x.id === libSel) ? libSel : '' };
-        await store.put('scores', rec);
+        await store.put('scores', rec); fresh.push(rec);
         lastDoc = rec;
         continue;
       }
       const xml = await fileToMusicXML(buf, f.name);
       const rec = { id: 's' + Date.now() + Math.random().toString(36).slice(2, 7), name: niceName(f.name), file: f.name, data: buf, added: Date.now(), opened: Date.now(), fav: false, settings: {}, folder: libFolders.some((x) => x.id === libSel) ? libSel : '' };
-      await store.put('scores', rec);
+      await store.put('scores', rec); fresh.push(rec);
       last = { rec, xml };
     } catch (e) {
       toast(`${f.name}: ${e.message}`, 5000);
     }
   }
-  renderLibrary();
+  renderLibrary(); let to = null;
+  if (fresh.length && settings.newAsk !== false) {
+    scoreBusy(false); to = await (await import('./neustueck.js')).newPieces({ store, dialog: libDialog, esc, ico, folderOptions, addFolder: (n) => { const q = { id: 'f' + Date.now().toString(36), name: n, parent: null }; libFolders.push(q); saveFolders(); return q.id; },
+      fields: (r) => library.fields(r), readFields: (d, r) => library.readFields(d, r), metaRead: (r) => metaRead(r), shown, docKind, sing: activeTab === 'sing', keepAsking: (on) => { if ((settings.newAsk !== false) !== on) { settings.newAsk = on; saveSettings(); $('sNewAsk').checked = on; if (!on) toast('Neue Stücke werden ohne Nachfrage abgelegt. Ändern unter Einstellungen → Daten.', 3500); } } }, fresh);
+    renderLibrary();
+    if (to === 'keep') { $('library').classList.remove('hidden'); if (!inNotes(activeTab)) { showTab('sing'); singHome(); } toast(fresh.length === 1 ? `„${fresh[0].name}“ liegt jetzt in den Dateien.` : `${fresh.length} Stücke liegen jetzt in den Dateien.`, 2500); return; }
+    if (to === 'scan' && lastDoc) { const r = lastDoc; navTo('scan'); omrFiles([new File([r.data], r.file, { type: r.mime || (docKind(r) === 'pdf' ? 'application/pdf' : 'image/jpeg') })]); return; }
+    if (to === 'edit' && last) { editFromXml(last.xml, last.rec.name); return; }
+    if (to === 'score' && last) { showTab('score'); await openScore(last.xml, { id: last.rec.id, kind: 'file', name: last.rec.name, settings: {} }); return; }
+  }
   if (lastDoc && !last) { scoreBusy(false); openDocView(lastDoc); return; }
   if (last) {
     if (activeTab === 'sing') { scoreBusy(false); await singOpen(last.rec); return; } showTab('score');
@@ -1711,7 +1721,12 @@ const saveFolders = () => { localStorage.setItem('cantoro-folders', JSON.stringi
 const folderPath = (id) => { const f = libFolders.find((x) => x.id === id); return f ? (f.parent ? folderPath(f.parent) + ' / ' : '') + f.name : ''; };
 function isUnder(id, top) { for (let f = libFolders.find((x) => x.id === id); f; f = libFolders.find((x) => x.id === f.parent)) if (f.id === top) return true; return false; }
 $('libSort').value = localStorage.getItem('cantoro-libsort') || 'recent';
-$('libSort').onchange = () => { localStorage.setItem('cantoro-libsort', $('libSort').value); renderLibrary(); };
+// every kind of order has its usual direction; the arrow turns it round. What is not known of a piece comes last both ways
+const SORT_DOWN = /^(recent|new|stars)$/, sortDown = () => (localStorage.getItem('cantoro-libdir') === 'rev') !== SORT_DOWN.test($('libSort').value);
+const dirSync = () => { const d = sortDown(), b = $('libDir'); b.firstElementChild.firstElementChild.setAttribute('href', d ? '#i-down' : '#i-up'); b.title = d ? 'Absteigend sortiert. Antippen: aufsteigend' : 'Aufsteigend sortiert. Antippen: absteigend'; b.setAttribute('aria-label', b.title); };
+$('libSort').onchange = () => { localStorage.setItem('cantoro-libsort', $('libSort').value); localStorage.removeItem('cantoro-libdir'); dirSync(); renderLibrary(); };
+$('libDir').onclick = () => { if (localStorage.getItem('cantoro-libdir') === 'rev') localStorage.removeItem('cantoro-libdir'); else localStorage.setItem('cantoro-libdir', 'rev'); dirSync(); renderLibrary(); };
+dirSync();
 function libDialog(title, html, onOk) {
   const d = document.createElement('div');
   d.className = 'modal lib-dlg';
@@ -1850,6 +1865,13 @@ async function nameDialog() {
   s.onchange = () => { if (s.value !== '+' && s.value) i.value = s.value; show(); }; i.oninput = show; d.querySelector('.nm-p').onclick = (e) => { const b = e.target.closest('[data-p]'); if (!b) return; const at = i.selectionStart ?? i.value.length, t = `{${b.dataset.p}}`; i.value = i.value.slice(0, at) + t + i.value.slice(i.selectionEnd ?? at); i.focus(); i.selectionStart = i.selectionEnd = at + t.length; show(); }; show();
 }
 const whoKey = (r) => { const m = shown(r.meta), w = (m.composer || m.arranger || '').split(' '); return w[0] ? w[w.length - 1] + ' ' + w.join(' ') : '\uffff'; }; // by surname, unknown ones last
+// what a piece is sorted by; '' = not known
+function sortKey(r, k) {
+  const m = shown(r.meta), f = (r.meta && r.meta.f) || {};
+  if (k === 'who') { const w = whoKey(r); return w === '\uffff' ? '' : w; }
+  if (k === 'key') { const i = 'C G D A E H Fis Cis F B Es As Des Ges Ces'.split(' ').indexOf((f.key || '').replace(/-.*/, '').replace(/^./, (c) => c.toUpperCase())); return f.key ? (i < 0 ? 20 : i) * 2 + (/Moll/.test(f.key) ? 1 : 0) : ''; }
+  return { az: r.name, new: r.added || 0, folder: r.folder ? folderPath(r.folder) : '', genre: m.genre || '', sec: f.sec || '', year: +(/\d{4}/.exec(m.year || '') || [''])[0] || '', lvl: r.lvl || '', stars: r.stars || '', kind: r.leer ? '' : docKind(r) + (r.file || '').split('.').pop().toLowerCase() }[k] ?? (r.opened || 0);
+}
 async function renderLibrary() {
   let recs = [];
   try { recs = await store.list(); } catch (e) { /* private mode */ }
@@ -1857,16 +1879,17 @@ async function renderLibrary() {
   libTabsSync(); renderFolders(recs); if (recs.some(stale)) setTimeout(metaFill, 300);
   const q = $('libSearch').value.trim().toLowerCase(), words = q.split(/\s+/).filter(Boolean);
   recs = recs.filter((r) => { if (!q) return true; const t = [r.name, folderPath(r.folder), metaText(r.meta), library.words(r)].join(' ').toLowerCase(); return words.every((w) => t.includes(w)); });
-  $('libSort').classList.toggle('hidden', recs.length < 6 && !q);
+  $('libSrt').classList.toggle('hidden', recs.length < 2 && !q);
   const tree = libHow === 'tree'; recs = library.filter(recs, every, tree); $('libPick').classList.toggle('hidden', every.length < 2); $('libFilterBtn').classList.toggle('hidden', every.length < 2);
   if (tree || library.reg() !== 'all') { /* every folder is shown */ } else if (libSel === 'fav') recs = recs.filter((r) => r.fav);
   else if (libSel !== 'all') recs = recs.filter((r) => r.folder && isUnder(r.folder, libSel));
   const sort = $('libSort').value;
-  const by = (a, b) => sort === 'az' ? a.name.localeCompare(b.name, 'de') : sort === 'who' ? whoKey(a).localeCompare(whoKey(b), 'de') || a.name.localeCompare(b.name, 'de') : sort === 'new' ? b.added - a.added : (b.fav - a.fav) || (b.opened - a.opened); recs.sort(by);
+  const down = sortDown(), az = (a, b) => a.name.localeCompare(b.name, 'de', { numeric: true }), M = new Map(recs.map((r) => [r, sortKey(r, sort)]));
+  const by = (a, b) => { const x = M.get(a), y = M.get(b); if (x === '' || y === '') return x === y ? az(a, b) : x === '' ? 1 : -1; return (sort === 'recent' && b.fav - a.fav) || (typeof x === 'number' ? x - y : String(x).localeCompare(String(y), 'de', { numeric: true })) * (down ? -1 : 1) || az(a, b); }; recs.sort(by);
   const box = $('libList'); box.classList.toggle('ft', tree && !$('library').classList.contains('lib-none'));
   if (!recs.length && $('library').classList.contains('lib-none')) {
     const c = (id, ic, t, d) => `<button data-start="${id}">${ico(ic)}<b>${t}</b><small>${d}</small></button>`;
-    box.innerHTML = `<div class="lib-start">${c('open', 'folder', 'Datei öffnen', 'capella, MusicXML, MIDI, PDF, Foto')}${c('scan', 'omr', 'Noten erkennen', 'Aus Foto oder PDF wird ein spielbares Stück')}${c('cam', 'camera', 'Mit der Kamera scannen', 'Notenblätter werden ein sauberes PDF')}${c('new', 'pen', 'Selbst schreiben', 'Neues Stück im Notensatz')}${c('demos', 'piano', 'Übungsstück spielen', 'Lieder und Chorsätze zum Ausprobieren')}${c('dir', 'folder', 'Ganzen Ordner einlesen', 'Viele Noten auf einmal, mit Unterordnern')}${c('get', 'plug', 'Von einem Gerät empfangen', 'Noten aus Cantoro auf einem anderen Gerät')}${c('ms', 'upload', 'Umzug von MobileSheets', 'Sicherung mit Noten und Setlisten')}${c('imslp', 'search', 'Freie Noten suchen', 'In der Sammlung IMSLP')}</div>`;
+    box.innerHTML = `<div class="lib-start">${c('open', 'folder', 'Datei öffnen', 'MuseScore, capella, MusicXML, MIDI, PDF, Foto')}${c('scan', 'omr', 'Noten erkennen', 'Aus Foto oder PDF wird ein spielbares Stück')}${c('cam', 'camera', 'Mit der Kamera scannen', 'Notenblätter werden ein sauberes PDF')}${c('new', 'pen', 'Selbst schreiben', 'Neues Stück im Notensatz')}${c('demos', 'piano', 'Übungsstück spielen', 'Lieder und Chorsätze zum Ausprobieren')}${c('dir', 'folder', 'Ganzen Ordner einlesen', 'Viele Noten auf einmal, mit Unterordnern')}${c('get', 'plug', 'Von einem Gerät empfangen', 'Noten aus Cantoro auf einem anderen Gerät')}${c('ms', 'upload', 'Umzug von MobileSheets', 'Sicherung mit Noten und Setlisten')}${c('imslp', 'search', 'Freie Noten suchen', 'In der Sammlung IMSLP')}</div>`;
     return;
   }
   if (tree) { libTree.draw(recs, q); library.after(recs, q, null); library.ticks(); return; }
@@ -4410,6 +4433,7 @@ async function applyWakeLock() {
 }
 document.addEventListener('visibilitychange', applyWakeLock);
 window.addEventListener('pointerdown', () => { if (settings.wake && !wakeLock) applyWakeLock(); }, { capture: true });
+$('sNewAsk').checked = settings.newAsk !== false; $('sNewAsk').onchange = (e) => { settings.newAsk = e.target.checked; saveSettings(); };
 $('sWake').checked = settings.wake;
 $('sWake').onchange = (e) => { settings.wake = e.target.checked; saveSettings(); applyWakeLock(); };
 $('sVibrate').checked = settings.vibrate;
@@ -4447,7 +4471,7 @@ $('qScale').onchange = (e) => { settings.scale = e.target.value; saveSettings();
 
 // remember where we were (tab, piece, bar) so a reload continues there
 function saveSession() {
-  const st = { tab: activeTab };
+  const A = $('app'), st = { tab: activeTab, look: { w: innerWidth, sub: A.dataset.sub || '', c: [...A.classList].filter((c) => /^(folded|side|side-(right|left|both))$/.test(c)) } };
   if (currentPiece && (currentPiece.kind === 'file' || currentPiece.kind === 'demo') && score.steps.length) {
     st.piece = { id: currentPiece.id, kind: currentPiece.kind };
     st.bar = score.currentMeasure();
@@ -5338,9 +5362,9 @@ $('edSave').onclick = async () => {
   let rec = editorPieceId ? await store.get('scores', editorPieceId).catch(() => null) : null;
   if (rec) { rec.data = data; rec.name = name; rec.opened = Date.now(); }
   else { rec = pieceRec(xml, where); editorPieceId = rec.id; }
-  setDocMeta({ piece: editorPieceId, dirty: false }); await metaRead(rec, xml);
+  setDocMeta({ piece: editorPieceId, dirty: false }); if (editor.sc.scan && editor.sc.scan.id) rec.scan = editor.sc.scan.id; await metaRead(rec, xml);
   await store.put('scores', rec);
-  versions.save(verRef(), editor.sc, 'saved').catch(() => {}); if (editor.sc.scan) noteScan(editor.sc).catch(() => {});
+  versions.save(verRef(), editor.sc, 'saved').catch(() => {}); if (editor.sc.scan) { const sc = editor.sc; noteScan(sc).catch(() => {}).then(() => lernLater(sc)).catch((e) => console.warn('Trainingspaare:', e)); }
   renderLibrary();
   if (where) savedToast(rec); else toast(`„${name}“ gespeichert.`, 2000);
 };
@@ -5349,7 +5373,7 @@ const expTo = () => localStorage.getItem('cantoro-exp-to') || 'dev', EXP_TO = [[
 document.querySelectorAll('.exp-to').forEach((x) => { x.innerHTML = EXP_TO.map(([k, t]) => `<option value="${k}">${t}</option>`).join(''); x.value = expTo(); x.onchange = () => { localStorage.setItem('cantoro-exp-to', x.value); document.querySelectorAll('.exp-to').forEach((y) => { y.value = x.value; }); }; });
 /** hands over one export; many = the same thing as single files, for the files of the app. Returns what to tell */
 async function deliver(blob, name, many = null) {
-  const to = expTo(), audio = /\.(mp3|wav)$/i.test(name), ok = audio || many || /\.(pdf|png|musicxml|mxl|capx|mid)$/i.test(name);
+  const to = expTo(), audio = /\.(mp3|wav)$/i.test(name), ok = audio || many || /\.(pdf|png|musicxml|mxl|capx|mscz|mid)$/i.test(name);
   if (to !== 'lib' || !ok) download(blob, name); if (to === 'dev') { if (!many && /\.pdf$/i.test(name)) await keepPdf(docs.active, editor.sc.title, blob).catch(() => {}); return ''; } if (!ok) return 'Dieses Format geht nur auf das Gerät.';
   if (audio) { await store.put('recordings', { id: 'a' + Date.now(), kind: 'audio', name: name.replace(/\.[^.]+$/, ''), blob, mime: blob.type || 'audio/mpeg', created: Date.now() }); return 'Liegt bei den Tonspuren (Singen → Mitlaufen → Tonspur).'; }
   const home = editorPieceId && (await store.get('scores', editorPieceId).catch(() => null)), folder = home ? home.folder || '' : localStorage.getItem('cantoro-savein') || ''; let k = 0;
@@ -5928,14 +5952,14 @@ async function refToDoc(id) {
   if (show) await edBusy(true, m.name);
   try {
     const r = m.ref;
-    let xml = null;
+    let xml = null, scan = null; const inLib = r.kind === 'file' && (await store.get('scores', r.id).catch(() => null)); if (inLib && inLib.scan) scan = await getScan(inLib.scan).then((q) => q && JSON.parse(q.now).scan).catch(() => null); // so it can still be compared with its sheet
     if (currentPiece && currentPiece.tab === id && origXml) xml = origXml;
-    else if (r.kind === 'file') { const rec = await store.get('scores', r.id); if (!rec) throw new Error('Datei nicht mehr in der Bibliothek'); xml = await fileToMusicXML(rec.data, rec.file); }
+    else if (r.kind === 'file') { const rec = inLib; if (!rec) throw new Error('Datei nicht mehr in der Bibliothek'); xml = await fileToMusicXML(rec.data, rec.file); }
     else if (r.kind === 'demo') { const d = DEMOS.find((x) => x.id === r.id); xml = d && simpleToMusicXML(d); }
     else xml = r.xml;
     if (!xml) throw new Error('Stück nicht gefunden');
     const sc = fromMusicXML(xml);
-    if (m.name && (!sc.title || sc.title === 'Importiert')) sc.title = m.name;
+    if (m.name && (!sc.title || sc.title === 'Importiert')) sc.title = m.name; if (scan) sc.scan = scan;
     docPut(id, sc);
     docs.meta[id] = { piece: r.kind === 'file' ? r.id : null, dirty: r.kind !== 'file' };
     saveDocs();
@@ -5973,7 +5997,7 @@ function closeDoc(id = docs.active, force = false) {
   const hasNotes = sc && sc.parts && sc.parts.some((p) => p.staves.some((s) => s.ev.length));
   if (!force && m.dirty && hasNotes && !confirm(`„${(sc && sc.title) || 'Ohne Titel'}“ wurde seit dem letzten Speichern in den Dateien geändert.\n\nTab trotzdem schließen? (Über „Geschlossenen Tab wiederherstellen“ bekommst du ihn zurück.)`)) return;
   if (id === docs.active) { editor.flush(); verFlush(); }
-  if (hasNotes && sc.scan) noteScan(sc).catch(() => {});
+  if (hasNotes && sc.scan) noteScan(sc).catch(() => {}).then(() => lernLater(sc)).catch(() => {});
   if (hasNotes) { docs.closed.unshift({ sc: id === docs.active ? editor.sc : sc, meta: m }); docs.closed = docs.closed.slice(0, 8); }
   const i = docs.order.indexOf(id);
   docs.order.splice(i, 1);
@@ -6493,6 +6517,7 @@ cmd('drums', 'Eingabe', 'Schlagzeug-Raster', () => { const gi = editor.staves.fi
 cmd('analysis', 'Stück', 'Harmonische Analyse: Stufen, Funktionen, Kadenzen', () => { openAssist(true); assistTab('ana'); anaGo(); });
 cmd('reduction', 'Stück', 'Klavierauszug aus den Stimmen erstellen', () => { openAssist(true); assistTab('voices'); $('eaRedGo').closest('.ea-sec').scrollIntoView({ block: 'start' }); });
 cmd('choircheck', 'Stück', 'Stimmumfang und Atemstellen prüfen', () => { openAssist(true); assistTab('check'); choirGo(); $('eaChGo').closest('.ea-sec').scrollIntoView({ block: 'start' }); });
+cmd('lateKeep', 'Stück', 'Lesefehler fürs Training ablegen …', () => lernLater(editor.sc, true));
 cmd('scanCmp', 'Stück', 'Mit dem gescannten Original vergleichen', () => scanFromEdit());
 cmd('plaus', 'Stück', 'Plausibilität prüfen (Takte, Töne, Harmonien)', () => plausOpen());
 cmd('assist', 'Stück', 'Assistent (Akkorde, Begleitung, 2. Stimme, Satz-Check)', () => $('edAssistBtn').click());
@@ -6503,7 +6528,7 @@ cmd('versions', 'Datei', 'Versionen: frühere Stände ansehen, vergleichen, zur�
 cmd('versionSave', 'Datei', 'Jetzigen Stand als Version sichern', () => nameVersion());
 cmd('practice', 'Datei', 'Im Noten-Bereich üben', () => edPractise());
 FORMATS.forEach((f) => cmd('exp:' + f.id, 'Datei', `Exportieren: ${f.name} – ${f.desc}`, () => { openProps(true, 'file'); const b = document.querySelector(`[data-exp="${f.id}"]`); if (b) b.click(); }));
-cmd('open', 'Datei', 'Datei öffnen (MusicXML, MXL, capella, Projekt)', () => $('edOpen').click(), { k: 'Strg+O' });
+cmd('open', 'Datei', 'Datei öffnen (MuseScore, MusicXML, capella, Projekt)', () => $('edOpen').click(), { k: 'Strg+O' });
 // tabs
 cmd('tabNew', 'Tabs', 'Neues Stück in neuem Tab', () => openNewDlg(), { k: 'Alt+N' });
 cmd('tabClose', 'Tabs', 'Tab schließen', () => closeDoc(), { k: 'Alt+W' });
@@ -6665,7 +6690,7 @@ function searchItems(recs) {
   const go = (id, g, label, run, more = '') => ({ id, g, label, run, more });
   const files = () => { navTo('score'); $('library').classList.remove('hidden'); renderLibrary(); };
   const it = SEARCH_AREAS.map(([t, l, m]) => go('go-' + t, 'Bereich', l, () => navTo(t), m));
-  it.push(go('x-files', 'Noten', 'Dateien und Bibliothek', files, 'Ordner PDF'), go('x-open', 'Noten', 'Datei öffnen …', () => { files(); $('fileInput').click(); }, 'capella MusicXML MIDI PDF Foto'), go('x-cam', 'Noten', 'Mit der Kamera scannen (PDF)', () => openCam(), 'Scanner abfotografieren einscannen Papier'), go('x-scan', 'Noten', 'Noten erkennen (Foto, PDF)', () => { omr.title = ''; omrOpen(true); }, 'Kamera Erkennung Bild'), go('x-new', 'Noten', 'Neues Stück schreiben', () => openNewDlg(), 'Notensatz'));
+  it.push(go('x-files', 'Noten', 'Dateien und Bibliothek', files, 'Ordner PDF'), go('x-open', 'Noten', 'Datei öffnen …', () => { files(); $('fileInput').click(); }, 'MuseScore capella MusicXML MIDI PDF Foto'), go('x-cam', 'Noten', 'Mit der Kamera scannen (PDF)', () => openCam(), 'Scanner abfotografieren einscannen Papier'), go('x-scan', 'Noten', 'Noten erkennen (Foto, PDF)', () => { omr.title = ''; omrOpen(true); }, 'Kamera Erkennung Bild'), go('x-new', 'Noten', 'Neues Stück schreiben', () => openNewDlg(), 'Notensatz'));
   for (const b of document.querySelectorAll('#menu [data-act]:not(.hidden)')) if (b.dataset.act !== 'find') it.push(go('m-' + b.dataset.act, 'Aktion', b.textContent.trim(), () => b.click()));
   it.push(go('x-folder', 'Daten', 'Ganzen Ordner einlesen …', () => einlesen.pickFolder(), 'importieren Unterordner viele Dateien'), go('x-twice', 'Daten', 'Doppelte Stücke suchen …', () => einlesen.doubles(), 'Dubletten Duplikate'), go('x-later', 'Daten', 'Platzhalter anlegen …', () => einlesen.placeholders(), 'fehlende Noten'), go('x-names', 'Daten', 'Anzeige der Namen in den Dateien …', () => nameDialog(), 'Titelformat Liste'), go('x-pair', 'Noten', 'Geräte verbinden (führen, folgen, wie ein Buch) …', () => paar.panel(), 'Tablets koppeln zusammen blättern'));
   it.push(go('x-backup', 'Daten', 'Sicherung speichern (ZIP)', () => $('backupBtn').click(), 'Backup'), go('x-restore', 'Daten', 'Sicherung laden …', () => $('restoreInput').click(), 'Backup wiederherstellen'), go('x-ms', 'Daten', 'MobileSheets-Sicherung übernehmen …', msPick, 'msb msf Import Umzug'));
@@ -6986,6 +7011,17 @@ function chkSync(m) { if (!scanChk || !scanCmp) return; if (m != null) scanCmp.a
 function lernKeep(list, how, old = null) {
   const S = editor.sc.scan, imgs = S && omrPages[S.id]; if (!imgs || settings.lern === false) return; const sc = editor.sc;
   import('./lern.js').then((M) => M.keepBars(sc, imgs, old ? M.changedBars(old, sc) : list, how, scanBitmap)).then(() => spendeFresh()).catch((e) => console.warn('Trainingspaare:', e));
+}
+// changed later on, wherever that was: settings.lernLate 'ask' (default) | 'auto' | 'off'
+async function lernLater(sc, asked = false) {
+  const S = sc && sc.scan; if (!S || !S.id) { if (asked) toast('Dieses Stück wurde nicht gescannt.', 2500); return; } if (!asked && (settings.lern === false || settings.lernLate === 'off')) return;
+  sc = JSON.parse(JSON.stringify(sc)); const M = await import('./nachtrag.js'), F = await M.laterBars(sc), n = F ? F.list.length : 0; if (!n) { if (asked) toast(F ? 'Alle geänderten Takte sind schon abgelegt.' : 'Von diesem Stück ist der erste Stand nicht mehr da.', 2800); return; }
+  const imgs = omrPages[S.id] || (await loadPics(S.id).catch(() => null)); if (!imgs) { if (asked) toast('Von diesem Stück sind keine Blätter gespeichert.', 3000); return; }
+  const told = (k) => { if (k) { toast(k === 1 ? 'Ein Takt fürs Training abgelegt.' : `${k} Takte fürs Training abgelegt.`, 2500); spendeFresh(); if (activeTab === 'scan') scanList(); } }, L = edLayout(sc), show = async () => told(await M.pick({ imgs, bitmap: scanBitmap, dialog: libDialog, esc, name: (gi) => { const st = L.staves[gi], p = st && sc.parts[st.pi]; return p ? (p.name || '') + (p.staves.length > 1 ? (p.staves[0] === st.s ? ' oben' : ' unten') : '') : ''; } }, sc, F));
+  if (asked) return void show(); if (n > 6 && n > F.of * 0.4) return; // transposed or written anew: no reading errors
+  if (settings.lernLate === 'auto') { await M.keepBars(sc, imgs, F.list, 'fix', scanBitmap); told(n); return; }
+  const old = $('lateBar'); if (old) old.remove(); const b = document.createElement('div'); b.id = 'lateBar'; b.className = 'late-bar'; b.setAttribute('role', 'status'); b.innerHTML = `<span>${n === 1 ? 'Ein Takt ist' : n + ' Takte sind'} anders als beim Lesen. Waren das Lesefehler?</span><button class="btn primary" data-l="go">Ansehen</button><button class="btn ghost" data-l="no">Nein</button>`; document.body.append(b);
+  const t = setTimeout(() => b.remove(), 15000); b.onclick = (e) => { const q = e.target.closest('button'); if (!q) return; clearTimeout(t); b.remove(); if (q.dataset.l === 'go') show(); else M.notRead(S.id, F.list); };
 }
 function plausPic(box, x, sx = null) { // the bar on the scanned sheet
   const S = editor.sc.scan, im = S && omrPages[S.id], b = S && S.bars && S.bars[x.m];
@@ -7616,7 +7652,7 @@ function openCam(into = null) {
   omr.toPlain = true; omr.plainAuto = true; omrOpen(true, true); omr.into = into; omrPlain(true); omrTray(); if (!omr.stream) omrStartCam();
 }
 function omrPlain(on) {
-  omr.plain = !!on; $('omr').classList.toggle('omr-plain', !!on); const h = $('omrHead'); h.querySelector('span').textContent = on ? (omr.into ? `Seiten für „${omr.into.name}“` : 'Mit der Kamera scannen') : 'Noten erkennen'; h.querySelector('use').setAttribute('href', on ? '#i-camera' : '#i-omr');
+  omr.plain = !!on; $('omr').classList.toggle('omr-plain', !!on); const h = $('omrHead'); document.querySelector('.oe-t').textContent = on ? 'Noten als PDF scannen' : 'Aus Papier wird Musik'; document.querySelector('.oe-s').textContent = on ? 'Blätter fotografieren. Sie werden gerade gerichtet, beschnitten und als sauberes PDF abgelegt.' : 'Gedruckte Noten fotografieren oder als PDF öffnen. Danach kannst du sie anhören, üben und ändern.'; h.querySelector('span').textContent = on ? (omr.into ? `Seiten für „${omr.into.name}“` : 'Mit der Kamera scannen') : 'Noten erkennen'; h.querySelector('use').setAttribute('href', on ? '#i-camera' : '#i-omr');
   $('ofSave').querySelector('span').textContent = omr.into ? 'An das Stück anfügen' : 'Als PDF speichern'; $('omrFine').querySelector('.of-name').classList.toggle('hidden', !!omr.into); if (!on) return;
   const n = $('ofName'); if (document.activeElement !== n) { n.value = omr.title && omr.title !== 'Fotografierte Noten' ? omr.title : ''; n.placeholder = plainName(); }
   $('ofPow').value = settings.scan.pow; $('ofCut').checked = settings.scan.cut; $('omrFine').querySelectorAll('.of-look button').forEach((b) => b.classList.toggle('active', b.dataset.k === settings.scan.look)); $('omrFine').querySelector('.of-pow').classList.toggle('off', settings.scan.look === 'foto');
@@ -8194,7 +8230,7 @@ async function scanList() {
   $('omr').classList.toggle('omr-kept', !!L.length); const sum = L.reduce((a, r) => a + r.size, 0);
   box.innerHTML = L.length ? `<h3>Gescannte Noten <small>${mbOf(sum)} auf diesem Gerät</small></h3>` + L.map((r) => `<div class="od"><button class="od-go" data-go="${r.id}" title="Blatt und gelesene Noten vergleichen">${r.thumb ? `<img src="${url(r.thumb)}" alt="">` : '<span class="od-no"></span>'}<span><b>${esc(r.title)}</b><small>${new Date(r.at).toLocaleDateString('de-DE')} · ${r.pages === 1 ? '1 Seite' : r.pages + ' Seiten'} · ${mbOf(r.size)}</small></span><em>Vergleichen</em></button>
     <details data-id="${r.id}"${was === r.id ? ' open' : ''}><summary title="Mehr" aria-label="Mehr zu ${esc(r.title)}">⋯</summary><div><button data-ck="${r.id}">Prüfen</button><button data-ed="${r.id}">Noten öffnen</button><button data-sv="${r.id}">In Dateien speichern</button><button data-of="${r.id}">Original speichern</button><button data-re="${r.id}">Neu lesen</button><button class="od-x" data-del="${r.id}">Löschen</button></div></details></div>`).join('') : '';
-  const n = await countLern().catch(() => 0); if (L.length || n) box.insertAdjacentHTML('beforeend', `<details class="od-ln"><summary>Berichtigte Takte zum Trainieren <small>${n}</small></summary><p>Jeder Takt, den du beim Prüfen berichtigst oder bestätigst, wird mit seinem Ausschnitt vom Blatt gesammelt. Damit lässt sich die Erkennung am PC weiter trainieren. ${gives() ? 'Neue Takte werden im Hintergrund hochgeladen (Einstellungen → Datenschutz).' : 'Alles bleibt auf diesem Gerät, bis du es speicherst.'}</p><label class="sw"><input type="checkbox" data-lern${settings.lern === false ? '' : ' checked'}><span>Sammeln</span></label><div class="row-inline"><button class="btn" data-ln="zip"${n ? '' : ' disabled'}>${ico('download')} Als Datei speichern</button><button class="btn ghost" data-ln="del"${n ? '' : ' disabled'}>Löschen</button></div></details>`);
+  const n = await countLern().catch(() => 0); if (L.length || n) box.insertAdjacentHTML('beforeend', `<details class="od-ln"><summary>Berichtigte Takte zum Trainieren <small>${n}</small></summary><p>Jeder Takt, den du beim Prüfen berichtigst oder bestätigst, wird mit seinem Ausschnitt vom Blatt gesammelt. Fehler, die dir erst später auffallen, zählen auch, egal ob du sie hier oder im Notensatz berichtigst. Damit lässt sich die Erkennung am PC weiter trainieren. ${gives() ? 'Neue Takte werden im Hintergrund hochgeladen (Einstellungen → Datenschutz).' : 'Alles bleibt auf diesem Gerät, bis du es speicherst.'}</p><label class="sw"><input type="checkbox" data-lern${settings.lern === false ? '' : ' checked'}><span>Sammeln</span></label><label class="srow">Später geänderte Takte <select data-late>${[['ask', 'Nachfragen'], ['auto', 'Automatisch ablegen'], ['off', 'Nicht sammeln']].map(([k, t]) => `<option value="${k}"${k === (settings.lernLate || 'ask') ? ' selected' : ''}>${t}</option>`).join('')}</select></label><div class="row-inline"><button class="btn" data-ln="zip"${n ? '' : ' disabled'}>${ico('download')} Als Datei speichern</button><button class="btn ghost" data-ln="del"${n ? '' : ' disabled'}>Löschen</button></div></details>`);
   box.classList.toggle('hidden', !L.length && !n);
 }
 $('omrDocs').onclick = async (e) => {
@@ -8209,7 +8245,7 @@ $('omrDocs').onclick = async (e) => {
   if (d.re) { if (omr.busy) { toast('Es wird gerade schon gelesen.', 2000); return; } omrReset(); omr.title = r.title; omrFiles(r.files.map((f, i) => (f.name ? f : new File([f], `Seite ${i + 1}.${/pdf/.test(f.type) ? 'pdf' : 'jpg'}`, { type: f.type })))); }
   if (d.del && confirm(`Die gescannten Blätter von „${r.title}“ löschen?\n\nDas Stück selbst bleibt. Es lässt sich dann aber nicht mehr mit dem Original vergleichen.`)) { await dropScan(id).catch(() => {}); omrPages[id] = null; scanList(); }
 };
-$('omrDocs').onchange = (e) => { if (e.target.dataset.lern != null) { settings.lern = e.target.checked; saveSettings(); } };
+$('omrDocs').onchange = (e) => { if (e.target.dataset.lern != null) { settings.lern = e.target.checked; saveSettings(); } if (e.target.dataset.late != null) { settings.lernLate = e.target.value; saveSettings(); } };
 document.addEventListener('pointerdown', (e) => { document.querySelectorAll('#omrDocs .od details[open]').forEach((q) => { if (!q.contains(e.target)) q.open = false; }); }, true);
 // the open tab with this scan, otherwise null
 const scanTab = (id) => docs.order.find((k) => { if (isRef(k)) return false; const s = k === docs.active ? editor.sc : readDoc(k); return s && s.scan && s.scan.id === id; }) || null;
@@ -8261,7 +8297,7 @@ function scanFromEdit() {
   const S = editor.sc.scan; if (!S || !S.id || !S.bars) { toast('Dieses Stück wurde nicht gescannt.', 2500); return; }
   const L = edLayout(editor.sc), q = editor.sel >= 0 && L.pv[editor.voice][editor.staff].find((p) => p.ei === editor.sel), m = q ? L.measAt(q.t) : 0; scanShut(); omrOpen(true, true); scanView(S.id, m);
 }
-$('eaCmp').onclick = scanFromEdit;
+$('eaCmp').onclick = scanFromEdit; $('eaLate').onclick = () => lernLater(editor.sc, true);
 // stops at once: the page under way is given up, pages that were read stay. Words that are still missing follow in the background
 let omrHeld = null;
 function omrHalt() { omr.hold = true; $('omrBusy').classList.add('hidden'); if (omrHeld) omrHeld(); liveBar(); }
@@ -8775,7 +8811,7 @@ function tourSteps(which) {
     { el: navEl('play'), title: 'Klavier', text: `${isPhone ? 'Öffnet die <b>Tasten im Vollbild</b>. Hochkant siehst du zwei Reihen, quer eine breite Klaviatur; ✕ führt zurück.' : 'Spielen mit Maus, Fingern, Computer-Tastatur oder USB-Klavier.'} Über den Tasten: dein <b>Schnellstart</b>.`, before: tab('play') },
     { el: shownEl('.kb-bar'), title: 'Klaviatur-Leiste', text: 'Oktave verschieben, Tasten größer oder kleiner, Metronom und <b>Pedal</b>. Der Streifen darüber ändert die Höhe.', before: tab('play') },
     { el: navEl('score'), title: 'Üben', text: 'Ein Stück <b>anhören, mitsingen und üben</b>. <b>Singen</b> daneben zeigt nur das Blatt, für Probe und Auftritt.', before: files(true) },
-    { el: shownEl('#library', '#libList'), title: 'Deine Dateien', text: 'capella, MusicXML, MIDI, PDF und Fotos – in Ordnern sortiert, in Setlisten und Sammlungen. Unter <b>Neu</b> findest du auch freie Noten (IMSLP).', before: files(true) },
+    { el: shownEl('#library', '#libList'), title: 'Deine Dateien', text: 'MuseScore, capella, MusicXML, MIDI, PDF und Fotos – in Ordnern sortiert, in Setlisten und Sammlungen. Unter <b>Neu</b> findest du auch freie Noten (IMSLP).', before: files(true) },
     { el: navEl('edit'), title: 'Editor', text: 'Ein Menü mit zwei Teilen: im <b>Notensatz</b> schreibst du Noten, <b>Noten erkennen</b> macht aus Foto oder PDF spielbare Noten. Das offene Stück kommt beim Wechsel mit.', before: files(false) },
     { el: shownEl('#edTabs'), title: 'Notensatz', text: 'Fünf Reiter führen zu allen Zeichen. Eine eigene Tour dazu findest du dort unter <b>Ansicht</b> (Auge).', before: reg('notes') },
     { el: shownEl('#tabMore', '#bnMore'), title: 'Mehr', text: 'Einstellungen und Tools: <b>Gesang</b>, <b>Training</b> (Gehör, Noten lesen), <b>Stimmgerät</b>, <b>Metronom</b>, <b>Gitarre</b>.', before: tab('play') },
@@ -8852,7 +8888,7 @@ function edCtxItems(kind) {
   const sub = (label, arr) => ({ sub: label, items: arr.filter(Boolean) });
   const tups = sub('Andere X-tolen', [it('tup2', 'Duole'), it('tup4', 'Quartole'), it('tup5', 'Quintole'), it('tup6', 'Sextole'), it('tup7', 'Septole'), it('tup9', 'Nonole')]);
   const clip = [it('copy', 'Kopieren'), it('cut', 'Ausschneiden'), it('paste', 'Einfügen'), it('dupl', 'Duplizieren')];
-  const meas = sub('Takt', [it('mSel', 'Takt auswählen'), it('mIns', 'Takt davor einfügen'), it('mAdd', 'Takt anhängen'), it('mDel', 'Takt löschen'), '-', it('keyDlg', 'Tonart ändern …'), it('timeDlg', 'Taktart ändern …'), it('cadenza', 'Kadenz (freie Länge) …'), it('relTempo', 'Tempobeziehung ♪ = ♩ …'), '-', it('brk', 'Zeilenumbruch'), it('pbrk', 'Seitenumbruch')]);
+  const meas = sub('Takt', [it('mSel', 'Takt auswählen'), ...(editor.sc.scan && editor.sc.scan.id ? [it('scanCmp', 'Mit dem Blatt vergleichen'), it('lateKeep', 'Als Lesefehler ablegen …')] : []), it('mIns', 'Takt davor einfügen'), it('mAdd', 'Takt anhängen'), it('mDel', 'Takt löschen'), '-', it('keyDlg', 'Tonart ändern …'), it('timeDlg', 'Taktart ändern …'), it('cadenza', 'Kadenz (freie Länge) …'), it('relTempo', 'Tempobeziehung ♪ = ♩ …'), '-', it('brk', 'Zeilenumbruch'), it('pbrk', 'Seitenumbruch')]);
   const bars = sub('Wiederholung & Taktstrich', Object.keys(BARS).map((id) => it('bar:' + id, BARS[id])));
   const jumps = sub('Sprungzeichen (D.C., D.S., Coda …)', Object.keys(NAVS).map((id) => it('nav:' + id, NAVS[id])));
   if (kind === 'none') return [it('paste', 'Einfügen'), it('selAll', 'Alles auswählen'), '-', meas, bars, jumps, '-', it('undo', 'Rückgängig'), it('redo', 'Wiederholen'), it('play', 'Abspielen')];
