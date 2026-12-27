@@ -2942,3 +2942,46 @@ input[type=range]:focus-visible { outline: 2px solid var(--accent2); outline-off
 .pgx-in > .srow { padding: 0 0 12px; }
 .lib-dlg h4 { margin: 8px 0 0; font-size: 13px; }
 .lib-dlg .sw span { white-space: normal; }
+
+/* ================= Üben, Profi: one line per topic, one open at a time ================= */
+.opts .ue-sec { grid-column: 1 / -1; padding: 0; gap: 0; overflow: hidden; } .opts:not(.easy) { gap: 6px; }
+.ue-h { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 46px; padding: 6px 12px; border: 0; background: none; color: var(--ink); font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+.ue-h > .i { flex: none; width: 19px; height: 19px; color: var(--accent); } .ue-h b { flex: 0 0 auto; max-width: 62%; font-weight: 650; } .ue-now { flex: 1 1 0; min-width: 0; text-align: right; color: var(--ink2, var(--muted)); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .ue-now.off { color: var(--muted); }
+.ue-h > .car { width: 15px; height: 15px; color: var(--muted); transition: transform .15s; } .ue-sec.open .car { transform: rotate(180deg); } .ue-h:hover { background: var(--panel3); }
+.ue-b { display: none; flex-direction: column; gap: 6px; padding: 4px 12px 12px; } .ue-sec.open { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); } .ue-sec.open .ue-b { display: flex; } .ue-sec.open .ue-now { visibility: hidden; }
+.ue-b .oc-row { flex-wrap: nowrap; } .ue-b .oc-row > span:first-child { flex: 0 0 96px; } .ue-b .staff-chips { padding: 2px 0 6px; } .ue-b .sw { min-height: 36px; } .ue-b .mini { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; } .ue-b .key-pill { display: none; }
+#app .opts .ue-b #scoreTranspose { flex: 0 1 76px; } .ue-b .loop-range { display: flex; align-items: center; gap: 6px; } #app.side .ue-b .loop-range input[type=number] { width: 48px; padding-left: 6px; padding-right: 4px; }
+#app.side:not(.scorefocus) .ue-h { padding: 5px 10px; gap: 8px; min-height: 42px; font-size: 13px; } #app.side:not(.scorefocus) .ue-h b { max-width: 72%; } #app.side:not(.scorefocus) .ue-b { padding: 2px 10px 10px; } #app.side:not(.scorefocus) .ue-b .oc-row > span:first-child { flex-basis: 78px; }
+#app.side:not(.scorefocus) .ue-b .oc-row { flex-wrap: nowrap; } #app.side:not(.scorefocus) .ue-b .oc-row:has(#scoreTranspose) { flex-wrap: wrap; }
+/* the controls beside the sheet: bar number and signs in one line, below it the way of practising */
+#app.side:not(.scorefocus) .score-toolbar .row.main .bar-info { order: 1; margin-right: auto; } #app.side:not(.scorefocus) .score-toolbar .row.main .btn.icon { order: 2; } #app.side:not(.scorefocus) .score-toolbar .row.main .tempo { order: 3; } #app.side:not(.scorefocus) .score-toolbar .row.main .mode { order: 4; flex: 1 1 100%; } #app.side:not(.scorefocus) .score-toolbar .row.main :is(.stats, .sing-live) { order: 5; }
+
+/* ================= Notensatz: a fixed grid beside the sheet, signs with names ================= */
+.et-all { display: none !important; }
+#app.side:not(.scorefocus) .ed-bar .ed-row.main { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+#app.side:not(.scorefocus) .ed-row.main > :is(.btn, .tbtn) { width: 100%; min-width: 0; margin: 0; box-sizing: border-box; background: var(--panel2); border: 1px solid var(--line); border-radius: 11px; }
+#app.side:not(.scorefocus) .ed-row.main > .btn { flex-direction: column; justify-content: center; gap: 3px; height: 50px; padding: 4px 0; } #app.side:not(.scorefocus) .ed-row.main > .tbtn { order: 5; height: 38px; } #app.side:not(.scorefocus) .ed-row.main > #edPlay { order: 7; background: var(--accent); border-color: transparent; } #app.side:not(.scorefocus) .ed-row.main > #edCmdBtn { order: 6; display: grid; }
+#app.side:not(.scorefocus) .ed-row.main > .btn .bl { font-size: 11px; line-height: 1.1; font-weight: 650; } #app.side:not(.scorefocus) .ed-row.main > .btn .car { display: none; } #app.side:not(.scorefocus) .ed-row.main > .btn .i { width: 18px; height: 18px; }
+#app.side:not(.scorefocus) .ed-row.main > .ed-voice-btn, #app.side:not(.scorefocus) .ed-row.main > .ed-mode:not(.on):not(.rec) { display: none; } #app.side:not(.scorefocus) .ed-row.main > .ed-mode { order: 8; grid-column: 1 / -1; flex-direction: row; height: 38px; gap: 8px; } #app.side:not(.scorefocus) .ed-row.main > .ed-status { grid-column: 1 / -1; }
+#app.side:not(.scorefocus) .ed-bar .ed-tabs { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; padding: 3px; } #app.side:not(.scorefocus) .ed-bar .ed-tabs button { flex-direction: column; gap: 3px; height: 46px; padding: 0; font-size: 11px; font-weight: 650; } .side .ed-tabs button :is(svg.i, .tg) { height: 17px; line-height: 17px; }
+#app.side:not(.scorefocus) .ed-row.sub { gap: 8px; } #app.side:not(.scorefocus) .ed-voices { display: flex; flex: 1 1 100%; } #app.side:not(.scorefocus) .ed-voices button { flex: 1 1 0; padding: 7px 4px; }
+#app.side:not(.scorefocus) .ed-row.sub .ed-hints { flex: 1 1 100%; max-width: 100%; flex-wrap: nowrap; overflow-x: auto; order: 5; -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 22px), #0002); mask-image: linear-gradient(90deg, #000 calc(100% - 22px), #0002); } #app.side:not(.scorefocus) .ed-row.sub .ed-hints .hg { flex: none; flex-wrap: nowrap; }
+/* the tools in even cells under their name: beside the sheet, and above it when all are shown */
+#app.side:not(.scorefocus) .ed-tools .pal-sec, #app .ed-tools.alle .pal-sec { display: grid; grid-template-columns: repeat(auto-fill, minmax(38px, 1fr)); gap: 4px; padding: 8px; }
+:is(#app.side:not(.scorefocus) .ed-tools, #app .ed-tools.alle) .pal-sec > .pal-grp { display: contents; } :is(#app.side:not(.scorefocus) .ed-tools, #app .ed-tools.alle) .pal-sec::before { grid-column: 1 / -1; }
+:is(#app.side:not(.scorefocus) .ed-tools, #app .ed-tools.alle) .pal-sec .pbtn { width: 100%; min-width: 0; height: 38px; margin: 0; justify-content: center; box-sizing: border-box; } :is(#app.side:not(.scorefocus) .ed-tools, #app .ed-tools.alle) .pal-sec :is(.pbtn.txt, .pbtn.wide, .pbtn:has(> .w)) { grid-column: span 2; padding: 0 4px; overflow: hidden; } :is(#app.side:not(.scorefocus) .ed-tools, #app .ed-tools.alle) .pal-sec > .sel-wrap { grid-column: span 2; min-width: 0; } :is(#app.side:not(.scorefocus) .ed-tools, #app .ed-tools.alle) .pal-sec.pad { display: flex; flex-wrap: wrap; }
+#app .ed-tools.alle { flex-wrap: wrap; align-items: stretch; gap: 8px; overflow: hidden auto; overscroll-behavior: contain; max-height: min(38vh, 330px); -webkit-mask: none; mask: none; padding-right: 0; }
+#app .ed-tools.alle > .ed-row, #app .ed-tools.alle > .ed-pal:not(.hidden), #app .ed-tools.alle .pal-card.cur { display: contents; } #app .ed-tools.alle > .ed-row.et[hidden], #app .ed-tools.alle > .ed-row.hidden { display: none; }
+#app .ed-tools.alle .pal-sec { flex: 1 1 260px; margin: 0; min-width: 0; } #app .ed-tools.alle .pal-sec[data-l]::before { content: attr(data-l); font-size: 11px; font-weight: 700; color: var(--muted); } #app .ed-tools.alle .pal-sec[data-l]::after { display: none; } #app .ed-tools.alle .et-f { flex: 1 1 260px !important; } #app .ed-tools.alle .et-f .ed-lyric { flex: 1 1 auto !important; }
+#app:not(.side) .ed-tabs .et-all { flex: 0 0 40px; padding: 0; } .et-all[aria-expanded=true] .i { transform: rotate(180deg); }
+@media (max-width: 1240px) and (min-height: 501px) { #app:not(.side) .ed-tabs .et-all { display: inline-flex !important; } #app .ed-tabs .et-all svg.i { display: block !important; } }
+/* phone upright: the signs in the top row say what they are */
+@media (max-width: 700px) and (orientation: portrait) {
+  #tab-edit .ed-row.main > .btn { flex-direction: column; justify-content: center; gap: 2px; height: 42px; padding: 3px 4px; } #tab-edit .ed-row.main > .btn .bl { display: block; font-size: 10px; line-height: 1; font-weight: 600; color: var(--muted); } #tab-edit .ed-row.main > .btn .i { width: 19px; height: 19px; }
+  #tab-edit .ed-row.main > .ed-mode:not(.on):not(.rec) { display: none; } #tab-edit .ed-voice-btn b { font-size: 10px; line-height: 1; color: var(--muted); }
+}
+#app .ed-tools .pal-sec .pbtn.txt.txt:has(> i:only-child) { grid-column: auto / span 1 !important; }
+:is(#app.side:not(.scorefocus) .ed-tools, #app .ed-tools.alle) .pal-sec :is(.pbtn.txt, .pbtn.txt *, .pbtn b.w) { white-space: normal !important; font-size: 11.5px !important; letter-spacing: -.01em; line-height: 1.12; overflow-wrap: anywhere; hyphens: auto; text-align: center; }
+.ue-sec { scroll-margin: 62px 0 8px; } #app .ue-b #scoreTransBtn { white-space: nowrap; font-size: 13px; padding: 6px 10px; }
+:is(#app.side:not(.scorefocus) .ed-tools, #app .ed-tools.alle) .pal-sec .pbtn.txt[data-palmenu] { grid-column: 1 / -1; justify-content: space-between; padding: 0 10px; }
+#app.side:not(.scorefocus) .ed-bar .ed-tabs button { letter-spacing: -.02em; }

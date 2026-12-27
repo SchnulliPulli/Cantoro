@@ -176,7 +176,7 @@ Der Knopf daneben gibt den Anfangston an.`, ['Üben öffnen', 'score']],
 
 Was zum Stück passt, steht oben. Im Einsteiger-Modus siehst du nur drei Arten.
 
-**Profi** zeigt alle Einstellungen einzeln. Ganz oben steht **Singen mit Rückmeldung**: Aus, Mitsingen oder Ohne Hilfe. Tempo und Schleife bleiben dabei, wie du sie eingestellt hast.`],
+**Profi** zeigt alle Einstellungen, geordnet in acht Zeilen: Singen, Meine Stimmen, Einzählen, Schleife, Klang, Begleitung, Tonart und Speichern. Rechts steht, was gerade eingestellt ist. Eine Zeile antippen klappt sie auf. Unter **Singen** wählst du Aus, Mitsingen oder Ohne Hilfe. Tempo und Schleife bleiben dabei, wie du sie eingestellt hast.`],
     ['Tempo', 'Tippe auf das Tempo und stelle es in Prozent oder in Schlägen pro Minute (BPM) ein. **Smart-Tempo** (Profi) wird nach einem sauberen Durchlauf schneller und nach vielen Fehlern langsamer.'],
     ['Tempowechsel im Stück', 'Tippe beim Üben auf das Tempo. Unter **Tempo im Stück** stehen alle Wechsel. Springe zu einem Takt und wähle **Ab Takt …**, dann gib die Schläge pro Minute ein. **Wie in den Noten** nimmt deine Wechsel wieder zurück. Im Notensatz findest du die Liste unter **Takt → Wechsel**, bei der Prüfung nach dem Erkennen über die Taktart → **Tempo …**'],
     ['Stimmen lauter, leiser, stumm', `Unter der Leiste steht ein Knopf je Stimme. Antippen schaltet sie an oder aus, doppelt tippen spielt nur diese Stimme. **Lautstärke** daneben regelt jede Stimme einzeln.`],
@@ -185,7 +185,7 @@ Was zum Stück passt, steht oben. Im Einsteiger-Modus siehst du nur drei Arten.
 3. **Schleife an** einschalten.
 
 „+% je Durchlauf“ macht jede Runde etwas schneller. Am PC geht auch ein Rechtsklick auf den Takt.`],
-    ['Klingt es zu gerade oder zu bewegt?', `Der Player spielt Dynamik, Bögen, Betonungen, Triller, rit. und Fermaten. Unter **Profi** stellst du ein:
+    ['Klingt es zu gerade oder zu bewegt?', `Der Player spielt Dynamik, Bögen, Betonungen, Triller, rit. und Fermaten. Unter **Profi → Klang** stellst du ein:
 
 - **Lebendigkeit**: von „exakt“ bis stark gestaltet
 - **Betonung**: nach Taktart, auf 2 und 4, nur auf der 1 oder keine
@@ -194,7 +194,7 @@ Mit Metronom und beim Mitspielen bleibt das Tempo gerade.`],
     ['Begleitung und lange Pausen', '**Rest begleiten** oder die Auto-Begleitung spielt nach Akkordsymbolen oder Generalbass mit. Schweigt deine Stimme lange, erscheint **Pause überspringen**. Auf Wunsch geht das automatisch.'],
     ['Größe und Seitenformat', 'Unten stellst du Größe, Seitenbreite, Takte je Zeile und Zeilen je Seite ein. Mit zwei Fingern zoomst du jederzeit. Dort gibt es auch Notennamen in den Köpfen und farbige Noten.'],
     ['Vollbild', 'Das Vollbild zeigt nur Noten und Klavier. Die kleine Leiste mit den Knöpfen verschiebst du mit dem Finger. Zurück geht es mit ✕ oder `Esc`.'],
-    ['Als Audio mitnehmen', 'Unter Profi → **Als Audio speichern** entstehen MP3 oder WAV: das ganze Stück oder je Stimme eine Datei, zum Beispiel „Alt laut, Rest leise“. Gut für den Chor.'],
+    ['Als Audio mitnehmen', 'Unter Profi → Speichern → **Als Audio speichern** entstehen MP3 oder WAV: das ganze Stück oder je Stimme eine Datei, zum Beispiel „Alt laut, Rest leise“. Gut für den Chor.'],
   ] },
   { id: 'mit', ico: 'mic', name: 'Mitsingen', sub: 'Cantoro hört zu und gibt Rückmeldung', tab: 'score', items: [
     ['So geht es', `1. Stück in **Üben** öffnen und unter „Meine Stimme“ deine Stimme wählen.
@@ -265,7 +265,7 @@ Die Leiste zur Auswahl verschiebt, verdoppelt, halbiert, spiegelt und löscht al
 - **Takt**: Tonart, Taktart, Tempo, Schlüssel, Wiederholungen, Sprünge, Takte
 - **Auswahl**: auswählen, kopieren, umformen, Werkzeuge
 
-Am Handy und Tablet zeigt langes Drücken, was ein Knopf tut.`, ['Notensatz öffnen', 'edit']],
+Der **Pfeil** neben den Reitern zeigt alle Werkzeuge auf einmal, mit Überschriften. Am Handy und Tablet zeigt langes Drücken, was ein Knopf tut.`, ['Notensatz öffnen', 'edit']],
     ['Liedtext', `Note wählen, \`L\` drücken oder **Text → Liedtext**. Silben mit Bindestrich trennen, \`Enter\` geht zur nächsten Note. Mehrere Strophen wählst du daneben. Ein ganzer Text lässt sich auch auf einmal einfügen.`],
     ['Takte, Tonart, Wiederholungen', 'Im Reiter **Takt** änderst du Tonart, Taktart und Tempo ab jeder Stelle. Hier stehen auch Auftakt, Wiederholungen, Klammern, D. C. und D. S., Umbrüche und Takte einfügen oder löschen.'],
     ['Seite & Druck', '**Stück → Seite & Druck** zeigt eine Vorschau: Takte je Zeile, Zeilen je Seite, Größe, Abstände, Ränder, Titel und Fußzeile. Vorlagen gibt es zum Beispiel für Großdruck und Chorheft A5. Was nicht passt, wird von selbst kleiner.'],

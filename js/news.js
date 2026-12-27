@@ -1,6 +1,11 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 179, items: [
+    'Üben, Profi: Alle Einstellungen stehen jetzt in acht aufklappbaren Zeilen. Rechts siehst du sofort, was eingestellt ist.',
+    'Notensatz: Die Knöpfe stehen neben dem Blatt in einem festen Raster und haben Namen, auch am Handy.',
+    'Notensatz am Handy und Tablet: Der Pfeil neben den Reitern zeigt alle Werkzeuge auf einmal, geordnet und beschriftet.',
+  ] },
   { v: 178, items: [
     'Jedes Stück mit Noten (MusicXML, capella, MuseScore, MIDI) lässt sich jetzt auch aus Noten, Üben und den Dateien als PDF speichern oder drucken: mit Vorschau und allen Seiteneinstellungen, ganz oder nach Stimmen. Die Einstellungen bleiben beim Stück und lassen sich als Vorlage für andere Stücke merken.',
     'Transponieren in Noten und Üben: Tonart antippen, fertig. Beide zeigen dasselbe, die Datei bleibt unverändert.',

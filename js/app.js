@@ -6318,10 +6318,11 @@ const SIDES = [['auto', 'Automatisch (im Querformat daneben)'], ['top', 'Oben'],
 const sideOk = () => innerWidth >= 760 && innerHeight >= 500;
 const sideNow = () => { const w = settings.side || 'auto'; return !sideOk() ? 'top' : w === 'auto' ? (innerWidth >= 1000 && innerWidth > innerHeight * 1.15 ? 'right' : 'top') : w === 'both' && innerWidth < 1000 ? 'right' : w; };
 const edTabsHome = document.createComment('edTabs'); $('edTabs').before(edTabsHome);
+const edAllMq = matchMedia('(max-width: 1240px) and (min-height: 501px)'); edAllMq.addEventListener('change', () => edRaster()); // the same as for .et-all in style.css
 function applySide() {
   const w = sideNow(), A = $('app').classList, on = w !== 'top'; A.toggle('side', on); for (const k of ['right', 'left', 'both']) A.toggle('side-' + k, w === k);
   if (on !== ($('edTabs').parentElement !== edTabsHome.parentElement)) { if (on) $('edTools').prepend($('edTabs')); else edTabsHome.after($('edTabs')); }
-  $('dtSide').classList.toggle('hidden', !sideOk());
+  $('dtSide').classList.toggle('hidden', !sideOk()); edRaster();
 }
 function setSide(w) { settings.side = w; saveSettings(); applySide(); closePop(); }
 $('dtSide').onclick = (e) => popMenu(e.currentTarget, ['Bedienung', ...SIDES.map(([k, t]) => [{ auto: 'reload', top: 'up', right: 'right', left: 'left', both: 'cols' }[k], t, '', () => setSide(k), (settings.side || 'auto') === k])]);
@@ -6825,6 +6826,10 @@ function setEdTab(t = edTab(), more = false) {
   syncPal();
 }
 $('edTabs').addEventListener('click', (e) => { const b = e.target.closest('[data-et]'); if (b) setEdTab(b.dataset.et); });
+// where the tools are a strip to push along, one tap shows all of them in rows with their names
+function edAll(on) { settings.edAll = !!on; saveSettings(); edRaster(); }
+function edRaster() { const T = $('edTools'), side = $('app').classList.contains('side'), on = !!settings.edAll; T.classList.toggle('alle', on && !side && edAllMq.matches); $('edAll').setAttribute('aria-expanded', on); $('edAll').title = on ? 'Werkzeuge in einer Zeile' : 'Alle Werkzeuge dieses Reiters zeigen'; }
+$('edAll').onclick = () => edAll(!settings.edAll); edRaster();
 // narrow windows: the mouse wheel moves the row of tools sideways
 $('edTools').addEventListener('wheel', (e) => { const T = $('edTools'); if (T.scrollWidth > T.clientWidth + 2 && Math.abs(e.deltaY) > Math.abs(e.deltaX)) { T.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
 $('edTabs').addEventListener('keydown', (e) => {
