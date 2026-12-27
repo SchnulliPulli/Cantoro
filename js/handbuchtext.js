@@ -28,8 +28,12 @@ Hast du noch keine Noten zur Hand? Unter **Neu → Übungsstück spielen** gibt 
 
 Das sehr alte capella-Format .cap geht nicht. Speichere es in capella als .capx.`],
     ['Suchen statt suchen', `Die **Lupe** oben (am Handy unter **Mehr**) findet Stücke, Funktionen, Einstellungen und Abschnitte dieses Handbuchs. Am PC geht das mit \`Strg\` + \`K\`.`, ['Suche öffnen', 'find']],
-    ['Als App installieren', `- **Android und PC (Chrome, Edge)**: Mehr → **Als App installieren**. Steht der Punkt nicht da, ist die App schon installiert oder der Browser bietet es nicht an.
-- **iPhone und iPad**: Mehr → **Als App installieren** zeigt die Schritte mit Bildern. Kurz: **Teilen** → **Zum Home-Bildschirm** → **Hinzufügen**. In Safari steht „Teilen“ unten (iPad: oben rechts), in Chrome rechts in der Adresszeile (ab iOS 16.4).
+    ['Als App installieren', `Mehr → **Als App installieren** installiert Cantoro sofort oder zeigt die Schritte für dein Gerät und deinen Browser. Kurz:
+- **Android**: Menü ⋮ → **Zum Startbildschirm hinzufügen** oder **App installieren**.
+- **iPhone und iPad**: **Teilen** → **Zum Home-Bildschirm** → **Hinzufügen** (Chrome ab iOS 16.4).
+- **Windows, Linux, Mac mit Chrome oder Edge**: Installieren-Zeichen rechts in der Adresszeile.
+- **Mac mit Safari**: Menü Ablage → **Zum Dock hinzufügen** (ab macOS 14).
+- **Firefox**: unter Windows das Web-App-Zeichen in der Adresszeile (ab Version 143).
 - **Vorher schon Stücke angelegt?** Auf iPhone und iPad haben App und Browser getrennte Speicher. Mache im Browser eine Sicherung (Einstellungen → Daten) und lies sie in der App ein.
 - **Fertige Android-App**: Sie liegt auf der GitHub-Seite von Cantoro unter „Releases“ und fragt nur einmal nach dem Speicherzugriff.
 

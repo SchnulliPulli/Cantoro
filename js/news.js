@@ -1,6 +1,9 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 174, items: [
+    'Als App installieren: Schritt für Schritt für Android, iPhone, iPad, Windows, Linux und Mac, passend zu deinem Browser (unter „Mehr“ und beim ersten Start).',
+  ] },
   { v: 173, items: [
     '„Arrangieren“ steht jetzt im Menü „Editor“, neben Notensatz und Noten erkennen. Am Handy passt die Seite wieder auf den Bildschirm.',
     'Bessere Chorsätze: Kirchenlieder bekommen Akkorde wie in einem Bach-Choral, je Schlag einen. Weniger Tonwiederholungen, saubere Stimmführung.',

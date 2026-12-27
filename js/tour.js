@@ -29,6 +29,7 @@ export function startTour(steps, { onEnd } = {}) {
     const pick = bub.querySelector('.tour-pick'), ch = s.choices || [];
     pick.innerHTML = ch.map((c, k) => `<button data-k="${k}">${c.html}</button>`).join('');
     pick.onclick = (e) => { const b = e.target.closest('[data-k]'); if (b) { end(true); ch[+b.dataset.k].run(); } };
+    if (s.foot) { const f = document.createElement('button'); f.className = 'tour-foot'; f.innerHTML = s.foot.html; f.onclick = (e) => { e.stopPropagation(); s.foot.run(); }; pick.append(f); }
     bub.classList.toggle('pick', ch.length > 0);
     bub.querySelector('.tour-dots').innerHTML = (steps.length < 2 ? [] : steps).map((_, k) => `<i class="${k === i ? 'on' : ''}"></i>`).join('');
     bub.querySelector('.tour-back').classList.toggle('hidden', i === 0);

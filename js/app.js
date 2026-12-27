@@ -10,7 +10,7 @@ import { PitchInput } from './pitch.js';
 import { transposeXML, keyName } from './transpose.js';
 import { Keyboard } from './keyboard.js';
 import { noteName, chordName, isBlack, INTERVALS } from './theory.js';
-import { installGuide, isApple } from './installieren.js';
+import { installGuide } from './installieren.js';
 import { ScorePlayer, fileToMusicXML } from './score.js';
 import { simpleToMusicXML, scaleExercise, SCALE_KEYS } from './musicxml.js';
 import { DEMOS } from './demos.js';
@@ -4479,9 +4479,10 @@ window.addEventListener('beforeinstallprompt', (e) => {
   $('installBtn2').classList.remove('hidden');
   $('installRow').classList.remove('hidden');
 });
+/** the steps for every system; with a button that does it at once where the browser can */
+async function howInstall() { const n = (await store.list().catch(() => [])).length; installGuide({ pieces: n, backup: () => $('backupBtn').click(), now: installEvt ? doInstall : null }); }
 async function doInstall() {
-  if (!installEvt && isApple) { const n = (await store.list().catch(() => [])).length; installGuide({ pieces: n, backup: () => $('backupBtn').click() }); return; }
-  if (!installEvt) { toast('Browser-Menü ⋮ → „App installieren“ oder „Zum Startbildschirm hinzufügen“.', 4500); return; }
+  if (!installEvt) { howInstall(); return; }
   installEvt.prompt();
   await installEvt.userChoice.catch(() => {});
   installEvt = null;
@@ -4493,7 +4494,7 @@ $('installBtn2').onclick = doInstall;
 if (standalone) $('installRow').classList.add('hidden');
 window.addEventListener('appinstalled', () => { toast('Cantoro wurde installiert.'); $('mlInstall').classList.add('hidden'); $('installBtn2').classList.add('hidden'); });
 if (standalone) $('installHint').textContent = 'Cantoro läuft als installierte App.';
-else if (isApple) { ['mlInstall', 'installBtn2', 'installRow'].forEach((id) => $(id).classList.remove('hidden')); $('installBtn2').innerHTML = `${ico('download')} So geht’s`; $('installHint').textContent = 'iPhone und iPad: Teilen → „Zum Home-Bildschirm“, in Safari und in Chrome. Danach startet Cantoro ohne Browserleiste und geht auch offline.'; }
+else ['mlInstall', 'installBtn2', 'installRow'].forEach((id) => $(id).classList.remove('hidden'));
 
 if ('launchQueue' in window) {
   window.launchQueue.setConsumer(async (params) => {
@@ -9060,6 +9061,7 @@ function tourSteps(which) {
     { toro: 'cheer', title: 'Viel Spaß!', text: `Alle Touren findest du unter <b>Mehr → Tour starten</b>, dazu <b>Kurz gezeigt</b>: jede Funktion als kleine Vorführung.`, before: tab('play') },
   ];
 }
+const instFoot = () => (standalone ? null : { html: `${ico('download')}Als App installieren: so geht’s`, run: howInstall }); // in the welcome
 function runTour(which) {
   if (tourRunning()) return;
   if (pianoMode) setPianoMode(false);
@@ -9072,7 +9074,7 @@ function runTour(which) {
   const later = (f) => privacyFirst().then(() => { dsSync(); setTimeout(f, 50); });
   if (which === 'easy') { startTour(tourSteps('easy'), { onEnd: end('app') }); return; }
   if (!localStorage.getItem('cantoro-tour')) { // the very first start: how much of the app shall be there?
-    startTour([{ toro: 'cheer', title: 'Willkommen bei Cantoro', text: 'Noten zeigen, singen, üben, Klavier spielen. <b>Wie möchtest du anfangen?</b> Du kannst es später unter „Mehr“ ändern.',
+    startTour([{ toro: 'cheer', title: 'Willkommen bei Cantoro', text: 'Noten zeigen, singen, üben, Klavier spielen. <b>Wie möchtest du anfangen?</b> Du kannst es später unter „Mehr“ ändern.', foot: instFoot(),
       choices: [{ html: `${ico('spark')}<b>Einfach</b><small>Nur das Wichtigste, ein kurzer Rundgang</small>`, run: () => { localStorage.setItem('cantoro-tour', '1'); setEasy(true); later(() => runTour('easy')); } },
         { html: `${ico('sliders')}<b>Alle Funktionen</b><small>Auch Notensatz, Noten erkennen, Arrangieren …</small>`, run: () => { localStorage.setItem('cantoro-tour', '1'); setEasy(false); later(() => runTour()); } }] }],
     { onEnd: (picked) => { if (!picked) { localStorage.setItem('cantoro-tour', '1'); privacyFirst().then(dsSync); } } });
@@ -9080,7 +9082,7 @@ function runTour(which) {
   }
   if (easy() && !which) { runTour('easy'); return; }
   startTour([{
-    toro: 'cheer', title: 'Willkommen bei Cantoro', text: 'Klavier spielen, Noten lesen und schreiben, singen, üben. <b>Was möchtest du kennenlernen?</b>',
+    toro: 'cheer', title: 'Willkommen bei Cantoro', text: 'Klavier spielen, Noten lesen und schreiben, singen, üben. <b>Was möchtest du kennenlernen?</b>', foot: instFoot(),
     choices: Object.entries(TOURS).map(([id, [ic, n, d]]) => ({ html: `${ico(ic)}<b>${n}</b><small>${d}</small>`, run: () => privacyFirst().then(() => setTimeout(() => runTour(id), 50)) })),
   }], { onEnd: (picked) => { localStorage.setItem('cantoro-tour', '1'); if (!picked) privacyFirst().then(dsSync); } });
 }
