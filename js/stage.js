@@ -232,7 +232,7 @@ export function setupStage({ view: V, engine, store, pieces, settings, save, pop
     const S = sheet(), run = ++ear.run, rec = V.rec, L = await import('./mithoeren.js'); await engine.init(); if (run !== ear.run || V.rec !== rec) return;
     if (!ear.way || ear.S !== S) { ear.S = S; ear.way = L.route(S.sc, S.own ? S.own.gis : []); } if (!ear.way.tune.some((l) => l.length)) { stop(); toast('In diesem Stück stehen keine Töne, denen ich folgen könnte.', 3000); return; }
     ear.F = new L.Follower(ear.way); ear.F.start(ear.way.total * Math.min(1, R.t / dur())); ear.o = null;
-    try { const off = await L.listen(engine.ctx, ear.F, (o) => { if (run !== ear.run) return; ear.o = o; heard(o); }, { a4: settings.a4 || 440 }); if (run !== ear.run) { off(); return; } ear.off = off; ear.on = true; root.classList.add('hearing'); draw(); }
+    try { const off = await L.listen(() => engine.ctx, ear.F, (o) => { if (run !== ear.run) return; ear.o = o; heard(o); }, { a4: settings.a4 || 440 }); if (run !== ear.run) { off(); return; } ear.off = off; ear.on = true; root.classList.add('hearing'); draw(); }
     catch (e) { if (run !== ear.run) return; stop(); toast(/denied|NotAllowed|permission/i.test(e.name + e.message) ? 'Das Mikrofon ist für Cantoro nicht erlaubt. Tippe im Browser auf das Schloss neben der Adresse.' : 'Mikrofon: ' + e.message, 4500); }
   }
   function deaf() { ear.run++; if (ear.off) ear.off(); ear.off = null; ear.on = false; ear.o = null; root.classList.remove('hearing'); }

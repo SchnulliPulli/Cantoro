@@ -70,7 +70,7 @@ export class Follower {
 export async function listen(ctx, follower, on, { a4 = 440 } = {}) {
   const { detectPitch } = await import('./pitch.js');
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('Dieser Browser gibt das Mikrofon nicht frei.');
-  const stream = await openMic();
+  const stream = await openMic(); if (typeof ctx === 'function') ctx = ctx();
   const src = ctx.createMediaStreamSource(stream), a = ctx.createAnalyser(), b = ctx.createAnalyser(); a.fftSize = 2048; b.fftSize = 8192; b.smoothingTimeConstant = 0; src.connect(a); src.connect(b);
   const buf = new Float32Array(a.fftSize), db = new Float32Array(b.frequencyBinCount); let last = ctx.currentTime, noise = 0.002, gone = false;
   const id = setInterval(() => {

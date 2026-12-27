@@ -33,8 +33,8 @@ export function setupMitsing({ box, score, engine, settings, save, toast, esc, i
 
   // ---------- microphone ----------
   async function open() {
-    if (mic) return true; const ctx = engine.ctx; if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('Dieser Browser gibt das Mikrofon nicht frei.'); if (!ctx.audioWorklet) throw new Error('Dieser Browser ist dafür zu alt.');
-    stopOther(); const stream = await openMic();
+    if (mic) return true; let ctx = engine.ctx; if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('Dieser Browser gibt das Mikrofon nicht frei.'); if (!ctx.audioWorklet) throw new Error('Dieser Browser ist dafür zu alt.');
+    stopOther(); const stream = await openMic(); ctx = engine.ctx; // iOS: a new output (js/mikro.js)
     try {
       await ctx.audioWorklet.addModule(new URL('./micworklet.js', import.meta.url)); const node = new AudioWorkletNode(ctx, 'mic-tap', { numberOfInputs: 2, numberOfOutputs: 0 }), src = ctx.createMediaStreamSource(stream), W = new Worker(new URL('./echoworker.js', import.meta.url), { type: 'module' }), ch = new MessageChannel();
       src.connect(node, 0, 0); const own = [engine.clip, engine.clickBus]; own.forEach((n) => n.connect(node, 0, 1)); node.port.postMessage({ port: ch.port1 }, [ch.port1]); W.postMessage({ port: ch.port2, rate: ctx.sampleRate / Math.max(1, Math.round(ctx.sampleRate / 16000)), cancel: S.echo }, [ch.port2]);
@@ -50,6 +50,7 @@ export function setupMitsing({ box, score, engine, settings, save, toast, esc, i
   async function begin() {
     aim(); if (!score.steps.some((s) => s.notes.some((n) => score.isMine(n, s)))) { toast('In dieser Stimme stehen keine Noten. Wähle unter „Üben“ eine andere.'); return false; }
     try { await open(); } catch (e) { toast(e.name === 'NotAllowedError' ? 'Ohne Mikrofon geht Mitsingen nicht. Bitte in der Adressleiste oder in den App-Einstellungen erlauben.' : 'Mikrofon: ' + e.message, 5000); return false; }
+    if (!(await engine.wake())) { toast('Das Gerät hält den Ton noch an. Bitte noch einmal auf Abspielen tippen.', 4500); return false; }
     clearTimeout(idle); if (run) wipe(run); run = { N: [], R: [], live: true }; mic.F.length = 0; return true;
   }
   /** the player has planned a note of the singer's voice (times of the audio clock) */

@@ -3081,7 +3081,7 @@ async function setMic(on) {
   if (on && !pitch.running) {
     try {
       await engine.init();
-      await pitch.start(engine.ctx);
+      await pitch.start(() => engine.ctx);
     } catch (e) { toast('Mikrofon nicht verfügbar: ' + e.message, 5000); }
   } else if (!on && pitch.running) pitch.stop();
 }
@@ -4718,6 +4718,7 @@ async function restoreSession() {
 // ================= smart features =================
 const plog = new PracticeLog();
 plog.busy = () => score.playing || metro.running || wu.running || droneOn;
+engine.busy = () => !!(plog.busy() || editor.play); // then the sound output is not made anew
 const keyDet = new KeyDetector();
 try { const r = JSON.parse(localStorage.getItem('cantoro-range') || 'null'); if (r && r.lo != null) { trackRange(r.lo); trackRange(r.hi); } } catch (e) { /* ignore */ }
 

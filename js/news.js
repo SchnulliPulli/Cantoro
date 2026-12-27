@@ -1,6 +1,9 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 168, items: [
+    'iPhone und iPad: Beim Mitsingen blieb der Player stumm, sobald das Mikrofon an war. Die Tonausgabe wird jetzt nach dem Einschalten des Mikrofons frisch gestartet.',
+  ] },
   { v: 167, items: [
     'Viel weniger Hänger am Handy: Bei langen Stücken sind nur noch die Zeilen rund um den Bildschirm gezeichnet. Wechseln zwischen den Bereichen, Scrollen, Zoomen und Drehen stocken kaum noch.',
     'Lange Stücke öffnen in kleinen Schritten, die App bleibt dabei bedienbar. In Singen ist ein langes Stück beim zweiten Öffnen fast sofort da.',

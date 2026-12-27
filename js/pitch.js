@@ -64,8 +64,8 @@ export class PitchInput {
   async start(ctx) {
     if (this.running) return;
     if (!navigator.mediaDevices?.getUserMedia) throw new Error('Mikrofon wird von diesem Browser nicht unterstützt.');
+    this.stream = await openMic(); if (typeof ctx === 'function') ctx = ctx(); // iOS: only now is it clear which one
     this.ctx = ctx;
-    this.stream = await openMic();
     this.src = ctx.createMediaStreamSource(this.stream);
     this.analyser = ctx.createAnalyser();
     this.analyser.fftSize = 2048;
