@@ -104,7 +104,7 @@ Bei PDFs blättert die App nach Zeit, zu einer Tonspur oder so, wie du es ihr ei
 3. **Mitlaufen** öffnen, **Mikrofon: hört mit** einschalten, ▶ antippen und singen.
 
 Cantoro folgt den Tönen, nicht den Wörtern. Hat es sich verlaufen, blättere selbst: Es hört dann auf dieser Seite weiter. Probiere es in der Probe aus, bevor du dich im Konzert darauf verlässt. Der Ton wird nicht gespeichert und nicht verschickt.`],
-    ['Lesezeichen und Sprünge', 'Unter **Lesezeichen** merkst du dir Stellen und setzt Sprünge, zum Beispiel für D. S. und Coda. Bringt ein PDF eigene Lesezeichen mit, kannst du sie übernehmen.'],
+    ['Lesezeichen und Sprünge', 'Unter **Lesezeichen** merkst du dir Stellen und setzt Sprünge, zum Beispiel für D. S. und Coda. Bringt ein PDF eigene Lesezeichen mit, kannst du sie übernehmen. Hat ein Stück mehrere Teile mit eigenem Titel, etwa ein Requiem, stehen sie von selbst oben in der Liste. Fehlt einer: im Editor den Takt wählen, dann **Takt → Takte … → Neuer Teil mit eigenem Titel**.'],
     ['Aufführmodus', `**Aufführen** sperrt alles außer dem Blättern. Unten rechts wartet eine kleine Schnellwahl: Mitlaufen, Anfangstöne, Metronom, nächstes Stück. So verstellst du im Konzert nichts aus Versehen.`],
     ['Fußpedal', `1. Pedal in den Bluetooth-Einstellungen des Geräts verbinden.
 2. In Singen **Mehr → Bluetooth-Pedal** öffnen.

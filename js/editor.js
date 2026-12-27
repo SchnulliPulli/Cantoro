@@ -4,6 +4,7 @@ import { penButton } from './stiftknopf.js';
 import { soundFor } from './sounds.js';
 import { loadOSMD } from './score.js';
 import { split, changes, redraw, patchDrawer, fromBar } from './satzzeile.js';
+import { partLines } from './pagelay.js';
 import { playOrder } from './navorder.js';
 import { tempoIn, ofWords } from './tempo.js';
 import { perform, voiced, drumVel } from './express.js';
@@ -863,6 +864,7 @@ export function toMusicXML(sc, opt = {}) {
           if (m > 0 && a.rel) o.push(`<direction placement="above"><direction-type><words>${relText(a.rel)}</words></direction-type>${st1}<sound tempo="${bpm}"/></direction>`);
           else o.push(`<direction placement="above"><direction-type>${words ? `<words font-weight="bold">${esc(words)}</words></direction-type><direction-type>` : ''}<metronome><beat-unit>quarter</beat-unit><per-minute>${bpm}</per-minute></metronome></direction-type>${st1}${m === 0 && sc.swing ? `<sound tempo="${bpm}"><swing><first>${Math.round(sc.swing * 100)}</first><second>${Math.round((1 - sc.swing) * 100)}</second><swing-type>eighth</swing-type></swing></sound>` : `<sound tempo="${bpm}"/>`}</direction>`);
         }
+        if (a.head) o.push(`<direction placement="above"><direction-type><words font-size="18" font-weight="bold" default-y="70">${esc(a.head)}</words></direction-type>${st1}</direction>`); // the name of a part of a large work
         if (a.reh) o.push(`<direction placement="above"><direction-type><rehearsal enclosure="square" font-weight="bold">${esc(a.reh)}</rehearsal></direction-type>${st1}</direction>`);
         if (a.nav === 'segno') o.push(`<direction placement="above"><direction-type><segno/></direction-type>${st1}<sound segno="1"/></direction>`);
         if (a.nav === 'coda') o.push(`<direction placement="above"><direction-type><coda/></direction-type>${st1}<sound coda="1"/></direction>`);
@@ -1232,6 +1234,8 @@ export function fromMusicXML(xml) {
           if (first && el.querySelector('segno')) MA(mi).nav = 'segno';
           if (first && el.querySelector('coda')) MA(mi).nav = 'coda';
           const words = [...el.querySelectorAll('words')].map((w) => w.textContent.trim()).filter(Boolean).join(' ');
+          const big = el.querySelector('words'); // large bold print over the first note: the name of a part
+          if (words && first && mi > 0 && pos === 0 && !tempo && big.getAttribute('font-weight') === 'bold' && parseFloat(big.getAttribute('font-size')) >= 15) { MA(mi).head = words; continue; }
           if (words) {
             const nav = NAV_RX.find(([rx]) => rx.test(words));
             if (nav && first) MA(mi).nav = nav[1];
@@ -1894,6 +1898,7 @@ export class Editor {
         } catch (e) { /* older OSMD */ }
         await this.osmd.load(this.win ? fromBar(xml, this.win.a) : xml);
         this.osmd.setOptions({ newSystemFromXML: !this.sc.flow, newPageFromXML: !this.sc.flow }); // flow: a scan keeps the lines of the sheet, but they are not forced here
+        if (this.sc.flow) partLines(this.osmd, Object.keys(this.sc.meas || {}).filter((m) => this.sc.meas[m].head).map(Number)); // only a new part of a large work begins a line
         this.osmd.zoom = this.zoom; this.drawnW = this.el.offsetWidth;
         const tr0 = performance.now();
         patchDrawer(this.osmd);

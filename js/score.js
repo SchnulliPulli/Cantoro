@@ -8,7 +8,7 @@ import { expressionOf, voiced, drumVel } from './express.js';
 import { patchOssia } from './editor.js';
 import { patchSkyline } from './osmdfast.js';
 import { tenorClef } from './musicxml.js';
-import { layOut, layReset, tooTall } from './pagelay.js';
+import { layOut, layReset, partLines, tooTall } from './pagelay.js';
 
 const OSMD_URL = new URL('../vendor/opensheetmusicdisplay.min.js', import.meta.url).href;
 let osmdPromise = null;
@@ -251,7 +251,8 @@ export class ScorePlayer {
     const pages = (one.match(/<print[^>]*new-page="yes"/g) || []).length;
     const lines = (one.match(/<print[^>]*new-(system|page)="yes"/g) || []).length;
     const h = /<page-height>\s*([\d.]+)/.exec(s), w = /<page-width>\s*([\d.]+)/.exec(s), r = h && w ? w[1] / h[1] : 0;
-    return { lines: lines + 1, pages: pages + 1, any: lines > 0, ratio: r > 0.4 && r < 2.5 ? r : 210 / 297 };
+    const heads = []; if (/font-size="(1[5-9]|2\d)/.test(one)) one.split(/<measure[ >]/).slice(1).forEach((m, i) => { if (i && [...m.split('<note')[0].matchAll(/<words([^>]*)>/g)].some((q) => /font-weight="bold"/.test(q[1]) && /font-size="(1[5-9]|2\d)/.test(q[1]))) heads.push(i); });
+    return { heads, lines: lines + 1, pages: pages + 1, any: lines > 0, ratio: r > 0.4 && r < 2.5 ? r : 210 / 297 };
   }
   layoutView() {
     const orig = this.view.format === 'Original', br = this.breaks || ScorePlayer.breaksOf('');
@@ -296,8 +297,8 @@ export class ScorePlayer {
     this.layoutView();
     this.previewZoom(1);
     if (this.view.format === 'Original' && this.breaks && this.breaks.any && !this.ownLay()) this.fitOriginal();
-    else if (this.ownLay()) this.layRes = layOut(this.osmd, { nums: '', mx: 13, my: 13, spread: false, ...this.lay }, { page: this.view.format === 'Endless' ? null : { k: this.zoom }, own: this.view.format === 'Original', ms: 5000, soft: this.view.format === 'Endless' ? 0.45 : 0.34 });
-    else this.osmd.render();
+    else if ((this.osmd.partStarts = (this.breaks && this.breaks.heads) || [], this.ownLay())) this.layRes = layOut(this.osmd, { nums: '', mx: 13, my: 13, spread: false, ...this.lay }, { page: this.view.format === 'Endless' ? null : { k: this.zoom }, own: this.view.format === 'Original', ms: 5000, soft: this.view.format === 'Endless' ? 0.45 : 0.34 });
+    else { partLines(this.osmd, this.osmd.partStarts); this.osmd.render(); }
     // no staff may be cut off at the bottom of a page
     if (this.view.format !== 'Endless') for (let i = 0; i < 5; i++) { const k = tooTall(this.osmd); if (k >= 1 || this.osmd.zoom < 0.08) break; this.osmd.zoom *= k * 0.985; this.osmd.render(); if (this.view.format === 'Original') this.origF = this.osmd.zoom / this.zoom; }
     if (this.onDrawn) this.onDrawn(this.osmd);

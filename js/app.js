@@ -703,6 +703,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && mit
 window.__reader = () => reader; window.__showTab = (t) => showTab(t); // used by the layout checks in tests
 let coach = null;
 function showTab(t) {
+  if (pianoMode && t !== 'play') { pmPrevTab = t; setPianoMode(false); return; } // a file opened from outside while only the keys are shown
   if (t !== 'score' && activeTab === 'score') { if (score.playing && score.mode === 'sing') score.pause(); mit.close(); }
   if (t !== 'edit' || scanChk) { plausClose(); chkEnd(); }
   // a hint that belongs to the area just left must not cover the next one
@@ -6555,6 +6556,7 @@ Object.entries(BARS).forEach(([id, name]) => cmd('bar:' + id, 'Takt & Struktur',
 Object.entries(NAVS).forEach(([id, name]) => cmd('nav:' + id, 'Takt & Struktur', 'Sprungzeichen: ' + name, () => editor.setMeas({ nav: measAttr().nav === id ? null : id }), { pal: 'jumps', glyph: `<i>${name.replace(/ [𝄋𝄌]$/, '') === name ? name : name.split(' ')[1]}</i>`, txt: true, on: () => measAttr().nav === id }));
 cmd('barNo', 'Takt & Struktur', 'Taktzählung beginnt bei …', () => { const L = edLayout(editor.sc), v = prompt('Nummer des ersten vollen Taktes', String((editor.sc.no0 || 0) + 1)), n = parseInt(v, 10); if (!(n > 0)) return; editor.snapshot(); if (n > 1) editor.sc.no0 = n - 1; else delete editor.sc.no0; editor.changed(); void L; });
 cmd('reh', 'Takt & Struktur', 'Studierzeichen (A, B, C …)', () => editor.setMeas({ reh: measAttr().reh ? null : nextReh() }), { pal: 'jumps', glyph: '<b style="font-family:inherit;font-size:12px;border:1.5px solid;padding:1px 4px">A</b>', on: () => !!measAttr().reh });
+cmd('head', 'Takt & Struktur', 'Neuer Teil mit eigenem Titel …', () => { const { m } = measHere(); if (!m) { toast('Am Anfang steht der Titel des Stücks. Wähle einen späteren Takt.', 2800); return; } const v = prompt('Titel des Teils ab diesem Takt (leer = entfernen)', measAttr().head || ''); if (v == null) return; const t = v.trim().slice(0, 90); editor.setMeas({ head: t || null, ...(t && !measAttr().brk ? { brk: 'line' } : {}) }); editor.drawnKey = editor.drawnBase = ''; editor.render(); /* the lines are laid out anew */ }, { pal: 'layout', glyph: '<b style="font-size:12px">Nr.</b>', on: () => !!measAttr().head });
 cmd('cadenza', 'Takt & Struktur', 'Kadenz: Takt ohne feste Länge …', () => cadenzaDlg(), { pal: 'layout', pro: 1, glyph: '<b style="font-family:inherit;font-size:12px">Kad.</b>', on: () => !!measAttr().cad });
 cmd('tempi', 'Takt & Struktur', 'Tempowechsel im Stück …', () => tempoDialog(), { pal: 'jumps', glyph: '<b style="font-size:12px">♩=</b>' });
 cmd('relTempo', 'Takt & Struktur', 'Tempobeziehung (♪ = ♩) …', () => relDlg(), { pal: 'jumps', pro: 1, glyph: '<b style="font-size:11px">♪=♩</b>', on: () => !!measAttr().rel });

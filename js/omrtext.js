@@ -1,5 +1,6 @@
 // Text on a sheet of music: title, composer, lyricist, names of the voices, tempo words and "cresc." & co.
 // Tesseract (vendor/tesseract, runs on the device) reads the words; where they stand says what they are.
+import { KIND, bare as unquote, partTitle } from './omrteile.js';
 import { handheld, breath, patience } from './omrcore.js';
 import { gentle } from './omrnet.js';
 import { person, people } from './meta.js';
@@ -287,6 +288,20 @@ async function lyricWords(R) {
 
 const letters = (t) => (t.match(/\p{L}/gu) || []).length;
 const TEMPO = /^(sehr|molto|poco|non|un|ziemlich|etwas|nicht|zu|grave|largo|larghetto|lento|adagio|andante|andantino|moderato|allegretto|allegro|vivace|vivo|presto|prestissimo|maestoso|langsam|schnell|rasch|mäßig|mässig|massig|bewegt|ruhig|feierlich|lebhaft|frisch|innig|zart|getragen|fließend|sostenuto|cantabile|con|moto|ma|assai|e|und|troppo|quasi|tempo|marcia|di|mit|swing|slow|fast|medium|ballad|sanft|leicht|kräftig|gehend|zügig|assai|giusto|comodo|espressivo|dolce)$/i;
+// "Adagio(♩" is read as one word
+const pure = (t) => t.split(/[(=]/)[0].replace(/[^\p{L}]/gu, '');
+/** the small note in front of "= 80": 1 = quarter, 0.5 = eighth (a flag to the right of its stem), 2 = half (hollow) */
+function noteUnit(c) {
+  const w = c.width, h = c.height, D = c.getContext('2d').getImageData(0, 0, w, h).data, gray = new Uint8Array(w * h); for (let i = 0; i < gray.length; i++) gray[i] = D[i * 4];
+  let lo = 255, hi = 0; for (const v of gray) { if (v < lo) lo = v; if (v > hi) hi = v; } const ink = (x, y) => gray[y * w + x] < (lo + hi) / 2, col = []; for (let x = 0; x < w; x++) { let n = 0, a = h, b = -1; for (let y = 0; y < h; y++) if (ink(x, y)) { n++; if (y < a) a = y; b = y; } col.push([n, a, b]); }
+  const seg = []; let s = -1; for (let x = 0; x <= w; x++) { const on = x < w && col[x][0] > 0; if (on && s < 0) s = x; if (!on && s >= 0) { const c = col.slice(s, x); seg.push({ x0: s, x1: x, a: Math.min(...c.map((q) => q[1])), b: Math.max(...c.map((q) => q[2])) }); s = -1; } }
+  // the equals sign: two flat strokes above each other
+  const flat = (q) => { const W = q.x1 - q.x0, H = q.b - q.a + 1; if (W < 3 || H > W * 1.6 || H < W * 0.2) return false; let two = 0; for (let x = q.x0; x < q.x1; x++) { let r = 0, was = false; for (let y = q.a; y <= q.b; y++) { const v = ink(x, y); if (v && !was) r++; was = v; } if (r === 2) two++; } return two > W * 0.75; };
+  const e = seg.findIndex((q, i) => i > 0 && flat(q)); if (e < 1) return 1; const n = seg[e - 1], W = n.x1 - n.x0, H = n.b - n.a + 1; if (H < W * 1.1 || W < 4) return 1;
+  let st = n.x0, best = 0; for (let x = n.x0; x < n.x1; x++) { let r = 0, m = 0; for (let y = n.a; y <= n.b; y++) { r = ink(x, y) ? r + 1 : 0; if (r > m) m = r; } if (m >= best) { best = m; st = x; } } if (best < H * 0.6) return 1;
+  let right = 0; for (let x = st + 2; x < n.x1; x++) if (col[x][0]) right++; if (right > (st - n.x0) * 0.3) return 0.5;
+  const y = Math.round(n.b - (st - n.x0) * 0.35), m = Math.round((n.x0 + st) / 2); let full = 0, all = 0; for (let x = m - 1; x <= m + 1; x++) for (let t = y - 1; t <= y + 1; t++) { all++; if (t >= 0 && t < h && ink(x, t)) full++; } return full < all * 0.3 ? 2 : 1;
+}
 const MAIN = /^(grave|largo|larghetto|lento|adagio|andante|andantino|moderato|allegretto|allegro|vivace|vivo|presto|prestissimo|maestoso|langsam|schnell|rasch|mäßig|mässig|bewegt|ruhig|feierlich|lebhaft|frisch|getragen|fließend|slow|swing|zügig|gehend)$/i;
 const BPM = { grave: 44, largo: 50, larghetto: 62, lento: 54, adagio: 66, andante: 80, andantino: 84, moderato: 100, allegretto: 112, allegro: 132, vivace: 150, vivo: 150, presto: 176, prestissimo: 196, maestoso: 84, langsam: 60, schnell: 140, rasch: 132, mäßig: 96, mässig: 96, bewegt: 116, ruhig: 72, feierlich: 72, lebhaft: 132, frisch: 124, getragen: 66, fließend: 92, slow: 66, swing: 130, zügig: 120, gehend: 80 };
 // words with a meaning for the players; OCR slips of one letter are forgiven
@@ -326,11 +341,12 @@ const famous = (t) => { const f = (q) => norm(q).replace(/[^\p{L}]/gu, ''), a = 
 const name = (t) => t.replace(/\((.*?)\)/g, '').trim();
 function heading(L, res, S, out) {
   const l0 = Math.min(...res.staves.map((s) => s.left)), r0 = Math.max(...res.staves.map((s) => s.right)), W = r0 - l0, mid = (l0 + r0) / 2, first = res.staves[0];
-  const isTempo = (l) => { const w = l.t.replace(/[^\p{L}\s]/gu, ' ').split(/\s+/).filter(Boolean); return w.length && w.some((q) => MAIN.test(q)) && w.every((q) => TEMPO.test(q)); };
+  const isTempo = (l) => { const w = l.t.replace(/[^\p{L}\s]/gu, ' ').split(/\s+/).filter((q, i) => q.length > 1 || (!i && q)); // the note before "=" is read as a letter
+    return w.length && w.some((q) => MAIN.test(q)) && w.every((q) => TEMPO.test(q)); };
   let rest = L.slice();
   const take = (f) => { const i = rest.findIndex(f); return i < 0 ? null : rest.splice(i, 1)[0]; };
   const tl = take(isTempo);
-  if (tl) { out.tempoText = tl.t.replace(/[^\p{L}\s.]/gu, '').trim(); const m = tl.t.split(/\s+/).find((q) => MAIN.test(q)); if (m) out.bpm = BPM[m.toLowerCase()]; const n = /[=:]\s*(\d{2,3})\b/.exec(tl.t); if (n && +n[1] >= 30 && +n[1] <= 240) out.bpm = +n[1]; }
+  if (tl) { out.tempoText = tl.t.replace(/[^\p{L}\s.]/gu, '').replace(/\s+\p{L}(?=\s|$)/gu, '').replace(/\s{2,}/g, ' ').trim(); const m = tl.t.split(/\s+/).find((q) => MAIN.test(q)); if (m) out.bpm = BPM[m.toLowerCase()]; const n = /[=:]\s*(\d{2,3})\b/.exec(tl.t); if (n && +n[1] >= 30 && +n[1] <= 240) out.bpm = +n[1]; }
   // key words
   const kw = [['lyricist', /^(text|worte|words|lyrics|dichtung|gedichte?|verse|poem|po[eé]sie|paroles|parole|t)\s*(und melodie|von|by|de|di|:|\.:?)+\s*/i], ['arranger', /^(satz|arr\.?|arrangement|arrangiert|bearb\.?|bearbeitung|chorsatz|s)\s*(von|by|:|\.:?|\s)+\s*/i], ['composer', /^(musik|music|melodie|weise|mel|komponist|[ck]omponie?rt|in musik gesetzt|composed|m)\s*(von|by|:|\.:?)+\s*/i]];
   for (const [k, re] of kw) { let l; while ((l = take((q) => re.test(q.t) && letters(q.t.replace(re, '')) > 3))) out[k] = (out[k] ? out[k] + ', ' : '') + l.t.replace(re, '').trim(); }
@@ -344,6 +360,7 @@ function heading(L, res, S, out) {
   cand.forEach((l) => { l.s = cap(l) * (1 + 0.35 * (1 - Math.min(1, Math.abs(cx(l) - mid) / (W * 0.5)))) * (right(l) ? 0.6 : 1); });
   const ti = cand.sort((a, b) => b.s - a.s)[0];
   if (ti && (ti.s > S * 1.1 || cand.length === 1 || !right(ti))) { out.title = ti.t.replace(/(\p{L}{2,})- (?=\p{Lu}\p{L})/gu, '$1-'); rest = rest.filter((l) => l !== ti); }
+  if (out.title && KIND.test(out.title)) { const u = rest.filter((l) => l.y > ti.y && l.y - ti.y < S * 9 && !right(l) && letters(l.t) > 3 && cap(l) > cap(ti) * 0.6 && !/^[(<⟨]/.test(l.t)).sort((a, b) => a.y - b.y)[0]; if (u) { out.subtitle = out.title; out.title = unquote(u.t); rest = rest.filter((l) => l !== u); } }
   // composer: at the right; years below the name belong to it
   const rs = rest.filter((l) => right(l) && !/©|copyright/i.test(l.t) && !(ti && l.y > ti.y + S * 40)).sort((a, b) => a.y - b.y);
   if (!out.composer) { const c = rs.find((l) => letters(l.t) >= 4 && !/^(\d\d?\.?\s*)?(\p{L}+\.?\s*)?1[4-9]\d\d\.?$/u.test(l.t)); if (c) { out.composer = name(c.t); out.cl = c; rest = rest.filter((l) => l !== c); } }
@@ -352,7 +369,7 @@ function heading(L, res, S, out) {
   // left: the poet (a name), if the title stands in the middle; other small lines near the title: subtitle
   const isName = (t) => /^(\p{Lu}[\p{L}.'-]*\s+){1,3}\p{Lu}[\p{L}'-]+$/u.test(name(t));
   if (ti && !out.lyricist) { const l = rest.find((q) => cx(q) < l0 + W * 0.33 && isName(q.t) && q.y > ti.y && Math.abs(cx(ti) - mid) < W * 0.2); if (l) { out.lyricist = l.t; rest = rest.filter((q) => q !== l); } }
-  if (ti) { const u = rest.filter((l) => !right(l) && letters(l.t) >= 5 && l.c > 70 && Math.abs(l.y - ti.y) < S * 9).sort((a, b) => Math.abs(a.y - ti.y) - Math.abs(b.y - ti.y))[0]; if (u && !isTempo(u) && u.t !== ti.t) out.subtitle = u.t; }
+  if (ti && !out.subtitle) { const u = rest.filter((l) => !right(l) && letters(l.t) >= 5 && l.c > 70 && Math.abs(l.y - ti.y) < S * 9).sort((a, b) => Math.abs(a.y - ti.y) - Math.abs(b.y - ti.y))[0]; if (u && !isTempo(u) && u.t !== ti.t && !/zu eigen|gewidmet|zugeeignet|dedicated|dédié/i.test(u.t)) out.subtitle = u.t; }
   if (out.arranger) { out.composer = (out.composer ? out.composer + ', ' : '') + (/arr|satz|bearb/i.test(out.arranger) ? out.arranger : 'Arr.: ' + out.arranger); }
   void first;
 }
@@ -484,6 +501,9 @@ export async function readTexts(res, { first = true, onProgress = null } = {}) {
       let t = g.join(' ').replace(/(?<=\p{L}\s)[|l1!](?=\s|$)/gu, 'I').replace(/(?<=\p{L}\s)(ll|Il|lI|\|\||1l|l1|I1|1I|N|H|U)(?=\s|$)/gu, 'II').replace(/[|\[\]{}_~“”"]/g, '').replace(/\s{2,}/g, ' ').trim();
       if (letters(t) >= 1 && t.length <= 28 && (letters(t) >= 2 || /^[SATB]\.?$/.test(t))) out.names[i] = t;
     }
+    // "SopranII" printed without a gap; the number of its neighbour was not read
+    for (const i of Object.keys(out.names)) { const m = /^(Sopran|Alt|Tenor|Ba[sß]s?|Mezzosopran|Bariton|Violine|Soprano|Alto|Tenore|Basso)([IlJ1|]{1,3})$/.exec(out.names[i]); if (m) out.names[i] = `${m[1]} ${'I'.repeat(m[2].length)}`; }
+    for (const j of res.systems[0].staves.keys()) { const [a, b] = [res.systems[0].staves[j], res.systems[0].staves[j + 1]], m = /^(\p{L}{3,}) II$/u.exec(out.names[b] || ''); if (m && (!out.names[a] || out.names[a] === m[1])) out.names[a] = m[1] + ' I'; }
     // "Soprano TI" and "Soprano IT": the strokes of I and II have serifs that look like T or L. Two neighbours of the same name are I and II.
     { const K = Object.keys(out.names).map(Number).sort((a, b) => a - b), q = (i) => /^(\p{L}{3,})\.? ([ITLJl1|]{1,3})$/u.exec(out.names[i] || ''); for (const i of K) { const a = q(i), b = q(i + 1); if (a && b && a[1] === b[1] && !q(i + 2) && (a[2] === b[2] || /[TLJl1|]/.test(a[2] + b[2]))) { out.names[i] = a[1] + ' I'; out.names[i + 1] = a[1] + ' II'; } else if (a && !(q(i - 1) && q(i - 1)[1] === a[1]) && /[TLJl1|]/.test(a[2])) out.names[i] = a[1] + (a[2].length > 1 ? ' II' : ' I'); } }
     // both voices on one staff: "Soprano I, II", read as "Soprano LT,"
@@ -491,8 +511,37 @@ export async function readTexts(res, { first = true, onProgress = null } = {}) {
     // "Basso I I": one stroke too many, or a II torn apart – the other names tell
     for (const i of Object.keys(out.names)) { const m = /^(.*\p{L}) I I$/u.exec(out.names[i]); if (m) out.names[i] = m[1] + (Object.values(out.names).includes(m[1] + ' II') ? ' I' : ' II'); }
   }
+  try { out.parts = await partHeads(); out.tempi = await tempoWords(out.parts.filter((p) => p.tempo).map((p) => p.tempo)); out.parts.forEach((p) => { delete p.tempo; }); } catch (e) { console.warn('Teile:', e); }
   const used = new Set();
   for (const q of A) { const w = q.c > 20 && known(q.t); if (w) { used.add(q); out.marks.push({ x: q.x0, y: (q.y0 + q.y1) / 2, t: w }); } }
+  // where a new part of a large work begins (js/omrteile.js): print above a system that has more room than the others
+  async function partHeads() {
+    const l0 = Math.min(...st.map((s) => s.left)), r0 = Math.max(...st.map((s) => s.right)), O = [], small = A.filter((q) => q.c > 60 && letters(q.t) > 2).map((q) => q.y1 - q.y0).sort((a, b) => a - b), h = small[small.length >> 1] || S0 * 1.2;
+    const Y = res.systems.map((sy, i) => ({ i, top: Math.min(...st[sy.staves[0]].pts.map((p) => p.t)), bot: Math.max(...st[sy.staves[sy.staves.length - 1]].pts.map((p) => p.b)) })).sort((a, b) => a.top - b.top);
+    for (const [n, y] of Y.entries()) {
+      const from = n ? Y[n - 1].bot + S0 * 3 : 0, room = (y.top - from) / S0; if (!n && first) { if (out.title) O.push({ sys: y.i, title: out.title, big: 9, room, top: true }); continue; } if (room < (n ? 9 : 13)) continue;
+      // cheap look first: is there anything but the verses of the line before?
+      let W = n ? A.filter((q) => q.y0 > from && q.y1 < y.top - S0 * 0.5) : null; if (n && !W.some((q) => q.c > 50 && letters(q.t) > 1 && (q.y1 - q.y0 > h * 1.2 || /^(nr|no)\b|^\d+\.?$|^[IVX]+\.$/i.test(q.t)))) continue;
+      W = scale(await words(cut(full, 0, from / k, full.w, y.top / k - S * 0.6, z), 3)); const L = rows(W.filter((q) => q.c > 40 && !/^[^\p{L}\p{N}]+$/u.test(q.t)), S0);
+      const tempo = (l) => l.w.some((q) => MAIN.test(pure(q.t))) && y.top - l.y < S0 * 6, verse = (l) => n && l.w.length > 4 && l.y < from + S0 * 3, p = partTitle(L, { S: S0, h, mid: (l0 + r0) / 2, W: r0 - l0, skip: (l) => tempo(l) || verse(l) || strokes(l.t) > 0 }); if (!p) continue;
+      const q = W.find((o) => MAIN.test(pure(o.t)) && y.top - o.y1 < S0 * 5); if (q) { p.tempo = q; } O.push({ sys: y.i, room, top: !n, ...p });
+    }
+    return O;
+  }
+  // tempo words above the systems, with the metronome mark behind them
+  async function tempoWords(more) {
+    const O = [];
+    for (const [i, sy] of res.systems.entries()) {
+      const s = st[sy.staves[0]], N = [...A, ...more.filter((m) => !A.some((q) => q.c > 55 && Math.abs(q.x0 - m.x0) < S0 && Math.abs(q.y0 - m.y0) < S0 && MAIN.test(pure(q.t))))].filter((q) => (q.c > 45 || (q.t.includes('(') && MAIN.test(pure(q.t)))) && q.y1 < s.topAt((q.x0 + q.x1) / 2) - S0 * 0.4 && q.y0 > s.topAt((q.x0 + q.x1) / 2) - S0 * 7).sort((a, b) => a.x0 - b.x0);
+      for (const q of N) {
+        const t = pure(q.t); if (!MAIN.test(t) || !/^\p{Lu}/u.test(t) || O.some((o) => o.sys === i && Math.abs(o.x - q.x0) < S0 * 14)) continue; const y = (q.y0 + q.y1) / 2, hh = q.y1 - q.y0, row = [q]; // small letters are advice for the players
+        for (const o of N) { const e = row[row.length - 1]; if (o.x0 > (e.x0 + e.x1) / 2 && o.x0 - e.x1 < hh * 1.4 && Math.abs((o.y0 + o.y1) / 2 - y) < hh * 0.6 && TEMPO.test(pure(o.t))) row.push(o); } const e = row[row.length - 1];
+        const strip = cut(full, q.x0 / k - S * 0.4, y / k - S * 1.5, Math.min(full.w, e.x1 / k + S * 13), y / k + S * 1.5, z * 1.3), unit = strip ? noteUnit(strip) : 1, near = (await words(strip, 7)).map((o) => o.t).join(' '), m = /[=:\-–]\s*(?:ca\.?\s*)?(\d{2,3})\b/.exec(near) || /\(\D{0,6}(\d{2,3})\b/.exec(near), v = m ? +m[1] : 0, bpm = v >= 30 && v <= 240 ? Math.max(20, Math.round(v * unit)) : 0;
+        O.push({ sys: i, x: q.x0, t: row.map((o) => o.t.split(/[(=]/)[0].replace(/[^\p{L}.]/gu, '')).join(' '), bpm: bpm || BPM[t.toLowerCase()], ...(bpm ? { sure: true } : {}) });
+      }
+    }
+    return O;
+  }
   const last = Math.max(...st.map((s) => s.bottom)), foot = rows(A.filter((q) => q.y0 > last + S0 * 2 && q.c > 50), S0);
   if (first) { const c = foot.find((l) => /©|copyright/i.test(l.t)); if (c) { const i = c.t.search(/©|copyright/i); out.copyright = c.t.slice(i).replace(/^[©\s]+/, '© ').slice(0, 120); }
     // editor, publisher, duration …

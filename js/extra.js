@@ -119,7 +119,7 @@ export function stretch(rows, f) { const D = 'whqestx', out = copy(rows); for (c
 /** which staff plays in which bar, with the marks above: the overview of a piece */
 export function overview(sc) {
   const L = layout(sc), rows = L.staves.map((x) => ({ name: sc.parts[x.pi].name || `Stimme ${x.pi + 1}`, on: new Array(L.nMeas).fill(0) })); for (const { gi, ev } of lists(sc)) { let t = 0; for (const e of ev) { if (!e.rest) rows[gi].on[L.measAt(t)] += e.n.length; t += evLen(e); } }
-  const M = sc.meas || {}, marks = []; for (let m = 0; m < L.nMeas; m++) { const a = M[m] || {}, l = [a.reh, a.tempoText || (a.tempo && '♩ = ' + a.tempo), a.time && a.time.join('/'), a.key != null && 'Tonart'].filter(Boolean); if (l.length) marks.push([m, l.join(' · '), !!a.reh]); } return { n: L.nMeas, rows, marks, no: (m) => measNo(L, m) };
+  const M = sc.meas || {}, marks = []; for (let m = 0; m < L.nMeas; m++) { const a = M[m] || {}, l = [a.head, a.reh, a.tempoText || (a.tempo && '♩ = ' + a.tempo), a.time && a.time.join('/'), a.key != null && 'Tonart'].filter(Boolean); if (l.length) marks.push([m, l.join(' · '), !!(a.reh || a.head)]); } return { n: L.nMeas, rows, marks, no: (m) => measNo(L, m) };
 }
 
 // ----- names and colours in the note heads -----

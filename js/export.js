@@ -300,6 +300,7 @@ async function pages(sc, { format = null, zoom = null, multiRest = null, marks =
     if (!endless) osmd.setCustomPageFormat(Math.round((1000 * W) / H), 1000);
     osmd.zoom = zoom != null ? zoom : lay.zoom;
     // a scan keeps the lines of the sheet, but they are only used when wanted ("wie Original")
+    osmd.partStarts = Object.keys(sc.meas || {}).filter((m) => sc.meas[m].head).map(Number);
     const res = layOut(osmd, lay, { page: endless ? null : {}, own: orig || !sc.flow, keep: orig && !lay.mpl && !lay.lps && !lay.bpp && osmd.Sheet.SourceMeasures.some((m) => m.printNewSystemXml || m.printNewPageXml) });
     const all = [...host.querySelectorAll('svg')], svgs = all.map((s, i) => {
       const c = s.cloneNode(true), w = s.width.baseVal.value, h = s.height.baseVal.value;

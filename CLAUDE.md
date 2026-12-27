@@ -26,6 +26,7 @@ Anleitung: `tests/scan/README.md`. Kurz:
 | `js/omrclef.js`, `js/omrbalken.js` | im Bild nachsehen: kleine Schlüsselwechsel, vier Balken (Vierundsechzigstel) |
 | `js/omrscore.js` | aus Zeichen werden Takte: Rhythmus, Triolen, Stimmen, Bögen |
 | `js/omrblock.js`, `js/strophen.js` | Lieder einer Seite trennen, Textblöcke mit Strophen, Angaben zu Text und Melodie; Strophen unter die Noten oder ausgeschrieben (Test: `node tests/strophen.test.mjs`) |
+| `js/omrteile.js` | Werke aus mehreren Teilen: Titel über einer Zeile (`meas[m].head`), Lesezeichen (Test: `node tests/teile.test.mjs`) |
 | `js/omrnach.js`, `js/omrnachnet.js` | zweites kleines Netz für zweifelhafte Takte |
 | `js/scanstore.js`, `js/scanwork.js` | Seiten zwischenspeichern, Weiterlesen, Zusammensetzen im Hintergrund |
 | `js/fortschritt.js` | Balken beim Lesen: Anteil an der Zeit, lernt das Tempo des Geräts (Test: `node tests/fortschritt.test.mjs`) |
@@ -35,6 +36,8 @@ Anleitung: `tests/scan/README.md`. Kurz:
 | `js/plausible.js`, `js/plausauto.js`, `js/gleich.js`, `js/lesart.js` | Fragen nach dem Scan, automatische Korrekturen, gleiche Stellen, andere Lesarten |
 | `js/lern.js`, `js/nachtrag.js`, `js/spende.js`, `cloudflare/` | berichtigte Takte sammeln und mit Zustimmung (`js/datenschutz.js`) hochladen |
 | `training/` | Netz nachtrainieren (Python), eigene Anleitung im Ordner |
+
+Gemessen und verworfen (nicht noch einmal versuchen): Durchscheinende Rückseite aus dem Bild entfernen (frisst Notenlinien und Punkte), blasse Köpfe nachträglich streichen, die ganze Seite in anderer Größe noch einmal lesen. Wölbung und Schatten am Falz gleicht die Erkennung schon aus.
 
 Bekannte Schwächen: gemischte Triolen, Quintolen und Sextolen, sehr kurze Bögen, letzte Noten einer Seite.
 

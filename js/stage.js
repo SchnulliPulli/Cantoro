@@ -4,6 +4,7 @@ import { Metronome } from './tools.js';
 import { setupMore, MORE_ACTIONS, ranges } from './stagemore.js';
 import { turned } from './docview.js';
 import { readToc } from './register.js';
+import { partsOf } from './omrteile.js';
 import { order as orderOf } from './seiten.js';
 
 export const MODES = [['scroll', 'Untereinander (rollen)', 'rows'], ['page', 'Seite für Seite', 'file'], ['split', 'Halbe Seiten: unten + oben', 'split'], ['half', 'Halbe Seiten: von oben überdecken', 'layers'], ['two', 'Zwei Seiten nebeneinander', 'cols']];
@@ -150,7 +151,9 @@ export function setupStage({ view: V, engine, store, pieces, settings, save, pop
   function marks(btn) {
     if (V.toc && !(V.view.marks || []).length && !V.tocSaid) V.tocSaid = true;
     const M = V.view.marks || [], L = V.view.links || [], place = (m) => { const P = V.pages.find((x) => x.src === m.p); return P ? 'S. ' + (P.i + 1) : 'ausgeblendet'; };
-    pop(btn, [...(M.length ? ['Lesezeichen', ...M.map((m) => ['pin', esc(m.n), place(m), () => V.goSrc(m.p, m.x ?? 0.5, m.y || 0)])] : []), ...(L.length ? ['Sprünge', ...L.map((q, k) => ['right', `Sprung ${k + 1}`, `${place({ p: q.a[0] })} → ${place({ p: q.b[0] })}`, () => V.jump(k)])] : []), M.length || L.length ? '-' : null,
+    // a requiem, an oratorio: its parts are bookmarks of their own accord
+    const S = sheet(), T = S ? partsOf(S.sc).map((t) => ({ ...t, g: S.geo[t.m] })).filter((t) => t.g) : [];
+    pop(btn, [...(T.length ? ['Teile des Stücks', ...T.map((t) => ['pin', esc(t.n), place({ p: t.g.p }), () => V.goSrc(t.g.p, t.g.x, Math.max(0, Math.min(...Object.values(t.g.st).map((q) => q[0])) - 0.06))])] : []), ...(M.length ? ['Lesezeichen', ...M.map((m) => ['pin', esc(m.n), place(m), () => V.goSrc(m.p, m.x ?? 0.5, m.y || 0)])] : []), ...(L.length ? ['Sprünge', ...L.map((q, k) => ['right', `Sprung ${k + 1}`, `${place({ p: q.a[0] })} → ${place({ p: q.b[0] })}`, () => V.jump(k)])] : []), M.length || L.length ? '-' : null,
       ['plus', 'Lesezeichen hier setzen …', '', () => { const n = prompt('Name des Lesezeichens:', `Seite ${(V.cur || 0) + 1}`); if (n && n.trim()) { V.saveView({ marks: [...M, { n: n.trim().slice(0, 60), ...nowPlace() }] }); toast('Lesezeichen gesetzt.', 1200); } }], ['plus', 'Sprung setzen (z. B. D. S., Coda)', '', setJump], ...(V.toc ? [['rows', 'Lesezeichen der Datei übernehmen …', '', () => more.toc(true)]] : []),
       ...(sheet() ? [] : [['book', 'Inhaltsverzeichnis eintippen …', '', tocDialog]]),
       ...(M.length || L.length ? [['trash', 'Lesezeichen und Sprünge löschen …', '', dropMarks]] : [])]);

@@ -1,6 +1,13 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 164, items: [
+    'Große Werke mit mehreren Teilen (Requiem, Oratorium, Motetten): Beim Erkennen findet Cantoro, wo ein neuer Teil beginnt, setzt den Titel an die richtige Stelle und beginnt eine neue Zeile.',
+    'Die Teile stehen in Singen von selbst unter „Lesezeichen“ und beim Üben in der Übersicht. Im Editor gibt es dafür Takt → Takte … → „Neuer Teil mit eigenem Titel“.',
+    'Tempoangaben mitten im Stück werden gelesen, auch „Adagio (♪ = 80)“.',
+    'Titel, Gattung und Widmung werden besser auseinandergehalten, ebenso „Sopran I“ und „Sopran II“.',
+    'Behoben: Wurde am Handy eine Datei von außen geöffnet, während nur die Tasten zu sehen waren, blieb der Bildschirm schwarz.',
+  ] },
   { v: 163, items: [
     'Dateien übersichtlicher: „Meine Stücke“ zeigt jetzt immer deine Ordner. Oben links wählst du, wie die Stücke geordnet sind, daneben die Reihenfolge, rechts Kacheln oder Liste.',
     'Singen → Mitlaufen: „Mikrofon hört mit“. Cantoro hört, wo du gerade bist, markiert den Takt und blättert mit, auch wenn du schneller oder langsamer singst. Alles bleibt auf dem Gerät.',

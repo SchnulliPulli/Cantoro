@@ -1,6 +1,7 @@
 // From recognised symbols (omrnet.js) to a score: which staff is which part, key and metre by majority of
 // all staves, voices by the stems – and the note values of every bar chosen so that they are as close as
 // possible to what the network saw AND add up to the bar (dynamic programming over the time in the bar).
+import { keepParts } from './omrteile.js';
 import { numbered, even } from './omrblock.js';
 import { STEPS, STEP_PC, keyAlter, decompose } from './editor.js';
 import { clefOf } from './omrnet.js';
@@ -730,6 +731,16 @@ export function toScoreNet(results, { title = 'Erkannte Noten', spans = null } =
     if (b && +b[0] > 0 && (b[1] > 1 || O.length === 1) && O[0][2] === +b[0]) no0 = +b[0];
     // from the place on where the count no longer fits
     let d0 = no0; for (const [i, n, d] of O) if (d !== d0 && Math.abs(d - d0) < 12) { odd.push([i, n, d - d0]); d0 = d; }
+  }
+  // the parts of a large work and the tempo words in the middle of the sheets (js/omrteile.js)
+  {
+    const pg = new Map(); all.forEach((sy, i) => pg.set(i, sy.r.systems.findIndex((q) => q.staves === sy.idx))); const barAt = (r, j) => M.findIndex((m) => m.first && all[m.sys].r === r && pg.get(m.sys) === j), cand = [];
+    if (!RS.some((r) => ((r.text && r.text.songs) || []).length > 1)) for (const r of RS) for (const p of (r.text && r.text.parts) || []) { const i = barAt(r, p.sys); if (i >= 0) cand.push({ ...p, bar: i }); }
+    for (const p of keepParts(cand, (i) => i > 0 && (M[i - 1].dbl || M[i - 1].repE))) { if (!p.bar) continue; MA(p.bar).head = p.title; if (!MA(p.bar).brk) MA(p.bar).brk = 'line'; if (!M[p.bar - 1].repE) MA(p.bar - 1).bar = 'final'; }
+    for (const r of RS) for (const t of (r.text && r.text.tempi) || []) {
+      let i = -1; M.forEach((m, k) => { if (all[m.sys].r === r && pg.get(m.sys) === t.sys && (m.first || (M[k - 1].x1 ?? 1e9) - all[m.sys].S * 2.5 < t.x)) i = k; }); if (i <= (pickup ? 1 : 0) && res[0] === r && !t.sys) continue;
+      if (i > 0 && !MA(i).tempo) { MA(i).tempo = t.bpm; MA(i).tempoText = t.t; }
+    }
   }
   const men = nSt === 4 && clefs[0] === 'G8' && clefs[1] === 'G8', NAMES = men ? ['Tenor 1', 'Tenor 2', 'Bass 1', 'Bass 2'] : ['Sopran', 'Alt', 'Tenor', 'Bass'], choir = nSt === 4 && clefs[3] === 'F' && clefs[2] !== 'C3';
   const P = piano ? [{ name: 'Klavier', staves }] : staves.map((st, k) => ({ name: choir ? NAMES[k] : nSt === 1 ? 'Melodie' : `Stimme ${k + 1}`, staves: [st] }));

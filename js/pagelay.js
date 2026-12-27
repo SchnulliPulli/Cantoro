@@ -61,7 +61,8 @@ export function layOut(osmd, lay, { page = null, own = true, keep = false, ms = 
   if (!S.length || !S[0]) { osmd.render(); return null; }
   const N = S.length, up = S[0].ImplicitMeasure ? 1 : 0, real = (i) => !S[i].isReducedToMultiRest && !(i === 0 && up);
   if (!osmd.layBrk || osmd.layBrk.of !== osmd.Sheet) osmd.layBrk = { of: osmd.Sheet, b: S.map((m) => (m.printNewPageXml ? 2 : m.printNewSystemXml ? 1 : 0)) };
-  const mine = own ? osmd.layBrk.b : S.map(() => 0), forced = !!(keep || L.mpl || (page && (L.lps || L.bpp)));
+  const heads = osmd.partStarts || [], mine = own ? osmd.layBrk.b.map((v, i) => v || (heads.includes(i) ? 1 : 0)) : S.map((_, i) => (heads.includes(i) ? 1 : 0)), // the parts of a large work begin on a new line
+    forced = !!(keep || L.mpl || (page && (L.lps || L.bpp)));
   const put = (b) => { S.forEach((m, i) => { m.printNewSystemXml = b[i] > 0; m.printNewPageXml = b[i] === 2 && !!page; }); const R = osmd.EngravingRules; R.NewSystemAtXMLNewSystemAttribute = R.NewSystemAtXMLNewPageAttribute = true; R.NewPageAtXMLNewPageAttribute = !!page; };
   let f = 1, s = 1, P, fits = true;
   let b0 = mine; const go = (b) => { b0 = b; osmd.zoom = zoom * f; rules(osmd, L, f, s, page); put(b); P = calc(osmd); };
@@ -136,6 +137,12 @@ export function layWords(r, zoom = 1) {
   return `${P.length === 1 ? 'Eine Seite' : P.length + ' Seiten'} · ${one(span(l), 'Takt', 'Takte')} je Zeile · ${one(span(full.map((p) => p.length)), 'Zeile', 'Zeilen')} und ${span(full.map((p) => p.reduce((x, y) => x + y, 0)))} Takte je Seite` + (r.f < 0.995 ? ` · Noten auf ${Math.round(zoom * r.f * 100)} % verkleinert, damit alles passt` : '') + (r.fits ? '' : ' · passt nicht ganz, nimm weniger Takte oder Zeilen');
 }
 // back to the rules and breaks the sheet had before
+/** without wishes of one's own: only the parts of a large work begin on a new line. true if there are any */
+export function partLines(osmd, heads) {
+  osmd.partStarts = heads || []; const S = osmd.Sheet && osmd.Sheet.SourceMeasures; if (!S || !osmd.partStarts.length) return false;
+  if (!osmd.layBrk || osmd.layBrk.of !== osmd.Sheet) osmd.layBrk = { of: osmd.Sheet, b: S.map((m) => (m.printNewPageXml ? 2 : m.printNewSystemXml ? 1 : 0)) };
+  S.forEach((m, i) => { m.printNewSystemXml = osmd.partStarts.includes(i); m.printNewPageXml = false; }); osmd.EngravingRules.NewSystemAtXMLNewSystemAttribute = true; return true;
+}
 export function layReset(osmd) {
   if (!osmd) return;
   if (osmd.layBase) for (const k of KEYS) osmd.EngravingRules[k] = osmd.layBase[k];
