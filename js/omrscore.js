@@ -6,6 +6,7 @@ import { numbered, even } from './omrblock.js';
 import { STEPS, STEP_PC, keyAlter, decompose } from './editor.js';
 import { clefOf } from './omrnet.js';
 import { parseChord } from './compose.js';
+import { layout } from './omrpartitur.js';
 
 const TOP = { G: 38, G8: 31, G8a: 45, F: 26, C3: 32, C4: 30 };
 const LEN = { w: 192, h: 96, q: 48, e: 24, s: 12, t: 6, x: 3 };
@@ -364,8 +365,10 @@ export function toScoreNet(results, { title = 'Erkannte Noten', spans = null } =
   // single lines (a soloist) between systems of a choir: the choir must not get lost
   if (nSt === 1) { const big = Object.entries(counts).map(([n, c]) => [+n, c]).filter(([n, c]) => n >= 3 || (n === 2 && c * 2 > counts[1])).sort((a, b) => b[1] - a[1] || b[0] - a[0])[0]; if (big) nSt = big[0]; }
   const n0 = all[0].staves.length; if (n0 > nSt && all[0].staves.every((st) => st.clef)) nSt = n0;
-  const clefs = [...Array(nSt).keys()].map((k) => { const v = {}; all.forEach((sy, i) => { const c = sy.staves.length === nSt && sy.staves[k].clef; if (c) v[c] = (v[c] || 0) + 1 + (i ? 0 : 0.5); }); return Object.entries(v).sort((a, b) => b[1] - a[1])[0]?.[0] || (nSt === 2 && k === 1 ? 'F' : 'G'); });
+  const big = layout(all); if (big) nSt = big.n; // a full score: every line looks for its part
+  const clefs = big ? big.clefs : [...Array(nSt).keys()].map((k) => { const v = {}; all.forEach((sy, i) => { const c = sy.staves.length === nSt && sy.staves[k].clef; if (c) v[c] = (v[c] || 0) + 1 + (i ? 0 : 0.5); }); return Object.entries(v).sort((a, b) => b[1] - a[1])[0]?.[0] || (nSt === 2 && k === 1 ? 'F' : 'G'); });
   const assign = (sts) => {
+    if (big) return big.at(sts);
     if (sts.length === nSt) return sts.map((_, i) => i);
     const memo = {}, cst = (st, c) => (!st.clef ? 0.5 : st.clef === c ? 0 : st.clef[0] === c[0] ? 0.6 : 2);
     const go = (i, k) => { if (i >= sts.length || k >= nSt) return { c: (sts.length - i) * 3, a: Array(sts.length - i).fill(-1) }; const q = i + ',' + k; if (memo[q]) return memo[q]; const a = go(i + 1, k + 1), b = go(i, k + 1), d = go(i + 1, k); return (memo[q] = [{ c: a.c + cst(sts[i], clefs[k]), a: [k, ...a.a] }, { c: b.c + 0.01, a: b.a }, { c: d.c + 3, a: [-1, ...d.a] }].reduce((x, y) => (y.c < x.c ? y : x))); };
@@ -375,6 +378,7 @@ export function toScoreNet(results, { title = 'Erkannte Noten', spans = null } =
   // reading. It counts for the third staff of an open choir score and for staves that are called tenor.
   const low = new Set(nSt === 4 && clefs[0] === 'G' && clefs[1] === 'G' && clefs[2] === 'G' && clefs[3] === 'F' ? [2] : []);
   if (nSt > 1 && all[0].r === res[0]) { const at = assign(all[0].staves), nm = (res[0].text || {}).names || {}; all[0].idx.forEach((i, j) => { if (at[j] >= 0 && /^\W*(\d\W*)?tenor(?!sax|horn|posaun|tromb)/i.test(nm[i] || '')) low.add(at[j]); }); }
+  if (big) big.tenor.forEach((t, k) => { if (t) low.add(k); });
   // … but not when the notes hang far below the staff: then it is written as it sounds
   if (low.size) { const P = {}; for (const sy of all) { const at = assign(sy.staves); sy.staves.forEach((st, j) => { if (low.has(at[j])) (P[at[j]] = P[at[j]] || []).push(...st.H.map((h) => h.pos)); }); } for (const k of [...low]) { const p = (P[k] || []).sort((x, y) => x - y); if (p.length && p[p.length >> 1] > 8) low.delete(k); } }
   for (const k of low) if (clefs[k] === 'G') clefs[k] = 'G8';
@@ -787,9 +791,10 @@ export function toScoreNet(results, { title = 'Erkannte Noten', spans = null } =
   // after a repeat with two lines of words the text goes on in one, at the height of the second: it is still the first
   { const R = Object.keys(meas).map(Number).filter((i) => meas[i].bar === 'repE' || meas[i].bar === 'repB'), len = (e) => (LEN[e.d] * (e.dots ? 1.5 : 1)) * (e.tup ? 2 / 3 : 1), T0 = []; let t = 0; M.forEach((m, i) => { T0[i] = t; t += i || !pickup ? m.L : pickup; });
     for (const i of R) { let j = i + 1; while (j < M.length && M[j].sys === M[i].sys) j++; const a = T0[i + 1], b = T0[j] ?? 1e9; if (a == null) continue; for (const st of staves) { let x = 0; const l = st.ev.filter((e) => { const o = x; if (!e.gr) x += len(e); return !e.gr && o >= a - 1 && o < b - 1 && !e.rest; }); if (l.some((e) => e.ly2) && !l.some((e) => e.lyr)) l.forEach((e) => { if (e.ly2) { e.lyr = e.ly2; delete e.ly2; } }); } } }
+  if (big) P.forEach((p, k) => { p.name = big.names[k]; });
   // ----- words of the sheet -----
   const tx = res[0].text || {}, nm = tx.names || {};
-  if (all[0].r === res[0]) {
+  if (all[0].r === res[0] && !big) {
     const at0 = all[0].at, byK = {}; all[0].idx.forEach((i, j) => { if (nm[i] && at0[j] >= 0) byK[at0[j]] = nm[i]; });
     if (piano) { const n = byK[0] || byK[1] || nm.brace; if (n) P[0].name = n; } else P.forEach((p, k) => { if (byK[k]) p.name = byK[k]; });
   }
@@ -825,5 +830,5 @@ export function toScoreNet(results, { title = 'Erkannte Noten', spans = null } =
   { const rows = all.map((sy) => { const l = ((sy.r.text && sy.r.text.lyr) || []).filter((q) => !q.up).map((q) => q.staff); return Math.max(0, ...sy.idx.map((i) => l.filter((q) => q === i).length)); }), rep = M.some((m) => m.repE), vs = numbered(RS.flatMap((r) => (r.text && r.text.stanzas) || []), rep ? rows[rows.length - 1] : Math.max(...rows)); if (vs.length) { const t = even(vs.map((q) => q.t), (l) => l.split(/\s+/).reduce((a, w) => a + (/\p{L}/u.test(w) ? syllables(w).length : 0), 0)); head.verses = vs.map((q, i) => (q.no ? q.no + '. ' : '') + t[i]).join('\n\n'); } }
   for (const r of RS) for (const c of (r.text && r.text.credits) || []) { if (c.lyricist && !head.lyricist) head.lyricist = c.lyricist; if (c.composer && !tx.composer) tx.composer = c.composer; }
   const brk = Object.values(meas).some((a) => a.brk);
-  return { title: tx.title || title, composer: tx.composer || '', ...head, ...(brk || f ? { page: [f.w, f.h] } : {}), ...(brk ? { flow: true } : {}), ...(no0 ? { no0 } : {}), scan: { doubt, bars, from, heads, alt, ...(odd.length ? { nums: odd } : {}), id: Math.random().toString(36).slice(2, 9) }, tempo: tx.bpm || 90, beats: t0[0], beatType: t0[1], fifths: M[0].K, mode: 'major', ...(pickup ? { pickup } : {}), ...(Object.keys(meas).length ? { meas } : {}), parts: P };
+  return { title: tx.title || title, composer: tx.composer || '', ...head, ...(brk || f ? { page: [f.w, f.h] } : {}), ...(brk ? { flow: true } : {}), ...(no0 ? { no0 } : {}), scan: { doubt, bars, from, heads, alt, ...(big ? { sung: big.sung } : {}), ...(odd.length ? { nums: odd } : {}), id: Math.random().toString(36).slice(2, 9) }, tempo: tx.bpm || 90, beats: t0[0], beatType: t0[1], fifths: M[0].K, mode: 'major', ...(pickup ? { pickup } : {}), ...(Object.keys(meas).length ? { meas } : {}), parts: P };
 }

@@ -14,7 +14,7 @@ const PDFJS = new URL('../vendor/pdfjs/pdf.min.mjs', import.meta.url).href;
 const PDFJS_WORKER = new URL('../vendor/pdfjs/pdf.worker.min.mjs', import.meta.url).href;
 let pdfjsP = null;
 // the pages of a PDF as pictures, large enough for the note recognition
-export async function pdfPages(buf, { max = 150, width = 2000, onCount } = {}) {
+export async function pdfPages(buf, { max = 1000, width = 2000, onCount } = {}) {
   const pdfjs = await loadPdfjs();
   const pdf = await pdfjs.getDocument({ data: new Uint8Array(buf.slice(0)), isEvalSupported: false }).promise;
   const n = Math.min(max, pdf.numPages);

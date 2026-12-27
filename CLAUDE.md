@@ -27,6 +27,7 @@ Anleitung: `tests/scan/README.md`. Kurz:
 | `js/omrclef.js`, `js/omrbalken.js` | im Bild nachsehen: kleine Schlüsselwechsel, vier Balken (Vierundsechzigstel) |
 | `js/omrscore.js` | aus Zeichen werden Takte: Rhythmus, Triolen, Stimmen, Bögen |
 | `js/omrblock.js`, `js/strophen.js` | Lieder einer Seite trennen, Textblöcke mit Strophen, Angaben zu Text und Melodie; Strophen unter die Noten oder ausgeschrieben (Test: `node tests/strophen.test.mjs`) |
+| `js/omrpartitur.js` | Orchesterpartituren: Namen am Rand jeder Zeile (`text.rows`) und feste Reihenfolge der Partitur ordnen die Zeilen den Stimmen zu; „Nur die Singstimmen“ |
 | `js/omrteile.js` | Werke aus mehreren Teilen: Titel über einer Zeile (`meas[m].head`), Lesezeichen (Test: `node tests/teile.test.mjs`) |
 | `js/omrnach.js`, `js/omrnachnet.js` | zweites kleines Netz für zweifelhafte Takte |
 | `js/scanstore.js`, `js/scanwork.js` | Seiten zwischenspeichern, Weiterlesen, Zusammensetzen im Hintergrund |

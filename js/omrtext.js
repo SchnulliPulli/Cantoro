@@ -1,5 +1,6 @@
 // Text on a sheet of music: title, composer, lyricist, names of the voices, tempo words and "cresc." & co.
 // Tesseract (vendor/tesseract, runs on the device) reads the words; where they stand says what they are.
+import { kindOf } from './omrpartitur.js';
 import { KIND, bare as unquote, partTitle } from './omrteile.js';
 import { handheld, breath, patience } from './omrcore.js';
 import { gentle } from './omrnet.js';
@@ -513,6 +514,16 @@ export async function readTexts(res, { first = true, onProgress = null } = {}) {
     for (const i of Object.keys(out.names)) { const m = /^(\p{L}{3,})\.? ([ITLJl1|]{1,2} ?[,;] ?[ITLJl1|]{1,3}|(?!II)[ITLJl1|]{2,3} ?[,;])$/u.exec(out.names[i]); if (m) out.names[i] = m[1] + ' I, II'; }
     // "Basso I I": one stroke too many, or a II torn apart – the other names tell
     for (const i of Object.keys(out.names)) { const m = /^(.*\p{L}) I I$/u.exec(out.names[i]); if (m) out.names[i] = m[1] + (Object.values(out.names).includes(m[1] + ' II') ? ' I' : ' II'); }
+  }
+  // a full score: which instrument every line is, on every page (js/omrpartitur.js)
+  if (res.systems.some((sy) => sy.staves.length >= 7)) {
+    const z2 = Math.max(1, Math.min(3, 34 / S)), rows = {}; await Promise.all(res.systems.map(async (sy) => {
+      const L = sy.staves.map((i) => st[i]), x1 = Math.min(...L.map((s) => s.left)) / k - S * 0.6, y0 = L[0].pts[0].t / k - S * 2, y1 = L[L.length - 1].pts[0].b / k + S * 2; if (x1 < S * 2) return;
+      const W = (await Promise.all([11, 6].map((m) => words(cutSoft(full, 0, Math.max(0, y0), x1, Math.min(full.h, y1), z2), m).then(scale).catch(() => [])))).flat(), mid = (s) => (s.pts[0].t + s.pts[0].b) / 2;
+      const at = L.map(() => []), two = L.map(() => []); // a name between two lines (bracket) belongs to both
+      for (const q of W) { const y = (q.y0 + q.y1) / 2; let b = 0; L.forEach((s, i) => { if (Math.abs(mid(s) - y) < Math.abs(mid(L[b]) - y)) b = i; }); const d = y - mid(L[b]), o = b + Math.sign(d); if (Math.abs(d) < S0 * 3) at[b].push(q); if (Math.abs(d) > S0 * 2.2 && L[o] && Math.abs(d) < S0 * 8) { two[b].push(q); two[o].push(q); } }
+      L.forEach((_, i) => { const a = kindOf(at[i]), r = a && a.k ? a : kindOf(two[i]) || a; if (r) rows[sy.staves[i]] = r; });
+    })); out.rows = rows;
   }
   try { out.parts = await partHeads(); out.tempi = await tempoWords(out.parts.filter((p) => p.tempo).map((p) => p.tempo)); out.parts.forEach((p) => { delete p.tempo; }); } catch (e) { console.warn('Teile:', e); }
   const used = new Set();

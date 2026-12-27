@@ -1,6 +1,11 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 171, items: [
+    'Noten erkennen: Orchesterpartituren. Cantoro liest auf jeder Seite die Instrumente am Rand und ordnet die Zeilen richtig zu, auch wenn Stimmen fehlen.',
+    'Bei Partituren kannst du nach dem Lesen „Nur die Singstimmen“ übernehmen.',
+    'Lange PDFs werden jetzt vollständig geöffnet, nicht nur die ersten 150 Seiten.',
+  ] },
   { v: 170, items: [
     'Noten erkennen: Zwei Stimmen in einer Notenzeile (Bass 1 und 2) werden viel zuverlässiger gelesen, vor allem gemeinsame Töne, geteilte Stellen und eng nebeneinander stehende Noten.',
     'Üben, Profi: „Singen mit Rückmeldung“ steht jetzt auch hier ganz oben, ohne Tempo oder Schleife zu verstellen.',

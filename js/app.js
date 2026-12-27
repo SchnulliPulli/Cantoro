@@ -7189,6 +7189,7 @@ function plausBox() {
       if (b.dataset.p === 'x') { plausClose(); if (scanChk) chkEnd(); else editor.render(); return; }
       if (b.dataset.p === 'sheet') { chkSheet(plaus.list[plaus.i] && plaus.list[plaus.i].m); return; }
       if (b.dataset.p === 'time') { tmOpen(x ? x.m : scanCmp ? scanCmp.bar() : 0, x ? x.gi : 0); return; }
+      if (b.dataset.p === 'rows') { rowsKeep(b.dataset.k); return; }
       if (b.dataset.p === 'side') { chkEnd(); plausClose(); if (scanCmp) { scanCmp.side(true); scanCmp.flags(null); } return; }
       if (b.dataset.p === 'pin') { if (scanChk) scanChkOut('edit', plaus.i); else { settings.checkIn = 'scan'; saveSettings(); scanCheck(editor.sc.scan.id, null, plaus.i); } return; }
       if (b.dataset.p === 'out') { scanChkOut(b.dataset.to); return; }
@@ -7268,7 +7269,7 @@ async function plausOpen({ quiet = false, from = 0, keep = false, small = null, 
   let c = document.getElementById('plausCard');
   if (!list.length && sc0.scan && sc0.scan.id) { // a scan: single notes can still be corrected
     plausBox(); plaus = { list, i: 0, sc: sc0, rest: all.small, G, note }; c = document.getElementById('plausCard'); if (inCheck()) { editor.marks = []; editor.render(); } chkSync(); c.classList.remove('pl-wait'); c.classList.add('pl-done'); if (scanChk) scanChk.sheet = false; chkLook(); chkFlags();
-    c.innerHTML = `<div class="pl-h"><b>Prüfung</b><span class="muted small">${liveMore() ? 'wird noch eingescannt …' : liveHalf() ? 'angehalten, es fehlen Seiten' : 'fertig eingescannt ✓'}</span>${plausPin()}<button class="btn ghost" data-p="x" title="Schließen">${ico('x')}</button></div><div class="pl-t"><span data-run="${liveMore() ? 1 : 0}">${liveMore() ? '<b class="pl-run"><i class="spinner"></i> Die nächsten Seiten werden noch gelesen.</b> Neue Fragen erscheinen hier von selbst. ' : ''}${all.small.length ? 'Keine Fragen zu Takten mehr. ' + plausSmall(all.small) : 'Takte, Töne und Harmonien passen zusammen.'} Ist doch eine Note falsch? Tippe sie an.</span></div>${plausNote()}<canvas class="pl-pic hidden"></canvas><div class="nq-bar hidden"></div>${plausAuto()}<div class="pl-b">${scanChk ? `${tmPill('p', 0)}<button class="btn" data-p="side">${ico('cols')} Mit Original vergleichen</button><button class="btn primary" data-p="out" data-to="score"${liveMore() ? ' disabled title="Geht, sobald alle Seiten eingescannt sind"' : ''}>${ico('play')} Noten üben</button><button class="btn" data-p="out" data-to="edit">${ico('pen')} Bearbeiten</button>` : '<button class="btn primary" data-p="x">Fertig</button>'}${all.small.length ? '<button class="btn" data-p="small">Kleinigkeiten ansehen</button>' : ''}</div>`;
+    c.innerHTML = `<div class="pl-h"><b>Prüfung</b><span class="muted small">${liveMore() ? 'wird noch eingescannt …' : liveHalf() ? 'angehalten, es fehlen Seiten' : 'fertig eingescannt ✓'}</span>${plausPin()}<button class="btn ghost" data-p="x" title="Schließen">${ico('x')}</button></div><div class="pl-t"><span data-run="${liveMore() ? 1 : 0}">${liveMore() ? '<b class="pl-run"><i class="spinner"></i> Die nächsten Seiten werden noch gelesen.</b> Neue Fragen erscheinen hier von selbst. ' : ''}${all.small.length ? 'Keine Fragen zu Takten mehr. ' + plausSmall(all.small) : 'Takte, Töne und Harmonien passen zusammen.'} Ist doch eine Note falsch? Tippe sie an.</span></div>${rowsAsk()}${plausNote()}<canvas class="pl-pic hidden"></canvas><div class="nq-bar hidden"></div>${plausAuto()}<div class="pl-b">${scanChk ? `${tmPill('p', 0)}<button class="btn" data-p="side">${ico('cols')} Mit Original vergleichen</button><button class="btn primary" data-p="out" data-to="score"${liveMore() ? ' disabled title="Geht, sobald alle Seiten eingescannt sind"' : ''}>${ico('play')} Noten üben</button><button class="btn" data-p="out" data-to="edit">${ico('pen')} Bearbeiten</button>` : '<button class="btn primary" data-p="x">Fertig</button>'}${all.small.length ? '<button class="btn" data-p="small">Kleinigkeiten ansehen</button>' : ''}</div>`;
     return 0;
   }
   if (!list.length) { if (c) c.remove(); plaus = null; if (!quiet) toast('Alles stimmig: Takte, Töne, Harmonien und Text passen ✓', 2600); return 0; }
@@ -7321,6 +7322,14 @@ function tmClick(e) {
 const plausPin = () => { const S = editor.sc.scan; return chkSheetBtn('p') + (scanChk && editor.undoStack.length ? `<button class="btn ghost" data-p="undo" title="Rückgängig" aria-label="Rückgängig">${ico('undo')}</button>` : '') + (S && S.id && S.bars ? `<button class="btn ghost" data-p="pin" title="${scanChk ? 'Im Notensatz weiter prüfen' : 'Fest auf der Seite „Noten erkennen“ prüfen, neben dem ganzen Blatt'}" aria-label="${scanChk ? 'Im Notensatz weiter prüfen' : 'Auf der Seite „Noten erkennen“ prüfen'}">${ico(scanChk ? 'pen' : 'pin')}</button>` : ''); };
 const plausSmall = (l) => { const w = l.filter((q) => q.type === 'text').length, n = l.length - w, a = [w && (w === 1 ? 'ein Wort' : w + ' Wörter'), n && (n === 1 ? 'eine einzelne Note' : n + ' einzelne Noten')].filter(Boolean); return `Schlecht zu lesen war${l.length > 1 ? 'en' : ''} noch ${a.join(' und ')}, vermutlich stimmt das meiste.`; };
 // what was put right without asking; a tap shows the place
+// a full score: one tap keeps only what is sung, also for the pages still to come
+const rowsSeen = new Set(), rowsAsk = () => { const S = editor.sc.scan, R = S && S.sung, n = R ? R.filter(Boolean).length : 0; if (!n || n === R.length || rowsSeen.has(S.id)) return ''; return `<div class="pl-eq pl-rows"><span>Eine Partitur mit ${R.length} Stimmen. Was soll bleiben?</span><button class="btn" data-p="rows" data-k="sung">Nur ${n === 1 ? 'die Singstimme' : `die ${n} Singstimmen`}</button><button class="btn" data-p="rows" data-k="all">Alle</button></div>`; };
+async function rowsKeep(k) {
+  const S = editor.sc.scan, id = S.id, keep = S.sung; rowsSeen.add(id); settings.scan.rows = $('omrRows').value = k; saveSettings(); if (k === 'all') { plausOpen({ from: plaus.i }); return; }
+  const { onlyRows } = await import('./omrpartitur.js'), cut = (sc) => onlyRows(sc, keep); editor.snapshot(); editor.sc = cut(JSON.parse(JSON.stringify(editor.sc))); editor.staff = editor.voice = 0; editor.sel = -1; editor.anchor = null; editor.msel = [];
+  const g = liveOld[id]; if (g) { g.full = cut(JSON.parse(JSON.stringify(g.full))); for (const q of Object.keys(g.base)) g.base[q] = JSON.stringify(cut(JSON.parse(g.base[q]))); if (omr.live && omr.live.id === id) omr.live.full = g.full; }
+  editor.changed(); const r = await getScan(id).catch(() => null), now = JSON.stringify(editor.sc); if (r) await putScan({ ...r, first: r.first ? JSON.stringify(cut(JSON.parse(r.first))) : now, now }).catch((e) => console.warn(e)); plausOpen(); toast('Nur die Singstimmen sind geblieben. Rückgängig geht jederzeit.', 2600);
+}
 const plausAuto = () => { const l = (editor.sc.scan && editor.sc.scan.auto) || []; return l.length ? `<details class="pl-au"><summary>${l.length === 1 ? 'Eine Stelle' : l.length + ' Stellen'} selbst berichtigt</summary><div>${l.map((q, i) => `<button data-p="auto" data-i="${i}">Takt ${q.bar} · ${esc(editor.staffLabel(q.gi))}: ${esc(q.t)}</button>`).join('')}</div></details>` : ''; };
 const plausSure = (list) => list.filter((x) => x.type === 'text' && x.fixes[0] && x.fixes[0].sure);
 // a word written by hand: syllables with hyphens go to the notes in order
@@ -7344,7 +7353,7 @@ function plausShow(keep = false) { // keep: the selection stays where it is
   const P = [x, ...(x.peers || [])], S = [...new Set(P.map((q) => q.gi))].sort((a, b) => a - b), staves = S.length > 1 ? `<div class="pl-st">${S.map((g) => `<button data-p="st" data-i="${P.findIndex((q) => q.gi === g)}" class="${g === x.gi ? 'on' : ''}">${esc(editor.staffLabel(g))}</button>`).join('')}</div>` : '';
   const H = plaus.help(x), pics = x.fixes.map((f, k) => [f, k]).filter(([f]) => f.pic), txt = x.fixes.map((f, k) => [f, k]).filter(([f]) => !f.pic), text = x.type === 'text', sure = plausSure(list).length;
   c.innerHTML = `<div class="pl-h"><b>Prüfung</b><span class="muted small">${plaus.small ? 'Kleinigkeiten · ' : ''}${i + 1}/${list.length}</span>${plausPin()}<button class="btn ghost" data-p="help" title="So geht die Prüfung" aria-expanded="${!!plaus.open}">${ico('help')}</button><button class="btn ghost" data-p="go" data-d="-1" title="Zurück">${ico('left')}</button><button class="btn ghost" data-p="go" data-d="1" title="Weiter, ohne zu antworten">${ico('right')}</button><button class="btn ghost" data-p="x" title="Schließen">${ico('x')}</button></div><div class="pl-pr"><i style="width:${Math.round(((i + 1) / list.length) * 100)}%"></i></div>`
-    + plausNote() + `<div class="pl-help${plaus.open ? '' : ' hidden'}"><p><b>1.</b> Oben ist das Blatt, darunter das, was Cantoro gelesen hat. Die fragliche Note ist rot.</p><p><b>2.</b> Ist beides gleich? Dann „Passt so“.</p><p><b>3.</b> Sieht eine der anderen Lesarten aus wie das Blatt? Tippe sie an.</p><p><b>4.</b> Sonst tippe im gelesenen Takt die falsche Note an und ändere sie. Gleiche Stellen werden mitgeändert, alles lässt sich rückgängig machen.</p></div>`
+    + rowsAsk() + plausNote() + `<div class="pl-help${plaus.open ? '' : ' hidden'}"><p><b>1.</b> Oben ist das Blatt, darunter das, was Cantoro gelesen hat. Die fragliche Note ist rot.</p><p><b>2.</b> Ist beides gleich? Dann „Passt so“.</p><p><b>3.</b> Sieht eine der anderen Lesarten aus wie das Blatt? Tippe sie an.</p><p><b>4.</b> Sonst tippe im gelesenen Takt die falsche Note an und ändere sie. Gleiche Stellen werden mitgeändert, alles lässt sich rückgängig machen.</p></div>`
     + staves + `<div class="pl-t"><b>Takt ${x.bar} · ${esc(editor.staffLabel(x.gi))}${tmPill('p', x.m)}${H.head ? `<em>${esc(H.head)}</em>` : ''}</b><span>${esc(x.msg)}</span>${H.tip ? `<span class="pl-tip">${ico('eye')}${esc(H.tip)}</span>` : ''}</div><canvas class="pl-pic hidden" title="So steht es auf dem Blatt. Verschieben und mit zwei Fingern oder dem Mausrad vergrößern"></canvas><div class="nq-bar" title="So hat Cantoro den Takt gelesen. Tippe eine Note an, um sie zu ändern."></div>`
     + (pics.length ? `<div class="pl-alt"><span>Oder sieht es so aus?</span><div>${pics.map(([f, k]) => `<button data-p="fix" data-i="${k}" title="${esc(f.label)} übernehmen"><i class="pl-mini"></i><small>${esc(f.label)}</small></button>`).join('')}</div></div>` : '') + (i ? '' : plausAuto())
     + `<div class="pl-b">${txt.map(([f, k], j) => `<button class="btn${j ? '' : ' primary'}" data-p="fix" data-i="${k}">${esc(f.label)}</button>`).join('')}<button class="btn${txt.length ? '' : ' primary'}" data-p="ok">Passt so</button>${!text ? '<button class="btn" data-p="note">Note ändern</button>' : ''}${sure > 1 && text ? `<button class="btn" data-p="all" title="Wörter, die in anderen Stimmen oder an anderer Stelle schon richtig stehen">Alle ${sure} sicheren Wörter übernehmen</button>` : ''}${x.edit ? '<button class="btn" data-p="own">Selbst schreiben</button>' : ''}${!text ? `<button class="btn pl-hear" data-p="hear" title="Diesen Takt anhören" aria-label="Diesen Takt anhören">${ico('volume')}</button>` : ''}</div>`;
@@ -7780,7 +7789,7 @@ function omrReset() {
   if (omr.busy) { omrHalt(); omr.run++; omr.busy = false; $('omrBusy').classList.add('hidden'); scanOn = false; applyWakeLock(); if (omr.job) { omr.job.busy = null; omrKeep(); } } // stays on the list of unfinished scans
   if (omr.crop) omrCropEnd();
   $('omrNew').disabled = true; omr.title = ''; omr.pages = []; omr.rest = []; omr.results = []; omr.cur = -1; omr.done = false; omr.sc = null; omr.scOf = null; omr.job = null; omr.live = null; omr.look = false; omr.into = null; omrPlain(false); clearTimeout(liveT); liveBar(); omrPdfs.forEach((q) => q.then((l) => l.close()).catch(() => {})); omrPdfs.clear();
-  $('omrKey').value = 'auto'; $('omrClef').value = 'auto'; $('omrInfo').textContent = ''; omr.songs = null; $('omrSongL').classList.add('hidden'); $('omrVerL').classList.add('hidden');
+  $('omrKey').value = 'auto'; $('omrClef').value = 'auto'; $('omrInfo').textContent = ''; omr.songs = null; $('omrSongL').classList.add('hidden'); $('omrVerL').classList.add('hidden'); $('omrRowsL').classList.add('hidden');
   $('omrCanvas').classList.add('hidden'); $('omrEmpty').classList.remove('hidden'); omrMark('');
 }
 function omrEnter(was) {
@@ -8096,7 +8105,7 @@ function omrTray() {
   });
   if (omr.rest && omr.rest.length && !omr.busy && P.length) { const b = document.createElement('button'); b.className = 'omr-rest'; b.textContent = `+ ${omr.rest.length} ausgelassene`; b.title = 'Ausgelassene Seiten wieder dazunehmen'; b.onclick = () => { omr.rest.forEach((p) => omr.pages.splice(Math.min(p.was ?? 1e9, omr.pages.length), 0, p)); omr.rest = []; omrChanged(); omrThumbs(); }; box.appendChild(b); }
   box.scrollLeft = left; omrPickBar();
-  $('omrPgAct').classList.toggle('hidden', !P.length || omr.cur < 0);
+  $('omrPgAct').classList.toggle('hidden', !P.length || omr.cur < 0); $('omrMany').classList.toggle('hidden', !tick || todo < 60);
   { const g = $('omrPager'), n = P.length; g.classList.toggle('hidden', n < 2 || !!omr.stream || omr.cur < 0); g.querySelector('span').textContent = `${omr.cur + 1} / ${n}`; g.children[0].disabled = omr.cur <= 0; g.children[2].disabled = omr.cur >= n - 1; }
   $('omrPgNo').textContent = omr.cur >= 0 ? `Seite ${omr.cur + 1}` : '';
   $('omrSplit').classList.toggle('active', !!(P[omr.cur] && P[omr.cur].half != null));
@@ -8248,7 +8257,7 @@ $('ofSave').onclick = async () => {
 // an opened PDF: its pages are drawn one at a time when they are needed
 const omrPdfs = new Map();
 function omrPdf(blob) {
-  if (!omrPdfs.has(blob)) { const q = blob.arrayBuffer().then((b) => pdfPages(b, { max: 150, onCount: (n, all) => { if (all > n) toast(`Das PDF hat ${all} Seiten – gelesen werden die ersten ${n}.`, 4000); } })); q.catch(() => omrPdfs.delete(blob)); omrPdfs.set(blob, q); }
+  if (!omrPdfs.has(blob)) { const q = blob.arrayBuffer().then((b) => pdfPages(b, { max: 400, onCount: (n, all) => { if (all > n) toast(`Das PDF hat ${all} Seiten – gelesen werden die ersten ${n}.`, 4000); } })); q.catch(() => omrPdfs.delete(blob)); omrPdfs.set(blob, q); }
   return omrPdfs.get(blob);
 }
 // pictures and PDFs from the file dialog, by drag & drop or from the clipboard
@@ -8317,6 +8326,12 @@ async function versesDo(sc, how) {
   return (how === 'under' ? (r.done === 1 ? 'Eine weitere Strophe steht' : `${r.done} weitere Strophen stehen`) + ' unter den Noten.' : `Das Stück ist für ${r.done} Strophen ausgeschrieben.`) + (r.rest ? ` ${r.rest === 1 ? 'Eine Strophe passt' : r.rest + ' Strophen passen'} nicht und ${r.rest === 1 ? 'bleibt' : 'bleiben'} als Text darunter.` : '') + (r.off ? ` Bei ${r.off} ${r.off === 1 ? 'Silbe' : 'Silben'} bitte nachsehen.` : '');
 }
 $('omrSong').onchange = () => omr.results.length && omrShow();
+// a full score: everything or only what is sung
+async function omrRowsAsk() {
+  const R = omr.results.some((r) => r.systems.some((s) => s.staves.length > 6)) ? (await import('./omrpartitur.js')).rowsIn(omr.results) : null, on = !!R && R.sung > 0 && R.sung < R.n; $('omrRowsL').classList.toggle('hidden', !on); if (!on) return;
+  const o = $('omrRows').options; o[0].textContent = `Alle ${R.n} Stimmen`; o[1].textContent = R.sung === 1 ? 'Nur die Singstimme' : `Nur die ${R.sung} Singstimmen`;
+}
+$('omrRows').value = settings.scan.rows || 'all'; $('omrRows').onchange = () => { settings.scan.rows = $('omrRows').value; saveSettings(); if (omr.results.length) omrShow(); };
 $('omrClef').onchange = $('omrKey').onchange = $('omrLyr').onchange = () => omr.results.length && omrShow();
 // srcs: pictures / canvases or functions that deliver one; they become the next pages and are read
 function omrRun(srcs) {
@@ -8655,7 +8670,7 @@ $('omrLive').onclick = () => { if (omr.live && omr.live.id) { omr.live.seen = tr
 const CLEF_NAME = { G: 'Violin', G8: 'Tenor (8 darunter)', G8a: 'Violin (8 darüber)', F: 'Bass', C3: 'Alt', C4: 'Tenor (C)' };
 // the score from all recognised pages with the choices of the dialog; put together in a worker and kept until something changes
 function omrScore(list = omr.results, only = null) {
-  const v = $('omrSong').value, song = only ?? (omr.live ? -1 : $('omrSongL').classList.contains('hidden') || v === 'each' || v === '' ? null : +v), lyr = $('omrLyr').checked, opt = { clef: $('omrClef').value, fifths: $('omrKey').value }, title = omr.title || (!omr.live && editor.sc.title) || 'Erkannte Noten', of = [...list, lyr, opt.clef, opt.fifths, title, song], o = omr.scOf;
+  const v = $('omrSong').value, song = only ?? (omr.live ? -1 : $('omrSongL').classList.contains('hidden') || v === 'each' || v === '' ? null : +v), lyr = $('omrLyr').checked, opt = { clef: $('omrClef').value, fifths: $('omrKey').value, rows: $('omrRows').value }, title = omr.title || (!omr.live && editor.sc.title) || 'Erkannte Noten', of = [...list, lyr, opt.clef, opt.fifths, opt.rows, title, song], o = omr.scOf;
   if (o && o.of.length === of.length && of.every((q, i) => q === o.of[i])) return o.sc;
   const data = { rs: list.map((r) => ({ ...r, img: { w: r.img.w, h: r.img.h } })), opt, lyr, title, song };
   const sc = inWorker('score', data).catch(async (e) => { console.warn('Zusammensetzen:', e); return (await import('./scanwork.js')).build(structuredClone(data)); });
@@ -8696,7 +8711,7 @@ async function omrShow() {
   if (omr.pages[omr.cur] && !omr.pages[omr.cur].res) omrPeek(); else omrDraw(last);
   omrTray(); let sc = null;
   if (omr.results.some((r) => r.staves.length)) {
-    await omrSongs().catch((e) => console.warn(e)); const q = omrScore(), o = omr.scOf; let slow = setTimeout(() => { if (omr.scOf === o && !omr.busy) { $('omrInfo').textContent = 'Noten werden zusammengesetzt …'; ['omrNew', 'omrUse', 'omrSave'].forEach((k) => { $(k).disabled = true; }); } }, 150);
+    await omrSongs().catch((e) => console.warn(e)); await omrRowsAsk().catch((e) => console.warn(e)); const q = omrScore(), o = omr.scOf; let slow = setTimeout(() => { if (omr.scOf === o && !omr.busy) { $('omrInfo').textContent = 'Noten werden zusammengesetzt …'; ['omrNew', 'omrUse', 'omrSave'].forEach((k) => { $(k).disabled = true; }); } }, 150);
     try { sc = await q; } finally { clearTimeout(slow); }
     if (omr.scOf !== o || omr.busy || !omr.results.length) return; if (sc) omrFix(sc);
   }

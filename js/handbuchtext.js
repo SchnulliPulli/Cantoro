@@ -297,6 +297,11 @@ Taktart und Auftakt änderst du auch dort, für einen Takt oder ab hier. Fertige
     ['Was oft schiefgeht', `Schwierig sind gemischte Triolen, Quintolen, sehr kurze Bögen, dichte Klaviersätze und die letzten Noten einer Seite. Höre das Stück nach dem Erkennen einmal an, Fehler fallen so am schnellsten auf.
 
 Mit deiner Zustimmung helfen berichtigte Takte, die Erkennung zu verbessern. Das stellst du unter Einstellungen → Datenschutz ein.`],
+    ['Partituren mit Orchester', `Ganze Partituren gehen auch. Cantoro liest auf jeder Seite die Namen am Rand und ordnet die Zeilen den richtigen Stimmen zu, auch wenn Instrumente fehlen.
+
+In der Prüfung oder unter **Partitur** wählst du **Alle Stimmen** oder **Nur die Singstimmen**. Zum Üben im Chor ist das zweite übersichtlicher und schneller.
+
+Bei langen Werken lies am besten einen Satz nach dem anderen: Trage unter **Seiten** ein, welche du brauchst. Eine Seite mit vielen Zeilen dauert deutlich länger als ein Lied. Gelesene Seiten bleiben gespeichert, du kannst anhalten und später weiterlesen.`],
     ['Gesangbuch und Strophen', `Fotografiere am besten Seite für Seite, die Buchfalz möglichst flach. Stehen mehrere Lieder auf dem Blatt, nimmt Cantoro das Hauptlied. Unter **Lied** wählst du ein anderes oder jedes als eigenes Stück.
 
 Unter **Strophen** wählst du, was mit dem Text geschieht:
