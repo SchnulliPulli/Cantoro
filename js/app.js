@@ -1676,7 +1676,7 @@ const verlauf = setupVerlauf({ box: $('histBox'), esc, ico, pop: (b, l) => popMe
     if (x.t === 's') { if (!(await sets.resume(x, first))) toast('Diese Setliste gibt es nicht mehr.'); return; }
     if (activeTab === 'sing' && docView.open_ && docView.rec.id === x.id) { docView.wasFull = false; $('library').classList.add('hidden'); return; } if (activeTab !== 'sing' && activeTab === 'score' && currentPiece && currentPiece.id === x.id && score.steps.length) { $('library').classList.add('hidden'); return; }
     await openStored(x.id);
-  }, edit: (id) => { libTab('sets'); sets.edit(id); } });
+  }, edit: (id) => { libSection('sets'); sets.edit(id); } });
 const sets = setupSetlists({
   box: $('setBox'), pill: $('setPill'), recs: () => store.list().catch(() => []), pop: (b, l) => popMenu(b, l), dialog: libDialog, toast: (m, ms) => toast(m, ms), esc, ico, line: (r) => metaLine(r), log: (x) => verlauf.add({ t: 's', ...x }), ended: () => renderDocTabs(), book: (l, n) => bookDialog(l, n),
   send: (s) => sendList(s),
@@ -1844,7 +1844,7 @@ function libDialog(title, html, onOk) {
   return d;
 }
 const folderOptions = (sel, skip) => '<option value="">Ohne Ordner</option>' + libFolders.filter((f) => !skip || !isUnder(f.id, skip)).map((f) => ({ f, p: folderPath(f.id) })).sort((a, b) => a.p.localeCompare(b.p, 'de')).map(({ f, p }) => `<option value="${f.id}" ${f.id === sel ? 'selected' : ''}>${esc(p)}</option>`).join('');
-const WHERE = { composer: 'Komponisten', genre: 'Art', key: 'Tonart', cast: 'Besetzung', tags: 'Stichwörtern', marks: 'Lesezeichen', arranger: 'Bearbeitern', lang: 'Sprache', year: 'Jahr', stars: 'Bewertung', lvl: 'Schwierigkeit' };
+const WHERE = { col: 'Sammlungen', composer: 'Komponisten', genre: 'Art', key: 'Tonart', cast: 'Besetzung', tags: 'Stichwörtern', marks: 'Lesezeichen', arranger: 'Bearbeitern', lang: 'Sprache', year: 'Jahr', stars: 'Bewertung', lvl: 'Schwierigkeit' };
 function renderFolders(recs) {
   const nFav = recs.filter((r) => r.fav).length;
   $('library').classList.toggle('lib-none', !recs.length);
@@ -1854,7 +1854,7 @@ function renderFolders(recs) {
   $('libFolders').innerHTML = `<h3>Ordner</h3><button class="${tree && !treeCur() ? 'on' : ''}" data-f="top" data-to="">${ico('layers')}<span>Alle Ordner</span></button>${nFav || fav ? `<button class="${fav ? 'on' : ''}" data-f="fav"><i class="st">★</i><span>Favoriten</span> <small>${nFav}</small></button>` : ''}${libTree.side(recs, tree ? treeCur() : '')}<button data-f="new" class="more">${ico('plus')}<span>Neuer Ordner …</span></button>`;
   const [t] = library.cur(), w = $('libWhere'); w.firstElementChild.textContent = tree ? 'Nach Ordnern' : reg !== 'all' ? `Nach ${WHERE[reg] || t}` : fav ? 'Favoriten' : 'Alle in einer Liste';
   w.onclick = () => popMenu(w, [['folder', 'Nach Ordnern', '', () => pickFolder('top'), tree], ['list', 'Alle in einer Liste', '', () => library.go('all'), !tree && reg === 'all' && !fav], ...(nFav || fav ? [['spark', 'Favoriten', String(nFav), () => pickFolder('fav'), fav]] : []), '-',
-    ...library.regs().slice(1).filter(([k]) => k !== 'col').map(([k, nm, i]) => [i, `Nach ${WHERE[k] || nm}`, '', () => library.go(k), !tree && reg === k]), ['gear', 'Weitere …', '', () => library.go('+')], '-', ['pen', 'Anzeige der Namen …', '', () => nameDialog()], ...(recs.length > 1 ? [['copy', 'Doppelte suchen …', '', () => einlesen.doubles()]] : [])]);
+    ...library.regs().slice(1).map(([k, nm, i]) => [i, `Nach ${WHERE[k] || nm}`, '', () => library.go(k), !tree && reg === k]), ['gear', 'Weitere …', '', () => library.go('+')], '-', ['pen', 'Anzeige der Namen …', '', () => nameDialog()], ...(recs.length > 1 ? [['copy', 'Doppelte suchen …', '', () => einlesen.doubles()]] : [])]);
 }
 function newFolder() {
   if (libHow === 'tree') { libTree.add(treeCur() || null); return; }
@@ -1905,6 +1905,8 @@ async function pieceDrop(r) { if (confirm(`„${r.name}“ aus den Dateien lösc
 // all pieces at once or a tree with folders in folders
 // 'tree' = folder by folder (the usual way), else all pieces in one list or by a register; tiles or lines are kept apart (flatHow)
 if (!localStorage.getItem('cantoro-lib2')) { localStorage.setItem('cantoro-lib2', '1'); const o = localStorage.getItem('cantoro-libhow'); if (o && o !== 'tree') localStorage.setItem('cantoro-libflat', o); localStorage.setItem('cantoro-libhow', 'tree'); }
+// up to v180 the collections were a tab of their own: whoever left it open starts with the folders again
+if (!localStorage.getItem('cantoro-lib3')) { localStorage.setItem('cantoro-lib3', '1'); try { const o = JSON.parse(localStorage.getItem('cantoro-reg') || '{}'); if (o.cur === 'col') { o.cur = 'all'; localStorage.setItem('cantoro-reg', JSON.stringify(o)); localStorage.setItem('cantoro-libhow', 'tree'); } } catch (e) { /* nothing kept */ } }
 let libHow = localStorage.getItem('cantoro-libhow') || 'tree';
 const libTree = setupTree({
   box: $('libList'), ico, esc, toast, folders: () => libFolders, setFolders: (l) => { libFolders = l; }, save: saveFolders, dialog: libDialog, options: folderOptions, pop: popAt,
@@ -2079,14 +2081,8 @@ $('libList').addEventListener('click', (e) => {
   ({ open: () => $('fileInput').click(), scan: () => openScan(), cam: () => openCam(), new: () => libBlank(), demos: () => libSection('demos'), get: () => paar.get(), ms: () => msPick(), dir: () => einlesen.pickFolder(), imslp: () => { libSection('imslp'); $('imQ').focus(); } })[b.dataset.start]();
 });
 // sections of the file browser and the kind of files shown
-// four tabs; the collections are a register of the pieces. Exercises and IMSLP open from "Neu" and have no tab
-function libTabsSync() { const s = $('library').dataset.sec, on = s === 'mine' && library.reg() === 'col' ? 'col' : s; document.querySelectorAll('#libTabs [data-sec]').forEach((b) => { b.classList.toggle('on', b.dataset.sec === on); b.setAttribute('aria-selected', b.dataset.sec === on); }); }
-let colTree = false;
-function libTab(k) {
-  libSection(k === 'col' ? 'mine' : k);
-  if (k === 'col') { if (library.reg() !== 'col') { colTree = libHow === 'tree'; library.go('col'); } }
-  else if (k === 'mine' && library.reg() === 'col') { library.go('all'); if (colTree) { colTree = false; libHow = 'tree'; localStorage.setItem('cantoro-libhow', libHow); syncHow(); renderLibrary(); } }
-}
+// three tabs; the collections are a way to order the pieces (libWhere). Exercises and IMSLP open from "Neu" and have no tab
+function libTabsSync() { const on = $('library').dataset.sec; document.querySelectorAll('#libTabs [data-sec]').forEach((b) => { b.classList.toggle('on', b.dataset.sec === on); b.setAttribute('aria-selected', b.dataset.sec === on); }); }
 function libSection(sec) {
   if (sec === 'gen') sec = 'demos';
   $('libSecMine').classList.toggle('hidden', sec !== 'mine');
@@ -2099,7 +2095,7 @@ function libSection(sec) {
 const imslp = setupImslp({ form: $('imForm'), input: $('imQ'), box: $('imList'), esc, ico, open: (l) => importFiles(l) }), imSearch = imslp.search;
 $('imOpen').onclick = () => imslp.pick();
 $('imScan').onclick = () => openScan();
-$('libTabs').onclick = (e) => { const b = e.target.closest('[data-sec]'); if (b) libTab(b.dataset.sec); };
+$('libTabs').onclick = (e) => { const b = e.target.closest('[data-sec]'); if (b) libSection(b.dataset.sec); };
 libSection(/^(sets|hist)$/.test(localStorage.getItem('cantoro-libsec')) ? localStorage.getItem('cantoro-libsec') : 'mine');
 // while the file browser is open the keyboard steps aside (more room for the list)
 new MutationObserver(() => { const on = !$('library').classList.contains('hidden'); $('app').classList.toggle('lib-open', on); $('dtFiles').setAttribute('aria-pressed', on); $('dtList').querySelectorAll('.dt.on').forEach((t) => t.setAttribute('aria-selected', !on)); if (!on) { library.stop(); if (activeTab === 'sing') setTimeout(() => { if (activeTab === 'sing' && !singWait) syncSing(); }, 40); } }).observe($('library'), { attributes: true, attributeFilter: ['class'] });

@@ -1,6 +1,9 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 181, items: [
+    'Dateien: nur noch drei Reiter, Verlauf, Meine Stücke und Setlisten. Deine Sammlungen sind noch da: in „Meine Stücke“ über den Knopf links („Nach Ordnern“) → „Nach Sammlungen“.',
+  ] },
   { v: 180, items: [
     'Notensatz am Tablet: Die Vorschläge „Weiter …“ sind größer und leichter zu treffen.',
     'Üben, Profi: „Transponieren …“ passt jetzt auch auf sehr schmale Handys.',

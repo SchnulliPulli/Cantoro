@@ -41,13 +41,14 @@ Danach startet Cantoro ohne Browserleiste und geht auch ohne Internet. Eine neue
     ['Rundgang', '**Mehr → Kurz gezeigt** führt die wichtigsten Funktionen ohne Worte vor: Eine Hand macht jeden Schritt vor. Die Tour zeigt die wichtigsten Knöpfe direkt am Bildschirm. Es gibt eigene Touren für die App, den Notensatz, den Player und Noten erkennen.', ['Tour starten', 'tour']],
   ] },
   { id: 'files', ico: 'folder', name: 'Dateien', sub: 'Ordnen, suchen, sortieren, senden', items: [
-    ['Die vier Reiter', `- **Verlauf**: was zuletzt offen war, Stücke und Setlisten.
+    ['Die drei Reiter', `- **Verlauf**: was zuletzt offen war, Stücke und Setlisten.
 - **Meine Stücke**: alles, was du abgelegt hast.
 - **Setlisten**: Stücke in fester Reihenfolge, zum Beispiel für ein Konzert.
-- **Sammlungen**: eigene Gruppen quer durch alle Ordner.
 
 **Weiter** macht dort weiter, wo du aufgehört hast, auch mitten in einer Setliste.`, ['Dateien öffnen', 'files']],
-    ['Ordner, Reihenfolge, Aussehen', `Deine Stücke liegen in Ordnern, wie am Computer: Ordner antippen öffnet ihn, darüber steht der Weg zurück. Auf Tablet und PC stehen alle Ordner auch links. Darüber gibt es genau drei Knöpfe: links, wie die Stücke geordnet sind (nach Ordnern, alle in einer Liste oder z. B. nach Komponisten), in der Mitte die Reihenfolge, rechts Kacheln oder Liste. Die Suche findet immer Stücke aus allen Ordnern.`],
+    ['Ordner, Reihenfolge, Aussehen', `Deine Stücke liegen in Ordnern, wie am Computer: Ordner antippen öffnet ihn, darüber steht der Weg zurück. Auf Tablet und PC stehen alle Ordner auch links. Darüber gibt es genau drei Knöpfe: links, wie die Stücke geordnet sind (nach Ordnern, alle in einer Liste oder z. B. nach Komponisten oder Sammlungen), in der Mitte die Reihenfolge, rechts Kacheln oder Liste. Die Suche findet immer Stücke aus allen Ordnern.
+
+**Sammlungen** sind eigene Gruppen quer durch alle Ordner. Ein Stück liegt in einem Ordner, kann aber in mehreren Sammlungen sein. Du brauchst sie nur, wenn Ordner und Setlisten nicht reichen.`],
     ['Verschieben und mehrere auswählen', `- **Verschieben**: Stück oder Ordner auf einen Ordner ziehen. Am Handy und Tablet erst kurz gedrückt halten, dann ziehen.
 - **Mehrere**: Stücke auswählen und dann in Ordner, Setliste oder Sammlung legen, Angaben ändern, zusammenfügen, senden oder löschen.`],
     ['Angaben, Seiten, Audio und MIDI eines Stücks', `Das Fenster kommt bei jedem neuen Stück und später über ⋯ → **Bearbeiten**. Es hat drei Reiter:

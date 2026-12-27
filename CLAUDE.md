@@ -49,7 +49,7 @@ Bekannte Schwächen: gemischte Triolen, Quintolen und Sextolen, sehr kurze Böge
 - Klavier unter dem Notensatz aufgeklappt = PC-Tastatur liegt wie ein Klavier (Y X C V …), zugeklappt = Buchstaben C–H.
 - Üben, Einfach: Abspielknöpfe schweben als kleine Leiste unten über den Noten (verschiebbar), daneben bzw. in den Optionen nur „Meine Stimme“ und die Übungsarten. Profi: Abspielknöpfe oben, alle Einstellungen in acht aufklappbaren Zeilen (`.ue-sec`, immer nur eine offen, rechts der aktuelle Stand; `NOW` in `js/ueben.js`). Einsteiger-Modus: nur drei Übungsarten, keine Tabs; „Üben“ öffnet immer zuerst die Dateien, es ist ein Stück offen.
 - Beim Mitsingen spielt die eigene Stimme lauter als die anderen.
-- Dateien: oben genau vier Reiter (Verlauf, Meine Stücke, Setlisten, Sammlungen). „Meine Stücke“ zeigt von sich aus Ordner. Drei getrennte Fragen, je ein Knopf: wie geordnet (Ordner, eine Liste, Komponisten …), welche Reihenfolge, Kacheln oder Liste. Links am PC stehen nur die Ordner. Übungsstücke und IMSLP stehen unter „Neu“.
+- Dateien: oben genau drei Reiter (Verlauf, Meine Stücke, Setlisten); Sammlungen stehen im Knopf „wie geordnet“. „Meine Stücke“ zeigt von sich aus Ordner. Drei getrennte Fragen, je ein Knopf: wie geordnet (Ordner, eine Liste, Komponisten …), welche Reihenfolge, Kacheln oder Liste. Links am PC stehen nur die Ordner. Übungsstücke und IMSLP stehen unter „Neu“.
 - Beim ersten Öffnen: erst Willkommen, dann Datenschutz-Hinweis.
 - Noten (Bereich `sing`, hieß früher „Singen“): Noten schließen führt direkt zu den Dateien. Einzeichnen: Werkzeug noch einmal antippen öffnet seine Einstellungen (`js/werkzeug.js`).
 - Handy hochkant: wenige, kleine Knöpfe, möglichst viel Platz für Noten.
