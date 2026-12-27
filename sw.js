@@ -1,6 +1,6 @@
-// Offline support: app shell (stale-while-revalidate), vendored notation library,
+// Offline support: app shell (one cache per version, never changed afterwards: old and new files must not mix), vendored notation library,
 // and the Android share target (files shared into the app).
-const VERSION = 'webpiano-v164';
+const VERSION = 'webpiano-v165';
 const SHELL = [
   './', 'index.html', 'css/style.css', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
   'js/app.js', 'js/news.js', 'js/jingle.js', 'js/spende.js', 'js/miniklavier.js', 'js/datenschutz.js', 'js/legal.js', 'js/leicht.js', 'js/toro.js', 'js/coach.js', 'js/stimmanalyse.js', 'js/haltung.js', 'js/vorfuehrung.js', 'js/coachcam.js', 'js/legal-config.js', 'js/audio.js', 'js/sounds.js', 'js/sf2.js', 'js/harmony.js', 'js/osmdfast.js', 'js/satzzeile.js', 'js/handbuch.js', 'js/handbuchtext.js', 'js/pagescan.js', 'js/echo.js', 'js/echoworker.js', 'js/micworklet.js', 'js/mitsing.js', 'js/mithoeren.js', 'js/ausschnitt.js', 'js/tempo.js', 'js/mittext.js', 'js/mitsingui.js', 'js/ueben.js', 'js/heft.js', 'js/hints.js', 'js/data.js', 'js/appdir.js', 'js/schema.js', 'js/navorder.js', 'js/rhythm.js', 'js/singcap.js', 'js/syncore.js', 'js/cloudsync.js', 'js/tour.js', 'js/docview.js', 'js/keyboard.js', 'js/theory.js', 'js/score.js', 'js/musicxml.js', 'js/pitch.js', 'js/transpose.js',
@@ -21,8 +21,14 @@ self.addEventListener('install', (e) => {
   e.waitUntil(Promise.all([
     caches.open(VERSION).then((c) => c.addAll(SHELL.map(fresh))),
     caches.open(VCACHE).then(async (c) => { for (const u of VENDOR) if (!(await c.match(u))) await c.put(u, await get(u)); }),
-  ]).then(() => self.skipWaiting()));
+  ]).then(async () => {
+    // half of a new version may be on the server while it is being published: then not yet, the next look gets it
+    const n = await (await (await caches.open(VERSION)).match('js/news.js')).text(); if (!n.includes(`v: ${VERSION.replace(/\D/g, '')},`)) { await caches.delete(VERSION); throw new Error('Version noch nicht vollständig'); }
+    // the new version waits until the open page says so (js/app.js), its files stay complete until then. Pages before v165 cannot say it
+    const old = (await caches.keys()).some((k) => /^webpiano-v\d+$/.test(k) && +k.slice(10) < 165); if (old || !self.registration.active) await self.skipWaiting();
+  }));
 });
+self.addEventListener('message', (e) => { if (e.data === 'jetzt') self.skipWaiting(); });
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== VERSION && k !== VCACHE && k !== 'webpiano-ext' && k !== 'webpiano-sounds-1' && k !== 'webpiano-share').map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
@@ -51,18 +57,20 @@ self.addEventListener('fetch', (e) => {
   if (e.request.cache === 'no-store' || e.request.headers.has('Authorization') || url.pathname.includes('/webapi/')) return;
   // sounds: js/sounds.js keeps them in a cache of their own
   if (url.pathname.includes('/sounds/')) return;
+  if (url.pathname.endsWith('/js/news.js') && url.searchParams.has('u')) return; // what is new in the version that waits
   const external = url.origin !== location.origin;
   if (external && !/cdn\.jsdelivr\.net/.test(url.host)) return;
   const vendor = !external && url.pathname.includes('/vendor/');
   const cacheName = external ? 'webpiano-ext' : vendor ? VCACHE : VERSION;
   e.respondWith(caches.open(cacheName).then(async (cache) => {
     const hit = await cache.match(e.request, { ignoreSearch: !external });
-    if (hit && vendor) return hit;
-    const net = fetch(e.request).then((res) => {
+    const dev = location.hostname === 'localhost' && /^8\d{3}$/.test(location.port); // working on the app: always the file from the disk
+    if (hit && !external && !dev) return hit; // never looked up again: a new version brings all its files at once
+    const net = fetch(external || e.request.mode === 'navigate' ? e.request : new Request(e.request, { cache: 'no-cache' })).then((res) => {
       if (res.ok) cache.put(e.request, res.clone());
       return res;
     }).catch(() => hit || (e.request.mode === 'navigate' ? cache.match('./') : undefined));
-    if (hit) { if (!external) e.waitUntil(net.catch(() => {})); return hit; }
+    if (hit && !dev) return hit;
     return net;
   }));
 });

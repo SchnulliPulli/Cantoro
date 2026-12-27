@@ -1,6 +1,11 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 165, items: [
+    'Neue Versionen: Cantoro lädt sich jetzt von selbst neu und zeigt danach, was neu ist. Sind Noten offen oder läuft etwas, fragt es vorher.',
+    'Behoben: Mit einem sehr großen Stück hing die App bei jedem Start. Es geht jetzt erst auf, wenn du es antippst. Alle anderen Stücke sind nach dem Neuladen doppelt so schnell da.',
+    'Behoben: Beim Neuladen kurz nach einem Update blieb die App manchmal hängen. Startet sie einmal nicht, lädt sie sich selbst frisch.',
+  ] },
   { v: 164, items: [
     'Große Werke mit mehreren Teilen (Requiem, Oratorium, Motetten): Beim Erkennen findet Cantoro, wo ein neuer Teil beginnt, setzt den Titel an die richtige Stelle und beginnt eine neue Zeile.',
     'Die Teile stehen in Singen von selbst unter „Lesezeichen“ und beim Üben in der Übersicht. Im Editor gibt es dafür Takt → Takte … → „Neuer Teil mit eigenem Titel“.',

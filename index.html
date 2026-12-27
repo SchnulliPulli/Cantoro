@@ -15,6 +15,32 @@
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="stylesheet" href="css/style.css">
 <script>addEventListener('message', (e) => { if (e.origin.startsWith('android-app://') && e.ports[0]) window.__appMsg = e; });</script>
+<script>
+// Files of a version before 165 still answer: they do not look for a new one while a long piece blocks the page. So fetch it first, then start
+window.__vorher = (async () => {
+  try {
+    const SW = navigator.serviceWorker; if (!SW || !SW.controller || !navigator.onLine || sessionStorage.getItem('cantoro-holt')) return;
+    if (!(await caches.keys()).some((k) => /^webpiano-v\d+$/.test(k) && +k.slice(10) < 165)) return;
+    sessionStorage.setItem('cantoro-holt', '1'); window.__gestartet = true;
+    const d = document.createElement('div'); d.style.cssText = 'position:fixed;inset:0;z-index:99999;display:grid;place-items:center;background:#101119;color:#fff;font:17px system-ui;text-align:center;padding:24px'; d.textContent = 'Cantoro wird aktualisiert …'; document.documentElement.append(d);
+    const ok = await new Promise((r) => { SW.addEventListener('controllerchange', () => r(true)); setTimeout(() => r(false), 45000); SW.getRegistration().then((g) => g.update()).catch(() => r(false)); });
+    if (ok) { location.reload(); await new Promise(() => {}); } d.remove();
+  } catch (e) { /* start as usual */ }
+})();
+// The app did not start (a file broken or missing): load it once more by itself, with fresh files. After that say so
+addEventListener('load', () => setTimeout(async () => {
+  if (window.__gestartet) return; const K = 'cantoro-rettung', again = sessionStorage.getItem(K); sessionStorage.setItem(K, '1');
+  try {
+    if (!again && navigator.onLine && (await fetch('manifest.webmanifest', { cache: 'no-store' })).ok) {
+      const r = navigator.serviceWorker && await navigator.serviceWorker.getRegistration(); if (r && r.waiting) r.waiting.postMessage('jetzt');
+      for (const k of await caches.keys()) if (/^webpiano-v\d+$/.test(k)) await caches.delete(k);
+      setTimeout(() => location.reload(), 400); return;
+    }
+  } catch (e) { /* offline */ }
+  const d = document.createElement('div'); d.style.cssText = 'position:fixed;z-index:99999;left:16px;right:16px;bottom:24px;padding:16px;border-radius:14px;background:#262837;color:#fff;font:16px system-ui;text-align:center;box-shadow:0 8px 30px #000a';
+  d.innerHTML = 'Cantoro konnte nicht starten.<br><br><button style="font:inherit;padding:10px 18px;border:0;border-radius:10px;background:#7667ff;color:#fff">Neu laden</button>'; d.querySelector('button').onclick = () => { sessionStorage.removeItem(K); location.reload(); }; document.body.append(d);
+}, 4000));
+</script>
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
@@ -1623,7 +1649,7 @@ window.bootNav = (q) => { const t = document.documentElement.dataset.boot; if (t
   </div>
 </div>
 <div id="dropHint" class="drop-hint hidden">Datei hier ablegen</div>
-<script type="module" src="js/app.js"></script>
+<script type="module">await window.__vorher; await import('./js/app.js');</script>
 <div class="mix-pop hidden" id="mixerRow" role="dialog" aria-label="Lautstärke der Stimmen"></div>
 </body>
 </html>

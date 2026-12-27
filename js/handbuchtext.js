@@ -32,7 +32,7 @@ Das sehr alte capella-Format .cap geht nicht. Speichere es in capella als .capx.
 - **iPhone und iPad (Safari)**: Teilen → **Zum Home-Bildschirm**.
 - **Fertige Android-App**: Sie liegt auf der GitHub-Seite von Cantoro unter „Releases“ und fragt nur einmal nach dem Speicherzugriff.
 
-Danach startet Cantoro ohne Browserleiste und geht auch ohne Internet. Eine neue Version lädt die App von selbst und zeigt danach, was neu ist.`],
+Danach startet Cantoro ohne Browserleiste und geht auch ohne Internet. Eine neue Version lädt die App von selbst, startet neu und zeigt danach, was neu ist. Sind gerade Noten offen, fragt sie vorher. Ein sehr großes Stück geht nach einem Neustart nicht von selbst auf, damit nichts hängt: einfach antippen.`],
     ['Rundgang', '**Mehr → Kurz gezeigt** führt die wichtigsten Funktionen ohne Worte vor: Eine Hand macht jeden Schritt vor. Die Tour zeigt die wichtigsten Knöpfe direkt am Bildschirm. Es gibt eigene Touren für die App, den Notensatz, den Player und Noten erkennen.', ['Tour starten', 'tour']],
   ] },
   { id: 'files', ico: 'folder', name: 'Dateien', sub: 'Ordnen, suchen, sortieren, senden', items: [

@@ -968,6 +968,19 @@ function scoreBusy(on, txt = '') {
   $('scoreLoadingTxt').textContent = txt;
   return on ? new Promise((r) => requestAnimationFrame(() => setTimeout(r, 30))) : Promise.resolve();
 }
+// A very long piece keeps a phone busy for a minute, in which nothing reacts. It is opened when somebody taps it, but never by itself
+// at the start: else the app hangs at every start and there is no way out. Known by the last time, by an opening that never ended, by its size
+const heavy = {
+  K: 'cantoro-oeffnet', T: 'cantoro-dauer', times() { try { return JSON.parse(localStorage.getItem(this.T)) || {}; } catch (e) { return {}; } },
+  begin(p) { if (p.id) localStorage.setItem(this.K, p.id); },
+  end(p, ms) { setTimeout(() => localStorage.removeItem(this.K), 1500); if (!p.id) return; const t = this.times(); delete t[p.id]; if (ms > 6000) t[p.id] = Math.round(ms); localStorage.setItem(this.T, JSON.stringify(Object.fromEntries(Object.entries(t).slice(-60)))); },
+  held: null, // the tab that was open and waits for a tap
+  doc: () => editor.staves.reduce((n, st) => n + ['ev', 'v2', 'v3', 'v4'].reduce((k, v) => k + ((st[v] || []).length), 0), 0) > 4000,
+  hold(id, name) { this.held = id; if (activeTab !== 'score') return; $('library').classList.remove('hidden'); renderLibrary(); if (this.said !== id) { this.said = id; toast(`„${name}“ ist sehr groß und geht beim Start nicht von selbst auf. Zum Öffnen antippen.`, 6000); } },
+  is(rec, stuck) { const d = rec.data || '', n = d.byteLength || d.size || d.length || 0; return stuck === rec.id || (this.times()[rec.id] || 0) > 6000 || n > (/\.(mxl|mscz|capx)$/i.test(rec.file || '') ? 90000 : 1200000); },
+};
+const heavyStuck = localStorage.getItem(heavy.K); localStorage.removeItem(heavy.K);
+addEventListener('pagehide', () => { if (!opening) localStorage.removeItem(heavy.K); });
 // one piece at a time: a second tap while loading waits instead of mixing two scores
 let openChain = Promise.resolve(), opening = 0;
 function openScore(xml, piece) {
@@ -978,7 +991,7 @@ function openScore(xml, piece) {
 }
 async function openScoreNow(xml, piece) {
   $('library').classList.add('hidden');
-  await scoreBusy(true, piece.name || '');
+  await scoreBusy(true, piece.name || ''); const t0 = performance.now(); heavy.begin(piece);
   try {
     origXml = xml;
     scoreTrans = (piece.settings && piece.settings.transpose) || 0;
@@ -1013,7 +1026,7 @@ async function openScoreNow(xml, piece) {
     $('library').classList.remove('hidden');
     toast('Diese Noten lassen sich leider nicht anzeigen (' + e.message + ')', 6000);
   } finally {
-    scoreBusy(false);
+    scoreBusy(false); heavy.end(piece, performance.now() - t0);
   }
 }
 
@@ -1757,6 +1770,7 @@ async function importFilesNow(files) {
 $('fileInput').onchange = (e) => { importFiles([...e.target.files]); e.target.value = ''; };
 
 async function openStored(id, extra = {}) {
+  heavy.held = null;
   const rec = await store.get('scores', id);
   if (!rec) return;
   if (docKind(rec) !== 'score' || (activeTab === 'sing' && !extra.tab)) { await singOpen(rec); return; }
@@ -3006,7 +3020,10 @@ function openMenu(on) {
 }
 // Loading the page anew: only after a question while notes are open. The browser's own reload (F5, its button) asks with a dialog of the browser
 let leaving = false;
-function reloadNow(ms = 0) { leaving = true; saveSession(); setTimeout(() => location.reload(), ms); }
+function reloadNow(ms = 0) {
+  leaving = true; saveSession(); let done = false; const go = () => { if (!done) { done = true; setTimeout(() => location.reload(), ms); } };
+  if (updWait && updWait.postMessage) { navigator.serviceWorker.addEventListener('controllerchange', go); updWait.postMessage('jetzt'); setTimeout(go, 3000); } else go(); // the version that waits takes over first
+}
 /** what would be interrupted: a text for the question, '' = nothing is open */
 function openNow() {
   if (omr.busy) return 'Die Erkennung läuft noch und wird unterbrochen.'; if (!$('library').classList.contains('hidden')) return '';
@@ -4592,7 +4609,11 @@ async function restoreSession() {
   const live = liveNow(); if (live && !params.has('tab')) { st.tab = 'sing'; st.files = 0; docView.goOn = live; }
   if (st.tab) showTab(st.tab); if (st.tab === 'sing' && (st.files || !(live || sessionStorage['cantoro-here']))) singHome();
   if (st.piece && st.tab !== 'sing') {
-    if (st.piece.kind === 'file') await openStored(st.piece.id);
+    if (st.piece.kind === 'file') {
+      const rec = await store.get('scores', st.piece.id);
+      if (rec && heavy.is(rec, heavyStuck)) { if (st.tab === 'score') heavy.hold(docs.active, rec.name); return; }
+      await openStored(st.piece.id);
+    }
     else { const d = DEMOS.find((x) => x.id === st.piece.id); if (d) await openScore(simpleToMusicXML(d), { id: d.id, kind: 'demo', name: d.title }); }
     if (st.bar > 1 && score.steps.length) score.gotoMeasure(st.bar);
     if (st.lib) $('library').classList.remove('hidden');
@@ -6011,6 +6032,7 @@ function linkTab(piece) {
   activateDoc(id, { sync: false });
   if (activeTab === 'edit') refToDoc(id);
 }
+var restoring = null; // var: the start may ask before this line
 let readerXml = null, readerGen = 0, readerChain = Promise.resolve();
 // every switch to "Ansehen" asks again; requests run one after another and an outdated one
 // (the tab or view changed meanwhile) does nothing – no dropped request, no stray library
@@ -6020,8 +6042,11 @@ function syncReader() {
   return readerChain;
 }
 async function syncReaderNow(g) {
+  if (restoring) await restoring; if (g !== readerGen || activeTab !== 'score') return; // the start opens the piece itself: not a second time
   const id = docs.active, m = docs.meta[id] || {};
   {
+    if (heavy.held === id) { heavy.hold(id, docTitle(id)); return; }
+    if (!lastTouch && !(currentPiece && currentPiece.tab === id)) { const f = m.ref ? (m.ref.kind === 'file' ? m.ref.id : '') : m.piece && !m.dirty ? m.piece : '', rec = f && await store.get('scores', f).catch(() => null); if (rec ? heavy.is(rec, heavyStuck) : !m.ref && heavy.doc()) { heavy.hold(id, docTitle(id)); return; } }
     if (m.ref) {
       const r = m.ref;
       if (currentPiece && currentPiece.kind === r.kind && currentPiece.id === (r.kind === 'gen' ? 'gen' : r.id) && currentPiece.tab === id) return;
@@ -6168,6 +6193,7 @@ function showDocTab() {
 }
 new ResizeObserver(showDocTab).observe($('dtList'));
 $('dtList').addEventListener('click', (e) => {
+  if (e.target.closest('.dt') && !e.target.closest('.dt-x, [data-x]') && heavy.held) { const h = heavy.held; heavy.held = null; if (e.target.closest('.dt').dataset.id === h) { $('library').classList.add('hidden'); viewSync(); return; } }
   const x = e.target.closest('[data-close]');
   if (x) { e.stopPropagation(); closeDoc(x.dataset.close); return; }
   const t = e.target.closest('.dt');
@@ -8935,7 +8961,7 @@ if (params.has('tab')) showTab(params.get('tab'));
 if (params.has('shared')) { showTab('score'); importShared(); }
 if (params.has('resume')) { if (lastPiece()) resumeLast(); else showTab('score'); } // home screen shortcut "Weiterüben"
 if (params.has('tab') || params.has('shared') || params.has('resume')) history.replaceState(null, '', location.pathname);
-else restoreSession();
+else restoring = restoreSession().catch((e) => console.error(e));
 if (/^#paar=/.test(location.hash)) { const t = location.hash; history.replaceState(null, '', location.pathname); setTimeout(() => paar.follow(t), 600); } // the code of a leading device, scanned with the camera app
 setTimeout(() => { sessionStorage['cantoro-here'] = 1; }, 0); // a reload goes on with the piece, a new start of "Singen" with the files
 applyScale();
@@ -9052,17 +9078,29 @@ $('lgBtn').onclick = () => openLegal();
 $('dsBtn').onclick = () => privacy({ onDone: dsSync }); dsDone.then(dsSync);
 if (greet) setTimeout(() => { if (!localStorage.getItem('cantoro-tour')) runTour(); }, 900);
 
+// ----- a new version -----
+// It is loaded in the background and waits there, complete. The page takes it over by itself as soon as nothing is interrupted
+// (then the note says what is new); while notes are open, something sounds or a window is open, a card offers it.
+let updWait = null, updAsked = false;
+const updBusy = () => {
+  try { if (openNow() || plog.busy() || pitch.running || document.querySelector('#coRun')) return true; } catch (e) { return true; }
+  const f = document.activeElement; if (f && /^(INPUT|TEXTAREA|SELECT)$/.test(f.tagName) && !/^(checkbox|range|button)$/.test(f.type)) return true;
+  return openLayers().some(([q]) => q !== '#library') || [...document.querySelectorAll('video')].some((v) => v.srcObject);
+};
+function updTry() {
+  if (!updWait || leaving) return; const start = !lastTouch && performance.now() < 15000;
+  if (updBusy()) { if (!updAsked) { updAsked = true; import('./news.js?u=' + Date.now()).then((m) => m.NEWS[0], () => null).then((n) => { if (!leaving) newsCard(n && [n], true); }); } } // it may be needed right now
+  else if ((start || document.hidden || performance.now() - lastTouch > 4000) && Date.now() - (+sessionStorage.getItem('cantoro-neu') || 0) > 20000) { sessionStorage.setItem('cantoro-neu', Date.now()); reloadNow(); return; } // never round in circles
+  clearTimeout(updTry.t); updTry.t = setTimeout(updTry, start ? 400 : 2000);
+}
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
-  const hadController = !!navigator.serviceWorker.controller;
-  let touched = false;
-  ['pointerdown', 'keydown'].forEach((ev) => window.addEventListener(ev, () => { touched = true; }, { once: true, capture: true }));
-  navigator.serviceWorker.register('sw.js').catch(() => {});
-  navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (!hadController) return;
-    // right after the start nothing is lost: take the new version at once (the note about it follows)
-    if (!touched && performance.now() < 15000) { reloadNow(); return; }
-    import('./news.js?u=' + Date.now()).then((m) => m.NEWS[0], () => null).then((n) => newsCard(n && [n], true));
-  });
+  const SW = navigator.serviceWorker, had = !!SW.controller, found = (w) => { if (w && SW.controller) { updWait = w; updTry(); } };
+  SW.register('sw.js').then((r) => {
+    found(r.waiting); const see = () => { const w = r.installing; if (w) w.addEventListener('statechange', () => { if (w.state === 'installed') found(w); }); }; see(); r.addEventListener('updatefound', see);
+    // an app that stays open for days looks for itself, too
+    let last = Date.now(); const look = () => { if (document.hidden || onStage() || Date.now() - last < 600000) return; last = Date.now(); r.update().catch(() => {}); }; document.addEventListener('visibilitychange', look); setInterval(look, 1800000);
+  }).catch(() => {});
+  SW.addEventListener('controllerchange', () => { if (!had || leaving) return; updWait = updWait || true; updTry(); }); // another window has taken it over
 }
 // ----- card: a new version was loaded -----
 function newsCard(list, ready = false) {
@@ -9231,7 +9269,7 @@ $('dtFiles').onclick = () => {
   lib.classList.toggle('hidden');
   if (!lib.classList.contains('hidden')) renderLibrary();
 };
-$('libOpen').onclick = (e) => { const b = e.target.closest('[data-id]'); if (!b) return; $('library').classList.add('hidden'); if (b.dataset.id !== docs.active) activateDoc(b.dataset.id); else viewSync(); };
+$('libOpen').onclick = (e) => { const b = e.target.closest('[data-id]'); if (!b) return; heavy.held = null; $('library').classList.add('hidden'); if (b.dataset.id !== docs.active) activateDoc(b.dataset.id); else viewSync(); };
 const libBlank = () => { $('library').classList.add('hidden'); openNewDlg(); };
 $('libNew').onclick = (e) => popMenu(e.currentTarget, [
   ['pen', 'Leeres Notenblatt …', 'Alt+N', libBlank], ['camera', 'Mit der Kamera scannen (PDF) …', '', () => openCam()], ['omr', 'Noten erkennen (Foto, PDF) …', '', () => openScan()], ['mic', 'Aus einer Aufnahme …', '', () => $('edA2N').click()], '-',
@@ -9261,3 +9299,4 @@ initKontext({
   folder: (id) => libTree.menuOf(id), send: () => sendOpen(), pop: popAt, toast, score, touch: isTouchDev, noteBar: (m) => m + 1, edit: () => notesView('edit'), find: () => openCmd(),
   playing: () => !!(score.playing || editor.play || editor.rec), full: () => toggleFullscreen(), reload: reloadApp, tab: (t) => showTab(t),
 });
+window.__gestartet = true; sessionStorage.removeItem('cantoro-rettung'); // see index.html
