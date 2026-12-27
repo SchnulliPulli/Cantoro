@@ -42,7 +42,9 @@ try {
   ok('Ordner gewählt', await tap(/use this folder/i)); ok('erlaubt', await tap(/^allow$/i)); await wait(5); pic('zurueck');
   s = await until((x) => x.f && x.f.status === 'ok' && x.f.last); ok('verbunden', s.f && s.f.status === 'ok' && !s.f.error, JSON.stringify(s)); console.log(files().join('\n')); ok('Dateien im Ordner', files().some((x) => /Cantoro\/manifest\.json$/.test(x)));
   // reload: a new document needs a new line to the app
-  await page('void setTimeout(()=>location.reload(),50)'); await wait(8); s = await until((x) => x.f && x.f.status === 'ok'); ok('nach dem Neuladen verbunden', s.f && s.f.status === 'ok', JSON.stringify(s));
+  await page('void setTimeout(()=>location.reload(),50)'); await wait(4);
+  if (screen().some((x) => /^(reload|leave)$/i.test(x[0]))) await tap(/^(reload|leave)$/i); // with notes open Cantoro asks first
+  await wait(8); s = await until((x) => x.f && x.f.status === 'ok'); ok('nach dem Neuladen verbunden', s.f && s.f.status === 'ok', JSON.stringify(s));
   // everything closed, then started anew
   sh('am force-stop de.cantoro.app; am force-stop com.android.chrome'); await wait(3); await start(); s = await until((x) => x.f && x.f.status === 'ok'); ok('nach dem Neustart verbunden', s.f && s.f.status === 'ok', JSON.stringify(s)); pic('neustart');
   const put = await page("(async()=>{const {store}=await import('/js/tools.js'),d=await import('/js/data.js');const u=new Uint8Array(2000000);for(let i=0;i<u.length;i++)u[i]=(i*7+(i>>8))&255;await store.put('scores',{id:'gross',name:'Größe Übung',file:'g.pdf',data:u.buffer,folder:'',added:1,opened:1});const t=performance.now(),r=await d.syncNow();return {r,ms:Math.round(performance.now()-t),f:d.folderState(),h:[...new Uint8Array(await crypto.subtle.digest('SHA-256',u))].map(x=>x.toString(16).padStart(2,'0')).join('')}})()");
