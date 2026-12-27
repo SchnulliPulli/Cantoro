@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+Disallow: /tests/
+Disallow: /training/
+
+Sitemap: https://cantoro.de/sitemap.xml

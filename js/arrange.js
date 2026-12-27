@@ -1,11 +1,12 @@
 // Arranging: a piece (a melody, a choir setting, a song with chord symbols …) becomes a piece for other voices or instruments.
 // plan(sc, opts) finds melody, chords and key and can be changed step by step; arrange(sc, opts) writes the new score.
-import { DIV, evLen, layout, measures, notateLine, setPartTrans, transOf, KINDS } from './editor.js';
-import { harmonize, applyChords, chordsOf, voicing, bassOf, chordPcs, transposeScore, barAt, check } from './compose.js';
+import { DIV, evLen, layout, measures, notateLine, setPartTrans, transOf, KINDS, STEPS, STEP_PC, keyAlter, bassSpell } from './editor.js';
+import { harmonize, applyChords, chordsOf, voicing, bassOf, chordPcs, transposeScore, barAt, check, modeOf } from './compose.js';
 import { enrich, setVoices, enliven, accompaniment, faults, dice, STYLE, TEXTURE, HARMONY } from './satz.js';
 export { STYLE, TEXTURE, HARMONY };
 import { lines, sungLines, reduction, roleOf } from './choir.js';
 import { analyse } from './analysis.js';
+import { chorale, hymnlike } from './choral.js';
 
 // [name, clef, lowest, highest, comfortable from, to, transposition]; sounding pitch
 const S = ['Sopran', 'G', 60, 79, 64, 75], A = ['Alt', 'G', 55, 74, 58, 69], T = ['Tenor', 'G8', 48, 67, 52, 64], B = ['Bass', 'F', 41, 62, 45, 57];
@@ -59,17 +60,21 @@ function single(sc, gi, v, low = false) {
 }
 const base = (sc, parts) => { const o = { ...copy({ ...sc, parts: [], scan: undefined }), parts }; ['scan', 'muted', 'sound', 'brk'].forEach((k) => delete o[k]); Object.values(o.meas || {}).forEach((m) => delete m.brk); return o; };
 const staffN = (sc) => sc.parts.flatMap((p) => p.staves);
-/** melody, chords and where they come from. opts: { mel: 'gi:v', per: 'measure' | 'half' | 'beat', fresh: always harmonise anew } */
-export function plan(sc, { mel = null, per = 'half', fresh = false } = {}) {
+/** melody, chords and where they come from. opts: { mel: 'gi:v', per: 'measure' | 'half' | 'beat' | 'choral' | 'auto', fresh: always harmonise anew, choral: a hymn tune may get a chord on every beat } */
+export function plan(sc, { mel = null, per = 'auto', fresh = false, choral = false } = {}) {
   const M = melodies(sc); if (!M.length) return null; const m = M.find((x) => x.gi + ':' + x.v === mel) || M[0], work = base(sc, [{ name: 'Melodie', staves: [{ clef: 'G', ev: single(sc, m.gi, m.v) }] }]);
   const L = layout(work), end = L.nMeas ? L.mStart[L.nMeas - 1] + L.mLen[L.nMeas - 1] : 0; let from = 'neu', C = [];
   const st = staffN(sc), sym = st.map((s, gi) => [gi, (s.ev || []).filter((e) => e.ch && KINDS[e.ch.k]).length]).sort((a, b) => b[1] - a[1])[0];
   if (!fresh && sym && sym[1] > 1) { C = chordsOf(sc, sym[0]); from = 'symbole'; }
   else if (!fresh && M.length > 2) { const an = analyse(sc, { symbols: 'off' }); if (an && an.chords.length) { C = an.chords.map((c) => ({ t: c.t, len: c.end - c.t, ch: { ...c.ch } })); from = 'noten'; } }
-  if (!C.length) { from = 'neu'; C = harmonize(work, 0, per).map((c) => ({ t: c.t, len: c.len, ch: c.ch })); }
+  if (!C.length) {
+    const ns = notes(work.parts[0].staves[0].ev).map((n) => ({ a: n.t, b: n.t + n.len, m: n.m })), MS = measures(work, end); from = 'neu';
+    if (per === 'choral' || (per === 'auto' && choral && hymnlike(ns, MS))) { from = 'choral'; C = chorale(ns, MS, end, modeOf(work, 0) === 'minor').map((c) => ({ ...c, ch: c.ch.k === 'maj7' && !ns.some((n) => n.a < c.t + c.len && n.b > c.t && (n.m - c.ch.r + 132) % 12 === 11) ? { ...c.ch, k: 'maj' } : c.ch, set: true })); }
+    else C = harmonize(work, 0, per === 'auto' ? 'half' : per).map((c) => ({ t: c.t, len: c.len, ch: c.ch }));
+  }
   C = C.filter((c) => c.t < end).sort((a, b) => a.t - b.t);
   // chord by chord and bar by bar, so that every one can be changed on its own
-  const out = []; C.forEach((c, i) => { const e = Math.min(end, i + 1 < C.length ? C[i + 1].t : end); for (let t = i ? c.t : 0; t < e;) { const k = L.measAt(t + 0.01), b = Math.min(e, L.mStart[k] + L.mLen[k]); if (b <= t) break; out.push({ t, len: b - t, m: k, ch: { r: c.ch.r, k: c.ch.k, ...(c.ch.b != null ? { b: c.ch.b } : {}) } }); t = b; } });
+  const out = []; C.forEach((c, i) => { const e = Math.min(end, i + 1 < C.length ? C[i + 1].t : end); for (let t = i ? c.t : 0; t < e;) { const k = L.measAt(t + 0.01), b = Math.min(e, L.mStart[k] + L.mLen[k]); if (b <= t) break; out.push({ t, len: b - t, m: k, ch: { r: c.ch.r, k: c.ch.k, ...(c.ch.b != null ? { b: c.ch.b } : {}) }, ...(c.set ? { set: true } : {}) }); t = b; } });
   return { mel: m.gi + ':' + m.v, list: M, work, chords: out, from, L };
 }
 
@@ -210,16 +215,16 @@ export function arrange(src, o) {
   const inS = (q) => { const r = C.filter((c) => c.t < q.b && c.t + c.len > q.a).map((c) => ({ ...c, t: Math.max(c.t, q.a), len: Math.min(c.t + c.len, q.b) - Math.max(c.t, q.a) })); return r; }, words = Z.words && melN.some((n) => n.syl);
   // ----- voices -----
   const parts = [], part = ([name, clef, , , , , tr], ev) => { parts.push({ name, staves: [{ clef, ev }], tr }); }, much = o.move == null ? 0.6 : o.move, r2 = dice(seed + 17);
-  const R3 = Z.v && Z.v.map(([, , lo, hi, a, b]) => [lo, hi, (a + b) / 2]), out = Z.v ? Z.v.map(() => []) : [];
+  const R3 = Z.v && Z.v.map(([, , lo, hi, a, b]) => [lo, hi, (a + b) / 2]), out = Z.v ? Z.v.map(() => []) : []; let seam = null;
   if (Z.v) for (const q of secs) {
-    const mel = melN.filter((n) => n.a >= q.a - 0.5 && n.a < q.b), CH = inS(q), rest = (k) => out[k].push(...piece(work, [], q.a, q.b)); let tx = q.tex; if (q.kind === 'intro' || !mel.length || !CH.length) { Z.v.forEach((_, k) => rest(k)); continue; }
+    const mel = melN.filter((n) => n.a >= q.a - 0.5 && n.a < q.b), CH = inS(q), rest = (k) => out[k].push(...piece(work, [], q.a, q.b)); let tx = q.tex; const prev = seam; seam = null; if (q.kind === 'intro' || !mel.length || !CH.length) { Z.v.forEach((_, k) => rest(k)); continue; }
     if (tx === 'orig') { Z.v.forEach((_, k) => out[k].push(...(cutEv(work, lines0[k], q.a, q.b) || piece(work, toNotes(lines0[k]).map((n) => ({ ...n, keep: true })), q.a, q.b, true)))); continue; }
     if (tx === 'unison') { const own = cutEv(work, lines0[0], q.a, q.b); Z.v.forEach((v, k) => { const e = copy(own), [oc] = k ? fitTo(mel, v) : [0]; if (oc) shift(e, oc); out[k].push(...e); }); continue; }
     const ld = Z.lead || 0; let at = ld, m2 = mel, d = 0; if (tx === 'tenor' && !ld) { at = Z.mid ?? (K > 3 ? 2 : 1); if (at >= K) at = 0; if (at) { const [oc, c] = fitTo(mel, Z.v[at]); if (c > 1.2) { at = 0; tx = 'flow'; } else { d = oc; m2 = mel.map((n) => ({ ...n, m: n.m + oc })); } } }
     if (tx === 'two' && K > 2) { // melody and one more voice, the others wait
       const w = setVoices(work, mel, CH, { ranges: [R3[ld], R3[ld + 1]], how: 'melody', bass: false, rnd: r2, words }); out[ld].push(...cutEv(work, lines0[0], q.a, q.b)); out[ld + 1].push(...piece(work, w[1], q.a, q.b, Z.words)); for (let k = 0; k < K; k++) if (k !== ld && k !== ld + 1) rest(k); q.at = ld; continue;
     }
-    const held = tx === 'hold' || tx === 'pulse'; let w = setVoices(work, m2, CH, { ranges: R3, at, how: held ? 'chord' : 'melody', bass: Z.bass !== false && at !== K - 1, rnd: r2, words: words && !held, colour: col });
+    const held = tx === 'hold' || tx === 'pulse'; let w = setVoices(work, m2, CH, { ranges: R3, at, how: held ? 'chord' : 'melody', bass: Z.bass !== false && at !== K - 1, rnd: r2, words: words && !held, colour: col, prev: prev && prev.at === at ? prev : null }); seam = { ...w.end, at };
     if (tx === 'flow' || tx === 'tenor' || tx === 'two') { let best = null; for (let n = 0; n < 8 && !(best && !best[0]); n++) { const u = enliven(work, w, at, { much: tx === 'flow' ? much : much * 0.6, rnd: dice(seed + 17 + q.i * 7 + n * 31), words }), f = faults(u); if (!best || f < best[0]) best = [f, u]; } w = best[1]; }
     if (held) w = w.map((l, k) => { if (k === at) return l; const h = Z.words ? sylls[tx] : null; if (tx === 'hold') return breathe(l, mel).map((n, i) => ({ ...n, src: null, word: h && (!i || l[i - 1] === undefined || n.fresh) ? h : null })); const x = []; for (const n of l) { const beat = barAt(MS, n.a).beat, st = beat > DIV ? DIV / 2 : beat; for (let t = n.a; t < n.b; t += st) x.push({ m: n.m, a: t, b: Math.min(n.b, t + st), word: h, art: !Z.words ? ['staccato'] : null }); } return x; });
     w.forEach((l, k) => out[k].push(...(k === at ? (() => { const e = cutEv(work, lines0[0], q.a, q.b); if (d) shift(e, d); return e; })() : piece(work, l, q.a, q.b, Z.words && !held))));
@@ -263,6 +268,7 @@ export function arrange(src, o) {
     // nothing goes on behind the last bar
     const stop = keep ? (P.L.nMeas ? P.L.mStart[P.L.nMeas - 1] + P.L.mLen[P.L.nMeas - 1] : 0) : T;
     sc.parts.forEach((p) => p.staves.forEach((q) => ['ev', 'v2'].forEach((k) => { const ev = q[k]; if (!ev) return; let t = total(ev); while (ev.length && ev[ev.length - 1].rest && t - evLen(ev[ev.length - 1]) >= stop - 0.5) t -= evLen(ev.pop()); })));
+    if (!keep) sc.parts.forEach((p) => p.staves.forEach((q) => ['ev', 'v2'].forEach((k) => q[k] && spellAs(q[k], C, MS, sc.fifths))));
     parts.forEach((p, i) => { if (p.tr) setPartTrans(sc, i, transOf(p.tr)); });
     if (Z.symbols || o.symbols) applyChords(sc.parts[0].staves[0], keep ? base0 : C.filter((c) => !wantBefore(c.t)));
     if (!Z.words && !Z.left) sc.sound = 'auto';
@@ -271,6 +277,16 @@ export function arrange(src, o) {
     let bad = 0; if (Z.v || !Z.left) lines(sc).slice(0, Z.v ? Z.v.length : 1).forEach((l, k) => { const r = Z.v ? Z.v[k] : M; bad += l.ns.filter((n) => n.m < r[2] || n.m > r[3]).length; });
     const uni = keep ? [] : secs.filter((q) => q.tex === 'unison' || q.tex === 'orig'), issues = Z.v ? check(sc).filter((x) => /par5|par8/.test(x.type) && !uni.some((q) => (x.t ?? timeAt(sc, x)) >= q.a && (x.t ?? timeAt(sc, x)) < q.b)).length : 0;
     return { sc, semi: s, out: bad, issues, keep, sections: keep ? [] : secs, notes: said, form, chords: keep ? base0 : C, passes, jumps, moved: 0 };
+  }
+}
+// a tone outside the key is written as the chord means it: the seventh of C7 is a B flat, not an A sharp
+function spellAs(ev, chords, MS, fifths) {
+  let t = 0, k = 0;
+  for (const e of ev) {
+    while (k + 1 < chords.length && chords[k + 1].t <= t + 0.5) k++;
+    const c = chords[k], Q = barAt(MS, t), f = (Q && Q.key) ?? fifths, A = keyAlter(f);
+    if (!e.rest && c && c.t <= t + 0.5) e.n.forEach((n) => { if (n.p || STEPS.some((s) => pos(STEP_PC[s] + A[s] - n.m) === 0) || !chordPcs(c.ch).has(pos(n.m))) return; const al = bassSpell({ ...c.ch, b: pos(n.m), bs: 0 }, f).alter; if (al) n.p = al > 0 ? 1 : -1; });
+    t += evLen(e);
   }
 }
 const timeAt = (sc, x) => { const st = staffN(sc)[x.gi]; return st ? total(st.ev.slice(0, x.ei)) : 0; };

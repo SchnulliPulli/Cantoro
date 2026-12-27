@@ -29,15 +29,15 @@ export function enrich(sc, mel, chords, level, rnd = () => 0.5) {
   if (!level || level === 'plain' || !chords.length) return chords.map((c) => ({ ...c, ch: { ...c.ch } }));
   const end = chords[chords.length - 1].t + chords[chords.length - 1].len, MS = measures(sc, end), minor = modeOf(sc, 0) === 'minor', jazz = level === 'jazz', pop = level === 'pop', rom = level === 'romantic';
   // the same chord over several bars counts as one long one
-  const C = []; for (const c of chords) { const p = C[C.length - 1]; if (p && p.ch.r === c.ch.r && p.ch.k === c.ch.k && p.ch.b === c.ch.b && !c.own && !p.own) p.len = c.t + c.len - p.t; else C.push({ ...c, ch: { ...c.ch } }); }
+  const C = []; for (const c of chords) { const p = C[C.length - 1]; if (p && p.ch.r === c.ch.r && p.ch.k === c.ch.k && p.ch.b === c.ch.b && !c.own && !p.own && !c.set) p.len = c.t + c.len - p.t; else C.push({ ...c, ch: { ...c.ch } }); }
   const out = [], put = (t, len, ch, own) => len > 0 && out.push({ t, len, ch, own }), major = (k) => ['maj', 'dom7', 'maj7', 'dom9', 'six', 'add9', 'sus4'].includes(k), isMin = (k) => /^min/.test(k);
   C.forEach((c, i) => {
     const N = C[i + 1], B = barAt(MS, c.t), beat = B.beat, T = TONIC(B.key, minor), t1 = c.t + c.len, deg = pos(c.ch.r - T), last = i === C.length - 1;
-    if (c.own) { put(c.t, c.len, c.ch, true); return; }
+    if (c.own || c.set) { put(c.t, c.len, c.ch, true); return; } // chosen by hand, or already complete with its bass
     let cut = 0, add = [];
     // a new chord on the way to the next one: it takes the last beat or the last half of a long chord
     const half = c.len >= 4 * beat ? 2 * beat : c.len >= 2 * beat ? beat : 0, try1 = (ch, w = half) => w && fits(ch, mel, t1 - w, t1) && (cut = w, add = [[w, ch]], true);
-    if (N && !N.own && half && N.ch.r !== c.ch.r) {
+    if (N && !N.own && !N.set && half && N.ch.r !== c.ch.r) {
       const r = N.ch.r, V = { r: pos(r + 7), k: jazz ? (isMin(N.ch.k) ? 'd7b9' : 'dom9') : 'dom7' }, isV = c.ch.r === V.r, to = pos(r - T), two = { r: pos(r + 2), k: jazz ? (isMin(N.ch.k) ? 'hdim' : 'min9') : 'min7' };
       if (isV && major(c.ch.k)) { // a dominant: suspended or prepared by the second degree
         const w = c.len / 2 >= beat ? Math.round(c.len / 2 / beat) * beat : 0;
@@ -83,8 +83,10 @@ export function byBar(sc, list, end) {
 
 // ---------- part writing ----------
 /** mel: notes of the melody { m, a, b, e, held }; ranges [[lo, hi, mid]] top to bottom; at: index of the voice with the melody.
- *  how: 'melody' (every syllable), 'beat', 'chord' (only when the chord changes) -> note lists of all voices */
-export function setVoices(sc, mel, chords, { ranges, at = 0, how = 'melody', bass = true, rnd = () => 0.5, words = false, colour = false }) {
+ *  how: 'melody' (every syllable), 'beat', 'chord' (only when the chord changes); prev: where the section before ended ({ v, ch, key }) -> note lists of all voices, .end = the last chord */
+// a voice that steps on is better than one that keeps singing the same tone (compared with Bach's chorales)
+const W = { step: 0.05, same: 0.5, stay: 1.2 };
+export function setVoices(sc, mel, chords, { ranges, at = 0, how = 'melody', bass = true, rnd = () => 0.5, words = false, colour = false, prev = null }) {
   const K = ranges.length, end = Math.max(chords[chords.length - 1].t + chords[chords.length - 1].len, ...mel.map((n) => n.b)), MS = measures(sc, end), minor = modeOf(sc, 0) === 'minor', S = [], cuts = new Set(chords.map((c) => c.t));
   const chAt = (t) => { let lo = 0, hi = chords.length - 1; while (lo < hi) { const q = (lo + hi + 1) >> 1; if (chords[q].t <= t) lo = q; else hi = q - 1; } return chords[lo]; };
   mel.forEach((n, i) => {
@@ -119,15 +121,15 @@ export function setVoices(sc, mel, chords, { ranges, at = 0, how = 'melody', bas
     let c = 0; const same = P.ch.r === N.ch.r && P.ch.k === N.ch.k, T = TONIC(P.key, minor), lead = pos(T + 11), sev = KINDS[P.ch.k].iv[3];
     for (let i = 0; i < K; i++) {
       if (i === at) continue; const d = Math.abs(n[i] - p[i]), low = bass && i === K - 1;
-      c += d * (low ? 0.07 : 0.17) + (d > 7 ? (low && d === 12 ? 0.5 : 2.4) : d > 4 && !low ? 0.7 : 0) + (d === 6 ? 0.9 : 0) + (i === 0 && !d ? 0.35 : 0);
-      if (!same && p[i] % 12 === lead && N.ch.r === T && n[i] - p[i] !== 1) c += low ? 2 : 1; if (!same && sev >= 9 && sev < 12 && pos(p[i]) === pos(P.ch.r + sev) && ![0, -1, -2].includes(n[i] - p[i])) c += 1.3;
+      c += (d <= 2 ? d * W.step : d * (low ? 0.07 : 0.17)) + (d ? 0 : same ? W.same : W.stay) + (d > 7 ? (low && d === 12 ? 0.5 : 2.4) : d > 4 && !low ? 0.7 : 0) + (d === 6 ? 0.9 : 0) + (i === 0 && !d ? 0.35 : 0);
+      if (!same && p[i] % 12 === lead && N.ch.r === T && n[i] - p[i] !== 1) c += low ? 2 : 1; if (!same && sev >= 9 && sev < 12 && pos(p[i]) === pos(P.ch.r + sev) && ![0, -1, -2].includes(n[i] - p[i])) c += 4;
       if (i && n[i] > p[i - 1]) c += 0.8; if (i < K - 1 && n[i] < p[i + 1]) c += 0.8;
     }
     if (same && bass && at !== K - 1 && p[K - 1] !== n[K - 1]) c += 0.4;
     for (let i = 0; i < K; i++) for (let j = i + 1; j < K; j++) { const a = n[i] - p[i], b = n[j] - p[j]; if (!a || !b || (a > 0) !== (b > 0)) { if (a && b && j === K - 1 && i === 0) c -= 0.35; continue; } const x = pos(p[i] - p[j]), y = pos(n[i] - n[j]); if (x === y && (y === 7 || y === 0)) c += 14; else if (!i && j === K - 1 && (y === 7 || y === 0) && Math.abs(a) > 2) c += 1.2; }
     return c;
   };
-  let beam = null, last = null; const way = [];
+  let beam = prev ? [{ v: prev.v, cost: 0, total: 0, from: null }] : null, last = prev; const way = [];
   for (const q of S) {
     q.ch = chAt(q.a).ch; let st = states(q);
     if (!st.length && q.ch.b != null) { const { b, ...rest } = q.ch; q.ch = rest; st = states(q); }
@@ -136,7 +138,8 @@ export function setVoices(sc, mel, chords, { ranges, at = 0, how = 'melody', bas
     last = q; way.push(q);
   }
   let z = beam[0]; for (let i = way.length - 1; i >= 0; i--) { way[i].v = z.v; z = z.from; }
-  return ranges.map((_, k) => { if (k === at) return mel; const l = []; for (const q of way) { const p = l[l.length - 1]; if (p && p.b === q.a && p.m === q.v[k] && (!q.n || (how !== 'melody' && !(words && q.n.syl && how === 'beat')))) { p.b = q.b; continue; } l.push({ m: q.v[k], a: q.a, b: q.b, ch: q.ch, key: q.key, src: q.n && q.n.src }); } return l; });
+  const all = ranges.map((_, k) => { if (k === at) return mel; const l = []; for (const q of way) { const p = l[l.length - 1]; if (p && p.b === q.a && p.m === q.v[k] && (!q.n || (how !== 'melody' && !(words && q.n.syl && how === 'beat')))) { p.b = q.b; continue; } l.push({ m: q.v[k], a: q.a, b: q.b, ch: q.ch, key: q.key, src: q.n && q.n.src }); } return l; });
+  { const q = way[way.length - 1]; all.end = { v: q.v, ch: q.ch, key: q.key }; } return all;
 }
 
 // ---------- moving inner voices ----------
@@ -149,23 +152,28 @@ export function enliven(sc, voices, at, { much = 0.6, rnd = () => 0.5, words = f
   const room = (t, k) => (busy.get(t) || 0) < k, take = (t) => busy.set(t, (busy.get(t) || 0) + 1);
   for (let i = K - 1; i >= 0; i--) {
     if (i === at) continue; const l = V[i], o = [];
+    // new tones only where no parallels arise with any other voice, from the tone before to the one after next
+    const add = (k, list) => {
+      const p = o.slice(-2), z = l.slice(k + 1, k + 3), a = p.length ? p[0].a : l[k].a, b = z.length ? z[z.length - 1].b : l[k].b, rest = V.filter((_, j) => j !== i).map((x) => { let lo = 0, hi = x.length; while (lo < hi) { const q = (lo + hi) >> 1; if (x[q].b <= a) lo = q + 1; else hi = q; } const w = []; while (lo < x.length && x[lo].a < b) w.push(x[lo++]); return w; });
+      if (faults([[...p, ...list, ...z], ...rest]) > faults([[...p, l[k], ...z], ...rest])) return false; o.push(...list); return true;
+    };
     for (let k = 0; k < l.length; k++) {
       const n = l[k], N = l[k + 1], P = o[o.length - 1], B = barAt(MS, n.a), beat = B.beat, len = n.b - n.a, sc2 = scale(n.key ?? B.key, minor), joined = N && N.a === n.b, d = joined ? N.m - n.m : 0, bar = Math.floor(n.a / beat);
       // suspension: the tone before is held (sung again) on the strong beat and falls by a step
       if (P && P.b === n.a && P.m - n.m > 0 && P.m - n.m <= 2 && len >= beat && (n.a - B.start) % (2 * beat) === 0 && i < K - 1 && room(bar, 1) && rnd() < much * 0.9) {
         const w = len >= 2 * beat && rnd() < 0.5 ? beat : beat / 2; let ok = good(i, P.m, n.a, n.a + w, P.m, n.m); for (let j = 0; ok && j < K - 1; j++) if (j !== i) { const x = sounding(V[j], n.a + 0.5); if (x && pos(x.m) === pos(n.m)) ok = false; }
-        if (ok) { take(bar); o.push({ ...n, m: P.m, b: n.a + w, slS: true, tie: !words }); o.push({ ...n, a: n.a + w, src: null, slE: true }); continue; }
+        if (ok && add(k, [{ ...n, m: P.m, b: n.a + w, slS: true, tie: !words }, { ...n, a: n.a + w, src: null, slE: true }])) { take(bar); continue; }
       }
       // passing notes fill a third (in the bass also a fourth), late in the note
       if (joined && Math.abs(d) >= 3 && Math.abs(d) <= (i === K - 1 ? 5 : 4) && len >= beat && room(bar, 2) && rnd() < much) {
         const s = Math.sign(d), mid = []; for (let m = n.m + s; m !== N.m; m += s) if (sc2.has(pos(m))) mid.push(m); const w = len >= 2 * beat && mid.length === 1 ? beat : beat / 2, pick = mid.length === 1 ? mid : mid.length === 2 && len >= 1.5 * beat ? mid : [];
         const u = pick.length === 2 ? beat / 2 : w, st = n.b - u * pick.length;
-        if (pick.length && st > n.a && pick.every((m, q) => good(i, m, st + q * u, st + (q + 1) * u, q ? pick[q - 1] : n.m, pick[q + 1] ?? N.m))) { take(bar); o.push({ ...n, b: st, slS: true }); pick.forEach((m, q) => o.push({ ...n, m, a: st + q * u, b: st + (q + 1) * u, src: null, ...(q === pick.length - 1 ? { slE: true } : {}) })); continue; }
+        if (pick.length && st > n.a && pick.every((m, q) => good(i, m, st + q * u, st + (q + 1) * u, q ? pick[q - 1] : n.m, pick[q + 1] ?? N.m)) && add(k, [{ ...n, b: st, slS: true }, ...pick.map((m, q) => ({ ...n, m, a: st + q * u, b: st + (q + 1) * u, src: null, ...(q === pick.length - 1 ? { slE: true } : {}) }))])) { take(bar); continue; }
       }
       // a long tone moves to its neighbour and back while the melody rests on one
       const M = sounding(V[at], n.a + len / 2); if (len >= 3 * beat && i < K - 1 && room(bar + 1, 1) && M && M.b - M.a >= 2 * beat && rnd() < much * 0.8) {
         const up = [1, 2].map((x) => n.m + x).find((m) => sc2.has(pos(m))), dn = [1, 2].map((x) => n.m - x).find((m) => sc2.has(pos(m))), a = n.a + beat, x = [dn, up].find((m) => m != null && good(i, m, a, a + beat, n.m, n.m));
-        if (x != null) { take(bar + 1); o.push({ ...n, b: a, slS: true }, { ...n, m: x, a, b: a + beat, src: null }, { ...n, a: a + beat, src: null, slE: true }); continue; }
+        if (x != null && add(k, [{ ...n, b: a, slS: true }, { ...n, m: x, a, b: a + beat, src: null }, { ...n, a: a + beat, src: null, slE: true }])) { take(bar + 1); continue; }
       }
       o.push(n);
     }
@@ -179,7 +187,7 @@ export function faults(voices) {
   const at = [...new Set(voices.flatMap((l) => l.map((n) => n.a)))].sort((a, b) => a - b); let bad = 0, prev = null; const ix = voices.map(() => 0);
   for (const t of at) {
     const now = voices.map((l, k) => { while (ix[k] < l.length && l[ix[k]].b <= t) ix[k]++; const n = l[ix[k]]; return n && n.a <= t ? n.m : null; });
-    if (prev) for (let i = 0; i < now.length; i++) for (let j = i + 1; j < now.length; j++) { const a = prev[i], b = prev[j], c = now[i], d = now[j]; if (a == null || b == null || c == null || d == null || a === c || b === d || (c > a) !== (d > b)) continue; const x = pos(a - b); if ((x === 7 || x === 0) && x === pos(c - d)) bad++; }
+    if (prev) for (let i = 0; i < now.length; i++) for (let j = i + 1; j < now.length; j++) { const a = prev[i], b = prev[j], c = now[i], d = now[j]; if (a == null || b == null || c == null || d == null || a === c || b === d || (c > a) !== (d > b)) continue; const x = Math.abs(a - b) % 12; if ((x === 7 || x === 0) && x === Math.abs(c - d) % 12) bad++; }
     prev = now;
   }
   return bad;

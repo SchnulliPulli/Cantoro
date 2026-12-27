@@ -51,10 +51,10 @@
   "screenshots": [
     {
       "src": "icons/screen-wide.png",
-      "sizes": "1600x740",
+      "sizes": "1600x900",
       "type": "image/png",
       "form_factor": "wide",
-      "label": "Klavier mit großen Tasten"
+      "label": "Ein Lied für Chor arrangieren"
     },
     {
       "src": "icons/screen-narrow.png",

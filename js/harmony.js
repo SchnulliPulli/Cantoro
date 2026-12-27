@@ -3,7 +3,7 @@
 //
 // All positions are measure index + offset in whole notes (the units of the player's steps).
 import { xmlDoc } from './xmldoc.js';
-import { STEPS, STEP_PC, keyAlter, spell, KINDS, rootSpell, chordLabel } from './editor.js';
+import { STEPS, STEP_PC, keyAlter, spell, KINDS, rootSpell, bassSpell, chordLabel } from './editor.js';
 import { parseChord } from './compose.js';
 
 const kids = (el, name) => (el ? [...el.children].filter((c) => c.localName === name) : []);
@@ -620,7 +620,7 @@ function harmonyNode(doc, ch, fifths) {
   const k = add(h, 'kind', K.xml);
   k.setAttribute('text', K.txt);
   if (ch.b != null && ch.b !== ch.r) {
-    const b = rootSpell(ch.b, fifths);
+    const b = bassSpell(ch, fifths);
     const be = add(h, 'bass');
     add(be, 'bass-step', b.step);
     if (b.alter) add(be, 'bass-alter', b.alter);

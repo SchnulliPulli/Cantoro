@@ -696,11 +696,11 @@ function navTo(t) {
   if (t === 'play' && isPhone && settings.playKeys && !pianoMode && !reader.on()) setPianoMode(true); // keys-only fullscreen: phones only
 }
 const mini = setupMini({ settings, save: () => saveSettings(), down: (m, v) => userDown(m, v), up: (m) => userUp(m), nameOf: (m) => noteName(m, settings.naming), ico, where: () => activeTab === 'sing' || activeTab === 'score', onChange: (on) => { document.querySelectorAll('[data-mini]').forEach((b) => b.classList.toggle('on', on)); } });
-const TOOL_TABS = ['voice', 'trainer', 'tune', 'tools', 'arrange', 'guitar'];
+const TOOL_TABS = ['voice', 'trainer', 'tune', 'tools', 'guitar'];
 document.querySelectorAll('.tab[data-tab], #bottomNav [data-tab]').forEach((b) => b.addEventListener('click', () => { if (b.dataset.tab === 'edit') editorMenu(b); else navTo(b.dataset.tab); }));
-/** "Editor" has two parts, chosen in a small menu under the entry */
+/** "Editor" has three parts, chosen in a small menu under the entry */
 function editorMenu(b) {
-  popMenu(b, [['pen', '<b>Notensatz</b>', 'Alt+7', () => navTo('edit'), activeTab === 'edit' || null], ['omr', omr.busy ? '<b>Noten erkennen</b> <em class="pm-run">läuft</em>' : '<b>Noten erkennen</b>', 'Alt+0', () => navTo('scan'), activeTab === 'scan' || null]]);
+  popMenu(b, [['pen', '<b>Notensatz</b>', 'Alt+7', () => navTo('edit'), activeTab === 'edit' || null], ['omr', omr.busy ? '<b>Noten erkennen</b> <em class="pm-run">läuft</em>' : '<b>Noten erkennen</b>', 'Alt+0', () => navTo('scan'), activeTab === 'scan' || null], ['arr', '<b>Arrangieren</b>', '', () => navTo('arrange'), activeTab === 'arrange' || null]]);
 }
 $('toolsBar').onclick = (e) => { const b = e.target.closest('[data-tab]'); if (b) navTo(b.dataset.tab); };
 document.addEventListener('visibilitychange', () => { if (document.hidden && mit && !score.playing) mit.close(); });
@@ -721,7 +721,7 @@ function showTab(t) {
   plog.area = t === 'trainer' ? trainerMode : t;
   if (t === 'trainer' && trainerMode === 'dash') renderDash();
   $('pageTitle').textContent = TITLES[t] || '';
-  const ed = t === 'scan' ? 'edit' : t; // writing and scanning are the two parts of the editor
+  const ed = t === 'scan' || t === 'arrange' ? 'edit' : t; // writing, scanning and arranging are the parts of the editor
   document.querySelectorAll('#bottomNav [data-tab], .tabs [data-tab]').forEach((b) => b.classList.toggle('active', b.dataset.tab === ed));
   ['bnMore', 'tabMore'].forEach((id) => $(id).classList.toggle('active', (TOOL_TABS.includes(t) && !(t === 'voice' && easy())) || t === 'settings'));
   document.querySelectorAll('#menu [data-tab]').forEach((b) => b.classList.toggle('on', b.dataset.tab === t));
@@ -3004,7 +3004,7 @@ $('fbKeys').onclick = () => { $('kbFold').click(); placeFocusBar(); fbWake(); };
 document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && scoreFocus && !pianoMode) setScoreFocus(false); });
 
 // ---------------- menu ----------------
-const TITLES = { sing: 'Noten · Singen', edit: 'Editor · Notensatz', play: 'Klavier', score: 'Noten', scan: 'Editor · Noten erkennen', voice: 'Gesangscoach', trainer: 'Training', tools: 'Metronom', settings: 'Einstellungen', guitar: 'Gitarre', arrange: 'Arrangieren', tune: 'Stimmgerät' };
+const TITLES = { sing: 'Noten · Singen', edit: 'Editor · Notensatz', play: 'Klavier', score: 'Noten', scan: 'Editor · Noten erkennen', voice: 'Gesangscoach', trainer: 'Training', tools: 'Metronom', settings: 'Einstellungen', guitar: 'Gitarre', arrange: 'Editor · Arrangieren', tune: 'Stimmgerät' };
 function openMenu(on) {
   $('menu').classList.toggle('hidden', !on);
   if (on) {
@@ -6823,7 +6823,7 @@ $('edGrace').onclick = () => editor.addGrace(true);
 // one search for everything: areas, pieces, settings and – in the editor – all its functions
 document.body.append($('cmdPal'), $('popMenu')); // the menu lies above every dialog
 let cmdSel = 0, cmdHits = [], cmdAll = [];
-const SEARCH_AREAS = [['play', 'Klavier', 'Tasten spielen'], ['score', 'Noten', 'Partitur ansehen üben'], ['edit', 'Editor: Notensatz', 'Noten bearbeiten schreiben ändern'], ['scan', 'Editor: Noten erkennen', 'Noten scannen Kamera Foto PDF Notenerkennung OMR'], ['voice', 'Gesangscoach Toro', 'Gesang Einsingen Atem Stimme singen Stimme Tonhöhe einsingen'], ['trainer', 'Training', 'Üben Gehörbildung Noten lesen Übungsplan'], ['tune', 'Stimmgerät', 'stimmen Kammerton'], ['tools', 'Metronom & Aufnahmen', 'Takt Tempo Aufnahme'], ['arrange', 'Arrangieren', 'Chorsatz SATB Klaviersatz Streichquartett Bläser Leadsheet Begleitung Arrangement'], ['guitar', 'Gitarre', 'Griffe Akkorde Griffbrett'], ['settings', 'Einstellungen', '']];
+const SEARCH_AREAS = [['play', 'Klavier', 'Tasten spielen'], ['score', 'Noten', 'Partitur ansehen üben'], ['edit', 'Editor: Notensatz', 'Noten bearbeiten schreiben ändern'], ['scan', 'Editor: Noten erkennen', 'Noten scannen Kamera Foto PDF Notenerkennung OMR'], ['voice', 'Gesangscoach Toro', 'Gesang Einsingen Atem Stimme singen Stimme Tonhöhe einsingen'], ['trainer', 'Training', 'Üben Gehörbildung Noten lesen Übungsplan'], ['tune', 'Stimmgerät', 'stimmen Kammerton'], ['tools', 'Metronom & Aufnahmen', 'Takt Tempo Aufnahme'], ['arrange', 'Editor: Arrangieren', 'Chorsatz SATB Klaviersatz Streichquartett Bläser Leadsheet Begleitung Arrangement'], ['guitar', 'Gitarre', 'Griffe Akkorde Griffbrett'], ['settings', 'Einstellungen', '']];
 function searchItems(recs) {
   const go = (id, g, label, run, more = '') => ({ id, g, label, run, more });
   const files = () => { navTo('score'); $('library').classList.remove('hidden'); renderLibrary(); };
@@ -7051,7 +7051,7 @@ $('eaHarm').onclick = () => {
   const minor = modeOf(editor.sc, editor.staff) === 'minor';
   toast(`${n} Akkorde gesetzt${minor ? ' (Moll)' : ''}: ${segs.map((s) => s.deg).filter((d, i, a) => i === 0 || d !== a[i - 1]).slice(0, 12).join(' – ')}`, 4000);
 };
-// ----- Arrangieren: a page of its own under Tools -----
+// ----- Arrangieren: a page of its own, the third part of the editor -----
 let arr = null;
 async function openArrange(target = null) {
   if (target) { arrWant = target; showTab('arrange'); return; }
@@ -9052,7 +9052,7 @@ function tourSteps(which) {
     { el: navEl('sing'), demo: 'blaettern', title: 'Singen', text: 'Nur das Blatt, für Probe und Auftritt. Am Rand tippen <b>blättert</b>, in der Mitte tippen zeigt die Knöpfe. Mit dem Stift <b>zeichnest</b> du ein.', before: tab('sing') },
     { el: navEl('score'), demo: 'hoeren', title: 'Üben', text: 'Ein Stück <b>anhören, mitsingen und üben</b>, langsamer, in Schleifen oder nur mit deiner Stimme.', before: files(true) },
     { el: shownEl('#library', '#libList'), demo: 'datei', title: 'Deine Dateien', text: 'MuseScore, capella, MusicXML, MIDI, PDF und Fotos – in Ordnern sortiert, in Setlisten und Sammlungen. Unter <b>Neu</b> findest du auch freie Noten (IMSLP).', before: files(true) },
-    { el: navEl('edit'), demo: 'erkennen', title: 'Editor', text: 'Ein Menü mit zwei Teilen: im <b>Notensatz</b> schreibst du Noten, <b>Noten erkennen</b> macht aus Foto oder PDF spielbare Noten. Das offene Stück kommt beim Wechsel mit.', before: files(false) },
+    { el: navEl('edit'), demo: 'erkennen', title: 'Editor', text: 'Ein Menü mit drei Teilen: im <b>Notensatz</b> schreibst du Noten, <b>Noten erkennen</b> macht aus Foto oder PDF spielbare Noten, <b>Arrangieren</b> setzt ein Stück für andere Stimmen. Das offene Stück kommt beim Wechsel mit.', before: files(false) },
     { el: shownEl('#edTabs'), demo: 'schreiben', title: 'Notensatz', text: 'Fünf Reiter führen zu allen Zeichen. Eine eigene Tour dazu findest du dort unter <b>Ansicht</b> (Auge).', before: reg('notes') },
     { el: shownEl('#tabMore', '#bnMore'), demo: 'mitsingen', toro: 'happy', title: 'Mehr', text: 'Einstellungen und Tools: der <b>Gesangscoach</b> Toro, <b>Training</b> (Gehör, Noten lesen), <b>Stimmgerät</b>, <b>Metronom</b>, <b>Gitarre</b>.', before: tab('play') },
     { el: shownEl('#findBtn', '.top [data-act="find"]'), title: 'Suchen', text: `Findet Stücke, Funktionen und Einstellungen${touch ? '' : ' – auch mit <b>Strg+K</b>'}. Schneller als jedes Menü.`, before: tab('play') },
@@ -9086,7 +9086,7 @@ function runTour(which) {
 }
 $('tourBtn').onclick = () => runTour();
 // a new user: the welcome, right after it the privacy notice, then the chosen tour. Everybody else: the notice (if not answered yet), then what is new
-const greet = !localStorage.getItem('cantoro-tour') && !params.has('tab') && !params.has('shared') && !params.has('resume');
+const greet = !localStorage.getItem('cantoro-tour') && !/^#(impressum|datenschutz|nutzung|lizenzen)$/.test(location.hash) && !params.has('tab') && !params.has('shared') && !params.has('resume');
 const dsDone = new Promise((r) => setTimeout(r, 500)).then(() => (greet ? false : privacyFirst())); spendeStart();
 const dsSync = () => { $('dsRow').classList.toggle('hidden', !canGive()); $('dsUp').checked = gives(); };
 $('dsUp').onchange = () => { decide($('dsUp').checked); toast($('dsUp').checked ? 'Danke! Berichtigte Takte helfen jetzt beim Training.' : 'Es wird nichts mehr hochgeladen.', 2200); };

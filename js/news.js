@@ -1,6 +1,12 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 173, items: [
+    '„Arrangieren“ steht jetzt im Menü „Editor“, neben Notensatz und Noten erkennen. Am Handy passt die Seite wieder auf den Bildschirm.',
+    'Bessere Chorsätze: Kirchenlieder bekommen Akkorde wie in einem Bach-Choral, je Schlag einen. Weniger Tonwiederholungen, saubere Stimmführung.',
+    'Akkorde und Töne richtig geschrieben: H7/D# statt H7/Eb, B statt Ais im C7.',
+    'Neue Seite „Über Cantoro“ zum Weitergeben (unter „Mehr“ ganz unten).',
+  ] },
   { v: 172, items: [
     'Partituren lesen: Stimmen werden sicherer zugeordnet, auch bei nur einer Seite, großer Trommel oder Sopran und Alt auf einer Zeile.',
     'Partituren lesen geht schneller, vor allem an PCs mit vielen Prozessorkernen. Laptops mit zwei Grafikchips werden nach dem starken gefragt.',

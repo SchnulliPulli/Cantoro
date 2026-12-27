@@ -318,11 +318,13 @@ Im Notensatz geht das auch später: **Stück → Weitere Strophen**. In der dunk
     ['Aus einer Aufnahme', 'Im Notensatz unter **Eingabe** wandelst du eine Aufnahme oder Audiodatei in Noten um. Am besten geht ein einzelnes Klavier oder eine einzelne Stimme.'],
   ] },
   { id: 'arr', ico: 'spark', name: 'Arrangieren', sub: 'Für Chor, Klavier oder Ensemble setzen', tab: 'arrange', items: [
-    ['Ein Stück neu setzen', `1. **Mehr → Arrangieren**, Stück wählen.
+    ['Ein Stück neu setzen', `1. **Editor → Arrangieren**, Stück wählen.
 2. Besetzung und Stil wählen, zum Beispiel vierstimmiger Chor, klassisch.
 3. Anhören. Der Cursor läuft in den Noten und im Bild mit, Antippen springt.
 4. Einen Abschnitt antippen und für ihn einen anderen Satz wählen.
-5. **Andere Fassung** zeigt weitere Lösungen. Gefällt es, als neues Stück übernehmen.
+5. **Andere Fassung** zeigt weitere Lösungen. Gefällt es, mit **Anlegen** als neues Stück übernehmen.
+
+Hat das Stück noch keine Akkorde und ist die Melodie ein ruhiges Kirchenlied, bekommt der Chor Akkorde wie in einem Bach-Choral: je Schlag einen, mit eigener Basslinie. Unter **Akkorde → Neu finden** kannst du das auch selbst wählen oder ruhigere Akkorde nehmen.
 
 Akkorde lassen sich ändern, Stimmen beim Anhören stumm schalten.`, ['Arrangieren öffnen', 'arrange']],
   ] },

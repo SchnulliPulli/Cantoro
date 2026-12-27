@@ -140,6 +140,16 @@ export function rootSpell(pc, fifths, pref = 0) {
   }
   return sp;
 }
+/** the bass of a chord is written as the third, fifth … of its root: B7/D#, not B7/Eb */
+export function bassSpell(ch, fifths) {
+  if (!ch.bs) {
+    const r = rootSpell(ch.r, fifths, ch.s), d = (ch.b - ch.r + 12) % 12, n = d === 3 && !KINDS[ch.k].iv.includes(3) ? 0 : { 1: 1, 2: 1, 3: 2, 4: 2, 5: 3, 6: 4, 7: 4, 8: 4, 9: 6, 10: 6, 11: 6 }[d] || 0;
+    if (n && KINDS[ch.k].iv.some((i) => i % 12 === d)) {
+      const step = STEPS[(STEPS.indexOf(r.step) + (d === 9 && ch.k !== 'dim7' ? 5 : n)) % 7], alter = ((ch.b - STEP_PC[step] + 18) % 12) - 6; if (Math.abs(alter) < 2) return { ...r, step, alter };
+    }
+  }
+  return rootSpell(ch.b, fifths, ch.bs);
+}
 export function stepName(step, alter, naming) {
   if (naming === 'de') {
     if (step === 'B') return alter === -1 ? 'B' : alter === 0 ? 'H' : 'H#';
@@ -151,7 +161,7 @@ export function chordLabel(ch, fifths = 0, naming = 'de') {
   if (!ch) return '';
   const r = rootSpell(ch.r, fifths, ch.s);
   let t = stepName(r.step, r.alter, naming) + KINDS[ch.k].txt;
-  if (ch.b != null && ch.b !== ch.r) { const b = rootSpell(ch.b, fifths, ch.bs); t += '/' + stepName(b.step, b.alter, naming); }
+  if (ch.b != null && ch.b !== ch.r) { const b = bassSpell(ch, fifths); t += '/' + stepName(b.step, b.alter, naming); }
   return t;
 }
 
@@ -933,7 +943,7 @@ export function toMusicXML(sc, opt = {}) {
                 const r = rootSpell(e.ch.r, F, e.ch.s);
                 const K = KINDS[e.ch.k];
                 let h = `<harmony print-frame="no"><root><root-step>${r.step}</root-step>${r.alter ? `<root-alter>${r.alter}</root-alter>` : ''}</root><kind text="${esc(K.txt)}">${K.xml}</kind>`;
-                if (e.ch.b != null && e.ch.b !== e.ch.r) { const b = rootSpell(e.ch.b, F, e.ch.bs); h += `<bass><bass-step>${b.step}</bass-step>${b.alter ? `<bass-alter>${b.alter}</bass-alter>` : ''}</bass>`; }
+                if (e.ch.b != null && e.ch.b !== e.ch.r) { const b = bassSpell(e.ch, F); h += `<bass><bass-step>${b.step}</bass-step>${b.alter ? `<bass-alter>${b.alter}</bass-alter>` : ''}</bass>`; }
                 if (e.ch.k === 'add9') h += '<degree><degree-value>9</degree-value><degree-alter>0</degree-alter><degree-type>add</degree-type></degree>';
                 o.push(h + staffTag + '</harmony>');
               }

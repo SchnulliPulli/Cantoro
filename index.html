@@ -10,6 +10,8 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Cantoro">
 <title>Cantoro – Klavier, Noten & Stimme</title>
+<link rel="canonical" href="https://cantoro.de/">
+<meta property="og:type" content="website"><meta property="og:locale" content="de_DE"><meta property="og:site_name" content="Cantoro"><meta property="og:title" content="Cantoro: Noten-App für Chor, Gesang und Klavier"><meta property="og:description" content="Noten aus Foto oder PDF erkennen, Chorstimmen üben, Noten schreiben und arrangieren. Direkt im Browser, auch offline."><meta property="og:url" content="https://cantoro.de/"><meta property="og:image" content="https://cantoro.de/icons/vorschau.jpg"><meta name="twitter:card" content="summary_large_image">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
@@ -144,7 +146,7 @@ try { const p = new URLSearchParams(location.search), s = JSON.parse(localStorag
   if (/^(sing|score|edit|scan|arrange|voice|trainer|tune|guitar|tools|settings)$/.test(t)) { document.documentElement.dataset.boot = t; A.dataset.tab = t; }
   // the same look as before the reload: keyboard folded away, controls at the side
   if (s && s.look && (!t || t === s.tab) && s.look.w === innerWidth) { A.classList.add(...s.look.c); if (s.look.sub) A.dataset.sub = s.look.sub; } } catch (e) { /* first start */ }
-window.bootNav = (q) => { const t = document.documentElement.dataset.boot; if (t) document.querySelectorAll(q + ' [data-tab], ' + q + ' .active').forEach((b) => b.classList.toggle('active', b.dataset.tab === (t === 'scan' ? 'edit' : t))); };
+window.bootNav = (q) => { const t = document.documentElement.dataset.boot; if (t) document.querySelectorAll(q + ' [data-tab], ' + q + ' .active').forEach((b) => b.classList.toggle('active', b.dataset.tab === (/^(scan|arrange)$/.test(t) ? 'edit' : t))); };
 </script>
   <header class="topbar">
     <div class="brand" title="Cantoro"><svg class="logo"><use href="#i-logo"/></svg><span class="brand-text">Cantoro</span></div>
@@ -153,7 +155,7 @@ window.bootNav = (q) => { const t = document.documentElement.dataset.boot; if (t
       <button class="tab" data-tab="sing" role="tab" title="Singen: Noten vom Blatt, für Probe und Auftritt"><svg class="i"><use href="#i-sing"/></svg><span class="tl">Singen</span></button>
       <button class="tab" data-tab="score" role="tab" title="Üben: anhören, mitsingen, mitspielen (Alt+2)"><svg class="i"><use href="#i-music"/></svg><span class="tl">Üben</span></button>
       <button class="tab active" data-tab="play" role="tab" title="Klavier (Alt+1)"><svg class="i"><use href="#i-piano"/></svg><span class="tl">Klavier</span></button>
-      <button class="tab" data-tab="edit" role="tab" aria-haspopup="menu" title="Editor: Notensatz (Alt+7) oder Noten erkennen (Alt+0)"><svg class="i"><use href="#i-pen"/></svg><span class="tl">Editor</span><svg class="i sm tab-caret"><use href="#i-down"/></svg></button>
+      <button class="tab" data-tab="edit" role="tab" aria-haspopup="menu" title="Editor: Notensatz (Alt+7), Noten erkennen (Alt+0), Arrangieren"><svg class="i"><use href="#i-pen"/></svg><span class="tl">Editor</span><svg class="i sm tab-caret"><use href="#i-down"/></svg></button>
       <button class="tab lite-on" data-tab="voice" role="tab" title="Coach: singen üben mit Toro"><svg class="i"><use href="#i-toro"/></svg><span class="tl">Coach</span></button>
       <button class="tab" id="tabMore" role="tab" aria-haspopup="menu" title="Mehr: Tools, Einstellungen, Klang, Hilfe"><svg class="i"><use href="#i-menu"/></svg><span class="tl">Mehr</span></button>
     </nav><script>bootNav('.tabs');</script>
@@ -188,7 +190,6 @@ window.bootNav = (q) => { const t = document.documentElement.dataset.boot; if (t
     <button data-tab="trainer"><svg class="i"><use href="#i-target"/></svg><span>Training</span></button>
     <button data-tab="tune"><svg class="i"><use href="#i-fork"/></svg><span>Stimmgerät</span></button>
     <button data-tab="tools"><svg class="i"><use href="#i-metro"/></svg><span>Metronom</span></button>
-    <button data-tab="arrange"><svg class="i"><use href="#i-arr"/></svg><span>Arrangieren</span></button>
     <button data-tab="guitar"><svg class="i"><use href="#i-guitar"/></svg><span>Gitarre</span></button>
   </nav>
 
@@ -1533,7 +1534,6 @@ window.bootNav = (q) => { const t = document.documentElement.dataset.boot; if (t
       <button class="ml" data-tab="trainer"><svg class="i"><use href="#i-target"/></svg>Training</button>
       <button class="ml" data-tab="tune"><svg class="i"><use href="#i-fork"/></svg>Stimmgerät</button>
       <button class="ml" data-tab="tools"><svg class="i"><use href="#i-metro"/></svg>Metronom</button>
-      <button class="ml" data-tab="arrange"><svg class="i"><use href="#i-arr"/></svg>Arrangieren</button>
       <button class="ml" data-tab="guitar"><svg class="i"><use href="#i-guitar"/></svg>Gitarre</button>
     </div>
     <div class="menu-sec">Klang</div>
@@ -1559,6 +1559,7 @@ window.bootNav = (q) => { const t = document.documentElement.dataset.boot; if (t
     </div>
     <button class="ml easy-sw" data-act="easy"><svg class="i"><use href="#i-spark"/></svg><span></span></button>
     <button class="ver-line lg-line" data-act="legal">Impressum &amp; Datenschutz</button>
+    <a class="ver-line lg-line" href="info/" target="_blank" rel="noopener">Über Cantoro</a>
     <button class="ver-line ver-no"></button>
     <button class="menu-close" data-close>Schließen</button>
   </div>
