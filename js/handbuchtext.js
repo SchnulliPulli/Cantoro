@@ -199,7 +199,8 @@ Cantoro spielt über den Lautsprecher und hört gleichzeitig zu. Mit Kopfhörern
     ['Es wird nichts gehört', `- Näher ans Mikrofon gehen, Lautsprecher leiser stellen.
 - Prüfen, ob der Browser das Mikrofon erlaubt (Schloss-Zeichen neben der Adresse).
 - Singst du eine Oktave höher oder tiefer: Profi → **Andere Oktave zählt auch**.
-- Keine andere App darf das Mikrofon gerade benutzen.`],
+- Keine andere App darf das Mikrofon gerade benutzen.
+- iPhone und iPad: Hilft das nicht, die App einmal ganz schließen und neu öffnen.`],
   ] },
   { id: 'piano', ico: 'piano', name: 'Klavier', sub: 'Tasten, PC-Tastatur, MIDI, Noten darüber', tab: 'play', items: [
     ['Spielen', `Mit Fingern, Maus, PC-Tastatur oder MIDI-Klavier. In der Leiste über den Tasten stehen Oktave, Tastengröße, Schieben, Metronom und Pedal. Tippst du weiter unten auf die Taste, wird der Ton lauter (abschaltbar).

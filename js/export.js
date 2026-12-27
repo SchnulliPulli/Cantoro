@@ -5,7 +5,9 @@ import { drumPitch } from './drums.js';
 const toMusicXML = (sc, o) => xmlOf(hasTrans(sc) ? scoreInView(sc, true) : sc, o);
 const concert = (sc) => (hasTrans(sc) ? scoreInView(sc, false) : sc);
 import { loadOSMD } from './score.js';
-import { PAGE_FORMATS, layoutOf, partLayoutOf, layOut } from './pagelay.js';
+import { PAGE_FORMATS, layoutOf, partLayoutOf, layOut, preLay } from './pagelay.js';
+import { readIn } from './osmdfast.js';
+import { patchDrawer, linesOf } from './nachzeichnen.js';
 export { PAGE_FORMATS, layoutOf, partLayoutOf };
 import { projectObj, readProjectObj } from './schema.js';
 
@@ -294,15 +296,17 @@ async function pages(sc, { format = null, zoom = null, multiRest = null, marks =
   document.body.appendChild(host);
   try {
     const title = credits && lay.title;
+    let t0 = performance.now(); const rest = async () => { if (performance.now() - t0 > 40) { await new Promise((r) => setTimeout(r)); t0 = performance.now(); } }; // taps in between are answered
     const osmd = new lib.OpenSheetMusicDisplay(host, { percussionOneLineCutoff: 0, autoResize: false, backend: 'svg', drawTitle: title, drawSubtitle: title, drawComposer: title, drawLyricist: title, drawPartNames: true, autoBeam: false, pageFormat: endless ? 'Endless' : 'A4_P', drawCredits: title, pageBackgroundColor: '#ffffff', autoGenerateMultipleRestMeasuresFromRestMeasures: multiRest != null ? multiRest : lay.multiRest });
-    await osmd.load(marks ? toMusicXML(sc, { view: true, marks }) : xmlOf(sc, { view: true })); // as shown: written or concert view
+    await readIn(osmd, marks ? toMusicXML(sc, { view: true, marks }) : xmlOf(sc, { view: true })); // as shown: written or concert view
     const copy = title && !endless ? String((osmd.Sheet.Copyright || {}).text || '').replace(/\s+/g, ' ').trim() : ''; if (!endless) osmd.EngravingRules.RenderCopyright = false; // stands in the foot line
     if (!endless) osmd.setCustomPageFormat(Math.round((1000 * W) / H), 1000);
     osmd.zoom = zoom != null ? zoom : lay.zoom;
     // a scan keeps the lines of the sheet, but they are only used when wanted ("wie Original")
     osmd.partStarts = Object.keys(sc.meas || {}).filter((m) => sc.meas[m].head).map(Number);
-    const res = layOut(osmd, lay, { page: endless ? null : {}, own: orig || !sc.flow, keep: orig && !lay.mpl && !lay.lps && !lay.bpp && osmd.Sheet.SourceMeasures.some((m) => m.printNewSystemXml || m.printNewPageXml) });
-    const all = [...host.querySelectorAll('svg')], svgs = all.map((s, i) => {
+    const how = { page: endless ? null : {}, own: orig || !sc.flow, keep: orig && !lay.mpl && !lay.lps && !lay.bpp && osmd.Sheet.SourceMeasures.some((m) => m.printNewSystemXml || m.printNewPageXml) }; let res; if (patchDrawer(lib), osmd.Sheet.SourceMeasures.length * osmd.Sheet.Staves.length > 60) await preLay(osmd, lay, how);
+    const lines = linesOf(() => { res = layOut(osmd, lay, how); }); for (const x of lines) { x.show(); await rest(); }
+    const all = [...host.querySelectorAll('svg')], svgs = []; for (const [i, s] of all.entries()) { await rest();
       const c = s.cloneNode(true), w = s.width.baseVal.value, h = s.height.baseVal.value;
       c.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
       c.setAttribute('xmlns:xlink', 'http://www.w3.org/1999/xlink');
@@ -314,8 +318,8 @@ async function pages(sc, { format = null, zoom = null, multiRest = null, marks =
         if (foot) put(foot.slice(0, 110), l, 'start');
         if (lay.pageNo && all.length > 1) { if (foot || lay.foot) put(`${i + 1} / ${all.length}`, z, 'end'); else put(`– ${i + 1} –`, vb[0] + vb[2] / 2, 'middle'); }
       }
-      return { svg: only != null && only !== i ? '' : new XMLSerializer().serializeToString(c), w, h };
-    });
+      svgs.push({ svg: only != null && only !== i ? '' : new XMLSerializer().serializeToString(c), w, h });
+    }
     if (sc.verses && title && only == null) { const V = await import('./verses.js'); versePage(V, sc.verses, svgs, host, all, lay, endless); }
     svgs.info = res; if (geo) svgs.geo = places(osmd, svgs); return svgs;
   } finally { host.remove(); }

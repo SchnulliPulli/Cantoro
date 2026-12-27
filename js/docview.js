@@ -457,7 +457,7 @@ export class DocView {
   look2() { let n = 0; for (const P of this.pages) if (P.cv.width) { let ok = true; try { const g = P.cv.getContext('2d'); ok = !(g.isContextLost && g.isContextLost()) && g.getImageData(P.cv.width >> 1, P.cv.height >> 1, 1, 1).data[3] > 0; } catch (e) { ok = false; } if (!ok) { if (P.task) { P.rough = false; P.cv.width = P.cv.height = 0; P.el.classList.add('dv-wait'); } else this.drop(P); n++; } } for (const P of this.pages) if (P.bad) { P.bad = 0; P.fail = 0; P.el.classList.remove('dv-bad'); n++; } if (this.rec) this.lazyRender(); return n; }
   // paints a page of the file, turned and cut, into a canvas of pw × ph
   async paint(cv, S, rot, c, pw, ph, P = null) {
-    const cw = c[2] - c[0], ch = c[3] - c[1];
+    const cw = c[2] - c[0], ch = c[3] - c[1], pic = S.load ? await S.load() : S.img;
     cv.width = pw; cv.height = ph;
     const g = cv.getContext('2d'); if (!g) throw new Error('zu wenig Speicher');
     if (S.pg) {
@@ -469,7 +469,7 @@ export class DocView {
       const RW = pw / cw, RH = ph / ch, side = rot % 180;
       g.fillStyle = '#fff'; g.fillRect(0, 0, pw, ph);
       g.translate(-c[0] * RW + RW / 2, -c[1] * RH + RH / 2); g.rotate((rot * Math.PI) / 180);
-      const w = side ? RH : RW, h = side ? RW : RH; g.drawImage(S.img, -w / 2, -h / 2, w, h);
+      const w = side ? RH : RW, h = side ? RW : RH; g.drawImage(pic, -w / 2, -h / 2, w, h);
       if (S.hi) { g.globalCompositeOperation = 'multiply'; g.fillStyle = '#ffe27a'; for (const [x, y, a, b] of S.hi) g.fillRect((x - 0.5) * w, (y - 0.5) * h, a * w, b * h); g.globalCompositeOperation = 'source-over'; } // the own voice
       g.setTransform(1, 0, 0, 1, 0, 0);
     }

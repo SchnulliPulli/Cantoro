@@ -7,11 +7,11 @@ import { readCapx, roleOf } from './capella.js';
 import { playOrder, navFromXML } from './navorder.js';
 import { expressionOf, voiced, drumVel } from './express.js';
 import { patchOssia } from './editor.js';
-import { patchSkyline } from './osmdfast.js';
+import { patchSkyline, readIn } from './osmdfast.js';
 import { tenorClef } from './musicxml.js';
 import { layOut, layReset, partLines, tooTall } from './pagelay.js';
 
-const OSMD_URL = new URL('../vendor/opensheetmusicdisplay.min.js', import.meta.url).href;
+const OSMD_URL = new URL('../vendor/osmd-schritte.min.js', import.meta.url).href;
 let osmdPromise = null;
 export function loadOSMD() {
   if (window.opensheetmusicdisplay) return Promise.resolve(window.opensheetmusicdisplay);
@@ -158,7 +158,7 @@ export class ScorePlayer {
       clearTimeout(rt);
       // turning the device: first the old picture in the new size, then the new lines
       if (this.renderedW && cssZoom()) this.page.style.zoom = this.cz * Math.min(1, w / this.renderedW);
-      rt = setTimeout(() => requestAnimationFrame(() => setTimeout(() => this.rerender())), this.renderedW ? 180 : 0);
+      rt = setTimeout(() => requestAnimationFrame(() => setTimeout(() => this.redo())), this.renderedW ? 180 : 0);
     };
     // tap on a measure to jump there
     this.container.addEventListener('click', (e) => {
@@ -170,7 +170,7 @@ export class ScorePlayer {
   }
 
   measureAt(cx, cy) {
-    const gs = this.osmd && this.osmd.GraphicSheet;
+    const gs = !this.moving && this.osmd && this.osmd.GraphicSheet;
     const svgs = [...this.page.querySelectorAll('svg')];
     if (!svgs.length || !gs) return null;
     const pages = gs.MusicPages || [];
@@ -195,7 +195,7 @@ export class ScorePlayer {
 
   // the note (step) under the mouse / finger: nearest note column in the measure that was hit
   noteAt(cx, cy) {
-    const gs = this.osmd && this.osmd.GraphicSheet;
+    const gs = !this.moving && this.osmd && this.osmd.GraphicSheet;
     const svgs = [...this.page.querySelectorAll('svg')];
     if (!svgs.length || !gs || !this.steps.length) return null;
     const pages = gs.MusicPages || [];
@@ -294,8 +294,9 @@ export class ScorePlayer {
   // own bars per line, lines per page or distances
   ownLay() { const l = this.lay || {}; return !!(l.mpl || l.lps || (l.sys && l.sys !== 1) || (l.staff && l.staff !== 1)); }
   renderSheet() {
-    this.late = this.late || new Late({ scroller: () => this.scroller, unit: () => 10 * this.osmd.zoom * (this.cz || 1), busy: () => this.playing, done: () => { if (this.onDrawn) this.onDrawn(this.osmd); } });
-    const n = this.osmd.Sheet ? this.osmd.Sheet.SourceMeasures.length * this.osmd.Sheet.Staves.length : 0; this.late.collect(n > 260, () => this.renderAll());
+    this.prep = (this.prep || 0) + 1; // a layout still under way in small steps is out of date now
+    this.late = this.late || new Late({ scroller: () => this.scroller, unit: () => 10 * this.osmd.zoom * (this.cz || 1), busy: () => this.playing, done: (rows) => { if (this.onDrawn) this.onDrawn({ GraphicSheet: { MeasureList: rows } }); } });
+    const n = this.osmd.Sheet ? this.osmd.Sheet.SourceMeasures.length * this.osmd.Sheet.Staves.length : 0; this.late.collect(n > 40, () => this.renderAll());
   }
   renderAll() {
     this.layRes = null; clearTimeout(this.zoomT); this.page.style.zoom = ''; this.cz = 1;
@@ -339,7 +340,7 @@ export class ScorePlayer {
   redrawSoon(wait = 0) {
     if (!this.steps.length || !this.osmd) { this.layoutView(); return; }
     clearTimeout(this.soonT); this.hooks.onBusy && this.hooks.onBusy(true);
-    this.soonT = setTimeout(() => requestAnimationFrame(() => { this.soonT = setTimeout(() => { try { this.rerender(true); } finally { this.hooks.onBusy && this.hooks.onBusy(false); } }); }), wait);
+    this.soonT = setTimeout(() => requestAnimationFrame(() => { this.soonT = setTimeout(async () => { try { await this.redo(true); } finally { this.hooks.onBusy && this.hooks.onBusy(false); } }); }), wait);
   }
   // the sheet is enlarged at once as a picture; it is laid out anew when the fingers rest, so
   // zooming also works while playing
@@ -350,7 +351,7 @@ export class ScorePlayer {
     this.zoom = this.view.fit;
     this.previewZoom(this.zoom / (this.drawnZoom || this.zoom));
     clearTimeout(this.zoomT);
-    this.zoomT = setTimeout(() => { if (!this.rescale()) this.rerender(true); }, 180);
+    this.zoomT = setTimeout(() => { if (!this.rescale()) this.redo(true); }, 180);
   }
   previewZoom(f) {
     this.page.style.transformOrigin = '0 0';
@@ -359,7 +360,7 @@ export class ScorePlayer {
   // keep the cursor in view (top third), like turning pages; pauses briefly after manual scrolling
   scrollToCursor(ignoreUser = false) {
     const el = this.osmd && this.osmd.cursor && this.osmd.cursor.cursorElement;
-    if (!el || el.style.display === 'none') return;
+    if (!el || el.style.display === 'none' || this.moving) return; // being laid out anew: the places are not final yet
     if (!ignoreUser && performance.now() - this.userScrollAt < 3500) return;
     const sc = this.scroller;
     const r = el.getBoundingClientRect(), c = sc.getBoundingClientRect();
@@ -377,7 +378,20 @@ export class ScorePlayer {
   }
 
   // between the big steps of a long piece the page shows that it is alive
-  breathe(xml) { return xml.length > 400000 ? new Promise((r) => setTimeout(r, 40)) : null; }
+  breathe(xml) { return xml.length > 60000 ? new Promise((r) => setTimeout(r, xml.length > 400000 ? 40 : 12)) : null; }
+  get long() { const S = this.osmd && this.osmd.Sheet; return !!S && S.SourceMeasures.length * S.Staves.length > 40; }
+  // Laying out a long piece takes a phone many seconds. Here it is done in steps of a moment, so taps, the picture and the
+  // sound go on; the drawing that follows takes over the result. Says no when something else came in between
+  async prepare() {
+    const O = this.osmd, c = O && O.graphic && O.graphic.calculator, run = this.prep = (this.prep || 0) + 1; if (!c || !c.calculateSteps || !this.long || this.ownLay() || (this.view.format === 'Original' && this.breaks && this.breaks.any)) return true;
+    if (this.late) this.late.drop(); const zoom = this.page.style.zoom; layReset(O); if (this.view.format === 'Endless' || !zoom) this.layoutView(); this.page.style.zoom = ''; const w = this.page.offsetWidth; this.page.style.zoom = zoom; if (!w) return true;
+    partLines(O, (O.partStarts = (this.breaks && this.breaks.heads) || [])); if (O.quick) O.quick();
+    const R = O.EngravingRules, vis = () => O.Sheet.Instruments.map((i) => +i.Visible).join(''), key = () => [O.zoom, this.page.offsetWidth, vis(), JSON.stringify(R.PageFormat && R.PageFormat.idString)].join(), g = O.graphic, was = [O.zoom, vis()].join();
+    O.sheet.pageWidth = w / O.zoom / 10; R.PageHeight = R.PageFormat && !R.PageFormat.IsUndefined ? O.sheet.pageWidth / R.PageFormat.aspectRatio : 100001;
+    const want = [O.zoom, w, vis(), JSON.stringify(R.PageFormat && R.PageFormat.idString)].join(); let t = performance.now(); delete c.calculate; this.moving = run;
+    try { for (const it = c.calculateSteps(); !it.next().done;) if (performance.now() - t > 40) { await new Promise((r) => setTimeout(r)); if (run !== this.prep || O.graphic !== g || was !== [O.zoom, vis()].join()) return run === this.prep; t = performance.now(); } } finally { if (this.moving === run) this.moving = 0; }
+    c.calculate = function () { delete this.calculate; if (key() !== want) this.calculate(); }; return true;
+  }
   async load(xml, title) {
     this.stop(true); if (this.late) this.late.drop();
     await this.init();
@@ -386,9 +400,9 @@ export class ScorePlayer {
       if (typeof xml === 'string') xml = namedParts(xml);
       this.breaks = ScorePlayer.breaksOf(xml); this.origKey = null;
       const draw = async (x) => {
-        await this.osmd.load(typeof x === 'string' ? x.replace(/<tremolo type="(start|stop)"/g, '<tremolo type="single"') : x, title); // beams between two notes cannot be drawn, strokes can
+        await readIn(this.osmd, typeof x === 'string' ? x.replace(/<tremolo type="(start|stop)"/g, '<tremolo type="single"') : x, title); // beams between two notes cannot be drawn, strokes can
         try { this.nav = navFromXML(x); } catch (e) { this.nav = null; }
-        await this.breathe(xml); this.renderSheet(); await this.breathe(xml);
+        await this.breathe(xml); await this.prepare(); this.renderSheet(); await this.breathe(xml);
       };
       try { await draw(xml); } catch (err) {
         // the drawing library stumbles over something: open a tidied copy without added chord symbols instead
@@ -401,9 +415,9 @@ export class ScorePlayer {
       }
     } finally { this.loading = false; }
     this.osmd.cursor.show();
-    this.xml = xml;
+    this.xml = xml; await this.breathe(xml);
     try { this.written = writtenTempi(xml); } catch (e) { console.warn('Tempo', e); this.written = null; }
-    this.buildExpression();
+    await this.breathe(xml); this.buildExpression(); await this.breathe(xml);
     this.buildSteps();
     this.staves = this.describeStaves();
     this.staffMix = this.staves.map(() => ({ vol: 0.8, mute: false, solo: false }));
@@ -553,6 +567,11 @@ export class ScorePlayer {
     return [this.staves[0].id];
   }
 
+  // the same, but a long piece is laid out in small steps first
+  async redo(keepPlace = false) {
+    if (!this.osmd || this.loading) return; if (this.steps.length && this.long && !await this.prepare()) return;
+    this.rerender(keepPlace);
+  }
   rerender(keepPlace = false) {
     if (!this.osmd || this.loading) return;
     if (!this.steps.length) { this.layoutView(); return; }

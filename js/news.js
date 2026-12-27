@@ -1,6 +1,14 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 167, items: [
+    'Viel weniger Hänger am Handy: Bei langen Stücken sind nur noch die Zeilen rund um den Bildschirm gezeichnet. Wechseln zwischen den Bereichen, Scrollen, Zoomen und Drehen stocken kaum noch.',
+    'Lange Stücke öffnen in kleinen Schritten, die App bleibt dabei bedienbar. In Singen ist ein langes Stück beim zweiten Öffnen fast sofort da.',
+    'Die Angaben zu deinen Dateien werden nur noch gelesen, wenn du gerade nichts antippst. Abspielen im Editor startet auch bei langen Stücken ohne Stocken.',
+    'Auch während Noten erkannt werden, reagiert die App jetzt schneller: Das Vorbereiten der Bilder läuft im Hintergrund.',
+    'Üben: Die Taktzahl in der schwebenden Leiste läuft wieder mit.',
+    'iPhone und iPad: Das Mikrofon ließ sich nicht einschalten („AudioSession … not compatible“). Das ist behoben.',
+  ] },
   { v: 166, items: [
     'Tempo behoben: Nach jedem „rit.“ blieb der Player langsamer, bei vielen davon fast bis zum Stillstand. Jetzt kommt das Tempo danach zurück.',
     'Große Stücke öffnen etwa doppelt so schnell: Die sichtbaren Zeilen kommen zuerst, der Rest wird im Hintergrund gezeichnet.',

@@ -22,6 +22,7 @@ Anleitung: `tests/scan/README.md`. Kurz:
 |---|---|
 | `js/omr.js` | Einstieg (`recogniseSmart`, `toScore`), altes Verfahren als Ersatz |
 | `js/omrcore.js`, `js/omrnet.js`, `js/omrworker.js` | neuronales Netz: Notenlinien, Zeichen, Bögen |
+| `js/omrvor.js` | Bild vor dem Lesen gerade drehen, Größe schätzen und reparieren, in einem eigenen Worker (`ready`, `sized` in `js/omrnet.js`) |
 | `js/omrbild.js` | Bild vor dem Lesen reparieren (ausgebleichte Köpfe und Balken) |
 | `js/omrclef.js`, `js/omrbalken.js` | im Bild nachsehen: kleine Schlüsselwechsel, vier Balken (Vierundsechzigstel) |
 | `js/omrscore.js` | aus Zeichen werden Takte: Rhythmus, Triolen, Stimmen, Bögen |
@@ -67,6 +68,12 @@ Text: `js/handbuchtext.js` (ein Kapitel je Bereich), Anzeige: `js/handbuch.js`. 
 
 ## Tempo
 `js/tempo.js` liest das Tempo und alle Wechsel aus den Noten (nicht OSMD: das kennt nur ein Tempo je Takt und übersieht Halbe = 60) und zeichnet die Liste „Tempo im Stück“. Beim Üben gesetzte Wechsel stehen in `rec.settings.tempi`, im Editor in `sc.tempo` und `sc.meas[m].tempo`.
+
+## Lange Stücke, Geschwindigkeit
+Nichts darf das Handy länger als etwa eine halbe Sekunde blockieren. `js/nachzeichnen.js`: nur die Zeilen um den Bildschirm sind in der Seite (über hunderttausend Elemente bremsen sonst jeden Wechsel). `prepare` in `js/score.js` und `preLay` in `js/pagelay.js`: Anordnen in kleinen Schritten; dafür hat `vendor/osmd-schritte.min.js` gegenüber dem Original Schritt-Fassungen einiger Methoden (siehe `vendor/OSMD-LICENSE.txt`). `js/blattlager.js`: fertige Seiten für Singen. Player geben immer nur die nächsten Sekunden an den Ton.
+
+## Mikrofon
+Immer über `openMic()` in `js/mikro.js` öffnen, nie direkt: iPhone und iPad erlauben die Aufnahme nur, wenn vorher die Art der Tonausgabe umgestellt wird (Test: `node tests/mikro.test.mjs`).
 
 ## Weitere Tests
 `node tests/schema.test.mjs`, `node tests/takt.test.mjs`, `node tests/tempo.test.mjs` (rit./accel. im Player), `node tests/syncore.test.mjs`, `node tests/rhythm.test.mjs`, `node tests/singcap.test.mjs`, `node tests/spende.test.mjs` (Cloudflare-Worker), `node tests/mscz.test.mjs` (MuseScore-Dateien), `node tests/mitsing.test.mjs` (Mitsingen trotz Lautsprecher: `js/echo.js`, `js/mitsing.js`), `node tests/mithoeren.test.mjs` (Singen: Mikrofon findet die Stelle, `js/mithoeren.js`)

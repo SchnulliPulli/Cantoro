@@ -6,6 +6,7 @@ import { transposeScore } from './compose.js';
 import { sungLines, lines } from './choir.js';
 import { perform } from './express.js';
 import { layout } from './editor.js';
+import { idOf, take, put as keepSheet } from './blattlager.js';
 
 const KEEP = []; // the last sheets, engraved: [key, sheet]
 const cut = (v) => +v.toFixed(4);
@@ -26,17 +27,19 @@ export async function sheet(sc0, o = {}) {
   if (o.screen) { // a page is as large as the screen: big notes, no margins to speak of
     const [w, h] = o.screen, k = w < 600 ? 0.72 : w < 900 ? 0.86 : 1; opt.paper = [(w * 595.28) / 794, (h * 595.28) / 794]; opt.zoom = k * (o.size || 1); opt.lay = { format: 'A4_P', mx: w < 600 ? 2.5 : 6, my: w < 600 ? 3 : 6, mpl: 0, lps: 0, bpp: 0, pageNo: false, foot: '', tsize: w < 600 ? 0.75 : 1 };
   }
-  const P = await _render.pages(sc, opt), geo = P.geo.map((b) => b && { ...b, st: Object.fromEntries(Object.entries(b.st).map(([g, v]) => [map ? map[g] ?? g : g, v])) });
-  const src = await Promise.all(P.map(async (p) => {
-    const img = new Image(); img.src = URL.createObjectURL(new Blob([p.svg], { type: 'image/svg+xml' }));
-    await new Promise((ok, no) => { img.onload = ok; img.onerror = () => no(new Error('Seite konnte nicht gezeichnet werden')); }); return { ratio: p.w / p.h, img };
-  }));
+  const at = idOf(`${localStorage.getItem('cantoro-ver') || ''}|${key}`), had = await take(at); let P = had && had.pages; if (!P) { P = await _render.pages(sc, opt); setTimeout(() => keepSheet(at, P, P.geo), 1500); }
+  const geo = (had ? had.geo : P.geo).map((b) => b && { ...b, st: Object.fromEntries(Object.entries(b.st).map(([g, v]) => [map ? map[g] ?? g : g, v])) });
+  // a page becomes a picture when it is looked at; only the last few stay in the memory
+  const open = [], src = P.map((p) => { const S = { ratio: p.w / p.h, img: null, load: async () => {
+    if (S.img) return S.img; const img = new Image(), u = URL.createObjectURL(new Blob([typeof p.svg === 'string' ? p.svg : await p.svg()], { type: 'image/svg+xml' })); img.src = u;
+    await new Promise((ok, no) => { img.onload = ok; img.onerror = () => no(new Error('Seite konnte nicht gezeichnet werden')); }); S.img = img; open.push([S, u]); if (open.length > 8) { const [o, v] = open.shift(); URL.revokeObjectURL(v); o.img = null; } return img;
+  } }; return S; });
   if (own && !(o.only && V.length > 1)) for (const [p, S] of src.entries()) { // a band behind the own staff, one per line
     S.hi = []; for (const b of geo) if (b && b.p === p) for (const g of own.gis) { const s = b.st[g]; if (s) S.hi.push([b.x, s[0] - s[1] * 0.5, b.w, s[1] * 2]); }
   }
   const s = { src, geo, sc: whole, key, sig: `${src.length}|${geo.map((b) => (b ? [b.p, cut(b.x), cut((Object.values(b.st)[0] || [0])[0])] : '-')).join(';')}`, voices: V, own };
   s.sig = String([...s.sig].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7)); KEEP.push([key, s]);
-  if (KEEP.length > 4) for (const q of KEEP.shift()[1].src) URL.revokeObjectURL(q.img.src); return s;
+  if (KEEP.length > 4) KEEP.shift(); return s;
 }
 
 // ---------- tied to the bars ----------

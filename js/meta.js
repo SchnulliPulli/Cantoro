@@ -94,7 +94,15 @@ export function putMeta(sc, n) {
 // an entry of the files: what was found, and over it what was typed in there
 export const shown = (m) => (m ? { ...pick(m), ...(m.own || {}) } : {});
 export const pick = (o) => Object.fromEntries(KEYS.filter((k) => o && o[k]).map((k) => [k, String(o[k]).trim()]));
-export function fromXml(xml, name = '') { const sc = fromMusicXML(xml); return { ...pick(metaOf(sc, name)), f: facts(sc) }; }
+// a very long piece: only what stands in its head, without reading every note (that would stop a phone for seconds)
+function headOf(xml) {
+  const un = (t) => t.replace(/<[^>]*>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n)).replace(/&amp;/g, '&').trim(), one = (re, s = xml) => { const m = re.exec(s); return m ? un(m[1]) : ''; };
+  const head = xml.slice(0, 200000), f = { bars: 0, words: /<lyric\b/.test(xml) }, a = xml.indexOf('<part '), z = xml.indexOf('</part>', a); if (a < 0) return null; const part = xml.slice(a, z); f.bars = (part.match(/<measure[ >]/g) || []).length - (/<measure[^>]*implicit="yes"/.test(part.slice(0, 600)) ? 1 : 0);
+  const k = +one(/<fifths>([^<]*)/, part) || 0, m = one(/<mode>([^<]*)/, part); if (m) f.key = m === 'minor' ? MIN[k] + '-Moll' : MAJ[k] + '-Dur'; f.fifths = k; const b = one(/<beats>([^<]*)/, part), t = one(/<beat-type>([^<]*)/, part); if (b && t) f.time = `${b}/${t}`;
+  f.parts = [...head.matchAll(/<part-name[^>]*>([\s\S]*?)<\/part-name>/g)].map((x) => un(x[1])).filter(Boolean).slice(0, 24); f.cast = f.parts.length > 1 ? `${f.parts.length} Stimmen` : f.parts[0] || '';
+  const who = (t2) => one(new RegExp(`<creator[^>]*type="${t2}"[^>]*>([\\s\\S]*?)</creator>`), head); return { sc: { title: one(/<movement-title>([\s\S]*?)<\/movement-title>/, head) || one(/<work-title>([\s\S]*?)<\/work-title>/, head), composer: who('composer'), lyricist: who('lyricist'), copyright: one(/<rights[^>]*>([\s\S]*?)<\/rights>/, head) }, f };
+}
+export function fromXml(xml, name = '') { if (xml.length > 500000) { const h = headOf(xml); if (h) return { ...pick(metaOf(h.sc, name)), f: h.f }; } const sc = fromMusicXML(xml); return { ...pick(metaOf(sc, name)), f: facts(sc) }; }
 // all words a search looks through
 export const metaText = (m) => (m ? [...Object.values(shown(m)), m.f && m.f.key, m.f && m.f.cast, m.f && m.f.lang, m.f && m.f.time, ...((m.f && m.f.parts) || [])].filter(Boolean).join(' ') : '');
 

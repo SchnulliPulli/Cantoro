@@ -1,3 +1,4 @@
+import { openMic } from './mikro.js';
 import { metaOf, putMeta, fromXml as metaXml, facts as metaFacts, factLine, lenText, shown, metaText, stale, fresh, ofFileName, pick as pickMeta } from './meta.js';
 import { setupExtra, MENU as EXTRA_MENU } from './extraui.js';
 import { form as metaForm, read as readMeta } from './metaui.js';
@@ -877,7 +878,7 @@ const score = new ScorePlayer({
     singStart: () => mit.begin(), onSing: (n) => mit.plan(n),
     onBusy: (on) => { $('viewPill').classList.toggle('vm-busy', on); $('viewMenu').classList.toggle('vm-busy', on); if (on) return; syncView(); const r = score.layRes; if (!r) return; const w = r.want, g = r.got, t = [w.mpl > g.mpl && `${w.mpl} Takte je Zeile`, w.lps > g.lps && `${w.lps} Zeilen je Seite`].filter(Boolean); if (t.length) toast(`${t.join(' und ')} wären zu klein zum Lesen. Gezeigt: ${[w.mpl > g.mpl && `${g.mpl} ${g.mpl > 1 ? 'Takte' : 'Takt'}`, w.lps > g.lps && `${g.lps} ${g.lps > 1 ? 'Zeilen' : 'Zeile'}`].filter(Boolean).join(', ')}.`, 4000); },
     onStats: () => updateScoreStats(),
-    onStep: () => { put($('barNum'), score.currentMeasure()); showTempo(); markCurrentMeasure(); updateSeek(); if (scoreFocus) put($('fbBar'), `Takt ${score.currentMeasure()} / ${score.measureCount}`); syncSkipRest(); if (score.playing && mediaEl && lastMsBar !== score.currentMeasure()) { lastMsBar = score.currentMeasure(); syncMediaSession(); } },
+    onStep: () => { put($('barNum'), score.currentMeasure()); showTempo(); markCurrentMeasure(); updateSeek(); barNow(); syncSkipRest(); if (score.playing && mediaEl && lastMsBar !== score.currentMeasure()) { lastMsBar = score.currentMeasure(); syncMediaSession(); } },
     onTarget: (t) => onScoreTarget(t),
     currentSung: () => (pitch.running && pitch.stableMidi != null ? pitch.stableMidi - settings.transpose : null),
     onRate: (r, acc) => {
@@ -1295,9 +1296,11 @@ settings.acc = { ...DEFAULTS.acc, ...(settings.acc || {}) };
 // thorough bass: organ for singers, harpsichord for instruments; everything else piano
 const accInst = () => (settings.acc.inst !== 'auto' ? settings.acc.inst : !scoreHarm || scoreHarm.used !== 'figures' ? 'grand' : (score.staves || []).some((s) => s.role !== 'Instrument') ? 'organ' : 'harpsichord');
 const ACC_SRC = { symbols: 'Akkordsymbolen', figures: 'Generalbass-Ziffern', notes: 'den Noten erkannt' };
-function analyzeHarmony() {
-  scoreHarm = null;
-  if (curXml) {
+// Recognising the chords of a long piece takes a phone a while: only when they are needed (accompaniment on, or chords in the sheet)
+let harmLater = false;
+function analyzeHarmony(now = false) {
+  scoreHarm = null; harmLater = !now && !!curXml && curXml.length > 400000 && settings.acc.style === 'off' && !settings.acc.show;
+  if (curXml && !harmLater) {
     try { scoreHarm = analyze(curXml, settings.acc.src); } catch (e) { console.warn('harmony', e); }
   }
   rebuildAcc();
@@ -1309,7 +1312,7 @@ function displayXml() {
   try { return injectHarmony(xml, scoreHarm, settings.naming); } catch (e) { console.warn(e); return xml; }
 }
 function rebuildAcc() {
-  const a = settings.acc;
+  const a = settings.acc; if (harmLater && (a.style !== 'off' || a.show)) { analyzeHarmony(true); return; }
   const ok = !!(scoreHarm && scoreHarm.chords.some((c) => c.ch));
   score.accByMeas = ok ? accompaniment(scoreHarm, a.style === 'off' ? a.last || 'auto' : a.style, { bass: a.bass }) : null;
   score.acc.on = ok && a.style !== 'off';
@@ -1323,7 +1326,7 @@ function syncAccUI() {
   $('accVol').value = Math.round(a.vol * 100); $('accBass').checked = a.bass; $('accShow').checked = a.show;
   const h = scoreHarm;
   let info = '';
-  if (!h) info = 'Öffne ein Stück.';
+  if (!h) info = harmLater ? 'Die Akkorde werden gesucht, sobald du die Begleitung einschaltest.' : 'Öffne ein Stück.';
   else {
     const n = h.chords.filter((c) => c.ch).length;
     const want = a.src !== 'auto' && a.src !== h.used;
@@ -1342,7 +1345,7 @@ function setAcc(patch, { reanalyze = false, reload = false } = {}) {
   Object.assign(settings.acc, patch);
   if (settings.acc.style !== 'off') settings.acc.last = settings.acc.style;
   saveSettings();
-  if (reanalyze) analyzeHarmony(); else rebuildAcc();
+  if (reanalyze && !harmLater) analyzeHarmony(); else rebuildAcc();
   if (reload && curXml) { if (score.playing) score.pause(); reloadScore(); }
   if (patch.style && patch.style !== 'off' && score.accByMeas == null && curXml) toast('In diesem Stück wurden keine Akkorde gefunden.', 2500);
 }
@@ -1421,7 +1424,7 @@ const chipOn = (i) => { const m = score.staffMix[i]; const solo = score.staffMix
 function renderPlayChips() {
   const st = score.staves || [];
   if (typeof syncSkipRest === 'function') syncSkipRest();
-  const hasAcc = !!(scoreHarm && scoreHarm.chords.some((c) => c.ch));
+  const hasAcc = harmLater || !!(scoreHarm && scoreHarm.chords.some((c) => c.ch));
   $('playChipsRow').classList.toggle('hidden', !st.length);
   if (!st.length) return;
   const all = st.every((_, i) => chipOn(i));
@@ -1987,8 +1990,8 @@ async function metaFill() {
     const ids = (await store.list()).filter(stale).map((r) => r.id);
     for (const id of ids) {
       while (score.playing || importing || $('library').classList.contains('hidden')) { if (!importing && !score.playing) return; await new Promise((ok) => setTimeout(ok, 800)); }
-      await new Promise((ok) => (window.requestIdleCallback ? requestIdleCallback(ok, { timeout: 1500 }) : setTimeout(ok, 200)));
-      const r = await store.get('scores', id); if (!r || !stale(r)) continue; await metaRead(r); const now = await store.get('scores', id); if (!now) continue; now.meta = r.meta; await store.put('scores', now); n++;
+      while (performance.now() - lastTouch < 2500 || document.hidden) await new Promise((ok) => setTimeout(ok, 700)); // never while somebody taps or scrolls
+      const r = await store.get('scores', id); if (!r || !stale(r)) continue; const t0 = performance.now(); await metaRead(r); await new Promise((ok) => setTimeout(ok, 60 + Math.min(1500, performance.now() - t0))); const now = await store.get('scores', id); if (!now) continue; now.meta = r.meta; await store.put('scores', now); n++;
       const el = [...document.querySelectorAll('#libList .item')].find((x) => x.dataset.rec === id); if (el) el.replaceWith(Object.assign(libRow(now), { className: el.className }));
     }
   } catch (e) { console.warn('Angaben:', e); } finally { metaRun = false; }
@@ -2966,6 +2969,7 @@ function syncFocusBar() {
   $('fbPlay').classList.toggle('on', score.playing);
   $('fbBar').innerHTML = score.steps.length ? `<span>Takt </span>${score.currentMeasure()} / ${score.measureCount}` : '';
 }
+function barNow() { const n = $('fbBar').lastChild, v = `${score.currentMeasure()} / ${score.measureCount}`; if (n && n.nodeType === 3) { if (n.data !== v) n.data = v; } else syncFocusBar(); } // which bar the player is at, in the floating row of buttons
 const fbKey = () => (scoreFocus ? 'fbPos' : 'uePos'); // the fullscreen and the simple view each keep a place of their own
 // the bar can be dragged anywhere over the score; the place is kept as a share of the free room, so it
 // also fits after turning the phone
@@ -8572,7 +8576,7 @@ async function omrRead() {
 let liveT = null, liveGrow = null; const liveOld = {}; // scan id -> { full, base: { pages: piece as it was read } }, for undo
 const liveWide = () => matchMedia('(pointer: coarse) and (min-aspect-ratio: 1/1) and (min-width: 900px), (min-width: 1000px) and (min-aspect-ratio: 1/1)').matches;
 const liveHead = () => { const out = []; for (const p of omr.pages) { if (!p.res) break; out.push(p.res); } return out; };
-let liveWait = false, lastTouch = 0; for (const t of ['pointerdown', 'keydown', 'wheel']) addEventListener(t, () => { lastTouch = performance.now(); }, { capture: true, passive: true });
+let liveWait = false, lastTouch = 0; for (const t of ['pointerdown', 'touchmove', 'keydown', 'wheel']) addEventListener(t, () => { lastTouch = performance.now(); }, { capture: true, passive: true });
 // a moment without tapping, so that no button goes away under the finger
 const quiet = async (ms = 1200, most = 8000) => { const t = performance.now(); while (performance.now() - lastTouch < ms && performance.now() - t < most) await new Promise((ok) => setTimeout(ok, 150)); };
 const liveSoon = (ms = 80) => { clearTimeout(liveT); liveT = setTimeout(() => liveStep().catch((e) => { console.warn('Seite anfügen:', e); if (omr.live) omr.live.at = false; }), ms); };
@@ -8860,7 +8864,7 @@ $('a2n').addEventListener('click', (e) => { if (e.target === $('a2n')) a2nOpen(f
 $('a2nRec').onclick = async () => {
   if (a2n.rec) { a2nStopRec(); return; }
   try {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    const stream = await openMic();
     const mr = new MediaRecorder(stream);
     const chunks = [];
     const R = { mr, t0: Date.now(), discard: false };

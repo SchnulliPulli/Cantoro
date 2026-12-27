@@ -43,6 +43,16 @@ function draw(osmd) {
   const cur = osmd.drawingParameters.drawCursors; if (cur) osmd.graphic.Cursors.length = 0;
   if (osmd.drawer) osmd.drawer.clear(); osmd.createOrRefreshRenderBackend(); osmd.needBackendUpdate = false; osmd.drawer.setZoom(osmd.zoom); osmd.drawer.drawSheet(osmd.graphic); osmd.enableOrDisableCursors(cur); if (cur) osmd.cursors.forEach((c) => c.update()); osmd.zoomUpdated = false; osmd.EngravingRules.RenderCount++;
 }
+function breaks(osmd, b, page) { const S = osmd.Sheet.SourceMeasures; S.forEach((m, i) => { m.printNewSystemXml = b[i] > 0; m.printNewPageXml = b[i] === 2 && !!page; }); const R = osmd.EngravingRules; R.NewSystemAtXMLNewSystemAttribute = R.NewSystemAtXMLNewPageAttribute = true; R.NewPageAtXMLNewPageAttribute = !!page; }
+// The first layout of layOut() in small steps, so a long piece does not block the page; layOut() then takes over the result
+export async function preLay(osmd, lay, { page = null, own = true, keep = false } = {}) {
+  const c = osmd.graphic && osmd.graphic.calculator, L = cleanLay(lay), S = osmd.Sheet.SourceMeasures; if (!c || !c.calculateSteps || !S.length || !S[0] || keep || L.mpl || (page && (L.lps || L.bpp))) return;
+  if (!osmd.layBrk || osmd.layBrk.of !== osmd.Sheet) osmd.layBrk = { of: osmd.Sheet, b: S.map((m) => (m.printNewPageXml ? 2 : m.printNewSystemXml ? 1 : 0)) };
+  const heads = osmd.partStarts || [], b = own ? osmd.layBrk.b.map((v, i) => v || (heads.includes(i) ? 1 : 0)) : S.map((_, i) => (heads.includes(i) ? 1 : 0)), R = osmd.EngravingRules;
+  rules(osmd, L, 1, 1, page); breaks(osmd, b, page); osmd.sheet.pageWidth = osmd.container.offsetWidth / osmd.zoom / 10; R.PageHeight = R.PageFormat && !R.PageFormat.IsUndefined ? osmd.sheet.pageWidth / R.PageFormat.aspectRatio : 100001; if (osmd.quick) osmd.quick();
+  let t = performance.now(); for (const it = c.calculateSteps(); !it.next().done;) if (performance.now() - t > 40) { await new Promise((r) => setTimeout(r)); t = performance.now(); }
+  c.calculate = function () { delete this.calculate; };
+}
 const systems = (P) => P.reduce((n, p) => n + p.MusicSystems.length, 0);
 const firstBar = (s) => s.GraphicalMeasures[0][0].parentSourceMeasure.measureListIndex;
 
@@ -63,7 +73,7 @@ export function layOut(osmd, lay, { page = null, own = true, keep = false, ms = 
   if (!osmd.layBrk || osmd.layBrk.of !== osmd.Sheet) osmd.layBrk = { of: osmd.Sheet, b: S.map((m) => (m.printNewPageXml ? 2 : m.printNewSystemXml ? 1 : 0)) };
   const heads = osmd.partStarts || [], mine = own ? osmd.layBrk.b.map((v, i) => v || (heads.includes(i) ? 1 : 0)) : S.map((_, i) => (heads.includes(i) ? 1 : 0)), // the parts of a large work begin on a new line
     forced = !!(keep || L.mpl || (page && (L.lps || L.bpp)));
-  const put = (b) => { S.forEach((m, i) => { m.printNewSystemXml = b[i] > 0; m.printNewPageXml = b[i] === 2 && !!page; }); const R = osmd.EngravingRules; R.NewSystemAtXMLNewSystemAttribute = R.NewSystemAtXMLNewPageAttribute = true; R.NewPageAtXMLNewPageAttribute = !!page; };
+  const put = (b) => breaks(osmd, b, page);
   let f = 1, s = 1, P, fits = true;
   let b0 = mine; const go = (b) => { b0 = b; osmd.zoom = zoom * f; rules(osmd, L, f, s, page); put(b); P = calc(osmd); };
   // how much smaller the lines have to be to take their bars, and the pages to take their lines

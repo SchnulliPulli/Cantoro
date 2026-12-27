@@ -4061,19 +4061,23 @@ export class Editor {
     const t0 = this.engine.now + 0.12;
     const timers = [];
     const at = (when, fn) => timers.push(setTimeout(fn, Math.max(0, (when - this.engine.now) * 1000)));
-    perf.clicks.forEach((c) => this.engine.click(t0 + c.t, c.accent, 0.7, 'auto'));
-    perf.notes.forEach((n) => {
+    // only the next seconds are handed over, again and again: all notes of a long piece at once would block a phone and fill its memory
+    const Q = []; const due = (t, fn) => Q.push([t, fn]);
+    perf.clicks.forEach((c) => due(c.t, () => this.engine.click(t0 + c.t, c.accent, 0.7, 'auto')));
+    perf.notes.forEach((n) => due(n.t, () => {
       const [v, x] = voiced(n);
       if (n.perc) this.engine.playDrum(n.m, drumVel(n), t0 + n.t); else if (!n.chord && snd[n.gi]) this.engine.playNoteAs(snd[n.gi], n.m + (this.hooks.transpose ? this.hooks.transpose() : 0), v, t0 + n.t, n.dur, x);
       else this.pnRaw(n.m, v, t0 + n.t, n.dur, x);
       if (n.chord || n.grace) return;
       at(t0 + n.t, () => this.hooks.mark && this.hooks.mark(n.m, true));
       at(t0 + n.t + n.dur * 0.95, () => this.hooks.mark && this.hooks.mark(n.m, false));
-    });
-    perf.events.forEach((x) => { if (x.gi === this.staff && x.v === this.voice) at(t0 + x.t, () => { this.playSel = x.i; this.hooks.onPlayPos && this.hooks.onPlayPos(x.gi, x.i); }); });
-    perf.pos.forEach(([t, tick, si]) => at(t0 + t, () => { if (this.play) { this.play.cursorT = tick; this.play.si = si; this.cursorTo(tick); } }));
-    at(t0 + perf.total + 0.3, () => this.stopPlay());
-    this.play = { timers, cursorT: startT, si: 0, order, stopT };
+    }));
+    perf.events.forEach((x) => { if (x.gi === this.staff && x.v === this.voice) due(x.t, () => at(t0 + x.t, () => { this.playSel = x.i; this.hooks.onPlayPos && this.hooks.onPlayPos(x.gi, x.i); })); });
+    perf.pos.forEach(([t, tick, si]) => due(t, () => at(t0 + t, () => { if (this.play) { this.play.cursorT = tick; this.play.si = si; this.cursorTo(tick); } })));
+    Q.map((x, i) => [...x, i]).sort((a, b) => a[0] - b[0] || a[2] - b[2]).forEach((x, i) => { Q[i] = x; }); let qi = 0;
+    const own = this.play = { timers, cursorT: startT, si: 0, order, stopT }; timers.push(0); // the first one is the feeder
+    const feed = () => { if (this.play !== own) return; const till = this.engine.now - t0 + 3; while (qi < Q.length && Q[qi][0] < till) Q[qi++][1](); if (qi < Q.length) timers[0] = setTimeout(feed, 400); else at(t0 + perf.total + 0.3, () => { if (this.play === own) this.stopPlay(); }); };
+    feed();
     this.cursorTo(startT);
     this.hooks.onPlay && this.hooks.onPlay(true);
   }

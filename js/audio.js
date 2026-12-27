@@ -1,5 +1,6 @@
 // Audio engine: sampled instruments (sounds/ and SoundFonts of the user), synthesized ones as a stand-in, reverb, metronome.
 
+import { soundSession } from './mikro.js';
 import { grandUrl, soundBytes, soundSource, BUNDLED, PACKS, readPack } from './sounds.js';
 import { isPhone, isTouchDev as handheld } from './device.js';
 import { decodeSample, thin } from './sf2.js';
@@ -166,7 +167,7 @@ export class AudioEngine {
   async init() {
     if (this.offline) return;
     if (!this.ctx) {
-      try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { /* ignore */ }
+      soundSession(() => { if (this.ctx && this.ctx.state !== 'running') this.ctx.resume().catch(() => {}); });
       const AC = window.AudioContext || window.webkitAudioContext;
       const stable = this.perf === 'stable';
       try { this.ctx = new AC({ latencyHint: stable ? 'balanced' : 'interactive' }); } catch (e) { this.ctx = new AC(); }

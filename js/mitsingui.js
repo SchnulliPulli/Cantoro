@@ -1,4 +1,5 @@
 // "Mitsingen" in the player: the app plays, hears the singer in spite of its own speaker (echo.js) and says how it was (mitsing.js).
+import { openMic } from './mikro.js';
 import { toro } from './toro.js';
 import { words, fit, drawWords } from './mittext.js';
 import { judge, summary, deviation, LEVELS, VERDICT } from './mitsing.js';
@@ -33,7 +34,7 @@ export function setupMitsing({ box, score, engine, settings, save, toast, esc, i
   // ---------- microphone ----------
   async function open() {
     if (mic) return true; const ctx = engine.ctx; if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('Dieser Browser gibt das Mikrofon nicht frei.'); if (!ctx.audioWorklet) throw new Error('Dieser Browser ist dafür zu alt.');
-    stopOther(); const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    stopOther(); const stream = await openMic();
     try {
       await ctx.audioWorklet.addModule(new URL('./micworklet.js', import.meta.url)); const node = new AudioWorkletNode(ctx, 'mic-tap', { numberOfInputs: 2, numberOfOutputs: 0 }), src = ctx.createMediaStreamSource(stream), W = new Worker(new URL('./echoworker.js', import.meta.url), { type: 'module' }), ch = new MessageChannel();
       src.connect(node, 0, 0); const own = [engine.clip, engine.clickBus]; own.forEach((n) => n.connect(node, 0, 1)); node.port.postMessage({ port: ch.port1 }, [ch.port1]); W.postMessage({ port: ch.port2, rate: ctx.sampleRate / Math.max(1, Math.round(ctx.sampleRate / 16000)), cancel: S.echo }, [ch.port2]);

@@ -4,5 +4,5 @@ let last = [], timer = null;
 export function xmlDoc(xml) {
   const hit = last.find((x) => x.xml === xml); clearTimeout(timer); timer = setTimeout(() => { last = []; }, 8000);
   if (hit) return hit.doc;
-  const doc = new DOMParser().parseFromString(xml, 'application/xml'); if (xml.length > 100000) { last.unshift({ xml, doc }); last.length = Math.min(last.length, 2); } return doc;
+  const doc = new DOMParser().parseFromString(xml, 'application/xml'); if (xml.length > 60000) { last.unshift({ xml, doc }); last.length = Math.min(last.length, 2); } return doc;
 }

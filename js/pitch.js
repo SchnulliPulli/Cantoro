@@ -1,4 +1,5 @@
 // Microphone pitch detection (McLeod Pitch Method) for tuner, intonation trace and sung input.
+import { openMic } from './mikro.js';
 
 export function detectPitch(buf, sr, minF = 60, maxF = 1400, gate = 0.008) {
   const n = buf.length;
@@ -64,7 +65,7 @@ export class PitchInput {
     if (this.running) return;
     if (!navigator.mediaDevices?.getUserMedia) throw new Error('Mikrofon wird von diesem Browser nicht unterstützt.');
     this.ctx = ctx;
-    this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    this.stream = await openMic();
     this.src = ctx.createMediaStreamSource(this.stream);
     this.analyser = ctx.createAnalyser();
     this.analyser.fftSize = 2048;

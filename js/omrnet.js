@@ -16,17 +16,18 @@ const T = 512; // tile size in pixels on the graphics chip
 const SPACE = 10.5; // staff space the network likes best
 
 // ----- picture preparation -----
+const canvas = (w, h) => { if (typeof document === 'undefined') return new OffscreenCanvas(w, h); const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
 function resizeGray(img, k) {
   // box filter for reductions, bilinear for enlargements
   const w = Math.max(16, Math.round(img.w * k)), h = Math.max(16, Math.round(img.h * k));
   if (Math.abs(k - 1) < 0.02) return img;
-  const src = document.createElement('canvas'); src.width = img.w; src.height = img.h;
+  const src = canvas(img.w, img.h);
   const id = new ImageData(img.w, img.h);
   for (let i = 0, j = 0; i < img.gray.length; i++, j += 4) { id.data[j] = id.data[j + 1] = id.data[j + 2] = img.gray[i]; id.data[j + 3] = 255; }
   src.getContext('2d').putImageData(id, 0, 0);
   let cur = src;
-  while (cur.width * 0.5 > w) { const d = document.createElement('canvas'); d.width = cur.width >> 1; d.height = cur.height >> 1; const g = d.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(cur, 0, 0, d.width, d.height); cur = d; }
-  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  while (cur.width * 0.5 > w) { const d = canvas(cur.width >> 1, cur.height >> 1); const g = d.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(cur, 0, 0, d.width, d.height); cur = d; }
+  const c = canvas(w, h);
   const g = c.getContext('2d', { willReadFrequently: true }); g.imageSmoothingQuality = 'high'; g.drawImage(cur, 0, 0, w, h);
   const d = g.getImageData(0, 0, w, h).data, gray = new Uint8ClampedArray(w * h);
   for (let i = 0; i < gray.length; i++) gray[i] = d[i * 4];
@@ -339,11 +340,9 @@ function lined(im, p) {
   }
   return all ? good / all : 0;
 }
-export async function readPage(src, progress, hand) {
-  const live = watch(), breath = async () => { await pause(); live(); };
-  // the bar only goes forward, however often the page has to be looked at: every step gets a share of what is left
-  let far = 0; const leg = (f) => { const a = far, d = (1 - a) * f; return (x) => { const v = a + d * x; if (v > far) { far = v; if (progress) progress(v); } }; };
-  let full = src.gray ? src : imageToGray(src, 3200);
+// Everything before the network: which way up, how far turned, how large, bleached ink filled again. Only arithmetic, but seconds
+// of it: done in a worker of its own (js/omrvor.js), so the page stays quick; without one here, in steps
+export async function ready(full, hand, breath) {
   // the sheet lies on its side: the staff lines run from top to bottom
   await breath();
   let turn = hand || 0, skew = null; if (hand) full = turnGray(full, hand);
@@ -353,12 +352,29 @@ export async function readPage(src, progress, hand) {
   if (Math.abs(skew) > 0.012 || Math.abs(lean) > 0.02) full = rotateGray(full, skew, lean);
   await breath(); const g0 = guessSpace(full); await breath(); const g1 = guessSpaceSoft(full), same = g0 && g1 && Math.abs(g0 / g1 - 1) < 0.2, g = same || (g0 >= 6 && g1 / g0 > 2.3) ? g0 : g1 || g0, g2 = g === g0 ? g1 : g0;
   if (g) { await breath(); full = mend(full, g); await breath(); }
+  return { full, turn, g, g2, same };
+}
+export const sized = (full, k) => { const im = resizeGray(full, k); return { im, n: normalise(im) }; };
+let W = null, wNo = 0, wT = 0; const wAsk = new Map(); let at = null; // at: the page the worker still has
+function vorStop() { clearTimeout(wT); if (W && W !== 'none') W.terminate(); if (W !== 'none') W = null; at = null; for (const q of wAsk.values()) q[1](new Error('Angehalten')); wAsk.clear(); }
+function vor(kind, data) {
+  clearTimeout(wT); if (W === 'none' || typeof Worker === 'undefined' || typeof OffscreenCanvas === 'undefined') return Promise.resolve(null);
+  if (!W) { W = new Worker(new URL('./omrvor.js', import.meta.url), { type: 'module' }); W.onmessage = ({ data: d }) => { const q = wAsk.get(d.id); wAsk.delete(d.id); if (q) if (d.e) q[1](new Error(d.e)); else q[0](d.o); if (!wAsk.size) { clearTimeout(wT); wT = setTimeout(vorStop, 30000); } }; W.onerror = () => { const l = [...wAsk.values()]; wAsk.clear(); W.terminate(); W = 'none'; at = null; l.forEach((q) => q[1](new Error('Vorbereitung'))); }; }
+  const id = ++wNo; return patience(new Promise((a, b) => { wAsk.set(id, [a, b]); W.postMessage({ id, kind, data }); }), 60, 'Vorbereitung').catch((e) => { console.warn('Bild vorbereiten:', e.message); if (wAsk.has(id)) { wAsk.delete(id); vorStop(); } return null; });
+}
+export async function readPage(src, progress, hand) {
+  const live = watch(), breath = async () => { await pause(); live(); };
+  // the bar only goes forward, however often the page has to be looked at: every step gets a share of what is left
+  let far = 0; const leg = (f) => { const a = far, d = (1 - a) * f; return (x) => { const v = a + d * x; if (v > far) { far = v; if (progress) progress(v); } }; };
+  let full = src.gray ? src : imageToGray(src, 3200);
+  await breath(); const V = await vor('ready', { full: { gray: full.gray, w: full.w, h: full.h }, hand }); live(); if (V) at = V.full;
+  let turn, g, g2, same; ({ full, turn, g, g2, same } = V || await ready(full, hand, breath));
   let S = 0, img, R, st = [];
   const tries = g ? [SPACE / g, ...(same || !g2 ? [] : [SPACE / g2])] : [900 / full.w, 1300 / full.w, 1900 / full.w];
   let bestLen = 0, best = null;
   const run = async (k, piece) => {
     if (full.w * k * full.h * k > 9e6) k = Math.sqrt(9e6 / (full.w * full.h));
-    await breath(); let im = resizeGray(full, k); if (piece) im = piece(im); await breath();
+    await breath(); const Z = full === at ? await vor('sized', { k }) : null; live(); if (Z) levels.set(Z.im, Z.n); let im = Z ? Z.im : resizeGray(full, k); if (piece) im = piece(im); await breath();
     const r = await infer(im, leg(piece ? 0.08 : 0.85), live); live();
     // the space is not known exactly yet: look for staves of several sizes
     let res = null;
@@ -827,4 +843,4 @@ export async function calculator() {
 const pause = breath; let era = 0; export const halt = () => { era++; omrStop(); };
 /** () => throws as soon as halt() was called after this moment */
 export const watch = () => { const my = era; return () => { if (my !== era) throw Object.assign(new Error('Angehalten'), { halted: true }); }; };
-export function omrStop() { clearTimeout(rest); if (pool && pool.length) { used = true; pool.forEach((w) => w.stop()); pool = null; warming = null; } }
+export function omrStop() { vorStop(); clearTimeout(rest); if (pool && pool.length) { used = true; pool.forEach((w) => w.stop()); pool = null; warming = null; } }

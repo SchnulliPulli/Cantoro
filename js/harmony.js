@@ -7,7 +7,7 @@ import { STEPS, STEP_PC, keyAlter, spell, KINDS, rootSpell, chordLabel } from '.
 import { parseChord } from './compose.js';
 
 const kids = (el, name) => (el ? [...el.children].filter((c) => c.localName === name) : []);
-const kid = (el, name) => (el ? [...el.children].find((c) => c.localName === name) : null);
+const kid = (el, name) => { for (let c = el && el.firstElementChild; c; c = c.nextElementSibling) if (c.localName === name) return c; return null; };
 const txt = (el, name) => { const k = kid(el, name); return k ? k.textContent.trim() : ''; };
 const mod = (n, m = 12) => ((n % m) + m) % m;
 

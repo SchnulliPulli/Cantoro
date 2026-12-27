@@ -31,31 +31,34 @@ export const textStop = () => { clearTimeout(idle); if (team.some((m) => m.busy)
 export const textReady = () => { if (!team.length) hire(); rest(); return team[0].w.then(() => {}, () => {}); };
 
 // a piece of the page as a canvas: enlarged to a good letter size, paper white, staves wiped out if wanted
-function cut(full, x0, y0, x1, y1, k, wipe = null) {
+function* cutting(full, x0, y0, x1, y1, k, wipe = null) {
   x0 = Math.max(0, Math.floor(x0)); y0 = Math.max(0, Math.floor(y0)); x1 = Math.min(full.w, Math.ceil(x1)); y1 = Math.min(full.h, Math.ceil(y1));
   const w = x1 - x0, h = y1 - y0; if (w < 12 || h < 8) return null;
   // paper brightness per block of 32 pixels
   const B = 32, bw = Math.ceil(w / B), bh = Math.ceil(h / B), bg = new Float32Array(bw * bh);
-  for (let j = 0; j < bh; j++) for (let i = 0; i < bw; i++) { const v = []; for (let y = j * B; y < Math.min(h, j * B + B); y += 3) for (let x = i * B; x < Math.min(w, i * B + B); x += 3) v.push(full.gray[(y0 + y) * full.w + x0 + x]); v.sort((a, b) => a - b); bg[j * bw + i] = v[Math.floor(v.length * 0.8)] || 255; }
+  for (let j = 0; j < bh; j++, yield) for (let i = 0; i < bw; i++) { const v = []; for (let y = j * B; y < Math.min(h, j * B + B); y += 3) for (let x = i * B; x < Math.min(w, i * B + B); x += 3) v.push(full.gray[(y0 + y) * full.w + x0 + x]); v.sort((a, b) => a - b); bg[j * bw + i] = v[Math.floor(v.length * 0.8)] || 255; }
   const c = document.createElement('canvas'); c.width = w; c.height = h;
   const g = c.getContext('2d', { willReadFrequently: true }), D = g.createImageData(w, h), d = D.data;
   const dark = []; for (let i = 0; i < 4000; i++) { const x = (i * 7919) % w, y = (i * 104729) % h; dark.push(full.gray[(y0 + y) * full.w + x0 + x] / bg[Math.floor(y / B) * bw + Math.floor(x / B)]); } dark.sort((a, b) => a - b);
   const lo = Math.min(0.55, dark[40]);
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+  for (let y = 0; y < h; y++, y % 32 || (yield)) for (let x = 0; x < w; x++) {
     const gx = Math.max(0, Math.min(bw - 1.001, x / B - 0.5)), gy = Math.max(0, Math.min(bh - 1.001, y / B - 0.5)), i = Math.floor(gx), j = Math.floor(gy), fx = gx - i, fy = gy - j, i2 = Math.min(bw - 1, i + 1), j2 = Math.min(bh - 1, j + 1);
     const p = (bg[j * bw + i] * (1 - fx) + bg[j * bw + i2] * fx) * (1 - fy) + (bg[j2 * bw + i] * (1 - fx) + bg[j2 * bw + i2] * fx) * fy;
     const v = Math.max(0, Math.min(1, (full.gray[(y0 + y) * full.w + x0 + x] / p - lo) / (0.93 - lo))) * 255, q = (y * w + x) * 4;
     d[q] = d[q + 1] = d[q + 2] = v; d[q + 3] = 255;
   }
-  g.putImageData(D, 0, 0);
+  yield; g.putImageData(D, 0, 0); yield;
   if (wipe) { g.fillStyle = '#fff'; wipe(g, x0, y0); }
   const o = document.createElement('canvas'), m = 20; o.width = Math.round(w * k) + 2 * m; o.height = Math.round(h * k) + 2 * m;
   const q = o.getContext('2d'); q.fillStyle = '#fff'; q.fillRect(0, 0, o.width, o.height); q.imageSmoothingQuality = 'high'; q.drawImage(c, m, m, w * k, h * k);
   o.back = (b) => ({ x0: (b.x0 - m) / k + x0, y0: (b.y0 - m) / k + y0, x1: (b.x1 - m) / k + x0, y1: (b.y1 - m) / k + y0 });
   return o;
 }
-export async function words(canvas, psm, list = '', wait = 60) {
-  if (!canvas) return [];
+const cut = (...a) => { const it = cutting(...a); for (;;) { const r = it.next(); if (r.done) return r.value; } };
+// the same for large pieces, in steps of a moment: taps in between are answered
+async function cutSoft(...a) { const it = cutting(...a); let t = performance.now(); for (;;) { const r = it.next(); if (r.done) return r.value; if (performance.now() - t > 30) { await breath(); t = performance.now(); } } }
+export async function words(canvas0, psm, list = '', wait = 60) {
+  const canvas = await canvas0;   if (!canvas) return [];
   const m = await take(); let r;
   try {
     const w = await patience(m.w, 90, 'Texterkennung');
@@ -432,7 +435,7 @@ async function outside(out, res, st, full, k, S, S0, z, scale, A0, T) {
     const y0 = Math.min(...W.map((q) => q.y0)) - S0 * 1.2, y1 = Math.max(...W.map((q) => q.y1)) + S0 * 1.5, h = [...W.map((q) => q.y1 - q.y0)].sort((p, q) => p - q)[W.length >> 1] / k;
     // every block on its own, so that columns do not get mixed up
     const w = []; let base = 0; const Y0 = Math.max(a - S0 * 0.4, y0) / k, Y1 = Math.min(b, y1) / k, flat = flatten(full, res.edge ? lx - h * 5 : 0, Y0, res.edge ? rx + h * 6 : full.w, Y1, h), F = flat || { ...full, x0: 0, y0: 0 };
-    for (const q of flat ? islands(F, 0, F.h, h) : islands(full, Y0, Y1, h)) { const l = scale((await words(cut(F, q.x0 - h * 0.6, q.y0 - h * 0.5, q.x1 + h * 0.6, q.y1 + h * 0.5, Math.max(1, Math.min(3, 34 / h))), 6)).map((o) => ({ ...o, x0: o.x0 + F.x0, x1: o.x1 + F.x0, y0: o.y0 + F.y0, y1: o.y1 + F.y0 }))).filter((o) => o.c > 25 || /^\d+\.$/.test(o.t)); let top = 0; for (const o of l) { top = Math.max(top, o.ln); o.ln += base; w.push(o); } base += top + 1; }
+    for (const q of flat ? islands(F, 0, F.h, h) : islands(full, Y0, Y1, h)) { const l = scale((await words(cutSoft(F, q.x0 - h * 0.6, q.y0 - h * 0.5, q.x1 + h * 0.6, q.y1 + h * 0.5, Math.max(1, Math.min(3, 34 / h))), 6)).map((o) => ({ ...o, x0: o.x0 + F.x0, x1: o.x1 + F.x0, y0: o.y0 + F.y0, y1: o.y1 + F.y0 }))).filter((o) => o.c > 25 || /^\d+\.$/.test(o.t)); let top = 0; for (const o of l) { top = Math.max(top, o.ln); o.ln += base; w.push(o); } base += top + 1; }
     // lines; words far apart are two columns
     const L = []; for (const q of w.sort((p, r) => p.ln - r.ln || p.x0 - r.x0)) { const l = L[L.length - 1], u = q.y1 - q.y0; if (l && l.ln === q.ln && q.x0 - l.x1 < Math.max(l.h, u) * 2.4) { l.w.push(q); l.x1 = q.x1; l.y0 = Math.min(l.y0, q.y0); l.y1 = Math.max(l.y1, q.y1); l.h = Math.max(l.h, u); } else L.push({ ln: q.ln, w: [q], x0: q.x0, x1: q.x1, y0: q.y0, y1: q.y1, h: u }); }
     // a number that stands alone in front of its line
@@ -440,7 +443,7 @@ async function outside(out, res, st, full, k, S, S0, z, scale, A0, T) {
     const hs = L.map((l) => l.y1 - l.y0).sort((p, q) => p - q), hh = hs[hs.length >> 1] || 1;
     for (const l of L) { l.t = l.w.map((q) => q.t).join(' ').replace(/ı/g, 'i').replace(/ [|)] /g, ' / ').replace(/[|\\{}\[\]<>=*@#+~_^]/g, '').replace(/\s+([,.;:!?])/g, '$1').replace(/\s{2,}/g, ' ').trim(); const m = l.w.reduce((s, q) => s + q.t.length, 0); l.c = l.w.reduce((s, q) => s + q.c * q.t.length, 0) / m; }
     for (const l of [...L]) { const c = credit(l.t); if (c) { L.splice(L.indexOf(l), 1); (out.credits = out.credits || []).push({ after: gi, ...c }); } }
-    const run = await paragraphs(L, h, (v, y) => v / k - (y ? F.y0 : F.x0), async (a0, b0, a1, b1) => (await words(cut(F, a0, b0, a1, b1, Math.max(1, Math.min(3.4, 38 / h))), 7)).filter((q) => q.c > 0 || /\p{L}/u.test(q.t)).map((q) => ({ ...q, x0: q.x0 * k, x1: q.x1 * k })));
+    const run = await paragraphs(L, h, (v, y) => v / k - (y ? F.y0 : F.x0), async (a0, b0, a1, b1) => (await words(cutSoft(F, a0, b0, a1, b1, Math.max(1, Math.min(3.4, 38 / h))), 7)).filter((q) => q.c > 0 || /\p{L}/u.test(q.t)).map((q) => ({ ...q, x0: q.x0 * k, x1: q.x1 * k })));
     if (run && run.length) { for (const q of run) all.push({ no: q.no, after: gi, poem: true, t: verse(q.T), x0: Math.min(...L.map((l) => l.x0)), x1: Math.max(...L.map((l) => l.x1)), y0: (q.y0 + F.y0) * k, y1: (q.y1 + F.y0) * k }); continue; }
     const G = [];
     for (const l of L.filter((q) => letters(q.t) >= 2 && q.c > 45).sort((p, q) => p.y0 - q.y0)) {
@@ -478,11 +481,11 @@ export async function readTexts(res, { first = true, onProgress = null } = {}) {
   let part = 0; const step = (p) => { P(0.05 + 0.09 * ++part); return p; };
   const above = signsAbove(full, res, k, S, z).then(step, (e) => { console.warn('Taktzahlen:', e); return {}; });
   const [A, T, B0, N0] = await Promise.all([
-    words(cut(full, Math.min(...st.map((s) => s.left)) / k - S, yT - S * 7, full.w, full.h, z, wipe), 11, '', 150),
-    ...(first ? [words(cut(full, 0, 0, full.w, yT - S * 0.6, z), 3),
+    words(cutSoft(full, Math.min(...st.map((s) => s.left)) / k - S, yT - S * 7, full.w, full.h, z, wipe), 11, '', 150),
+    ...(first ? [words(cutSoft(full, 0, 0, full.w, yT - S * 0.6, z), 3),
       // the line right above the first staff (tempo) once more, the big title next to it disturbs
-      words(cut(full, 0, yT - S * 6, full.w * 0.75, yT - S * 0.4, z * 1.2), 11),
-      words(cut(full, 0, a0.pts[0].t / k - S * 2, lf - S * 0.5, e0.pts[0].b / k + S * 2, z), 11)] : []),
+      words(cutSoft(full, 0, yT - S * 6, full.w * 0.75, yT - S * 0.4, z * 1.2), 11),
+      words(cutSoft(full, 0, a0.pts[0].t / k - S * 2, lf - S * 0.5, e0.pts[0].b / k + S * 2, z), 11)] : []),
   ].map((p) => p.then(scale).catch((e) => { console.warn('Text auf dem Blatt:', e); return []; }).then(step))); // one part that fails does not take the others with it
   if (first) {
     const B = B0.filter((q) => q.y0 > (yT - S * 5.6) * k);
@@ -522,7 +525,7 @@ export async function readTexts(res, { first = true, onProgress = null } = {}) {
       const from = n ? Y[n - 1].bot + S0 * 3 : 0, room = (y.top - from) / S0; if (!n && first) { if (out.title) O.push({ sys: y.i, title: out.title, big: 9, room, top: true }); continue; } if (room < (n ? 9 : 13)) continue;
       // cheap look first: is there anything but the verses of the line before?
       let W = n ? A.filter((q) => q.y0 > from && q.y1 < y.top - S0 * 0.5) : null; if (n && !W.some((q) => q.c > 50 && letters(q.t) > 1 && (q.y1 - q.y0 > h * 1.2 || /^(nr|no)\b|^\d+\.?$|^[IVX]+\.$/i.test(q.t)))) continue;
-      W = scale(await words(cut(full, 0, from / k, full.w, y.top / k - S * 0.6, z), 3)); const L = rows(W.filter((q) => q.c > 40 && !/^[^\p{L}\p{N}]+$/u.test(q.t)), S0);
+      W = scale(await words(cutSoft(full, 0, from / k, full.w, y.top / k - S * 0.6, z), 3)); const L = rows(W.filter((q) => q.c > 40 && !/^[^\p{L}\p{N}]+$/u.test(q.t)), S0);
       const tempo = (l) => l.w.some((q) => MAIN.test(pure(q.t))) && y.top - l.y < S0 * 6, verse = (l) => n && l.w.length > 4 && l.y < from + S0 * 3, p = partTitle(L, { S: S0, h, mid: (l0 + r0) / 2, W: r0 - l0, skip: (l) => tempo(l) || verse(l) || strokes(l.t) > 0 }); if (!p) continue;
       const q = W.find((o) => MAIN.test(pure(o.t)) && y.top - o.y1 < S0 * 5); if (q) { p.tempo = q; } O.push({ sys: y.i, room, top: !n, ...p });
     }

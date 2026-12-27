@@ -3,6 +3,7 @@
 // and reads the pixels back. That is a large part of the drawing time – but only bars whose content or
 // width changed can give a new outline. The outlines are kept here and measured again only when needed.
 // They are also computed from the drawing commands themselves instead of from pixels (Outline below).
+import { xmlDoc } from './xmldoc.js';
 import { patchSlurs } from './boegen.js';
 const cache = new Map();
 const MAX = 4000;
@@ -110,6 +111,13 @@ function outlineOf(gm, unit) {
   return { skyLine: sky, bottomLine: bot };
 }
 
+// OSMD reads the file and builds its bars in one go: for a long piece in two steps, with one parsed document for everybody
+export async function readIn(O, x, title) {
+  if (typeof x !== 'string' || x.length < 60000 || !x.startsWith('<?xml')) return O.load(x, title);
+  const rest = () => new Promise((r) => setTimeout(r, 12)), doc = xmlDoc(x); await rest(); let due = false; O.updateGraphic = () => { due = true; };
+  try { await O.load(doc, title); } finally { delete O.updateGraphic; }
+  O.__cols = /<score-partwise/.test(x.slice(0, 2000)) ? x : null; if (due) { await rest(); O.updateGraphic(); } await rest();
+}
 export function patchSkyline(lib) {
   const O = lib && lib.OpenSheetMusicDisplay;
   if (!O || O.__sky) return;
@@ -190,11 +198,17 @@ export function patchSkyline(lib) {
       const osmd = this.__osmd;
       if (skyStats.off || !osmd || !osmd.__cols) return orig.call(this);
       let done = false;
-      try { done = fast(this, osmd, orig); } catch (e) { console.warn('skyline', e); }
+      try { const it = fast(this, osmd, orig); for (let r; !(r = it.next()).done || (done = r.value, false);); } catch (e) { console.warn('skyline', e); }
       return done ? undefined : orig.call(this);
     };
+    // the same in small steps (score.js: prepare)
+    P.skySteps = function* () {
+      const osmd = this.__osmd; if (skyStats.off || !osmd || !osmd.__cols) { orig.call(this); return; }
+      let done = false; try { done = yield* fast(this, osmd, orig); } catch (e) { console.warn('skyline', e); }
+      if (!done) orig.call(this);
+    };
   }
-  function fast(calc, osmd, orig) {
+  function* fast(calc, osmd, orig) {
     if (typeof osmd.__cols === 'string') osmd.__cols = columns(osmd.__cols);
     const lines = calc.musicSystems.flatMap((s) => s.StaffLines), R = calc.rules;
     if (!lines.length) return false;
@@ -213,6 +227,7 @@ export function patchSkyline(lib) {
       st.setX(0); st.setY(100); st.setWidth(Math.floor(width)); w.gm.format(); st.setWidth(width);
       for (const v of Object.values(w.gm.vfVoices || {})) for (const t of v.getTickables()) if (t.setStave) t.setStave(st); // their heights
     }
+    yield;
     if (miss.length) {
       // the original routine, but only for these bars
       const systems = calc.musicSystems, min = R.SkyBottomLineBatchMinMeasures;
@@ -225,7 +240,7 @@ export function patchSkyline(lib) {
         return got && got.length === ws.length ? got : null;
       };
       let got = null;
-      if (!skyStats.pixels) got = miss.map((w) => { try { return outlineOf(w.gm, R.SamplingUnit); } catch (e) { skyStats.why = e; return null; } });
+      if (!skyStats.pixels) { got = []; for (const w of miss) { if (got.length % 6 === 5) yield; try { got.push(outlineOf(w.gm, R.SamplingUnit)); } catch (e) { skyStats.why = e; got.push(null); } } }
       const odd = got ? miss.filter((_, i) => !got[i]) : miss; // something unusual in a bar: the original routine, for that bar only
       if (odd.length) { const m = measure(odd); if (!m) return false; skyStats.odd = (skyStats.odd || 0) + odd.length; if (got) odd.forEach((w, i) => { got[miss.indexOf(w)] = m[i]; }); else got = m; }
       if (cache.size > MAX) for (const k of cache.keys()) { if (cache.size <= MAX * 0.7) break; if (!want.some((l) => l.some((w) => w.key === k))) cache.delete(k); }

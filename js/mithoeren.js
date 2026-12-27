@@ -2,6 +2,7 @@
 // The piece is a line of small steps of time. For every step a chance is kept that the music is there right now; it wanders on
 // with the time, faster or slower, and what is heard makes the fitting places likely. So wrong notes, breaths and another
 // tempo do no harm, and somebody who leaves out a verse is found again.
+import { openMic } from './mikro.js';
 import { perform } from './express.js';
 
 const STEP = 0.06; // seconds at the written tempo
@@ -69,7 +70,7 @@ export class Follower {
 export async function listen(ctx, follower, on, { a4 = 440 } = {}) {
   const { detectPitch } = await import('./pitch.js');
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('Dieser Browser gibt das Mikrofon nicht frei.');
-  const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+  const stream = await openMic();
   const src = ctx.createMediaStreamSource(stream), a = ctx.createAnalyser(), b = ctx.createAnalyser(); a.fftSize = 2048; b.fftSize = 8192; b.smoothingTimeConstant = 0; src.connect(a); src.connect(b);
   const buf = new Float32Array(a.fftSize), db = new Float32Array(b.frequencyBinCount); let last = ctx.currentTime, noise = 0.002, gone = false;
   const id = setInterval(() => {
