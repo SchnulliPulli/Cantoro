@@ -1,4 +1,5 @@
 // Score display (OpenSheetMusicDisplay) + practice playback engine.
+import { writtenTempi, bpmAt } from './tempo.js';
 import { soundFor } from './sounds.js';
 import { unzip, isZip, decodeText } from './zip.js';
 import { readCapx, roleOf } from './capella.js';
@@ -392,6 +393,7 @@ export class ScorePlayer {
     } finally { this.loading = false; }
     this.osmd.cursor.show();
     this.xml = xml;
+    try { this.written = writtenTempi(xml); } catch (e) { console.warn('Tempo', e); this.written = null; }
     this.buildExpression();
     this.buildSteps();
     this.staves = this.describeStaves();
@@ -589,7 +591,7 @@ export class ScorePlayer {
       const sm = it.CurrentMeasure;
       const measStart = sm ? sm.AbsoluteTimestamp.RealValue : ts;
       const measEnd = sm ? measStart + sm.Duration.RealValue : ts;
-      const bpm = (sm && sm.TempoInBPM) || defBpm;
+      const own = this.tempi || this.written, bpm = own ? bpmAt(own, meas, ts - measStart) : (sm && sm.TempoInBPM) || defBpm;
       const ts2 = sm && sm.ActiveTimeSignature;
       const notes = [];
       for (const ve of it.CurrentVoiceEntries || []) {
@@ -618,7 +620,7 @@ export class ScorePlayer {
       s.dur = dur;
       s.spw = 240 / s.bpm; // seconds per whole note
     });
-    raw.forEach((s, i) => { s.ci = i; s.src = s.ts; });
+    raw.forEach((s, i) => { s.ci = i; s.src = s.ts; s.src0 = s.measStart; });
     this.steps = this.unfold(raw);
     this.retime();
     // notes per measure (for a calm keyboard view while playing)
@@ -651,6 +653,13 @@ export class ScorePlayer {
       off += len;
     }
     return out;
+  }
+
+  // tempo changes set for practising (null: as written), also while it plays
+  setTempi(list) {
+    this.tempi = list && list.length ? list : null; const l = this.tempi || this.written; if (!l) return;
+    for (const s of this.steps) { s.bpm = bpmAt(l, s.meas, s.src - s.src0); s.spw = 240 / s.bpm; }
+    if (this.steps.length) this.rebuildLive(); this.hooks.onState();
   }
 
   // ---------- navigation ----------

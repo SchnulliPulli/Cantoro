@@ -387,6 +387,11 @@ export async function readPage(src, progress, hand) {
   ({ im: img, r: R, t: st, s: S } = best);
   await breath(); const res = await assemble(R, img, st, S);
   res.turn = turn;
+  // turned by itself, and hardly a staff with a clef: a photo with little music, where other lines (a table, a wall) misled. Upright once more
+  if (hand == null && turn === 1 && src.w !== 0) {
+    const sum = (r) => r.staves.reduce((a, s) => a + ((s.right - s.left) / r.S) * (s.C.some((c) => c.v > 0.5 && c.x < s.left + r.S * 8) ? 1 : 0.2), 0), v = sum(res);
+    if (v < 150) { const o = await readPage(src, null, 0); if (o.staves.length && sum(o) > v * 1.3) return o; }
+  }
   if (full.mended) res.mended = true;
   res.full = full; // for the text recognition (js/omrtext.js), dropped afterwards
   return res;
@@ -497,6 +502,20 @@ function twoLines(img, st, x, S) {
   for (let i = 1; i < P.length; i++) { const d = (P[i][0] + P[i][1] - P[i - 1][0] - P[i - 1][1]) / 2; if (d > S * 0.3 && d < S * 1.05 && P[i - 1][1] - P[i - 1][0] < S * 0.6) return d; }
   return 0;
 }
+// A photo of an open book: a strip of the page next to it is in the picture. Its staves stand beside those of the page and are
+// cut off by the edge of the picture. They go, and where the page ends is remembered for the words
+function sidePage(staves, img, S) {
+  const G = []; for (const st of [...staves].sort((a, b) => a.left - b.left)) { const g = G.find((q) => q.some((o) => Math.min(o.right, st.right) - Math.max(o.left, st.left) > Math.min(o.right - o.left, st.right - st.left) * 0.4)); if (g) g.push(st); else G.push([st]); }
+  if (G.length < 2) return null; const wide = (g) => { const l = g.map((s) => s.right - s.left).sort((a, b) => a - b); return l[l.length >> 1]; }, main = G.reduce((a, g) => (wide(g) * Math.min(3, g.length) ** 0.3 > wide(a) * Math.min(3, a.length) ** 0.3 ? g : a)), W = wide(main), out = { drop: new Set() };
+  for (const g of G) {
+    if (g === main) continue; const right = g[0].left > main[0].left, cut = g.filter((s) => (right ? s.right > img.w - S * 6 : s.left < S * 6)).length; if (cut < g.length * 0.6 || wide(g) > W * 0.85) continue;
+    // the line between both pages: as far from the one as from the other
+    let best = null; const at = (s, r) => { const x = r ? s.right : s.left; return [x, (s.topAt(x) + s.botAt(x)) / 2]; }, A = main.map((s) => at(s, right)), B = g.map((s) => at(s, !right)), d = right ? 1 : -1;
+    for (let b = -0.3; b <= 0.301; b += 0.02) { const a = Math.max(...A.map(([x, y]) => d * (x - b * y))), c = Math.min(...B.map(([x, y]) => d * (x - b * y))), v = c - a - Math.abs(b) * S * 6; if (!best || v > best.v) best = { v, b, x: d * (a * 0.15 + c * 0.85) }; }
+    if (best.v < -S * 6) continue; g.forEach((s) => out.drop.add(s)); out[right ? 'r' : 'l'] = [best.x, best.b];
+  }
+  return out.drop.size ? out : null;
+}
 async function assemble(R, img, traces, S) {
   const { hm, w } = R, c2 = S / 2;
   const heat = (c, x, y) => { x = Math.round(x); y = Math.round(y); return x < 0 || y < 0 || x >= w || y >= R.h ? 0 : hm[c][y * w + x] / 255; };
@@ -574,6 +593,7 @@ async function assemble(R, img, traces, S) {
   staves.sort((a, b) => a.top + (a.slope * (img.w / 2 - (a.left + a.right) / 2)) - (b.top + b.slope * (img.w / 2 - (b.left + b.right) / 2)));
   // symbols
   const heads = peaks(R, ['w', 'h', 'q', 'e', 's', 't', 'grace'], 0.2, c2 * 0.62, c2 * 0.36).filter((q) => q.v > 0.3 || q.p.q + q.p.h + q.p.e + q.p.s + q.p.t > 0.48); // a head is there, only its kind is unsure
+  const clefs = peaks(R, ['G', 'F', 'C', 'G8'], 0.2, c2 * 1.5, c2 * 2).filter((c) => c.v > 0.35 || c.p.G + c.p.G8 > 0.38); // undecided between G and G8 is still a clef
   // a staff whose lines were lost on one side: continue it beside its neighbour, if notes stand there
   for (const st of staves) for (const side of [-1, 1]) {
     const end = side < 0 ? st.left : st.right, mid = (x) => (st.topAt(x) + st.botAt(x)) / 2;
@@ -585,7 +605,8 @@ async function assemble(R, img, traces, S) {
     const at = (x) => { const t = q.topAt(x) + o1 + m * (x - end); return { x, t, b: t + st.s * 4 }; };
     if (staves.some((o) => o !== st && o !== q && (side < 0 ? o.left < end - S * 4 && o.right > to : o.right > end + S * 4 && o.left < to) && Math.abs(o.topAt((to + end) / 2) - at((to + end) / 2).t) < S * 5)) continue;
     const n = heads.filter((h) => (side < 0 ? h.x < end - S && h.x > to : h.x > end + S && h.x < to) && (() => { const p = at(h.x); return h.y > p.t - S && h.y < p.b + S; })()).length;
-    if (!n) continue;
+    const own = side < 0 && clefs.some((c) => c.v > 0.5 && c.x > end - S && c.x < end + S * 8 && c.y > st.topAt(c.x) && c.y < st.botAt(c.x)); // it begins properly: what stands further left are the old clefs before the bracket
+    if (!n && !(side < 0 && !own && clefs.some((c) => c.v > 0.5 && c.x < end - S && c.x > to - S && (() => { const p = at(c.x); return c.y > p.t && c.y < p.b; })()))) continue;
     const add = []; for (let x = end + side * 8; side < 0 ? x > to : x < to; x += side * 8) add.push(at(x));
     add.push(at(to));
     if (side < 0) st.pts.unshift(...add.reverse()); else st.pts.push(...add);
@@ -599,7 +620,6 @@ async function assemble(R, img, traces, S) {
   // nearly seen: the second network (js/omrnach.js) looks at these places again when a bar does not work out
   const far = (q, l, dx, dy) => !l.some((o) => Math.abs(o.x - q.x) < S * dx && Math.abs(o.y - q.y) < S * dy);
   const weak = peaks(R, ['Rw', 'Rh', 'Rq', 'Re', 'Rs', 'Rt'], 0.08, c2 * 0.8, c2 * 1.2).filter((q) => far(q, heads, 0.62, 0.4) && far(q, rests, 0.7, 1));
-  const clefs = peaks(R, ['G', 'F', 'C', 'G8'], 0.2, c2 * 1.5, c2 * 2).filter((c) => c.v > 0.35 || c.p.G + c.p.G8 > 0.38); // undecided between G and G8 is still a clef
   const pale = peaks(R, ['G', 'F', 'C', 'G8'], 0.05, c2 * 1.5, c2 * 2); // only for staves without any clef, see below
   const digits = peaks(R, ['d1', 'd2', 'd3', 'd4', 'd5', 'd6', 'd7', 'd8', 'd9', 'tC', 'tcut'], 0.4, c2 * 0.7, c2 * 1);
   const reps = peaks(R, ['repS', 'repE'], 0.4, c2 * 0.7, c2 * 1.5);
@@ -637,7 +657,11 @@ async function assemble(R, img, traces, S) {
   staves = staves.filter((st) => {
     const clef = hasClef(st), len = st.right - st.left;
     if (clef || (st.lineE > em * 0.5 && len > mlen * 0.6)) return true;
-    let dev = 0; st.pts.forEach((p) => { dev = Math.max(dev, Math.abs(p.t - (st.topAt(st.left) + st.slope * (p.x - st.left)))); });
+    // crooked: not along an even curve (the page of a book bulges)
+    const n = st.pts.length, xm = (st.left + st.right) / 2, u = st.pts.map((p) => (2 * (p.x - xm)) / len), M = [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]];
+    st.pts.forEach((p, i) => { const f = [1, u[i], u[i] * u[i]]; for (let a = 0; a < 3; a++) { for (let b = 0; b < 3; b++) M[a][b] += f[a] * f[b]; M[a][3] += f[a] * p.t; } });
+    for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) if (b !== a && M[a][a]) { const q = M[b][a] / M[a][a]; for (let c = a; c < 4; c++) M[b][c] -= q * M[a][c]; }
+    const e = M.map((l, a) => (l[a] ? l[3] / l[a] : 0)); let dev = 0, line = 0; st.pts.forEach((p, i) => { line = Math.max(line, Math.abs(p.t - (st.topAt(st.left) + st.slope * (p.x - st.left)))); if (n > 5) dev = Math.max(dev, Math.abs(p.t - e[0] - e[1] * u[i] - e[2] * u[i] * u[i])); }); if (n <= 5 || line < dev) dev = line;
     return len > mlen * (most ? 0.85 : 0.5) && dev < S * 1.5 && st.H.length + st.R.length >= 3;
   });
   // every staff begins with a clef: where none was seen, the best trace of one counts
@@ -646,6 +670,8 @@ async function assemble(R, img, traces, S) {
     const h0 = Math.min(...st.H.map((h) => h.x), ...st.A.map((h) => h.x + S), 1e9), c = pale.filter((q) => q.x > st.left - S && q.x < Math.min(st.left + S * 5, h0) && own(q, 1) === st).sort((p, q) => q.v - p.v)[0];
     if (c) { c.pos = st.posAt(c.x, c.y); c.pale = true; st.C.push(c); }
   });
+
+  const side = sidePage(staves, img, S); if (side) staves = staves.filter((st) => !side.drop.has(st));
 
   // systems
   const ridge = (c, xa, ya, xb, yb) => { let s = 0, n = 0; const N = Math.max(4, Math.round(Math.abs(yb - ya) / 3)); for (let i = 0; i <= N; i++) { const x = (xa + ((xb - xa) * i) / N) / 2, y = (ya + ((yb - ya) * i) / N) / 2; s += Math.max(heat(c, x, y), heat(c, x - 1, y), heat(c, x + 1, y)); n++; } return s / n; };
@@ -690,6 +716,11 @@ async function assemble(R, img, traces, S) {
   // the network only suspects a connection and the picture shows none, although the line can be seen clearly elsewhere
   { const ink = link.map((v, i) => (i ? inked(staves[i - 1], staves[i]) : 0)), on = link.map((v, i) => i).filter((i) => i && link[i] > 0.32);
     if (on.filter((i) => ink[i] > 0.9).length >= Math.max(2, on.length * 0.25)) on.forEach((i) => { if (link[i] < 0.75 && ink[i] < 0.5) link[i] = 0.1; }); }
+  // the fold of a book is as dark as a system line, but it goes on above the first and below the last staff
+  if (side) {
+    const fold = (st, up) => { const y0 = up ? st.topAt(st.left) - S * 3.5 : st.botAt(st.left) + S * 0.7, y1 = y0 + S * 2.8; for (let x = st.left - S * 2.4; x <= st.left + S * 0.8; x++) for (let d = -S * 0.45; d <= S * 0.46; d += S * 0.15) { let n = 0, k = 0; for (let y = y0; y < y1; y++) { const X = Math.round(x + d * (((y - y0) / (y1 - y0)) * 2 - 1)), Y = Math.round(y); if (X < 2 || Y < 0 || Y >= img.h || X >= img.w - 2) continue; const p = Y * img.w + X, v = Math.min(img.gray[p - 1], img.gray[p], img.gray[p + 1]); k++; if (v < 165 && v < paper(p) * 0.85) n++; } if (k > S && n / k > 0.9) return true; } return false; };
+    for (let i = 1; i < staves.length;) { let j = i; while (j < staves.length && link[j] > 0.32) j++; if (j > i && fold(staves[i - 1], true) && fold(staves[j - 1], false)) for (let q = i; q < j; q++) link[q] = 0; i = Math.max(j, i) + 1; }
+  }
   // the left end of a staff was not seen, so there is no line to look for: in a choir the barlines of one system stand exactly
   // below each other, and the staves are no further apart than the others
   { const dist = (i) => { const a = staves[i - 1], b = staves[i], x = (Math.max(a.left, b.left) + Math.min(a.right, b.right)) / 2; return b.topAt(x) - a.botAt(x); }, tied = link.map((v, i) => i).filter((i) => i && link[i] > 0.32), g = tied.map(dist).sort((a, b) => a - b), mg = g[g.length >> 1];
@@ -740,6 +771,8 @@ async function assemble(R, img, traces, S) {
     bars.forEach((b) => { const f = (k2) => rp.filter((p) => p.k === k2 && Math.abs(p.x - (b.x + b.x2) / 2) < S * 2.2).length >= Math.max(1, sts.length * 0.4); b.repE = f('repE'); b.repS = f('repS'); });
     sy.repS0 = rp.filter((p) => p.k === 'repS' && p.x < left + S * 16 && (!bars[0] || p.x < bars[0].x - S * 3)).length >= Math.max(1, sts.length * 0.4);
   });
+  // old editions print the old clef before the bracket (a C clef), the valid one follows without a note between them
+  for (const st of staves) { const [a, b] = st.C.filter((c) => c.x < st.left + S * 11).sort((p, q) => p.x - q.x); if (a && b && a.k === 'C' && b.k !== 'C' && b.v > 0.5 && b.x - a.x < S * 8 && !st.H.some((h) => h.x > a.x - S && h.x < b.x)) st.C = st.C.filter((c) => c.x > b.x - S); }
   // tenor clefs: the small 8 is easy to miss for the network
   const gs = staves.map((st) => ({ st, c: st.C.filter((c) => c.x < st.left + S * 7).sort((p, q) => p.x - q.x)[0] })).filter((q) => q.c && q.c.k[0] === 'G').map((q) => ({ ...q, z: clefTail(img, q.st, q.c.x, S) }));
   const zs = gs.map((q) => q.z).filter((z) => z > 0.7).sort((x, y) => x - y), zn = zs[zs.length >> 2];
@@ -761,6 +794,7 @@ async function assemble(R, img, traces, S) {
   const sl = staves.map((st) => st.slope).sort((a, b) => a - b)[staves.length >> 1] || 0;
   await breath(); const marks = marksOf(R, S); marks.slurs = moreBows({ w: R.w, h: R.h, slur: R.hm[CH.slur] }, staves, marks.slurs, S);
   const res = { marks, staves, systems, S, angle: +((Math.atan(sl) * 180) / Math.PI).toFixed(1), img, net: true, fifths: 0 };
+  if (side) res.edge = { l: side.l, r: side.r };
   return res;
 }
 export const clefOf = (c) => (c.k === 'C' ? (Math.abs(c.pos - 2) < 1 ? 'C4' : 'C3') : c.k);

@@ -1,6 +1,23 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 163, items: [
+    'Dateien übersichtlicher: „Meine Stücke“ zeigt jetzt immer deine Ordner. Oben links wählst du, wie die Stücke geordnet sind, daneben die Reihenfolge, rechts Kacheln oder Liste.',
+    'Singen → Mitlaufen: „Mikrofon hört mit“. Cantoro hört, wo du gerade bist, markiert den Takt und blättert mit, auch wenn du schneller oder langsamer singst. Alles bleibt auf dem Gerät.',
+    'Noten erkennen: Seiten aus Gesang- und Liederbüchern mit mehreren Liedern, ohne Taktstriche und mit Strophen als Textblock.',
+    'Nach dem Erkennen wählst du: Strophen als Text, alle nummeriert unter den Noten, oder das Stück für jede Strophe ausgeschrieben. Im Editor geht das auch nachträglich (Stück → Weitere Strophen).',
+    'Noten berichtigen: Beim Verschieben springt keine andere Note mehr, und jede Note lässt sich antippen, auch in der zweiten Stimme. Fälschlich als zwei Stimmen gelesen? „Eine Stimme“ ordnet den Takt neu.',
+    'Prüfung: „Passt so“ und „Fertig“ wirken sofort, auch bei langen Stücken und während noch gelesen wird.',
+    'Der Ausschnitt vom Blatt zeigt jetzt den ganzen Takt. Du kannst ihn verschieben, mit zwei Fingern vergrößern und dir merken lassen.',
+    'Geteilte Stimmen: Endet die zweite Stimme mitten im Takt, wird sie nicht mehr bis zum Taktende verlängert.',
+    'Tempowechsel im Stück: beim Üben auf das Tempo tippen und „Ab Takt …“ wählen. Im Notensatz unter Takt → Wechsel, in der Prüfung über die Taktart.',
+    'Der Player hält sich genau an das Tempo in den Noten, auch bei Halben oder punktierten Vierteln und bei Wechseln mitten im Takt.',
+    'Neues Stück: Audio und MIDI stehen zusammen in einem Reiter. „Speichern und Noten erkennen“ schickt das Blatt mit einem Tipp zur Erkennung.',
+    'Stift mit Taste (Samsung): Der Kreis des Radierers folgt jetzt immer der Spitze.',
+    'Chorsätze mit geteilten Stimmen: Der Text über dem System gehört jetzt zur oberen Stimme. Leere Takte erzeugen keine falschen Pausen mehr, und Vorzeichen gelten auch über mehrere gebundene Takte.',
+    'MusicXML-Dateien aus Cantoro lassen sich in anderen Notenprogrammen sauber öffnen. Ältere Dateien mit überzähligen Pausen repariert Cantoro beim Öffnen.',
+    'Und irgendwo in der App versteckt sich eine kleine Überraschung.',
+  ] },
   { v: 162, items: [
     'Dateien: Lange Titel passen jetzt immer in ihre Karte.',
     'Einstellungen zeigen, wie viel Speicher noch frei ist. Wird es knapp, sagt Cantoro rechtzeitig Bescheid.',

@@ -9,7 +9,7 @@ import { order as orderOf } from './seiten.js';
 export const MODES = [['scroll', 'Untereinander (rollen)', 'rows'], ['page', 'Seite für Seite', 'file'], ['split', 'Halbe Seiten: unten + oben', 'split'], ['half', 'Halbe Seiten: von oben überdecken', 'layers'], ['two', 'Zwei Seiten nebeneinander', 'cols']];
 export const LOOKS = [['', 'Weißes Papier'], ['sepia', 'Warmes Papier'], ['night', 'Nacht (dunkel)']];
 const layoutTime = (sc) => +(sc.beats || 0);
-export const ACTIONS = [['next', 'Weiter blättern'], ['prev', 'Zurück blättern'], ['play', 'Start / Pause'], ['link', 'Nächster Sprung'], ['song', 'Nächstes Stück der Setliste'], ['back', 'Voriges Stück der Setliste'], ['stage', 'Vollbild an / aus'], ...MORE_ACTIONS];
+export const ACTIONS = [['next', 'Weiter blättern'], ['prev', 'Zurück blättern'], ['play', 'Start / Pause'], ['ear', 'Mikrofon hört mit: an / aus'], ['link', 'Nächster Sprung'], ['song', 'Nächstes Stück der Setliste'], ['back', 'Voriges Stück der Setliste'], ['stage', 'Vollbild an / aus'], ...MORE_ACTIONS];
 const mmss = (s) => `${Math.floor(Math.max(0, s) / 60)}:${String(Math.floor(Math.max(0, s) % 60)).padStart(2, '0')}`;
 const secs = (t) => { const m = /^\s*(\d+)(?:[:.](\d{1,2}))?\s*$/.exec(t); return m ? (m[2] != null ? +m[1] * 60 + +m[2] : +m[1] * 60) : 0; };
 export const keyName = (k) => ({ ' ': 'Leertaste', ArrowRight: '→', ArrowLeft: '←', ArrowUp: '↑', ArrowDown: '↓', PageUp: 'Bild ↑', PageDown: 'Bild ↓', Enter: 'Eingabe' }[k] || k.replace(/^cc(\d+)$/, 'MIDI-Regler $1').replace(/^pc(\d+)$/, (_, n) => 'MIDI-Programm ' + (+n + 1)));
@@ -191,9 +191,11 @@ export function setupStage({ view: V, engine, store, pieces, settings, save, pop
   const bpm = () => V.view.bpm || (sheet() && Math.round(sheet().sc.tempo)) || 90, beats = () => { const S = sheet(), t = S && layoutTime(S.sc); return V.view.beats || (t && t <= 7 ? t : 4); };
   function draw() {
     const v = V.view, has = !!v.audio || !!R.made, h = has && R.audio;
+    box.classList.toggle('ear', !!R.ear); // while listening only what is needed then: the notes stay in sight
     box.innerHTML = `<div class="dr-h"><button class="btn primary" data-r="play" title="Start / Pause">${ico(R.on ? 'pause' : 'play')}</button><input type="range" data-r="pos" min="0" max="1000" value="0" aria-label="Stelle"><span class="dr-t"></span><button class="opts-x" data-r="x" title="Schließen">${ico('x')}</button></div>
       <div class="dr-r"><span>Tonspur</span>${has ? `${(v.tracks || []).length > 1 && !R.made ? `<select data-r="track" aria-label="Tonspur">${v.tracks.map((x) => `<option value="${esc(x.id)}"${x.id === v.audio ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select>` : `<b class="dr-n">${esc(R.made || v.audioName || 'Aufnahme')}</b>`}${R.made ? '' : `<button class="mini" data-r="rec" title="Weitere Tonspur">${ico('plus')}</button>`}<button class="mini" data-r="aoff">Entfernen</button>` : `${sheet() ? '<button class="mini go" data-r="made">Aus den Noten</button>' : ''}<button class="mini" data-r="file">Datei wählen</button><button class="mini" data-r="rec">Aus Aufnahmen</button><input type="file" accept="audio/*" hidden>`}</div>
       ${h ? `<div class="dr-r"><span>Tempo</span><input type="range" data-r="rate" min="50" max="125" step="1" value="${Math.round((v.rate || 1) * 100)}" aria-label="Tempo"><output>${Math.round((v.rate || 1) * 100)} %</output><button class="mini${R.a != null ? ' active' : ''}" data-r="a" title="Anfang der Schleife">A</button><button class="mini${R.b != null ? ' active' : ''}" data-r="b" title="Ende der Schleife">B</button></div>` : `<label class="dr-r"><span>Dauer</span><input type="text" inputmode="numeric" data-r="dur" value="${mmss(dur())}" aria-label="Dauer in Minuten und Sekunden"><small class="muted">Min:Sek</small></label>`}
+      ${canEar() && !has ? `<div class="dr-r"><span>Mikrofon</span><label class="sw"><input type="checkbox" data-r="ear"${v.ear ? ' checked' : ''}> <span>hört mit</span></label>${v.ear ? `<span class="dr-ear"${R.ear ? ' data-ear="wait"' : ''}><i></i><b>${R.ear ? '' : 'Start mit ▶'}</b></span>` : '<small class="muted">folgt deinem Tempo</small>'}</div>` : ''}
       <div class="dr-r"><span>Blättern</span><label class="sw"><input type="checkbox" data-r="follow"${v.follow === false ? '' : ' checked'}> <span>von selbst</span></label>${v.turns ? '<button class="mini" data-r="forget">Zeiten vergessen</button>' : ''}<button class="mini${R.learn ? ' active' : ''}" data-r="learn" title="Einmal mitlaufen lassen und selbst blättern. Cantoro merkt sich die Zeiten.">${R.learn ? 'Fertig gelernt' : 'Zeiten lernen'}</button></div>
       <div class="dr-r"><span>Metronom</span><input type="number" data-r="bpm" min="20" max="300" value="${bpm()}" aria-label="Schläge pro Minute"><select data-r="beats" aria-label="Schläge je Takt">${[1, 2, 3, 4, 5, 6, 7].map((n) => `<option${n === beats() ? ' selected' : ''}>${n}</option>`).join('')}</select><select data-r="click" aria-label="Metronom">${[['', 'aus'], ['in', 'nur einzählen'], ['on', 'ganz durch']].map(([k, t]) => `<option value="${k}"${(v.click || '') === k ? ' selected' : ''}>${t}</option>`).join('')}</select></div>
       <div class="dr-r"><span>Schlag</span><select data-r="mshow" aria-label="Metronom hören oder sehen">${[['', 'hören'], ['see', 'nur sehen'], ['edge', 'Rand leuchtet']].map(([k, t]) => `<option value="${k}"${(v.mshow || '') === k ? ' selected' : ''}>${t}</option>`).join('')}</select><select data-r="mstop" aria-label="Metronom hört auf">${[['', 'endlos'], [1, '1 Takt'], [2, '2 Takte'], [4, '4 Takte'], [8, '8 Takte']].map(([k, t]) => `<option value="${k}"${String(v.mstop || '') === String(k) ? ' selected' : ''}>${t}</option>`).join('')}</select></div>`;
@@ -220,10 +222,36 @@ export function setupStage({ view: V, engine, store, pieces, settings, save, pop
   // where the pages have to be at time t: learned turns, or spread evenly over the whole time
   const cue = document.createElement('div'); cue.className = 'dv-cue'; let cueAt = null;
   function markBar(m) { if (m === cueAt) return null; cueAt = m; const S = sheet(), b = S && m != null && S.geo[m]; cue.remove(); if (!b) return null; const P = V.pages.find((q) => q.src === b.p); if (!P) return null; const Y = Object.values(b.st), y0 = Math.min(...Y.map((s) => s[0] - s[1] * 0.6)), y1 = Math.max(...Y.map((s) => s[0] + s[1] * 1.6)), [u, v] = V.fwd(P, b.x, y0), [u2, v2] = V.fwd(P, b.x + b.w, y1); cue.style.cssText = `left:${Math.min(u, u2) * 100}%;top:${Math.min(v, v2) * 100}%;width:${Math.abs(u2 - u) * 100}%;height:${Math.abs(v2 - v) * 100}%`; P.el.append(cue); return [P, Math.min(v, v2), Math.max(v, v2)]; }
+  // ---------- by ear ----------
+  // the microphone hears where the music is: the bar is marked and the pages turn without a fixed tempo
+  const ear = { on: false, F: null, way: null, off: null, o: null, run: 0 }, canEar = () => !!sheet() && !V.rec.words, earOn = () => !!V.view.ear && canEar() && !R.made && !V.view.audio;
+  async function listenIn() {
+    const S = sheet(), run = ++ear.run, rec = V.rec, L = await import('./mithoeren.js'); await engine.init(); if (run !== ear.run || V.rec !== rec) return;
+    if (!ear.way || ear.S !== S) { ear.S = S; ear.way = L.route(S.sc, S.own ? S.own.gis : []); } if (!ear.way.tune.some((l) => l.length)) { stop(); toast('In diesem Stück stehen keine Töne, denen ich folgen könnte.', 3000); return; }
+    ear.F = new L.Follower(ear.way); ear.F.start(ear.way.total * Math.min(1, R.t / dur())); ear.o = null;
+    try { const off = await L.listen(engine.ctx, ear.F, (o) => { if (run !== ear.run) return; ear.o = o; heard(o); }, { a4: settings.a4 || 440 }); if (run !== ear.run) { off(); return; } ear.off = off; ear.on = true; root.classList.add('hearing'); draw(); }
+    catch (e) { if (run !== ear.run) return; stop(); toast(/denied|NotAllowed|permission/i.test(e.name + e.message) ? 'Das Mikrofon ist für Cantoro nicht erlaubt. Tippe im Browser auf das Schloss neben der Adresse.' : 'Mikrofon: ' + e.message, 4500); }
+  }
+  function deaf() { ear.run++; if (ear.off) ear.off(); ear.off = null; ear.on = false; ear.o = null; root.classList.remove('hearing'); }
+  function heard(o) {
+    R.t = (o.sec / ear.way.total) * dur(); const w = q('[data-ear]'); if (w) { w.dataset.ear = !o.begun ? 'wait' : o.sure > 0.6 ? 'ok' : 'seek'; w.style.setProperty('--lv', o.loud ? 1 : 0.35); } if (!o.begun) return;
+    // the page turns a moment before its last bar is over
+    const i = Math.min(ear.way.N - 1, Math.round((o.sec + 0.9 * Math.min(1.5, ear.F.speed)) / ear.way.step)); showBar(o.bar, o.sure > 0.5 ? ear.way.bar[i] : o.bar);
+    if (o.end) { ear.quiet = (ear.quiet || 0) + (o.loud ? 0 : 1); if (ear.quiet > 50) { stop(); R.t = 0; markBar(null); draw(); } } else ear.quiet = 0;
+  }
+  // somebody turns the page by hand: go on listening there
+  const turn0 = V.turn.bind(V); V.turn = (d) => { turn0(d); if (!ear.on || !V.paged) return; const S = sheet(), W = ear.way, ps = V.pages.slice(V.pos, V.pos + V.cols).map((P) => P.src), on = (m) => S.geo[m] && ps.includes(S.geo[m].p), at = Math.round(ear.F.at); if (on(W.bar[at])) return; let best = -1; for (let i = 0; i < W.N; i++) if (on(W.bar[i]) && (!i || !on(W.bar[i - 1])) && (best < 0 || Math.abs(i - at) < Math.abs(best - at))) best = i; if (best >= 0) ear.F.start(best * W.step); };
+  function showBar(m, ahead = m) {
+    const S = sheet(); while (m > 0 && !S.geo[m]) m--; while (ahead > 0 && !S.geo[ahead]) ahead--; const z = markBar(m); if (V.view.follow === false) return; if (z) inSight(z);
+    if (V.paged && ahead !== m && S.geo[ahead] && S.geo[m] && S.geo[ahead].p !== S.geo[m].p) { const P = V.pages.find((x) => x.src === S.geo[ahead].p); if (P && (P.i < V.pos || P.i >= V.pos + V.cols)) V.goTo(P.i); }
+  }
   // notes: the bar that sounds is marked, and its line kept in sight
   function followBars(t) {
     const T = played(), S = sheet(), k = R.audio ? 1 : dur() / T.total, x = (t - (R.lead || 0)) / k; let m = T.at.length ? T.at[0][1] : 0; for (const q of T.at) { if (q[0] > x + 0.03) break; m = q[1]; } while (m > 0 && !S.geo[m]) m--; // bars joined into a long rest
-    const q = markBar(m); if (!q || V.view.follow === false) return; const [P, a, b] = q, sc = V.scroller, y = P.el.offsetTop + a * P.h, y2 = P.el.offsetTop + b * P.h;
+    const q = markBar(m); if (q && V.view.follow !== false) inSight(q);
+  }
+  function inSight([P, a, b]) {
+    const sc = V.scroller, y = P.el.offsetTop + a * P.h, y2 = P.el.offsetTop + b * P.h;
     if (V.paged) { if (P.i < V.pos || P.i >= V.pos + V.cols) V.goTo(P.i); if (sc.scrollHeight > sc.clientHeight + 4 && (y < sc.scrollTop || y2 > sc.scrollTop + sc.clientHeight)) sc.scrollTo({ top: y - 20, behavior: 'smooth' }); } else if (y < sc.scrollTop + 4 || y2 > sc.scrollTop + sc.clientHeight * 0.62) sc.scrollTo({ top: Math.max(0, y - 14), behavior: 'smooth' });
   }
   function follow(t, dt) {
@@ -235,13 +263,14 @@ export function setupStage({ view: V, engine, store, pieces, settings, save, pop
     R.px = (R.px || 0) + (dt / dur()) * all; const px = Math.floor(R.px); if (px) { R.px -= px; sc.scrollTop += px; }
   }
   function loop() {
-    if (!R.on) return; const n = performance.now(), dt = Math.min(1, (n - R.last) / 1000); R.last = n; if (!R.audio) R.t += dt;
+    if (!R.on) return; if (R.ear) { tickUi(); raf = requestAnimationFrame(loop); return; } const n = performance.now(), dt = Math.min(1, (n - R.last) / 1000); R.last = n; if (!R.audio) R.t += dt;
     let t = now(); if (R.b != null && t >= R.b) { seek(R.a || 0); t = now(); } if (R.audio && part().b && t >= part().b) { stop(true); return; } follow(t, dt * (R.audio ? R.audio.playbackRate : 1)); tickUi(); if (!R.audio && t >= dur()) { stop(true); return; } raf = requestAnimationFrame(loop);
   }
-  const seek = (t) => { R.pg = null; if (R.audio) R.audio.currentTime = t; else R.t = t; };
-  function begin() { cueAt = null; if (now() < 0.05 && !R.learn && V.view.follow !== false) V.goTo(0, 0, true); R.on = true; R.pg = null; R.last = performance.now(); if (R.audio) R.audio.play().catch((e) => { stop(); toast('Tonspur: ' + e.message, 3000); }); cancelAnimationFrame(raf); raf = requestAnimationFrame(loop); draw(); }
-  function start() { const c = R.made ? '' : V.view.click; if (c && !metro.running) { metro.bpm = bpm(); metro.setBeats(beats()); quiet(); metro.accents[0] = 2; R.wait = true; metro.start(); return; } begin(); }
-  function stop(end = false) { const was = R.on || R.wait; R.on = R.wait = false; cancelAnimationFrame(raf); if (R.audio) R.audio.pause(); hush(); if (end) { seek(part().a || 0); markBar(null); if (R.learn) learnt(); } if (was && V.rec) draw(); }
+  const seek = (t) => { R.pg = null; if (R.audio) R.audio.currentTime = t; else R.t = t; if (ear.F && R.ear) { ear.F.start((t / dur()) * ear.way.total); cueAt = null; } };
+  function begin() { cueAt = null; if (now() < 0.05 && !R.learn && V.view.follow !== false) V.goTo(0, 0, true); R.on = true; R.ear = earOn() && !R.learn; if (R.ear) listenIn(); R.pg = null; R.last = performance.now(); if (R.audio) R.audio.play().catch((e) => { stop(); toast('Tonspur: ' + e.message, 3000); }); cancelAnimationFrame(raf); raf = requestAnimationFrame(loop); draw(); }
+  function start() { const c = R.made || earOn() ? '' : V.view.click; if (c && !metro.running) { metro.bpm = bpm(); metro.setBeats(beats()); quiet(); metro.accents[0] = 2; R.wait = true; metro.start(); return; } begin(); }
+  function stop(end = false) { const was = R.on || R.wait; R.on = R.wait = false; R.ear = false; deaf(); cancelAnimationFrame(raf); if (R.audio) R.audio.pause(); hush(); if (end) { seek(part().a || 0); markBar(null); if (R.learn) learnt(); } if (was && V.rec) draw(); }
+  function setEar(on) { const was = R.on; stop(); V.saveView({ ear: on ? 1 : null }); if (on && !settings.earSaid) { settings.earSaid = true; save(); toast('Cantoro hört zu und blättert mit. Der Ton bleibt auf diesem Gerät und wird nicht gespeichert.', 5000); } if (on && was) start(); draw(); }
   const toggle = () => { if (R.on || R.wait) stop(); else start(); playUi(); };
   function learnt() { const l = R.learn; R.learn = null; if (l && l.length > 1) { V.saveView({ turns: l }); toast(`${l.length - 1} Umblätter-Stellen gemerkt.`, 2400); } }
   box.addEventListener('click', (e) => {
@@ -255,7 +284,7 @@ export function setupStage({ view: V, engine, store, pieces, settings, save, pop
   box.addEventListener('input', (e) => { const a = e.target.dataset.r; if (a === 'pos') { seek((e.target.value / 1000) * dur()); q('.dr-t').textContent = `${mmss(now())} / ${mmss(dur())}`; } if (a === 'rate') { const v = e.target.value / 100; if (R.audio) R.audio.playbackRate = v; e.target.nextElementSibling.textContent = e.target.value + ' %'; V.saveView({ rate: v }); } });
   box.addEventListener('change', (e) => {
     const x = e.target, a = x.dataset.r; if (x.type === 'file') { const f = x.files[0]; if (f) addAudio(f); return; }
-    if (a === 'dur') { const s = secs(x.value); if (s >= 5) V.saveView({ dur: s }); draw(); } if (a === 'track') { const t = (V.view.tracks || []).find((q) => q.id === x.value); if (t) setTrack(t.id, t.name); } if (a === 'follow') V.saveView({ follow: x.checked ? null : false }); if (a === 'bpm') { V.saveView({ bpm: Math.max(20, Math.min(300, +x.value || 90)) }); metro.setBpm(V.view.bpm); } if (a === 'beats') { V.saveView({ beats: +x.value }); metro.setBeats(+x.value); } if (a === 'mshow') { V.saveView({ mshow: x.value || null }); quiet(); } if (a === 'mstop') V.saveView({ mstop: +x.value || null }); if (a === 'click') { V.saveView({ click: x.value || null }); if (x.value !== 'on' && !R.wait) hush(); }
+    if (a === 'dur') { const s = secs(x.value); if (s >= 5) V.saveView({ dur: s }); draw(); } if (a === 'track') { const t = (V.view.tracks || []).find((q) => q.id === x.value); if (t) setTrack(t.id, t.name); } if (a === 'ear') setEar(x.checked); if (a === 'follow') V.saveView({ follow: x.checked ? null : false }); if (a === 'bpm') { V.saveView({ bpm: Math.max(20, Math.min(300, +x.value || 90)) }); metro.setBpm(V.view.bpm); } if (a === 'beats') { V.saveView({ beats: +x.value }); metro.setBeats(+x.value); } if (a === 'mshow') { V.saveView({ mshow: x.value || null }); quiet(); } if (a === 'mstop') V.saveView({ mstop: +x.value || null }); if (a === 'click') { V.saveView({ click: x.value || null }); if (x.value !== 'on' && !R.wait) hush(); }
   });
   async function addAudio(f) { const id = 'a' + Date.now(), name = f.name.replace(/\.[^.]+$/, ''), rec = V.rec; try { await store.put('recordings', { id, kind: 'audio', name, blob: f, mime: f.type || 'audio/mpeg', created: Date.now() }); } catch (e) { toast('Speichern fehlgeschlagen: ' + e.message, 4000); return; } if (V.rec !== rec) return; await setTrack(id, name); }
   async function setTrack(id, name) { const l = (V.view.tracks || (V.view.audio ? [{ id: V.view.audio, name: V.view.audioName || 'Aufnahme' }] : [])).slice(); if (!l.some((x) => x.id === id)) l.push({ id, name }); stop(); V.saveView({ audio: id, audioName: name, tracks: l }); R.t = 0; await loadAudio(); draw(); }
@@ -287,7 +316,7 @@ export function setupStage({ view: V, engine, store, pieces, settings, save, pop
   let taking = null; const playUi = () => {};
   // an action in the viewer; true = done
   function act(a) {
-    if (a === 'next') V.turn(1); else if (a === 'prev') V.turn(-1); else if (a === 'play') toggle(); else if (a === 'stage') { if (V.stage) V.leave(); else V.setStage(true); } else if (a === 'song') song(1); else if (a === 'back') song(-1);
+    if (a === 'next') V.turn(1); else if (a === 'prev') V.turn(-1); else if (a === 'play') toggle(); else if (a === 'ear') { if (R.ear) stop(); else if (!canEar()) toast(V.rec.words ? 'Zum Mithören braucht das Stück Noten.' : 'Mithören geht mit Noten, nicht mit einem PDF oder Bild. Schicke es zuerst an „Noten erkennen“.', 3600); else { stop(); if (V.view.audio || R.made) { toast('Nimm zuerst die Tonspur heraus.', 2400); return true; } V.saveView({ ear: 1 }); start(); } } else if (a === 'stage') { if (V.stage) V.leave(); else V.setStage(true); } else if (a === 'song') song(1); else if (a === 'back') song(-1);
     else if (a === 'link') { const L = V.view.links || [], c = V.srcNow(), k = L.findIndex((x) => x.a[0] === c); if (k < 0) toast('Auf dieser Seite ist kein Sprung.', 1500); else V.jump(L.length > 1 && L.filter((x) => x.a[0] === c).length > 1 ? nextLink(L, c) : k); }
     else return more.doAct(a);
     return true;

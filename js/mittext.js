@@ -20,10 +20,12 @@ export function words(score, verse = 0) {
   let max = 1, till = -1; const has = new Map(); // bar → the verses that are written there
   const pick = (s, i) => { const l = s.notes.filter((n) => !n.tied && !n.cue && n.staff === donor && of(n)); if (!l.length) return null; return alone ? l.find((n) => score.isMine(n, s)) || null : l[0]; };
   const P = st.map((s, i) => { const n = pick(s, i); if (n) { const v = of(n), m = has.get(s.meas) || has.set(s.meas, new Set()).get(s.meas); for (const k in v) { m.add(+k); max = Math.max(max, +k); } } return n; });
+  // the words of a lower voice stand further down (its first verse is line 2 or 3)
+  const off = Math.min(...[...has.values()].flatMap((m) => [...m]), 99) - 1; if (off > 0 && off < 98) { max -= off; has.forEach((m, k) => has.set(k, new Set([...m].map((q) => q - off)))); } const sh = off > 0 && off < 98 ? off : 0;
   st.forEach((s, i) => {
     for (const n of s.notes) if (score.isMine(n, s)) till = Math.max(till, s.t + n.len * s.spw);
     const n = P[i]; if (!n || (!mine.has(i) && till <= s.t + 0.02)) return; // the own voice is silent here
-    const have = has.get(s.meas), want = (s.pass || 1) + verse, k = have.has(want) ? want : have.has((s.pass || 1)) && !verse ? s.pass || 1 : have.has(1) ? 1 : Math.min(...have), x = of(n)[k]; if (!x) return;
+    const have = has.get(s.meas), want = (s.pass || 1) + verse, k = have.has(want) ? want : have.has((s.pass || 1)) && !verse ? s.pass || 1 : have.has(1) ? 1 : Math.min(...have), x = of(n)[k + sh]; if (!x) return;
     out.push({ t: s.t, e: s.t + n.len * s.spw, text: x.t.replace(/[-‐]$/, ''), hy: x.hy });
   });
   return { list: out, max, from: !alone };

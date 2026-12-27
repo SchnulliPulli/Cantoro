@@ -8,7 +8,7 @@ const OUT = `
   [data-tab=edit]:is(.tab, .bn), #findBtn, .menu-find, #menu [data-tab=arrange], #menu [data-tab=voice], #menu [data-tab=guitar], #menu [data-act=mic], #menu [data-act=stop], #menu [data-act=piano], #menu [data-act=fs], #menu [data-act=help],
   #tab-play .quick .stepper, #tab-play .quick #qScale, #scrollLock, #kbMetro, #helpBtn, #kbPc,
   #dtAdd, #dtMore, #dtSide, #miniBtn, #tab-score .sel-wrap.mode, #measureMapRow,
-  #libTabs [data-sec=col], #libFilterBtn, #libWhere, #libReg, #libFolders,
+  #libTabs [data-sec=col], #libFilterBtn, #libWhere, #libFolders,
   #docView [data-a=marks], #docView [data-a=klav], #docView [data-a=use], #docView [data-a=run], #docView [data-a=paste], #docView [data-a=layers], #docView .dv-t[data-t=shape], #docView .dv-t[data-t=pick], #docView .dv-star, #docView .dv-favs`;
 // settings a beginner needs; all other rows and whole groups are hidden
 const KEEP = '#sLabels, #sNaming, #sStartKeys, #sPlayKeys, #sInst, #sVol, #turnBtn, #sWake, #sTheme, #tourBtn, #newsBtn, #installBtn2, #dsBtn, #dsUp, #lgBtn, #dataFolderRow, #sEasy, [data-lite]';

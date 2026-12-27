@@ -60,7 +60,7 @@ export function plausible(sc, { name = NAME_DE, max = 60 } = {}) {
       continue;
     }
     const evs = (E[0][gi] || []).filter((q) => q.m === m); if (!evs.length) continue;
-    const n0 = out.length, other = readings(sc, gi, m).map(({ label, go }) => ({ label, go, pic: true })); // drawn beside the sheet, to choose from
+    const n0 = out.length, other = readings(sc, gi, m, 3, L).map(({ label, go }) => ({ label, go, pic: true })); // drawn beside the sheet, to choose from
     const rests = []; for (let i = evs.length - 1; i >= 0 && evs[i].e.rest; i--) rests.unshift(evs[i]);
     const gap = rests.reduce((a, q) => a + q.len, 0), notes = evs.slice(0, evs.length - rests.length);
     if (fill > 1 && gap >= fill - 1 && notes.length) {

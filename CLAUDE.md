@@ -25,10 +25,12 @@ Anleitung: `tests/scan/README.md`. Kurz:
 | `js/omrbild.js` | Bild vor dem Lesen reparieren (ausgebleichte Köpfe und Balken) |
 | `js/omrclef.js`, `js/omrbalken.js` | im Bild nachsehen: kleine Schlüsselwechsel, vier Balken (Vierundsechzigstel) |
 | `js/omrscore.js` | aus Zeichen werden Takte: Rhythmus, Triolen, Stimmen, Bögen |
+| `js/omrblock.js`, `js/strophen.js` | Lieder einer Seite trennen, Textblöcke mit Strophen, Angaben zu Text und Melodie; Strophen unter die Noten oder ausgeschrieben (Test: `node tests/strophen.test.mjs`) |
 | `js/omrnach.js`, `js/omrnachnet.js` | zweites kleines Netz für zweifelhafte Takte |
 | `js/scanstore.js`, `js/scanwork.js` | Seiten zwischenspeichern, Weiterlesen, Zusammensetzen im Hintergrund |
 | `js/fortschritt.js` | Balken beim Lesen: Anteil an der Zeit, lernt das Tempo des Geräts (Test: `node tests/fortschritt.test.mjs`) |
 | `js/scancmp.js` | Vergleich: Blatt und gelesene Noten untereinander |
+| `js/ausschnitt.js` | Ausschnitt vom Blatt in der Prüfung: verschieben, vergrößern, merken |
 | `js/omrtext.js`, `js/spell.js` | Titel, Liedtext und Angaben |
 | `js/plausible.js`, `js/plausauto.js`, `js/gleich.js`, `js/lesart.js` | Fragen nach dem Scan, automatische Korrekturen, gleiche Stellen, andere Lesarten |
 | `js/lern.js`, `js/nachtrag.js`, `js/spende.js`, `cloudflare/` | berichtigte Takte sammeln und mit Zustimmung (`js/datenschutz.js`) hochladen |
@@ -42,7 +44,7 @@ Bekannte Schwächen: gemischte Triolen, Quintolen und Sextolen, sehr kurze Böge
 - Klavier unter dem Notensatz aufgeklappt = PC-Tastatur liegt wie ein Klavier (Y X C V …), zugeklappt = Buchstaben C–H.
 - Üben, Einfach: Abspielknöpfe schweben als kleine Leiste unten über den Noten (verschiebbar), daneben bzw. in den Optionen nur „Meine Stimme“ und die Übungsarten. Profi: Abspielknöpfe oben, alle Einstellungen. Einsteiger-Modus: nur drei Übungsarten, keine Tabs; „Üben“ öffnet immer zuerst die Dateien, es ist ein Stück offen.
 - Beim Mitsingen spielt die eigene Stimme lauter als die anderen.
-- Dateien: oben genau vier Reiter (Verlauf, Meine Stücke, Setlisten, Sammlungen). Übungsstücke und IMSLP stehen unter „Neu“.
+- Dateien: oben genau vier Reiter (Verlauf, Meine Stücke, Setlisten, Sammlungen). „Meine Stücke“ zeigt von sich aus Ordner. Drei getrennte Fragen, je ein Knopf: wie geordnet (Ordner, eine Liste, Komponisten …), welche Reihenfolge, Kacheln oder Liste. Links am PC stehen nur die Ordner. Übungsstücke und IMSLP stehen unter „Neu“.
 - Beim ersten Öffnen: erst Willkommen, dann Datenschutz-Hinweis.
 - Singen: Noten schließen führt direkt zu den Dateien. Einzeichnen: Werkzeug noch einmal antippen öffnet seine Einstellungen (`js/werkzeug.js`).
 - Handy hochkant: wenige, kleine Knöpfe, möglichst viel Platz für Noten.
@@ -58,5 +60,8 @@ Bekannte Schwächen: gemischte Triolen, Quintolen und Sextolen, sehr kurze Böge
 ## Handbuch in der App
 Text: `js/handbuchtext.js` (ein Kapitel je Bereich), Anzeige: `js/handbuch.js`. Ändert sich eine Funktion oder heißt ein Knopf anders, den Text dort mit anpassen.
 
+## Tempo
+`js/tempo.js` liest das Tempo und alle Wechsel aus den Noten (nicht OSMD: das kennt nur ein Tempo je Takt und übersieht Halbe = 60) und zeichnet die Liste „Tempo im Stück“. Beim Üben gesetzte Wechsel stehen in `rec.settings.tempi`, im Editor in `sc.tempo` und `sc.meas[m].tempo`.
+
 ## Weitere Tests
-`node tests/schema.test.mjs`, `node tests/takt.test.mjs`, `node tests/syncore.test.mjs`, `node tests/rhythm.test.mjs`, `node tests/singcap.test.mjs`, `node tests/spende.test.mjs` (Cloudflare-Worker), `node tests/mscz.test.mjs` (MuseScore-Dateien), `node tests/mitsing.test.mjs` (Mitsingen trotz Lautsprecher: `js/echo.js`, `js/mitsing.js`)
+`node tests/schema.test.mjs`, `node tests/takt.test.mjs`, `node tests/syncore.test.mjs`, `node tests/rhythm.test.mjs`, `node tests/singcap.test.mjs`, `node tests/spende.test.mjs` (Cloudflare-Worker), `node tests/mscz.test.mjs` (MuseScore-Dateien), `node tests/mitsing.test.mjs` (Mitsingen trotz Lautsprecher: `js/echo.js`, `js/mitsing.js`), `node tests/mithoeren.test.mjs` (Singen: Mikrofon findet die Stelle, `js/mithoeren.js`)

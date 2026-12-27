@@ -23,7 +23,7 @@ export function penButton(el, H) {
     if (!(e.buttons & 1) || e.pressure > 0) { if (!e.buttons) stop(e, true); return; }
     if (!air) { if (!H.on()) return; air = { t: performance.now(), x: e.clientX, y: e.clientY, way: [], far: 0, rubs: false, menu: false }; if (quick) wait = setTimeout(() => { if (air && !air.rubs) begin(); }, REST); if (!btnSeen()) try { localStorage.setItem(KEY, '1'); } catch (err) { /* ignore */ } }
     const all = e.getCoalescedEvents ? e.getCoalescedEvents() : [], pts = (all.length ? all : [e]).map((q) => ({ clientX: q.clientX, clientY: q.clientY }));
-    air.far = Math.max(air.far, Math.hypot(e.clientX - air.x, e.clientY - air.y)); if (H.aim) H.aim(e);
+    air.far = Math.max(air.far, Math.hypot(e.clientX - air.x, e.clientY - air.y)); if (H.aim) H.aim(pts[pts.length - 1]); // the points themselves: they are what rubs, the event around them may lag behind
     if (air.rubs) { pts.forEach((p) => H.rub(p)); return; }
     air.way.push(...pts); // nothing of the way gets lost when it turns out to be rubbing
     if (air.far > (quick ? NEAR : FAR) || (air.menu && performance.now() - air.t > HOLD)) begin();

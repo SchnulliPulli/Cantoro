@@ -592,7 +592,7 @@ export class DocView {
       aim: (e) => this.rubAt(e), did: () => this.erasing, back: () => { this.doUndo(); this.redo = []; this.erasing = false; },
       start: () => { this.erasing = false; at = null; this.root.classList.add('pen-rub'); },
       rub: (e) => {
-        const P = page(e); if (!P) { at = null; return; } const [x, y] = this.rel(P, e), R = this.rubR(P), o = at && at.P === P ? at : { x, y };
+        this.rubAt(e); const P = page(e); if (!P) { at = null; return; } const [x, y] = this.rel(P, e), R = this.rubR(P), o = at && at.P === P ? at : { x, y };
         const n = Math.min(40, Math.ceil(Math.hypot(x - o.x, (y - o.y) / P.own) / (R * 0.8))) || 1; for (let j = 1; j <= n; j++) this.eraseAt(P, o.x + ((x - o.x) * j) / n, o.y + ((y - o.y) * j) / n); at = { P, x, y };
       },
       end: () => { if (this.erasing) this.save(); this.erasing = false; at = null; this.rubAt(null); this.root.classList.remove('pen-rub'); },
@@ -730,11 +730,11 @@ export class DocView {
     this.scroller.addEventListener('pointermove', (e) => { if (e.buttons || e.pointerType === 'touch') return; const by = e.pointerType === 'pen' && (e.buttons & 62); this.rubAt((this.tool === 'erase' || by) && e.target.classList.contains('dv-an') ? e : null); });
     this.scroller.addEventListener('pointerleave', () => this.rubAt(null));
   }
-  /** the ring of the eraser. Only once per picture, and without reading the layout: many points arrive between two pictures */
+  /** the ring of the eraser. It never reads the layout: many points arrive between two pictures */
   rubAt(e) {
     const o = this.rubEl || (this.rubEl = this.root.querySelector('.dv-rub')); if (!o) return; if (!e) { this.rubP = null; o.classList.add('hidden'); return; }
-    const first = !this.rubP; this.rubP = [e.clientX, e.clientY]; const put = () => { this.rubRaf = 0; if (!this.rubP) return; const r = this.opt.erase.r; if (o.r !== r) { o.r = r; o.style.width = o.style.height = 2 * r + 'px'; } o.style.transform = `translate3d(${this.rubP[0] - r}px, ${this.rubP[1] - r}px, 0)`; o.classList.remove('hidden'); };
-    if (first) put(); else if (!this.rubRaf) this.rubRaf = requestAnimationFrame(put);
+// at once and without a layer of its own: with the pen's button held, some tablets left such a layer standing where it was
+    this.rubP = [e.clientX, e.clientY]; const r = this.opt.erase.r; if (o.r !== r) { o.r = r; o.style.width = o.style.height = 2 * r + 'px'; } o.style.left = Math.round(e.clientX - r) + 'px'; o.style.top = Math.round(e.clientY - r) + 'px'; o.classList.remove('hidden');
   }
   colorOn() { this.root.querySelectorAll('.dv-c').forEach((b) => b.classList.toggle('on', b.dataset.c ? b.dataset.c === this.color : !COLORS.includes(this.color))); }
   stampDraw() { this.root.querySelector('.dv-stamps').innerHTML = STAMPS.map(([s, t]) => `<button data-s="${esc(s)}" title="${esc(t || s)}">${stampFace(s)}</button>`).join('') + ownStamps().map((s) => `<button class="own" data-s="${esc(s)}" title="${esc(s)} (lange drücken: entfernen)">${esc(s)}</button>`).join('') + '<button data-s="+" title="Eigenes Zeichen">+</button>'; }

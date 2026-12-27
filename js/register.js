@@ -3,7 +3,7 @@
 const LS = 'cantoro-reg';
 export const REGS = [['all', 'Alle Stücke', 'music'], ['col', 'Sammlungen', 'layers'], ['composer', 'Komponisten', 'pen'], ['genre', 'Art', 'book'], ['key', 'Tonarten', 'key'], ['cast', 'Besetzung', 'mic'], ['tags', 'Stichwörter', 'note'], ['marks', 'Lesezeichen', 'pin'],
   ['arranger', 'Bearbeiter', 'pen'], ['lang', 'Sprachen', 'text'], ['year', 'Jahre', 'clock'], ['stars', 'Bewertung', 'spark'], ['lvl', 'Schwierigkeit', 'chart']];
-const FIRST = ['all', 'col', 'composer', 'genre', 'key', 'cast', 'tags', 'marks'], LVL = ['', 'sehr leicht', 'leicht', 'mittel', 'schwer', 'sehr schwer'];
+const OLD = 'all,col,composer,genre,key,cast,tags,marks', FIRST = ['all', 'col', 'composer', 'genre', 'key'], LVL = ['', 'sehr leicht', 'leicht', 'mittel', 'schwer', 'sehr schwer'];
 const F_GROUPS = ['col', 'composer', 'genre', 'key', 'cast', 'tags', 'lang'], F_YES = [['audio', 'Tonspur'], ['ann', 'Eingezeichnetes'], ['set', 'In einer Setliste'], ['bpm', 'Tempo für das Metronom']];
 
 /** what a piece has in a register */
@@ -34,8 +34,8 @@ export function readToc(text, shift = 1, pages = 1e9) {
 }
 
 export function setupRegister(H) {
-  const { box, reg, bar, az, fbtn, chips, esc, ico, pop, dialog, toast, store, shown, sets, docKind } = H, $ = (d, s) => d.querySelector(s);
-  let S = {}; try { S = JSON.parse(localStorage.getItem(LS) || '{}'); } catch (e) { S = {}; } if (!Array.isArray(S.on) || !S.on.length) S.on = FIRST; S.on = S.on.filter((k) => k !== 'recent'); let cur = S.cur === 'col' || S.on.includes(S.cur) ? S.cur : 'all', grp = null, F = S.f || {}, sel = null, all = [], view = [];
+  const { box, bar, az, fbtn, chips, esc, ico, pop, dialog, toast, store, shown, sets, docKind } = H, $ = (d, s) => d.querySelector(s);
+  let S = {}; try { S = JSON.parse(localStorage.getItem(LS) || '{}'); } catch (e) { S = {}; } if (!Array.isArray(S.on) || !S.on.length || S.on.join() === OLD) S.on = FIRST; S.on = S.on.filter((k) => k !== 'recent'); let cur = S.cur === 'col' || S.on.includes(S.cur) ? S.cur : 'all', grp = null, F = S.f || {}, sel = null, all = [], view = [];
   const keep = () => { localStorage.setItem(LS, JSON.stringify({ on: S.on, cur, f: F, saved: S.saved })); }, saved = () => S.saved || (S.saved = []);
   const setIds = () => new Set(sets.lists().flatMap((l) => l.items.map((x) => x.id))); let inSet = new Set();
   const has = (r, k) => k === 'kind' ? docKind(r) === 'score' : k === 'audio' ? !!(r.view && r.view.audio) : k === 'bpm' ? !!(r.view && r.view.bpm) : k === 'ann' ? Object.values(r.ann || {}).some((l) => l && l.length) : inSet.has(r.id);
@@ -44,15 +44,10 @@ export function setupRegister(H) {
   const count = (n) => `${n} ${n === 1 ? 'Stück' : 'Stücke'}`;
 
   // ---------- registers ----------
-  function top(tree) {
-    reg.classList.toggle('hidden', all.length < 2 && !S.cur); const on = (k) => !tree && k === cur && (k !== 'all' || !H.folder());
-    reg.innerHTML = REGS.filter((x) => S.on.includes(x[0]) && x[0] !== 'col').map(([k, t, i]) => `<button data-r="${k}" role="tab" aria-selected="${on(k)}" class="${on(k) ? 'on' : ''}">${ico(i)} ${t}</button>`).join('') + `<button data-r="+" class="more">${ico('plus')} Mehr Register …</button>`;
-  }
   const go = (k, keepFolder) => {
-    if (k === '+') { dialog('Register', `<p class="muted small">Nach welchen Angaben möchtest du die Stücke durchsehen?</p>${REGS.slice(1).filter(([q]) => q !== 'col').map(([q, t]) => `<label class="sw"><input type="checkbox" value="${q}"${S.on.includes(q) ? ' checked' : ''}> <span>${t}</span></label>`).join('')}`, (d) => { S.on = ['all', ...[...d.querySelectorAll('input:checked')].map((x) => x.value)]; if (!S.on.includes(cur)) cur = 'all'; keep(); H.redraw(); }); return; }
+    if (k === '+') { dialog('Stücke ordnen nach …', `<p class="muted small">Was soll in der Auswahl oben links stehen?</p>${REGS.slice(1).filter(([q]) => q !== 'col').map(([q, t]) => `<label class="sw"><input type="checkbox" value="${q}"${S.on.includes(q) ? ' checked' : ''}> <span>${t}</span></label>`).join('')}`, (d) => { S.on = ['all', ...[...d.querySelectorAll('input:checked')].map((x) => x.value)]; if (!S.on.includes(cur)) cur = 'all'; keep(); H.redraw(); }); return; }
     cur = k; grp = null; keep(); if (!keepFolder) H.plain(k); H.redraw();
   };
-  reg.onclick = (e) => { const b = e.target.closest('[data-r]'); if (b) go(b.dataset.r); };
   // ---------- filter ----------
   const text = (k, q) => (k === 'kind' ? (q === 'score' ? 'Nur Noten' : 'Nur PDF, Bilder, Text') : k === 'stars' ? `ab ${'★'.repeat(q)}` : k === 'lvl' ? `höchstens ${LVL[q]}` : typeof q === 'string' ? `${nameOf(k)}: ${q === 'yes' ? 'ja' : 'nein'}` : `${nameOf(k)}: ${q.how === 'none' ? 'ohne' : q.how === 'any' ? 'vorhanden' : (q.how === 'not' ? 'nicht ' : '') + q.v.join(', ')}`);
   function chipRow() { const L = Object.entries(F); chips.classList.toggle('hidden', !L.length); chips.innerHTML = L.length ? L.map(([k, q]) => `<button data-k="${k}" title="Filter entfernen">${esc(text(k, q))} ${ico('x')}</button>`).join('') + (L.length > 1 ? '<button data-k="*" class="all">Alle entfernen</button>' : '') : ''; fbtn.classList.toggle('on', !!L.length); }
@@ -83,7 +78,7 @@ export function setupRegister(H) {
   const places = (l, q = '') => l.flatMap((r) => ((r.view && r.view.marks) || []).map((m) => ({ r, m }))).filter((x) => !q || q.split(/\s+/).every((w) => (x.m.n + ' ' + x.r.name).toLowerCase().includes(w)));
   const place = ({ r, m }) => { const el = document.createElement('div'); el.className = 'item'; el.dataset.l = letter(m.n); el.innerHTML = `<span class="ic">${ico('pin')}</span><div class="tx"><div class="t1">${esc(m.n)}</div><div class="t2">${esc(r.name)}${docKind(r) === 'pdf' ? ` · Seite ${m.p + 1}` : ''}</div></div><button class="act" data-a="more" title="In eine Setliste aufnehmen">⋯</button>`; el.onclick = (e) => { const b = e.target.closest('[data-a]'); if (b) pop(b, [['rows', 'In Setliste aufnehmen …', '', () => sets.addTo({ id: r.id, name: m.n, mk: m.n }, b)], ['music', 'Ganzes Stück öffnen', '', () => H.open(r)]]); else H.openAt(r, m); }; return el; };
   /** the pieces that pass the filter */
-  function filter(l, every, tree) { all = every; inSet = setIds(); if (!l.length && !every.length) F = {}; top(tree); chipRow(); return Object.keys(F).length ? l.filter((r) => passes(r, F, shown, has)) : l; }
+  function filter(l, every, tree) { all = every; inSet = setIds(); if (!l.length && !every.length) F = {}; chipRow(); return Object.keys(F).length ? l.filter((r) => passes(r, F, shown, has)) : l; }
   /** draws a register; false = the plain list */
   function draw(l, q, sort, row) {
     view = l; if (cur === 'all') return false; box.replaceChildren();

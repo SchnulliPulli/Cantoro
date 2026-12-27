@@ -5,8 +5,9 @@ import { toScoreNet } from './omrscore.js';
 import { autoFix } from './plausauto.js';
 import { ofFileName } from './meta.js';
 import { checkText } from './spell.js';
-export function build({ rs, opt, lyr, title }) {
-  const l = withOptions(rs.map(unpack), opt); if (!lyr) l.forEach((r) => { if (r.text) r.text = { ...r.text, lyr: [] }; });
+import { pick, mainSong } from './omrblock.js';
+export function build({ rs, opt, lyr, title, song = null }) {
+  let l = withOptions(rs.map(unpack), opt); if (song == null) song = mainSong(l); if (song >= 0) l = pick(l, song); if (!lyr) l.forEach((r) => { if (r.text) r.text = { ...r.text, lyr: [] }; });
   const f = ofFileName(title), sc = toScore(l, { title: f.title || title }); if (Object.keys(f).length && sc.scan) sc.scan.src = title; return sc; // the name of the file often tells composer and work
 }
 const spans = (r) => { const z = []; toScoreNet([unpack(r)], { spans: z }); return z.map((q) => ({ ...q, st: r.staves.indexOf(q.st) })); };

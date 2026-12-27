@@ -7,6 +7,11 @@ import { retime } from './umtakt.js';
 
 const copy = (x) => JSON.parse(JSON.stringify(x)), same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const rests = (len) => decompose(Math.round(len)).map((p) => ({ d: p.d, dots: p.dots, rest: true, n: [] }));
+// the bars from t0 to t1 in rests, each for itself; in a further voice they stay unseen, there nothing was printed
+function barRests(L, t0, t1, hid) {
+  const out = []; for (let m = 0; m < L.nMeas; m++) { const a = Math.max(t0, L.mStart[m]), b = Math.min(t1, L.mStart[m] + L.mLen[m]); if (b - a > 0.5) out.push(...rests(b - a)); }
+  return hid ? out.map((e) => ({ ...e, hid: true })) : out;
+}
 const total = (ev) => ev.reduce((a, e) => a + evLen(e), 0);
 const form = (sc) => sc.parts.map((p) => p.staves.length).join();
 const OPEN = [['slS', 'slE'], ['hp', 'hpE'], ['ped', 'pedE']];
@@ -70,7 +75,7 @@ export function grow(cur, full, base = null) {
       while (t > end + 0.5) { const e = a.pop(), l = evLen(e); t -= l; if (e.tup || end - t < 5.5) continue; a.push(...decompose(Math.round(end - t)).map((p) => ({ ...e, d: p.d, dots: p.dots }))); t = end; }
       let drop = 0, b = []; if (F0 && F0[key]) { t = 0; for (const e of F0[key]) { if (t > fEnd - 0.5) b.push(e); else drop++; t += evLen(e); } }
       if (!v || b.some((e) => !e.rest) || a.some((e) => !e.rest)) {
-        const gap = end - total(a); if (gap > 0.5 && (b.length || !v)) a.push(...rests(gap));
+        const gap = end - total(a); if (gap > 0.5 && (b.length || !v)) a.push(...barRests(Lc, end - gap, end, v > 0));
       } else { a = []; b = []; }
       const n = a.length, z = a[n - 1], y = b.find((e) => !e.gr), x = F0 && F0[key] && F0[key][drop - 1], hit = z && y && !z.rest && !y.rest && z.n.some((p) => y.n.some((q) => q.m === p.m));
       if (z && z.tie && !hit) delete z.tie; if (hit && x && x.tie) z.tie = true;

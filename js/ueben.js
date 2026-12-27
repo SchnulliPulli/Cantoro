@@ -12,7 +12,7 @@ export function setupUeben({ root, score, settings, save, mit, ico, esc, toast, 
   addEventListener('resize', () => setTimeout(place, 0)); new ResizeObserver(place).observe(row);
   const ez = document.createElement('div'); ez.className = 'opt-card wide ez'; head.after(ez); const pro = document.createElement('div'); pro.className = 'opt-card ue-mit'; root.querySelector('#practiceStaves').closest('.opt-card').after(pro);
 
-  const base = (o) => { score.lead = !!o.lead; setLoop(null); check('adaptive', false); setTempo(o.tempo); if (o.sing) mit.set(o.sing); setMode(o.mode); };
+  const base = (o) => { score.lead = !!o.lead; setLoop(null); check('adaptive', false); check('speedUp', false); setTempo(o.tempo); if (o.sing) mit.set(o.sing); setMode(o.mode); };
   const PRE = {
     hear: ['headphones', 'Anhören', 'Alles spielt, du hörst zu', () => base({ mode: 'listen', tempo: 100 })],
     learn: ['ear', 'Meine Stimme lernen', 'Deine Stimme laut, der Rest leise', () => { mit.aim(); base({ mode: 'listen', tempo: 80, lead: true }); }],
@@ -40,7 +40,7 @@ export function setupUeben({ root, score, settings, save, mit, ico, esc, toast, 
   how.addEventListener('click', (e) => { const b = e.target.closest('[data-h]'); if (!b) return; const same = (settings.ueHow === 'pro') === (b.dataset.h === 'pro'); settings.ueHow = b.dataset.h; save(); draw(); if (how.parentElement !== head) start(same); });
   root.addEventListener('click', (e) => {
     const b = e.target.closest('.ez button'); if (!b) return; const d = b.dataset;
-    const was = score.active; if (was && !('t' in d)) score.pause(); if (d.p) { on = d.p; PRE[d.p][3](); draw(); if (done) done(); } else if (d.t) { setTempo(+d.t); draw(); }
+    const was = score.active; if (was && !('t' in d)) score.pause(); if (d.p) { on = d.p; PRE[d.p][3](); draw(); if (done) done(); } else if (d.t) { if (+d.t === 100) { check('adaptive', false); check('speedUp', false); } setTempo(+d.t); draw(); } // original means original: nothing makes it faster or slower
   });
   root.addEventListener('change', (e) => { const x = e.target, k = x.dataset.c || x.dataset.s; if (!k) return; if (k === 'voice') { mit.setVoice(x.value); draw(); } else if (k === 'countIn' || k === 'metroScore') check(k, x.checked); else mit.set({ [k]: x.type === 'checkbox' ? x.checked : k === 'level' ? x.value : x.value === '' ? null : +x.value }); if (k === 'level') draw(); });
   clearInterval(tick); tick = setInterval(() => { const s = pro.querySelector('.ue-st'); if (s && s.offsetWidth) { const t = mit.state(); if (s.textContent !== t) s.textContent = t; } }, 700);

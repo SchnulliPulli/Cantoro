@@ -27,6 +27,22 @@ export function dropVoice(sc, gi, v, m) {
   return { v: v ? W[0] : 0, ei: v ? at(W[0]).a : A.a };
 }
 
+// all notes of the bar in one voice, in the order in which they stand on the sheet. clean: nothing sounds together and the bar
+// adds up, so it was one voice all along. wipe: the bars of the other voices, they become empty
+export function joined(sc, gi, v, ei) {
+  const L = layout(sc), st = L.staves[gi].s, sel = st[VKEY[v]][ei], m = draft(sc, gi, v, st[VKEY[v]], ei).m, Q = [], wipe = []; let D = null;
+  L.pv.forEach((pv, w) => { const l = (pv[gi] || []).filter((q) => q.first && L.measAt(q.t + 0.01) === m); if (!l.length) return; const d = draft(sc, gi, w, st[VKEY[w]], l[0].ei); if (w) wipe.push(d); else D = d; l.forEach((q) => { if (!q.e.hid) Q.push({ e: copy(q.e), t: q.t, w, own: q.e === sel, no: Q.length }); }); });
+  if (!D || !wipe.length || !Q.some((q) => q.w && !q.e.rest)) return null; const N = Q.filter((q) => !q.e.rest || q.e.gr), H = Q.filter((q) => !q.e.gr && !q.e.rest), bar = sc.scan && sc.scan.bars && sc.scan.bars[m], z = bar && bar.slice(3).find((q) => q[0] === gi), S = z ? (z[2] - z[1]) / 4 : 0, byX = S > 0 && H.every((q) => q.e.sx != null);
+  // rests that are really printed go along when the bar needs them
+  const R = Q.filter((q) => q.e.rest && !q.e.gr && (!byX || q.e.sx != null)), len = (l) => sum(l.map((q) => q.e)), use = (Math.abs(len([...N, ...R]) - D.need) < 0.6 ? [...N, ...R] : N).sort((a, b) => (byX && a.e.sx != null && b.e.sx != null ? a.e.sx - b.e.sx : a.t - b.t) || a.w - b.w || a.no - b.no);
+  const near = (a, b) => (byX ? Math.abs(a.e.sx - b.e.sx) < S * 0.7 : Math.abs(a.t - b.t) < 0.6), out = []; let clean = true;
+  for (const q of use) { const p = out[out.length - 1]; if (p && !p.e.rest && !q.e.rest && !p.e.gr && !q.e.gr && near(p, q)) { clean = false; if (Math.abs(exact(p.e) - exact(q.e)) < 0.6) { q.e.n.forEach((n) => { if (!p.e.n.some((o) => o.m === n.m)) p.e.n.push(n); }); p.e.n.sort((a, b) => a.m - b.m); p.own = p.own || q.own; continue; } } out.push(q); }
+  D.ev = out.map((q) => q.e); D.i = Math.max(0, out.findIndex((q) => q.own)); D.wipe = wipe; D.oth = []; D.clean = clean && byX && !over(D); return D;
+}
+// another voice carries the bar: this one may stop before its end, the place stays empty
+export const padded = (D) => { const g = D.need - sum(D.ev); return D.oth && D.oth.length && D.least == null && g > 0.5 && Math.abs(g / 3 - Math.round(g / 3)) < 0.03 ? [...D.ev, ...hidden(g)] : D.ev; };
+export const blank = (D) => hidden(sum(D.ev));
+
 export function draft(sc, gi, v, ev, ei) {
   const L = layout(sc), T = []; let t = 0; ev.forEach((e, i) => { T[i] = t; t += evLen(e); }); T[ev.length] = t;
   const m = L.measAt(T[ei] + 0.01), from = L.mStart[m], end = from + L.mLen[m];
@@ -38,7 +54,7 @@ export function draft(sc, gi, v, ev, ei) {
 }
 // > 0: too long, < 0: too short, 0: fits
 export function over(D) {
-  const d = sum(D.ev) - D.need; if (Math.abs(d) < 0.6) return 0; if (d < 0 && D.least != null) return 0; return d;
+  const d = sum(D.ev) - D.need; if (Math.abs(d) < 0.6) return 0; if (d < 0 && (D.least != null || (D.oth && D.oth.length))) return 0; return d;
 }
 const NAMES = [[192, 'Ganze'], [144, 'punktierte Halbe'], [96, 'Halbe'], [72, 'punktierte Viertel'], [48, 'Viertel'], [36, 'punktierte Achtel'], [32, 'Triolen-Viertel'], [24, 'Achtel'], [18, 'punktierte Sechzehntel'], [16, 'Triolen-Achtel'], [12, 'Sechzehntel'], [8, 'Triolen-Sechzehntel'], [6, 'Zweiunddreißigstel'], [3, 'Vierundsechzigstel']];
 export function howMuch(d) {
@@ -60,6 +76,12 @@ export function reach(D, i) { D.anc ??= D.i; D.i = Math.max(0, Math.min(D.ev.len
 export function single(D) { D.r = null; D.anc = null; }
 // a copy has the notes and values, not the place on the sheet, words or bows of the original
 const twin = (e) => ({ d: e.d, dots: e.dots || 0, ...(e.tup ? { tup: copy(e.tup) } : {}), ...(e.gr ? { gr: copy(e.gr) } : {}), ...(e.tie ? { tie: true } : {}), rest: !!e.rest, n: (e.n || []).map((q) => ({ m: q.m, p: q.p || 0 })) });
+// two neighbouring notes change places: syllables and the ends of bows stay where they are, a clef stays in front
+export function keepPlace(ev, a, b) {
+  const x = ev[a[1]], y = ev[b[1]], swap = (k) => { const q = x[k]; if (y[k] == null) delete x[k]; else x[k] = y[k]; if (q == null) delete y[k]; else y[k] = q; };
+  if (a[0] === a[1] && b[0] === b[1] && !x.rest && !y.rest) for (const k of new Set([...Object.keys(x), ...Object.keys(y)])) if (/^ly(r|\d)$/.test(k) || k === 'slS' || k === 'slE' || k === 'bm') swap(k);
+  const cl = ev[a[0]].clef; if (cl != null) { delete ev[a[0]].clef; if (ev[b[0]].clef == null) ev[b[0]].clef = cl; }
+}
 // H: { fifths, move(m, steps), acc(n, a), ref() } – what the editor knows about pitches. Returns a word when it does not work
 export function apply(D, op, val, H) {
   const ev = D.ev, e = ev[D.i], sel = D.ni != null && e.n[D.ni] ? [e.n[D.ni]] : e.n;
@@ -91,7 +113,10 @@ export function apply(D, op, val, H) {
   else if (op === 'tone') { const n = { m: e.n[e.n.length - 1].m, p: 0 }; stepTone(n, e.n, 1, (m) => H.move(m, 2)); e.n.push(n); D.ni = e.n.length - 1; }
   else if (op === 'ins') { const n = { d: e.d, dots: e.dots || 0, ...(e.tup ? { tup: e.tup } : {}), rest: false, n: e.rest ? [{ m: H.ref(), p: 0 }] : e.n.map((q) => ({ m: q.m, p: q.p || 0 })) }; ev.splice(D.i + 1, 0, n); D.i++; D.ni = null; }
   else if (op === 'insr') { ev.splice(D.i, 0, { d: e.d, dots: e.dots || 0, ...(e.tup ? { tup: e.tup } : {}), rest: true, n: [] }); D.ni = null; }
-  else if (op === 'mv') { const j = D.i + +val; if (!ev[j]) return ''; ev.splice(D.i, 1); ev.splice(j, 0, e); D.i = j; }
+  else if (op === 'mv') { // words, bows and a clef stay at their place; a triplet moves as a whole and is not torn apart
+    const g = tupGroups(ev), grp = (i) => { let a = i, b = i; if (ev[i].tup) { while (a > 0 && !(g[a] && g[a].start) && ev[a - 1].tup) a--; while (ev[b + 1] && !(g[b] && g[b].stop) && ev[b + 1].tup) b++; } return [a, b]; };
+    const A = grp(D.i), k = D.i + +val; if (!ev[k]) return +val < 0 ? 'Davor steht nichts mehr.' : 'Danach kommt nichts mehr.'; const inside = k >= A[0] && k <= A[1], a = inside ? [D.i, D.i] : A, t = +val < 0 ? a[0] - 1 : a[1] + 1; if (!ev[t]) return 'Weiter geht es hier nicht.'; const b = inside ? [k, k] : grp(t), [x, y] = +val < 0 ? [b, a] : [a, b];
+    keepPlace(ev, x, y); ev.splice(x[0], y[1] - x[0] + 1, ...ev.slice(y[0], y[1] + 1), ...ev.slice(x[0], x[1] + 1)); D.i = ev.indexOf(e); }
   else if (op === 'tie') { const nx = ev[D.i + 1]; if (e.tie) delete e.tie; else if (nx && !nx.rest && e.n.every((n) => nx.n.some((q) => q.m === n.m))) e.tie = true; else return 'Ein Haltebogen braucht danach dieselbe Note.'; }
   else if (op === 'del') { if (one && e.n.length > 1) e.n.splice(D.ni, 1); else if (ev.length > 1) { ev.splice(D.i, 1); D.i = Math.min(D.i, ev.length - 1); } else return 'Das ist die letzte Note im Takt.'; D.ni = null; }
   else if (op === 'fit') { fit(D); D.ni = null; single(D); }
@@ -102,13 +127,14 @@ export function apply(D, op, val, H) {
   D.undo.push(before); return say;
 }
 // a little piece with just this bar, for the picture
-export function picture(sc, D) {
+export function picture(sc, D, side = {}) {
   const L = layout(sc), own = L.staves[D.gi], [beats, beatType] = L.mTime[D.m], full = Math.max(6, Math.round(sum(D.ev))), len = D.oth && D.oth.length ? Math.max(full, Math.round(L.mLen[D.m])) : full; let clef = own.s.clef, t = 0;
   for (const e of own.s.ev || []) { if (e.clef && t <= L.mStart[D.m] + 0.5) clef = e.clef; t += evLen(e); if (t > L.mStart[D.m] + 0.5) break; }
-  const ev = copy(D.ev), st = {}; ev.forEach((e) => { delete e.clef; delete e.chord; });
+  const ev = copy(D.ev), st = {}, idx = {}; // idx: which event of the piece a note of another voice is
+  ev.forEach((e) => { delete e.clef; delete e.chord; });
   if (len > full) ev.push(...hidden(len - full));
   // the other voices stay in the picture
-  for (const w of D.oth || []) { const l = L.pv[w][D.gi].filter((q) => L.measAt(q.t + 0.01) === D.m), late = l[0].t - L.mStart[D.m]; st[VKEY[w]] = [...(late > 0.5 ? hidden(late) : []), ...l.map((q) => { const e = { ...copy(q.e), ...(q.e.tup || q.e.gr ? {} : { d: q.d, dots: q.dots }) }; for (const k of ['clef', 'chord', 'dyn', 'hp', 'hpE', 'ped', 'pedE', 'txt', 'reh', 'gliss', 'slS', 'slE', ...(q === l[l.length - 1] ? ['tie'] : [])]) delete e[k]; for (const k of Object.keys(e)) if (/^ly(r|\d)$/.test(k)) delete e[k]; return e; })]; const g = len - sum(st[VKEY[w]]); if (g > 0.5) st[VKEY[w]].push(...hidden(g)); }
+  for (const w of D.oth || []) { if (side && side[w]) { st[VKEY[w]] = copy(side[w].ev); const g = len - sum(st[VKEY[w]]); if (g > 0.5) st[VKEY[w]].push(...hidden(g)); continue; } const l = L.pv[w][D.gi].filter((q) => L.measAt(q.t + 0.01) === D.m), late = l[0].t - L.mStart[D.m]; idx[w] = [...(late > 0.5 ? hidden(late).map(() => -1) : []), ...l.map((q) => q.ei)]; st[VKEY[w]] = [...(late > 0.5 ? hidden(late) : []), ...l.map((q) => { const e = { ...copy(q.e), ...(q.e.tup || q.e.gr ? {} : { d: q.d, dots: q.dots }) }; for (const k of ['clef', 'chord', 'dyn', 'hp', 'hpE', 'ped', 'pedE', 'txt', 'reh', 'gliss', 'slS', 'slE', ...(q === l[l.length - 1] ? ['tie'] : [])]) delete e[k]; for (const k of Object.keys(e)) if (/^ly(r|\d)$/.test(k)) delete e[k]; return e; })]; const g = len - sum(st[VKEY[w]]); if (g > 0.5) st[VKEY[w]].push(...hidden(g)); }
   st[VKEY[D.v]] = ev; const at = st.ev ? D.v : 0; if (!st.ev) { st.ev = ev; if (D.v) delete st[VKEY[D.v]]; }
-  return { title: '', beats, beatType, fifths: normKey((L.mKey[D.m] || 0) + partKeyShift(sc, own.pi)), tempo: 100, pickup: len, meas: {}, parts: [{ name: '', prog: 0, staves: [{ clef, ...st }] }], draftVoice: at };
+  return { title: '', beats, beatType, fifths: normKey((L.mKey[D.m] || 0) + partKeyShift(sc, own.pi)), tempo: 100, pickup: len, meas: {}, parts: [{ name: '', prog: 0, staves: [{ clef, ...st }] }], draftVoice: at, voiceOf: VKEY.map((k, w) => (!st[k] ? null : !w && at !== D.v ? D.v : w)), idx };
 }

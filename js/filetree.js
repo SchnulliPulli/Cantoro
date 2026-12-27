@@ -42,13 +42,13 @@ export function setupTree(H) {
     c.onkeydown = (e) => { if (e.target === c && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); H.go(f.id); } }; return c;
   }
   function draw(recs, find) {
-    const here = find ? '' : H.cur(), f = find1(here), top = document.createDocumentFragment(), title = (t, n) => top.append(el('ft-h', `${t}<small>${n}</small>`));
-    const bar = el(f ? 'ft-bar in' : 'ft-bar', `${f ? `<nav class="ft-way" aria-label="Weg zum Ordner"><button data-to="${line(here).at(-2)?.id || ''}" class="ft-up" title="Eine Ebene höher" aria-label="Eine Ebene höher">${ico('left')}</button><button data-to="">Alle Ordner</button>${line(here).slice(0, -1).map((x) => `<i>›</i><button data-to="${x.id}">${esc(x.name)}</button>`).join('')}<i>›</i><b>${esc(f.name)}</b></nav>` : ''}${find ? '' : `<button class="btn" data-a="new">${ico('plus')} <span>Neuer Ordner</span></button>`}${f ? `<button class="btn" data-a="menu" title="Diesen Ordner füllen, umbenennen, senden, löschen" aria-label="Menü zu ${esc(f.name)}">⋯</button>` : ''}`);
+    const here = find ? '' : H.cur(), f = find1(here), top = document.createDocumentFragment(), title = (t, n) => { const x = el('ft-h', `${t}<small>${n}</small>`); top.append(x); return x; };
+    const bar = el(f ? 'ft-bar in' : 'ft-bar', `${f ? `<nav class="ft-way" aria-label="Weg zum Ordner"><button data-to="${line(here).at(-2)?.id || ''}" class="ft-up" title="Eine Ebene höher" aria-label="Eine Ebene höher">${ico('left')}</button><button data-to="">Alle Ordner</button>${line(here).slice(0, -1).map((x) => `<i>›</i><button data-to="${x.id}">${esc(x.name)}</button>`).join('')}<i>›</i><b>${esc(f.name)}</b></nav>` : ''}${f ? `<button class="btn" data-a="new" title="Neuer Ordner">${ico('plus')} <span>Neuer Ordner</span></button>` : ''}${f ? `<button class="btn" data-a="menu" title="Diesen Ordner füllen, umbenennen, senden, löschen" aria-label="Menü zu ${esc(f.name)}">⋯</button>` : ''}`);
     bar.onclick = (e) => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.a === 'new') add(here || null); else if (b.dataset.a) { const r = b.getBoundingClientRect(); H.pop(r.right, r.bottom + 2, menu(f)); } else H.go(b.dataset.to); };
     if (bar.children.length) top.append(bar);
     const F = find ? H.folders().filter((x) => x.name.toLowerCase().includes(find)) : kids(here), P = find ? recs : recs.filter((r) => (find1(r.folder) ? r.folder : '') === here);
-    if (F.length) { title('Ordner', F.length); F.forEach((x) => top.append(card(x, recs, find))); }
-    if (P.length) { title(find ? 'Stücke' : here ? 'Stücke in diesem Ordner' : 'Stücke ohne Ordner', P.length); P.forEach((r) => top.append(H.row(r))); }
+    if (F.length) { const h = title('Ordner', F.length); if (!f && !find) { h.insertAdjacentHTML('beforeend', `<button class="ft-new">${ico('plus')} Neuer Ordner</button>`); h.lastChild.onclick = () => add(null); } F.forEach((x) => top.append(card(x, recs, find))); }
+    if (P.length) { if (F.length || here || find) title(find ? 'Stücke' : here ? 'Stücke in diesem Ordner' : 'Stücke ohne Ordner', P.length); P.forEach((r) => top.append(H.row(r))); }
     if (!F.length && !P.length) { const q = el('ft-0', find ? '<p>Nichts gefunden.</p>' : here ? `<p>Dieser Ordner ist noch leer.</p><button class="btn">${ico('check')} Stücke hineinlegen …</button>` : '<p>Hier sind noch keine Stücke.</p>'); if (f) q.lastChild.onclick = () => fill(f); top.append(q); }
     box.replaceChildren(top);
   }

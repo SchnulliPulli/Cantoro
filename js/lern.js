@@ -1,6 +1,7 @@
 // What is put right or confirmed in the check after a scan is kept as a pair: the piece of the sheet and the notes that
 // really stand there. The recognition can be trained further with it (training/paare.py). Nothing leaves the device by itself.
 import { layout, evLen, spell, VKEY, normKey, partKeyShift, fromMusicXML, toMusicXML } from './editor.js';
+import { framed } from './ausschnitt.js';
 import { putLern, dropLern, allLern, getScan, putScan } from './scanstore.js';
 
 // all voices of one bar of one staff; n = [pitch, step on the staff (C4 = 28)], x = place of the sign on the page
@@ -52,7 +53,7 @@ export function keepBars(sc, imgs, list, how, bitmap) {
     const L = layout(now), late = list.every((q) => q.k != null); if (!late && L.nMeas !== S.bars.length) return; // bars were put in or taken out: the places do not fit any more
     const r = await getScan(S.id), first = r ? JSON.parse(r.first) : null, F = first && layout(first), out = [], gone = [];
     for (const { gi, m, k = m, bar = S.bars[m] } of list) {
-      const b = bar, st = b && b.slice(3).find((q) => q[0] === gi), im = b && imgs[b[0]]; if (!st || !im) continue;
+      const b = framed(bar, gi), st = b && b.slice(3).find((q) => q[0] === gi), im = b && imgs[b[0]]; if (!st || !im) continue;
       const id = `${S.id}:${gi}:${k}`, ev = barOf(now, L, gi, m), old = F && (late || F.nMeas === L.nMeas) ? barOf(first, F, gi, k) : null;
       if (how === 'fix' && old && same(old, ev)) { gone.push(id); continue; } // taken back
       const h = st[2] - st[1], x0 = Math.max(0, Math.round(b[1] - h)), x1 = Math.min(im.w, Math.round(b[2] + h)), y0 = Math.max(0, Math.round(st[1] - h * 1.6)), y1 = Math.min(im.h, Math.round(st[2] + h * 1.6)), w = x1 - x0, hh = y1 - y0; if (w < 20 || hh < 20) continue;

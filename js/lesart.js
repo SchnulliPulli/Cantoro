@@ -32,8 +32,8 @@ function words(old, neu) {
   if (z) { const i = neu.slice(0, neu.indexOf(z[1])).filter((e) => !e.rest).length; out.push(i ? `Pause nach der ${i}. Note` : 'Pause am Anfang'); }
   return out.length ? out.slice(0, 2).join(', ') + (out.length > 2 ? ' …' : '') : 'Andere Aufteilung';
 }
-export function readings(sc, gi, m, max = 3) {
-  const S = sc.scan; if (!S) return []; const L = layout(sc), b = barOf(sc, L, gi, m); if (!b || b.V.length !== 1) return [];
+export function readings(sc, gi, m, max = 3, L = null) {
+  const S = sc.scan; if (!S) return []; L ||= layout(sc); const b = barOf(sc, L, gi, m); if (!b || b.V.length !== 1) return [];
   const old = b.V[0].ev, seen = new Set([sig(old)]), out = [], len = L.mLen[m];
   const add = (ev, c) => { const s = sig(ev), sum = ev.reduce((a, e) => a + (e.gr ? 0 : evLen(e)), 0); if (seen.has(s) || Math.abs(sum - len) > 0.6 || !ev.some((e) => !e.rest)) return; seen.add(s); out.push({ ev, c, label: words(old, ev) }); };
   // 1 the filled-up time belongs to the note before it or after it (half notes read as quarters are the usual case, missed dots are rarer)

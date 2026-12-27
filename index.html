@@ -404,7 +404,7 @@ window.bootNav = (q) => { const t = document.documentElement.dataset.boot; if (t
             <button class="pbtn wide" id="edTimeBtn" title="Taktart, Taktwechsel, Auftakt"><b id="edTimeTxt">4/4</b></button>
           </div>
           <div class="pal-sec pad" data-l="Schlüssel"><div class="sel-wrap mini"><select id="palClef" title="Schlüssel ab der gewählten Note"></select></div></div>
-          <div class="pal-sec pad" data-l="Tempo ab diesem Takt"><b class="tq">♩ =</b><input id="palTempo" type="number" min="20" max="300" title="Schläge pro Minute"><div class="sel-wrap mini"><select id="palTempoTxt" title="Tempobezeichnung"></select></div></div>
+          <div class="pal-sec pad" data-l="Tempo ab diesem Takt"><b class="tq">♩ =</b><input id="palTempo" type="number" min="20" max="300" title="Schläge pro Minute"><div class="sel-wrap mini"><select id="palTempoTxt" title="Tempobezeichnung"></select></div><button class="pbtn wide" id="palTempi" title="Tempowechsel im Stück: alle auf einen Blick"><b>♩→</b><span>Wechsel</span></button></div>
         </div>
         <div id="edPal" class="ed-pal hidden" role="region" aria-label="Werkzeuge"></div>
         </div>
@@ -651,6 +651,7 @@ window.bootNav = (q) => { const t = document.documentElement.dataset.boot; if (t
             <label>Copyright <input id="edCopyright" type="text"></label>
           </div>
           <label class="ed-verses">Weitere Strophen <small class="muted">stehen als Text unter den Noten, Leerzeile = neue Strophe</small><textarea id="edVerses" rows="4" spellcheck="false" placeholder="3. Seht ihr den Mond dort stehen? …"></textarea></label>
+          <div id="edVersesAll" class="row-inline hidden"><button class="btn" data-v="under">Alle Strophen unter die Noten</button><button class="btn" data-v="out">Für jede Strophe ausschreiben</button></div>
           <div id="edVersesDo" class="row-inline"></div>
           <div class="ed-meta" id="edMeta"></div>
           </div>
@@ -1224,6 +1225,8 @@ window.bootNav = (q) => { const t = document.documentElement.dataset.boot; if (t
         <label>Schlüssel <select id="omrClef"><option value="auto">Automatisch</option><option value="G">Violinschlüssel</option><option value="F">Bassschlüssel</option><option value="G8">Violinschlüssel mit 8 darunter (Tenor)</option><option value="C3">Altschlüssel</option><option value="pairs">Klavier (Zeilenpaare G/F)</option></select></label>
         <label>Tonart <select id="omrKey"></select></label>
         <label class="sw omr-lyr"><input type="checkbox" id="omrLyr" checked autocomplete="off"><span>Liedtext übernehmen</span></label>
+        <label id="omrVerL" class="omr-wide hidden">Strophen <select id="omrVer"><option value="text">Als Text unter dem Stück</option><option value="under">Alle nummeriert unter die Noten</option><option value="out">Stück für jede Strophe ausschreiben</option></select></label>
+        <label id="omrSongL" class="omr-wide hidden">Lieder auf den Seiten <select id="omrSong"></select></label>
       </div>
       <div class="row-inline omr-res omr-go">
         <button class="btn primary" id="omrNew" disabled><svg class="i"><use href="#i-check"/></svg> Als neues Stück öffnen</button>
@@ -1409,13 +1412,12 @@ window.bootNav = (q) => { const t = document.documentElement.dataset.boot; if (t
               <button data-sec="sets" role="tab"><svg class="i"><use href="#i-rows"/></svg> Setlisten</button>
               <button data-sec="col" role="tab"><svg class="i"><use href="#i-layers"/></svg> Sammlungen</button>
             </nav>
-              <div class="lib-reg hidden" id="libReg" role="tablist" aria-label="Register"></div>
               <div id="libFolders" class="lib-folders"></div>
             </aside>
             <section class="lib-sec hidden" id="libSecHist"><div id="histBox" class="lib-list"></div></section>
             <section class="lib-sec" id="libSecMine">
               <div class="lib-bar"><input type="search" id="libSearch" placeholder="Stücke durchsuchen …" class="search"><button class="btn lib-ib" id="libFilterBtn" title="Filter" aria-label="Filter"><svg class="i"><use href="#i-sliders"/></svg></button><button class="btn lib-ib" id="libPick" title="Mehrere Stücke auswählen" aria-label="Mehrere Stücke auswählen"><svg class="i"><use href="#i-pick"/></svg></button></div>
-              <div class="lib-row"><button class="lib-where" id="libWhere" aria-haspopup="menu" title="Was soll die Liste zeigen? Register und Ordner"><span></span><svg class="i"><use href="#i-down"/></svg></button><i></i><span class="lib-srt" id="libSrt"><select id="libSort" aria-label="Sortieren nach"><option value="recent">Zuletzt geöffnet</option><option value="az">Titel</option><option value="who">Komponist</option><option value="new">Hinzugefügt</option><option value="folder">Ordner</option><option value="genre">Art</option><option value="key">Tonart</option><option value="sec">Dauer</option><option value="year">Jahr</option><option value="lvl">Schwierigkeit</option><option value="stars">Bewertung</option><option value="kind">Dateityp</option></select><button id="libDir" class="tbtn"><svg class="i"><use href="#i-up"/></svg></button></span><div class="lib-how" id="libHow" role="radiogroup" aria-label="Darstellung"><button data-how="list" role="radio" title="Kacheln" aria-label="Kacheln"><svg class="i"><use href="#i-grid"/></svg></button><button data-how="rows" role="radio" title="Kompakte Liste" aria-label="Kompakte Liste"><svg class="i"><use href="#i-list"/></svg></button><button data-how="tree" role="radio" title="Als Baum mit Ordnern und Unterordnern" aria-label="Als Baum mit Ordnern"><svg class="i"><use href="#i-folder"/></svg></button></div></div>
+              <div class="lib-row"><button class="lib-where" id="libWhere" aria-haspopup="menu" title="Wie sollen die Stücke geordnet sein?"><span></span><svg class="i"><use href="#i-down"/></svg></button><i></i><span class="lib-srt" id="libSrt"><select id="libSort" aria-label="Sortieren nach"><option value="recent">Zuletzt geöffnet</option><option value="az">Titel</option><option value="who">Komponist</option><option value="new">Hinzugefügt</option><option value="genre">Art</option><option value="key">Tonart</option><option value="sec">Dauer</option><option value="year">Jahr</option><option value="lvl">Schwierigkeit</option><option value="stars">Bewertung</option><option value="kind">Dateityp</option></select><button id="libDir" class="tbtn"><svg class="i"><use href="#i-up"/></svg></button></span><div class="lib-how" id="libHow" role="radiogroup" aria-label="Darstellung"><button data-how="list" role="radio" title="Kacheln" aria-label="Kacheln"><svg class="i"><use href="#i-grid"/></svg></button><button data-how="rows" role="radio" title="Kompakte Liste" aria-label="Kompakte Liste"><svg class="i"><use href="#i-list"/></svg></button></div></div>
               <button class="lib-go hidden" id="libGo" title="Weiter mit dem Stück oder der Setliste, die zuletzt offen war"><svg class="i"><use href="#i-play"/></svg><span></span></button>
               <div class="lib-chips hidden" id="libChips"></div>
               <div id="libOpen" class="lib-open-one hidden"></div><div class="lib-wrap"><div id="libList" class="lib-list"><p class="muted small">Noch keine eigenen Stücke – öffne eine Datei.</p></div><nav id="libAz" class="lib-az hidden" aria-label="Buchstaben"></nav></div>

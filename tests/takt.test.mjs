@@ -33,4 +33,17 @@ assert.ok(T.picture(sc, D).parts[0].staves[0].ev.length === 4);
   D.i = 2; T.apply(D, 'dup', '-1', H); assert.deepEqual([V(), D.i], ['60+64e 62e 64q 64q 65q 67q', 2]);
   D.i = 0; T.reach(D, 5); T.apply(D, 'del', '', H); assert.equal(D.ev.length, 6); // never an empty bar
 }
+// one voice whose stems go up and down was read as two: in the order of the sheet it is one again
+{
+  const X = (m, d, sx, dots = 0) => ({ d, dots, rest: false, n: [{ m, p: 0 }], sx }), R = (d, dots = 0) => ({ d, dots, rest: true, n: [], hid: true });
+  S.ev = [X(71, 'e', 10), X(76, 's', 30), X(74, 's', 45), R('q'), X(72, 'q', 130), X(71, 'q', 170), N(60, 'w')];
+  S.v2 = [R('q'), X(69, 'e', 70), X(67, 'e', 100), R('h'), R('w')];
+  sc.scan = { bars: [[0, 0, 200, [0, 0, 40]], [0, 200, 400, [0, 0, 40]]] }; const J = T.joined(sc, 0, 1, 1); assert.deepEqual(J.ev.map((e) => e.n[0].m), [71, 76, 74, 69, 67, 72, 71]); assert.equal(J.i, 3); assert.ok(J.clean && T.over(J) === 0 && J.wipe.length === 1);
+  S.v2[1].sx = 12; const K = T.joined(sc, 0, 0, 0); assert.ok(!K.clean); assert.equal(K.ev.reduce((n, e) => n + e.n.length, 0), 7); // sounds together: only when asked for, and nothing is lost
+  // moving: a triplet stays whole, words stay at their place, everything else keeps its order
+  delete sc.scan; delete S.v2; S.ev = [...[60, 62, 64].map((m) => ({ ...N(m, 'e'), tup: true })), { ...N(65), lyr: 'a' }, { ...N(67), lyr: 'b' }, N(69)];
+  let M = T.draft(sc, 0, 0, S.ev, 3); T.apply(M, 'mv', '-1', H); assert.deepEqual(M.ev.map((e) => e.n[0].m), [65, 60, 62, 64, 67, 69]); assert.equal(T.over(M), 0);
+  M = T.draft(sc, 0, 0, S.ev, 3); T.apply(M, 'mv', '1', H); assert.deepEqual(M.ev.map((e) => [e.n[0].m, e.lyr]).slice(3), [[67, 'a'], [65, 'b'], [69, undefined]]);
+  M = T.draft(sc, 0, 0, S.ev, 0); T.apply(M, 'mv', '1', H); assert.deepEqual(M.ev.map((e) => e.n[0].m), [62, 60, 64, 65, 67, 69]);
+}
 console.log('Takt-Entwurf ok');

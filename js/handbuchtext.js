@@ -42,15 +42,16 @@ Danach startet Cantoro ohne Browserleiste und geht auch ohne Internet. Eine neue
 - **Sammlungen**: eigene Gruppen quer durch alle Ordner.
 
 **Weiter** macht dort weiter, wo du aufgehört hast, auch mitten in einer Setliste.`, ['Dateien öffnen', 'files']],
-    ['Kacheln, Liste oder Ordner', `Oben schaltest du zwischen Kacheln, kompakter Liste und Ordnern um. In der Ordneransicht siehst du immer einen Ordner, darüber den Weg zurück. Auf Tablet und PC stehen alle Ordner links als Baum.`],
+    ['Ordner, Reihenfolge, Aussehen', `Deine Stücke liegen in Ordnern, wie am Computer: Ordner antippen öffnet ihn, darüber steht der Weg zurück. Auf Tablet und PC stehen alle Ordner auch links. Darüber gibt es genau drei Knöpfe: links, wie die Stücke geordnet sind (nach Ordnern, alle in einer Liste oder z. B. nach Komponisten), in der Mitte die Reihenfolge, rechts Kacheln oder Liste. Die Suche findet immer Stücke aus allen Ordnern.`],
     ['Verschieben und mehrere auswählen', `- **Verschieben**: Stück oder Ordner auf einen Ordner ziehen. Am Handy und Tablet erst kurz gedrückt halten, dann ziehen.
 - **Mehrere**: Stücke auswählen und dann in Ordner, Setliste oder Sammlung legen, Angaben ändern, zusammenfügen, senden oder löschen.`],
-    ['Angaben, Seiten, Audio und MIDI eines Stücks', `Das Fenster kommt bei jedem neuen Stück und später über ⋯ → **Bearbeiten**. Es hat vier Reiter:
+    ['Angaben, Seiten, Audio und MIDI eines Stücks', `Das Fenster kommt bei jedem neuen Stück und später über ⋯ → **Bearbeiten**. Es hat drei Reiter:
 
 - **Angaben**: Titel, Sterne, Setlisten, Sammlungen, Ordner, Komponist, Tonart und mehr.
 - **Seiten** (PDF und Bilder): drehen, zuschneiden, weglassen, weitere Dateien anhängen. Die Reihenfolge kannst du eintippen, zum Beispiel 1-4, 2, 5. Die Datei selbst bleibt unverändert.
-- **Audio**: eine Tonspur mit Anfang, Ende, Tempo und Lautstärke. Auf Wunsch spielt sie beim Öffnen gleich los.
-- **MIDI**: Befehle an dein Keyboard, sobald das Stück aufgeht.`],
+- **Audio & MIDI**: eine Tonspur mit Anfang, Ende, Tempo und Lautstärke, auf Wunsch spielt sie beim Öffnen gleich los. Dazu Befehle an dein Keyboard, sobald das Stück aufgeht.
+
+Bei PDFs und Bildern speichert **Speichern und Noten erkennen** alles und schickt das Blatt gleich zur Erkennung.`],
     ['Suchen, sortieren, filtern', `Die Suche findet auch Komponist, Tonart, Besetzung und Stichwörter. Sortieren geht nach zwölf Merkmalen, auf- und absteigend. Über die **Register** (Alle Stücke ▾) blätterst du nach Komponisten, Tonarten, Besetzung und mehr. Filter, zum Beispiel nach Bewertung oder Tonspur, lassen sich merken.`],
     ['Das Menü ⋯ am Stück', `Hier findest du alles zu einem Stück: Singen, Üben, am Klavier öffnen, im Editor öffnen, bearbeiten (Angaben, Seiten, Audio, MIDI), senden, Original speichern, löschen. Am PC geht auch ein Rechtsklick.`],
     ['Viele Noten auf einmal', `Unter **Neu → Ganzen Ordner einlesen** kommen Hunderte Dateien samt Unterordnern herein. Unterordner werden auf Wunsch zu Ordnern, Komponisten oder Sammlungen. Doppelte überspringt die App. Am Ende steht, was nicht gelesen werden konnte und warum.
@@ -96,6 +97,13 @@ Nach dem Öffnen bereitet die App alle Seiten im Hintergrund vor. Öffne ein lan
     ['Mitlaufen und automatisch blättern', `**Mitlaufen** markiert den klingenden Takt und blättert von selbst. Die Begleitung kommt aus den Noten, auch ohne deine Stimme.
 
 Bei PDFs blättert die App nach Zeit, zu einer Tonspur oder so, wie du es ihr einmal vorgemacht hast (Zeiten lernen).`],
+    ['Mikrofon hört mit', `Cantoro hört zu und findet die Stelle, an der ihr gerade seid. Der Takt wird markiert und die Seite blättert kurz vor dem Ende um, ganz ohne festes Tempo.
+
+1. Stück mit spielbaren Noten öffnen. Ein PDF schickst du vorher an **Noten erkennen**.
+2. Singst du allein, wähle unter **Mehr → Meine Stimme** deine Stimme.
+3. **Mitlaufen** öffnen, **Mikrofon: hört mit** einschalten, ▶ antippen und singen.
+
+Cantoro folgt den Tönen, nicht den Wörtern. Hat es sich verlaufen, blättere selbst: Es hört dann auf dieser Seite weiter. Probiere es in der Probe aus, bevor du dich im Konzert darauf verlässt. Der Ton wird nicht gespeichert und nicht verschickt.`],
     ['Lesezeichen und Sprünge', 'Unter **Lesezeichen** merkst du dir Stellen und setzt Sprünge, zum Beispiel für D. S. und Coda. Bringt ein PDF eigene Lesezeichen mit, kannst du sie übernehmen.'],
     ['Aufführmodus', `**Aufführen** sperrt alles außer dem Blättern. Unten rechts wartet eine kleine Schnellwahl: Mitlaufen, Anfangstöne, Metronom, nächstes Stück. So verstellst du im Konzert nichts aus Versehen.`],
     ['Fußpedal', `1. Pedal in den Bluetooth-Einstellungen des Geräts verbinden.
@@ -159,6 +167,7 @@ Was zum Stück passt, steht oben. Im Einsteiger-Modus siehst du nur drei Arten.
 
 **Profi** zeigt alle Einstellungen einzeln.`],
     ['Tempo', 'Tippe auf das Tempo und stelle es in Prozent oder in Schlägen pro Minute (BPM) ein. **Smart-Tempo** (Profi) wird nach einem sauberen Durchlauf schneller und nach vielen Fehlern langsamer.'],
+    ['Tempowechsel im Stück', 'Tippe beim Üben auf das Tempo. Unter **Tempo im Stück** stehen alle Wechsel. Springe zu einem Takt und wähle **Ab Takt …**, dann gib die Schläge pro Minute ein. **Wie in den Noten** nimmt deine Wechsel wieder zurück. Im Notensatz findest du die Liste unter **Takt → Wechsel**, bei der Prüfung nach dem Erkennen über die Taktart → **Tempo …**'],
     ['Stimmen lauter, leiser, stumm', `Unter der Leiste steht ein Knopf je Stimme. Antippen schaltet sie an oder aus, doppelt tippen spielt nur diese Stimme. **Lautstärke** daneben regelt jede Stimme einzeln.`],
     ['Schleife', `1. An die Anfangsstelle springen, im Profi-Teil **A** tippen.
 2. An die Endstelle springen, **B** tippen.
@@ -277,12 +286,24 @@ Handschrift wird nicht erkannt.`],
 - Stimmt beides überein? **Passt so**.
 - Sonst einen Vorschlag antippen oder Noten direkt ändern: Tonhöhe, Wert, Pause, Triole, Bogen, Reihenfolge.
 - Gleiche oder sehr ähnliche Stellen werden mitkorrigiert.
+- Der Ausschnitt passt nicht? Verschiebe ihn mit dem Finger, vergrößere mit zwei Fingern oder dem Mausrad. **So merken** behält ihn für diesen Takt.
+- Wurde eine Stimme als zwei gelesen (Hälse nach oben und unten)? Beim Verschieben ordnet Cantoro das selbst. Sonst hilft **Eine Stimme**.
+- Eine zweite Stimme darf mitten im Takt aufhören. Nur die erste muss den Takt füllen.
 
 Taktart und Auftakt änderst du auch dort, für einen Takt oder ab hier. Fertige Seiten kannst du schon prüfen, während die nächsten gelesen werden.`],
     ['Vergleichen', 'Unter **Gescannte Noten** bleiben Original und gelesene Noten zusammen gespeichert. **Vergleichen** zeigt sie unter- oder nebeneinander.'],
     ['Was oft schiefgeht', `Schwierig sind gemischte Triolen, Quintolen, sehr kurze Bögen, dichte Klaviersätze und die letzten Noten einer Seite. Höre das Stück nach dem Erkennen einmal an, Fehler fallen so am schnellsten auf.
 
 Mit deiner Zustimmung helfen berichtigte Takte, die Erkennung zu verbessern. Das stellst du unter Einstellungen → Datenschutz ein.`],
+    ['Gesangbuch und Strophen', `Fotografiere am besten Seite für Seite, die Buchfalz möglichst flach. Stehen mehrere Lieder auf dem Blatt, nimmt Cantoro das Hauptlied. Unter **Lied** wählst du ein anderes oder jedes als eigenes Stück.
+
+Unter **Strophen** wählst du, was mit dem Text geschieht:
+
+- **Als Text unter dem Stück**: wie im Gesangbuch.
+- **Alle nummeriert unter die Noten**: bis zu sechs Zeilen, weitere Strophen bleiben als Text.
+- **Stück für jede Strophe ausschreiben**: Die Noten stehen für jede Strophe noch einmal da, mit ihrem Text.
+
+Im Notensatz geht das auch später: **Stück → Weitere Strophen**. In der dunklen Falz fehlen manchmal Buchstaben, lies den Text einmal durch.`],
     ['Lange Dokumente', 'Jede gelesene Seite wird sofort gesichert. Nach einem Abbruch geht es unter **Weiterlesen** genau dort weiter. **Anhalten** stoppt sofort, ✕ verwirft den Scan.'],
     ['Nur ein PDF machen', '**Neu → Mit der Kamera scannen** macht aus Notenblättern ein sauberes PDF: gerade, zugeschnitten, ohne Schatten. Noten erkennen kannst du später immer noch.'],
     ['Aus einer Aufnahme', 'Im Notensatz unter **Eingabe** wandelst du eine Aufnahme oder Audiodatei in Noten um. Am besten geht ein einzelnes Klavier oder eine einzelne Stimme.'],

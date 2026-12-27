@@ -1,5 +1,6 @@
 // Läuft im Browser: liest Blätter auf demselben Weg wie die App und vergleicht sie mit der richtigen Fassung.
 import { recogniseSmart, toScore } from '/js/omr.js';
+import { pick, mainSong } from '/js/omrblock.js';
 import { layout, evLen, fromMusicXML, toMusicXML } from '/js/editor.js';
 import { plausible, cards } from '/js/plausible.js';
 import { autoFix } from '/js/plausauto.js';
@@ -72,7 +73,7 @@ export async function lesen(dateien, soll) {
   }
   try { how = (await import('/js/omrnet.js')).how(); } catch (e) { /* altes Verfahren */ }
   if (!rs.some((r) => r.staves.length)) return { leer: true, seiten: rs.length, zeit };
-  const sc = toScore(rs); if (!sc) return { leer: true, seiten: rs.length, zeit }; // nur Text oder Bilder
+  const lied = mainSong(rs), sc = toScore(lied < 0 ? rs : pick(rs, lied)); if (!sc) return { leer: true, seiten: rs.length, zeit }; // nur Text oder Bilder
   const auto = await autoFix(sc, checkText), A = takte(sc), K = cards([...plausible(sc, { max: 999 }), ...await checkText(sc)]);
   const frage = new Map(); for (const x of K.big) for (const q of [x, ...(x.peers || [])]) frage.set(q.gi + ':' + q.m, q.msg);
   S = { sc, A, bild: rs.map((r) => r.img), gut: null, B: null, Z: null };

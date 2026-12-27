@@ -164,9 +164,9 @@ export async function checkText(sc, { max = 40 } = {}) {
     const cuts = c.slice(0, -1), all = [0, ...c], words = c.map((j, i) => P.slice(all[i], j).join(''));
     return { cuts, words, sure: cuts.some((i) => /^\P{L}*\p{Lu}\p{Ll}/u.test(P[i])) || words.some((w) => fn(norm(w)) && norm(w).length > 1) };
   };
-  let nW = 0;
+  let nW = 0, tW = performance.now();
   for (const o of words) {
-    if (++nW % 25 === 0) await new Promise((r) => setTimeout(r)); // stays responsive
+    if (++nW % 25 === 0 && performance.now() - tW > 30) { await new Promise((r) => setTimeout(r)); tW = performance.now(); } // stays responsive
     if (used.has(o) || known(o.w) || hum(o.w) || (o.w.length < 2 && !/[^aeoiy]/.test(o.w))) continue;
     const id = 'word:' + o.w; if (ok.has(id)) continue;
     const fixes = [], n = nextOf.get(o);
