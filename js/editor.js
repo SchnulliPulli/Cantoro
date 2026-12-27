@@ -170,6 +170,7 @@ export function spell(midi, fifths, pref = 0) {
   const pc = ((midi % 12) + 12) % 12;
   let res = null;
   if (!pref) for (const s of STEPS) if ((STEP_PC[s] + ka[s] + 12) % 12 === pc) { res = { step: s, alter: ka[s] }; break; }
+  if (Math.abs(pref) === 2) { const s = STEPS.find((x) => (STEP_PC[x] + pref + 12) % 12 === pc); if (s) res = { step: s, alter: pref }; } // double sharp, double flat
   if (!res) {
     const nat = STEPS.find((s) => STEP_PC[s] === pc);
     const useSharp = pref ? pref > 0 : fifths >= 0;
@@ -201,6 +202,30 @@ function shiftPart(sc, pi, dir) {
           n.p = spell(m2, Fd, 0).step === step || Math.abs(alter) > 1 ? 0 : Math.sign(alter);
         });
         if (e.ch) { e.ch.r = (((e.ch.r + chr) % 12) + 12) % 12; if (e.ch.b != null) e.ch.b = (((e.ch.b + chr) % 12) + 12) % 12; delete e.ch.s; delete e.ch.bs; }
+        t += evLen(e);
+      });
+    });
+  });
+}
+/** all notes and chords up or down; every note keeps its place in the scale: the leading note of c sharp minor is b sharp, not c */
+export function shiftScore(sc, semi, tf) {
+  const L = layout(sc), was = L.mKey.slice(), w = isWritten(sc);
+  L.staves.forEach((x) => {
+    if (x.s.clef === 'perc') return; const tr = w && sc.parts[x.pi].trans, dk = tr ? transKey(tr) : 0;
+    VKEY.forEach((k) => {
+      let t = 0;
+      (x.s[k] || []).forEach((e) => {
+        const F = was[L.measAt(t)] ?? was[was.length - 1] ?? sc.fifths ?? 0, dF = tf(F) - F, dia = dF * 4 + 7 * Math.round((semi - dF * 7) / 12), Fs = normKey(F + dk), Fd = normKey(tf(F) + dk);
+        if (e.n) e.n.forEach((n) => {
+          const s = spell(n.m, Fs, n.p || 0), si = STEPS.indexOf(s.step) + dia, step = STEPS[((si % 7) + 7) % 7], alter = n.m + semi - ((s.oct + Math.floor(si / 7) + 1) * 12 + STEP_PC[step]);
+          n.m += semi; n.p = spell(n.m, Fd, 0).step === step || Math.abs(alter) > 2 ? 0 : alter;
+        });
+        if (e.ch) for (const [q, a] of [['r', 's'], ['b', 'bs']]) if (e.ch[q] != null) {
+          const s = q === 'r' ? rootSpell(e.ch.r, Fs, e.ch.s) : bassSpell(e.ch, Fs); e.ch['_' + a] = STEPS[(((STEPS.indexOf(s.step) + dia) % 7) + 7) % 7];
+        }
+        if (e.ch) for (const [q, a] of [['r', 's'], ['b', 'bs']]) if (e.ch[q] != null) {
+          const v = (e.ch[q] + semi + 120) % 12, al = ((v - STEP_PC[e.ch['_' + a]] + 18) % 12) - 6; e.ch[q] = v; delete e.ch['_' + a]; if (Math.abs(al) === 1) e.ch[a] = al; else delete e.ch[a];
+        }
         t += evLen(e);
       });
     });
@@ -1311,7 +1336,7 @@ export function fromMusicXML(xml) {
           if (/^#[0-9a-f]{6}$/i.test(hc) && !/^#0[0-9a-f]0[0-9a-f]0[0-9a-f]$/i.test(hc)) ev.col = hc.toLowerCase();
           if (txt(el, 'notehead') === 'slash') ev.sl = txt(el, 'stem') === 'none' ? 'b' : true;
         };
-        if (isChord && prevEv && midi != null && !prevEv.rest) { if (!prevEv.n.some((n) => n.m === midi)) prevEv.n.push({ m: midi, p: alter > 0 ? 1 : alter < 0 ? -1 : 0, ...cau(), ...nt }); notations(prevEv); if (tieS) prevEv.tie = true; continue; }
+        if (isChord && prevEv && midi != null && !prevEv.rest) { if (!prevEv.n.some((n) => n.m === midi)) prevEv.n.push({ m: midi, p: Math.max(-2, Math.min(2, Math.round(alter) || 0)), ...cau(), ...nt }); notations(prevEv); if (tieS) prevEv.tie = true; continue; }
         if (isChord) continue;
         const arr = track(st, slot);
         const absStart = mStart + toDiv(start);
@@ -1337,7 +1362,7 @@ export function fromMusicXML(xml) {
           }
           d = parts[0].d; dots = parts[0].dots;
         }
-        const ev = { d: d || 'e', dots, rest: isRest, n: isRest ? [] : [{ m: midi, p: alter > 0 ? 1 : alter < 0 ? -1 : 0, ...cau(), ...nt }], ...unseen };
+        const ev = { d: d || 'e', dots, rest: isRest, n: isRest ? [] : [{ m: midi, p: Math.max(-2, Math.min(2, Math.round(alter) || 0)), ...cau(), ...nt }], ...unseen };
         if (el.querySelector('cue')) ev.cue = true;
         if (two) { if (trm.getAttribute('type') === 'start') ev.trS = Math.max(1, Math.min(4, +trm.textContent || 3)); else ev.trE = true; }
         if (trm && !isRest && (trm.getAttribute('type') || 'single') === 'single' && +trm.textContent > 0) ev.trem = Math.min(4, +trm.textContent);

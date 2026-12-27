@@ -25,10 +25,8 @@ export function transposeXML(xml, semis) {
   let nf = mod(f0 + 7 * semis + 6, 12) - 6; // -6..5
   if (nf === -6 && semis > 0) nf = 6;
   const dF = nf - f0;
-  const d = mod(dF * 4, 7);
-  const c = mod(dF * 7, 12);
-  const k = Math.round((semis - c) / 12);
-  const dsteps = d + 7 * k;
+  // a fifth is four steps and seven semitones; whole octaves bring it to the wanted distance
+  const dsteps = dF * 4 + 7 * Math.round((semis - dF * 7) / 12);
 
   const shiftPitch = (step, alter, octave) => {
     const idx = STEPS.indexOf(step);

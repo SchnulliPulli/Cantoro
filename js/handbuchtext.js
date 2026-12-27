@@ -119,7 +119,13 @@ Cantoro folgt den Tönen, nicht den Wörtern. Hat es sich verlaufen, blättere s
 Die meisten Pedale funktionieren sofort.`],
     ['Zwei Tablets oder mehrere Geräte', `**Mehr → Zwei Tablets als Buch, Geräte verbinden**: Links steht die linke Seite, rechts die rechte. Blättern geht auf beiden. Oder ein Gerät öffnet und blättert, und alle anderen folgen.`],
     ['Kleines Klavier', 'Der Knopf **Klavier** legt eine kleine Klaviatur auf das Blatt. Du ziehst sie, wohin du willst, und machst sie beliebig groß, mit einer oder zwei Oktaven. Das geht auch beim Üben.'],
-    ['Drucken und PDF', 'Mit **Mehr → Drucken und PDF** kommt das Blatt samt Eingezeichnetem auf Papier, als PDF auf das Gerät oder direkt in deine Dateien.'],
+    ['Fingertipps festlegen', '**Mehr → Fingertipps, Stift und Ecken**: Hier wählst du, was ein kurzer Tipp mit **2, 3 oder 4 Fingern** tut, zum Beispiel einzeichnen, Metronom, Anfangstöne, Nachtansicht oder nächstes Stück. Auch die Ecken im Vollbild kannst du belegen. Manche Tablets nutzen 3 oder 4 Finger selbst (Bildschirmfoto, App wechseln). Das schaltest du in den Einstellungen des Geräts ab.'],
+    ['Transponieren', 'Mit **Mehr → Transponieren** wählst du die Tonart, die dir liegt. Üben zeigt und spielt dann dieselbe Tonart. Die Datei selbst bleibt, wie sie ist. Dauerhaft änderst du die Tonart im Notensatz über den Knopf mit der Tonart. Bei PDFs geht es erst nach **Noten erkennen**.'],
+    ['Als PDF speichern und drucken', `**Mehr → Als PDF speichern** öffnet eine Vorschau mit allen Seiteneinstellungen: Papier, Takte je Zeile, Zeilen je Seite, Notengröße, Abstände, Ränder, Titel und mehr. Unter **Inhalt** wählst du die ganze Partitur, eine Stimme oder alle Stimmen einzeln. **Ziel** ist das Gerät, deine Dateien oder beides.
+
+Denselben Weg gibt es in **Üben** (Übe-Optionen und Größen-Menü) und in den Dateien unter **⋯**. Die Einstellungen bleiben beim Stück. Mit **+ Vorlage** merkst du sie dir für andere Stücke.
+
+Hast du etwas eingezeichnet, kommt es mit **PDF mit Eingezeichnetem** aufs Papier. Bei PDFs und Bildern heißt der Eintrag **Drucken und PDF**.`],
   ] },
   { id: 'pen', ico: 'pen', name: 'Einzeichnen & Stift', sub: 'Stift, Marker, Radierer, Zeichen, Ebenen', tab: 'sing', items: [
     ['Loslegen', `In Noten auf **Einzeichnen** tippen, den Stift aufsetzen oder mit zwei Fingern tippen. **Fertig** schließt die Werkzeuge. Solange du mit dem Stift schreibst, malen Finger und Handballen nicht mit.`, ['Noten öffnen', 'sing']],
@@ -140,7 +146,7 @@ Schneller geht es mit dem Stift:
 - **Stifte mit Radierer-Ende**: umdrehen.
 - **Alle Stifte**: zweimal kurz tippen wechselt.
 - **Apple Pencil**: den Radierer-Knopf mit dem Finger halten, solange du radierst.`],
-    ['Fester drücken, dicker schreiben', 'S Pen und Apple Pencil melden den Druck. Abschalten: Noten → **Mehr** → Einrichten.'],
+    ['Fester drücken, dicker schreiben', 'S Pen und Apple Pencil melden den Druck. Abschalten: Noten → **Mehr** → **Fingertipps, Stift und Ecken**.'],
     ['Ebenen', 'Lege je Dirigent, Konzert oder Stimme eine eigene Ebene an. Ausgeblendetes bleibt gespeichert.'],
     ['Was gespeichert wird', 'Eingezeichnetes liegt getrennt von den Noten. Die Datei bleibt unverändert, und die Striche sitzen bei jedem Zoom an ihrer Stelle. Sie wandern mit in Sicherung und Abgleich.'],
   ] },

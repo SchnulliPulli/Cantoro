@@ -73,6 +73,9 @@ Editor → Audio (`#tab-audio`). `js/tonkern.js` (Spuren und Ausschnitte, ohne B
 ## Tempo
 `js/tempo.js` liest das Tempo und alle Wechsel aus den Noten (nicht OSMD: das kennt nur ein Tempo je Takt und übersieht Halbe = 60) und zeichnet die Liste „Tempo im Stück“. Beim Üben gesetzte Wechsel stehen in `rec.settings.tempi`, im Editor in `sc.tempo` und `sc.meas[m].tempo`.
 
+## PDF und Seiten, Transponieren
+Die Seiteneinstellungen gibt es nur einmal (`#edPg` in `index.html`). `pdfDialog` in `js/app.js` hängt sie für Stücke aus Üben, Noten und Dateien in ein eigenes Fenster (`pgX` = das Stück darin). Gemerkt wird in `rec.settings.layout` und `layoutP`. Transponieren in Üben und Noten steht in `rec.settings.transpose`, die Datei bleibt unverändert.
+
 ## Lange Stücke, Geschwindigkeit
 Nichts darf das Handy länger als etwa eine halbe Sekunde blockieren. `js/nachzeichnen.js`: nur die Zeilen um den Bildschirm sind in der Seite (über hunderttausend Elemente bremsen sonst jeden Wechsel). `prepare` in `js/score.js` und `preLay` in `js/pagelay.js`: Anordnen in kleinen Schritten; dafür hat `vendor/osmd-schritte.min.js` gegenüber dem Original Schritt-Fassungen einiger Methoden (siehe `vendor/OSMD-LICENSE.txt`). `js/blattlager.js`: fertige Seiten für den Bereich Noten. Player geben immer nur die nächsten Sekunden an den Ton.
 
@@ -86,4 +89,4 @@ Immer über `openMic()` in `js/mikro.js` öffnen, nie direkt: iPhone und iPad er
 `info/index.html` ist die Seite „Über Cantoro“ für Suchmaschinen und zum Weitergeben, dazu `robots.txt`, `sitemap.xml` und die Vorschau `icons/vorschau.jpg`. Kommt eine Hauptfunktion dazu, dort ergänzen.
 
 ## Weitere Tests
-`node tests/start.test.mjs`, `node tests/schema.test.mjs`, `node tests/takt.test.mjs`, `node tests/tempo.test.mjs` (rit./accel. im Player), `node tests/syncore.test.mjs`, `node tests/rhythm.test.mjs`, `node tests/singcap.test.mjs`, `node tests/spende.test.mjs` (Cloudflare-Worker), `node tests/mscz.test.mjs` (MuseScore-Dateien), `node tests/mitsing.test.mjs` (Mitsingen trotz Lautsprecher: `js/echo.js`, `js/mitsing.js`), `node tests/mithoeren.test.mjs` (Noten: Mikrofon findet die Stelle, `js/mithoeren.js`)
+`node tests/start.test.mjs`, `node tests/schema.test.mjs`, `node tests/takt.test.mjs`, `node tests/transponieren.test.mjs`, `node tests/tempo.test.mjs` (rit./accel. im Player), `node tests/syncore.test.mjs`, `node tests/rhythm.test.mjs`, `node tests/singcap.test.mjs`, `node tests/spende.test.mjs` (Cloudflare-Worker), `node tests/mscz.test.mjs` (MuseScore-Dateien), `node tests/mitsing.test.mjs` (Mitsingen trotz Lautsprecher: `js/echo.js`, `js/mitsing.js`), `node tests/mithoeren.test.mjs` (Noten: Mikrofon findet die Stelle, `js/mithoeren.js`)

@@ -1,6 +1,6 @@
 // Cantoro composition assistant: chord symbols, automatic harmonisation, chord suggestions,
 // accompaniment patterns, second voice, melody continuation and a part-writing check.
-import { DIV, DUR, STEPS, STEP_PC, keyAlter, evLen, decompose, spell, layout, measures, notateLine, KINDS, rootSpell, stepName, chordLabel, diatonicShift } from './editor.js';
+import { DIV, DUR, STEPS, STEP_PC, keyAlter, evLen, decompose, spell, layout, measures, notateLine, KINDS, rootSpell, stepName, chordLabel, diatonicShift, shiftScore } from './editor.js';
 export { KINDS, rootSpell, stepName, chordLabel, diatonicShift };
 
 // ---------- chord symbols ----------
@@ -683,12 +683,9 @@ export function transposeScore(sc, semi) {
     if (f === 6 && semi < 0) f = -6;
     return f;
   };
+  if (sc.parts.length) shiftScore(sc, semi, tf);
   sc.fifths = tf(sc.fifths);
   Object.values(sc.meas || {}).forEach((a) => { if (a.key != null) a.key = tf(a.key); });
-  sc.parts.forEach((p) => p.staves.forEach((s) => s.clef !== 'perc' && [...s.ev, ...(s.v2 || []), ...(s.v3 || []), ...(s.v4 || [])].forEach((e) => {
-    e.n.forEach((n) => { n.m += semi; n.p = 0; });
-    if (e.ch) { e.ch.r = (e.ch.r + semi + 120) % 12; delete e.ch.s; if (e.ch.b != null) { e.ch.b = (e.ch.b + semi + 120) % 12; delete e.ch.bs; } }
-  })));
   return sc;
 }
 export { DUR, layout };

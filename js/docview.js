@@ -638,12 +638,12 @@ export class DocView {
   }
   bindPinch() {
     const sc = this.scroller, two = (e) => { const [a, b] = e.touches; return { d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2 }; }; let g = null, raf = 0, fin = 0, t0 = 0;
-    sc.addEventListener('touchstart', (e) => { if (e.touches.length > 1) { fin = Math.max(fin, e.touches.length); t0 = fin === 2 ? performance.now() : t0; } if (e.touches.length !== 2) return; e.preventDefault(); if (this.penNear(this.penOnly ? 1200 : 700)) { fin = 0; return; } if (this.perf) { this.pinched = performance.now(); return; } g = { ...two(e), z: this.zoom }; this.live = true; }, { passive: false });
+    sc.addEventListener('touchstart', (e) => { if (e.touches.length > 1) { if (!fin) t0 = performance.now(); fin = Math.max(fin, e.touches.length); } if (e.touches.length !== 2) return; e.preventDefault(); if (this.penNear(this.penOnly ? 1200 : 700)) { fin = 0; return; } if (this.perf) { this.pinched = performance.now(); return; } g = { ...two(e), z: this.zoom }; this.live = true; }, { passive: false });
     sc.addEventListener('touchmove', (e) => {
       if (!g || e.touches.length < 2) return; e.preventDefault(); if (this.penDown) return; const n = two(e);
       if (!raf) raf = requestAnimationFrame(() => { raf = 0; if (!g) return; sc.scrollLeft -= n.x - g.x; sc.scrollTop -= n.y - g.y; g.x = n.x; g.y = n.y; this.setZoom((g.z * n.d) / g.d, n.x, n.y); });
     }, { passive: false });
-    const end = (e) => { if (!e.touches.length && fin) { const n = fin, z = !g || Math.abs(this.zoom - g.z) < 0.02; fin = 0; if (z && performance.now() - t0 < 300 && this.tool === 'none' && !this.penOnly && !this.penNear()) { this.pinched = performance.now(); if (this.extra && this.extra.fingers) this.extra.fingers(n); } } if (!g || e.touches.length > 1) return; g = null; cancelAnimationFrame(raf); raf = 0; this.live = false; this.pinched = performance.now(); this.layout(); };
+    const end = (e) => { if (!e.touches.length && fin) { const n = fin, z = !g || Math.abs(this.zoom - g.z) < 0.02; fin = 0; if (z && performance.now() - t0 < (n > 2 ? 450 : 300) && this.tool === 'none' && !this.penOnly && !this.penNear()) { this.pinched = performance.now(); if (this.extra && this.extra.fingers) this.extra.fingers(n); } } if (!g || e.touches.length > 1) return; g = null; cancelAnimationFrame(raf); raf = 0; this.live = false; this.pinched = performance.now(); this.layout(); };
     sc.addEventListener('touchend', end); sc.addEventListener('touchcancel', end);
   }
   // jump marks on the pages: a tap on the first of a pair leads to the second

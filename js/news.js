@@ -1,6 +1,12 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 178, items: [
+    'Jedes Stück mit Noten (MusicXML, capella, MuseScore, MIDI) lässt sich jetzt auch aus Noten, Üben und den Dateien als PDF speichern oder drucken: mit Vorschau und allen Seiteneinstellungen, ganz oder nach Stimmen. Die Einstellungen bleiben beim Stück und lassen sich als Vorlage für andere Stücke merken.',
+    'Transponieren in Noten und Üben: Tonart antippen, fertig. Beide zeigen dasselbe, die Datei bleibt unverändert.',
+    'Transponierte Noten sind richtig geschrieben, zum Beispiel his statt c in cis-Moll.',
+    'Noten: Du legst fest, was ein kurzer Tipp mit 2, 3 oder 4 Fingern tut (Mehr → Fingertipps, Stift und Ecken).',
+  ] },
   { v: 177, items: [
     'Neu im Editor: Audio. Aufnehmen, schneiden, mehrere Spuren mischen und als MP3 oder WAV ausgeben.',
     'Effekte: Rauschen mindern, Brummen entfernen, Tonhöhe und Tempo ändern, ein- und ausblenden, Hall, Echo, Klangregler und mehr.',
