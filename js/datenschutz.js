@@ -4,7 +4,7 @@ import { canGive, gives, asked, decide } from './spende.js';
 const TEIL = [
   ['Auf deinem Gerät', 'Noten, Scans, Notizen, Aufnahmen und Einstellungen liegen nur im Speicher dieses Browsers und, wenn du es einrichtest, in deinem eigenen Ordner oder deiner eigenen Cloud. Es gibt kein Konto, keine Werbung, keine Besucherzählung und keine Cookies.'],
   ['Mikrofon und Kamera', 'Nur wenn du sie einschaltest. Töne und Bilder werden auf dem Gerät ausgewertet und nirgends hingeschickt.'],
-  ['Verbindungen nach außen', 'Die Seite liegt bei GitHub Pages; GitHub sieht beim Laden wie jeder Anbieter die IP-Adresse. Die Suche in IMSLP fragt imslp.org und wikidata.org, aber nur, wenn du suchst. Google Drive, Nextcloud oder ein NAS werden nur benutzt, wenn du sie verbindest. „Geräte verbinden“ geht direkt von Gerät zu Gerät.'],
+  ['Verbindungen nach außen', 'Die Seite liegt bei GitHub Pages; GitHub sieht beim Laden wie jeder Anbieter die IP-Adresse. Die Suche in IMSLP läuft über Cloudflare oder wikidata.org, aber nur, wenn du suchst. Google Drive, Nextcloud oder ein NAS werden nur benutzt, wenn du sie verbindest. „Geräte verbinden“ geht direkt von Gerät zu Gerät.'],
   ['Löschen', 'Stücke und Scans löschst du in der App. Alles auf einmal verschwindet, wenn du im Browser die Daten dieser Seite löschst.'],
 ];
 export function privacy({ first = false, onDone = () => {} } = {}) {

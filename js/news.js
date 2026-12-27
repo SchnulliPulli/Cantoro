@@ -1,6 +1,12 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 170, items: [
+    'Noten erkennen: Zwei Stimmen in einer Notenzeile (Bass 1 und 2) werden viel zuverlässiger gelesen, vor allem gemeinsame Töne, geteilte Stellen und eng nebeneinander stehende Noten.',
+    'Üben, Profi: „Singen mit Rückmeldung“ steht jetzt auch hier ganz oben, ohne Tempo oder Schleife zu verstellen.',
+    'Freie Noten (IMSLP): Suche mit allen Ausgaben zu einem Werk. Nach dem Laden öffnet ein Tippen das PDF, mit Titel und Komponist.',
+    'Die App öffnet das Klavier beim Start nie mehr von selbst im Vollbild.',
+  ] },
   { v: 169, items: [
     'Schöner und ruhiger: neue Regler, klare Auswahlfelder mit Pfeil, aufgeräumte Fenster und freundliche leere Seiten. Das Logo oben ist wieder vollständig.',
     'Design „Wie das Gerät“: Hell und Dunkel folgen der Einstellung deines Handys oder PCs (Einstellungen → App). Beim Start blitzt nichts Dunkles mehr auf.',

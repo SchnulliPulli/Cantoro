@@ -43,7 +43,7 @@ Gemessen und verworfen (nicht noch einmal versuchen): Durchscheinende Rückseite
 Bekannte Schwächen: gemischte Triolen, Quintolen und Sextolen, sehr kurze Bögen, letzte Noten einer Seite.
 
 ## Bedienung, die so bleiben soll
-- Das Klavier öffnet auf keinem Gerät von selbst im Vollbild, wenn man auf „Klavier“ tippt (Knopf über den Tasten, Einstellung möglich). Die Klaviatur verschiebt sich nie von allein. Über den Tasten stehen keine Schnellstart-Kacheln.
+- Das Klavier öffnet auf keinem Gerät von selbst im Vollbild, weder beim Start der App noch wenn man auf „Klavier“ tippt (Knopf über den Tasten, Einstellung möglich). Die Klaviatur verschiebt sich nie von allein. Über den Tasten stehen keine Schnellstart-Kacheln.
 - Menü auf allen Geräten gleich, Reihenfolge: Singen, Üben, Klavier, Editor, Mehr (Handy unten, sonst oben); im Einsteiger-Modus Coach statt Editor. „Editor“ klappt ein kleines Menü auf: Notensatz oder Noten erkennen. „Mit der Kamera scannen“ (Dateien → Neu) macht nur ein PDF. Keine Unter-Reiter.
 - Klavier unter dem Notensatz aufgeklappt = PC-Tastatur liegt wie ein Klavier (Y X C V …), zugeklappt = Buchstaben C–H.
 - Üben, Einfach: Abspielknöpfe schweben als kleine Leiste unten über den Noten (verschiebbar), daneben bzw. in den Optionen nur „Meine Stimme“ und die Übungsarten. Profi: Abspielknöpfe oben, alle Einstellungen. Einsteiger-Modus: nur drei Übungsarten, keine Tabs; „Üben“ öffnet immer zuerst die Dateien, es ist ein Stück offen.
@@ -74,6 +74,9 @@ Nichts darf das Handy länger als etwa eine halbe Sekunde blockieren. `js/nachze
 
 ## Mikrofon
 Immer über `openMic()` in `js/mikro.js` öffnen, nie direkt: iPhone und iPad erlauben die Aufnahme nur, wenn vorher die Art der Tonausgabe umgestellt wird. Danach bekommt der Player dort einen neuen `AudioContext` (`fresh` in `js/audio.js`), weil der alte stumm bleiben kann: `engine.ctx` also immer erst nach `openMic()` holen (Test: `node tests/mikro.test.mjs`).
+
+## Freie Noten (IMSLP)
+`js/imslp.js` (Suche, Ausgaben, Karte „PDF geladen?“). IMSLP antwortet anderen Seiten nicht, darum fragt der Worker (`cloudflare/worker.js`, `/noten` und `/noten/werk`); kennt er das noch nicht, sucht die App bei Wikidata. Die PDFs selbst nie über den Worker laden: Die Bedingungen müssen auf imslp.org bestätigt werden.
 
 ## Weitere Tests
 `node tests/start.test.mjs`, `node tests/schema.test.mjs`, `node tests/takt.test.mjs`, `node tests/tempo.test.mjs` (rit./accel. im Player), `node tests/syncore.test.mjs`, `node tests/rhythm.test.mjs`, `node tests/singcap.test.mjs`, `node tests/spende.test.mjs` (Cloudflare-Worker), `node tests/mscz.test.mjs` (MuseScore-Dateien), `node tests/mitsing.test.mjs` (Mitsingen trotz Lautsprecher: `js/echo.js`, `js/mitsing.js`), `node tests/mithoeren.test.mjs` (Singen: Mikrofon findet die Stelle, `js/mithoeren.js`)

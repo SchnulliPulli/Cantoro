@@ -41,6 +41,9 @@ python holen.py https://cantoro-paare.DEIN-NAME.workers.dev
 
 Das Programm fragt nach dem Schlüssel, prüft alles noch einmal und legt eine Datei in `training/paare`. Sie wird beim nächsten Training von selbst benutzt. Mit `--loeschen` wird bei Cloudflare gelöscht, was sicher angekommen ist.
 
+## Notensuche (IMSLP)
+Der gleiche Worker sucht auch bei IMSLP und listet die Ausgaben eines Werks, weil imslp.org anderen Seiten keine Abfrage aus dem Browser erlaubt. Dafür ist nichts weiter einzurichten. War der Worker schon vorher da: Schritt 3.3 wiederholen (neuen Inhalt von `worker.js` einfügen, bereitstellen). Speicher und Passwort bleiben. Noten lädt der Worker nie.
+
 ## Sicherheit
 - Es gibt nur zwei Formate: JSON mit festen Feldern (Zahlen und kurze Kürzel) und PNG-Bilder. Beides wird nie ausgeführt.
 - Die App zeichnet jeden Ausschnitt neu, der Worker prüft jedes Feld, baut das Paar neu auf und behält vom PNG nur die Bilddaten. Beim Abholen wird das Bild am PC noch einmal gelesen und neu geschrieben.

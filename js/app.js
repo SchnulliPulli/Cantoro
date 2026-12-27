@@ -56,6 +56,7 @@ import { ONBOARD, placement, TYPE_TIPS, STEP_TASKS, chordFeedback, currentStep, 
 import { TUNINGS, TRANSPOSE, RESPONSE, targetFreq, nearest, Tuner } from './tuner.js';
 import { STD, CTYPES, rootName, chordName as gChordName, voicings, diagramSVG, fretboardSVG, SCALES as G_SCALES, ChordListener, chordMatch, bestChords, STRUMS, PICKS, PROGRESSIONS, LESSONS, scaleRun } from './guitar.js';
 import { setupMitsing } from './mitsingui.js';
+import { setupImslp, waiting as imWaiting, letGo as imLetGo } from './imslp.js';
 import { setupUeben } from './ueben.js';
 import { PracticeLog, KeyDetector, problemSpots, heat, WARMUPS, warmupKeys } from './smart.js';
 import { unzip } from './zip.js';
@@ -86,7 +87,7 @@ const DEFAULTS = {
   keysL: isPhone ? 10 : isTablet ? 15 : 24, keysP: isPhone ? 7 : isTablet ? 11 : 16,
   kbHNoten: isPhone ? 52 : 42, kbHNotenP: isPhone ? 38 : 32, kbHPlay: isPhone ? 72 : isTablet ? 64 : 58, kbHPlayP: isPhone ? 50 : 48, kbH: isPhone ? 46 : 40, kbHScoreP: 22, kbHEditP: 28,
   labels: 'c', naming: 'de', dual: false, rowsLinked: true, follow: false, theme: 'dark', pedalMode: 'auto',
-  a4: 440, temper: 'equal', temperRoot: 0, wake: true, vibrate: matchMedia('(pointer: coarse)').matches, pinchKeys: true, scale: '', startKeys: isTouchDev, playKeys: false, edHints: true, autoBackup: 'weekly', scoreFmt: 'Endless', scoreFit: 'width', autoScroll: true, expr: { on: true, human: 0.5, beat: 'auto' }, skipRests: false, acc: { style: 'off', last: 'auto', src: 'auto', inst: 'auto', v: 2, vol: 0.6, bass: true, show: false },
+  a4: 440, temper: 'equal', temperRoot: 0, wake: true, vibrate: matchMedia('(pointer: coarse)').matches, pinchKeys: true, scale: '', startKeys: false, playKeys: false, edHints: true, autoBackup: 'weekly', scoreFmt: 'Endless', scoreFit: 'width', autoScroll: true, expr: { on: true, human: 0.5, beat: 'auto' }, skipRests: false, acc: { style: 'off', last: 'auto', src: 'auto', inst: 'auto', v: 2, vol: 0.6, bass: true, show: false },
 };
 const settings = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('webpiano-settings') || '{}') };
 settings.expr = { ...DEFAULTS.expr, ...(settings.expr || {}) };
@@ -102,6 +103,7 @@ if (settings.v !== 2) { // migrate from v1 (pixel key width) to bigger, count-ba
   settings.kbHPlay = DEFAULTS.kbHPlay; settings.kbHPlayP = DEFAULTS.kbHPlayP; settings.velY = false;
   delete settings.keyW;
 }
+if (!settings.startKeysV) { settings.startKeysV = 1; settings.startKeys = false; } // the app never opens in the keys-only fullscreen by itself; can be switched on in the settings
 // computers: "Klavier" and the start no longer jump into the keys-only fullscreen (once for existing installs)
 // "Klavier" opens the normal view; the fullscreen has its button (once for existing installs)
 if (!settings.playKeysV) { settings.playKeysV = 1; settings.playKeys = false; }
@@ -1725,6 +1727,8 @@ async function importFiles(files) {
 const niceName = (n) => (/IMSLP\d+-/i.test(n) && ofFileName(n).title) || n.replace(/\.[^.]+$/, '').replace(/_/g, ' ');
 async function importFilesNow(files) {
   if (files.some(isMs)) { msImport(files); return; }
+  // the PDF just loaded from IMSLP opens at once, with the title and composer from the search
+  const im = imWaiting(), mine = im && files.length === 1 && /\.pdf$/i.test(files[0].name) && (im.nr ? new RegExp(`IMSLP0*${im.nr}\\D`, 'i').test(files[0].name) : /IMSLP\d/i.test(files[0].name)) ? im : null; if (mine) { imLetGo(); imslp.hide(); }
   for (const f of files.filter((q) => /\.zip$/i.test(q.name))) { const b = await f.arrayBuffer(); if (senden.isPack(b)) { files = files.filter((q) => q !== f); await senden.openPack(b); } } if (!files.length) return;
   const sf = files.filter((f) => /\.sf[23]$/i.test(f.name));
   if (sf.length) { importFonts(sf); files = files.filter((f) => !sf.includes(f)); if (!files.length) return; }
@@ -1745,6 +1749,7 @@ async function importFilesNow(files) {
       if (docKind({ file: f.name, mime: f.type }) !== 'score') {
         // PDF / photo of sheet music: kept as it is, opened in the viewer (with pen annotations)
         const rec = { id: 's' + Date.now() + Math.random().toString(36).slice(2, 7), name: niceName(f.name), file: f.name, mime: f.type || '', data: buf, added: Date.now(), opened: Date.now(), fav: false, settings: {}, ann: {}, folder: libFolders.some((x) => x.id === libSel) ? libSel : '' };
+        if (mine && mine.title) { rec.name = mine.title + (mine.ed ? ` – ${mine.ed}` : ''); rec.meta = { own: mine.by ? { composer: mine.by } : {} }; }
         await store.put('scores', rec); fresh.push(rec);
         lastDoc = rec;
         continue;
@@ -1758,7 +1763,7 @@ async function importFilesNow(files) {
     }
   }
   renderLibrary(); let to = null;
-  if (fresh.length && settings.newAsk !== false) {
+  if (fresh.length && settings.newAsk !== false && !mine) {
     scoreBusy(false); to = await (await import('./neustueck.js')).newPieces(pieceHooks(), fresh);
     if (to === 'gone') { renderLibrary(); return; }
     renderLibrary();
@@ -2068,25 +2073,8 @@ function libSection(sec) {
   localStorage.setItem('cantoro-libsec', sec);
 }
 // ----- IMSLP: search here, the scores open on imslp.org -----
-let imRun = null;
-async function imSearch(q) {
-  q = q.trim(); if (!q) return; $('imQ').value = q;
-  if (imRun) imRun.abort(); const run = imRun = new AbortController(), box = $('imList');
-  const { searchImslp, searchUrl } = await import('./imslp.js');
-  const more = `<p class="small"><a href="${esc(searchUrl(q))}" target="_blank" rel="noopener noreferrer">„${esc(q)}“ direkt auf imslp.org suchen</a></p>`;
-  box.innerHTML = '<p class="muted small">Sucht …</p>';
-  const stop = setTimeout(() => run.abort(), 15000);
-  try {
-    const { list, from } = await searchImslp(q, run.signal);
-    if (imRun !== run) return;
-    box.innerHTML = (list.length ? list.map((r) => `<a class="im-row" href="${esc(r.url)}" target="_blank" rel="noopener noreferrer"><b>${esc(r.title)}</b><small>${esc([r.by, r.also, r.all ? 'Alle Werke' : ''].filter(Boolean).join(' · '))}</small></a>`).join('') : '<p class="muted small">Hier nichts gefunden.</p>') + (from === 'wikidata' ? '<p class="muted small">Gefunden über Wikidata, dort sind nicht alle Werke verzeichnet.</p>' : '') + more;
-  } catch (e) {
-    if (imRun !== run) return;
-    box.innerHTML = `<p class="muted small">${navigator.onLine === false ? 'Dafür ist eine Internetverbindung nötig.' : 'Die Suche ist gerade nicht erreichbar.'}</p>` + more;
-  } finally { clearTimeout(stop); }
-}
-$('imForm').onsubmit = (e) => { e.preventDefault(); imSearch($('imQ').value); };
-$('imOpen').onclick = () => $('fileInput').click();
+const imslp = setupImslp({ form: $('imForm'), input: $('imQ'), box: $('imList'), esc, ico, open: (l) => importFiles(l) }), imSearch = imslp.search;
+$('imOpen').onclick = () => imslp.pick();
 $('imScan').onclick = () => openScan();
 $('libTabs').onclick = (e) => { const b = e.target.closest('[data-sec]'); if (b) libTab(b.dataset.sec); };
 libSection(/^(sets|hist)$/.test(localStorage.getItem('cantoro-libsec')) ? localStorage.getItem('cantoro-libsec') : 'mine');
@@ -8978,7 +8966,7 @@ else restoring = restoreSession().catch((e) => console.error(e));
 if (/^#paar=/.test(location.hash)) { const t = location.hash; history.replaceState(null, '', location.pathname); setTimeout(() => paar.follow(t), 600); } // the code of a leading device, scanned with the camera app
 setTimeout(() => { sessionStorage['cantoro-here'] = 1; }, 0); // a reload goes on with the piece, a new start of "Singen" with the files
 applyScale();
-// start in the keys-only fullscreen (default, can be switched off in the options); not after a reload
+// start in the keys-only fullscreen: only if switched on in the settings; not after a reload
 {
   const nav = performance.getEntriesByType && performance.getEntriesByType('navigation')[0];
   const reloaded = nav && nav.type === 'reload';

@@ -65,6 +65,25 @@ async function darf(req, env) {
   const h = async (s) => new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s))), [x, y] = [await h(a), await h(env.SCHLUESSEL)]; let d = 0; for (let i = 0; i < 32; i++) d |= x[i] ^ y[i]; return d === 0;
 }
 
+// ----- Noten suchen: IMSLP erlaubt anderen Seiten keine Abfrage aus dem Browser, darum fragt der Worker -----
+// Nur Suche und Liste der Ausgaben. Die Noten selbst lädt jeder auf imslp.org, wo die Bedingungen zu bestätigen sind.
+const IMSLP = 'https://imslp.org/api.php';
+const klar = (s) => s.replace(/<[^>]*>/g, ' ').replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Math.min(+n, 0x10ffff))).replace(/&nbsp;/g, ' ').replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+async function imslp(p, sekunden) {
+  const u = new URL(IMSLP); for (const [k, v] of Object.entries({ ...p, format: 'json' })) u.searchParams.set(k, v);
+  const r = await fetch(u, { headers: { 'User-Agent': 'Cantoro-Notensuche/1.0', Accept: 'application/json' }, cf: { cacheEverything: true, cacheTtl: sekunden } }); if (!r.ok) throw new Error('IMSLP ' + r.status); return r.json();
+}
+/** aus der Seite eines Werks die Noten zum Laden: Überschrift, Name, Größe, Seiten, Nummer */
+export function ausgaben(html) {
+  const l = []; let kopf = [], noten = false;
+  for (const m of html.matchAll(/<h([2-6])[^>]*>([\s\S]*?)<\/h\1>|Special:ImagefromIndex\/(\d+)"([\s\S]*?)<\/b>([\s\S]*?)<\/p>/g)) {
+    if (m[1]) { const t = klar(m[2]), h = +m[1]; kopf = kopf.filter((q) => q.h < h); kopf.push({ h, t }); if (/^Sheet Music$/i.test(t)) noten = true; else if (/^(Performances|General Information)$/i.test(t)) noten = false; continue; }
+    const info = klar(m[5]), g = /([\d.]+) ?MB/.exec(info), s = /(\d+) ?pp?\./.exec(info), datei = /title="File:([^"]+)"/.exec(m[5]); if (!s || (datei && !/\.pdf$/i.test(klar(datei[1])))) continue;
+    l.push({ nr: +m[3], name: klar(m[4].replace(/^[^>]*>/, '')).slice(0, 160), mb: g ? +g[1] : 0, seiten: +s[1], teil: kopf.filter((q) => !/^Sheet Music$/i.test(q.t)).map((q) => q.t).join(' · ').slice(0, 160) }); if (l.length >= 300) break;
+  }
+  return l;
+}
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url), von = req.headers.get('Origin') || '';
@@ -80,6 +99,13 @@ export default {
         const gut = [], schlecht = []; j.paare.forEach((r, i) => { try { gut.push(paar(r)); } catch (e) { if (!(e instanceof Falsch)) throw e; schlecht.push(i); } });
         if (gut.length) await env.PAARE.put(`p/${new Date().toISOString().slice(0, 10)}/${crypto.randomUUID()}`, JSON.stringify({ format: 'cantoro-paare', v: 1, paare: gut }), { metadata: { n: gut.length } });
         return antwort({ ok: gut.length, abgelehnt: schlecht }, 200, von);
+      }
+      if (url.pathname === '/noten' || url.pathname === '/noten/werk') {
+        if (req.method !== 'GET' || !HERKUNFT.includes(von)) return antwort({ fehler: 'Herkunft' }, 403, von);
+        if (zuViel('n' + (req.headers.get('CF-Connecting-IP') || ''))) return antwort({ fehler: 'zu viel auf einmal' }, 429, von);
+        const q = (url.searchParams.get('q') || '').trim(); muss(q.length > 0 && q.length <= 200, 'Suchwort');
+        if (url.pathname === '/noten') { const j = await imslp({ action: 'query', list: 'search', srsearch: q, srnamespace: '0', srlimit: '50' }, 86400); return antwort({ werke: ((j.query && j.query.search) || []).filter((w) => !/^#(REDIRECT|WEITERLEITUNG)/i.test(klar(String(w.snippet || '')))).map((w) => String(w.title).slice(0, 250)) }, 200, von); }
+        const j = await imslp({ action: 'parse', page: q, prop: 'text', redirects: '1' }, 86400); return antwort({ ausgaben: ausgaben(String((j.parse && j.parse.text && j.parse.text['*']) || '')) }, 200, von);
       }
       if (url.pathname.startsWith('/holen')) { // nur für training/holen.py
         if (!(await darf(req, env))) return antwort({ fehler: 'Schlüssel' }, 401, von); const k = decodeURIComponent(url.pathname.slice('/holen/'.length));

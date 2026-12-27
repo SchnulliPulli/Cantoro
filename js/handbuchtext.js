@@ -73,7 +73,7 @@ Am anderen Gerät: **Neu → Von einem Gerät empfangen**.`],
     ['PDFs zusammenfügen und teilen', `- **Zusammenfügen**: mehrere Dateien auswählen → **Zusammenfügen**, oder **Neu → Ein Stück aus mehreren Dateien**.
 - **Teilen**: Ein Liederbuch öffnen, **Mehr → In einzelne Stücke teilen**. Grundlage sind die Lesezeichen.
 - **Liederbuch behalten**: Lesezeichen → **Inhaltsverzeichnis eintippen**. Danach steht jedes Lied einzeln in den Dateien.`],
-    ['Freie Noten suchen', 'Unter **Neu → Freie Noten suchen** durchsuchst du die Sammlung IMSLP. Das Werk öffnet sich auf imslp.org, dort lädst du das PDF. Dafür brauchst du Internet.'],
+    ['Freie Noten suchen', 'Unter **Neu → Freie Noten suchen** durchsuchst du die Sammlung IMSLP. Werk antippen, Ausgabe wählen: imslp.org öffnet sich, dort bestätigst du die Bedingungen und lädst das PDF. Zurück in Cantoro erscheint **PDF geladen?** Ein Tippen auf **Öffnen** zeigt die Noten, Titel und Komponist stehen schon dabei. In der Android-App kannst du das fertige PDF auch gleich aus der Download-Meldung mit Cantoro öffnen. Dafür brauchst du Internet.'],
   ] },
   { id: 'sing', ico: 'mic', name: 'Singen & Aufführen', sub: 'Blatt zeigen, blättern, Töne, Auftritt', tab: 'sing', items: [
     ['Ein Stück zeigen', `Tippe in den Dateien auf ein Stück. Du siehst nur das Blatt.
@@ -166,7 +166,7 @@ Der Knopf daneben gibt den Anfangston an.`, ['Üben öffnen', 'score']],
 
 Was zum Stück passt, steht oben. Im Einsteiger-Modus siehst du nur drei Arten.
 
-**Profi** zeigt alle Einstellungen einzeln.`],
+**Profi** zeigt alle Einstellungen einzeln. Ganz oben steht **Singen mit Rückmeldung**: Aus, Mitsingen oder Ohne Hilfe. Tempo und Schleife bleiben dabei, wie du sie eingestellt hast.`],
     ['Tempo', 'Tippe auf das Tempo und stelle es in Prozent oder in Schlägen pro Minute (BPM) ein. **Smart-Tempo** (Profi) wird nach einem sauberen Durchlauf schneller und nach vielen Fehlern langsamer.'],
     ['Tempowechsel im Stück', 'Tippe beim Üben auf das Tempo. Unter **Tempo im Stück** stehen alle Wechsel. Springe zu einem Takt und wähle **Ab Takt …**, dann gib die Schläge pro Minute ein. **Wie in den Noten** nimmt deine Wechsel wieder zurück. Im Notensatz findest du die Liste unter **Takt → Wechsel**, bei der Prüfung nach dem Erkennen über die Taktart → **Tempo …**'],
     ['Stimmen lauter, leiser, stumm', `Unter der Leiste steht ein Knopf je Stimme. Antippen schaltet sie an oder aus, doppelt tippen spielt nur diese Stimme. **Lautstärke** daneben regelt jede Stimme einzeln.`],

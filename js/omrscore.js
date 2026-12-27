@@ -16,13 +16,23 @@ const SHARPS = 'FCGDAEB', FLATS = 'BEADGCF';
 const med = (a) => [...a].sort((x, y) => x - y)[a.length >> 1];
 const cost = (p, max = 6) => Math.min(max, -Math.log(Math.max(1e-4, Math.min(1, p))));
 
+const TWIN = 0.2; // from here on a head has two stems, one for each voice
 // ----- chords of one staff between two barlines -----
 function chordsOf(st, x0, x1, S) {
   let hs = st.H.filter((h) => h.x >= x0 && h.x < x1).sort((a, b) => a.x - b.x);
   const out = [], grace = [];
   // one head with two stems: the same note in both voices, usually with different values
+  // (the net hardly ever sees a second stem that is not there: more than 0.1 is rare for one with a single stem)
+  // a stem that comes from another head of the chord and runs through this one is no second one
+  const through = (h) => hs.find((o) => o !== h && o.k !== 'grace' && Math.abs(o.x - h.x) < S * 0.6 && (o.pos > h.pos ? o.attr.up > 0.5 : o.pos < h.pos && o.attr.down > 0.5) && Math.min(o.attr.up, o.attr.down) < TWIN);
+  // a weak second stem counts where the bar has two voices anyway, or if most of its heads show one
+  const both = (h) => Math.min(h.attr.up, h.attr.down), stems = hs.filter((h) => h.k !== 'grace' && h.k !== 'w'), dirOf = (h) => (h.attr.up > h.attr.down ? -1 : 1);
+  const two = stems.some((h) => both(h) >= 0.45 && !through(h)) || stems.filter((h) => both(h) >= TWIN).length > stems.length * 0.5 || stems.some((h) => both(h) < TWIN && stems.some((o) => both(o) < TWIN && Math.abs(o.x - h.x) < S * 1.35 && dirOf(h) < 0 && dirOf(o) > 0 && h.pos <= o.pos));
   hs = hs.flatMap((h) => {
-    if (h.k === 'grace' || h.twin || Math.min(h.attr.up, h.attr.down) < 0.45) return [h];
+    if (h.k === 'grace' || h.twin || both(h) < (two ? TWIN : 0.45)) return [h];
+    const one = (up) => [{ ...h, attr: { ...h.attr, up: up ? 1 : 0, down: up ? 0 : 1 } }], o = through(h); if (o) return one(dirOf(o) < 0);
+    // the other voice has a head of its own here: this one is the note of the first or the second voice alone
+    const m = stems.find((q) => q !== h && both(q) < TWIN && Math.abs(q.x - h.x) < S * 1.35 && (q.pos > h.pos ? dirOf(q) > 0 : q.pos < h.pos && dirOf(q) < 0)); if (m) return one(m.pos > h.pos);
     const v = VAL.filter((q) => h.p[q] > 0.3), mk = (up, k) => ({ ...h, twin: true, attr: { ...h.attr, up: up ? 1 : 0, down: up ? 0 : 1 }, p: k ? Object.fromEntries(Object.keys(h.p).map((q) => [q, q === k ? 0.8 : h.p[q] * 0.3])) : h.p });
     return v.length < 2 ? [mk(true), mk(false)] : [mk(true), mk(false)].map((q) => ({ ...q }));
   });
@@ -141,15 +151,15 @@ function solve1(ev, L, anchors, S, open) {
   const layers = ev.map(() => new Map()); layers.push(new Map());
   let cur = new Map([[0, { c: 0, b: null }]]);
   const put = (m, t, c, b) => { const q = m.get(t); if (!q || c < q.c) m.set(t, { c, b }); };
-  const at = (e, t) => { if (!anchors) return 0; let c = 0; for (const a of anchors) if (Math.abs(a.x - e.x) < S * 0.55) { c = Math.max(c, Math.abs(a.t - t) < 1 ? 0 : 2.5 * a.w); } return c; };
+  const NEAR = ev.map((e) => (anchors || []).filter((a) => Math.abs(a.x - e.x) < S * 0.55)), at = (i, t) => { let c = 0; for (const a of NEAR[i]) if (Math.abs(a.t - t) >= 1) c = Math.max(c, 2.5 * a.w); return c; };
   ev.forEach((e, i) => {
     const nx = layers[i + 1];
     for (const [t, s] of cur) {
       if (e.gapBefore) { // a voice that starts later: free time in front of the event
-        for (const a of anchors || []) if (Math.abs(a.x - e.x) < S * 0.55 && a.t > t + 1 && (e.gapBefore === true || ((a.t - t) % 12 === 0 && a.t % 12 === 0) || (a.t % 24 === 0 && a.t - t === 6))) for (const o of opts[i]) if (!o.whole && (!L || a.t + o.l <= L + 0.5)) put(nx, a.t + o.l, s.c + o.c + (e.gapBefore === true ? 0.6 : e.gapBefore), { p: s, i, o, t: a.t });
+        for (const a of NEAR[i]) if (a.t > t + 1 && (e.gapBefore === true || ((a.t - t) % 12 === 0 && a.t % 12 === 0) || (a.t % 24 === 0 && a.t - t === 6))) for (const o of opts[i]) if (!o.whole && (!L || a.t + o.l <= L + 0.5)) put(nx, a.t + o.l, s.c + o.c + (e.gapBefore === true ? 0.6 : e.gapBefore), { p: s, i, o, t: a.t });
       }
-      if (i ? e.gapFree : e.front) for (const g of [12, 24, 36, 48, 72, 96, 144]) { const u = t + g; if (u % 12 || (g > 24 && u % 24) || (L && u >= L)) continue; const al = at(e, u); for (const o of opts[i]) if (!o.whole && (!L || u + o.l <= L + 0.5)) put(nx, +(u + o.l).toFixed(2), s.c + o.c + al + (i ? e.gapFree : e.front), { p: s, i, o, t: u, gap: true }); }
-      const al = at(e, t);
+      if (i ? e.gapFree : e.front) for (const g of [12, 24, 36, 48, 72, 96, 144]) { const u = t + g; if (u % 12 || (g > 24 && u % 24) || (L && u >= L)) continue; const al = at(i, u); for (const o of opts[i]) if (!o.whole && (!L || u + o.l <= L + 0.5)) put(nx, +(u + o.l).toFixed(2), s.c + o.c + al + (i ? e.gapFree : e.front), { p: s, i, o, t: u, gap: true }); }
+      const al = at(i, t);
       for (const o of opts[i]) {
         if (o.whole && t > 0) continue;
         const u = +(t + o.l).toFixed(2); if (L && u > L + 0.5) continue;
@@ -157,12 +167,13 @@ function solve1(ev, L, anchors, S, open) {
       }
       for (const g of groups[i]) {
         const len = LEN[g.base]; if (t % len || (L && t + len * 2 > L + 0.5)) continue; let u = t, q = s, c = s.c + g.c + (t % (len * 2) ? 1 : 0);
-        g.l.forEach((o, k) => { const l = (o.l * 2) / 3; c += at(ev[i + k], u); q = { c, b: { p: q, i: i + k, o: { d: o.d, dots: o.dots, tup: true, l }, t: +u.toFixed(2) } }; u += l; });
+        g.l.forEach((o, k) => { const l = (o.l * 2) / 3; c += at(i + k, u); q = { c, b: { p: q, i: i + k, o: { d: o.d, dots: o.dots, tup: true, l }, t: +u.toFixed(2) } }; u += l; });
         put(layers[g.to], Math.round(u), q.c, q.b);
       }
       put(nx, t, s.c + 1.5 + 5 * e.conf + (e.h ? e.h.length - 1 : 0) + (e.ban && e.ban.out ? 40 : 0), { p: s, i, o: null, t }); // left out
     }
-    if (nx.size > 260) { const k = [...nx.entries()].sort((a, b) => a[1].c - b[1].c).slice(0, 200); cur = new Map(k); } else cur = nx;
+    const most = L > 400 ? 60 : 200; // far too long (barlines not seen): not worth much time
+    if (nx.size > most * 1.3) { const k = [...nx.entries()].sort((a, b) => a[1].c - b[1].c).slice(0, most); cur = new Map(k); } else cur = nx;
   });
   let best = null;
   for (const [t, s] of cur) {
@@ -185,19 +196,38 @@ function others(ev, now, L, anchors, S) {
   ev.forEach((e, i) => { const q = by.get(e); for (const g of [false, true]) run(q ? { i, d: q.d, dots: q.dots, tup: !!q.tup } : { i, out: true }, g); });
   return out.sort((a, b) => a.c - b.c).slice(0, 8);
 }
+// the times of one voice for the other one: a second or unison is printed next to its partner, not above it
+function beside(l, list, S) {
+  const an = l.map((q) => ({ x: q.e.x, t: q.t, w: 1 }));
+  for (const e of list) {
+    if (e.rest || an.some((a) => Math.abs(a.x - e.x) < S * 0.55)) continue;
+    const q = l.filter((o) => !o.e.rest && !o.whole && Math.abs(o.e.x - e.x) < S * (o.e.p.w + e.p.w > 0.5 ? 1.9 : 1.5) && o.e.h.some((p) => e.h.some((r) => Math.abs(p.pos - r.pos) <= 1))).sort((p, r) => Math.abs(p.e.x - e.x) - Math.abs(r.e.x - e.x))[0];
+    if (q) an.push({ x: e.x, t: q.t, w: 1 });
+  }
+  return an;
+}
+// A voice with a hole between two of its notes: a rest would be printed there. Both sing the same note, and only
+// one stem was seen (or printed). The hole gets the notes of the other voice, if they fit exactly
+function unison(v) {
+  for (const [a, b] of [[v[0], v[1]], [v[1], v[0]]]) for (let i = 1; i < a.length; i++) {
+    const p = a[i - 1], q = a[i], t0 = p.t + p.l; if (p.whole || q.whole || q.t < t0 + 1) continue;
+    const l = b.filter((o) => !o.whole && o.t > t0 - 1 && o.t + o.l < q.t + 1); if (!l.length || l.some((o) => o.e.rest) || Math.abs(l.reduce((x, o) => x + o.l, 0) - (q.t - t0)) > 1) continue;
+    a.splice(i, 0, ...l.map((o) => ({ ...o, uni: true }))); i += l.length; delete q.gap;
+  }
+}
 // split into voices: by the stems where notes sound together
 function voices(ev, S) {
   if (ev.length < 2) return null;
-  const near = (a, b) => Math.abs(a.x - b.x) < S * 1.35;
+  const wide = (a, b) => S * (!a.rest && !b.rest && a.p.w + b.p.w > 0.5 ? 1.9 : 1.35), near = (a, b) => Math.abs(a.x - b.x) < wide(a, b); // whole notes are wider
   let two = 0;
-  for (let i = 0; i < ev.length; i++) for (let j = i + 1; j < ev.length && ev[j].x - ev[i].x < S * 1.4; j++) {
+  for (let i = 0; i < ev.length; i++) for (let j = i + 1; j < ev.length && ev[j].x - ev[i].x < S * 1.9; j++) {
     const a = ev[i], b = ev[j];
     if (a.rest && b.rest) { if (Math.abs(a.x - b.x) < S * 0.6) two++; } else if (a.rest || b.rest) { if (Math.abs(a.x - b.x) < S * 0.7) two++; } else if (a.dir !== b.dir && near(a, b)) two++;
   }
   if (!two) return null;
   const v = [[], []];
   for (const e of ev) {
-    const mates = ev.filter((q) => q !== e && Math.abs(q.x - e.x) < S * 1.35);
+    const mates = ev.filter((q) => q !== e && near(q, e));
     let k;
     if (e.dir < 0) k = 0; else if (e.dir > 0) k = 1;
     else { const m = mates.find((q) => q.dir) || mates[0]; k = m ? (m.dir ? (m.dir < 0 ? 1 : 0) : e.y < m.y ? 0 : 1) : e.rest ? (e.y > 5.5 ? 1 : e.y < 2.5 ? 0 : -1) : e.y > 4 ? 1 : 0; }
@@ -580,7 +610,7 @@ export function toScoreNet(results, { title = 'Erkannte Noten', spans = null } =
         let r0 = one(a, anchors), r1 = one(b, anchors);
         // the voice that fills the bar gives the times for the other one
         const full = (r, l) => r.cost / Math.max(1, l.length);
-        const lead = full(r0, a) <= full(r1, b) ? 0 : 1, an = (lead ? r1 : r0).ev.map((q) => ({ x: q.e.x, t: q.t, w: 1 })).concat(anchors || []);
+        const lead = full(r0, a) <= full(r1, b) ? 0 : 1, an = beside((lead ? r1 : r0).ev, lead ? a : b, S).concat(anchors || []);
         const lr = lead ? r1 : r0, le = lr.ev[lr.ev.length - 1], fills = !!le && (le.whole || le.t + le.l > L - 1);
         if (lead) r0 = one(a, an, true, fills); else r1 = one(b, an, true, fills);
         { // triplets all through in both voices with a rest that is printed once for both
@@ -589,7 +619,9 @@ export function toScoreNet(results, { title = 'Erkannte Noten', spans = null } =
             const all = [...list, ...R.map((e) => ({ ...e }))].sort((p, q) => p.x - q.x), g = solve(all, L, an, S); if (g.ev.length === all.length && g.ev.every((q) => q.tup) && g.cost <= f.cost + 3) { if (lead) r0 = g; else r1 = g; }
           }
         }
-        const c = r0.cost + r1.cost + (moved ? -0.4 : 0); if (!best || c < best.cost) best = { cost: c, v: [r0.ev, r1.ev] };
+        // a line that goes on alone belongs to the first voice: the second one stops, not the first
+        const e0 = r0.ev[r0.ev.length - 1], e1 = r1.ev[r1.ev.length - 1], stops = !moved && ways.length > 1 && e0 && e1 && !e0.whole && !e1.whole && e0.t + e0.l < e1.t + 1;
+        const c = r0.cost + r1.cost + (moved ? -0.4 : 0) + (stops ? 1 : 0); if (!best || c < best.cost) best = { cost: c, v: [r0.ev, r1.ev] };
       }
       // tightly set notes with stems up and down look like two voices. All in one row they fill the bar exactly: one voice
       if (!ev.some((e, i) => i && e.x - ev[i - 1].x < S * 0.7)) { const r = one(ev.map((e) => ({ ...e, src0: e })), anchors), z = r.ev[r.ev.length - 1]; if (r.ev.length === ev.length && !r.ev.some((q) => q.whole || q.gap) && Math.abs(z.t + z.l - L) < 1 && (r.cost < 0.35 * ev.length + 0.4 || r.cost < best.cost)) { r.ev.forEach((q) => { q.e = q.e.src0 || q.e; }); return { cost: r.cost, v: [r.ev, []] }; } }
@@ -622,7 +654,15 @@ export function toScoreNet(results, { title = 'Erkannte Noten', spans = null } =
       const an = []; A.forEach((a) => { if (!an.some((q) => Math.abs(q.x - a.x) < S * 0.3 && q.t === a.t)) an.push({ ...a, w: 0.8 }); });
       (m.alt || (m.alt = {}))[k] = others(ev, l, L, an, S);
     });
-    sol.forEach((s, k) => { if (s.v[1].length) twoV[k] = true; parts[k].push({ v: s.v, L, m, c: nEv[k] ? s.cost / Math.sqrt(nEv[k]) : 0 }); });
+    sol.forEach((s, k) => { if (s.v[1].length) { twoV[k] = true; unison(s.v); } parts[k].push({ v: s.v, L, m, c: nEv[k] ? s.cost / Math.sqrt(nEv[k]) : 0 }); });
+  });
+  // two whole notes above each other have no stems. Where the staff has two voices all around, they are one for each
+  parts.forEach((p, k) => {
+    const two = (q) => q && !q.whole && q.v[1].some((e) => !e.e.rest); if (!twoV[k]) return;
+    const T = p.map(two); p.forEach((q, i) => {
+      if (T[i] || q.v[1].length || q.v[0].length !== 1) return; const [e] = q.v[0]; if (e.whole || e.e.rest || e.e.dir || e.e.h.length !== 2 || !(T[i - 1] || T[i + 1] || (T[i - 2] && T[i + 2]))) return;
+      const h = [...e.e.h].sort((a, b) => a.pos - b.pos), one = (o) => ({ ...e, e: { ...e.e, h: [o], y: o.pos } }); q.v = [[one(h[0])], [one(h[1])]];
+    });
   });
   // one hand hands the line over to the other in the middle of the bar: one staff stops exactly where the next one begins.
   // Nothing is missing there, and the silent part has no rest in print
@@ -760,7 +800,7 @@ export function toScoreNet(results, { title = 'Erkannte Noten', spans = null } =
     const T = parts.map((p) => (p[i] ? p[i].v.flat().filter((q) => !q.whole).map((q) => ({ x: q.e.x, t: q.t })) : [])), L = parts[0][i] ? parts[0][i].L : 0;
     parts.forEach((p, k) => {
       const q = p[i], n = m.ev[k] ? m.ev[k].length : 0; if (!q || !n) return;
-      const v0 = q.v[0], whole = v0.some((e) => e.whole), last = v0[v0.length - 1], end = v0.reduce((a, e) => a + e.l, 0), drop = n - q.v.flat().length; let gap = !q.hand && q.v.flat().some((e) => e.gap), tail = whole || !last || q.hand ? 0 : Math.max(0, Math.round(L - last.t - last.l)), fill = whole || !v0.length ? 0 : Math.max(0, Math.round(L - end));
+      const v0 = q.v[0], whole = v0.some((e) => e.whole), last = v0[v0.length - 1], end = v0.reduce((a, e) => a + e.l, 0), drop = n - q.v.flat().filter((e) => !e.uni).length; let gap = !q.hand && q.v.flat().some((e) => e.gap), tail = whole || !last || q.hand ? 0 : Math.max(0, Math.round(L - last.t - last.l)), fill = whole || !v0.length ? 0 : Math.max(0, Math.round(L - end));
       let off = 0; for (const a of T[k]) { const o = T.flatMap((l, j) => (j === k ? [] : l.filter((b) => Math.abs(b.x - a.x) < m.S * 0.45))); if (o.length && o.every((b) => Math.abs(b.t - a.t) > 1)) off++; }
       // one of two voices fills the bar: the other one may begin later or stop before, nothing is missing
       const holds = q.v[0].length && q.v[1].length && q.v.some((l) => { const z = l[l.length - 1]; return z.whole || (l[0].t < 1 && z.t + z.l > L - 1 && !l.some((e) => e.gap)); }) && q.c < 1.3 && !drop; if (holds) { tail = 0; gap = false; fill = 0; }
