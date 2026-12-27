@@ -1,6 +1,9 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 184, items: [
+    'Android-App: Nach dem Neuladen ist dein Ordner sofort wieder verbunden, nicht erst nach einem Neustart.',
+  ] },
   { v: 183, items: [
     'Android-App: neue Kennung passend zu cantoro.de. Die bisherige App bitte deinstallieren und die neue installieren, sobald sie auf GitHub unter „Releases“ steht.',
   ] },

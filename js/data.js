@@ -352,6 +352,8 @@ export async function folderInit() {
   if (!folderSupported()) return folderState();
   addEventListener('cantoro-data', () => { if (fsState.status === 'ok' && ctx.autoFolder()) scheduleSync(); });
   addEventListener('cantoro-appdir', () => appInit(false).catch((e) => console.warn('App-Ordner', e))); // also after the app was started anew
+  // after a reload the app is often quicker than this file: its message is over, nobody would connect the folder
+  if (appInfo()) { try { return await appInit(false); } catch (e) { console.warn('App-Ordner', e); return folderState(); } }
   if (inApp() && await appReady(appKnown() ? 20000 : 6000)) return folderState();
   if (appKnown()) { fsState.status = 'none'; return folderState(); } // the folder of the browser would ask each time
   try {
