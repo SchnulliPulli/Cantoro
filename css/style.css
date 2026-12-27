@@ -2985,3 +2985,5 @@ input[type=range]:focus-visible { outline: 2px solid var(--accent2); outline-off
 .ue-sec { scroll-margin: 62px 0 8px; } #app .ue-b #scoreTransBtn { white-space: nowrap; font-size: 13px; padding: 6px 10px; }
 :is(#app.side:not(.scorefocus) .ed-tools, #app .ed-tools.alle) .pal-sec .pbtn.txt[data-palmenu] { grid-column: 1 / -1; justify-content: space-between; padding: 0 10px; }
 #app.side:not(.scorefocus) .ed-bar .ed-tabs button { letter-spacing: -.02em; }
+@media (pointer: coarse) and (min-width: 701px) and (min-height: 501px) { #app .ed-row.sub .hchip { height: 36px; } #app .ed-row.sub .ed-hints .hx { width: 36px; height: 36px; } }
+@media (max-width: 400px) { #app .ue-b #scoreTransBtn { padding: 6px 8px; font-size: 12.5px; } .ue-b .oc-row:has(#scoreTranspose) > span:first-child { flex-basis: 66px; } }
