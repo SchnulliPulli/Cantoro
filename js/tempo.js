@@ -55,7 +55,7 @@ export function intoScore(sc, list) {
 }
 /** The list to change: one line per tempo. H: { list(), set(list), here(): bar from 0, bars, no(m) -> number shown, bar(number) -> m, ico, own(): changed by hand, reset() } */
 export function tempoList(box, H) {
-  box.classList.add('tl');
+  box.classList.add('tpl');
   const draw = () => {
     const l = H.list(), at = H.here(), has = l.some((x) => x.m === at && !(x.o > 0.01)); let cur = 0; l.forEach((x, i) => { if (x.m <= at) cur = i; });
     box.innerHTML = `${l.map((x, i) => `<div class="tl-r${i === cur && l.length > 1 ? ' on' : ''}" data-i="${i}">${x.m || x.o ? `<label>${x.o > 0.01 ? 'mitten in Takt' : 'ab Takt'} <input type="number" inputmode="numeric" data-k="m" min="2" max="${H.no(H.bars - 1)}" value="${H.no(x.m)}"></label>` : '<span>Anfang</span>'}<label class="tl-b">♩ = <input type="number" inputmode="numeric" data-k="bpm" min="20" max="400" value="${Math.round(x.bpm)}"></label><button type="button" class="tbtn" data-a="del" title="Diesen Wechsel entfernen" aria-label="Wechsel entfernen"${x.m || x.o ? '' : ' style="visibility:hidden"'}>${H.ico('trash')}</button></div>`).join('')}

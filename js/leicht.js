@@ -11,7 +11,7 @@ const OUT = `
   #libTabs [data-sec=col], #libFilterBtn, #libWhere, #libFolders,
   #docView [data-a=marks], #docView [data-a=klav], #docView [data-a=use], #docView [data-a=run], #docView [data-a=paste], #docView [data-a=layers], #docView .dv-t[data-t=shape], #docView .dv-t[data-t=pick], #docView .dv-star, #docView .dv-favs`;
 // settings a beginner needs; all other rows and whole groups are hidden
-const KEEP = '#sLabels, #sNaming, #sStartKeys, #sPlayKeys, #sInst, #sVol, #turnBtn, #sWake, #sTheme, #tourBtn, #newsBtn, #installBtn2, #dsBtn, #dsUp, #lgBtn, #dataFolderRow, #sEasy, [data-lite]';
+const KEEP = '#sLabels, #sNaming, #sStartKeys, #sPlayKeys, #sInst, #sVol, #turnBtn, #sWake, #sTheme, #tourBtn, #newsBtn, #installBtn2, #installRow, #dsBtn, #dsUp, #lgBtn, #dataFolderRow, #sEasy, [data-lite]';
 // what stays in the menus. A menu without any of these entries is shown as it is (sorting, choosing a folder …)
 const MENU = /^(Singen & Aufführen|Üben|Am Klavier öffnen|In Setliste aufnehmen|Senden|Bearbeiten: Angaben|Löschen|Mit der Kamera scannen|Freie Noten suchen|Übungsstück|Neuer Ordner|Als Blatt Papier|An den Bildschirm angepasst|Noten größer|Noten kleiner|Seite für Seite|Zwei Seiten|Untereinander|Helles Blatt|Dunkel|Sepia)/;
 export function thin(items) {

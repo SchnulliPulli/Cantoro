@@ -10,6 +10,7 @@ import { PitchInput } from './pitch.js';
 import { transposeXML, keyName } from './transpose.js';
 import { Keyboard } from './keyboard.js';
 import { noteName, chordName, isBlack, INTERVALS } from './theory.js';
+import { installGuide, isApple } from './installieren.js';
 import { ScorePlayer, fileToMusicXML } from './score.js';
 import { simpleToMusicXML, scaleExercise, SCALE_KEYS } from './musicxml.js';
 import { DEMOS } from './demos.js';
@@ -133,9 +134,9 @@ engine.setTuning({ a4: settings.a4, temperament: settings.temper, root: settings
 engine.onSampleProgress = (done, total, state) => {
   const el = $('sampleStatus');
   el.title = 'Bis alle Flügel-Samples geladen sind, spielt das Synth-Klavier (einheitlicher Klang).';
-  if (state === 'loading') el.textContent = `Flügel lädt ${Math.round((done / total) * 100)} %`;
+  if (state === 'loading' && done < total) el.textContent = `Flügel lädt ${Math.round((done / total) * 100)} %`;
   else if (state === 'error') el.textContent = 'Flügel-Samples nicht verfügbar – Synth-Klavier wird genutzt.';
-  else { el.textContent = ''; showOffline(); }
+  else { el.textContent = ''; if (state !== 'loading') showOffline(); }
 };
 if (settings.instrument === 'grand') engine.prefetchSamples();
 const unlock = () => { engine.init(); };
@@ -729,7 +730,7 @@ function showTab(t) {
   if (t !== 'tune' && typeof tuner !== 'undefined' && tuner.running) tnStop();
   if (t !== 'guitar' && typeof chordL !== 'undefined') gStopAll();
   foldFor(was); applyKbH(); mini.sync(); if (t === 'edit' || was === 'edit') pcAuto();
-  document.querySelectorAll('#toolsBar [data-tab]').forEach((b) => b.classList.toggle('on', b.dataset.tab === t));
+  document.querySelectorAll('#toolsBar [data-tab]').forEach((b) => { const on = b.dataset.tab === t; b.classList.toggle('on', on); if (on) requestAnimationFrame(() => { const p = b.parentElement; p.scrollLeft = b.offsetLeft - p.offsetLeft - (p.clientWidth - b.offsetWidth) / 2; }); });
   document.querySelectorAll('.panel').forEach((p) => p.classList.toggle('active', p.id === 'tab-' + t));
   if (t !== 'score' && score.playing) score.pause();
   if (t !== 'score' && scoreFocus) setScoreFocus(false);
@@ -2723,12 +2724,15 @@ $('sRows').onchange = (e) => { settings.rowsLinked = e.target.checked; saveSetti
 $('sDual').onchange = (e) => { settings.dual = e.target.checked; $('qDual').checked = settings.dual; saveSettings(); buildKeyboards(); };
 $('sFollow').checked = settings.follow;
 $('sFollow').onchange = (e) => { settings.follow = e.target.checked; saveSettings(); };
+const dayLight = matchMedia('(prefers-color-scheme: light)');
 $('sTheme').value = settings.theme;
 $('sTheme').onchange = (e) => { settings.theme = e.target.value; applyTheme(); saveSettings(); };
 function applyTheme() {
-  document.documentElement.dataset.theme = settings.theme;
-  document.querySelector('meta[name=theme-color]').content = settings.theme === 'light' ? '#ffffff' : '#14151c';
+  const t = settings.theme === 'auto' ? (dayLight.matches ? 'light' : 'dark') : settings.theme;
+  document.documentElement.dataset.theme = t;
+  document.querySelector('meta[name=theme-color]').content = t === 'light' ? '#ffffff' : '#14151c';
 }
+dayLight.addEventListener?.('change', () => { if (settings.theme === 'auto') applyTheme(); });
 
 const playKey = () => (reader.on() ? (isPortrait() ? 'kbHNotenP' : 'kbHNoten') : isPortrait() ? 'kbHPlayP' : 'kbHPlay');
 // phones upright in the score tab: a lower keyboard of its own, so the notes keep room
@@ -3253,14 +3257,14 @@ $('tnSync').onclick = () => { settings.a4 = tn.a4; settings.temper = tn.temper; 
 async function tnStart() {
   await setMic(true);
   if (!pitch.running) return;
-  tuner.start(engine.ctx, pitch.src);
+  tuner.start(engine.ctx, pitch.src); $('tab-tune').classList.add('live');
   $('tnMic').innerHTML = ico('stop') + ' Stopp';
   $('tnMic').classList.remove('primary');
   $('tnState').textContent = preset().strings ? 'Saite anschlagen …' : 'Ton spielen oder singen …';
   tnLoopDraw();
 }
 function tnStop() {
-  tuner.stop();
+  tuner.stop(); $('tab-tune').classList.remove('live');
   $('tnMic').innerHTML = ico('mic') + ' Starten';
   $('tnMic').classList.add('primary');
 }
@@ -4418,7 +4422,7 @@ function drawTrace() {
   if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
   const g = c.getContext('2d');
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
-  const light = settings.theme === 'light';
+  const light = document.documentElement.dataset.theme === 'light';
   g.fillStyle = light ? '#ffffff' : '#101119';
   g.fillRect(0, 0, w, h);
   const pts = trace.filter((p) => p.mf != null);
@@ -4488,7 +4492,8 @@ window.addEventListener('beforeinstallprompt', (e) => {
   $('installRow').classList.remove('hidden');
 });
 async function doInstall() {
-  if (!installEvt) { toast('Chrome: Menü ⋮ → „App installieren“.', 4000); return; }
+  if (!installEvt && isApple) { const n = (await store.list().catch(() => [])).length; installGuide({ pieces: n, backup: () => $('backupBtn').click() }); return; }
+  if (!installEvt) { toast('Browser-Menü ⋮ → „App installieren“ oder „Zum Startbildschirm hinzufügen“.', 4500); return; }
   installEvt.prompt();
   await installEvt.userChoice.catch(() => {});
   installEvt = null;
@@ -4500,6 +4505,7 @@ $('installBtn2').onclick = doInstall;
 if (standalone) $('installRow').classList.add('hidden');
 window.addEventListener('appinstalled', () => { toast('Cantoro wurde installiert.'); $('mlInstall').classList.add('hidden'); $('installBtn2').classList.add('hidden'); });
 if (standalone) $('installHint').textContent = 'Cantoro läuft als installierte App.';
+else if (isApple) { ['mlInstall', 'installBtn2', 'installRow'].forEach((id) => $(id).classList.remove('hidden')); $('installBtn2').innerHTML = `${ico('download')} So geht’s`; $('installHint').textContent = 'iPhone und iPad: Teilen → „Zum Home-Bildschirm“, in Safari und in Chrome. Danach startet Cantoro ohne Browserleiste und geht auch offline.'; }
 
 if ('launchQueue' in window) {
   window.launchQueue.setConsumer(async (params) => {
@@ -9280,7 +9286,7 @@ $('libOpen').onclick = (e) => { const b = e.target.closest('[data-id]'); if (!b)
 const libBlank = () => { $('library').classList.add('hidden'); openNewDlg(); };
 $('libNew').onclick = (e) => popMenu(e.currentTarget, [
   ['pen', 'Leeres Notenblatt …', 'Alt+N', libBlank], ['camera', 'Mit der Kamera scannen (PDF) …', '', () => openCam()], ['omr', 'Noten erkennen (Foto, PDF) …', '', () => openScan()], ['mic', 'Aus einer Aufnahme …', '', () => $('edA2N').click()], '-',
-  ['folder', 'Neuer Ordner …', '', () => { libSection('mine'); newFolder(); }], ['text', 'Liedtext mit Akkorden …', '', () => textDialog()], ['rows', 'Notenpapier …', '', () => paperDialog()], ['plus', 'Platzhalter (Noten kommen später) …', '', () => einlesen.placeholders()], ['layers', 'Ein Stück aus mehreren Dateien …', '', async () => { const l = await pieces.files('.pdf,image/*,.musicxml,.mxl,.xml,.capx'); if (l.length === 1) toast('Wähle im Fenster mehrere Dateien auf einmal.', 3000); else if (l.length) pieces.join(l, { fresh: true }); }], ['folder', 'Neuer Ordner …', '', () => newFolder()], '-', ['plug', 'Von einem Gerät empfangen …', '', () => paar.get()], ['upload', 'Ganzen Ordner einlesen …', '', () => einlesen.pickFolder()], ['upload', 'Aus MobileSheets übernehmen …', '', msPick], '-', ['search', 'Freie Noten suchen (IMSLP) …', '', () => { libSection('imslp'); $('imQ').focus(); }], ['piano', 'Übungsstücke, Tonleitern …', '', () => libSection('demos')],
+  ['folder', 'Neuer Ordner …', '', () => { libSection('mine'); newFolder(); }], ['text', 'Liedtext mit Akkorden …', '', () => textDialog()], ['rows', 'Notenpapier …', '', () => paperDialog()], ['plus', 'Platzhalter (Noten kommen später) …', '', () => einlesen.placeholders()], ['layers', 'Ein Stück aus mehreren Dateien …', '', async () => { const l = await pieces.files('.pdf,image/*,.musicxml,.mxl,.xml,.capx'); if (l.length === 1) toast('Wähle im Fenster mehrere Dateien auf einmal.', 3000); else if (l.length) pieces.join(l, { fresh: true }); }], '-', ['plug', 'Von einem Gerät empfangen …', '', () => paar.get()], ['upload', 'Ganzen Ordner einlesen …', '', () => einlesen.pickFolder()], ['upload', 'Aus MobileSheets übernehmen …', '', msPick], '-', ['search', 'Freie Noten suchen (IMSLP) …', '', () => { libSection('imslp'); $('imQ').focus(); }], ['piano', 'Übungsstücke, Tonleitern …', '', () => libSection('demos')],
 ]);
 $('libClose').onclick = () => $('library').classList.add('hidden');
 document.addEventListener('keydown', (e) => {

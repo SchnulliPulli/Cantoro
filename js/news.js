@@ -1,6 +1,13 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 169, items: [
+    'Schöner und ruhiger: neue Regler, klare Auswahlfelder mit Pfeil, aufgeräumte Fenster und freundliche leere Seiten. Das Logo oben ist wieder vollständig.',
+    'Design „Wie das Gerät“: Hell und Dunkel folgen der Einstellung deines Handys oder PCs (Einstellungen → App). Beim Start blitzt nichts Dunkles mehr auf.',
+    'iPhone und iPad: „Als App installieren“ unter „Mehr“ zeigt die Schritte mit Bildern, für Safari und Chrome.',
+    'Handy im Querformat: Menü und offene Tabs überdecken sich nicht mehr.',
+    'Startet etwas schneller, vor allem beim ersten Öffnen.',
+  ] },
   { v: 168, items: [
     'iPhone und iPad: Beim Mitsingen blieb der Player stumm, sobald das Mikrofon an war. Die Tonausgabe wird jetzt nach dem Einschalten des Mikrofons frisch gestartet.',
   ] },

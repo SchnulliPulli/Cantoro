@@ -6,7 +6,7 @@ Statische PWA (HTML, CSS, ES-Module, kein Build-Schritt), online unter cantoro.d
 - Antworten auf Deutsch, einfach und kurz.
 - Fertige, getestete Änderungen direkt auf `main` committen und pushen. Keine Pull Requests, außer es wird danach gefragt. Unfertiges nicht auf `main`.
 - **Das Repo ist öffentlich.** Nichts aus `.testdata/` committen (geschützte Noten) und keine persönlichen Daten in Dateien oder Commits.
-- Bei jeder Änderung an der App: `VERSION` in `sw.js` und der oberste Eintrag in `js/news.js` bekommen dieselbe neue Nummer. Neue Dateien in `js/` in `SHELL` in `sw.js` eintragen.
+- Bei jeder Änderung an der App: `VERSION` in `sw.js` und der oberste Eintrag in `js/news.js` bekommen dieselbe neue Nummer. Neue Dateien in `js/` in `SHELL` in `sw.js` eintragen. Lädt `js/app.js` sie gleich beim Start, danach `node tests/start.test.mjs --schreiben` (Liste zum Vorausladen in `index.html`).
 
 ## Lokal starten
 `python -m http.server 8765` im Repo-Ordner, dann http://localhost:8765 öffnen.
@@ -76,4 +76,4 @@ Nichts darf das Handy länger als etwa eine halbe Sekunde blockieren. `js/nachze
 Immer über `openMic()` in `js/mikro.js` öffnen, nie direkt: iPhone und iPad erlauben die Aufnahme nur, wenn vorher die Art der Tonausgabe umgestellt wird. Danach bekommt der Player dort einen neuen `AudioContext` (`fresh` in `js/audio.js`), weil der alte stumm bleiben kann: `engine.ctx` also immer erst nach `openMic()` holen (Test: `node tests/mikro.test.mjs`).
 
 ## Weitere Tests
-`node tests/schema.test.mjs`, `node tests/takt.test.mjs`, `node tests/tempo.test.mjs` (rit./accel. im Player), `node tests/syncore.test.mjs`, `node tests/rhythm.test.mjs`, `node tests/singcap.test.mjs`, `node tests/spende.test.mjs` (Cloudflare-Worker), `node tests/mscz.test.mjs` (MuseScore-Dateien), `node tests/mitsing.test.mjs` (Mitsingen trotz Lautsprecher: `js/echo.js`, `js/mitsing.js`), `node tests/mithoeren.test.mjs` (Singen: Mikrofon findet die Stelle, `js/mithoeren.js`)
+`node tests/start.test.mjs`, `node tests/schema.test.mjs`, `node tests/takt.test.mjs`, `node tests/tempo.test.mjs` (rit./accel. im Player), `node tests/syncore.test.mjs`, `node tests/rhythm.test.mjs`, `node tests/singcap.test.mjs`, `node tests/spende.test.mjs` (Cloudflare-Worker), `node tests/mscz.test.mjs` (MuseScore-Dateien), `node tests/mitsing.test.mjs` (Mitsingen trotz Lautsprecher: `js/echo.js`, `js/mitsing.js`), `node tests/mithoeren.test.mjs` (Singen: Mikrofon findet die Stelle, `js/mithoeren.js`)
