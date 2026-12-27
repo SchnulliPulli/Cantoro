@@ -82,7 +82,7 @@ export function setupRegister(H) {
   /** draws a register; false = the plain list */
   function draw(l, q, sort, row) {
     view = l; if (cur === 'all') return false; box.replaceChildren();
-    if (cur === 'marks') { const L = places(l).sort((a, b) => cmp(a.m.n, b.m.n)); L.forEach((x) => box.append(place(x))); if (!L.length) box.innerHTML = '<p class="muted small">Noch keine Lesezeichen. Beim Singen setzt du sie oben über „Lesezeichen“, z. B. für die Lieder in einem Liederbuch. Hier öffnest du sie direkt.</p>'; strip(true); return true; }
+    if (cur === 'marks') { const L = places(l).sort((a, b) => cmp(a.m.n, b.m.n)); L.forEach((x) => box.append(place(x))); if (!L.length) box.innerHTML = '<p class="muted small">Noch keine Lesezeichen. Bei offenen Noten setzt du sie oben über „Lesezeichen“, z. B. für die Lieder in einem Liederbuch. Hier öffnest du sie direkt.</p>'; strip(true); return true; }
     const G = new Map(); for (const r of l) for (const v of valuesOf(r, cur, shown)) { if (!G.has(v)) G.set(v, []); G.get(v).push(r); }
     const by = (n) => (cur === 'composer' || cur === 'arranger' ? n.split(' ').pop() + ' ' + n : cur === 'lvl' ? String(LVL.indexOf(n)) : n);
     if (grp != null && !G.has(grp)) grp = null;

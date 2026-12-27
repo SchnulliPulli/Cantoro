@@ -1,6 +1,9 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 175, items: [
+    '„Singen“ heißt jetzt „Noten“ und hat ein neues Zeichen. Alles andere ist geblieben: Noten zeigen, blättern, einzeichnen, Auftritt.',
+  ] },
   { v: 174, items: [
     'Als App installieren: Schritt für Schritt für Android, iPhone, iPad, Windows, Linux und Mac, passend zu deinem Browser (unter „Mehr“ und beim ersten Start).',
   ] },

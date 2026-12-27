@@ -4,19 +4,19 @@ export const BUCH = [
   { id: 'start', ico: 'spark', name: 'Erste Schritte', sub: 'Aufbau der App, erstes Stück, Suche', items: [
     ['So ist Cantoro aufgebaut', `Das Menü ist auf allen Geräten gleich. Am Handy liegt es unten, sonst oben:
 
-- **Singen**: Noten vom Blatt zeigen, für Probe und Auftritt. Hier zeichnest du ein, blätterst und nutzt Setlisten.
+- **Noten**: Noten vom Blatt zeigen, für Probe und Auftritt. Hier zeichnest du ein, blätterst und nutzt Setlisten.
 - **Üben**: Das Stück erklingt. Du hörst zu, singst mit oder spielst mit.
 - **Klavier**: die Tasten zum freien Spielen, auf Wunsch mit Noten darüber.
 - **Editor**: zwei Teile. Im **Notensatz** schreibst und änderst du Noten, **Noten erkennen** macht aus Foto oder PDF spielbare Noten.
 - **Mehr**: Tools, Klang, Hilfe und Einstellungen.
 
-Dasselbe Stück kannst du in Singen, Üben und im Editor öffnen. Beim Wechsel zwischen Üben und Editor kommt es mit.`],
-    ['Einsteiger-Modus', `Im Einsteiger-Modus siehst du nur das Wichtigste: Singen, Üben, Klavier und wenige Knöpfe. Editor, Sammlungen, Filter, Lesezeichen und die meisten Einstellungen sind ausgeblendet, aber nicht weg.
+Dasselbe Stück kannst du in Noten, Üben und im Editor öffnen. Beim Wechsel zwischen Üben und Editor kommt es mit.`],
+    ['Einsteiger-Modus', `Im Einsteiger-Modus siehst du nur das Wichtigste: Noten, Üben, Klavier und wenige Knöpfe. Editor, Sammlungen, Filter, Lesezeichen und die meisten Einstellungen sind ausgeblendet, aber nicht weg.
 
 Umschalten: **Mehr → Einsteiger-Modus** oder **Mehr → Alle Funktionen zeigen**, auch unter Einstellungen → App. Deine Noten und Einstellungen bleiben dabei gleich.
 
 Dieses Handbuch beschreibt alle Funktionen. Findest du einen Knopf nicht, schalte zuerst alle Funktionen ein.`],
-    ['Das erste Stück öffnen', `1. Tippe auf **Singen** oder **Üben** und dann auf **Dateien**.
+    ['Das erste Stück öffnen', `1. Tippe auf **Noten** oder **Üben** und dann auf **Dateien**.
 2. Wähle **Datei öffnen** oder **Neu**.
 3. Ein Fenster fragt nach Titel, Setlisten, Seiten und weiteren Angaben. Was die App schon kennt, steht drin.
 4. Bestätige mit **OK**. Das Stück liegt jetzt in deinen Dateien.
@@ -58,7 +58,7 @@ Danach startet Cantoro ohne Browserleiste und geht auch ohne Internet. Eine neue
 
 Bei PDFs und Bildern speichert **Speichern und Noten erkennen** alles und schickt das Blatt gleich zur Erkennung.`],
     ['Suchen, sortieren, filtern', `Die Suche findet auch Komponist, Tonart, Besetzung und Stichwörter. Sortieren geht nach zwölf Merkmalen, auf- und absteigend. Über die **Register** (Alle Stücke ▾) blätterst du nach Komponisten, Tonarten, Besetzung und mehr. Filter, zum Beispiel nach Bewertung oder Tonspur, lassen sich merken.`],
-    ['Das Menü ⋯ am Stück', `Hier findest du alles zu einem Stück: Singen, Üben, am Klavier öffnen, im Editor öffnen, bearbeiten (Angaben, Seiten, Audio, MIDI), senden, Original speichern, löschen. Am PC geht auch ein Rechtsklick.`],
+    ['Das Menü ⋯ am Stück', `Hier findest du alles zu einem Stück: Noten anzeigen, Üben, am Klavier öffnen, im Editor öffnen, bearbeiten (Angaben, Seiten, Audio, MIDI), senden, Original speichern, löschen. Am PC geht auch ein Rechtsklick.`],
     ['Viele Noten auf einmal', `Unter **Neu → Ganzen Ordner einlesen** kommen Hunderte Dateien samt Unterordnern herein. Unterordner werden auf Wunsch zu Ordnern, Komponisten oder Sammlungen. Doppelte überspringt die App. Am Ende steht, was nicht gelesen werden konnte und warum.
 
 Gibt Android einen Ordner nicht frei, bietet die App an, die Dateien selbst auszuwählen.`],
@@ -79,7 +79,7 @@ Am anderen Gerät: **Neu → Von einem Gerät empfangen**.`],
 - **Liederbuch behalten**: Lesezeichen → **Inhaltsverzeichnis eintippen**. Danach steht jedes Lied einzeln in den Dateien.`],
     ['Freie Noten suchen', 'Unter **Neu → Freie Noten suchen** durchsuchst du die Sammlung IMSLP. Werk antippen, Ausgabe wählen: imslp.org öffnet sich, dort bestätigst du die Bedingungen und lädst das PDF. Zurück in Cantoro erscheint **PDF geladen?** Ein Tippen auf **Öffnen** zeigt die Noten, Titel und Komponist stehen schon dabei. In der Android-App kannst du das fertige PDF auch gleich aus der Download-Meldung mit Cantoro öffnen. Dafür brauchst du Internet.'],
   ] },
-  { id: 'sing', ico: 'mic', name: 'Singen & Aufführen', sub: 'Blatt zeigen, blättern, Töne, Auftritt', tab: 'sing', items: [
+  { id: 'sing', ico: 'mic', name: 'Noten anzeigen & Aufführen', sub: 'Blatt zeigen, blättern, Töne, Auftritt', tab: 'sing', items: [
     ['Ein Stück zeigen', `Tippe in den Dateien auf ein Stück. Du siehst nur das Blatt.
 
 - **Rand antippen oder wischen**: blättern.
@@ -87,7 +87,7 @@ Am anderen Gerät: **Neu → Von einem Gerät empfangen**.`],
 - **Stift auf das Blatt oder mit zwei Fingern tippen**: Einzeichnen öffnen.
 - **✕, Zurück oder Esc**: zurück zu den Dateien.
 
-Nach dem Öffnen bereitet die App alle Seiten im Hintergrund vor. Öffne ein langes PDF vor einem Auftritt deshalb eine halbe Minute früher. Wird die App mitten im Stück beendet, startet sie wieder auf derselben Seite.`, ['Singen öffnen', 'sing']],
+Nach dem Öffnen bereitet die App alle Seiten im Hintergrund vor. Öffne ein langes PDF vor einem Auftritt deshalb eine halbe Minute früher. Wird die App mitten im Stück beendet, startet sie wieder auf derselben Seite.`, ['Noten öffnen', 'sing']],
     ['Ansicht einstellen', `Unter **Ansicht** wählst du:
 
 - untereinander rollen, Seite für Seite, halbe Seiten oder zwei Seiten nebeneinander,
@@ -112,7 +112,7 @@ Cantoro folgt den Tönen, nicht den Wörtern. Hat es sich verlaufen, blättere s
     ['Lesezeichen und Sprünge', 'Unter **Lesezeichen** merkst du dir Stellen und setzt Sprünge, zum Beispiel für D. S. und Coda. Bringt ein PDF eigene Lesezeichen mit, kannst du sie übernehmen. Hat ein Stück mehrere Teile mit eigenem Titel, etwa ein Requiem, stehen sie von selbst oben in der Liste. Fehlt einer: im Editor den Takt wählen, dann **Takt → Takte … → Neuer Teil mit eigenem Titel**.'],
     ['Aufführmodus', `**Aufführen** sperrt alles außer dem Blättern. Unten rechts wartet eine kleine Schnellwahl: Mitlaufen, Anfangstöne, Metronom, nächstes Stück. So verstellst du im Konzert nichts aus Versehen.`],
     ['Fußpedal', `1. Pedal in den Bluetooth-Einstellungen des Geräts verbinden.
-2. In Singen **Mehr → Bluetooth-Pedal** öffnen.
+2. In Noten **Mehr → Bluetooth-Pedal** öffnen.
 3. Einmal treten. Die App zeigt, was ankommt.
 4. Mit einem Tipp belegen: vor, zurück oder etwas anderes.
 
@@ -122,7 +122,7 @@ Die meisten Pedale funktionieren sofort.`],
     ['Drucken und PDF', 'Mit **Mehr → Drucken und PDF** kommt das Blatt samt Eingezeichnetem auf Papier, als PDF auf das Gerät oder direkt in deine Dateien.'],
   ] },
   { id: 'pen', ico: 'pen', name: 'Einzeichnen & Stift', sub: 'Stift, Marker, Radierer, Zeichen, Ebenen', tab: 'sing', items: [
-    ['Loslegen', `In Singen auf **Einzeichnen** tippen, den Stift aufsetzen oder mit zwei Fingern tippen. **Fertig** schließt die Werkzeuge. Solange du mit dem Stift schreibst, malen Finger und Handballen nicht mit.`, ['Singen öffnen', 'sing']],
+    ['Loslegen', `In Noten auf **Einzeichnen** tippen, den Stift aufsetzen oder mit zwei Fingern tippen. **Fertig** schließt die Werkzeuge. Solange du mit dem Stift schreibst, malen Finger und Handballen nicht mit.`, ['Noten öffnen', 'sing']],
     ['Werkzeuge', `- **Bewegen**: nur blättern und verschieben
 - **Stift** und **Marker**
 - **Zeichen**: Atemzeichen, Fermate, p bis ff, cresc., Fingersatz und viele mehr, auch eigene
@@ -140,7 +140,7 @@ Schneller geht es mit dem Stift:
 - **Stifte mit Radierer-Ende**: umdrehen.
 - **Alle Stifte**: zweimal kurz tippen wechselt.
 - **Apple Pencil**: den Radierer-Knopf mit dem Finger halten, solange du radierst.`],
-    ['Fester drücken, dicker schreiben', 'S Pen und Apple Pencil melden den Druck. Abschalten: Singen → **Mehr** → Einrichten.'],
+    ['Fester drücken, dicker schreiben', 'S Pen und Apple Pencil melden den Druck. Abschalten: Noten → **Mehr** → Einrichten.'],
     ['Ebenen', 'Lege je Dirigent, Konzert oder Stimme eine eigene Ebene an. Ausgeblendetes bleibt gespeichert.'],
     ['Was gespeichert wird', 'Eingezeichnetes liegt getrennt von den Noten. Die Datei bleibt unverändert, und die Striche sitzen bei jedem Zoom an ihrer Stelle. Sie wandern mit in Sicherung und Abgleich.'],
   ] },

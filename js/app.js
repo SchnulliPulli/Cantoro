@@ -2021,7 +2021,7 @@ function libRow(r) {
       if (a === 'go') { resumeLast(); return; }
       if (a === 'fav') { r.fav = !r.fav; store.put('scores', r).then(renderLibrary); return; }
       if (a === 'more') {
-        popMenu(at, [['mic', 'Singen & Aufführen', '', () => singOpen(r)], ...(kind !== 'score' && !r.leer ? [['piano', 'Am Klavier öffnen', '', () => readAtKeys(r)]] : []), ...(kind === 'pdf' || kind === 'img' ? [['omr', 'Noten erkennen …', '', () => recoFile(r)]] : []), ...(kind === 'score' ? [['play', 'Üben', '', async () => { if (activeTab !== 'score') showTab('score'); await openStored(r.id); }], ['piano', 'Am Klavier öffnen', '', () => readAtKeys(r)], ['pen', 'Im Editor öffnen', '', async () => { if (activeTab !== 'score') showTab('score'); await openStored(r.id); notesView('edit'); }]] : []),
+        popMenu(at, [['sheet', 'Noten anzeigen', '', () => singOpen(r)], ...(kind !== 'score' && !r.leer ? [['piano', 'Am Klavier öffnen', '', () => readAtKeys(r)]] : []), ...(kind === 'pdf' || kind === 'img' ? [['omr', 'Noten erkennen …', '', () => recoFile(r)]] : []), ...(kind === 'score' ? [['play', 'Üben', '', async () => { if (activeTab !== 'score') showTab('score'); await openStored(r.id); }], ['piano', 'Am Klavier öffnen', '', () => readAtKeys(r)], ['pen', 'Im Editor öffnen', '', async () => { if (activeTab !== 'score') showTab('score'); await openStored(r.id); notesView('edit'); }]] : []),
           '-', ['rows', 'In Setliste aufnehmen …', '', () => sets.addTo(r, at)], ['layers', 'In Sammlung aufnehmen …', '', () => setTimeout(() => library.colMenu([r], at))], ['share', 'Senden …', '', () => senden.open([r])], ['pen', 'Bearbeiten: Angaben, Seiten, Audio …', '', () => pieceDialog(r)], ['check', 'Auswählen', '', () => library.start([r])], ['plus', 'Mit anderen zusammenfügen …', '', () => { library.start([r]); toast('Wähle die anderen Stücke und tippe unten auf „Zusammenfügen“.', 3400); }], '-', ['copy', 'Verdoppeln', '', () => pieceTwin(r)], r.leer ? ['plus', 'Noten hinzufügen …', '', () => einlesen.fill(r)] : ['repeat', 'Datei austauschen …', '', () => pieceSwap(r)], ['plug', 'Per MIDI öffnen …', '', () => midiOpenDialog(r)], ['download', 'Originaldatei speichern', '', async () => { const x = await store.full(r); if (x) download(new Blob([x.data]), x.file, 'application/octet-stream'); }], ['trash', 'Löschen', '', () => pieceDrop(r)]]);
         return;
       }
@@ -3004,7 +3004,7 @@ $('fbKeys').onclick = () => { $('kbFold').click(); placeFocusBar(); fbWake(); };
 document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && scoreFocus && !pianoMode) setScoreFocus(false); });
 
 // ---------------- menu ----------------
-const TITLES = { sing: 'Noten · Singen', edit: 'Editor · Notensatz', play: 'Klavier', score: 'Noten', scan: 'Editor · Noten erkennen', voice: 'Gesangscoach', trainer: 'Training', tools: 'Metronom', settings: 'Einstellungen', guitar: 'Gitarre', arrange: 'Editor · Arrangieren', tune: 'Stimmgerät' };
+const TITLES = { sing: 'Noten', edit: 'Editor · Notensatz', play: 'Klavier', score: 'Üben', scan: 'Editor · Noten erkennen', voice: 'Gesangscoach', trainer: 'Training', tools: 'Metronom', settings: 'Einstellungen', guitar: 'Gitarre', arrange: 'Editor · Arrangieren', tune: 'Stimmgerät' };
 function openMenu(on) {
   $('menu').classList.toggle('hidden', !on);
   if (on) {
@@ -4891,7 +4891,7 @@ function renderDash() {
   const max = Math.max(goal, ...wk.map((d) => d.secs));
   $('dChart').innerHTML = wk.map((d) => `<div class="wc ${d.today ? 'today' : ''} ${d.secs >= goal ? 'hit' : ''}" title="${fmtMin(d.secs)} Min."><em>${fmtMin(d.secs) || ''}</em><span style="height:${Math.max(2, (104 * d.secs) / max)}px"></span><small>${d.label}</small></div>`).join('')
     + `<div class="wgoal" style="bottom:${22 + (104 * goal) / max}px" title="Tagesziel"></div>`;
-  const AREAS = [['play', 'Klavier'], ['score', 'Noten'], ['voice', 'Coach'], ['read', 'Notenlesen'], ['ear', 'Gehör'], ['tools', 'Metronom']];
+  const AREAS = [['play', 'Klavier'], ['score', 'Üben'], ['voice', 'Coach'], ['read', 'Notenlesen'], ['ear', 'Gehör'], ['tools', 'Metronom']];
   const tot = AREAS.reduce((s, [a]) => s + plog.areaWeek(a), 0);
   $('dAreas').innerHTML = tot
     ? `<div class="abar">${AREAS.map(([a, n]) => { const v = plog.areaWeek(a); return v ? `<span class="ar ar-${a}" style="flex:${v / tot}" title="${n}: ${fmtMin(v)} Min."></span>` : ''; }).join('')}</div><div class="alegend">${AREAS.filter(([a]) => plog.areaWeek(a)).map(([a, n]) => `<span><i class="ar-${a}"></i>${n} ${fmtMin(plog.areaWeek(a))}′</span>`).join('')}</div>`
@@ -5504,7 +5504,7 @@ document.querySelectorAll('.exp-to').forEach((x) => { x.innerHTML = EXP_TO.map((
 async function deliver(blob, name, many = null) {
   const to = expTo(), audio = /\.(mp3|wav)$/i.test(name), ok = audio || many || /\.(pdf|png|musicxml|mxl|capx|mscz|mid)$/i.test(name);
   if (to !== 'lib' || !ok) download(blob, name); if (to === 'dev') { if (!many && /\.pdf$/i.test(name)) await keepPdf(docs.active, editor.sc.title, blob).catch(() => {}); return ''; } if (!ok) return 'Dieses Format geht nur auf das Gerät.';
-  if (audio) { await store.put('recordings', { id: 'a' + Date.now(), kind: 'audio', name: name.replace(/\.[^.]+$/, ''), blob, mime: blob.type || 'audio/mpeg', created: Date.now() }); return 'Liegt bei den Tonspuren (Singen → Mitlaufen → Tonspur).'; }
+  if (audio) { await store.put('recordings', { id: 'a' + Date.now(), kind: 'audio', name: name.replace(/\.[^.]+$/, ''), blob, mime: blob.type || 'audio/mpeg', created: Date.now() }); return 'Liegt bei den Tonspuren (Noten → Mitlaufen → Tonspur).'; }
   const home = editorPieceId && (await store.get('scores', editorPieceId).catch(() => null)), folder = home ? home.folder || '' : localStorage.getItem('cantoro-savein') || ''; let k = 0;
   for (const f of many || [{ blob, name }]) { const rec = { id: 'x' + Date.now() + k++, name: f.name.replace(/\.[^.]+$/, ''), file: f.name, mime: f.blob.type || '', data: await f.blob.arrayBuffer(), added: Date.now(), opened: Date.now(), fav: false, settings: {}, folder }; await metaRead(rec); await store.put('scores', rec); }
   renderLibrary(); return `${many ? many.length + ' Stimmen liegen' : 'Liegt'} jetzt in den Dateien${folder && folderPath(folder) ? ` im Ordner „${folderPath(folder)}“` : ''}.`;
@@ -6824,7 +6824,7 @@ $('edGrace').onclick = () => editor.addGrace(true);
 // one search for everything: areas, pieces, settings and – in the editor – all its functions
 document.body.append($('cmdPal'), $('popMenu')); // the menu lies above every dialog
 let cmdSel = 0, cmdHits = [], cmdAll = [];
-const SEARCH_AREAS = [['play', 'Klavier', 'Tasten spielen'], ['score', 'Noten', 'Partitur ansehen üben'], ['edit', 'Editor: Notensatz', 'Noten bearbeiten schreiben ändern'], ['scan', 'Editor: Noten erkennen', 'Noten scannen Kamera Foto PDF Notenerkennung OMR'], ['voice', 'Gesangscoach Toro', 'Gesang Einsingen Atem Stimme singen Stimme Tonhöhe einsingen'], ['trainer', 'Training', 'Üben Gehörbildung Noten lesen Übungsplan'], ['tune', 'Stimmgerät', 'stimmen Kammerton'], ['tools', 'Metronom & Aufnahmen', 'Takt Tempo Aufnahme'], ['arrange', 'Editor: Arrangieren', 'Chorsatz SATB Klaviersatz Streichquartett Bläser Leadsheet Begleitung Arrangement'], ['guitar', 'Gitarre', 'Griffe Akkorde Griffbrett'], ['settings', 'Einstellungen', '']];
+const SEARCH_AREAS = [['play', 'Klavier', 'Tasten spielen'], ['sing', 'Noten', 'Singen anzeigen aufführen Blatt Notenständer Probe Auftritt'], ['score', 'Üben', 'Partitur ansehen anhören mitsingen'], ['edit', 'Editor: Notensatz', 'Noten bearbeiten schreiben ändern'], ['scan', 'Editor: Noten erkennen', 'Noten scannen Kamera Foto PDF Notenerkennung OMR'], ['voice', 'Gesangscoach Toro', 'Gesang Einsingen Atem Stimme singen Stimme Tonhöhe einsingen'], ['trainer', 'Training', 'Üben Gehörbildung Noten lesen Übungsplan'], ['tune', 'Stimmgerät', 'stimmen Kammerton'], ['tools', 'Metronom & Aufnahmen', 'Takt Tempo Aufnahme'], ['arrange', 'Editor: Arrangieren', 'Chorsatz SATB Klaviersatz Streichquartett Bläser Leadsheet Begleitung Arrangement'], ['guitar', 'Gitarre', 'Griffe Akkorde Griffbrett'], ['settings', 'Einstellungen', '']];
 function searchItems(recs) {
   const go = (id, g, label, run, more = '') => ({ id, g, label, run, more });
   const files = () => { navTo('score'); $('library').classList.remove('hidden'); renderLibrary(); };
@@ -9014,7 +9014,7 @@ function tourSteps(which) {
   // the player is explained with a piece in it: without one, a practice piece is opened
   const player = () => { tab('score')(); $('library').classList.add('hidden'); if (!score.steps.length) openScore(simpleToMusicXML(DEMOS[0]), { id: DEMOS[0].id, kind: 'demo', name: DEMOS[0].title }); };
   if (which === 'easy') return [
-    { el: navEl('sing'), demo: 'blaettern', toro: 'show', title: 'Singen', text: 'Hier liegen deine <b>Noten</b>. Antippen öffnet das Blatt: am Rand tippen <b>blättert</b>, in der Mitte tippen zeigt die Knöpfe.', before: tab('sing') },
+    { el: navEl('sing'), demo: 'blaettern', toro: 'show', title: 'Noten', text: 'Hier liegen deine <b>Stücke</b>. Antippen öffnet das Blatt: am Rand tippen <b>blättert</b>, in der Mitte tippen zeigt die Knöpfe.', before: tab('sing') },
     { el: shownEl('#library .lib-start', '#library .btn.primary', '#library'), demo: 'datei', toro: 'happy', title: 'Noten hereinholen', text: 'Öffne eine <b>Datei</b> oder fotografiere ein <b>Notenblatt</b>. Zum Ausprobieren gibt es Übungsstücke.', before: tab('sing') },
     { el: navEl('score'), demo: 'hoeren', toro: 'listen', title: 'Üben', text: 'Cantoro <b>spielt dir das Stück vor</b> und hört dir beim Singen zu. Langsamer geht auch.', before: files(true) },
     { el: navEl('play'), demo: 'klavier', toro: 'idle', title: 'Klavier', text: 'Einen Ton suchen oder einfach spielen.', before: tab('play') },
@@ -9050,7 +9050,7 @@ function tourSteps(which) {
   return [
     { el: navEl('play'), demo: 'klavier', title: 'Klavier', text: `${isPhone ? 'Spielen mit den Fingern. Der Vollbild-Knopf über den Tasten zeigt <b>nur die Klaviatur</b>, hochkant mit zwei Reihen; ✕ führt zurück.' : 'Spielen mit Maus, Fingern, Computer-Tastatur oder USB-Klavier.'} <b>Noten</b> legt ein Stück aus deinen Dateien über die Tasten.`, before: tab('play') },
     { el: shownEl('.kb-bar'), title: 'Klaviatur-Leiste', text: 'Oktave verschieben, Tasten größer oder kleiner, Metronom und <b>Pedal</b>. Der Streifen darüber ändert die Höhe.', before: tab('play') },
-    { el: navEl('sing'), demo: 'blaettern', title: 'Singen', text: 'Nur das Blatt, für Probe und Auftritt. Am Rand tippen <b>blättert</b>, in der Mitte tippen zeigt die Knöpfe. Mit dem Stift <b>zeichnest</b> du ein.', before: tab('sing') },
+    { el: navEl('sing'), demo: 'blaettern', title: 'Noten', text: 'Nur das Blatt, für Probe und Auftritt. Am Rand tippen <b>blättert</b>, in der Mitte tippen zeigt die Knöpfe. Mit dem Stift <b>zeichnest</b> du ein.', before: tab('sing') },
     { el: navEl('score'), demo: 'hoeren', title: 'Üben', text: 'Ein Stück <b>anhören, mitsingen und üben</b>, langsamer, in Schleifen oder nur mit deiner Stimme.', before: files(true) },
     { el: shownEl('#library', '#libList'), demo: 'datei', title: 'Deine Dateien', text: 'MuseScore, capella, MusicXML, MIDI, PDF und Fotos – in Ordnern sortiert, in Setlisten und Sammlungen. Unter <b>Neu</b> findest du auch freie Noten (IMSLP).', before: files(true) },
     { el: navEl('edit'), demo: 'erkennen', title: 'Editor', text: 'Ein Menü mit drei Teilen: im <b>Notensatz</b> schreibst du Noten, <b>Noten erkennen</b> macht aus Foto oder PDF spielbare Noten, <b>Arrangieren</b> setzt ein Stück für andere Stimmen. Das offene Stück kommt beim Wechsel mit.', before: files(false) },

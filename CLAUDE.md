@@ -45,13 +45,13 @@ Bekannte Schwächen: gemischte Triolen, Quintolen und Sextolen, sehr kurze Böge
 
 ## Bedienung, die so bleiben soll
 - Das Klavier öffnet auf keinem Gerät von selbst im Vollbild, weder beim Start der App noch wenn man auf „Klavier“ tippt (Knopf über den Tasten, Einstellung möglich). Die Klaviatur verschiebt sich nie von allein. Über den Tasten stehen keine Schnellstart-Kacheln.
-- Menü auf allen Geräten gleich, Reihenfolge: Singen, Üben, Klavier, Editor, Mehr (Handy unten, sonst oben); im Einsteiger-Modus Coach statt Editor. „Editor“ klappt ein kleines Menü auf: Notensatz, Noten erkennen oder Arrangieren. „Mit der Kamera scannen“ (Dateien → Neu) macht nur ein PDF. Keine Unter-Reiter.
+- Menü auf allen Geräten gleich, Reihenfolge: Noten, Üben, Klavier, Editor, Mehr (Handy unten, sonst oben); im Einsteiger-Modus Coach statt Editor. „Editor“ klappt ein kleines Menü auf: Notensatz, Noten erkennen oder Arrangieren. „Mit der Kamera scannen“ (Dateien → Neu) macht nur ein PDF. Keine Unter-Reiter.
 - Klavier unter dem Notensatz aufgeklappt = PC-Tastatur liegt wie ein Klavier (Y X C V …), zugeklappt = Buchstaben C–H.
 - Üben, Einfach: Abspielknöpfe schweben als kleine Leiste unten über den Noten (verschiebbar), daneben bzw. in den Optionen nur „Meine Stimme“ und die Übungsarten. Profi: Abspielknöpfe oben, alle Einstellungen. Einsteiger-Modus: nur drei Übungsarten, keine Tabs; „Üben“ öffnet immer zuerst die Dateien, es ist ein Stück offen.
 - Beim Mitsingen spielt die eigene Stimme lauter als die anderen.
 - Dateien: oben genau vier Reiter (Verlauf, Meine Stücke, Setlisten, Sammlungen). „Meine Stücke“ zeigt von sich aus Ordner. Drei getrennte Fragen, je ein Knopf: wie geordnet (Ordner, eine Liste, Komponisten …), welche Reihenfolge, Kacheln oder Liste. Links am PC stehen nur die Ordner. Übungsstücke und IMSLP stehen unter „Neu“.
 - Beim ersten Öffnen: erst Willkommen, dann Datenschutz-Hinweis.
-- Singen: Noten schließen führt direkt zu den Dateien. Einzeichnen: Werkzeug noch einmal antippen öffnet seine Einstellungen (`js/werkzeug.js`).
+- Noten (Bereich `sing`, hieß früher „Singen“): Noten schließen führt direkt zu den Dateien. Einzeichnen: Werkzeug noch einmal antippen öffnet seine Einstellungen (`js/werkzeug.js`).
 - Handy hochkant: wenige, kleine Knöpfe, möglichst viel Platz für Noten.
 - Menüs und Fenster überdecken sich nicht. Einfach und Profi gibt es nur in den Übe-Optionen (Presets oder alle Einstellungen).
 - Einsteiger-Modus für die ganze App (`js/leicht.js`): blendet nur aus, umschaltbar unter „Mehr“ und in den Einstellungen. Neue Knöpfe, die kein Anfänger braucht, dort in `OUT` eintragen.
@@ -62,7 +62,7 @@ Bekannte Schwächen: gemischte Triolen, Quintolen und Sextolen, sehr kurze Böge
 - Sehr große Stücke gehen beim Start nie von selbst auf (`heavy` in `js/app.js`).
 
 ## Gesangscoach Toro
-`js/coach.js` (Übungen, Anzeige), `js/stimmanalyse.js` (Messung, reine Funktionen, Test: `node tests/stimmanalyse.test.mjs`), `js/toro.js` (Figur, Hinweise am Rand), `js/coachcam.js` und `js/haltung.js` (Kamera: Mund, Kopf, Schultern; Test: `node tests/haltung.test.mjs`). `vendor/vision/` ist MediaPipe 0.10.21; neuere Fassungen melden Nutzungsdaten an Google, darum nicht aktualisieren. Toro erscheint nie, während Noten in Singen offen sind oder etwas spielt. Alles bleibt auf dem Gerät.
+`js/coach.js` (Übungen, Anzeige), `js/stimmanalyse.js` (Messung, reine Funktionen, Test: `node tests/stimmanalyse.test.mjs`), `js/toro.js` (Figur, Hinweise am Rand), `js/coachcam.js` und `js/haltung.js` (Kamera: Mund, Kopf, Schultern; Test: `node tests/haltung.test.mjs`). `vendor/vision/` ist MediaPipe 0.10.21; neuere Fassungen melden Nutzungsdaten an Google, darum nicht aktualisieren. Toro erscheint nie, während im Bereich Noten ein Blatt ist oder etwas spielt. Alles bleibt auf dem Gerät.
 
 ## Handbuch in der App
 Text: `js/handbuchtext.js` (ein Kapitel je Bereich), Anzeige: `js/handbuch.js`. Ändert sich eine Funktion oder heißt ein Knopf anders, den Text dort mit anpassen.
@@ -71,7 +71,7 @@ Text: `js/handbuchtext.js` (ein Kapitel je Bereich), Anzeige: `js/handbuch.js`. 
 `js/tempo.js` liest das Tempo und alle Wechsel aus den Noten (nicht OSMD: das kennt nur ein Tempo je Takt und übersieht Halbe = 60) und zeichnet die Liste „Tempo im Stück“. Beim Üben gesetzte Wechsel stehen in `rec.settings.tempi`, im Editor in `sc.tempo` und `sc.meas[m].tempo`.
 
 ## Lange Stücke, Geschwindigkeit
-Nichts darf das Handy länger als etwa eine halbe Sekunde blockieren. `js/nachzeichnen.js`: nur die Zeilen um den Bildschirm sind in der Seite (über hunderttausend Elemente bremsen sonst jeden Wechsel). `prepare` in `js/score.js` und `preLay` in `js/pagelay.js`: Anordnen in kleinen Schritten; dafür hat `vendor/osmd-schritte.min.js` gegenüber dem Original Schritt-Fassungen einiger Methoden (siehe `vendor/OSMD-LICENSE.txt`). `js/blattlager.js`: fertige Seiten für Singen. Player geben immer nur die nächsten Sekunden an den Ton.
+Nichts darf das Handy länger als etwa eine halbe Sekunde blockieren. `js/nachzeichnen.js`: nur die Zeilen um den Bildschirm sind in der Seite (über hunderttausend Elemente bremsen sonst jeden Wechsel). `prepare` in `js/score.js` und `preLay` in `js/pagelay.js`: Anordnen in kleinen Schritten; dafür hat `vendor/osmd-schritte.min.js` gegenüber dem Original Schritt-Fassungen einiger Methoden (siehe `vendor/OSMD-LICENSE.txt`). `js/blattlager.js`: fertige Seiten für den Bereich Noten. Player geben immer nur die nächsten Sekunden an den Ton.
 
 ## Mikrofon
 Immer über `openMic()` in `js/mikro.js` öffnen, nie direkt: iPhone und iPad erlauben die Aufnahme nur, wenn vorher die Art der Tonausgabe umgestellt wird. Danach bekommt der Player dort einen neuen `AudioContext` (`fresh` in `js/audio.js`), weil der alte stumm bleiben kann: `engine.ctx` also immer erst nach `openMic()` holen (Test: `node tests/mikro.test.mjs`).
@@ -83,4 +83,4 @@ Immer über `openMic()` in `js/mikro.js` öffnen, nie direkt: iPhone und iPad er
 `info/index.html` ist die Seite „Über Cantoro“ für Suchmaschinen und zum Weitergeben, dazu `robots.txt`, `sitemap.xml` und die Vorschau `icons/vorschau.jpg`. Kommt eine Hauptfunktion dazu, dort ergänzen.
 
 ## Weitere Tests
-`node tests/start.test.mjs`, `node tests/schema.test.mjs`, `node tests/takt.test.mjs`, `node tests/tempo.test.mjs` (rit./accel. im Player), `node tests/syncore.test.mjs`, `node tests/rhythm.test.mjs`, `node tests/singcap.test.mjs`, `node tests/spende.test.mjs` (Cloudflare-Worker), `node tests/mscz.test.mjs` (MuseScore-Dateien), `node tests/mitsing.test.mjs` (Mitsingen trotz Lautsprecher: `js/echo.js`, `js/mitsing.js`), `node tests/mithoeren.test.mjs` (Singen: Mikrofon findet die Stelle, `js/mithoeren.js`)
+`node tests/start.test.mjs`, `node tests/schema.test.mjs`, `node tests/takt.test.mjs`, `node tests/tempo.test.mjs` (rit./accel. im Player), `node tests/syncore.test.mjs`, `node tests/rhythm.test.mjs`, `node tests/singcap.test.mjs`, `node tests/spende.test.mjs` (Cloudflare-Worker), `node tests/mscz.test.mjs` (MuseScore-Dateien), `node tests/mitsing.test.mjs` (Mitsingen trotz Lautsprecher: `js/echo.js`, `js/mitsing.js`), `node tests/mithoeren.test.mjs` (Noten: Mikrofon findet die Stelle, `js/mithoeren.js`)
