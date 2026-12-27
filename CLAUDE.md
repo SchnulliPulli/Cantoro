@@ -45,7 +45,7 @@ Bekannte Schwächen: gemischte Triolen, Quintolen und Sextolen, sehr kurze Böge
 
 ## Bedienung, die so bleiben soll
 - Das Klavier öffnet auf keinem Gerät von selbst im Vollbild, weder beim Start der App noch wenn man auf „Klavier“ tippt (Knopf über den Tasten, Einstellung möglich). Die Klaviatur verschiebt sich nie von allein. Über den Tasten stehen keine Schnellstart-Kacheln.
-- Menü auf allen Geräten gleich, Reihenfolge: Noten, Üben, Klavier, Editor, Mehr (Handy unten, sonst oben); im Einsteiger-Modus Coach statt Editor. „Editor“ klappt ein kleines Menü auf: Notensatz, Noten erkennen oder Arrangieren. „Mit der Kamera scannen“ (Dateien → Neu) macht nur ein PDF. Keine Unter-Reiter.
+- Menü auf allen Geräten gleich, Reihenfolge: Noten, Üben, Klavier, Editor, Mehr (Handy unten, sonst oben); im Einsteiger-Modus Coach statt Editor. „Editor“ klappt ein kleines Menü auf: Notensatz, Noten erkennen, Arrangieren oder Audio. „Mit der Kamera scannen“ (Dateien → Neu) macht nur ein PDF. Keine Unter-Reiter.
 - Klavier unter dem Notensatz aufgeklappt = PC-Tastatur liegt wie ein Klavier (Y X C V …), zugeklappt = Buchstaben C–H.
 - Üben, Einfach: Abspielknöpfe schweben als kleine Leiste unten über den Noten (verschiebbar), daneben bzw. in den Optionen nur „Meine Stimme“ und die Übungsarten. Profi: Abspielknöpfe oben, alle Einstellungen. Einsteiger-Modus: nur drei Übungsarten, keine Tabs; „Üben“ öffnet immer zuerst die Dateien, es ist ein Stück offen.
 - Beim Mitsingen spielt die eigene Stimme lauter als die anderen.
@@ -66,6 +66,9 @@ Bekannte Schwächen: gemischte Triolen, Quintolen und Sextolen, sehr kurze Böge
 
 ## Handbuch in der App
 Text: `js/handbuchtext.js` (ein Kapitel je Bereich), Anzeige: `js/handbuch.js`. Ändert sich eine Funktion oder heißt ein Knopf anders, den Text dort mit anpassen.
+
+## Audio-Editor
+Editor → Audio (`#tab-audio`). `js/tonkern.js` (Spuren und Ausschnitte, ohne Bildschirm), `js/tonfx.js` (Effekte, reine Funktionen, gerechnet in `js/tonworker.js`), `js/tonmix.js` (Klang: Klangregler, Kompressor, Hall; gleich beim Hören und Ausgeben), `js/tonrec.js` (Aufnahme), `js/tonstudio.js` (Seite). Test: `node tests/ton.test.mjs`. Der Ton selbst wird nie verändert: Ein Ausschnitt zeigt nur auf eine Quelle, ein Effekt macht eine neue. Projekte liegen in `kv` unter `ton:p:`, Quellen unter `ton:s:`. Aufnehmen gibt es nur hier, nicht in Noten oder Tools.
 
 ## Tempo
 `js/tempo.js` liest das Tempo und alle Wechsel aus den Noten (nicht OSMD: das kennt nur ein Tempo je Takt und übersieht Halbe = 60) und zeichnet die Liste „Tempo im Stück“. Beim Üben gesetzte Wechsel stehen in `rec.settings.tempi`, im Editor in `sc.tempo` und `sc.meas[m].tempo`.

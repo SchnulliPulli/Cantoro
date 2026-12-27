@@ -1,6 +1,11 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 177, items: [
+    'Neu im Editor: Audio. Aufnehmen, schneiden, mehrere Spuren mischen und als MP3 oder WAV ausgeben.',
+    'Effekte: Rauschen mindern, Brummen entfernen, Tonhöhe und Tempo ändern, ein- und ausblenden, Hall, Echo, Klangregler und mehr.',
+    'Stimmen eines Stücks als Spuren laden und dazu singen, oder eine Aufnahme in Noten umwandeln.',
+  ] },
   { v: 176, items: [
     'Noten erkennen: Liedtext, der über den Noten steht (Orgel- und Begleitbücher), wird jetzt gelesen und den Noten zugeordnet.',
     'Die Liednummer neben dem Titel, Komponist und Bearbeiter unter dem Lied sowie die Buchstaben A, B … am Rand werden übernommen.',

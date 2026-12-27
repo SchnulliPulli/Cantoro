@@ -206,6 +206,7 @@ export const store = {
   full: async (r) => (isLight(r) ? tx('scores', 'readonly', (s) => s.get(r.id)) : r),
   all: (name) => tx(name, 'readonly', (s) => s.getAll()),
   get: (name, id) => tx(name, 'readonly', (s) => s.get(id)),
+  keys: (name) => tx(name, 'readonly', (s) => s.getAllKeys()),
   put: (name, obj) => (name === 'scores' ? putScore(obj) : tx(name, 'readwrite', (s) => s.put(obj))).then((r) => { changed(name, obj && (obj.id || obj.k)); return r; }),
   del: (name, id) => (name === 'scores' ? both((S, L) => { S.delete(id); L.delete(id); }) : tx(name, 'readwrite', (s) => s.delete(id))).then((r) => { changed(name, id); return r; }),
   clear: (name) => (name === 'scores' ? both((S, L) => { S.clear(); L.clear(); }) : tx(name, 'readwrite', (s) => s.clear())).then((r) => { changed(name, null); return r; }),

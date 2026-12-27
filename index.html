@@ -144,10 +144,10 @@ addEventListener('load', () => setTimeout(async () => {
 // start in the area of the last time at once, not in "Klavier" first (js/app.js takes over)
 try { const p = new URLSearchParams(location.search), s = JSON.parse(localStorage.getItem('webpiano-session') || '{}'), t = p.has('tab') ? p.get('tab') : p.has('shared') || p.has('resume') ? 'score' : s && s.tab, A = document.getElementById('app');
   try { const O = JSON.parse(localStorage.getItem('webpiano-settings') || '{}'), D = document.documentElement; if (O.easy) D.classList.add('lite'); D.dataset.theme = O.theme === 'auto' ? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : O.theme || 'dark'; } catch (e) { /* damaged */ }
-  if (/^(sing|score|edit|scan|arrange|voice|trainer|tune|guitar|tools|settings)$/.test(t)) { document.documentElement.dataset.boot = t; A.dataset.tab = t; }
+  if (/^(sing|score|edit|scan|arrange|audio|voice|trainer|tune|guitar|tools|settings)$/.test(t)) { document.documentElement.dataset.boot = t; A.dataset.tab = t; }
   // the same look as before the reload: keyboard folded away, controls at the side
   if (s && s.look && (!t || t === s.tab) && s.look.w === innerWidth) { A.classList.add(...s.look.c); if (s.look.sub) A.dataset.sub = s.look.sub; } } catch (e) { /* first start */ }
-window.bootNav = (q) => { const t = document.documentElement.dataset.boot; if (t) document.querySelectorAll(q + ' [data-tab], ' + q + ' .active').forEach((b) => b.classList.toggle('active', b.dataset.tab === (/^(scan|arrange)$/.test(t) ? 'edit' : t))); };
+window.bootNav = (q) => { const t = document.documentElement.dataset.boot; if (t) document.querySelectorAll(q + ' [data-tab], ' + q + ' .active').forEach((b) => b.classList.toggle('active', b.dataset.tab === (/^(scan|arrange|audio)$/.test(t) ? 'edit' : t))); };
 </script>
   <header class="topbar">
     <div class="brand" title="Cantoro"><svg class="logo"><use href="#i-logo"/></svg><span class="brand-text">Cantoro</span></div>
@@ -1042,6 +1042,8 @@ window.bootNav = (q) => { const t = document.documentElement.dataset.boot; if (t
 
     <!-- GUITAR -->
     <section id="tab-arrange" class="panel"></section>
+    <!-- the fourth: recording, cutting and mixing sound, js/tonstudio.js -->
+    <section id="tab-audio" class="panel"></section>
     <section id="tab-guitar" class="panel">
       <div class="g-head">
         <div class="seg" id="gSeg">

@@ -332,6 +332,28 @@ Hat das Stück noch keine Akkorde und ist die Melodie ein ruhiges Kirchenlied, b
 
 Akkorde lassen sich ändern, Stimmen beim Anhören stumm schalten.`, ['Arrangieren öffnen', 'arrange']],
   ] },
+  { id: 'audio', ico: 'wave', name: 'Audio bearbeiten', sub: 'Aufnehmen, schneiden, Spuren mischen', tab: 'audio', items: [
+    ['Loslegen', `**Editor → Audio**. Eine Audiodatei öffnen, aufnehmen, eine Aufnahme aus der App nehmen oder die **Stimmen eines Stücks** laden: Dann spielt die App jede Stimme auf eine eigene Spur, und du kannst dazu singen.
+
+Mit **Spur** (+) kommen weitere dazu. Alles bleibt auf deinem Gerät.`, ['Audio öffnen', 'audio']],
+    ['Schneiden', `1. **Auswählen**: über die Welle ziehen. Doppelt tippen wählt das ganze Stück.
+2. Ausschneiden, kopieren, einfügen, löschen. **Zuschneiden** behält nur die Auswahl.
+3. **Teilen** schneidet am Cursor. Mit **Verschieben** legst du die Teile an eine andere Stelle oder auf eine andere Spur und ziehst sie an den Rändern kürzer oder länger.
+
+Zwei Finger vergrößern, am PC \`Strg\` und Mausrad. Jeder Schritt lässt sich zurücknehmen, die Aufnahme selbst geht nie verloren.`],
+    ['Effekte', `**Effekte** gelten für die Auswahl, ohne Auswahl für die ganze Spur. **Vorhören** spielt ein paar Sekunden zur Probe.
+
+- Lauter, leiser, volle Lautstärke, ein- und ausblenden
+- **Rauschen mindern**: am besten vorher eine Stelle nur mit Rauschen auswählen und als Probe merken
+- Brummen, Trittschall und Wind entfernen
+- Tonhöhe oder Tempo ändern, ohne dass sich das andere ändert
+- Solostimme leiser, Stille am Rand abschneiden, rückwärts, Mono
+
+Sollen Schnitte und Effekte für alle Spuren zusammen gelten: **Spur → Schnitte und Effekte für alle Spuren**.`],
+    ['Mischen', '**M** macht eine Spur stumm, **S** spielt nur sie. Der Regler-Knopf (oder der Name) öffnet Lautstärke, links/rechts, Tiefen, Mitten, Höhen, Kompressor, Hall und Echo. Das hörst du sofort, und es lässt sich immer wieder ändern.'],
+    ['Aufnehmen', 'Der rote Knopf nimmt am Cursor auf eine freie Spur auf, die anderen Spuren spielen mit. Nimm dafür Kopfhörer. Das Metronom daneben zählt auf Wunsch einen Takt vor. Liegt deine Aufnahme immer etwas zu spät (oft bei Bluetooth), stell dort **Aufnahme verschieben** ein.'],
+    ['Ausgeben und merken', '**Ausgeben** macht eine MP3- oder WAV-Datei: alles gemischt, nur die Auswahl oder jede Spur einzeln. **In Noten umwandeln** schickt die Aufnahme an den Notensatz. Projekte merkt sich die App von selbst, sie stehen unter dem Namen oben rechts. Sie sind nicht Teil der Sicherung: Was wichtig ist, bitte ausgeben.'],
+  ] },
   { id: 'tools', ico: 'metro', name: 'Tools', sub: 'Coach, Training, Stimmgerät, Metronom, Gitarre', tab: 'voice', items: [
     ['Toro, dein Gesangscoach', `Toro führt dich durch kurze Übungen. Er spielt vor, du singst nach, und er sagt dir, was schon gut klingt und was du ändern kannst.
 

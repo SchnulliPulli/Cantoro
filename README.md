@@ -117,6 +117,7 @@
 - Temperaturen: gleichstufig, rein, pythagoreisch, mitteltönig, Werckmeister III, Kirnberger III, Vallotti – mit wählbarem Grundton
 
 ## Noten (capella .capx, MuseScore .mscz/.mscx, MusicXML .musicxml/.xml/.mxl)
+- **Audio-Editor (`js/tonstudio.js`, `js/tonkern.js`, `js/tonfx.js`, `js/tonmix.js`):** Aufnehmen, Schneiden, Effekte, mehrere Spuren mischen, Stimmen eines Stücks als Spuren, Ausgabe als MP3 oder WAV.
 - **Arrangieren (`js/arrange.js`, `js/arrangeui.js`, `js/arrmap.js`):** Bild mit Abschnitten, Akkorden und farbigen Stimmen, mitlaufender Cursor zum Antippen, Satzart je Abschnitt als Bildkachel, Stimmen stumm schalten, Tempo.
 - **Ordner (`js/filetree.js`, `js/ziehen.js`):** ein Ordner nach dem anderen mit Weg zurück, auf breiten Bildschirmen dazu der Baum links. Stücke und Ordner lassen sich in jeder Ansicht hinein- und herausziehen (Maus sofort, Finger nach kurzem Halten).
 - **Noten am Klavier (`js/klavnoten.js`):** ein Stück aus den Dateien über den Tasten. Der Cursor folgt den gespielten Tönen (auch bei nur einer Hand, falschen Tönen und Sprüngen) oder läuft im Tempo; PDF und Bilder laufen gleichmäßig.
