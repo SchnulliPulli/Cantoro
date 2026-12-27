@@ -3,7 +3,7 @@
 // possible to what the network saw AND add up to the bar (dynamic programming over the time in the bar).
 import { keepParts } from './omrteile.js';
 import { numbered, even } from './omrblock.js';
-import { STEPS, STEP_PC, keyAlter, decompose } from './editor.js';
+import { STEPS, STEP_PC, keyAlter, decompose, evLen } from './editor.js';
 import { clefOf } from './omrnet.js';
 import { parseChord } from './compose.js';
 import { layout } from './omrpartitur.js';
@@ -709,15 +709,18 @@ export function toScoreNet(results, { title = 'Erkannte Noten', spans = null } =
       const two = v[0].some((q) => !q.whole && !q.e.rest) && v[1] && v[1].some((q) => !q.whole && !q.e.rest), blank = (len, vi) => { const r = rest(len); if (two || vi) r.forEach((e) => { e.hid = true; }); return r; };
       const build = (list, vi) => {
         const out = []; let t = 0;
+        // Rests are only as long as the room that is really left: places between two sixty-fourths (tuplets) would else make the bar too long, and all bars after it would shift
+        const had = () => out.reduce((a, e) => a + evLen(e), 0), room = (to) => { let n = Math.round(to - had()); if (n < 1) return 0; if (to < L - 0.5) return Math.round(n / 3) * 3; const T = [['s', 8], ['e', 16], ['q', 32], ['h', 64], ['t', 4]], w = n % 3 && (T.find((q) => q[1] === n) || T.find((q) => q[1] < n && (n - q[1]) % 3 === 0)); if (w) { const [d, l] = w; out.push({ d, dots: 0, rest: true, n: [], tup: true, ...(vi || two ? { hid: true } : {}) }); n -= l; } return n - (n % 3); };
         for (const q of list) {
           if (q.whole) { out.push(...rest(L)); t = L; continue; }
-          if (q.t > t + 0.5) { out.push(...blank(q.t - t, vi || (hand === 'start' && !t))); t = q.t; }
+          if (q.t > t + 0.5) { const h0 = !t; out.push(...blank(room(q.t), vi || (hand === 'start' && h0))); t = q.t; }
           if (q.e.gr) for (const g of q.e.gr) out.push({ d: 'e', dots: 0, rest: false, n: [{ m: g.m, p: Math.sign(g.al) }], gr: true });
           out.push({ d: q.d, dots: q.dots, rest: !!q.e.rest, n: q.e.rest ? [] : note(q.e.h), ...(q.tup ? { tup: true } : {}), ...(!q.e.rest && q.e.tie > 0.5 ? { tie: true } : {}), ...(q.e.trP ? { _t: q.e.trP } : {}), _x: q.e.x });
           placed.push({ e: out[out.length - 1], x: q.e.x, ys: (q.e.h || []).map((h) => h.y), hs: q.e.h || [], k, v: vi, sys: m.sys, bar: m, rest: !!q.e.rest });
           t += q.l;
         }
-        if (t < L - 0.5) out.push(...blank(Math.round(L - t), vi || hand === 'end'));
+        if (t < L - 0.5 || had() < L - 0.5) out.push(...blank(room(L), vi || hand === 'end'));
+        for (let i = out.length - 1, o = had() - L; i >= 0 && o > 0.5; i--) { const e = out[i], l = evLen(e); if (!e.rest || e.tup) continue; const w = Math.max(0, Math.ceil((l - o) / 3) * 3); out.splice(i, 1, ...rest(w).map((r) => ({ ...e, ...r }))); o -= l - w; }
         const N = out.filter((e) => !e.gr); N.forEach((e, i) => { const x = N[i + 1]; if (e._t > 0 && x && x._t < 0 && e.d === x.d && e.dots === x.dots) { e.trS = e._t; x.trE = true; } }); N.forEach((e) => delete e._t);
         return out;
       };

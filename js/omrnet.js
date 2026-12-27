@@ -6,7 +6,7 @@ import { smallClefs, CLEFS } from './omrclef.js';
 import { fourBeams } from './omrbalken.js';
 import { imageToGray } from './omr.js';
 import { mend } from './omrbild.js';
-import { load, runTile, M, handheld, breath, patience } from './omrcore.js';
+import { load, runTile, M, handheld, breath, patience, gpuName } from './omrcore.js';
 
 const P = ['w', 'h', 'q', 'e', 's', 't', 'grace', 'dot', 'up', 'down', 'trip', 'tie', 'sharp', 'flat', 'nat', 'dsharp', 'ksharp', 'kflat', 'G', 'F', 'C', 'G8', 'Rw', 'Rh', 'Rq', 'Re', 'Rs', 'Rt', 'd1', 'd2', 'd3', 'd4', 'd5', 'd6', 'd7', 'd8', 'd9', 'tC', 'tcut', 'repS', 'repE', 'top', 'bot', 'bar', 'sys',
   'dp', 'df', 'dm', 'ds', 'dz', 'dr', 'stac', 'acc', 'ten', 'ferm', 'slL', 'slR', 'hA', 'hO', 'slur', 'hair'];
@@ -103,12 +103,12 @@ export function guessSpaceSoft(img) {
 // ----- the network over the whole page -----
 // without a graphics chip: several processor cores, each with a network of its own
 let pool = null, slowGpu = false, used = false;
-let many = 0; export const how = () => (used || (pool && pool.length) ? 'Prozessor' + (many ? `, ${many} ${many > 1 ? 'Kerne' : 'Kern'}` : '') : 'Grafikchip');
+let many = 0; export const how = () => (used || (pool && pool.length) ? 'Prozessor' + (many ? `, ${many} ${many > 1 ? 'Kerne' : 'Kern'}` : '') : gpuName() || 'Grafikchip');
 export const gentle = { on: false, lost: false }; // after a crash: one core only, slower but with the least memory. lost: a core was closed by the system
 async function cores() {
   if (pool) return pool;
   const hc = navigator.hardwareConcurrency || 2, mem = navigator.deviceMemory || (handheld ? 4 : 8);
-  const n = gentle.on ? 1 : handheld ? (hc < 2 ? 0 : mem >= 8 && hc >= 8 ? 3 : mem >= 4 && hc >= 4 ? 2 : 1) : mem < 3 || hc < 3 ? 0 : Math.min(4, hc - 1); if (!n || typeof Worker === 'undefined') return (pool = []);
+  const n = gentle.on ? 1 : handheld ? (hc < 2 ? 0 : mem >= 8 && hc >= 8 ? 3 : mem >= 4 && hc >= 4 ? 2 : 1) : mem < 3 || hc < 3 ? 0 : Math.min(hc >= 12 && mem >= 8 ? 6 : 4, hc - 1); if (!n || typeof Worker === 'undefined') return (pool = []);
   const W = []; let no = 0;
   for (let i = 0; i < n; i++) {
     const w = new Worker(new URL('./omrworker.js', import.meta.url), { type: 'module' }), wait = new Map();

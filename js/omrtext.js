@@ -8,7 +8,7 @@ import { person, people } from './meta.js';
 import { flatten, songsOf, credit, strokes, verse, alike, paragraphs } from './omrblock.js';
 const BASE = new URL('../vendor/tesseract/', import.meta.url).href;
 // several readers side by side: the rows of a page do not depend on each other
-const most = () => (gentle.on ? 1 : handheld ? ((navigator.deviceMemory || 4) >= 8 && navigator.hardwareConcurrency >= 6 ? 2 : 1) : Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 2) - 1, (navigator.deviceMemory || 8) < 4 ? 1 : 3)));
+const most = () => (gentle.on ? 1 : handheld ? ((navigator.deviceMemory || 4) >= 8 && navigator.hardwareConcurrency >= 6 ? 2 : 1) : Math.max(1, Math.min((navigator.hardwareConcurrency || 2) - 1, (navigator.deviceMemory || 8) < 4 ? 1 : (navigator.deviceMemory || 8) < 8 || navigator.hardwareConcurrency < 8 ? 3 : navigator.hardwareConcurrency < 12 ? 4 : 5)));
 let team = []; const queue = [];
 function hire() {
   const m = { busy: false, w: (async () => {
@@ -480,9 +480,16 @@ export async function readTexts(res, { first = true, onProgress = null } = {}) {
   const wipe = (g, x0, y0) => st.forEach((s) => { const p = s.pts.map((q) => ({ x: q.x / k - x0, t: q.t / k - y0 - S * 0.2, b: q.b / k - y0 + S * 0.2 })); g.beginPath(); p.forEach((q, i) => (i ? g.lineTo(q.x, q.t) : g.moveTo(q.x, q.t))); [...p].reverse().forEach((q) => g.lineTo(q.x, q.b)); g.fill(); });
   const lf = Math.min(...sy0.map((s) => s.left)) / k, a0 = sy0[0], e0 = sy0[sy0.length - 1];
   let part = 0; const step = (p) => { P(0.05 + 0.09 * ++part); return p; };
+  // In one piece everything else would wait for it. In strips several readers share the work: they meet in the middle of a staff, where no words stand
+  async function sparse() {
+    const x0 = Math.min(...st.map((s) => s.left)) / k - S, Y = st.map((s) => ({ t: Math.min(...s.pts.map((p) => p.t)) / k, b: Math.max(...s.pts.map((p) => p.b)) / k })).sort((a, b) => a.t - b.t), n = (res.systems.some((sy) => sy.staves.length >= 7) ? Math.min(5, Math.round(Y.length / 4)) : 1), C = [];
+    for (let i = 1; i < n; i++) { const c = Y[Math.round((i * Y.length) / n)]; if (c && c.b - c.t < S * 7 && !(C.length && c.t < C[C.length - 1].b)) C.push(c); }
+    const R = await Promise.all([...C, null].map((c, i) => { const p = C[i - 1]; return words(cutSoft(full, x0, p ? p.t : yT - S * 7, full.w, c ? c.b : full.h, z, wipe), 11, '', 150).then((W) => W.filter((q) => { const y = (q.y0 + q.y1) / 2; return !(p && y < (p.t + p.b) / 2) && !(c && y >= (c.t + c.b) / 2); }).map((q) => ({ ...q, line: q.line + i * 1e5, ln: q.ln + i * 1e4 }))); }));
+    return R.flat();
+  }
   const above = signsAbove(full, res, k, S, z).then(step, (e) => { console.warn('Taktzahlen:', e); return {}; });
   const [A, T, B0, N0] = await Promise.all([
-    words(cutSoft(full, Math.min(...st.map((s) => s.left)) / k - S, yT - S * 7, full.w, full.h, z, wipe), 11, '', 150),
+    sparse(),
     ...(first ? [words(cutSoft(full, 0, 0, full.w, yT - S * 0.6, z), 3),
       // the line right above the first staff (tempo) once more, the big title next to it disturbs
       words(cutSoft(full, 0, yT - S * 6, full.w * 0.75, yT - S * 0.4, z * 1.2), 11),

@@ -39,7 +39,7 @@ Anleitung: `tests/scan/README.md`. Kurz:
 | `js/lern.js`, `js/nachtrag.js`, `js/spende.js`, `cloudflare/` | berichtigte Takte sammeln und mit Zustimmung (`js/datenschutz.js`) hochladen |
 | `training/` | Netz nachtrainieren (Python), eigene Anleitung im Ordner |
 
-Gemessen und verworfen (nicht noch einmal versuchen): Durchscheinende Rückseite aus dem Bild entfernen (frisst Notenlinien und Punkte), blasse Köpfe nachträglich streichen, die ganze Seite in anderer Größe noch einmal lesen. Wölbung und Schatten am Falz gleicht die Erkennung schon aus.
+Gemessen und verworfen (nicht noch einmal versuchen): Durchscheinende Rückseite aus dem Bild entfernen (frisst Notenlinien und Punkte), blasse Köpfe nachträglich streichen, die ganze Seite in anderer Größe noch einmal lesen. Wölbung und Schatten am Falz gleicht die Erkennung schon aus. Den Text einer ganzen Seite in Streifen lesen: nur bei Partituren (`sparse` in `js/omrtext.js`), bei Liedern liest er sonst anders. Nach dem Netz ist die Texterkennung am PC der langsamste Teil, nicht die Grafikkarte.
 
 Bekannte Schwächen: gemischte Triolen, Quintolen und Sextolen, sehr kurze Bögen, letzte Noten einer Seite.
 

@@ -301,7 +301,9 @@ Mit deiner Zustimmung helfen berichtigte Takte, die Erkennung zu verbessern. Das
 
 In der Prüfung oder unter **Partitur** wählst du **Alle Stimmen** oder **Nur die Singstimmen**. Zum Üben im Chor ist das zweite übersichtlicher und schneller.
 
-Bei langen Werken lies am besten einen Satz nach dem anderen: Trage unter **Seiten** ein, welche du brauchst. Eine Seite mit vielen Zeilen dauert deutlich länger als ein Lied. Gelesene Seiten bleiben gespeichert, du kannst anhalten und später weiterlesen.`],
+Bei langen Werken lies am besten einen Satz nach dem anderen: Trage unter **Seiten** ein, welche du brauchst. Eine Seite mit vielen Zeilen dauert deutlich länger als ein Lied. Gelesene Seiten bleiben gespeichert, du kannst anhalten und später weiterlesen.
+
+Am PC rechnet die Grafikkarte mit. Nach dem Lesen steht unter dem Ergebnis, was gerechnet hat, zum Beispiel der Name deiner Grafikkarte oder „Prozessor“. Hat ein Windows-Laptop zwei Grafikchips, stelle deinen Browser unter Einstellungen → System → Anzeige → Grafik auf „Hohe Leistung“.`],
     ['Gesangbuch und Strophen', `Fotografiere am besten Seite für Seite, die Buchfalz möglichst flach. Stehen mehrere Lieder auf dem Blatt, nimmt Cantoro das Hauptlied. Unter **Lied** wählst du ein anderes oder jedes als eigenes Stück.
 
 Unter **Strophen** wählst du, was mit dem Text geschieht:

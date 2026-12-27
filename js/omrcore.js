@@ -10,18 +10,28 @@ export const breath = () => new Promise((r) => setTimeout(r));
 // Counted in steps, so that a phone that was put to sleep in between does not use up the time at once
 export const patience = (q, sec, what) => new Promise((ok, no) => { let n = 0; const t = setInterval(() => { if (++n * 3 >= sec) { clearInterval(t); no(new Error(what + ' antwortet nicht')); } }, 3000); q.then((v) => { clearInterval(t); ok(v); }, (e) => { clearInterval(t); no(e); }); });
 const WASM = new URL('../vendor/tfwasm/', import.meta.url).href;
-function softwareGl() {
-  try { const g = document.createElement('canvas').getContext('webgl2') || document.createElement('canvas').getContext('webgl'); if (!g) return true; const x = g.getExtension('WEBGL_debug_renderer_info'); const n = String(g.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : g.RENDERER)); const l = g.getExtension('WEBGL_lose_context'); if (l) l.loseContext(); return /swiftshader|llvmpipe|software|basic render/i.test(n); } catch (e) { return true; }
+// the name of the graphics chip; '' without one, or when the browser only imitates it on the processor
+let chip = null; export const gpuName = () => chip || '';
+function lookGl() {
+  try { const g = document.createElement('canvas').getContext('webgl2', STRONG) || document.createElement('canvas').getContext('webgl', STRONG); if (!g) return ''; const x = g.getExtension('WEBGL_debug_renderer_info'); const n = String(g.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : g.RENDERER)); const l = g.getExtension('WEBGL_lose_context'); if (l) l.loseContext(); if (/swiftshader|llvmpipe|software|basic render/i.test(n)) return ''; return chipOf(n); } catch (e) { return ''; }
+}
+/** "ANGLE (NVIDIA, NVIDIA RTX A2000 Laptop GPU (0x25B8) Direct3D11 vs_5_0 ps_5_0, D3D11)" -> "NVIDIA RTX A2000 Laptop GPU" */
+export const chipOf = (n) => { const m = /^ANGLE \((.*)\)$/.exec(n), p = m ? m[1].split(', ') : [n]; return ((p[1] || p[0]).replace(/^ANGLE Metal Renderer: /, '').replace(/\s*\(0x[^)]*\)|\s*Direct3D.*|\s*OpenGL.*|\/PCIe.*|\(R\)|\(TM\)|, or similar/gi, '').trim() || 'Grafikchip').slice(0, 40); };
+// a laptop often has two chips: ask for the strong one. The library does not do that itself, so its canvas is asked here
+const STRONG = { powerPreference: 'high-performance' };
+async function strong(f) {
+  const back = []; for (const C of [globalThis.HTMLCanvasElement, globalThis.OffscreenCanvas]) if (C) { const P = C.prototype, g = P.getContext; back.push(() => { P.getContext = g; }); P.getContext = function (k, o) { return g.call(this, k, /^webgl/.test(k) ? { ...o, ...STRONG } : o); }; }
+  try { return await f(); } finally { back.forEach((q) => q()); }
 }
 let model = null, loading = null;
 export async function load(cpu) { // cpu: without the graphics chip (in a worker)
   if (model) return model;
   if (!loading) loading = (async () => {
     const tf = await import('../vendor/basicpitch/tf.fesm.min.js');
-    await tf.ready();
+    await (cpu ? tf.ready() : strong(() => tf.ready()));
     // graphics chip if there is a real one, otherwise WebAssembly (much faster than plain JavaScript)
     let backend = tf.getBackend();
-    if (cpu || backend !== 'webgl' || softwareGl()) {
+    if (cpu || backend !== 'webgl' || !(chip = lookGl())) {
       try {
         const wm = await import('../vendor/tfwasm/tf-backend-wasm.min.js');
         wm.setWasmPaths({ 'tfjs-backend-wasm.wasm': WASM + 'tfjs-backend-wasm.wasm', 'tfjs-backend-wasm-simd.wasm': WASM + 'tfjs-backend-wasm-simd.wasm', 'tfjs-backend-wasm-threaded-simd.wasm': WASM + 'tfjs-backend-wasm-simd.wasm' });

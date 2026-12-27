@@ -8359,6 +8359,7 @@ function pageSet(s, n) {
 const pageText = (L) => { const out = []; for (let i = 0; i < L.length;) { let j = i; while (L[j + 1] === L[j] + 1) j++; out.push(j > i ? `${L[i]}–${L[j]}` : `${L[i]}`); i = j + 1; } return out.join(', '); };
 function omrPickBar() {
   const P = omr.pages, open = P.filter((p) => !p.res && !p.pend), on = !omr.busy && !omr.stream && !omr.crop && P.length > 1 && open.length > 0 && !omr.plain, b = $('omrPick'); b.classList.toggle('hidden', !on); if (!on) return;
+  b.querySelector('[data-p=one]').textContent = `Nur Seite ${omr.cur + 1}`; b.querySelector('[data-p=one]').classList.toggle('hidden', omr.cur < 0);
   const i = b.querySelector('input'); if (document.activeElement !== i) { i.value = pageText(P.map((p, k) => (p.res || p.skip ? 0 : k + 1)).filter(Boolean)); i.classList.remove('bad'); }
 }
 const omrPickSet = (f) => { omr.pages.forEach((p, i) => { if (!p.res) p.skip = !f(p, i); }); omrTray(); omrKeep(); };

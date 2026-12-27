@@ -1,6 +1,11 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 172, items: [
+    'Partituren lesen: Stimmen werden sicherer zugeordnet, auch bei nur einer Seite, großer Trommel oder Sopran und Alt auf einer Zeile.',
+    'Partituren lesen geht schneller, vor allem an PCs mit vielen Prozessorkernen. Laptops mit zwei Grafikchips werden nach dem starken gefragt.',
+    'Behoben: Selten wurde ein Takt mit sehr kurzen Noten zu lang, dann verschob sich alles danach.',
+  ] },
   { v: 171, items: [
     'Noten erkennen: Orchesterpartituren. Cantoro liest auf jeder Seite die Instrumente am Rand und ordnet die Zeilen richtig zu, auch wenn Stimmen fehlen.',
     'Bei Partituren kannst du nach dem Lesen „Nur die Singstimmen“ übernehmen.',
