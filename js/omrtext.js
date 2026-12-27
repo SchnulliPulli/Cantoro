@@ -77,10 +77,12 @@ export async function words(canvas0, psm, list = '', wait = 60) {
 // bar lines drawn through the text (choir with a piano, two staves with a brace) would take the letters they touch with them
 function unline(g, w, h, S) {
   const v = []; for (let i = 0; i < g.length; i += 7) v.push(g[i]); v.sort((a, b) => a - b); const paper = v[Math.floor(v.length * 0.8)], ink = v[Math.floor(v.length * 0.004)], T = paper - (paper - ink) * 0.4; if (paper - ink < 40) return;
+  // a stroke is darker than the paper beside it on both sides; a shadow on a photo is not, there the letters would be lost
+  const mid = (x) => { const c = []; for (let y = 0; y < h; y++) c.push(g[y * w + Math.max(0, Math.min(w - 1, x))]); return c.sort((a, b) => a - b)[h >> 1]; }, stroke = (a, b) => { let m = 255; for (let x = a; x <= b; x++) m = Math.min(m, mid(x)); const d = Math.max(2, Math.round(S * 0.25)); return Math.min(Math.max(mid(a - d), mid(a - 2 * d)), Math.max(mid(b + d), mid(b + 2 * d))) - m > (paper - ink) * 0.25; };
   const on = new Uint8Array(w); for (let x = 1; x < w - 1; x++) { let n = 0; for (let y = 0; y < h; y++) if (Math.min(g[y * w + x - 1], g[y * w + x], g[y * w + x + 1]) < T) n++; on[x] = n >= h * 0.96 ? 1 : 0; }
   for (let a = 0; a < w; a++) {
     if (!on[a]) continue; let b = a; while (b + 1 < w && on[b + 1]) b++;
-    if (b - a <= S * 0.55) { const l = Math.max(0, a - 1), r = Math.min(w - 1, b + 1); for (let y = 0; y < h; y++) { const p = g[y * w + l], q = g[y * w + r]; for (let x = l + 1; x < r; x++) g[y * w + x] = Math.max(p, q); } } // a stroke that goes on at both sides belongs to a letter
+    if (b - a <= S * 0.55 && stroke(a, b)) { const l = Math.max(0, a - 1), r = Math.min(w - 1, b + 1); for (let y = 0; y < h; y++) { const p = g[y * w + l], q = g[y * w + r]; for (let x = l + 1; x < r; x++) g[y * w + x] = Math.max(p, q); } } // a stroke that goes on at both sides belongs to a letter
     a = b;
   }
 }
@@ -170,6 +172,16 @@ function shapeOf(lab, W, o, id) {
   const mid = row(0.5), up = ink(0, 0.26), dn = ink(0.76, 1);
   if (mid === 3 && dn < 0.7) return 'm'; if (mid !== 2) return null; return dn > up + 0.25 ? 'u' : up > dn + 0.25 ? 'n' : null;
 }
+/** dark signs of a picture: { x0, x1, y0, y1, w, h, n } */
+function signs(c, T = 120) {
+  const W = c.width, h = c.height, px = c.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, W, h).data, lab = new Uint8Array(W * h), st = new Int32Array(W * h), C = [];
+  for (let i0 = 0; i0 < W * h; i0++) {
+    if (lab[i0] || px[i0 * 4] > T) continue; const o = { x0: W, x1: 0, y0: h, y1: 0, n: 0 }; let n = 0; st[n++] = i0; lab[i0] = 1;
+    while (n) { const q = st[--n], x = q % W, y = (q - x) / W; o.n++; o.x0 = Math.min(o.x0, x); o.x1 = Math.max(o.x1, x); o.y0 = Math.min(o.y0, y); o.y1 = Math.max(o.y1, y); for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { const X = x + a, Y = y + b, r = Y * W + X; if (X >= 0 && Y >= 0 && X < W && Y < h && !lab[r] && px[r * 4] <= T) { lab[r] = 1; st[n++] = r; } } }
+    o.w = o.x1 - o.x0 + 1; o.h = o.y1 - o.y0 + 1; C.push(o);
+  }
+  return C;
+}
 // ----- signs above a line: printed bar numbers, section letters and numbers (often in a box) -----
 async function shortText(c, x0, y0, x1, y1, h, list, frame = 0) {
   const z = Math.min(3, 34 / h), m = 18, o = document.createElement('canvas'), w = x1 - x0 + 1, H = y1 - y0 + 1; o.width = Math.ceil(w * z) + 2 * m; o.height = Math.ceil(H * z) + 2 * m;
@@ -229,6 +241,8 @@ async function readRow(R, joined) {
   o.back = (b) => b;
   return { pos, w: await words(o, 7) };
 }
+/** the name of a chord */
+const CHD = /^[A-H](#|b|♯|♭|is|es|s)?(maj|min|dim|aug|sus|add|m|M|°|ø|\+|-)?(7|9|6|11|13|5|4|2|maj7|sus4|sus2|7sus4)?(\/[A-H](#|b|♯|♭)?)?$/;
 const bare = (t) => t.replace(/ı/g, 'i').replace(/[|\\{}\[\]<>=*@#©/+~_^]/g, '').replace(/^[-–—.,;:'’‚`"]+(?=\p{L})/u, '').replace(/[-–—]+$/, '');
 async function lyricWords(R) {
   const n = R.chunks.length, A = await readRow(R, false), t = Array(n).fill(''), cf = Array(n).fill(0);
@@ -283,6 +297,8 @@ async function lyricWords(R) {
     const wi = (q) => q.x1 - q.x0 + 1, em = (x) => [...x].reduce((s, c) => s + (/[ijlI.,;:'’ftr]/.test(c) ? 0.55 : /[mwMW]/.test(c) ? 1.6 : 1), 0), err = (x, y) => Math.abs(Math.log((wi(R.chunks[i]) / em(x)) / (wi(R.chunks[i + 1]) / em(y))));
     const a = t[i].slice(0, -1), b = t[i].slice(-1) + t[i + 1]; if (err(a, b) + 0.12 < err(t[i], t[i + 1])) { t[i] = a; t[i + 1] = b; }
   }
+  // nobody sings a zero: "2. O seht"
+  for (let i = 0; i < Math.min(2, n); i++) t[i] = t[i].replace(/^(\W*\d{1,2}\s*[.,)]\s*)?0([,!]?)$/, '$1O$2');
   // the number of the verse in front of the first word
   const no = /^\W*(\d{1,2})\s*[.,):]?\s*(?=$|\p{L})/u.exec(t[0] || ''), one = !no && /^[lIiJ|!]\s*[.,]/.exec(t[0] || ''); if (no || one) { t[0] = t[0].slice((no || one)[0].length); if (!letters(t[0])) t[0] = ''; }
   const res = R.chunks.map((q, i) => ({ t: bare(t[i]), x: R.back((q.x0 + q.x1) / 2), x0: R.back(q.x0), x1: R.back(q.x1), hy: q.hy, c: cf[i] })).filter((q) => letters(q.t));
@@ -343,7 +359,7 @@ const capital = (t) => (t === t.toUpperCase() ? t.toLowerCase().replace(/(?<!\p{
 // a well-known name with a letter or two read wrong: "FRANZ SCHUB! ORT"
 const famous = (t) => { const f = (q) => norm(q).replace(/[^\p{L}]/gu, ''), a = f(t); if (a.length < 9) return ''; const l = people().map((p) => [dist(a, f(p)), p]).sort((x, y) => x[0] - y[0])[0]; return l && l[0] <= a.length * 0.17 ? l[1] : ''; };
 const name = (t) => t.replace(/\((.*?)\)/g, '').trim();
-function heading(L, res, S, out) {
+function heading(L, res, S, out, nums = []) {
   const l0 = Math.min(...res.staves.map((s) => s.left)), r0 = Math.max(...res.staves.map((s) => s.right)), W = r0 - l0, mid = (l0 + r0) / 2, first = res.staves[0];
   const isTempo = (l) => { const w = l.t.replace(/[^\p{L}\s]/gu, ' ').split(/\s+/).filter((q, i) => q.length > 1 || (!i && q)); // the note before "=" is read as a letter
     return w.length && w.some((q) => MAIN.test(q)) && w.every((q) => TEMPO.test(q)); };
@@ -363,7 +379,9 @@ function heading(L, res, S, out) {
   const cand = rest.filter((l) => letters(l.t) >= 3 && !/©|copyright|verlag|verlag|www\.|isbn/i.test(l.t) && !(out.composer && famous(l.t) && letters(l.t) < famous(l.t).length + 8)); // the name once more is no title
   cand.forEach((l) => { l.s = cap(l) * (1 + 0.35 * (1 - Math.min(1, Math.abs(cx(l) - mid) / (W * 0.5)))) * (right(l) ? 0.6 : 1); });
   const ti = cand.sort((a, b) => b.s - a.s)[0];
-  if (ti && (ti.s > S * 1.1 || cand.length === 1 || !right(ti))) { out.title = ti.t.replace(/(\p{L}{2,})- (?=\p{Lu}\p{L})/gu, '$1-'); rest = rest.filter((l) => l !== ti); }
+  if (ti && (ti.s > S * 1.1 || cand.length === 1 || !right(ti))) { out.title = ti.t.replace(/(\p{L}{2,})- (?=\p{Lu}\p{L})/gu, '$1-'); rest = rest.filter((l) => l !== ti);
+    // the number of the song beside it, about as big
+    const no = /^[„"»(]?\p{Lu}.*\p{Ll}/u.test(out.title) && nums.filter((q) => { const h = q.y1 - q.y0; return h > S * 1.6 && h > cap(ti) * 0.7 && Math.abs((q.y0 + q.y1) / 2 - ti.y) < h * 0.8; }).sort((a, b) => b.y1 - b.y0 - a.y1 + a.y0)[0]; if (no && !out.title.includes(no.t.replace(/\.$/, ''))) out.title = no.t.replace(/\.$/, '') + ' ' + out.title; }
   if (out.title && KIND.test(out.title)) { const u = rest.filter((l) => l.y > ti.y && l.y - ti.y < S * 9 && !right(l) && letters(l.t) > 3 && cap(l) > cap(ti) * 0.6 && !/^[(<⟨]/.test(l.t)).sort((a, b) => a.y - b.y)[0]; if (u) { out.subtitle = out.title; out.title = unquote(u.t); rest = rest.filter((l) => l !== u); } }
   // composer: at the right; years below the name belong to it
   const rs = rest.filter((l) => right(l) && !/©|copyright/i.test(l.t) && !(ti && l.y > ti.y + S * 40)).sort((a, b) => a.y - b.y);
@@ -386,6 +404,23 @@ export function fits(w, s, S) {
   let a = new Float64Array(N.length + 1);
   for (const q of w) { const b = new Float64Array(N.length + 1); b[0] = a[0] + M; for (let j = 1; j <= N.length; j++) b[j] = Math.min(b[j - 1], a[j] + M, a[j - 1] + cost(q, N[j - 1])); a = b; }
   return 1 - a[N.length] / (w.length * M);
+}
+/** rows of sung words above the topmost staff of the systems: [{ i: staff, up: how far above it, xs }]. Only when they stand there
+ *  above the first system and above most of the others, and nothing under that staff fits its notes as well */
+export function wordsOver(A, res, S) {
+  const st = res.staves, W = A.filter((q) => q.c > 45 && letters(q.t) && !CHD.test(q.t) && !known(q.t) && !MAIN.test(pure(q.t))), pts = (l) => l.map((q) => ({ x: (q.x0 + q.x1) / 2, x0: q.x0 })).sort((a, b) => a.x - b.x);
+  const best = (s, L) => { L.sort((a, b) => a.d - b.d); const G = []; for (const o of L) { const g = G[G.length - 1]; if (g && o.d - g.d < 0.75) { g.q.push(o.q); g.v.push(o.d); g.d = g.v[g.v.length >> 1]; } else G.push({ d: o.d, v: [o.d], q: [o.q] }); }
+    return G.filter((g) => g.q.length > 2).map((g) => ({ ...g, f: fits(pts(g.q), s, S), wide: (Math.max(...g.q.map((q) => q.x1)) - Math.min(...g.q.map((q) => q.x0))) / (s.right - s.left) })).sort((a, b) => b.f * Math.min(8, b.q.length) - a.f * Math.min(8, a.q.length))[0] || null; };
+  const R = res.systems.map((sy) => {
+    const s = st[sy.staves[0]], near = W.map((q) => ({ q, x: (q.x0 + q.x1) / 2, y: (q.y0 + q.y1) / 2 })).filter((o) => o.x > s.left && o.x < s.right + S * 2);
+    const free = (o, a, b) => !st.some((t) => t !== s && o.x > t.left && o.x < t.right && t.botAt(o.x) > a - S * 0.3 && t.topAt(o.x) < b + S * 0.3);
+    return { i: sy.staves[0], a: best(s, near.map((o) => ({ q: o.q, d: (s.topAt(o.x) - o.y) / S, o })).filter((x) => x.d > 0.8 && x.d < 8 && free(x.o, x.o.y, s.topAt(x.o.x)))), b: best(s, near.map((o) => ({ q: o.q, d: (o.y - s.botAt(o.x)) / S, o })).filter((x) => x.d > 0.8 && x.d < 8 && free(x.o, s.botAt(x.o.x), x.o.y))) };
+  });
+  const f = R[0] && R[0].a; if (!f || f.q.length < 4 || f.f < 0.5 || f.wide < 0.45) return [];
+  const U = R.filter((r) => r.a && r.a.f > 0.42 && Math.abs(r.a.d - f.d) < 1.6), sum = (k) => R.reduce((t, r) => t + (r[k] ? r[k].f * Math.min(8, r[k].q.length) : 0), 0);
+  if (U.length < R.length * 0.6 || sum('a') < sum('b') * 1.4) return [];
+  const d = U.map((r) => r.a.d).sort((a, b) => a - b)[U.length >> 1];
+  return R.map((r) => { const own = U.includes(r); return { i: r.i, up: own ? r.a.d : d, xs: own ? r.a.q.map((q) => [q.x0, q.x1]) : [] }; });
 }
 // which verse a line is: by the printed numbers, otherwise by its place among the lines of the system that has the most
 function verses(out, res, st, first) {
@@ -443,6 +478,11 @@ async function outside(out, res, st, full, k, S, S0, z, scale, A0, T) {
     for (const l of [...L]) if (l.w.length === 1 && /^\d{1,2}[.)]?$/.test(l.w[0].t)) { const o = L.filter((q) => q !== l && q.x0 > l.x0 && q.x0 - l.x1 < l.h * 5 && Math.abs(q.y0 + q.y1 - l.y0 - l.y1) < l.h * 1.4).sort((p, q) => p.x0 - q.x0)[0]; if (o) { o.w.unshift(l.w[0]); o.x0 = l.x0; L.splice(L.indexOf(l), 1); } }
     const hs = L.map((l) => l.y1 - l.y0).sort((p, q) => p - q), hh = hs[hs.length >> 1] || 1;
     for (const l of L) { l.t = l.w.map((q) => q.t).join(' ').replace(/ı/g, 'i').replace(/ [|)] /g, ' / ').replace(/[|\\{}\[\]<>=*@#+~_^]/g, '').replace(/\s+([,.;:!?])/g, '$1').replace(/\s{2,}/g, ' ').trim(); const m = l.w.reduce((s, q) => s + q.t.length, 0); l.c = l.w.reduce((s, q) => s + q.c * q.t.length, 0) / m; }
+    // a line of credits that was read in pieces; words lost between them are known from the look at the whole page
+    for (const l of [...L]) if (L.includes(l) && /^(text|worte|melodie|weise|musik)\b.*:/i.test(l.t)) for (;;) {
+      const hh = l.y1 - l.y0, y = (o) => (o.y0 + o.y1) / 2, e = l.w[l.w.length - 1], o = L.filter((q) => q !== l && q.x0 > l.x1 - hh && q.x0 - l.x1 < hh * 9 && Math.abs(y(q.w[0]) - y(e)) < hh * 0.8 && letters(q.t) > 3).sort((p, q) => p.x0 - q.x0)[0]; if (!o) break;
+      const gap = A0.filter((q) => q.c > 40 && q.x0 > l.x1 - hh * 0.3 && q.x1 < o.x0 + hh * 0.3 && Math.abs(y(q) - y(e)) < hh * 0.8).sort((p, q) => p.x0 - q.x0); L.splice(L.indexOf(o), 1); l.w.push(...gap, ...o.w); l.x1 = o.x1; l.t = [l.t, ...gap.map((q) => q.t), o.t].join(' '); l.y0 = Math.min(l.y0, o.y0); l.y1 = Math.max(l.y1, o.y1);
+    }
     for (const l of [...L]) { const c = credit(l.t); if (c) { L.splice(L.indexOf(l), 1); (out.credits = out.credits || []).push({ after: gi, ...c }); } }
     const run = await paragraphs(L, h, (v, y) => v / k - (y ? F.y0 : F.x0), async (a0, b0, a1, b1) => (await words(cutSoft(F, a0, b0, a1, b1, Math.max(1, Math.min(3.4, 38 / h))), 7)).filter((q) => q.c > 0 || /\p{L}/u.test(q.t)).map((q) => ({ ...q, x0: q.x0 * k, x1: q.x1 * k })));
     if (run && run.length) { for (const q of run) all.push({ no: q.no, after: gi, poem: true, t: verse(q.T), x0: Math.min(...L.map((l) => l.x0)), x1: Math.max(...L.map((l) => l.x1)), y0: (q.y0 + F.y0) * k, y1: (q.y1 + F.y0) * k }); continue; }
@@ -488,13 +528,15 @@ export async function readTexts(res, { first = true, onProgress = null } = {}) {
     return R.flat();
   }
   const above = signsAbove(full, res, k, S, z).then(step, (e) => { console.warn('Taktzahlen:', e); return {}; });
-  const [A, T, B0, N0] = await Promise.all([
+  const [A1, T1, B1, N0] = await Promise.all([
     sparse(),
     ...(first ? [words(cutSoft(full, 0, 0, full.w, yT - S * 0.6, z), 3),
       // the line right above the first staff (tempo) once more, the big title next to it disturbs
       words(cutSoft(full, 0, yT - S * 6, full.w * 0.75, yT - S * 0.4, z * 1.2), 11),
       words(cutSoft(full, 0, a0.pts[0].t / k - S * 2, lf - S * 0.5, e0.pts[0].b / k + S * 2, z), 11)] : []),
   ].map((p) => p.then(scale).catch((e) => { console.warn('Text auf dem Blatt:', e); return []; }).then(step))); // one part that fails does not take the others with it
+  // sung words that stand above the notes (organ books, a solo line over the piano): they are neither a heading nor words of the system before
+  const over = wordsOver(A1, res, S0), sung = (q) => { const x = (q.x0 + q.x1) / 2, y = (q.y0 + q.y1) / 2; return over.some((o) => { const s = st[o.i]; return x > s.left - S0 && x < s.right + S0 * 3 && Math.abs((s.topAt(x) - y) / S0 - o.up) < 1.1; }); }, [A, T, B0] = [A1, T1 || [], B1 || []].map((l) => (over.length ? l.filter((q) => !sung(q)) : l));
   if (first) {
     const B = B0.filter((q) => q.y0 > (yT - S * 5.6) * k);
     for (const q of [...A, ...B]) if (q.c > 70 && q.y1 < yT * k && !T.some((o) => o.c > 40 && o.x0 < q.x1 && o.x1 > q.x0 && o.y0 < q.y1 && o.y1 > q.y0)) T.push(q);
@@ -502,10 +544,11 @@ export async function readTexts(res, { first = true, onProgress = null } = {}) {
     const near = T.filter((q) => q.y1 > (yT - S * 7) * k), eq = near.map((q) => q.t).join(' ').match(/=\s*(?:ca\.?\s*)?(\d{2,3})\b/);
     heads = rows(T.filter((q) => q.c > 40 && !/^[^\p{L}\p{N}©/&–-]+$/u.test(q.t)), S0);
     // the end of another song stands above: its verses and names are no heading
-    const poem = heads.filter((l) => strokes(l.t)), low = poem.length > 1 ? Math.max(...poem.map((l) => l.y)) : -1e9; heading(heads.filter((l) => l.y > low && !(low > 0 && (credit(l.t) || /\b1[4-9]\d\d\b/.test(l.t)))), res, S0, out);
+    const poem = heads.filter((l) => strokes(l.t)), low = poem.length > 1 ? Math.max(...poem.map((l) => l.y)) : -1e9; heading(heads.filter((l) => l.y > low && !(low > 0 && (credit(l.t) || /\b1[4-9]\d\d\b/.test(l.t)))), res, S0, out, T.filter((q) => q.c > 40 && /^\d{1,3}[a-z]?\.?$/.test(q.t)));
     if (eq && +eq[1] >= 30 && +eq[1] <= 240) out.bpm = +eq[1];
     // names in front of the first system
-    const N = N0.filter((q) => q.c > 45 && /[\p{L}|]/u.test(q.t));
+    // (a letter much bigger than any name is the letter of a section)
+    const N = N0.filter((q) => q.c > 45 && /[\p{L}|]/u.test(q.t) && !(letters(q.t) < 3 && q.y1 - q.y0 > S0 * 2.6));
     const L = []; for (const q of N) { const y = (q.y0 + q.y1) / 2; const idx = res.systems[0].staves; let b = null, bd = S0 * 3.2; idx.forEach((i) => { const m = (st[i].pts[0].t + st[i].pts[0].b) / 2, d = Math.abs(m - y); if (d < bd) { bd = d; b = i; } }); if (b == null) b = 'brace'; (L[b] || (L[b] = [])).push(q); }
     for (const i of Object.keys(L)) {
       const g = L[i].sort((p, q) => (Math.abs(p.y0 - q.y0) < S0 ? p.x0 - q.x0 : p.y0 - q.y0)).map((q) => q.t);
@@ -543,7 +586,7 @@ export async function readTexts(res, { first = true, onProgress = null } = {}) {
       const from = n ? Y[n - 1].bot + S0 * 3 : 0, room = (y.top - from) / S0; if (!n && first) { if (out.title) O.push({ sys: y.i, title: out.title, big: 9, room, top: true }); continue; } if (room < (n ? 9 : 13)) continue;
       // cheap look first: is there anything but the verses of the line before?
       let W = n ? A.filter((q) => q.y0 > from && q.y1 < y.top - S0 * 0.5) : null; if (n && !W.some((q) => q.c > 50 && letters(q.t) > 1 && (q.y1 - q.y0 > h * 1.2 || /^(nr|no)\b|^\d+\.?$|^[IVX]+\.$/i.test(q.t)))) continue;
-      W = scale(await words(cutSoft(full, 0, from / k, full.w, y.top / k - S * 0.6, z), 3)); const L = rows(W.filter((q) => q.c > 40 && !/^[^\p{L}\p{N}]+$/u.test(q.t)), S0);
+      W = scale(await words(cutSoft(full, 0, from / k, full.w, y.top / k - S * 0.6, z), 3)).filter((q) => !sung(q)); const L = rows(W.filter((q) => q.c > 40 && !/^[^\p{L}\p{N}]+$/u.test(q.t)), S0);
       const tempo = (l) => l.w.some((q) => MAIN.test(pure(q.t))) && y.top - l.y < S0 * 6, verse = (l) => n && l.w.length > 4 && l.y < from + S0 * 3, p = partTitle(L, { S: S0, h, mid: (l0 + r0) / 2, W: r0 - l0, skip: (l) => tempo(l) || verse(l) || strokes(l.t) > 0 }); if (!p) continue;
       const q = W.find((o) => MAIN.test(pure(o.t)) && y.top - o.y1 < S0 * 5); if (q) { p.tempo = q; } O.push({ sys: y.i, room, top: !n, ...p });
     }
@@ -568,9 +611,19 @@ export async function readTexts(res, { first = true, onProgress = null } = {}) {
     // editor, publisher, duration …
     const more = foot.filter((l) => l !== c && l.c > 60 && letters(l.t) >= 5 && /herausgeber|hrsg|herausgegeben|edited|editor|dauer|duration|durée|min\.|verlag|edition|publish|rechte|rights|droits/i.test(l.t)).map((l) => l.t.slice(0, 100)); if (more.length) out.copyright = [out.copyright, ...more].filter(Boolean).join(' · ').slice(0, 320); }
   // chord names above the singing line (lead sheets): only when most of what stands there are chords
-  const CHD = /^[A-H](#|b|♯|♭|is|es|s)?(maj|min|dim|aug|sus|add|m|M|°|ø|\+|-)?(7|9|6|11|13|5|4|2|maj7|sus4|sus2|7sus4)?(\/[A-H](#|b|♯|♭)?)?$/;
   { const T = A.filter((q) => !used.has(q) && q.c > 35 && res.systems.some((sy) => { const s = st[sy.staves[0]], x = (q.x0 + q.x1) / 2, y = (q.y0 + q.y1) / 2, d = s.topAt(x) - y; return x > s.left && x < s.right && d > S0 * 0.8 && d < S0 * 7; })), ch = T.filter((q) => CHD.test(q.t)); if (ch.length >= 4 && ch.length > T.length * 0.55) out.chords = ch.map((q) => ({ x: q.x0, y: (q.y0 + q.y1) / 2, t: q.t.replace('♯', '#').replace('♭', 'b') })); }
   Object.assign(out, await above); P(0.5);
+  // big letters in the margin: the sections of the sheet (setting A, setting B)
+  { const side = (sy) => { const L = sy.staves.map((i) => st[i]); return { x: Math.min(...L.map((s) => s.left)), y0: Math.min(...L.map((s) => s.pts[0].t)), y1: Math.max(...L.map((s) => s.pts[0].b)) }; }, big = (q, b) => /^[A-H]$/.test(q.t) && q.y1 - q.y0 > S0 * 2.6 && q.y1 - q.y0 < S0 * 7 && q.x1 < b.x && b.x - q.x1 < S0 * 12 && (q.y0 + q.y1) / 2 > b.y0 && (q.y0 + q.y1) / 2 < b.y1, F = res.systems.map((sy) => { const b = side(sy), q = A.find((o) => o.c > 75 && big(o, b)); return q ? q.t : ''; });
+    if (F.some(Boolean) && !(out.reh || []).length) { // the others are looked for one by one: a single sign of the same size
+      const hF = Math.max(...res.systems.flatMap((sy) => { const b = side(sy); return A.filter((o) => o.c > 75 && big(o, b)).map((o) => o.y1 - o.y0); })) / k, zF = 34 / hF;
+      await Promise.all(res.systems.map(async (sy, i) => {
+        const b = side(sy); if (F[i] || b.x / k < S * 3) return; const c = await cutSoft(full, Math.max(0, b.x / k - S * 9), b.y0 / k, b.x / k - S * 0.8, b.y1 / k, zF); if (!c) return;
+        const o = signs(c).filter((q) => q.h > 34 * 0.72 && q.h < 34 * 1.3 && q.w > 34 * 0.35 && q.w < 34 * 1.4 && q.n > q.w * q.h * 0.15 && q.x1 < c.width - 23 && q.x0 > 21); if (o.length !== 1) return;
+        const r = await shortText(c, o[0].x0 - 2, o[0].y0 - 2, o[0].x1 + 2, o[0].y1 + 2, o[0].h, 'ABCDEFGH').catch(() => null); if (r && /^[A-H]$/.test(r.t) && r.c > 60) F[i] = r.t;
+      }));
+      const L = F.map((t, sys) => ({ sys, t })).filter((q) => q.t); if (L.length > 1 && L.every((q, i) => !i || q.t > L[i - 1].t)) out.reh = L.map(({ sys, t }) => { const s = st[res.systems[sys].staves[0]], x = Math.min(...s.H.map((h) => h.x), s.right) - S0 * 0.5; return { sys, x, x0: x, t, box: false }; });
+    } }
   // lyrics: rows of words below a staff, at about the same distance everywhere on the page
   const at = []; // {i, d}
   res.systems.forEach((sy) => sy.staves.forEach((i, j) => {
@@ -588,6 +641,7 @@ export async function readTexts(res, { first = true, onProgress = null } = {}) {
       if (o && !o.up ? c.d - o.d >= (own ? 2.6 : 3.2) : W.length > 2 ? fits(W, st[lo], S0) > fits(W, st[i], S0) + 0.25 : u < c.d * 0.5) { c.up = lo; ups.push(c); }
     });
   })); for (const c of ups) at.splice(at.indexOf(c), 1);
+  for (const o of over) ups.push({ i: o.i, j: 0, d: -o.up - (st[o.i].bottom - st[o.i].top) / S0, n: o.xs.length, v: [o.up], xs: o.xs, up: o.i });
   // often only one voice of several has words: compared with the notes of the same place in every system
   const onsets = (s) => { let n = 0, l = -1e9; for (const x of s.H.map((h) => h.x).sort((a, b) => a - b)) if (x - l > S0) { n++; l = x; } return n; };
   // in an unusual place, only here and there: read as well, then the notes decide
@@ -605,7 +659,7 @@ export async function readTexts(res, { first = true, onProgress = null } = {}) {
   for (const i of new Set(ok.map((c) => c.i))) { const l = ok.filter((c) => c.i === i).sort((a, b) => a.d - b.d), g = l.slice(1).map((c, n) => c.d - l[n].d), m = [...g].sort((a, b) => a - b)[(g.length - 1) >> 1]; const e = g.findIndex((x, n) => n && x > Math.max(3.1, m * 1.5)); if (e > 0) for (const c of l.slice(e + 1)) { ok.splice(ok.indexOf(c), 1); if (good.includes(c)) good.splice(good.indexOf(c), 1); } }
   // rows the first look missed (sung syllables that are no words, one verse of several): looked for where the other systems and voices have theirs
   // the look at the whole page gave nothing (too big for a small device): the rows are found by their ink alone
-  if (A.length < 4) for (const sy of res.systems) for (const [j, i] of sy.staves.entries()) {
+  if (A1.length < 4) for (const sy of res.systems) for (const [j, i] of sy.staves.entries()) {
     const s = st[i], lo = st[sy.staves[j + 1]], x = (s.left + s.right) / 2, room = lo ? (lo.topAt(x) - s.botAt(x)) / S0 : 9;
     for (const d of [2.6, 4.2, 5.4]) {
       if (d > room - 0.8) break; await breath(); const R = lyricRow(full, s, st, k, d, 1.3, S, Math.max(z, Math.min(3.4, 36 / S))); if (!R || R.d < 0.9 || ok.some((c) => c.i === i && Math.abs(c.d - R.d) < 1.2)) continue;
@@ -647,7 +701,7 @@ export async function readTexts(res, { first = true, onProgress = null } = {}) {
     for (const m of read) if (m.c.of) { const two = read.filter((q) => m.c.of.includes(q.c)); if (sure(m.w, m.c.i) > Math.max(...two.map((q) => sure(q.w, q.c.i)))) { two.forEach((q) => lost.add(q)); if (two.some((q) => good.includes(q.c))) good.push(m.c); } else lost.add(m); }
     for (const { c, w } of read.filter((q) => !lost.has(q)).sort((a, b) => a.c.i - b.c.i || a.c.d - b.c.d)) {
       if (w.length && w.filter((q) => isMark(q.t)).length > w.length * 0.6) continue; // "espressivo crescendo", "ppp mp f"
-      if (c.up != null) { const x = (st[c.i].left + st[c.i].right) / 2; const g = w.length && (w.length < 3 ? 0.31 : fits(w, st[c.up], S0)), n = { staff: c.up, up: true, d: c.d - (st[c.up].botAt(x) - st[c.i].botAt(x)) / S0, verse: 1, w, q: g * w.reduce((a, q) => a + (letters(q.t) > 1 ? q.c : 0), 0) }; // one line only: expression marks stand there as well
+      if (c.up != null) { const x = (st[c.i].left + st[c.i].right) / 2; const g = w.length && (w.length < 3 ? 0.31 : fits(w, st[c.up], S0)), n = { staff: c.up, up: true, d: c.d - (st[c.up].botAt(x) - st[c.i].botAt(x)) / S0, verse: 1, w, ...(c.up === c.i && w.no ? { lab: Math.abs(w.no) } : {}), q: g * w.reduce((a, q) => a + (letters(q.t) > 1 ? q.c : 0), 0) }; // one line only: expression marks stand there as well
         const o = out.lyr.find((l) => l.up && l.staff === c.up && !(l.w[0].x > w[w.length - 1].x || l.w[l.w.length - 1].x < w[0].x)); if (g > 0.3 && !(o && o.q >= n.q)) { if (o) out.lyr.splice(out.lyr.indexOf(o), 1); out.lyr.push(n); } continue; }
       const sy = res.systems.find((q) => q.staves.includes(c.i)).staves, f = fits(w, st[c.i], S0), lo = sy[sy.indexOf(c.i) + 1], fl = lo != null && !own.has(lo) ? fits(w, st[lo], S0) : 0;
       if ((w.edge && w.length > 3) || w.filter((q) => /^[/|]$/.test(q.t) || /\p{L}[,;.]\/$/u.test(q.t)).length) continue; // begins under the clef and has no divided words: a verse printed as text

@@ -57,10 +57,14 @@ export function songsOf(n, line, above) {
   const out = []; for (let i = 0; i < n; i++) { const t = line(i); if (plain(t).length < 9) continue; const l = above(i).find((q) => plain(q.t).length > 8 && alike(q.t, t)); if (l) out.push({ sys: i, title: l.t.trim() }); }
   return out;
 }
-/** "Text: … 1630; …" under a song. null: another line */
+/** "Text: … 1630; …" under a song, also "Text: … Melodie: … Satz A: …" in one line. null: another line */
 export function credit(t) {
-  const m = /^(text|worte|melodie|weise|musik|satz)( und (melodie|weise|satz|musik))?\s*:\s*(.{4,})$/i.exec(t); if (!m) return null;
-  const s = m[4].split(/;/)[0].trim(), tune = /melodie|weise|musik/i.test(m[1] + (m[3] || '')); return { ...(/text|worte/i.test(m[1]) ? { lyricist: s } : {}), ...(tune && !/\bNr\b/.test(s) ? { composer: s } : {}) };
+  if (!/^(text|worte|melodie|weise|musik|satz)\b/i.test(t)) return null; const o = {}, sets = [];
+  for (const q of t.split(/(?<=[.,;/]\.?\s*)(?=(?:text|worte|melodie|weise|musik|satz)(?:\s+(?:und\s+\p{L}+|[A-Z\d]))?\s*[:;]:?)/iu)) {
+    const m = /^(text|worte|melodie|weise|musik|satz)( und (melodie|weise|satz|musik))?(?: ([A-Z\d]))?\s*[:;]:?\s*(.{4,})$/i.exec(q.trim()); if (!m) continue;
+    const s = m[5].split(/;|\s*©/)[0].replace(/[\s.,/]+$/, '').replace(/(\b\p{Lu})$/u, '$1.').trim(), k = m[1] + (m[3] || ''); if (!s) continue; if (/text|worte/i.test(k)) o.lyricist = o.lyricist || s; if (/melodie|weise|musik/i.test(k) && !/\bNr\b/.test(s)) o.composer = o.composer || s; if (/satz/i.test(k)) sets.push(s + (m[4] ? ` (${m[4]})` : ''));
+  }
+  if (sets.length) o.arranger = sets.join(', '); return Object.keys(o).length ? o : /^(text|worte|melodie|weise|musik|satz)( und \S+)?\s*:/i.test(t) ? {} : null;
 }
 /** lines of print → a verse with one line for each line of the poem. Hymnals divide them by strokes */
 export const strokes = (t) => (t.match(/\s\/|\/\s/g) || []).length;

@@ -1,7 +1,8 @@
 // All verses under the notes or written out: node tests/strophen.test.mjs
 import assert from 'node:assert/strict';
 import { allUnder, writeOut, info } from '../js/strophen.js';
-import { numbered } from '../js/omrblock.js';
+import { numbered, credit } from '../js/omrblock.js';
+import { wordsOver } from '../js/omrtext.js';
 import { measures } from '../js/editor.js';
 const q = (m, lyr, d = 'q', x = {}) => ({ d, dots: 0, rest: false, n: [{ m }], ...(lyr ? { lyr } : {}), ...x }), r = (d) => ({ d, dots: 0, rest: true, n: [] });
 const piece = (ev, o = {}) => ({ title: 'T', beats: 4, beatType: 4, fifths: 0, parts: [{ name: 'M', staves: [{ clef: 'G', ev }] }], ...o });
@@ -20,4 +21,14 @@ const song = () => piece([q(60, 'Al-'), q(62, 'le'), q(64, 'Vö-'), q(65, 'gel')
   const sc = piece([q(60, '1. Ja', 'h', { ly2: '2. Nein' }), q(62, 'ja', 'q', { ly2: 'nein' }), q(62, 'ja', 'q', { ly2: 'nein' })]); assert.equal(writeOut(sc).done, 2); assert.equal(words(sc), '1. Ja ja ja 2. Nein nein nein'); }
 { // the number of a verse was lost in the dark: two verses in one
   const V = (n) => Array.from({ length: 6 }, (_, i) => `Zeile ${n} ${i},`).join('\n').replace(/,$/, '.'), N = numbered([{ no: 2, poem: true, t: V('a') }, { no: 3, poem: true, t: V('b').replace(/\.$/, '. LE - ') + V('c') + ' Y.STSCH' }], 1); assert.deepEqual(N.map((q) => q.no), [2, 3, 4]); assert.equal(N[1].t, V('b')); assert.equal(N[2].t, V('c')); }
+{ // everything in one line under the song
+  assert.deepEqual(credit('Text: Anna Muster 1811. Melodie: Otto Probe 1794; Leipzig 1832. Satz A: Eva Eins. Satz B; Udo Zwei. © Verlag'), { lyricist: 'Anna Muster 1811', composer: 'Otto Probe 1794', arranger: 'Eva Eins (A), Udo Zwei (B)' });
+  assert.deepEqual(credit('Text: Paul Gerhardt 1653'), { lyricist: 'Paul Gerhardt 1653' }); assert.equal(credit('Satzung des Vereins'), null);
+}
+{ // words above the notes (organ book), and the ordinary case with words below
+  const S = 10, xs = Array.from({ length: 10 }, (_, i) => 100 + i * 80), staff = (y) => ({ left: 50, right: 900, topAt: () => y, botAt: () => y + 40, H: xs.map((x) => ({ x })) });
+  const res = { staves: [100, 200, 500, 600].map(staff), systems: [{ staves: [0, 1] }, { staves: [2, 3] }] }, row = (y) => xs.map((x, i) => ({ t: ['ihr', 'Kin', 'der', 'lein', 'kom', 'met', 'doch', 'all', 'zur', 'Krip'][i], c: 95, x0: x - 12, x1: x + 12, y0: y, y1: y + 12 }));
+  assert.deepEqual(wordsOver([...row(65), ...row(465)], res, S).map((o) => [o.i, Math.round(o.up)]), [[0, 3], [2, 3]]);
+  assert.deepEqual(wordsOver([...row(165), ...row(565)], res, S), []); assert.deepEqual(wordsOver(row(465), res, S), []);
+}
 console.log('strophen: ok');

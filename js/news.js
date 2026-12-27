@@ -1,6 +1,11 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 176, items: [
+    'Noten erkennen: Liedtext, der über den Noten steht (Orgel- und Begleitbücher), wird jetzt gelesen und den Noten zugeordnet.',
+    'Die Liednummer neben dem Titel, Komponist und Bearbeiter unter dem Lied sowie die Buchstaben A, B … am Rand werden übernommen.',
+    'Fotos mit Schatten: Am dunklen Rand gehen keine Buchstaben mehr verloren.',
+  ] },
   { v: 175, items: [
     '„Singen“ heißt jetzt „Noten“ und hat ein neues Zeichen. Alles andere ist geblieben: Noten zeigen, blättern, einzeichnen, Auftritt.',
   ] },
