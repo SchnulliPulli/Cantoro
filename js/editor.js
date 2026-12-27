@@ -1,5 +1,6 @@
 // Cantoro notation editor: fast step entry (PC keys, touch piano, MIDI, singing),
 // real-time note recognition (play or sing to a metronome, quantised), MusicXML in/out.
+import { xmlDoc } from './xmldoc.js';
 import { penButton } from './stiftknopf.js';
 import { soundFor } from './sounds.js';
 import { loadOSMD } from './score.js';
@@ -1109,7 +1110,7 @@ function crossVoices(part) {
 // rarer signs are read as the nearest one the editor writes
 const dynOf = (s) => ({ pppp: 'ppp', ppppp: 'ppp', ffff: 'fff', fffff: 'fff', fz: 'sfz', sffz: 'sfz', rf: 'sf', rfz: 'sf', sfp: 'fp', sfpp: 'fp', pf: 'mf' }[s] || (/^(ppp|pp|p|mp|mf|f|ff|fff|sf|sfz|fp)$/.test(s) ? s : ''));
 export function fromMusicXML(xml) {
-  const doc = new DOMParser().parseFromString(xml, 'application/xml');
+  const doc = xmlDoc(xml);
   if (doc.querySelector('parsererror')) throw new Error('MusicXML konnte nicht gelesen werden');
   const txt = (el, sel) => { const x = el && el.querySelector(sel); return x ? x.textContent.trim() : ''; };
   const sc = newScore('voice');

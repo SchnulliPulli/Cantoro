@@ -1,6 +1,7 @@
 // The tempo of a piece and where it changes. Read from the file itself: the drawing library knows a tempo for whole bars only,
 // takes "half = 60" for "quarter = 60" and overlooks changes that stand outside of a text.
 // A list of changes: [{ m: bar from 0, o: place in the bar in whole notes, bpm: quarters per minute, w: words }]
+import { xmlDoc } from './xmldoc.js';
 const UNIT = { whole: 4, half: 2, quarter: 1, eighth: 0.5, '16th': 0.25, '32nd': 0.125, breve: 8 };
 export const WORDS = [['prestissimo', 200], ['presto', 176], ['vivacissimo', 168], ['vivace', 150], ['vivo', 150], ['allegretto', 116], ['allegro', 132], ['moderato', 104], ['andantino', 92], ['andante', 84], ['adagietto', 72], ['adagio', 66], ['larghetto', 62], ['largo', 50], ['lento', 54], ['grave', 44], ['maestoso', 88],
   ['sehr schnell', 160], ['schnell', 138], ['rasch', 132], ['lebhaft', 132], ['bewegt', 112], ['mäßig', 100], ['ruhig', 76], ['sehr langsam', 48], ['langsam', 58]];
@@ -18,7 +19,7 @@ export function tempoIn(el, now = 0) {
 }
 /** all tempo marks of a MusicXML file, the first one always at the start; guess: nothing was written there */
 export function writtenTempi(xml) {
-  const doc = typeof xml === 'string' ? new DOMParser().parseFromString(xml, 'application/xml') : xml, at = new Map(); let words = '';
+  const doc = typeof xml === 'string' ? xmlDoc(xml) : xml, at = new Map(); let words = '';
   for (const part of doc.querySelectorAll('score-partwise > part')) {
     let div = 1, m = -1;
     for (const bar of part.children) {

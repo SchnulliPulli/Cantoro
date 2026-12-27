@@ -1,6 +1,11 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 166, items: [
+    'Tempo behoben: Nach jedem „rit.“ blieb der Player langsamer, bei vielen davon fast bis zum Stillstand. Jetzt kommt das Tempo danach zurück.',
+    'Große Stücke öffnen etwa doppelt so schnell: Die sichtbaren Zeilen kommen zuerst, der Rest wird im Hintergrund gezeichnet.',
+    'Tempo ändern stockt nicht mehr, auch während ein langes Stück spielt. BPM lassen sich jetzt frei eintippen, auch weit über dem notierten Tempo.',
+  ] },
   { v: 165, items: [
     'Neue Versionen: Cantoro lädt sich jetzt von selbst neu und zeigt danach, was neu ist. Sind Noten offen oder läuft etwas, fragt es vorher.',
     'Behoben: Mit einem sehr großen Stück hing die App bei jedem Start. Es geht jetzt erst auf, wenn du es antippst. Alle anderen Stücke sind nach dem Neuladen doppelt so schnell da.',

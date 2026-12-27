@@ -1002,7 +1002,7 @@ async function openScoreNow(xml, piece) {
     score.lastWidth = $('osmd').clientWidth; syncVerses();
     currentPiece = piece;
     const ps = piece.settings || {};
-    $('tempo').value = ps.tempo || 100;
+    $('tempo').value = pctSpan(ps.tempo || 100);
     applyTempo();
     $('loopA').max = $('loopB').max = score.measureCount;
     $('loopA').value = ps.loopA || 1;
@@ -1155,7 +1155,9 @@ function showTempo() {
   document.querySelectorAll('.ue-seg [data-t]').forEach((q) => { const on = +q.dataset.t === Math.round(v); if (q.classList.contains('on') !== on) q.classList.toggle('on', on); });
   const P = $('tempoPop'); if (!P) return; const i = P.querySelector('#tpBpm'), p = P.querySelector('#tpPct'); if (document.activeElement !== i) i.value = b ? Math.round((b * v) / 100) : ''; if (document.activeElement !== p) p.value = Math.round(v); P.querySelector('#tpOrg').textContent = b ? `Notiert: ♩ = ${Math.round(b)}` : ''; P.querySelectorAll('[data-pc]').forEach((q) => q.classList.toggle('on', Math.abs(+q.dataset.pc - v) < 0.5));
 }
-function setTempo(v) { $('tempo').value = Math.max(25, Math.min(200, v)); applyTempo(); savePieceSettings({ tempo: Math.round(+$('tempo').value * 100) / 100 }); }
+// the slider goes from 25 to 200 %; a tempo that was typed in may be further away (Largo 40 practised at 100)
+function pctSpan(v) { const t = $('tempo'); t.max = v > 200 ? 500 : 200; t.min = v < 25 ? 5 : 25; return Math.max(+t.min, Math.min(+t.max, v)); }
+function setTempo(v) { $('tempo').value = pctSpan(v); applyTempo(); savePieceSettings({ tempo: Math.round(+$('tempo').value * 100) / 100 }); }
 $('tempo').oninput = () => setTempo(Math.round(+$('tempo').value));
 // tempo changes set while practising: kept with the piece, or written into the notes if they are open in the editor
 const docPiece = () => !!(currentPiece && currentPiece.id === 'doc:' + docs.active);
@@ -1172,7 +1174,7 @@ function tempoDialog(m = measHere().m) {
 }
 function tempoPop(btn) {
   let P = $('tempoPop'); if (P) { P.remove(); return; } P = document.createElement('div'); P.id = 'tempoPop'; P.className = 'tempo-pop'; P.setAttribute('role', 'dialog'); P.setAttribute('aria-label', 'Tempo');
-  P.innerHTML = `<div class="tp-r"><button class="btn" data-s="-5">−5</button><button class="btn" data-s="-1">−1</button><label><input id="tpBpm" type="number" inputmode="numeric" min="5" max="500" aria-label="Viertel pro Minute"><small>BPM</small></label><button class="btn" data-s="1">+1</button><button class="btn" data-s="5">+5</button></div><div class="tp-r tp-q">${[50, 60, 70, 80, 90, 100].map((q) => `<button data-pc="${q}">${q} %</button>`).join('')}</div><div class="tp-r"><label><input id="tpPct" type="number" inputmode="numeric" min="25" max="200" aria-label="Prozent"><small>%</small></label><button class="btn ghost" data-tap title="Im gewünschten Tempo mehrmals tippen">Tippen</button><span id="tpOrg" class="muted small"></span></div><div class="tp-l"><b>Tempo im Stück</b><div id="tpList"></div></div>`;
+  P.innerHTML = `<div class="tp-r"><button class="btn" data-s="-5">−5</button><button class="btn" data-s="-1">−1</button><label><input id="tpBpm" type="number" inputmode="numeric" min="5" max="500" aria-label="Viertel pro Minute"><small>BPM</small></label><button class="btn" data-s="1">+1</button><button class="btn" data-s="5">+5</button></div><div class="tp-r tp-q">${[50, 60, 70, 80, 90, 100].map((q) => `<button data-pc="${q}">${q} %</button>`).join('')}</div><div class="tp-r"><label><input id="tpPct" type="number" inputmode="numeric" min="5" max="500" aria-label="Prozent"><small>%</small></label><button class="btn ghost" data-tap title="Im gewünschten Tempo mehrmals tippen">Tippen</button><span id="tpOrg" class="muted small"></span></div><div class="tp-l"><b>Tempo im Stück</b><div id="tpList"></div></div>`;
   document.body.append(P); showTempo(); const r = btn.getBoundingClientRect(), w = P.offsetWidth, h = P.offsetHeight; P.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + 'px'; P.style.top = (r.bottom + 6 + h > innerHeight - 8 ? Math.max(8, r.top - h - 6) : r.bottom + 6) + 'px';
   if (score.steps.length) { const n = score.measureCount; tempoList(P.querySelector('#tpList'), { ico, bars: n, list: () => score.tempi || score.written || [], here: () => score.currentMeasure() - 1, no: (m) => m + 1, bar: (v) => v - 1, set: practiceTempi, own: () => !!score.tempi && !docPiece(), reset: () => practiceTempi(null) }); const put = () => { P.style.top = Math.max(8, Math.min(parseFloat(P.style.top), innerHeight - P.offsetHeight - 8)) + 'px'; }; put(); new ResizeObserver(put).observe(P); } else P.querySelector('.tp-l').remove();
   const bpm = (x) => { const b = bpmHere(); if (b && x > 0) setTempo((x / b) * 100); }; let taps = [];

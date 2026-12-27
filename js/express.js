@@ -1,6 +1,7 @@
 // Expressive performance of a score: dynamics, hairpins, rit./accel., fermatas, ornaments, grace notes,
 // articulation, swing and slight human irregularity. One source for the notation editor, the practice
 // player and the audio export – so a piece sounds the same everywhere.
+import { xmlDoc } from './xmldoc.js';
 import { DIV, VKEY, evLen, layout, playOrder, soundShift, partKeyShift, normKey, diatonicShift, fromMusicXML } from './editor.js';
 
 // how loud a level sounds against mf, in dB: from p to f about as much as on a real instrument, but still audible on a phone
@@ -63,20 +64,23 @@ export function timeline(sc, L = layout(sc), { on = true, swing = null, relative
     for (let m = 1; m < n; m++) if (M[m] && M[m].tempo) marks.push({ t: L.mStart[m], kind: 'atempo' });
     for (let m = 1; m < n; m++) if (M[m] && M[m].tempoText && !M[m].tempo) text(L.mStart[m], M[m].tempoText);
     marks.sort((a, b) => a.t - b.t || (a.kind === 'atempo' ? -1 : 1));
-    let base = 1;
-    marks.forEach((k, i) => {
-      if (k.kind === 'atempo') { base = 1; speed.fill(1, k.t); return; }
-      if (k.kind === 'meno' || k.kind === 'piu') { base *= k.kind === 'meno' ? 0.85 : 1.15; speed.fill(base, k.t); return; }
-      const next = marks[i + 1], stop = next ? next.t : total;
+    // the same word in several voices, not always on the same beat: one instruction
+    const seenAt = {}, use = marks.filter((k) => { if (!/^(rit|accel|meno|piu)$/.test(k.kind)) return true; const p = seenAt[k.kind], m = L.measAt(k.t); if (p != null && k.t - p < L.mLen[m]) return false; seenAt[k.kind] = k.t; return true; });
+    // rit. and accel. are for a moment: the old tempo comes back, also without an "a tempo". What follows close by goes on
+    // from there, but never slower and slower through the whole piece
+    let base = 1, now = 1, until = -1; const lim = (x) => Math.max(0.5, Math.min(1.7, x));
+    use.forEach((k, i) => {
+      if (k.kind === 'atempo') { base = now = 1; until = -1; speed.fill(1, k.t); return; }
+      if (k.kind === 'meno' || k.kind === 'piu') { base = lim(base * (k.kind === 'meno' ? 0.85 : 1.15)); now = base; until = -1; speed.fill(base, k.t); return; }
+      const next = use[i + 1], stop = next ? next.t : total, from = k.t <= until ? now : base;
       const m = L.measAt(k.t);
       let end = Math.min(stop, k.t + 2 * L.mLen[m]);
       // up to the next barline
       const me = L.measAt(Math.max(k.t, end - 1)); end = Math.min(stop, L.mStart[me] + L.mLen[me]);
-      const target = base * (k.kind === 'rit' ? 1 - (end >= total ? 0.36 : 0.27) * k.k : 1 + 0.25 * k.k);
-      for (let t = k.t; t < end; t++) { const x = (t - k.t) / Math.max(1, end - k.t); speed[t] = base + (target - base) * Math.pow(x, k.kind === 'rit' ? 1.3 : 1); }
-      // it stays there when an "a tempo" (or another change) follows; otherwise the old tempo comes back
-      if (next && next.kind !== 'rit') speed.fill(target, end, stop); else speed.fill(base, end);
-      if (next && next.kind === 'rit') { base = target; speed.fill(base, end); }
+      const target = lim(from * (k.kind === 'rit' ? 1 - (end >= total ? 0.36 : 0.27) * k.k : 1 + 0.25 * k.k));
+      for (let t = k.t; t < end; t++) { const x = (t - k.t) / Math.max(1, end - k.t); speed[t] = from + (target - from) * Math.pow(x, k.kind === 'rit' ? 1.3 : 1); }
+      const near = next && stop - end <= (next.kind === k.kind ? 0 : 2 * L.mLen[me]); // it stays there up to an "a tempo" or another change close by
+      if (near) { speed.fill(target, end, stop); speed.fill(base, stop); now = target; until = stop; } else { speed.fill(base, end); until = -1; }
     });
     items.forEach(({ e, t, len, gi }) => {
       const a = e.art || [];
@@ -507,7 +511,7 @@ export function expressionOf(xml, expr) {
   const L = layout(sc);
   // staves in the file include tablature staves, the model does not
   const ids = [];
-  const doc = new DOMParser().parseFromString(xml, 'application/xml');
+  const doc = xmlDoc(xml);
   let gi = 0, id = 0;
   doc.querySelectorAll('score-partwise > part').forEach((part) => {
     const n = Math.max(1, ...[...part.querySelectorAll('attributes > staves')].map((x) => +x.textContent || 1));

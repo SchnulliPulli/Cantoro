@@ -1,6 +1,7 @@
 // Playback order of measures: repeats (also "play 3×"), voltas, D.C. / D.S., Fine, To Coda / Coda.
 // Shared by the editor (its own model) and the score view (read from MusicXML).
 // meas[i] = { bar: 'repS'|'repE'|'repSE'|'repB'|…, times, volta: '1' | '1,2' | '2', nav: 'segno'|'coda'|'tocoda'|'fine'|'dc'|'dcfine'|'dccoda'|'ds'|'dsfine'|'dscoda' }
+import { xmlDoc } from './xmldoc.js';
 
 export function playOrder(sc, n) {
   const M = sc.meas || {};
@@ -71,7 +72,7 @@ export const navOfWords = (w) => { const r = NAV_RX.find(([rx]) => rx.test(w)); 
 
 // repeat / jump structure of a MusicXML score (first part): { meas: {i: attrs}, n, any }
 export function navFromXML(xmlOrDoc) {
-  const doc = typeof xmlOrDoc === 'string' ? new DOMParser().parseFromString(xmlOrDoc, 'application/xml') : xmlOrDoc;
+  const doc = typeof xmlOrDoc === 'string' ? xmlDoc(xmlOrDoc) : xmlOrDoc;
   const part = doc.querySelector('part');
   const meas = {};
   if (!part) return { meas, n: 0, any: false };

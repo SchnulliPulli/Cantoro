@@ -1,5 +1,6 @@
 // Score display (OpenSheetMusicDisplay) + practice playback engine.
 import { writtenTempi, bpmAt } from './tempo.js';
+import { Late, patchDrawer } from './nachzeichnen.js';
 import { soundFor } from './sounds.js';
 import { unzip, isZip, decodeText } from './zip.js';
 import { readCapx, roleOf } from './capella.js';
@@ -123,6 +124,7 @@ export class ScorePlayer {
     this.page = document.createElement('div');
     this.page.className = 'sheet-page';
     this.scroller.prepend(this.page);
+    patchDrawer(lib);
     this.osmd = new lib.OpenSheetMusicDisplay(this.page, { percussionOneLineCutoff: 0,
       autoResize: false,
       backend: 'svg',
@@ -292,6 +294,10 @@ export class ScorePlayer {
   // own bars per line, lines per page or distances
   ownLay() { const l = this.lay || {}; return !!(l.mpl || l.lps || (l.sys && l.sys !== 1) || (l.staff && l.staff !== 1)); }
   renderSheet() {
+    this.late = this.late || new Late({ scroller: () => this.scroller, unit: () => 10 * this.osmd.zoom * (this.cz || 1), busy: () => this.playing, done: () => { if (this.onDrawn) this.onDrawn(this.osmd); } });
+    const n = this.osmd.Sheet ? this.osmd.Sheet.SourceMeasures.length * this.osmd.Sheet.Staves.length : 0; this.late.collect(n > 260, () => this.renderAll());
+  }
+  renderAll() {
     this.layRes = null; clearTimeout(this.zoomT); this.page.style.zoom = ''; this.cz = 1;
     layReset(this.osmd);
     this.layoutView();
@@ -370,8 +376,10 @@ export class ScorePlayer {
     return { fifths: f ? +f[1] : 0, mode: f && f[2] ? f[2].toLowerCase() : 'major' };
   }
 
+  // between the big steps of a long piece the page shows that it is alive
+  breathe(xml) { return xml.length > 400000 ? new Promise((r) => setTimeout(r, 40)) : null; }
   async load(xml, title) {
-    this.stop(true);
+    this.stop(true); if (this.late) this.late.drop();
     await this.init();
     this.loading = true; // no re-layout (resize observer) while the new piece is read
     try {
@@ -380,7 +388,7 @@ export class ScorePlayer {
       const draw = async (x) => {
         await this.osmd.load(typeof x === 'string' ? x.replace(/<tremolo type="(start|stop)"/g, '<tremolo type="single"') : x, title); // beams between two notes cannot be drawn, strokes can
         try { this.nav = navFromXML(x); } catch (e) { this.nav = null; }
-        this.renderSheet();
+        await this.breathe(xml); this.renderSheet(); await this.breathe(xml);
       };
       try { await draw(xml); } catch (err) {
         // the drawing library stumbles over something: open a tidied copy without added chord symbols instead
@@ -423,9 +431,9 @@ export class ScorePlayer {
     this.rebuildLive();
   }
   // new expression without stopping: the music goes on at the same place
-  rebuildLive() {
+  rebuildLive(same = false) {
     const run = this.playing && !this.barrier, now = this.engine.now, old = this.steps.map((s) => s.t).concat(this.totalT), cur = run ? (now - this.t0) * this.rate : 0;
-    this.buildExpression(); this.retime();
+    if (!same) this.buildExpression(); this.retime();
     if (!run) return;
     let i = 0; while (i < old.length - 2 && old[i + 1] <= cur) i++;
     const neu = this.steps.map((s) => s.t).concat(this.totalT), f = Math.min(1, Math.max(0, (cur - old[i]) / ((old[i + 1] - old[i]) || 1)));
@@ -660,7 +668,7 @@ export class ScorePlayer {
   setTempi(list) {
     this.tempi = list && list.length ? list : null; const l = this.tempi || this.written; if (!l) return;
     for (const s of this.steps) { s.bpm = bpmAt(l, s.meas, s.src - s.src0); s.spw = 240 / s.bpm; }
-    if (this.steps.length) this.rebuildLive(); this.hooks.onState();
+    if (this.steps.length) this.rebuildLive(true); this.hooks.onState(); // the expression does not depend on the tempo: working it out again would stop a long piece for seconds
   }
 
   // ---------- navigation ----------

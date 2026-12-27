@@ -2,6 +2,7 @@
 // the notes – and an automatic accompaniment built from them for the score player.
 //
 // All positions are measure index + offset in whole notes (the units of the player's steps).
+import { xmlDoc } from './xmldoc.js';
 import { STEPS, STEP_PC, keyAlter, spell, KINDS, rootSpell, chordLabel } from './editor.js';
 import { parseChord } from './compose.js';
 
@@ -13,7 +14,7 @@ const mod = (n, m = 12) => ((n % m) + m) % m;
 // ---------- reading the MusicXML ----------
 // -> { meas:[{start,len,fifths,num,den}], notes:[{mi,off,dur,midi,staff,lyr,tied}], symbols:[{mi,off,ch}], figs:[{mi,off,staff,figs}], figWords }
 export function scanXML(xml) {
-  const doc = new DOMParser().parseFromString(xml, 'application/xml');
+  const doc = xmlDoc(xml);
   const parts = [...doc.getElementsByTagName('part')];
   const meas = [];
   const notes = [], symbols = [], figs = [], words = [];
