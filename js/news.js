@@ -1,6 +1,9 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 182, items: [
+    'Cantoro hat eine eigene Adresse: cantoro.de. Fehlen deine Stücke, liegen sie noch unter der bisherigen Adresse auf deinem Gerät: dort eine Sicherung machen und sie hier wiederherstellen (Einstellungen → Daten & Speicherort).',
+  ] },
   { v: 181, items: [
     'Dateien: nur noch drei Reiter, Verlauf, Meine Stücke und Setlisten. Deine Sammlungen sind noch da: in „Meine Stücke“ über den Knopf links („Nach Ordnern“) → „Nach Sammlungen“.',
   ] },
