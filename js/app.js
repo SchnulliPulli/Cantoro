@@ -1571,7 +1571,7 @@ async function syncSing(force = false) {
     const doc = rec && docKind(rec) !== 'score';
     if (rec && !doc && rec.view && rec.view.sheet && rec.view.sheet.tr) { const { tr, ...rest } = rec.view.sheet; rec.view.sheet = rest; rec.settings = { ...rec.settings, transpose: (rec.settings || {}).transpose || tr }; store.put('scores', rec); } // until v177 Noten had a key of its own
     if (!doc) {
-      if (!r) sc = id === docs.active ? editor.sc : readDoc(id); else sc = fromMusicXML(r.kind === 'demo' ? simpleToMusicXML(DEMOS.find((x) => x.id === r.id)) : r.kind === 'gen' ? r.xml : await fileToMusicXML(rec.data, rec.file)); if (late()) return; if (r && rec && rec.settings && rec.settings.tempi) tempiInto(sc, rec.settings.tempi);
+      if (!r) sc = id === docs.active ? editor.sc : readDoc(id); else sc = fromMusicXML(r.kind === 'demo' ? simpleToMusicXML(DEMOS.find((x) => x.id === r.id)) : r.kind === 'gen' ? r.xml : await fileToMusicXML(rec.data, rec.file)); if (late()) return; if (r && rec && rec.settings) { if (rec.settings.tempi) tempiInto(sc, rec.settings.tempi); layInto(sc, rec.settings); } // the page as it was set up
       if (!sc.parts.some((p) => p.staves.some((s) => ['ev', 'v2', 'v3', 'v4'].some((k) => s[k] && s[k].length)))) { if (docView.open_) docView.close(true); docView.root.classList.add('hidden'); singKey = ''; $('library').classList.remove('hidden'); renderLibrary(); return; }
       if (r && m.name && (!sc.title || sc.title === 'Importiert')) sc.title = m.name;
     }
@@ -1642,7 +1642,7 @@ const stage = setupStage({ view: docView, engine, store, pieces, settings, save:
     prev: () => { const s = docs.singPrev, now = slotId(); return slotOk(s) && slotId(s) !== now && !sets.running() ? { name: slotName(s), go: () => { docView.flush(); slotSet(s); syncSing(); } } : null; },
     open: async (id, pg = null) => { const r = await store.get('scores', id); if (!r) { toast('Dieses Stück gibt es nicht mehr.'); return; } if (docView.open_) docView.flush(); if (pg != null) r.dvPage = pg; await singOpen(r); },
     text: () => textDialog(docView.rec.id), pair: () => paar.panel(),
-    trans: () => singTrans(), pdf: () => { const r = docView.rec; return pdfDialog({ id: r.home ? null : r.id, tab: r.home || null, sc: r.trNow ? transposeScore(JSON.parse(JSON.stringify(r.score)), r.trNow) : r.score, name: r.name }); }, send: () => sendOpen(), copy: async ({ name, pages, ann, open }) => { const r = await store.get('scores', docView.rec.id); if (!r) return; const n = { ...r, id: 's' + Date.now() + Math.random().toString(36).slice(2, 7), name, added: Date.now(), opened: Date.now(), fav: false, settings: {}, ann, view: { pages }, dvPage: 0, meta: undefined }; if (docKind(r) !== 'score') try { Object.assign(n, await pieces.excerpt(r, pages, ann, true)); n.file = name.replace(/[\\/:*?"<>|]/g, '') + '.pdf'; } catch (e) { console.warn('Auszug:', e); } await store.put('scores', n); renderLibrary(); toast(`„${name}“ liegt in den Dateien.`, 2200); if (open) await singOpen(n); },
+    trans: () => singTrans(), pdf: (show = false) => { const r = docView.rec; return pdfDialog({ show,  id: r.home ? null : r.id, tab: r.home || null, sc: r.trNow ? transposeScore(JSON.parse(JSON.stringify(r.score)), r.trNow) : r.score, name: r.name }); }, send: () => sendOpen(), copy: async ({ name, pages, ann, open }) => { const r = await store.get('scores', docView.rec.id); if (!r) return; const n = { ...r, id: 's' + Date.now() + Math.random().toString(36).slice(2, 7), name, added: Date.now(), opened: Date.now(), fav: false, settings: {}, ann, view: { pages }, dvPage: 0, meta: undefined }; if (docKind(r) !== 'score') try { Object.assign(n, await pieces.excerpt(r, pages, ann, true)); n.file = name.replace(/[\\/:*?"<>|]/g, '') + '.pdf'; } catch (e) { console.warn('Auszug:', e); } await store.put('scores', n); renderLibrary(); toast(`„${name}“ liegt in den Dateien.`, 2200); if (open) await singOpen(n); },
     // pages as pictures → paper, device or files
     out: async (P, how, rec) => {
       const base = String(rec.name || 'Noten').replace(/[\\/:*?"<>|]/g, '');
@@ -1694,7 +1694,7 @@ async function warmNear() {
     const now = sets.piece(); await new Promise((r) => (window.requestIdleCallback ? requestIdleCallback(r, { timeout: 1500 }) : setTimeout(r, 50))); const rec = await store.get('scores', id).catch(() => null); if (!rec || sets.piece() !== now) return;
     try {
       const kind = docKind(rec); if (kind === 'text') continue; if (kind !== 'score') { await docView.preload(rec); continue; }
-      const sc = fromMusicXML(await fileToMusicXML(rec.data, rec.file)); if (rec.name && (!sc.title || sc.title === 'Importiert')) sc.title = rec.name;
+      const sc = fromMusicXML(await fileToMusicXML(rec.data, rec.file)); if (rec.name && (!sc.title || sc.title === 'Importiert')) sc.title = rec.name; layInto(sc, rec.settings);
       const s = await singSheet(sc, { ...sheetOpts(rec, (rec.view || {}).sheet), size: singSize(), screen: singFit() ? [innerWidth, innerHeight] : null }); await docView.prime(rec, s.src);
     } catch (e) { console.warn('Vorladen:', e); }
   }
@@ -5728,7 +5728,8 @@ $('edPgPrint').onclick = async (e) => { const b = e.currentTarget; if (pgX) { pg
 // ----- PDF of any piece with notes, from Üben, Noten and the files. The panel above moves into a window of its own and back -----
 const pgHas = (sc) => sc.parts.some((p) => p.staves.some((s) => ['ev', 'v2', 'v3', 'v4'].some((k) => s[k] && s[k].length)));
 /** src: { id: piece in the files, tab: tab, sc: the notes when they are at hand, name } */
-async function pdfDialog({ id = null, tab = null, sc = null, name = '' }) {
+// show: only set up the page the way it stands in Noten, nothing is exported
+async function pdfDialog({ id = null, tab = null, sc = null, name = '', show = false }) {
   if (pgX) return; const m = (tab && docs.meta[tab]) || null, doc = m && !m.ref ? tab : null, clone = (x) => JSON.parse(JSON.stringify(x));
   try {
     let rec = id ? await store.get('scores', id).catch(() => null) : null; const own = doc ? (doc === docs.active ? editor.sc : readDoc(doc)) : null;
@@ -5739,9 +5740,10 @@ async function pdfDialog({ id = null, tab = null, sc = null, name = '' }) {
     const units = partUnits(sc), choir = choirStaves(sc), P = document.querySelector('.pp[data-pp="page"] > .pg') || $('edPg').parentElement, spot = document.createComment('pg'), d = document.createElement('div'); d.className = 'modal pgx-dlg'; d.tabIndex = -1; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true'); d.setAttribute('aria-label', 'Als PDF speichern');
     d.innerHTML = `<div class="modal-card"><header><h3>${esc(sc.title || 'Stück')} als PDF</h3><button class="tbtn" data-x title="Schließen (Esc)" aria-label="Schließen">${ico('x')}</button></header><div class="pgx-in">${units.length > 1 ? `<label class="srow">Inhalt <select data-w><option value="all">Ganze Partitur</option>${choir ? '<option value="choir">Nur die Singstimmen</option>' : ''}${units.map((u, i) => `<option value="${i}">Nur ${esc(u.name)}</option>`).join('')}<option value="each">Alle Stimmen einzeln</option></select></label>` : ''}</div></div>`;
     pgX = { sc, what: 'all', from: { folder: (rec && rec.folder) || '' }, keep: (k, L) => { neu[k] = clone(L); clearTimeout(t); t = setTimeout(keepNow, 500); } }; pgPage = 0; pgShown = []; pgInfo = null; P.before(spot); d.querySelector('.pgx-in').append(P); document.body.append(d);
-    const shut = () => { if (!d.isConnected) return; spot.replaceWith(P); d.remove(); pgX = null; pgGen++; pgPage = 0; pgShown = []; pgInfo = null; keepNow().catch((e) => console.warn('Seiteneinstellungen:', e)); pgSync(); };
+    let set = false; if (show) { d.classList.add('pgx-show'); d.setAttribute('aria-label', 'Seite einrichten'); d.querySelector('h3').textContent = 'Seite einrichten'; d.querySelector('.modal-card').insertAdjacentHTML('beforeend', '<div class="row-inline end pgx-f"><small class="muted">Gilt nur für dieses Stück. Eingezeichnetes wandert mit.</small><button class="btn primary" data-x>Übernehmen</button></div>'); const k0 = pgX.keep; pgX.keep = (k, L) => { set = true; k0(k, L); }; }
+    const shut = () => { if (!d.isConnected) return; spot.replaceWith(P); d.remove(); pgX = null; pgGen++; pgPage = 0; pgShown = []; pgInfo = null; keepNow().catch((e) => console.warn('Seiteneinstellungen:', e)).then(() => { if (!show || !set || activeTab !== 'sing') return; if (singFit()) { singLs('paper', 'page'); toast('Das Blatt steht jetzt als Papierseite da. Zurück: Ansicht → „An den Bildschirm angepasst“.', 3600); } syncSing(); }); pgSync(); };
     d.addEventListener('click', (e) => { if (e.target === d || e.target.closest('[data-x]')) shut(); }); d.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); shut(); } e.stopPropagation(); });
-    const w = d.querySelector('[data-w]'); if (w) w.onchange = () => { pgX.what = w.value; pgPage = 0; pgSync(); pgView(); }; d.focus({ preventScroll: true }); pgSync(); pgView();
+    const w = d.querySelector('[data-w]'); if (w && show) w.closest('label').remove(); else if (w) w.onchange = () => { pgX.what = w.value; pgPage = 0; pgSync(); pgView(); }; d.focus({ preventScroll: true }); pgSync(); pgView();
   } catch (e) { console.error(e); toast('Das PDF geht gerade nicht: ' + e.message, 4000); }
 }
 async function pgOut(kind, btn) {

@@ -10,7 +10,7 @@ import { order as orderOf } from './seiten.js';
 export const MODES = [['scroll', 'Untereinander (rollen)', 'rows'], ['page', 'Seite für Seite', 'file'], ['split', 'Halbe Seiten: unten + oben', 'split'], ['half', 'Halbe Seiten: von oben überdecken', 'layers'], ['two', 'Zwei Seiten nebeneinander', 'cols']];
 export const LOOKS = [['', 'Weißes Papier'], ['sepia', 'Warmes Papier'], ['night', 'Nacht (dunkel)']];
 const layoutTime = (sc) => +(sc.beats || 0);
-export const ACTIONS = [['next', 'Weiter blättern'], ['prev', 'Zurück blättern'], ['play', 'Start / Pause'], ['ear', 'Mikrofon hört mit: an / aus'], ['link', 'Nächster Sprung'], ['song', 'Nächstes Stück der Setliste'], ['back', 'Voriges Stück der Setliste'], ['stage', 'Vollbild an / aus'], ...MORE_ACTIONS];
+export const ACTIONS = [['next', 'Weiter blättern'], ['prev', 'Zurück blättern'], ['play', 'Start / Pause'], ['ear', 'Mikrofon hört mit: an / aus'], ['link', 'Nächster Sprung'], ['song', 'Nächstes Stück der Setliste'], ['back', 'Voriges Stück der Setliste'], ['stage', 'Schließen: zu den Dateien'], ...MORE_ACTIONS];
 const mmss = (s) => `${Math.floor(Math.max(0, s) / 60)}:${String(Math.floor(Math.max(0, s) % 60)).padStart(2, '0')}`;
 const secs = (t) => { const m = /^\s*(\d+)(?:[:.](\d{1,2}))?\s*$/.exec(t); return m ? (m[2] != null ? +m[1] * 60 + +m[2] : +m[1] * 60) : 0; };
 export const keyName = (k) => ({ ' ': 'Leertaste', ArrowRight: '→', ArrowLeft: '←', ArrowUp: '↑', ArrowDown: '↓', PageUp: 'Bild ↑', PageDown: 'Bild ↓', Enter: 'Eingabe' }[k] || k.replace(/^cc(\d+)$/, 'MIDI-Regler $1').replace(/^pc(\d+)$/, (_, n) => 'MIDI-Programm ' + (+n + 1)));
@@ -142,19 +142,36 @@ export function setupStage({ view: V, engine, store, pieces, settings, save, pop
   const nowPlace = () => { const P = V.pages[V.cur || 0], y = V.paged ? 0 : Math.max(0, Math.min(1, (V.scroller.scrollTop + V.scroller.clientHeight * 0.25 - P.el.offsetTop) / P.h)); return { p: P.src, y: V.inv(P, 0.5, y < 0.02 ? 0 : y)[1], x: V.inv(P, 0.5, y)[0] }; };
   let pick = null;
   function setJump() {
-    let a = null; const was = V.stage; V.setStage(false); V.setTool('link'); pick = true; toast('Tippe auf die Stelle, an der gesprungen wird.', 4000);
-    V.onPick = (P, [x, y]) => {
-      const q = [P.src, +x.toFixed(4), +y.toFixed(4)]; if (!a) { a = q; toast('Und jetzt auf das Ziel. Du kannst dorthin blättern.', 4500); return; }
-      V.saveView({ links: [...(V.view.links || []), { a, b: q }] }); V.placePins(); V.setTool('none'); V.onPick = null; pick = null; if (was) V.setStage(true); toast('Sprung gesetzt. Antippen springt zum Ziel.', 2600);
-    };
+    dialog('Knopf, der zu einer Stelle springt', `<label class="srow">Aufschrift <input data-n maxlength="24" placeholder="frei lassen: nur eine Zahl"></label><label class="sw"><input type="checkbox" data-r checked> <span>Am Ziel auch ein Knopf zurück</span></label><p class="muted small">Zum Beispiel für Wiederholungen, D. S. und Coda. Danach tippst du zuerst auf die Stelle für den Knopf, dann auf das Ziel.</p>`, async (d) => {
+      const n = d.querySelector('[data-n]').value.trim(), r = d.querySelector('[data-r]').checked; setTimeout(async () => {
+        const a = await pickAt('Wo soll der Knopf stehen?'); if (!a) return; const b = await pickAt('Wohin soll er springen?'); if (!b) return;
+        V.saveView({ links: [...(V.view.links || []), { a, b, ...(n ? { n } : {}), ...(r ? { r: 1 } : {}) }] }); V.placePins(); toast('Fertig. Antippen springt zum Ziel, lange drücken ändert den Knopf.', 3200);
+      }, 0);
+    }).querySelector('[data-ok]').textContent = 'Weiter';
+  }
+  /** a tap on the sheet: [page of the file, x, y], or null. Turning pages goes on meanwhile */
+  const pb = document.createElement('div'); pb.className = 'dv-pickbar hidden'; root.appendChild(pb); let pickEnd = null;
+  function pickAt(say) {
+    if (pickEnd) pickEnd(null); return new Promise((ok) => {
+      const no = () => { pb.querySelector('span').textContent = `${(V.cur || 0) + 1} / ${V.pages.length}`; };
+      pickEnd = (r) => { pickEnd = null; pick = null; V.onPick = null; pb.classList.add('hidden'); V.setTool('none'); ok(r); };
+      V.setOver(false); V.setTool('link'); pick = true; pb.innerHTML = `<b>${esc(say)}</b><div><button data-p="-1" title="Zurück blättern" aria-label="Zurück blättern">${ico('left')}</button><span></span><button data-p="1" title="Weiter blättern" aria-label="Weiter blättern">${ico('right')}</button><button data-p="x">Abbrechen</button></div>`; pb.classList.remove('hidden'); no();
+      pb.onclick = (e) => { const b = e.target.closest('[data-p]'); if (!b) return; if (b.dataset.p === 'x') pickEnd(null); else { V.goTo((V.cur || 0) + +b.dataset.p, 0, true); no(); } };
+      V.onPick = (P, [x, y]) => pickEnd([P.src, +x.toFixed(4), +y.toFixed(4)]);
+    });
+  }
+  /** one of these buttons: go there, name, places, colour, away */
+  function linkMenu(btn, k) {
+    const all = () => V.view.links || [], L = all()[k]; if (!L) return; const put = (p) => { const l = all().map((x, i) => (i === k ? { ...x, ...p } : x)); for (const q in l[k]) if (l[k][q] == null) delete l[k][q]; V.saveView({ links: l }); V.placePins(); };
+    pop(btn, [esc(L.n || `Sprung ${k + 1}`), ['right', 'Zum Ziel springen', '', () => V.jump(k)], ['left', 'Zum Ausgangspunkt', '', () => V.jump(k, true)], '-', ['pen', 'Aufschrift …', '', () => { const n = prompt('Aufschrift (leer = Zahl):', L.n || ''); if (n != null) put({ n: n.trim().slice(0, 24) || null }); }], ['hand', 'Knopf verschieben', '', async () => { const a = await pickAt('Neue Stelle für den Knopf?'); if (a) put({ a }); }], ['target', 'Neues Ziel', '', async () => { const b = await pickAt('Wohin soll er springen?'); if (b) put({ b }); }], ['sun', 'Andere Farbe', '', () => put({ h: ((L.h ?? (k * 67 + 210) % 360) + 47) % 360 })], ['reload', 'Knopf zurück am Ziel', '', () => put({ r: L.r ? null : 1 }), !!L.r], '-', ['trash', 'Löschen', '', () => { const l = all().filter((_, i) => i !== k); V.saveView({ links: l.length ? l : null }); V.placePins(); }]]);
   }
   function marks(btn) {
     if (V.toc && !(V.view.marks || []).length && !V.tocSaid) V.tocSaid = true;
     const M = V.view.marks || [], L = V.view.links || [], place = (m) => { const P = V.pages.find((x) => x.src === m.p); return P ? 'S. ' + (P.i + 1) : 'ausgeblendet'; };
     // a requiem, an oratorio: its parts are bookmarks of their own accord
     const S = sheet(), T = S ? partsOf(S.sc).map((t) => ({ ...t, g: S.geo[t.m] })).filter((t) => t.g) : [];
-    pop(btn, [...(T.length ? ['Teile des Stücks', ...T.map((t) => ['pin', esc(t.n), place({ p: t.g.p }), () => V.goSrc(t.g.p, t.g.x, Math.max(0, Math.min(...Object.values(t.g.st).map((q) => q[0])) - 0.06))])] : []), ...(M.length ? ['Lesezeichen', ...M.map((m) => ['pin', esc(m.n), place(m), () => V.goSrc(m.p, m.x ?? 0.5, m.y || 0)])] : []), ...(L.length ? ['Sprünge', ...L.map((q, k) => ['right', `Sprung ${k + 1}`, `${place({ p: q.a[0] })} → ${place({ p: q.b[0] })}`, () => V.jump(k)])] : []), M.length || L.length ? '-' : null,
-      ['plus', 'Lesezeichen hier setzen …', '', () => { const n = prompt('Name des Lesezeichens:', `Seite ${(V.cur || 0) + 1}`); if (n && n.trim()) { V.saveView({ marks: [...M, { n: n.trim().slice(0, 60), ...nowPlace() }] }); toast('Lesezeichen gesetzt.', 1200); } }], ['plus', 'Sprung setzen (z. B. D. S., Coda)', '', setJump], ...(V.toc ? [['rows', 'Lesezeichen der Datei übernehmen …', '', () => more.toc(true)]] : []),
+    pop(btn, [...(T.length ? ['Teile des Stücks', ...T.map((t) => ['pin', esc(t.n), place({ p: t.g.p }), () => V.goSrc(t.g.p, t.g.x, Math.max(0, Math.min(...Object.values(t.g.st).map((q) => q[0])) - 0.06))])] : []), ...(M.length ? ['Lesezeichen', ...M.map((m) => ['pin', esc(m.n), place(m), () => V.goSrc(m.p, m.x ?? 0.5, m.y || 0)])] : []), ...(L.length ? ['Sprünge', ...L.map((q, k) => ['right', esc(q.n || `Sprung ${k + 1}`), `${place({ p: q.a[0] })} → ${place({ p: q.b[0] })}`, () => V.jump(k)])] : []), M.length || L.length ? '-' : null,
+      ['plus', 'Lesezeichen hier setzen …', '', () => { const n = prompt('Name des Lesezeichens:', `Seite ${(V.cur || 0) + 1}`); if (n && n.trim()) { V.saveView({ marks: [...M, { n: n.trim().slice(0, 60), ...nowPlace() }] }); toast('Lesezeichen gesetzt.', 1200); } }], ['target', 'Knopf, der zu einer Stelle springt …', '', setJump], ...(V.toc ? [['rows', 'Lesezeichen der Datei übernehmen …', '', () => more.toc(true)]] : []),
       ...(sheet() ? [] : [['book', 'Inhaltsverzeichnis eintippen …', '', tocDialog]]),
       ...(M.length || L.length ? [['trash', 'Lesezeichen und Sprünge löschen …', '', dropMarks]] : [])]);
   }
@@ -166,7 +183,7 @@ export function setupStage({ view: V, engine, store, pieces, settings, save, pop
     const look2 = (x) => { const r = readToc(x.querySelector('[data-t]').value, +x.querySelector('[data-n]').value || 1, n); x.querySelector('[data-p]').textContent = r.out.length || r.bad.length ? `${r.out.length} erkannt${r.bad.length ? `, nicht verstanden: ${r.bad.slice(0, 3).join(' | ')}` : ''}` : ''; return r; };
     d.addEventListener('input', () => look2(d)); d.querySelector('[data-ok]').textContent = 'Anlegen';
   }
-  V.enter = () => { if (full() && !V.stage) { V.wasFull = true; V.setStage(true); } };
+  V.enter = () => V.setStage(true);
   // a place asked for from the files or a set list
   V.toWant = () => { const w = V.want; V.want = null; if (!w || !V.pages.length) return; const m = (V.view.marks || []).find((x) => x.n === w.n && (w.p == null || x.p === w.p)) || (V.view.marks || []).find((x) => x.n === w.n); if (m) V.goSrc(m.p, m.x ?? 0.5, m.y || 0, true); };
   function dropMarks() {
@@ -179,9 +196,9 @@ export function setupStage({ view: V, engine, store, pieces, settings, save, pop
   function view(btn) {
     const cur = settings.paper || '', S = sheet(), Z = sing.size();
     pop(btn, [...(S ? ['Noten', ['file', 'Als Blatt Papier', '', () => sing.paper('page'), !sing.fit()], ['expand', 'An den Bildschirm angepasst', '', () => sing.paper('fit'), sing.fit()], ['zoomin', 'Noten größer', Math.round(Z * 100) + ' %', () => sing.size(Z * 1.15)], ['zoomout', 'Noten kleiner', '', () => sing.size(Z / 1.15)]] : []),'Blättern', ...MODES.map(([k, t, i]) => [i, t, '', () => V.setMode(k), V.mode === k]), 'Papier', ...LOOKS.map(([k, t]) => ['file', t, '', () => look(k), cur === k]), '-',
-      ['piano', 'Kleines Klavier', '', () => sing.mini(), sing.miniOn()], ['clock', 'Uhrzeit beim Aufführen', '', () => { settings.singClock = !clockOn(); save(); tick(); }, clockOn()], ['layers', 'Seiten ordnen, einfügen, entfernen …', '', () => pagesDialog()], ...(S ? [] : [['crop', 'Ränder …', '', () => setTimeout(() => trimMenu(btn), 0)]]), ...(V.rec.sheet ? [] : [['sun', 'Scan aufhellen (weißer Grund)', '', () => { V.saveView({ clean: V.view.clean ? null : 1 }); clean(); }, !!V.view.clean]]), ['expand', 'Gleich im Vollbild öffnen', '', () => { settings.singFull = !full(); save(); if (settings.singFull) V.setStage(true); }, full()]]);
+      ...(V.rec.score ? [['sliders', 'Seite einrichten …', '', () => sing.pdf(true)]] : []), ['clock', 'Uhrzeit beim Aufführen', '', () => { settings.singClock = !clockOn(); save(); tick(); }, clockOn()], ['layers', 'Seiten ordnen, einfügen, entfernen …', '', () => pagesDialog()], ...(S ? [] : [['crop', 'Ränder …', '', () => setTimeout(() => trimMenu(btn), 0)]]), ...(V.rec.sheet ? [] : [['sun', 'Scan aufhellen (weißer Grund)', '', () => { V.saveView({ clean: V.view.clean ? null : 1 }); clean(); }, !!V.view.clean]])]);
   }
-  const full = () => settings.singFull !== false, clean = () => root.classList.toggle('clean', !!V.view.clean && !V.rec.sheet); // a piece opens as the bare sheet, a tap in the middle brings the controls
+  const clean = () => root.classList.toggle('clean', !!V.view.clean && !V.rec.sheet)
   // ---------- running along ----------
   const box = document.createElement('div'); box.className = 'dv-run hidden'; root.appendChild(box); const beat = document.createElement('div'); beat.className = 'dv-beat hidden'; root.appendChild(beat);
   const R = { on: false, t: 0, audio: null, url: '', learn: null, last: 0, a: null, b: null, wait: false }; let raf = 0;
@@ -319,7 +336,7 @@ export function setupStage({ view: V, engine, store, pieces, settings, save, pop
   let taking = null; const playUi = () => {};
   // an action in the viewer; true = done
   function act(a) {
-    if (a === 'next') V.turn(1); else if (a === 'prev') V.turn(-1); else if (a === 'play') toggle(); else if (a === 'ear') { if (R.ear) stop(); else if (!canEar()) toast(V.rec.words ? 'Zum Mithören braucht das Stück Noten.' : 'Mithören geht mit Noten, nicht mit einem PDF oder Bild. Schicke es zuerst an „Noten erkennen“.', 3600); else { stop(); if (V.view.audio || R.made) { toast('Nimm zuerst die Tonspur heraus.', 2400); return true; } V.saveView({ ear: 1 }); start(); } } else if (a === 'stage') { if (V.stage) V.leave(); else V.setStage(true); } else if (a === 'song') song(1); else if (a === 'back') song(-1);
+    if (a === 'next') V.turn(1); else if (a === 'prev') V.turn(-1); else if (a === 'play') toggle(); else if (a === 'ear') { if (R.ear) stop(); else if (!canEar()) toast(V.rec.words ? 'Zum Mithören braucht das Stück Noten.' : 'Mithören geht mit Noten, nicht mit einem PDF oder Bild. Schicke es zuerst an „Noten erkennen“.', 3600); else { stop(); if (V.view.audio || R.made) { toast('Nimm zuerst die Tonspur heraus.', 2400); return true; } V.saveView({ ear: 1 }); start(); } } else if (a === 'stage') V.leave(); else if (a === 'song') song(1); else if (a === 'back') song(-1);
     else if (a === 'link') { const L = V.view.links || [], c = V.srcNow(), k = L.findIndex((x) => x.a[0] === c); if (k < 0) toast('Auf dieser Seite ist kein Sprung.', 1500); else V.jump(L.length > 1 && L.filter((x) => x.a[0] === c).length > 1 ? nextLink(L, c) : k); }
     else return more.doAct(a);
     return true;
@@ -359,15 +376,15 @@ export function setupStage({ view: V, engine, store, pieces, settings, save, pop
   const clockOn = () => settings.singClock === true, clock2 = document.createElement('div'); clock2.className = 'dv-time'; root.appendChild(clock2);
   const tick = () => { const t = new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }); clock2.textContent = t; clock2.classList.toggle('hidden', !clockOn()); }; tick(); setInterval(tick, 5000);
   const more = setupMore({ pieces, V, R, act, small, metro, bpm, beats, hush, tonesNow: () => { const S = sheet(); return S ? sing.tones(S.sc, tb.classList.contains('hidden') ? 0 : tm) : (V.view.tones || []).map(([name, midi]) => ({ name, midi })); }, nameOf, ring, store, settings, save, pop, dialog, toast, esc, ico, look, song, sing: { ...sing, actions: () => ACTIONS }, playTrack, pedalDialog });
-  more.order = () => pagesDialog();
+  more.order = () => pagesDialog(); more.pickAt = pickAt; more.setJump = setJump; more.linkMenu = linkMenu;
   V.extra = {
-    bare: () => full(), press: (on) => { settings.penPress = on; save(); },
+    linkMenu, press: (on) => { settings.penPress = on; save(); },
     overview: more.overview, layers: more.layers, use: more.use, sets: more.sets, files: more.files, note: more.note, btns: more.btns, send: more.send, find: more.find, penStay: more.penStay, act: (a) => act(a), edited: (on) => { more.edited(); if (on) { box.classList.add('hidden'); tb.classList.add('hidden'); } }, over: more.over, zone: more.zone, fingers: more.fingers, face: more.face, pageNo: more.pageNo, perfed: more.perfed,
     tones: tonesPanel, voice, view, marks, run: () => { if (box.classList.toggle('hidden')) return; tb.classList.add('hidden'); draw(); },
     key: (e) => { const a = !e.ctrlKey && !e.metaKey && !e.altKey && keys()[e.key]; return a ? e.repeat || twice(a) || act(a) : false; }, twice,
-    esc: () => { if (pick) { pick = null; V.onPick = null; } if (!tb.classList.contains('hidden')) { tb.classList.add('hidden'); return true; } if (box.classList.contains('hidden')) return false; box.classList.add('hidden'); return true; },
+    esc: () => { if (pickEnd) { pickEnd(null); return true; } if (!tb.classList.contains('hidden')) { tb.classList.add('hidden'); return true; } if (box.classList.contains('hidden')) return false; box.classList.add('hidden'); return true; },
     ready, opened: () => { clean(); more.opened(); trimRest(); V.enter(); V.toWant(); tb.classList.add('hidden'); R.t = 0; R.pg = null; R.learn = null; loadAudio().then(() => { if (!box.classList.contains('hidden')) draw(); if (V.view.autoplay && R.audio && !R.on) start(); }); },
-    closing: () => { more.closing(); stop(); R.learn = null; dropAudio(); pick = null; V.onPick = null; },
+    closing: () => { more.closing(); stop(); R.learn = null; dropAudio(); if (pickEnd) pickEnd(null); },
     halt: stop, staged: (on) => { more.quickHide(); more.over(false); if (on) { box.classList.add('hidden'); tb.classList.add('hidden'); } sing.stage(on); },
     turned: (cur) => { more.turned(); if (R.learn && R.on) R.learn.push({ t: +now().toFixed(2), pg: cur, ...(V.half ? { h: 1 } : {}) }); },
   };

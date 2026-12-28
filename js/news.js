@@ -1,6 +1,14 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 185, items: [
+    'Noten: Ein Stück öffnet immer gleich als Blatt. Die alte Ansicht mit den Knöpfen an der Seite gibt es nicht mehr.',
+    'Radierer mit der Taste am Samsung-Stift: Der Kreis folgt jetzt auch, wenn der Stift das Glas berührt.',
+    'Verlinkte Knöpfe auf dem Blatt: ein Tipp springt zur Stelle deiner Wahl, am Ziel steht ein Knopf zurück (Lesezeichen → Knopf, der zu einer Stelle springt).',
+    'Noten: „Seite einrichten“ unter Ansicht stellt Takte je Zeile, Größe und Abstände ein, ohne ein PDF zu machen.',
+    'Blättern: Die nächsten Seiten liegen fertig bereit, bei jedem Stück.',
+    'Kleines Klavier: mehrere Töne auf einmal, und „Halten“ lässt angetippte Töne weiterklingen.',
+  ] },
   { v: 184, items: [
     'Android-App: Nach dem Neuladen ist dein Ordner sofort wieder verbunden, nicht erst nach einem Neustart.',
   ] },
