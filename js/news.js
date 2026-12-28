@@ -1,6 +1,9 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 195, items: [
+    'Noten erkennen und Kamera am Handy: Die Knöpfe sind jetzt breit und untereinander, nichts stößt mehr an den Rand.',
+  ] },
   { v: 194, items: [
     'Abgleich zwischen Geräten: Für Google Drive gibt es jetzt den Knopf „Mit Google anmelden“.',
   ] },

@@ -2649,8 +2649,15 @@ body.tm-on :is(#plausCard, #nq) { display: none !important; }
 #omr.omr:not(.omr-pages):not(.omr-cam):not(.omr-opening) .omr-main .btn > .i { width: 26px; height: 26px; padding: 10px; box-sizing: content-box; border-radius: 14px; background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent2, var(--accent)); }
 #omr.omr:not(.omr-pages):not(.omr-cam):not(.omr-opening) .omr-main .btn small { display: block; margin-top: 2px; }
 #omr.omr:not(.omr-pages):not(.omr-cam):not(.omr-opening) #omrCamBtn { background: linear-gradient(135deg, #8b7bff, #4f8bff); border-color: transparent; color: #fff; } #omr.omr:not(.omr-pages):not(.omr-cam):not(.omr-opening) #omrCamBtn > .i { background: #ffffff2e; color: #fff; } #omr.omr:not(.omr-pages):not(.omr-cam):not(.omr-opening) #omrCamBtn small { color: #ffffffd0; }
+/* phone upright: three wide rows, icon on the left, so that no text touches an edge */
+@media (max-width: 560px) and (orientation: portrait) {
+  #omr.omr:not(.omr-pages):not(.omr-cam):not(.omr-opening) .omr-main { display: flex; flex-direction: column; align-items: stretch; gap: 10px; }
+  #omr.omr:not(.omr-pages):not(.omr-cam):not(.omr-opening) .omr-main > .btn:not(.hidden) { width: 100%; max-width: none; min-height: 68px; height: auto; flex: none; flex-direction: row; justify-content: flex-start; align-items: center; gap: 14px; padding: 10px 16px; text-align: left; border-radius: 18px; }
+  #omr.omr:not(.omr-pages):not(.omr-cam):not(.omr-opening) .omr-main > .btn > .i { flex: none; margin: 0; width: 24px; height: 24px; padding: 11px; border-radius: 14px; }
+  #omr.omr:not(.omr-pages):not(.omr-cam):not(.omr-opening) .omr-main > .btn > span { text-align: left; font-size: 16.5px; } #omr.omr:not(.omr-pages):not(.omr-cam):not(.omr-opening) .omr-main > .btn small { text-align: left; font-size: 13.5px; }
+}
 #omr:not(.omr-pages):not(.omr-cam) .omr-box { display: flex !important; flex-direction: column; align-items: stretch !important; } #omr:not(.omr-pages):not(.omr-cam) .omr-box > p.muted:first-of-type { order: 3; margin: 12px 4px 0; text-align: center; font-size: 12.5px; } #omr:not(.omr-pages):not(.omr-cam) .omr-main { order: 2; } #omr:not(.omr-pages):not(.omr-cam) :is(.omr-docs, .scan-keep) { order: 4; width: 100%; box-sizing: border-box; } #omr:not(.omr-pages):not(.omr-cam) .omr-main > :is(#omrLive, #omrRead).hidden { display: none; }
-@media (max-height: 520px) { .oe-pic { width: 190px; } .oe-t { font-size: 17px; margin-top: 4px; } #omr.omr:not(.omr-pages):not(.omr-cam):not(.omr-opening) .omr-main .btn:not(.hidden) { min-height: 0; padding: 8px; flex-direction: row; } }
+@media (max-height: 520px) { .oe-pic { width: 190px; } .oe-t { font-size: 17px; margin-top: 4px; } #omr.omr:not(.omr-pages):not(.omr-cam):not(.omr-opening) .omr-main .btn:not(.hidden) { min-height: 0; padding: 8px; flex-direction: row; justify-content: flex-start; text-align: left; } }
 /* the sound of the piano only where the piano (or the notes) sounds; for all areas it is in the settings */
 #app:not([data-tab="play"], [data-tab="score"], [data-tab="edit"], [data-tab="arrange"]) #instWrap { display: none; }
 .lib-srt { display: inline-flex; align-items: center; } .lib-srt.hidden { display: none; } .lib-srt .tbtn { min-width: 38px; height: 38px; border: 0; background: none; } .lib-srt .tbtn .i { width: 17px; height: 17px; }
