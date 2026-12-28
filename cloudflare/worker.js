@@ -3,6 +3,9 @@
 // Nötig sind im Worker unter „Einstellungen → Bindungen“ bzw. „Variablen und Geheimnisse“:
 //   PAARE       KV-Namespace, in dem alles liegt
 //   SCHLUESSEL  Geheimnis (Secret), ein langes Passwort. Nur damit lassen sich die Daten abholen und löschen.
+// Nur für den Knopf „Mit Google anmelden“ (Abgleich über Google Drive):
+//   GOOGLE_ID          Client-ID von Google
+//   GOOGLE_GEHEIMNIS   Geheimnis (Secret), der Clientschlüssel von Google
 //
 // Hochladen darf jeder ohne Anmeldung, aber nur in genau einer Form: kleine Notenausschnitte als PNG und dazu Zahlen und
 // kurze Kürzel. Alles andere wird abgelehnt. Es wird nichts so gespeichert, wie es ankommt: Die Angaben werden Feld für Feld
@@ -84,6 +87,19 @@ export function ausgaben(html) {
   return l;
 }
 
+// ----- Google Drive: Anmelden mit einem Knopf. Google verlangt dafür den Clientschlüssel, der nicht in die öffentliche App darf. -----
+// Der Worker setzt ihn nur ein und reicht die Antwort weiter. Er speichert und protokolliert nichts; die Noten laufen nie über ihn.
+const googleDa = (env) => !!(env.GOOGLE_ID && env.GOOGLE_GEHEIMNIS);
+async function google(j, env, von) {
+  const text = (v, l, was) => { muss(typeof v === 'string' && v.length > 0 && v.length <= l, was); return v; }, p = new URLSearchParams({ client_id: env.GOOGLE_ID.trim(), client_secret: env.GOOGLE_GEHEIMNIS.trim() });
+  muss(j && typeof j === 'object', 'Form');
+  if (j.code) { p.set('grant_type', 'authorization_code'); p.set('code', text(j.code, 2000, 'code')); p.set('code_verifier', text(j.verifier, 128, 'verifier')); p.set('redirect_uri', von + '/'); }
+  else { p.set('grant_type', 'refresh_token'); p.set('refresh_token', text(j.refresh, 2000, 'refresh')); }
+  const r = await fetch('https://oauth2.googleapis.com/token', { method: 'POST', body: p }), a = await r.json().catch(() => ({}));
+  if (r.ok && a.access_token) return antwort({ access_token: a.access_token, expires_in: a.expires_in, ...(a.refresh_token ? { refresh_token: a.refresh_token } : {}) }, 200, von);
+  return antwort({ error: String(a.error || 'fehler').slice(0, 60), error_description: String(a.error_description || '').slice(0, 200) }, r.status >= 500 || r.status === 429 ? 503 : 400, von);
+}
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url), von = req.headers.get('Origin') || '';
@@ -107,6 +123,15 @@ export default {
         if (url.pathname === '/noten') { const j = await imslp({ action: 'query', list: 'search', srsearch: q, srnamespace: '0', srlimit: '50' }, 86400); return antwort({ werke: ((j.query && j.query.search) || []).filter((w) => !/^#(REDIRECT|WEITERLEITUNG)/i.test(klar(String(w.snippet || '')))).map((w) => String(w.title).slice(0, 250)) }, 200, von); }
         const j = await imslp({ action: 'parse', page: q, prop: 'text', redirects: '1' }, 86400); return antwort({ ausgaben: ausgaben(String((j.parse && j.parse.text && j.parse.text['*']) || '')) }, 200, von);
       }
+      if (url.pathname === '/google' || url.pathname === '/google/token') {
+        if (!HERKUNFT.includes(von)) return antwort({ fehler: 'Herkunft' }, 403, von);
+        if (zuViel('g' + (req.headers.get('CF-Connecting-IP') || ''))) return antwort({ fehler: 'zu viel auf einmal' }, 429, von);
+        if (url.pathname === '/google' && req.method === 'GET') return antwort({ id: googleDa(env) ? env.GOOGLE_ID.trim() : '' }, 200, von);
+        if (url.pathname === '/google/token' && req.method === 'POST') {
+          if (!googleDa(env)) return antwort({ fehler: 'nicht eingerichtet' }, 404, von);
+          const text = await req.text(); muss(text.length <= 6000, 'zu groß'); let j; try { j = JSON.parse(text); } catch (e) { throw new Falsch('kein JSON'); } return await google(j, env, von);
+        }
+      }
       if (url.pathname.startsWith('/holen')) { // nur für training/holen.py
         if (!(await darf(req, env))) return antwort({ fehler: 'Schlüssel' }, 401, von); const k = decodeURIComponent(url.pathname.slice('/holen/'.length));
         if (req.method === 'GET' && !k) { const l = await env.PAARE.list({ prefix: 'p/', cursor: url.searchParams.get('ab') || undefined }); return antwort({ pakete: l.keys.map((q) => ({ name: q.name, n: (q.metadata || {}).n || 0 })), weiter: l.list_complete ? null : l.cursor }, 200, von); }
@@ -114,7 +139,7 @@ export default {
         if (req.method === 'DELETE') { await env.PAARE.delete(k); return antwort({ ok: 1 }, 200, von); }
         if (req.method === 'GET') { const t = await env.PAARE.get(k); return t == null ? antwort({ fehler: 'nicht da' }, 404, von) : new Response(t, { headers: { ...kopf(von), 'Content-Type': 'application/json; charset=utf-8', 'Content-Disposition': 'attachment' } }); }
       }
-      if (url.pathname === '/' && req.method === 'GET') return antwort({ cantoro: 'bereit', speicher: !!env.PAARE, schluessel: !!env.SCHLUESSEL && env.SCHLUESSEL.length >= 16 }, 200, von);
+      if (url.pathname === '/' && req.method === 'GET') return antwort({ cantoro: 'bereit', speicher: !!env.PAARE, schluessel: !!env.SCHLUESSEL && env.SCHLUESSEL.length >= 16, google: googleDa(env) }, 200, von);
       return antwort({ fehler: 'gibt es nicht' }, 404, von);
     } catch (e) {
       if (e instanceof Falsch) return antwort({ fehler: e.message }, 400, von);

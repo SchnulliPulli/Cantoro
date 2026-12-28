@@ -1,6 +1,9 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 194, items: [
+    'Abgleich zwischen Geräten: Für Google Drive gibt es jetzt den Knopf „Mit Google anmelden“.',
+  ] },
   { v: 193, items: [
     'Dateien: Tablets verbinden, Fußpedal und MIDI-Keyboard stehen jetzt im Menü ⋯ statt in einem eigenen Knopf.',
     'Dateien: Mit dem Finger seitwärts wischen wechselt zwischen Verlauf, Meine Stücke und Setlisten.',

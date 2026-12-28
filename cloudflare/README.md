@@ -26,7 +26,7 @@ Im Worker:
 Die Adresse des Workers steht oben auf seiner Seite, etwa `https://cantoro-paare.DEIN-NAME.workers.dev`. Im Browser geöffnet, muss dort stehen:
 
 ```
-{"cantoro":"bereit","speicher":true,"schluessel":true}
+{"cantoro":"bereit","speicher":true,"schluessel":true,"google":false}
 ```
 
 ## 6. In der App eintragen
@@ -43,6 +43,18 @@ Das Programm fragt nach dem Schlüssel, prüft alles noch einmal und legt eine D
 
 ## Notensuche (IMSLP)
 Der gleiche Worker sucht auch bei IMSLP und listet die Ausgaben eines Werks, weil imslp.org anderen Seiten keine Abfrage aus dem Browser erlaubt. Dafür ist nichts weiter einzurichten. War der Worker schon vorher da: Schritt 3.3 wiederholen (neuen Inhalt von `worker.js` einfügen, bereitstellen). Speicher und Passwort bleiben. Noten lädt der Worker nie.
+
+## Mit Google anmelden (Abgleich über Google Drive)
+Einmal einrichten, danach reicht auf jedem Gerät der Knopf „Mit Google anmelden“.
+
+1. **Projekt:** <https://console.cloud.google.com> → neues Projekt, Name `Cantoro` (kostenlos).
+2. **Drive einschalten:** APIs & Dienste → Bibliothek → **Google Drive API** → Aktivieren.
+3. **Zustimmung:** APIs & Dienste → OAuth-Zustimmungsbildschirm. App-Name `Cantoro`, Typ **Extern**. Die Support-E-Mail sieht jeder, der sich anmeldet. Danach unter „Zielgruppe“ **App veröffentlichen**, sonst läuft jede Anmeldung nach 7 Tagen ab.
+4. **Client:** Clients → Client erstellen → **Webanwendung**. JavaScript-Quelle `https://cantoro.de`, Weiterleitungs-URI `https://cantoro.de/` (mit Schrägstrich am Ende).
+5. **Worker:** Schritt 3.3 wiederholen (neuen Inhalt von `worker.js`). Dann Einstellungen → Variablen und Geheimnisse, zweimal hinzufügen, beide als Typ **Geheimnis**: `GOOGLE_ID` (die Client-ID) und `GOOGLE_GEHEIMNIS` (der Clientschlüssel). Bereitstellen.
+6. **Prüfen:** Unter der Adresse des Workers steht jetzt `"google":true`.
+
+Der Clientschlüssel gehört nur in den Worker, nie ins Repo oder in eine Nachricht. Der Worker setzt ihn bei der Anmeldung ein und speichert nichts. Die Noten gehen direkt vom Gerät zu Google.
 
 ## Sicherheit
 - Es gibt nur zwei Formate: JSON mit festen Feldern (Zahlen und kurze Kürzel) und PNG-Bilder. Beides wird nie ausgeführt.

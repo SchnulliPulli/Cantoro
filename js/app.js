@@ -64,7 +64,7 @@ import { PracticeLog, KeyDetector, problemSpots, heat, WARMUPS, warmupKeys } fro
 import { unzip } from './zip.js';
 import { analyze, accompaniment, injectHarmony, showFigures, figuredTones, parseFigures, autoStyle, ACC_STYLES } from './harmony.js';
 import { Metronome, connectMidi, midi, midiSupported, store, download, b64, unb64 } from './tools.js';
-import { cloud, cloudInit, cloudState, cloudSync, scheduleCloud, configureCloud, finishRedirect, googleConnect, cloudApp, webdavConnect, dsmLogin, cloudDisconnect, setAuto, renameDevice, redirectUri, modeName } from './cloudsync.js';
+import { cloud, cloudInit, cloudState, cloudSync, scheduleCloud, configureCloud, finishRedirect, googleConnect, googleLogin, cloudApp, webdavConnect, dsmLogin, cloudDisconnect, setAuto, renameDevice, redirectUri, modeName } from './cloudsync.js';
 import { startTour, tourRunning } from './tour.js';
 import { pdfPages, DocView, docKind, isText } from './docview.js';
 import { songPages } from './songtext.js';
@@ -2319,11 +2319,12 @@ async function renderCloud() {
   const c = cloud.cfg && cloud.cfg.mode === mode ? cloud.cfg : {};
   box.innerHTML = `<p class="muted small">Alle Geräte, die mit demselben Speicher verbunden sind, haben dieselbe Bibliothek, dieselben Notensatz-Tabs und Aufnahmen. Ein neu verbundenes Gerät übernimmt zuerst den Stand aus dem Speicher und überschreibt dort nichts.</p>
     <div class="seg" id="clModes">${Object.entries({ gdrive: 'Google Drive', webdav: 'WebDAV', dsm: 'Synology' }).map(([m, l]) => `<button class="segb${m === mode ? ' active' : ''}" data-m="${m}">${l}</button>`).join('')}</div>
-    <details class="cl-help"><summary>So richtest du ${mode === 'gdrive' ? 'Google Drive' : mode === 'dsm' ? 'die Synology' : 'WebDAV'} ein</summary>${cloudHelp(mode)}</details>
+    ${mode === 'gdrive' ? '<div class="cl-form"><button class="btn primary" id="clOne">Mit Google anmelden</button></div><p class="muted small">Auf jedem Gerät mit demselben Google-Konto anmelden, mehr ist nicht nötig. Cantoro sieht in deinem Drive nur Dateien, die es selbst angelegt hat. Sie liegen im Ordner „Cantoro“.</p>' : ''}
+    <details class="cl-help" id="clOwn"><summary>${mode === 'gdrive' ? 'Für Fortgeschrittene: eigene Client-ID' : `So richtest du ${mode === 'dsm' ? 'die Synology' : 'WebDAV'} ein`}</summary>${cloudHelp(mode)}${mode === 'gdrive' ? '' : '</details>'}
     <div class="cl-form">${mode === 'gdrive' ? `
       <label>Client-ID<input class="cl-in" id="clId" autocomplete="off" spellcheck="false" value="${esc(app.clientId || '')}"></label>
       <label>Clientschlüssel (Client-Secret)<input class="cl-in" id="clSec" type="password" autocomplete="off" value="${esc(app.secret || '')}"></label>
-      <button class="btn primary" id="clGo">Mit Google Drive verbinden</button>` : mode === 'webdav' ? `
+      <button class="btn primary" id="clGo">Mit eigener Client-ID verbinden</button>` : mode === 'webdav' ? `
       <label>WebDAV-Adresse des Ordners<input class="cl-in" id="clUrl" type="url" placeholder="https://…" value="${esc(c.url || '')}"></label>
       <label>Benutzer<input class="cl-in" id="clUser" autocomplete="username" value="${esc(c.user || '')}"></label>
       <label>Passwort<input class="cl-in" id="clPass" type="password" autocomplete="current-password"></label>
@@ -2335,7 +2336,8 @@ async function renderCloud() {
       <label class="${dsmNeedsOtp ? '' : 'hidden'}" id="clOtpRow">2FA-Code<input class="cl-in" id="clOtp" inputmode="numeric" autocomplete="one-time-code"></label>
       <label class="cl-check"><input type="checkbox" id="clRemember" checked> Angemeldet bleiben</label>
       <button class="btn primary" id="clGo">Anmelden</button>`}
-    </div>`;
+    </div>${mode === 'gdrive' ? '</details>' : ''}`;
+  if ($('clOne')) $('clOne').onclick = async (e) => { const b = e.currentTarget; b.disabled = true; try { await googleLogin(); } catch (err) { toast(err.message, 5000); if (err.setup) $('clOwn').open = true; b.disabled = false; } };
   $('clModes').onclick = (e) => { const b = e.target.closest('[data-m]'); if (b) { cloudMode = b.dataset.m; dsmNeedsOtp = false; renderCloud(); } };
   $('clGo').onclick = () => cloudConnect(mode);
 }
@@ -2349,6 +2351,7 @@ function bindLogin(mode) {
   b.onclick = async () => {
     const c = cloud.cfg;
     try {
+      if (mode === 'gdrive' && c.via) { await googleLogin(); return; }
       if (mode === 'gdrive') { const a = await cloudApp(); await googleConnect(a.clientId || c.clientId, a.secret || c.secret); return; }
       if (mode === 'webdav') await webdavConnect({ url: c.url, user: c.user, pass: $('clPass').value });
       else await dsmLogin({ host: c.host, folder: c.folder, user: c.user, pass: $('clPass').value, otp: $('clOtp') && $('clOtp').value, remember: true });

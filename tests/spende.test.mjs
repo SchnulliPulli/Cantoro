@@ -25,4 +25,15 @@ env.PAARE.put = async () => { throw new Error('KV put() limit exceeded'); }; ip 
   assert.deepEqual(ausgaben(html), [{ nr: 198, name: 'Complete Score & mehr', mb: 1.59, seiten: 20, teil: 'Full Scores' }, { nr: 7, name: 'Alto', mb: 0.1, seiten: 1, teil: 'Parts' }]);
   globalThis.fetch = async (u) => new Response(JSON.stringify(/action=parse/.test(u) ? { parse: { text: { '*': html } } } : { query: { search: [{ title: 'Requiem (Verdi, Giuseppe)', snippet: 'x' }, { title: 'Alt', snippet: '#REDIRECT [[x]]' }] } })); ip = 900;
   assert.deepEqual(await (await go('/noten?q=verdi')).json(), { werke: ['Requiem (Verdi, Giuseppe)'] }); assert.equal((await (await go('/noten/werk?q=x')).json()).ausgaben.length, 2); assert.equal((await go('/noten?q=')).status, 400); assert.equal((await go('/noten?q=x', { headers: { Origin: 'https://boese.test' } })).status, 403); globalThis.fetch = alt; }
+// Google: der Schlüssel bleibt im Worker, nur die App darf fragen
+{ const alt = globalThis.fetch, G = { ...env, GOOGLE_ID: 'id-1', GOOGLE_GEHEIMNIS: 'streng-geheim' }, f = (p, o = {}, e = G) => W.fetch(new Request('https://w.test' + p, { ...o, headers: { Origin: O, 'CF-Connecting-IP': 'g' + ip++, ...o.headers } }), e), post = (j, h, e) => f('/google/token', { method: 'POST', body: JSON.stringify(j), headers: h }, e);
+  let an, gibt = [200, { access_token: 'A', refresh_token: 'R', expires_in: 3599, scope: 'x' }]; globalThis.fetch = async (u, o) => { an = [String(u), Object.fromEntries(o.body)]; return new Response(JSON.stringify(gibt[1]), { status: gibt[0] }); };
+  assert.deepEqual(await (await f('/google')).json(), { id: 'id-1' }); assert.deepEqual(await (await f('/google', {}, env)).json(), { id: '' }); assert.equal((await post({ refresh: 'R' }, {}, env)).status, 404);
+  assert.equal((await f('/google', { headers: { Origin: 'https://boese.test' } })).status, 403); assert.equal((await post({ refresh: 'R' }, { Origin: 'https://boese.test' })).status, 403);
+  let a = await post({ code: 'C', verifier: 'V', redirect_uri: 'https://boese.test/' }); assert.deepEqual(await a.json(), { access_token: 'A', expires_in: 3599, refresh_token: 'R' });
+  assert.deepEqual(an, ['https://oauth2.googleapis.com/token', { client_id: 'id-1', client_secret: 'streng-geheim', grant_type: 'authorization_code', code: 'C', code_verifier: 'V', redirect_uri: O + '/' }]);
+  await post({ refresh: 'R' }); assert.equal(an[1].grant_type, 'refresh_token'); assert.equal(an[1].refresh_token, 'R');
+  gibt = [400, { error: 'invalid_grant' }]; a = await post({ refresh: 'R' }); assert.equal(a.status, 400); assert.equal((await a.json()).error, 'invalid_grant'); gibt = [500, {}]; assert.equal((await post({ refresh: 'R' })).status, 503);
+  for (const j of [{}, { code: 'C' }, { refresh: 5 }, { refresh: 'x'.repeat(3000) }]) assert.equal((await post(j)).status, 400);
+  globalThis.fetch = alt; }
 console.log('Upload-Prüfung: alles gut');

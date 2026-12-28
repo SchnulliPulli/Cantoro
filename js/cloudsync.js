@@ -1,6 +1,7 @@
 // Sync with Google Drive or a NAS (WebDAV or Synology DSM / File Station), straight from the browser.
 // Access data (tokens, NAS password) stay in this browser's IndexedDB and are never synced or backed up.
 // The sync itself (what goes where) is in syncore.js; this device's data in data.js (syncLocal).
+import { ZIEL } from './spende.js';
 import { store } from './tools.js';
 import { syncLocal, flushData, onStage } from './data.js';
 import { syncRun } from './syncore.js';
@@ -28,14 +29,28 @@ const G_SCOPE = 'https://www.googleapis.com/auth/drive.file';
 export const redirectUri = () => location.origin + location.pathname.replace(/index\.html$/, '');
 const b64url = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const rnd = (n) => b64url(crypto.getRandomValues(new Uint8Array(n)));
+// One button: Cantoro's own client. Its secret stays with the worker (cloudflare/worker.js), which only adds it and passes the answer on.
+const viaUrl = (p) => ZIEL.replace(/\/$/, '') + p;
+export async function googleLogin() {
+  let id = '';
+  if (ZIEL) {
+    let r; try { r = await fetch(viaUrl('/google'), { credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(12000) }); } catch (e) { throw new Error('Keine Verbindung – bitte später noch einmal versuchen'); }
+    if (r.status === 429 || r.status >= 500) throw new Error('Gerade nicht möglich – bitte in einer Minute noch einmal versuchen');
+    if (r.ok) id = (await r.json().catch(() => ({}))).id || '';
+  }
+  if (!id) { const e = new Error('Die Anmeldung mit einem Knopf ist noch nicht eingerichtet. Mit eigener Client-ID geht es schon.'); e.setup = true; throw e; }
+  await googleGo(id, '', true);
+}
 export async function googleConnect(clientId, secret) {
   if (!clientId) throw new Error('Bitte zuerst die Client-ID eintragen');
   if (!secret) throw new Error('Google verlangt zusätzlich den Clientschlüssel (Client-Secret)');
-  await kvSet('cloudApp', { clientId, secret });
+  await kvSet('cloudApp', { clientId, secret }); await googleGo(clientId, secret, false);
+}
+async function googleGo(clientId, secret, via) {
   const verifier = rnd(48), challenge = b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))), state = 'ct-' + rnd(12);
-  sessionStorage.setItem('cantoroOAuth', JSON.stringify({ clientId, secret, verifier, state }));
+  sessionStorage.setItem('cantoroOAuth', JSON.stringify({ clientId, secret, via, verifier, state }));
   flushData();
-  const q = new URLSearchParams({ client_id: clientId, response_type: 'code', redirect_uri: redirectUri(), state, code_challenge: challenge, code_challenge_method: 'S256', scope: G_SCOPE, access_type: 'offline', prompt: 'consent' });
+  const q = new URLSearchParams({ client_id: clientId, response_type: 'code', redirect_uri: redirectUri(), state, code_challenge: challenge, code_challenge_method: 'S256', scope: G_SCOPE, access_type: 'offline', prompt: 'select_account consent' });
   location.href = G_AUTH + '?' + q;
 }
 export const cloudApp = () => kvGet('cloudApp', {});
@@ -47,18 +62,20 @@ export async function finishRedirect() {
   sessionStorage.removeItem('cantoroOAuth');
   history.replaceState(null, '', location.pathname + location.hash);
   if (!pend || pend.state !== st) throw new Error('Anmeldung abgebrochen (Sitzung abgelaufen) – bitte erneut verbinden');
+  if (q.get('error') === 'access_denied') throw new Error('Anmeldung bei Google abgebrochen');
   if (q.get('error')) throw new Error('Google: ' + (q.get('error_description') || q.get('error')));
-  const cfg = { mode: 'gdrive', clientId: pend.clientId, secret: pend.secret, auto: true };
+  const cfg = { mode: 'gdrive', clientId: pend.clientId, secret: pend.secret, ...(pend.via ? { via: 1 } : {}), auto: true };
   await gToken(cfg, { grant_type: 'authorization_code', code: q.get('code'), redirect_uri: redirectUri(), code_verifier: pend.verifier });
   try { const r = await gFetch(cfg)('https://www.googleapis.com/drive/v3/about?fields=user(displayName,emailAddress)'); const j = await r.json(); cfg.account = (j.user && (j.user.displayName || j.user.emailAddress)) || ''; } catch (e) { /* name is optional */ }
   await setCfg(cfg);
   return 'Google Drive verbunden' + (cfg.account ? ': ' + cfg.account : '');
 }
 async function gToken(cfg, params) {
-  const body = new URLSearchParams({ client_id: cfg.clientId, client_secret: cfg.secret || '', ...params });
-  const r = await fetch(G_TOKEN, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body });
+  const r = cfg.via
+    ? await fetch(viaUrl('/google/token'), { method: 'POST', headers: { 'Content-Type': 'text/plain' }, credentials: 'omit', referrerPolicy: 'no-referrer', body: JSON.stringify(params.code ? { code: params.code, verifier: params.code_verifier } : { refresh: params.refresh_token }) })
+    : await fetch(G_TOKEN, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ client_id: cfg.clientId, client_secret: cfg.secret || '', ...params }) });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok || !j.access_token) { const e = new Error('Google: ' + (j.error_description || j.error || 'Anmeldung fehlgeschlagen (HTTP ' + r.status + ')')); e.login = true; throw e; }
+  if (!r.ok || !j.access_token) { const e = new Error('Google: ' + (j.error_description || j.error || 'Anmeldung fehlgeschlagen (HTTP ' + r.status + ')')); e.login = r.status !== 429 && r.status < 500; throw e; } // busy: the login itself is still good
   cfg.access = j.access_token; cfg.exp = Date.now() + (j.expires_in || 3600) * 1000;
   if (j.refresh_token) cfg.refresh = j.refresh_token;
 }
