@@ -269,7 +269,7 @@ async function lyricWords(R) {
   });
   t.forEach((x, i) => { t[i] = x.replace(/^I(['’])[IlL|1]{2}(?=$|[^\p{L}])/u, 'I$1ll'); });
   // inside a word stands no capital B: it is an ß
-  t.forEach((x, i) => { t[i] = x.replace(/(?<=\p{Ll})B(?=\p{Ll}|$)/gu, 'ß'); if (i && R.chunks[i - 1].hy && /^B\p{Ll}/u.test(t[i])) t[i] = 'ß' + t[i].slice(1); });
+  t.forEach((x, i) => { t[i] = x.replace(/(\p{Ll})B(?=\p{Ll}|$)/gu, '$1ß'); if (i && R.chunks[i - 1].hy && /^B\p{Ll}/u.test(t[i])) t[i] = 'ß' + t[i].slice(1); });
   // a held vowel read as a mixture of letters that look like it
   R.chunks.forEach((q, i) => { if (q.same) return; const m = /^([uULWwJ]{3,}|[adA]{4,}|[0oOQ]{3,}|[mM]{3,})([,.!?-]*)$/.exec(t[i]); if (!m) return; const c = /[uU]/.test(m[1]) ? 'u' : /[mM]/.test(m[1]) ? 'm' : /a/i.test(m[1]) ? 'a' : /[0oO]/.test(m[1]) ? 'o' : ''; if (!c || !q.p.length) return; t[i] = (q.p[0].h > R.xh * 1.25 && c !== 'a' ? c.toUpperCase() : c) + c.repeat(m[1].length - 1) + m[2]; q.same = true; });
   // the whole words: a language knows them better than single syllables
@@ -355,7 +355,8 @@ function rows(ws, S) {
   L.forEach((l) => { l.t = clean(l.w); l.c = l.w.reduce((a, q) => a + q.c * q.t.length, 0) / l.w.reduce((a, q) => a + q.t.length, 0); });
   return L.filter((l) => (letters(l.t) >= 3 && l.c > 55) || (/1[4-9]\d\d\D+(1[4-9]|20)\d\d/.test(l.t) && l.c > 35));
 }
-const capital = (t) => (t === t.toUpperCase() ? t.toLowerCase().replace(/(?<!\p{L})\p{L}/gu, (c) => c.toUpperCase()) : t); // FRANZ SCHUBERT
+const afterWord = (to) => (m, at, s) => (/\p{L}\s$/u.test(s.slice(0, at)) ? to : m); // only where a word stands before it
+const capital = (t) => (t === t.toUpperCase() ? t.toLowerCase().replace(/(?:^|\P{L})\p{L}/gu, (c) => c.toUpperCase()) : t); // FRANZ SCHUBERT
 // a well-known name with a letter or two read wrong: "FRANZ SCHUB! ORT"
 const famous = (t) => { const f = (q) => norm(q).replace(/[^\p{L}]/gu, ''), a = f(t); if (a.length < 9) return ''; const l = people().map((p) => [dist(a, f(p)), p]).sort((x, y) => x[0] - y[0])[0]; return l && l[0] <= a.length * 0.17 ? l[1] : ''; };
 const name = (t) => t.replace(/\((.*?)\)/g, '').trim();
@@ -372,7 +373,7 @@ function heading(L, res, S, out, nums = []) {
   for (const [k, re] of kw) { let l; while ((l = take((q) => re.test(q.t) && letters(q.t.replace(re, '')) > 3))) out[k] = (out[k] ? out[k] + ', ' : '') + l.t.replace(re, '').trim(); }
   // "componirt von" in a line of its own: the name stands in the next one. Else a well-known name says it by itself
   const under = rest.find((l) => /^(musik|[ck]omponie?rt|in musik gesetzt|composed|music)\s+(von|by)$/i.test(l.t)), who = !out.composer && ((under && rest.filter((l) => l !== under && l.y > under.y && l.y - under.y < S * 7 && l.x0 < under.x1 + S * 4 && l.x1 > under.x0 - S * 4 && letters(l.t) > 3).sort((a, b) => a.y - b.y)[0]) || rest.find((l) => /\p{L}{2,}\S*\s+\S*\p{L}{3}/u.test(l.t) && (person(l.t) || famous(l.t))));
-  if (who) { out.composer = famous(who.t) || capital(name(who.t).replace(/(?<=\p{L}{3})\.$/u, '')); rest = rest.filter((l) => l !== who && l !== under); }
+  if (who) { out.composer = famous(who.t) || capital(name(who.t).replace(/(\p{L}{3})\.$/u, '$1')); rest = rest.filter((l) => l !== who && l !== under); }
   // the title: the biggest letters, rather in the middle than at the right edge
   const cx = (l) => (l.x0 + l.x1) / 2, right = (l) => l.x1 > r0 - W * 0.12 && cx(l) > l0 + W * 0.6;
   const cap = (l) => { const h = l.w.filter((q) => letters(q.t) > 1).map((q) => q.y1 - q.y0).sort((a, b) => a - b); return h[h.length >> 1] || l.h; };
@@ -552,7 +553,7 @@ export async function readTexts(res, { first = true, onProgress = null } = {}) {
     const L = []; for (const q of N) { const y = (q.y0 + q.y1) / 2; const idx = res.systems[0].staves; let b = null, bd = S0 * 3.2; idx.forEach((i) => { const m = (st[i].pts[0].t + st[i].pts[0].b) / 2, d = Math.abs(m - y); if (d < bd) { bd = d; b = i; } }); if (b == null) b = 'brace'; (L[b] || (L[b] = [])).push(q); }
     for (const i of Object.keys(L)) {
       const g = L[i].sort((p, q) => (Math.abs(p.y0 - q.y0) < S0 ? p.x0 - q.x0 : p.y0 - q.y0)).map((q) => q.t);
-      let t = g.join(' ').replace(/(?<=\p{L}\s)[|l1!](?=\s|$)/gu, 'I').replace(/(?<=\p{L}\s)(ll|Il|lI|\|\||1l|l1|I1|1I|N|H|U)(?=\s|$)/gu, 'II').replace(/[|\[\]{}_~“”"]/g, '').replace(/\s{2,}/g, ' ').trim();
+      let t = g.join(' ').replace(/[|l1!](?=\s|$)/gu, afterWord('I')).replace(/(?:ll|Il|lI|\|\||1l|l1|I1|1I|N|H|U)(?=\s|$)/gu, afterWord('II')).replace(/[|\[\]{}_~“”"]/g, '').replace(/\s{2,}/g, ' ').trim();
       if (letters(t) >= 1 && t.length <= 28 && (letters(t) >= 2 || /^[SATB]\.?$/.test(t))) out.names[i] = t;
     }
     // "SopranII" printed without a gap; the number of its neighbour was not read

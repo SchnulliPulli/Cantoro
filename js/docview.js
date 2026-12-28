@@ -10,9 +10,9 @@
 
 import { penButton } from './stiftknopf.js';
 import { TOOLDEF, loadOpts, saveOpts, setHtml, sample, cutLine, scratch } from './werkzeug.js';
-// the "legacy" build of pdf.js 4.10.38: the other one needs Safari 17.4
-const PDFJS = new URL('../vendor/pdfjs/pdf-alle.min.js', import.meta.url).href;
-const PDFJS_WORKER = new URL('../vendor/pdfjs/pdf-worker-alle.min.js', import.meta.url).href;
+// the "legacy" build of pdf.js 4.10.38: the other one needs Safari 17.4. Rewritten for Safari 15
+const PDFJS = new URL('../vendor/pdfjs/pdf-15.min.js', import.meta.url).href;
+const PDFJS_WORKER = new URL('../vendor/pdfjs/pdf-worker-15.min.js', import.meta.url).href;
 let pdfjsP = null;
 // the pages of a PDF as pictures, large enough for the note recognition
 export async function pdfPages(buf, { max = 1000, width = 2000, onCount } = {}) {

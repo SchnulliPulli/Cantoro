@@ -76,7 +76,10 @@ Editor → Audio (`#tab-audio`). `js/tonkern.js` (Spuren und Ausschnitte, ohne B
 ## PDF und Seiten, Transponieren
 Die Seiteneinstellungen gibt es nur einmal (`#edPg` in `index.html`). `pdfDialog` in `js/app.js` hängt sie für Stücke aus Üben, Noten und Dateien in ein eigenes Fenster (`pgX` = das Stück darin). Gemerkt wird in `rec.settings.layout` und `layoutP`. Transponieren in Üben und Noten steht in `rec.settings.transpose`, die Datei bleibt unverändert.
 
-PDFs immer über `openPdf` in `js/docview.js` öffnen: Safari versucht einen gescheiterten `import` nie noch einmal, darum gibt es dort drei Wege. `vendor/pdfjs/` ist die „legacy“-Fassung von pdf.js, die andere braucht Safari 17.4.
+PDFs immer über `openPdf` in `js/docview.js` öffnen: Safari versucht einen gescheiterten `import` nie noch einmal, darum gibt es dort drei Wege. `vendor/pdfjs/` ist die „legacy“-Fassung von pdf.js, mit esbuild für Safari 15 umgeschrieben; die normale braucht Safari 17.4.
+
+## Browser
+Ziel: Chrome und Edge ab 109, Firefox ab 128, Safari (iPhone, iPad, Mac) ab 15. Kein `(?<=` oder `(?<!` in Suchmustern und kein `static {`: Safari vor 16.4 startet die App dann gar nicht (Test: `node tests/browser.test.mjs`). Was älteren Browsern fehlt, ergänzt `js/altgeraet.js`, auch die Farben aus `color-mix` (dort nur die Form `color-mix(in srgb, A 20%, B)`).
 
 ## Lange Stücke, Geschwindigkeit
 Nichts darf das Handy länger als etwa eine halbe Sekunde blockieren. `js/nachzeichnen.js`: nur die Zeilen um den Bildschirm sind in der Seite (über hunderttausend Elemente bremsen sonst jeden Wechsel). `prepare` in `js/score.js` und `preLay` in `js/pagelay.js`: Anordnen in kleinen Schritten; dafür hat `vendor/osmd-schritte.min.js` gegenüber dem Original Schritt-Fassungen einiger Methoden (siehe `vendor/OSMD-LICENSE.txt`). `js/blattlager.js`: fertige Seiten für den Bereich Noten. Player geben immer nur die nächsten Sekunden an den Ton.

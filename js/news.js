@@ -1,6 +1,11 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 200, items: [
+    'In allen verbreiteten Browsern geprüft: Chrome, Edge, Firefox und Safari, neu und älter.',
+    'Ältere iPhones und iPads (ab iOS 15) sollten Cantoro jetzt starten können.',
+    'Ältere Chrome-Fassungen (Windows 7 und 8): Player-Leiste und Menüs haben wieder die richtigen Farben.',
+  ] },
   { v: 199, items: [
     'iPhone, iPad und Mac: PDFs öffnen jetzt auch mit älterem Safari. Klappt das Laden des PDF-Lesers einmal nicht, versucht es die App von selbst auf einem anderen Weg.',
   ] },

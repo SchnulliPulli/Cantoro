@@ -1684,7 +1684,7 @@ window.bootNav = (q) => { const t = document.documentElement.dataset.boot; if (t
   </div>
 </div>
 <div id="dropHint" class="drop-hint hidden">Datei hier ablegen</div>
-<script type="module">await window.__vorher; await import('./js/app.js');</script>
+<script type="module">await window.__vorher; if (!(window.CSS && CSS.supports('color', 'color-mix(in srgb, red 50%, blue)')) || ![].at || !window.structuredClone || !AbortSignal.timeout || !CanvasRenderingContext2D.prototype.roundRect) await import('./js/altgeraet.js').catch(() => {}); await import('./js/app.js');</script>
 <div class="mix-pop hidden" id="mixerRow" role="dialog" aria-label="Lautstärke der Stimmen"></div>
 </body>
 </html>

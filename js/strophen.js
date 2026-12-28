@@ -28,7 +28,7 @@ function slots(ev, two, G) {
 }
 /** a verse as syllables, line by line */
 export function lines(t) {
-  t = t.replace(/^\s*\d{1,2}[.)]\s*/, ''); let l = t.split('\n').map((s) => s.trim()).filter(Boolean); if (l.length < 2) l = t.split(/(?<=[,.;:!?])\s+/); return l.map(syl).filter((s) => s.length);
+  t = t.replace(/^\s*\d{1,2}[.)]\s*/, ''); let l = t.split('\n').map((s) => s.trim()).filter(Boolean); if (l.length < 2) l = t.replace(/([,.;:!?])\s+/g, '$1\0').split('\0'); return l.map(syl).filter((s) => s.length);
 }
 /** where the lines of the verses end among N places: the same for all verses, best where the first verse breathes */
 function cuts(S, V) {

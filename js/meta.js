@@ -30,11 +30,13 @@ export function person(text) {
 
 // the number of a work: BWV 227, op. 27 Nr. 2, KV 545, D 911
 const SIGNS = 'BWV|BuxWV|HWV|SWV|TWV|MWV|KV|K\\.?\\s?V\\.?|RV|WAB|WWV|WoO|Hob\\.?|Wq\\.?|SV|D\\.?';
-const RE_WORK = new RegExp(`(?<![\\p{L}\\d])(${SIGNS})\\s*((?:Anh\\.?\\s*)?[IVX]*\\s*[:.]?\\s*\\d{1,4}[a-z]?(?:[:/]\\d+)?)(?![\\p{L}\\d])`, 'u'), RE_OP = /(?<!\p{L})(?:op(?:us)?\.?)\s*(posth\.?|\d{1,3}[a-z]?)(?:\s*[,/]?\s*(?:n[ro]\.?|no\.?|№)\s*(\d{1,2}))?/iu;
+// no (?<= anywhere in the app: Safari before 16.4 then does not start at all
+const RE_WORK = new RegExp(`(?:^|[^\\p{L}\\d])(${SIGNS})\\s*((?:Anh\\.?\\s*)?[IVX]*\\s*[:.]?\\s*\\d{1,4}[a-z]?(?:[:/]\\d+)?)(?![\\p{L}\\d])`, 'u'), RE_OP = /(?:^|[^\p{L}])(?:op(?:us)?\.?)\s*(posth\.?|\d{1,3}[a-z]?)(?:\s*[,/]?\s*(?:n[ro]\.?|no\.?|№)\s*(\d{1,2}))?/iu;
+const bare = (t) => t.replace(/^[^\p{L}]/u, ''); // without the character before it
 export function workOf(text) {
   const t = String(text || '').replace(/_/g, ' '); let m = RE_WORK.exec(t);
-  if (m && !(/^D/.test(m[1]) && !/^D\.?\s*\d{2,3}$/.test(m[0].trim()))) return { no: `${m[1].replace(/\s/g, '').replace(/^K\.?V\.?$/, 'KV').replace(/\.$/, (/^Hob/.test(m[1]) ? '.' : ''))} ${m[2].trim()}`, sign: m[1].replace(/[\s.]/g, ''), raw: m[0] };
-  m = RE_OP.exec(t); return m ? { no: `op. ${m[1]}${m[2] ? ' Nr. ' + m[2] : ''}`, sign: '', raw: m[0] } : null;
+  if (m && !(/^D/.test(m[1]) && !/^D\.?\s*\d{2,3}$/.test(bare(m[0]).trim()))) return { no: `${m[1].replace(/\s/g, '').replace(/^K\.?V\.?$/, 'KV').replace(/\.$/, (/^Hob/.test(m[1]) ? '.' : ''))} ${m[2].trim()}`, sign: m[1].replace(/[\s.]/g, ''), raw: bare(m[0]) };
+  m = RE_OP.exec(t); return m ? { no: `op. ${m[1]}${m[2] ? ' Nr. ' + m[2] : ''}`, sign: '', raw: bare(m[0]) } : null;
 }
 const tidy = (t) => String(t || '').replace(/_+/g, ' ').replace(/\s{2,}/g, ' ').replace(/^[\s,;:–-]+|[\s,;:–(-]+$/g, '').trim();
 // names of files: "IMSLP442259-PMLP152210-Johann_Sebastian_Bach-_Jesu__meine_Freude_BWV_227__editor-_Konrad_Ameln.pdf", "Bach - Menuett in G.pdf"

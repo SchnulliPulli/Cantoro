@@ -60,7 +60,7 @@ export function songsOf(n, line, above) {
 /** "Text: … 1630; …" under a song, also "Text: … Melodie: … Satz A: …" in one line. null: another line */
 export function credit(t) {
   if (!/^(text|worte|melodie|weise|musik|satz)\b/i.test(t)) return null; const o = {}, sets = [];
-  for (const q of t.split(/(?<=[.,;/]\.?\s*)(?=(?:text|worte|melodie|weise|musik|satz)(?:\s+(?:und\s+\p{L}+|[A-Z\d]))?\s*[:;]:?)/iu)) {
+  for (const q of t.replace(/([.,;/]\.?\s*)(?=(?:text|worte|melodie|weise|musik|satz)(?:\s+(?:und\s+\p{L}+|[A-Z\d]))?\s*[:;]:?)/giu, '$1\0').split('\0')) {
     const m = /^(text|worte|melodie|weise|musik|satz)( und (melodie|weise|satz|musik))?(?: ([A-Z\d]))?\s*[:;]:?\s*(.{4,})$/i.exec(q.trim()); if (!m) continue;
     const s = m[5].split(/;|\s*©/)[0].replace(/[\s.,/]+$/, '').replace(/(\b\p{Lu})$/u, '$1.').trim(), k = m[1] + (m[3] || ''); if (!s) continue; if (/text|worte/i.test(k)) o.lyricist = o.lyricist || s; if (/melodie|weise|musik/i.test(k) && !/\bNr\b/.test(s)) o.composer = o.composer || s; if (/satz/i.test(k)) sets.push(s + (m[4] ? ` (${m[4]})` : ''));
   }
