@@ -1,15 +1,16 @@
-// The files by registers (collections, composers, keys, places …), with filters, many pieces at once and an A–Z strip.
-// A piece carries col: [names of collections], stars: 1–5, lvl: 1–5 (difficulty) beside its details (meta.js).
+// The files by registers (composers, keys, places …), with filters, many pieces at once and an A–Z strip.
+// A piece carries stars: 1–5, lvl: 1–5 (difficulty) beside its details (meta.js); its collections: js/sammlung.js, js/filetree.js.
 const LS = 'cantoro-reg';
-export const REGS = [['all', 'Alle Stücke', 'music'], ['col', 'Sammlungen', 'layers'], ['composer', 'Komponisten', 'pen'], ['genre', 'Art', 'book'], ['key', 'Tonarten', 'key'], ['cast', 'Besetzung', 'mic'], ['tags', 'Stichwörter', 'note'], ['marks', 'Lesezeichen', 'pin'],
+export const REGS = [['all', 'Alle Stücke', 'music'], ['composer', 'Komponisten', 'pen'], ['genre', 'Art', 'book'], ['key', 'Tonarten', 'key'], ['cast', 'Besetzung', 'mic'], ['tags', 'Stichwörter', 'note'], ['marks', 'Lesezeichen', 'pin'],
   ['arranger', 'Bearbeiter', 'pen'], ['lang', 'Sprachen', 'text'], ['year', 'Jahre', 'clock'], ['stars', 'Bewertung', 'spark'], ['lvl', 'Schwierigkeit', 'chart']];
-const OLD = 'all,col,composer,genre,key,cast,tags,marks', FIRST = ['all', 'col', 'composer', 'genre', 'key'], LVL = ['', 'sehr leicht', 'leicht', 'mittel', 'schwer', 'sehr schwer'];
+const OLD = 'all,col,composer,genre,key,cast,tags,marks', FIRST = ['all', 'composer', 'genre', 'key'], LVL = ['', 'sehr leicht', 'leicht', 'mittel', 'schwer', 'sehr schwer'];
 const F_GROUPS = ['col', 'composer', 'genre', 'key', 'cast', 'tags', 'lang'], F_YES = [['audio', 'Tonspur'], ['ann', 'Eingezeichnetes'], ['set', 'In einer Setliste'], ['bpm', 'Tempo für das Metronom']];
 
+let colsOf = () => []; // names of the collections of a piece, set by the app
 /** what a piece has in a register */
 export function valuesOf(r, k, shown) {
   const m = shown(r.meta), f = (r.meta && r.meta.f) || {};
-  if (k === 'col') return r.col || []; if (k === 'stars') return r.stars ? ['★'.repeat(r.stars)] : []; if (k === 'lvl') return r.lvl ? [LVL[r.lvl]] : [];
+  if (k === 'col') return colsOf(r); if (k === 'stars') return r.stars ? ['★'.repeat(r.stars)] : []; if (k === 'lvl') return r.lvl ? [LVL[r.lvl]] : [];
   if (k === 'tags') return String(m.tags || '').split(/[,;]/).map((x) => x.trim()).filter(Boolean); if (k === 'key' || k === 'cast' || k === 'lang') return (k === 'key' && m.key) || f[k] ? [(k === 'key' && m.key) || f[k]] : [];
   return m[k] ? [String(m[k])] : [];
 }
@@ -34,18 +35,18 @@ export function readToc(text, shift = 1, pages = 1e9) {
 }
 
 export function setupRegister(H) {
-  const { box, bar, az, fbtn, chips, esc, ico, pop, dialog, toast, store, shown, sets, docKind } = H, $ = (d, s) => d.querySelector(s);
-  let S = {}; try { S = JSON.parse(localStorage.getItem(LS) || '{}'); } catch (e) { S = {}; } if (!Array.isArray(S.on) || !S.on.length || S.on.join() === OLD) S.on = FIRST; S.on = S.on.filter((k) => k !== 'recent'); let cur = S.cur === 'col' || S.on.includes(S.cur) ? S.cur : 'all', grp = null, F = S.f || {}, sel = null, all = [], view = [];
+  colsOf = H.cols || colsOf; const { box, bar, az, fbtn, chips, esc, ico, pop, dialog, toast, store, shown, sets, docKind } = H, $ = (d, s) => d.querySelector(s);
+  let S = {}; try { S = JSON.parse(localStorage.getItem(LS) || '{}'); } catch (e) { S = {}; } if (!Array.isArray(S.on) || !S.on.length || S.on.join() === OLD) S.on = FIRST; S.on = S.on.filter((k) => k !== 'recent' && k !== 'col'); let cur = S.on.includes(S.cur) ? S.cur : 'all', grp = null, F = S.f || {}, sel = null, all = [], view = [];
   const keep = () => { localStorage.setItem(LS, JSON.stringify({ on: S.on, cur, f: F, saved: S.saved })); }, saved = () => S.saved || (S.saved = []);
   const setIds = () => new Set(sets.lists().flatMap((l) => l.items.map((x) => x.id))); let inSet = new Set();
   const has = (r, k) => k === 'kind' ? docKind(r) === 'score' : k === 'audio' ? !!(r.view && r.view.audio) : k === 'bpm' ? !!(r.view && r.view.bpm) : k === 'ann' ? Object.values(r.ann || {}).some((l) => l && l.length) : inSet.has(r.id);
-  const nameOf = (k) => (REGS.find((x) => x[0] === k) || F_YES.find((x) => x[0] === k) || ['', k])[1], cmp = (a, b) => a.localeCompare(b, 'de', { numeric: true, sensitivity: 'base' });
-  const colNames = () => [...new Set(all.flatMap((r) => r.col || []))].sort(cmp), put = async (l) => { for (const r of l) await store.put('scores', r); };
+  const nameOf = (k) => (k === 'col' ? 'Sammlungen' : (REGS.find((x) => x[0] === k) || F_YES.find((x) => x[0] === k) || ['', k])[1]), cmp = (a, b) => a.localeCompare(b, 'de', { numeric: true, sensitivity: 'base' });
+  const put = async (l) => { for (const r of l) await store.put('scores', r); };
   const count = (n) => `${n} ${n === 1 ? 'Stück' : 'Stücke'}`;
 
   // ---------- registers ----------
   const go = (k, keepFolder) => {
-    if (k === '+') { dialog('Stücke ordnen nach …', `<p class="muted small">Was soll in der Auswahl oben links stehen?</p>${REGS.slice(1).filter(([q]) => q !== 'col').map(([q, t]) => `<label class="sw"><input type="checkbox" value="${q}"${S.on.includes(q) ? ' checked' : ''}> <span>${t}</span></label>`).join('')}`, (d) => { S.on = ['all', ...[...d.querySelectorAll('input:checked')].map((x) => x.value)]; if (cur !== 'col' && !S.on.includes(cur)) cur = 'all'; keep(); H.redraw(); }); return; }
+    if (k === '+') { dialog('Stücke ordnen nach …', `<p class="muted small">Was soll in der Auswahl oben links stehen?</p>${REGS.slice(1).map(([q, t]) => `<label class="sw"><input type="checkbox" value="${q}"${S.on.includes(q) ? ' checked' : ''}> <span>${t}</span></label>`).join('')}`, (d) => { S.on = ['all', ...[...d.querySelectorAll('input:checked')].map((x) => x.value)]; if (!S.on.includes(cur)) cur = 'all'; keep(); H.redraw(); }); return; }
     cur = k; grp = null; keep(); if (!keepFolder) H.plain(k); H.redraw();
   };
   // ---------- filter ----------
@@ -88,10 +89,9 @@ export function setupRegister(H) {
     if (grp != null && !G.has(grp)) grp = null;
     const nm = nameOf(cur);
     if (grp == null) {
-      if (cur === 'col') { const b = document.createElement('div'); b.className = 'ft-bar'; b.innerHTML = `<button class="btn">${ico('plus')} Neue Sammlung</button>`; b.firstChild.onclick = () => { start(); toast('Wähle Stücke aus und tippe dann unten auf „Sammlung“.', 3200); }; box.append(b); }
       const N = [...G.keys()].sort((a, b) => cmp(by(a), by(b)));
       for (const n of N) { const el = document.createElement('div'), L = G.get(n); el.className = 'item rg-g'; el.dataset.l = letter(by(n)); el.innerHTML = `<span class="ic">${ico(REGS.find((x) => x[0] === cur)[2])}</span><div class="tx"><div class="t1">${esc(n)}</div><div class="t2">${count(L.length)} · ${esc(L.slice(0, 3).map((r) => r.name).join(', '))}</div></div><button class="act" data-a="more" title="Mehr">⋯</button>`; el.onclick = (e) => { const b = e.target.closest('[data-a]'); if (b) groupMenu(b, n, L); else { grp = n; H.redraw(); H.top(); } }; box.append(el); }
-      if (!N.length) { const p = document.createElement('div'), [t, s] = cur === 'col' ? ['Noch keine Sammlung', 'Eine kleine eigene Bibliothek, z. B. für jeden Chor. Ein Stück kann in mehreren liegen.'] : [`Noch keine Angaben zu „${esc(nm)}“`, 'Du ergänzt sie am Stück über ⋯, auch für viele Stücke auf einmal.']; p.className = 'empt'; p.innerHTML = `<span>${ico(REGS.find((x) => x[0] === cur)[2])}</span><b>${t}</b><p>${s}</p>`; box.append(p); }
+      if (!N.length) { const p = document.createElement('div'), [t, s] = [`Noch keine Angaben zu „${esc(nm)}“`, 'Du ergänzt sie am Stück über ⋯, auch für viele Stücke auf einmal.']; p.className = 'empt'; p.innerHTML = `<span>${ico(REGS.find((x) => x[0] === cur)[2])}</span><b>${t}</b><p>${s}</p>`; box.append(p); }
       strip(true); return true;
     }
     const L = G.get(grp).sort(sort), h = document.createElement('div'); h.className = 'rg-h'; h.innerHTML = `<button class="btn" data-b>${ico('left')} ${nm}</button><b>${esc(grp)}</b><button class="btn primary" data-p>${ico('play')} Nacheinander</button><button class="btn" data-m aria-label="Mehr">⋯</button>`;
@@ -99,7 +99,7 @@ export function setupRegister(H) {
     for (const r of L) { const x = row(r); x.dataset.l = letter(r.name); box.append(x); } strip(true); return true;
   }
   function groupMenu(b, n, L) {
-    pop(b, [['play', 'Nacheinander öffnen', '', () => sets.startItems(n, L)], ['rows', 'Neue Setliste daraus …', '', () => sets.newFrom(L, n)], ['pick', 'Alle auswählen', '', () => { start(L); }], ...(cur === 'col' ? ['-', ['pen', 'Umbenennen …', '', async () => { const t = prompt('Name der Sammlung:', n); if (!t || !t.trim() || t.trim() === n) return; for (const r of L) r.col = [...new Set(r.col.map((c) => (c === n ? t.trim() : c)))]; await put(L); if (grp === n) grp = t.trim(); H.redraw(); }], ['trash', 'Sammlung auflösen', '', async () => { if (!confirm(`Sammlung „${n}“ auflösen? Die Stücke bleiben erhalten.`)) return; for (const r of L) { r.col = r.col.filter((c) => c !== n); if (!r.col.length) delete r.col; } await put(L); grp = null; H.redraw(); }]] : [])]);
+    pop(b, [['play', 'Nacheinander öffnen', '', () => sets.startItems(n, L)], ['rows', 'Neue Setliste daraus …', '', () => sets.newFrom(L, n)], ['pick', 'Alle auswählen', '', () => { start(L); }]]);
   }
   /** after the plain list or the tree was drawn: letters, places that match the search, ticks */
   function after(l, q, keyOf) {
@@ -118,29 +118,21 @@ export function setupRegister(H) {
     const b = e.target.closest('[data-s]'), a = b && b.dataset.s; if (!a) return; if (a === 'x') { stop(); return; }
     if (a === 'all') { const ids = [...box.querySelectorAll('.item[data-rec]')].map((x) => x.dataset.rec), every = ids.every((i) => sel.has(i)); for (const i of ids) if (every) sel.delete(i); else sel.add(i); ticks(); return; }
     const L = picked(); if (!L.length) { toast('Erst Stücke antippen.', 1500); return; }
-    if (a === 'play') { stop(); sets.startItems(count(L.length), L); } else if (a === 'set') sets.addTo(L, b); else if (a === 'col') colMenu(L, b); else if (a === 'edit') batch(L); else if (a === 'share') share(L); else if (a === 'join') { if (L.length < 2) { toast('Wähle mindestens zwei Stücke.', 1800); return; } H.join([...sel].map((id) => L.find((r) => r.id === id)).filter(Boolean)); stop(); } else if (a === 'book') H.book(L.map((r) => ({ id: r.id })), 'Notenheft');
+    if (a === 'play') { stop(); sets.startItems(count(L.length), L); } else if (a === 'set') sets.addTo(L, b); else if (a === 'col') { H.choose(L); stop(); } else if (a === 'edit') batch(L); else if (a === 'share') share(L); else if (a === 'join') { if (L.length < 2) { toast('Wähle mindestens zwei Stücke.', 1800); return; } H.join([...sel].map((id) => L.find((r) => r.id === id)).filter(Boolean)); stop(); } else if (a === 'book') H.book(L.map((r) => ({ id: r.id })), 'Notenheft');
     else if (a === 'del') { if (!confirm(`${count(L.length)} aus den Dateien löschen?`)) return; for (const r of L) await store.del('scores', r.id); stop(); H.redraw(); toast(`${count(L.length)} gelöscht.`, 1800); }
   };
-  function colMenu(L, b) {
-    const add = async (n, on) => { for (const r of L) { const c = new Set(r.col || []); if (on) c.add(n); else c.delete(n); if (c.size) r.col = [...c]; else delete r.col; } await put(L); H.redraw(); toast(on ? `In „${n}“ aufgenommen.` : `Aus „${n}“ genommen.`, 1600); };
-    const N = colNames(); pop(b, [...(N.length ? ['Sammlungen', ...N.map((n) => { const on = L.every((r) => (r.col || []).includes(n)); return ['layers', esc(n), '', () => add(n, !on), on]; }), '-'] : []), ['plus', 'Neue Sammlung …', '', () => { const n = prompt('Name der Sammlung:', ''); if (n && n.trim()) add(n.trim().slice(0, 60), true); }]]);
-  }
   // the same details for many pieces; what is left empty stays as it is
   function batch(L) {
     const opt = (l) => l.map(([v, t]) => `<option value="${v}">${t}</option>`).join('');
-    dialog(`Angaben für ${count(L.length)}`, `<p class="muted small">Was leer bleibt, ändert sich nicht.</p>${[['composer', 'Komponist'], ['arranger', 'Bearbeitung / Satz'], ['lyricist', 'Text'], ['genre', 'Art'], ['publisher', 'Verlag / Ausgabe'], ['tags', 'Stichwörter dazu (mit Komma)']].map(([k, t]) => `<label class="srow">${t} <input data-m="${k}" maxlength="200" list="${/^(composer|arranger)$/.test(k) ? 'rgWho' : ''}"></label>`).join('')}<datalist id="rgWho">${[...new Set(all.flatMap((r) => valuesOf(r, 'composer', shown)))].map((n) => `<option value="${esc(n)}">`).join('')}</datalist><div class="rg-2"><label class="srow">Ordner <select data-o="folder"><option value="-">nicht ändern</option>${H.folders()}</select></label><label class="srow">Bewertung <select data-o="stars">${opt([['-', 'nicht ändern'], ['', 'keine'], ...[1, 2, 3, 4, 5].map((n) => [n, '★'.repeat(n)])])}</select></label><label class="srow">Schwierigkeit <select data-o="lvl">${opt([['-', 'nicht ändern'], ['', 'keine Angabe'], ...[1, 2, 3, 4, 5].map((n) => [n, LVL[n]])])}</select></label><label class="srow">Favorit <select data-o="fav">${opt([['-', 'nicht ändern'], ['1', 'ja'], ['', 'nein']])}</select></label></div>`, async (d) => {
+    dialog(`Angaben für ${count(L.length)}`, `<p class="muted small">Was leer bleibt, ändert sich nicht.</p>${[['composer', 'Komponist'], ['arranger', 'Bearbeitung / Satz'], ['lyricist', 'Text'], ['genre', 'Art'], ['publisher', 'Verlag / Ausgabe'], ['tags', 'Stichwörter dazu (mit Komma)']].map(([k, t]) => `<label class="srow">${t} <input data-m="${k}" maxlength="200" list="${/^(composer|arranger)$/.test(k) ? 'rgWho' : ''}"></label>`).join('')}<datalist id="rgWho">${[...new Set(all.flatMap((r) => valuesOf(r, 'composer', shown)))].map((n) => `<option value="${esc(n)}">`).join('')}</datalist><div class="rg-2"><label class="srow">Bewertung <select data-o="stars">${opt([['-', 'nicht ändern'], ['', 'keine'], ...[1, 2, 3, 4, 5].map((n) => [n, '★'.repeat(n)])])}</select></label><label class="srow">Schwierigkeit <select data-o="lvl">${opt([['-', 'nicht ändern'], ['', 'keine Angabe'], ...[1, 2, 3, 4, 5].map((n) => [n, LVL[n]])])}</select></label><label class="srow">Favorit <select data-o="fav">${opt([['-', 'nicht ändern'], ['1', 'ja'], ['', 'nein']])}</select></label></div>`, async (d) => {
       const M = [...d.querySelectorAll('[data-m]')].map((i) => [i.dataset.m, i.value.trim()]).filter((x) => x[1]), O = [...d.querySelectorAll('[data-o]')].map((i) => [i.dataset.o, i.value]).filter((x) => x[1] !== '-');
       for (const r of L) {
         if (M.length) { if (H.stale(r)) await H.metaRead(r); const own = r.meta.own || {}; for (const [k, v] of M) own[k] = k === 'tags' ? [...new Set([...valuesOf(r, 'tags', shown), ...v.split(/[,;]/).map((x) => x.trim()).filter(Boolean)])].join(', ') : v; r.meta.own = own; }
-        for (const [k, v] of O) if (k === 'folder') r.folder = v; else if (k === 'fav') r.fav = !!v; else if (v) r[k] = +v; else delete r[k];
+        for (const [k, v] of O) if (k === 'fav') r.fav = !!v; else if (v) r[k] = +v; else delete r[k];
       }
       await put(L); H.redraw(); toast(`${count(L.length)} geändert.`, 1600);
     });
   }
   const share = (L) => H.send(L);
-  /** fields in the dialog of one piece */
-  const fields = (r) => `<div class="rg-2"><label class="srow">Bewertung <select id="pdStars">${[['', 'keine'], ...[1, 2, 3, 4, 5].map((n) => [n, '★'.repeat(n)])].map(([v, t]) => `<option value="${v}"${(r.stars || '') === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label><label class="srow">Schwierigkeit <select id="pdLvl">${LVL.map((t, i) => `<option value="${i || ''}"${(r.lvl || 0) === i ? ' selected' : ''}>${t || 'keine Angabe'}</option>`).join('')}</select></label></div><label class="srow">Sammlungen <input id="pdCol" list="pdCols" maxlength="300" placeholder="mit Komma getrennt, z. B. Kirchenchor" value="${esc((r.col || []).join(', '))}"><datalist id="pdCols">${colNames().map((n) => `<option value="${esc(n)}">`).join('')}</datalist></label>`;
-  const readFields = (d, r) => { const s = +$(d, '#pdStars').value, l = +$(d, '#pdLvl').value, c = [...new Set($(d, '#pdCol').value.split(',').map((x) => x.trim()).filter(Boolean))]; if (s) r.stars = s; else delete r.stars; if (l) r.lvl = l; else delete r.lvl; if (c.length) r.col = c; else delete r.col; };
-  const about = (r) => [r.stars && '★'.repeat(r.stars), r.lvl && LVL[r.lvl], ...(r.col || [])].filter(Boolean);
-  return { go, cur: () => (REGS.find((x) => x[0] === cur) || REGS[0]).slice(1), regs: () => REGS.filter((x) => x[0] === 'col' || S.on.includes(x[0])), filter, draw, after, ticks, start, stop, fields, readFields, about, colMenu, share, selecting: () => !!sel, pickedIds: () => (sel ? [...sel] : []), reg: () => cur, words: (r) => [...(r.col || []), r.lvl && LVL[r.lvl]].filter(Boolean).join(' ') };
+  return { go, cur: () => (REGS.find((x) => x[0] === cur) || REGS[0]).slice(1), regs: () => REGS.filter((x) => S.on.includes(x[0])), filter, draw, after, ticks, start, stop, share, selecting: () => !!sel, pickedIds: () => (sel ? [...sel] : []), reg: () => cur, words: (r) => (r.lvl && LVL[r.lvl]) || '' };
 }

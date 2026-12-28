@@ -2,6 +2,7 @@
 // through another app of the device (Quick Share, AirDrop, mail …) or as one file that Cantoro opens again.
 import { zip } from './export.js';
 import { unzip, isZip } from './zip.js';
+import { insOf, setIns } from './sammlung.js';
 
 const MAX_N = 10, MAX_B = 45e6; // what browsers hand to other apps in one go
 const mb = (b) => (b < 1e6 ? `${Math.max(1, Math.round(b / 1000))} KB` : `${(b / 1e6).toFixed(1).replace('.', ',')} MB`);
@@ -29,9 +30,9 @@ export function setupSend({ store, dialog, toast, esc, ico, folders, setFolders,
   /** L: records. o: { name, folder: id of the folder that is sent, list: set list } */
   function open(L, o = {}) {
     L = L.filter((r) => r && !r.leer); if (!L.length) { toast('Hier sind keine Noten zum Senden.', 2500); return; }
-    const title = o.name || (L.length === 1 ? L[0].name : count(L.length)), only = L.every((r) => kind(r) === 'pdf'), F = pathOf(L.map((r) => r.folder), folders(), o.folder || null);
-    const d = dialog(`${esc(title)} senden`, `${L.length > 1 && o.name ? `<p class="muted small">${count(L.length)}${F.length > 1 ? ` in ${F.length} Ordnern` : ''}</p>` : ''}<div class="sn-w">
-      <button data-go="dev">${ico('plug')}<span><b>An ein anderes Gerät</b><small>Von Cantoro zu Cantoro im selben WLAN oder Hotspot. Mit Eingezeichnetem, Lesezeichen${F.length ? ' und Ordnern' : ''}.</small></span></button>
+    const title = o.name || (L.length === 1 ? L[0].name : count(L.length)), only = L.every((r) => kind(r) === 'pdf'), F = pathOf(o.folder ? L.flatMap((r) => insOf(r).filter((id) => pathOf([id], folders(), o.folder).some((f) => f.id === o.folder))) : L.flatMap(insOf), folders(), o.folder || null);
+    const d = dialog(`${esc(title)} senden`, `${L.length > 1 && o.name ? `<p class="muted small">${count(L.length)}${F.length > 1 ? ` in ${F.length} Sammlungen` : ''}</p>` : ''}<div class="sn-w">
+      <button data-go="dev">${ico('plug')}<span><b>An ein anderes Gerät</b><small>Von Cantoro zu Cantoro im selben WLAN oder Hotspot. Mit Eingezeichnetem, Lesezeichen${F.length ? ' und Sammlungen' : ''}.</small></span></button>
       <button data-go="app">${ico('share')}<span><b>Mit einer App teilen</b><small>Quick Share, AirDrop, WhatsApp, E-Mail …</small></span></button>
       <button data-go="pack">${ico('download')}<span><b>Als eine Datei speichern</b><small>Ein Paket mit allem. In Cantoro mit „Öffnen“ laden.</small></span></button></div>
       <div class="sn-o hidden"><div class="seg sn-as" role="group" aria-label="Format"><button class="segb active" data-as="pdf">${only ? 'PDF' : 'Als PDF (für alle)'}</button><button class="segb" data-as="file">Originaldateien</button></div>
@@ -81,7 +82,7 @@ export function setupSend({ store, dialog, toast, esc, ico, folders, setFolders,
     const nm = {}, out = [], P = [];
     for (const [i, r] of L.entries()) {
       if (L.length > 3) { say(`Stück ${i + 1} von ${L.length} …`); await new Promise((q) => setTimeout(q)); } if (stop()) return null; const x = await store.full(r); if (!x) continue;
-      const dir = pathName(F.some((f) => f.id === x.folder) ? x.folder : '', F), path = 'Bibliothek/' + dir + (nm[dir] || (nm[dir] = names()))(x.file || x.name); out.push({ name: 'Cantoro/' + path, data: new Uint8Array(x.data) }); P.push({ ...clean(x), path });
+      const dir = pathName(insOf(x).find((id) => F.some((f) => f.id === id)) || '', F), path = 'Bibliothek/' + dir + (nm[dir] || (nm[dir] = names()))(x.file || x.name); out.push({ name: 'Cantoro/' + path, data: new Uint8Array(x.data) }); P.push({ ...clean(x), path });
     }
     const list = o.list ? [{ ...o.list, items: o.list.items.map((x) => ({ ...x })) }] : [], js = (v) => new TextEncoder().encode(JSON.stringify(v, null, 1));
     return new Blob([await zip([{ name: 'Cantoro/manifest.json', data: js({ format: 'cantoro-backup', v: 1, created: new Date().toISOString(), paket: true }) }, { name: 'Cantoro/Bibliothek/bibliothek.json', data: js({ v: 1, folders: F, lists: list, pieces: P }) }, ...out])], { type: 'application/zip' });
@@ -99,14 +100,14 @@ export function setupSend({ store, dialog, toast, esc, ico, folders, setFolders,
     const all = await store.list(), have = new Set(all.map((r) => r.id)), twice = ids.filter((i) => have.has(i)).length;
     const how = await new Promise((ok) => {
       let sent = false; const end = (v) => { if (!sent) { sent = true; ok(v); } };
-      const d = dialog('Noten empfangen', `<p>${name ? `<b>${esc(name)}</b>: ` : ''}${n === 1 && N[0] ? `„${esc(N[0])}“` : count(n)}${F.length ? ` in ${F.length === 1 ? `dem Ordner „${esc(F[0].name)}“` : F.length + ' Ordnern'}` : ''}. In deine Dateien übernehmen?</p>${n > 1 ? `<details class="sn-n"><summary>Welche Stücke?</summary><p class="muted small">${N.slice(0, 200).map(esc).join('<br>')}</p></details>` : ''}${twice ? `<label class="srow">${twice === 1 ? 'Ein Stück hast' : twice + ' Stücke hast'} du schon <select data-t><option value="both">beide behalten</option><option value="skip">meins behalten</option><option value="new">meins ersetzen</option></select></label>` : ''}`, (x) => { const t = x.querySelector('[data-t]'); end(t ? t.value : 'both'); });
+      const d = dialog('Noten empfangen', `<p>${name ? `<b>${esc(name)}</b>: ` : ''}${n === 1 && N[0] ? `„${esc(N[0])}“` : count(n)}${F.length ? ` in ${F.length === 1 ? `der Sammlung „${esc(F[0].name)}“` : F.length + ' Sammlungen'}` : ''}. In deine Dateien übernehmen?</p>${n > 1 ? `<details class="sn-n"><summary>Welche Stücke?</summary><p class="muted small">${N.slice(0, 200).map(esc).join('<br>')}</p></details>` : ''}${twice ? `<label class="srow">${twice === 1 ? 'Ein Stück hast' : twice + ' Stücke hast'} du schon <select data-t><option value="both">beide behalten</option><option value="skip">meins behalten</option><option value="new">meins ersetzen</option></select></label>` : ''}`, (x) => { const t = x.querySelector('[data-t]'); end(t ? t.value : 'both'); });
       d.classList.add('sn-in'); d.querySelector('[data-ok]').textContent = 'Übernehmen'; d.querySelector('[data-x]').textContent = 'Ablehnen'; new MutationObserver((m, ob) => { if (!d.isConnected) { ob.disconnect(); end(null); } }).observe(d.parentNode, { childList: true });
     });
     if (!how) return null; const mine = folders().slice(), map = mapFolders(F, mine); if (F.length) setFolders(mine); const to = new Map(); let k = 0, last = null;
     return {
       want: (id) => !(how === 'skip' && have.has(id)),
       put: async (meta, data) => {
-        const id = !meta.id || (have.has(meta.id) && how === 'both') ? uid() : meta.id, old = have.has(id) ? all.find((r) => r.id === id) : null, r = { ...clean(meta), id, name: String(meta.name || 'Noten').slice(0, 200), data, added: Date.now(), opened: Date.now(), settings: meta.settings || {}, folder: map.get(meta.folder) || (old && old.folder) || '' };
+        const id = !meta.id || (have.has(meta.id) && how === 'both') ? uid() : meta.id, old = have.has(id) ? all.find((r) => r.id === id) : null, r = { ...clean(meta), id, name: String(meta.name || 'Noten').slice(0, 200), data, added: Date.now(), opened: Date.now(), settings: meta.settings || {} }, at = insOf(meta).map((q) => map.get(q)).filter(Boolean); r.folder = ''; delete r.in; setIns(r, at.length ? at : old ? insOf(old) : []);
         if (!old) r.fav = false; else r.fav = !!old.fav; await store.put('scores', r); to.set(meta.id, id); k++; last = r;
       },
       done: () => {

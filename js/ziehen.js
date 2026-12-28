@@ -20,8 +20,8 @@ export function setupDrag(H) {
     // what cannot be seen as a folder on the page stands at the lower edge
     const cur = H.current(), L = [], add = (id, icon, t) => { if (H.canPut(g.w, id) && !L.some((x) => x[0] === id)) L.push([id, icon, t]); };
     const up = cur && H.folderOf(cur); if (cur && up) add(up, 'up', `Zu „${esc(H.path(up).split(' / ').pop())}“`);
-    add('', 'up', g.w.f ? 'Ganz nach oben' : 'Aus dem Ordner heraus'); if (!H.browse()) H.folders().forEach((f) => add(f.id, 'folder', esc(H.path(f.id))));
-    tray = document.createElement('div'); tray.className = 'dz-tray'; tray.innerHTML = `<p>Auf einem Ordner loslassen</p><div>${L.map(([id, i, t]) => `<span data-to="${id}">${ico(i)}${t}</span>`).join('')}<span data-to="+">${ico('plus')}Neuer Ordner …</span></div>`; document.body.append(tray);
+    add('', 'up', g.w.f ? 'Ganz nach oben' : 'Aus dieser Sammlung heraus'); if (!H.browse()) H.folders().forEach((f) => add(f.id, 'folder', esc(H.path(f.id))));
+    tray = document.createElement('div'); tray.className = 'dz-tray'; tray.innerHTML = `<p>Auf einer Sammlung loslassen</p><div>${L.map(([id, i, t]) => `<span data-to="${id}">${ico(i)}${t}</span>`).join('')}<span data-to="+">${ico('plus')}Neue Sammlung …</span></div>`; document.body.append(tray);
     g.box = scroller(g.el); g.side = root.querySelector('.lib-side'); g.raf = requestAnimationFrame(glide);
   }
   function aim() {

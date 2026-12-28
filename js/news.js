@@ -1,6 +1,10 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 196, items: [
+    'Dateien: Ordner und Sammlungen sind jetzt eins. Es heißt Sammlung, sieht aus wie ein Ordner, und ein Stück kann in mehreren liegen. Deine Ordner und Sammlungen sind alle noch da.',
+    'Am Stück über ⋯: „Sammlungen“ mit Häkchen und „Aus dieser Sammlung nehmen“.',
+  ] },
   { v: 195, items: [
     'Noten erkennen und Kamera am Handy: Die Knöpfe sind jetzt breit und untereinander, nichts stößt mehr an den Rand.',
   ] },

@@ -2,6 +2,7 @@
 // and places kept free for pieces whose notes are still missing.
 import { lists, saveLists } from './setlist.js';
 import { sig } from './tools.js';
+import { insOf, setIns } from './sammlung.js';
 
 const NOTES = /\.(capx|msc[zx]|musicxml|xml|mxl|midi?|pdf|png|jpe?g|webp|gif|bmp|avif|cho|crd|pro|chopro|chordpro|txt)$/i, BACKUP = /\.(msb|msf|mss)$|^mobilesheets.*\.db$/i;
 const SOUND = /\.(mp3|m4a|aac|ogg|oga|opus|wav|flac|wma|mp4|3gp|amr)$/i; // go along only with the database of MobileSheets
@@ -90,9 +91,9 @@ export function setupEinlesen(H) {
     const E = [...new Set((L.other || []).map((n) => (/\.[a-z0-9]{1,8}$/i.exec(n) || ['ohne Endung'])[0].toLowerCase()))], rest = E.length ? `${count(L.other.length, 'andere Datei bleibt', 'andere Dateien bleiben')} außen vor (${E.slice(0, 5).join(', ')}${E.length > 5 ? ' …' : ''}).` : '', shut = (L.shut || []).length ? `Nicht lesbar: ${L.shut.slice(0, 3).join(', ')}${L.shut.length > 3 ? ' …' : ''}.` : '';
     if (!L.length) { toast('In diesem Ordner sind keine Noten, die Cantoro lesen kann. ' + rest + shut, 6000); return; }
     const deep = Math.min(3, Math.max(...L.map((x) => x.path.length))), dash = L.filter((x) => / [-–—] /.test(x.name)).length;
-    const names = (k) => [...new Set(L.map((x) => x.path[k]).filter(Boolean))], opt = [['folder', 'Ordner in den Dateien'], ['who', 'Komponist'], ['col', 'Sammlung'], ['genre', 'Gattung'], ['', 'nicht übernehmen']];
+    const names = (k) => [...new Set(L.map((x) => x.path[k]).filter(Boolean))], opt = [['folder', 'Sammlung'], ['who', 'Komponist'], ['genre', 'Gattung'], ['', 'nicht übernehmen']];
     const D = dialog('Ordner einlesen', `<p><b>${count(L.length, 'Datei', 'Dateien')}</b> in „${esc(root || 'Auswahl')}“ gefunden.</p>${rest || shut ? `<p class="muted small">${esc(rest)} ${esc(shut)}</p>` : ''}
-      <label class="srow">In Ordner <input data-o maxlength="80" value="${esc(root)}" placeholder="ohne Ordner"></label>
+      <label class="srow">In Sammlung <input data-o maxlength="80" value="${esc(root)}" placeholder="ohne Sammlung"></label>
       ${Array.from({ length: deep }, (_, k) => `<label class="srow"><span>${k ? `Ordner darin${k > 1 ? ' (3. Stufe)' : ''}` : 'Unterordner'}<br><small class="muted el-ex">${esc(names(k).slice(0, 3).join(', '))}${names(k).length > 3 ? ' …' : ''}</small></span><select data-l="${k}">${opt.map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select></label>`).join('')}
       ${dash ? `<label class="srow"><span>Dateiname<br><small class="muted el-ex">${esc(L.find((x) => / [-–—] /.test(x.name)).name)}</small></span><select data-f><option value="">nur Titel</option><option value="wt">Komponist – Titel</option><option value="tw">Titel – Komponist</option></select></label>` : ''}
       <label class="srow sw"><span>Doppelte überspringen</span><input type="checkbox" data-d checked></label>
@@ -111,9 +112,9 @@ export function setupEinlesen(H) {
         const f = await x.get(), data = await f.arrayBuffer(); sum += data.byteLength; if (!data.byteLength) { bad.push(x.name + ' (leer)'); continue; }
         if (/\.xml$/i.test(x.name) && !/<score-(partwise|timewise)/.test(new TextDecoder().decode(data.slice(0, 4000)))) { bad.push(x.name + ' (keine Noten)'); continue; }
         if (o.skip) { const id = seen.get(sig(new Uint8Array(data))), r = id && await store.get('scores', id); if (r && same(r.data, data)) { twice.push(x.name); continue; } }
-        const own = {}, col = [], path = o.base ? [o.base] : []; x.path.forEach((nm, i) => { const how = i < o.lev.length ? o.lev[i] : o.lev.includes('folder') ? 'folder' : ''; if (how === 'folder') path.push(nm); else if (how === 'who') own.composer = nm; else if (how === 'col') col.push(nm); else if (how === 'genre') own.genre = nm; });
+        const own = {}, path = o.base ? [o.base] : []; x.path.forEach((nm, i) => { const how = i < o.lev.length ? o.lev[i] : o.lev.includes('folder') ? 'folder' : ''; if (how === 'folder') path.push(nm); else if (how === 'who') own.composer = nm; else if (how === 'genre') own.genre = nm; });
         const s = splitName(x.name, o.how); if (s.composer) own.composer = s.composer; const now = Date.now(), r = { id: uid('s'), name: s.composer ? s.title : H.niceName(x.name), file: x.name, mime: f.type || MIME[x.name.split('.').pop().toLowerCase()] || '', data, added: now, opened: f.lastModified || now, fav: false, settings: {}, ann: {}, folder: dir(path) };
-        if (Object.keys(own).length) r.meta = { own }; if (col.length) r.col = col; await store.put('scores', r); if (o.skip) keep(r); n++;
+        if (Object.keys(own).length) r.meta = { own }; await store.put('scores', r); if (o.skip) keep(r); n++;
       } catch (e) { if (/quota/i.test(e.name + e.message)) full = true; bad.push(`${x.name}: ${full ? 'kein Platz mehr' : /NotFound|NotReadable|NotAllowed/.test(e.name) ? 'lässt sich nicht lesen (nur in der Cloud?)' : e.message}`); }
     }
     if (madeDir) H.saveFolders(); D.remove(); H.redraw();
@@ -124,12 +125,12 @@ export function setupEinlesen(H) {
   async function doubles() {
     const G = []; for (const g of twins(await store.list(), H.who, H.docKind)) { if (g.same) { const a = await store.full(g.list[0]), l = [g.list[0]]; for (const r of g.list.slice(1)) { const b = await store.full(r); if (a && b && same(a.data, b.data)) l.push(r); } if (l.length < 2) continue; g.list = l; } G.push(g); } if (!G.length) { toast('Kein Stück ist doppelt.', 2400); return; }
     const day = (r) => new Date(r.added).toLocaleDateString('de-DE'), size = (r) => (r.data.byteLength > 1e6 ? (r.data.byteLength / 1e6).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(r.data.byteLength / 1e3)) + ' kB'), notes = (r) => { const n = r.ann ? Object.values(r.ann).reduce((a, l) => a + (l ? l.length : 0), 0) : 0; return n ? `✎ ${n}` : ''; };
-    const D = dialog('Doppelte Stücke', `<p class="muted small">Angekreuzte Stücke werden gelöscht. Setlisten nehmen dann das Stück, das bleibt.</p><div class="dp-l">${G.map((g, i) => `<fieldset><legend>${g.same ? 'Gleicher Inhalt' : 'Gleicher Name, anderer Inhalt'}</legend>${g.list.map((r, k) => `<label><input type="checkbox" data-g="${i}" data-k="${k}"${g.same && k && !notes(r) ? ' checked' : ''}><span><b>${esc(r.name)}</b><small class="muted">${[esc(H.folderPath(r.folder)), day(r), size(r), notes(r)].filter(Boolean).join(' · ')}</small></span></label>`).join('')}</fieldset>`).join('')}</div>`, async (d) => {
+    const D = dialog('Doppelte Stücke', `<p class="muted small">Angekreuzte Stücke werden gelöscht. Setlisten nehmen dann das Stück, das bleibt.</p><div class="dp-l">${G.map((g, i) => `<fieldset><legend>${g.same ? 'Gleicher Inhalt' : 'Gleicher Name, anderer Inhalt'}</legend>${g.list.map((r, k) => `<label><input type="checkbox" data-g="${i}" data-k="${k}"${g.same && k && !notes(r) ? ' checked' : ''}><span><b>${esc(r.name)}</b><small class="muted">${[esc(insOf(r).map(H.folderPath).filter(Boolean).join(', ')), day(r), size(r), notes(r)].filter(Boolean).join(' · ')}</small></span></label>`).join('')}</fieldset>`).join('')}</div>`, async (d) => {
       const kill = [...d.querySelectorAll('input:checked')].map((x) => [+x.dataset.g, +x.dataset.k]); if (!kill.length) return true;
       const all = G.filter((g, i) => g.list.every((_, k) => kill.some((q) => q[0] === i && q[1] === k))); if (!confirm(`${count(kill.length)} löschen?${all.length ? `\n\nAchtung: Von „${all[0].list[0].name}“ bleibt dann keine Fassung übrig.` : ''}`)) return false;
       for (const [i, k] of kill) {
         const g = G[i], r = g.list[k], stay = g.list.find((_, q) => !kill.some((z) => z[0] === i && z[1] === q));
-        if (stay) { relink(r.id, stay.id); if (g.same && (r.fav && !stay.fav || (r.col || []).some((c) => !(stay.col || []).includes(c)))) { const now = await store.get('scores', stay.id); now.fav = stay.fav = now.fav || r.fav; now.col = stay.col = [...new Set([...(now.col || []), ...(r.col || [])])]; if (!now.col.length) delete now.col; await store.put('scores', now); } }
+        if (stay) { relink(r.id, stay.id); if (g.same && (r.fav && !stay.fav || insOf(r).some((c) => !insOf(stay).includes(c)))) { const now = await store.get('scores', stay.id); now.fav = stay.fav = now.fav || r.fav; setIns(now, [...insOf(now), ...insOf(r)]); setIns(stay, [...insOf(stay), ...insOf(r)]); await store.put('scores', now); } }
         await store.del('scores', r.id); H.gone(r.id, stay || null);
       }
       H.redraw(); toast(`${count(kill.length)} gelöscht.`, 2000); return true;

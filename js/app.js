@@ -48,6 +48,7 @@ import { recogniseSmart, omrReady } from './omr.js';
 import { initKontext } from './kontext.js';
 import { setupReader } from './klavnoten.js';
 import { setupTree } from './filetree.js';
+import { insOf, moveIns, takeCols } from './sammlung.js';
 import { setupDrag, setupOutside } from './ziehen.js';
 import { setupRegister } from './register.js';
 import { pack, picture, newJob, saveJob, savePage, dropJob, openJobs, loadJob, savePics, loadPics, putScan, getScan, allScans, dropScan, noteScan, inWorker, countLern, dropLern } from './scanstore.js';
@@ -340,7 +341,7 @@ function updateNow() {
 const reader = setupReader({
   box: $('klavNoten'), ico, esc, toast: (m, ms) => toast(m, ms), settings, save: () => saveSettings(), onOpen: (on) => { $('tab-play').classList.toggle('noten', on); $('app').classList.toggle('klavnoten', on); applyKbH(); if (typeof applyWakeLock === 'function') applyWakeLock(); },
   pick: (t, h) => { const d = libDialog(t, h, () => {}); d.querySelector('[data-ok]').remove(); if (isTouchDev) setTimeout(() => document.activeElement.blur(), 60); return d; },
-  list: async () => [...(await store.list().catch(() => [])).filter((r) => !r.leer).sort((a, b) => (b.opened || 0) - (a.opened || 0)).map((r) => ({ id: r.id, name: rowName(r), sub: shown(r.meta).composer || folderPath(r.folder) || '', ic: docKind(r) === 'score' ? 'music' : 'pdf' })), ...DEMOS.map((d) => ({ id: 'demo:' + d.id, name: d.title, sub: 'Übungsstück · ' + d.composer, ic: 'piano' }))],
+  list: async () => [...(await store.list().catch(() => [])).filter((r) => !r.leer).sort((a, b) => (b.opened || 0) - (a.opened || 0)).map((r) => ({ id: r.id, name: rowName(r), sub: shown(r.meta).composer || colNames(r), ic: docKind(r) === 'score' ? 'music' : 'pdf' })), ...DEMOS.map((d) => ({ id: 'demo:' + d.id, name: d.title, sub: 'Übungsstück · ' + d.composer, ic: 'piano' }))],
   load: async (id) => {
     if (id.startsWith('demo:')) { const d = DEMOS.find((x) => 'demo:' + x.id === id); return d ? { name: d.title, sc: fromMusicXML(simpleToMusicXML(d)) } : null; }
     let r = await store.get('scores', id); if (r) r = (await store.full(r)) || r; if (!r) return null; const kind = docKind(r), name = rowName(r); r.opened = Date.now(); store.put('scores', r).catch(() => {});
@@ -1745,7 +1746,7 @@ const senden = setupSend({
 async function sendOpen() { docView.flush(); await dvSaved; const r = docView.rec && !docView.rec.home && await store.get('scores', docView.rec.id); if (r) senden.open([r]); else toast('Speichere das Stück zuerst in den Dateien, dann lässt es sich senden.', 3500); }
 async function sendList(s) { const all = await store.list(), L = [...new Set(s.items.filter((x) => !x.brk).map((x) => x.id))].map((id) => all.find((r) => r.id === id)).filter(Boolean); senden.open(L, { name: s.name, list: s }); }
 /** a folder with everything below it */
-async function sendFolder(id) { const f = libFolders.find((x) => x.id === id), under = (q) => { for (let n = 0; q && n < 50; n++) { if (q === id) return true; q = (libFolders.find((x) => x.id === q) || {}).parent; } return false; }; if (f) senden.open((await store.list()).filter((r) => under(r.folder)), { name: f.name, folder: id }); }
+async function sendFolder(id) { const f = libFolders.find((x) => x.id === id), under = (q) => { for (let n = 0; q && n < 50; n++) { if (q === id) return true; q = (libFolders.find((x) => x.id === q) || {}).parent; } return false; }; if (f) senden.open((await store.list()).filter((r) => insOf(r).some(under)), { name: f.name, folder: id }); }
 // ----- library -----
 let importing = 0;
 async function importFiles(files) {
@@ -1823,11 +1824,17 @@ async function openStored(id, extra = {}) {
   } catch (e) { scoreBusy(false); $('library').classList.remove('hidden'); toast('Fehler: ' + e.message, 5000); }
 }
 
-// folders: [{id, name, parent}] (nested), pieces carry rec.folder
+// collections: [{id, name, parent}] (nested; still called folders in the code). A piece may lie in several: rec.folder and rec.in, see js/sammlung.js
 let libFolders = JSON.parse(localStorage.getItem('cantoro-folders') || '[]');
 let libSel = localStorage.getItem('cantoro-libsel') || 'all';
 const saveFolders = () => { localStorage.setItem('cantoro-folders', JSON.stringify(libFolders)); window.dispatchEvent(new CustomEvent('cantoro-data', { detail: { store: 'folders' } })); };
 const folderPath = (id) => { const f = libFolders.find((x) => x.id === id); return f ? (f.parent ? folderPath(f.parent) + ' / ' : '') + f.name : ''; };
+const colNames = (r, sep = ', ') => insOf(r).map((id) => folderPath(id)).filter(Boolean).join(sep);
+/** names of collections from other places (MobileSheets, older versions, other devices) become collections like all others */
+async function colsIn(recs) {
+  const n = libFolders.length, t = takeCols(recs.filter((r) => 'col' in r), libFolders); if (!t.recs.length) return; if (libFolders.length !== n) saveFolders();
+  for (const r of t.recs) await store.put('scores', r);
+}
 function isUnder(id, top) { for (let f = libFolders.find((x) => x.id === id); f; f = libFolders.find((x) => x.id === f.parent)) if (f.id === top) return true; return false; }
 $('libSort').value = localStorage.getItem('cantoro-libsort') || 'recent'; if (!$('libSort').value) $('libSort').value = 'recent';
 // every kind of order has its usual direction; the arrow turns it round. What is not known of a piece comes last both ways
@@ -1848,23 +1855,23 @@ function libDialog(title, html, onOk) {
   const inp = d.querySelector('input'); if (inp) setTimeout(() => inp.focus(), 50);
   return d;
 }
-const folderOptions = (sel, skip) => '<option value="">Ohne Ordner</option>' + libFolders.filter((f) => !skip || !isUnder(f.id, skip)).map((f) => ({ f, p: folderPath(f.id) })).sort((a, b) => a.p.localeCompare(b.p, 'de')).map(({ f, p }) => `<option value="${f.id}" ${f.id === sel ? 'selected' : ''}>${esc(p)}</option>`).join('');
-const WHERE = { col: 'Sammlungen', composer: 'Komponisten', genre: 'Art', key: 'Tonart', cast: 'Besetzung', tags: 'Stichwörtern', marks: 'Lesezeichen', arranger: 'Bearbeitern', lang: 'Sprache', year: 'Jahr', stars: 'Bewertung', lvl: 'Schwierigkeit' };
+const folderOptions = (sel, skip) => '<option value="">Ohne Sammlung</option>' + libFolders.filter((f) => !skip || !isUnder(f.id, skip)).map((f) => ({ f, p: folderPath(f.id) })).sort((a, b) => a.p.localeCompare(b.p, 'de')).map(({ f, p }) => `<option value="${f.id}" ${f.id === sel ? 'selected' : ''}>${esc(p)}</option>`).join('');
+const WHERE = { composer: 'Komponisten', genre: 'Art', key: 'Tonart', cast: 'Besetzung', tags: 'Stichwörtern', marks: 'Lesezeichen', arranger: 'Bearbeitern', lang: 'Sprache', year: 'Jahr', stars: 'Bewertung', lvl: 'Schwierigkeit' };
 function renderFolders(recs) {
   const nFav = recs.filter((r) => r.fav).length;
   $('library').classList.toggle('lib-none', !recs.length);
   if (libSel !== 'all' && libSel !== 'fav' && !libFolders.some((f) => f.id === libSel)) libSel = 'all';
   // one question per control: how the pieces are grouped (here), in what order (libSort), tiles or lines (libHow)
   const tree = libHow === 'tree', reg = library.reg(), fav = !tree && reg === 'all' && libSel === 'fav';
-  $('libFolders').innerHTML = `<h3>Ordner</h3><button class="${tree && !treeCur() ? 'on' : ''}" data-f="top" data-to="">${ico('layers')}<span>Alle Ordner</span></button>${nFav || fav ? `<button class="${fav ? 'on' : ''}" data-f="fav"><i class="st">★</i><span>Favoriten</span> <small>${nFav}</small></button>` : ''}${libTree.side(recs, tree ? treeCur() : '')}<button data-f="new" class="more">${ico('plus')}<span>Neuer Ordner …</span></button>`;
-  const [t] = library.cur(), w = $('libWhere'); w.firstElementChild.textContent = tree ? 'Nach Ordnern' : reg !== 'all' ? `Nach ${WHERE[reg] || t}` : fav ? 'Favoriten' : 'Alle in einer Liste';
-  w.onclick = () => popMenu(w, [['folder', 'Nach Ordnern', '', () => pickFolder('top'), tree], ['list', 'Alle in einer Liste', '', () => library.go('all'), !tree && reg === 'all' && !fav], ...(nFav || fav ? [['spark', 'Favoriten', String(nFav), () => pickFolder('fav'), fav]] : []), '-',
+  $('libFolders').innerHTML = `<h3>Sammlungen</h3><button class="${tree && !treeCur() ? 'on' : ''}" data-f="top" data-to="">${ico('layers')}<span>Alle Sammlungen</span></button>${nFav || fav ? `<button class="${fav ? 'on' : ''}" data-f="fav"><i class="st">★</i><span>Favoriten</span> <small>${nFav}</small></button>` : ''}${libTree.side(recs, tree ? treeCur() : '')}<button data-f="new" class="more">${ico('plus')}<span>Neue Sammlung …</span></button>`;
+  const [t] = library.cur(), w = $('libWhere'); w.firstElementChild.textContent = tree ? 'Nach Sammlungen' : reg !== 'all' ? `Nach ${WHERE[reg] || t}` : fav ? 'Favoriten' : 'Alle in einer Liste';
+  w.onclick = () => popMenu(w, [['folder', 'Nach Sammlungen', '', () => pickFolder('top'), tree], ['list', 'Alle in einer Liste', '', () => library.go('all'), !tree && reg === 'all' && !fav], ...(nFav || fav ? [['spark', 'Favoriten', String(nFav), () => pickFolder('fav'), fav]] : []), '-',
     ...library.regs().slice(1).map(([k, nm, i]) => [i, `Nach ${WHERE[k] || nm}`, '', () => library.go(k), !tree && reg === k]), ['gear', 'Weitere …', '', () => library.go('+')], '-', ['pen', 'Anzeige der Namen …', '', () => nameDialog()], ...(recs.length > 1 ? [['copy', 'Doppelte suchen …', '', () => einlesen.doubles()]] : [])]);
 }
 function newFolder() {
   if (libHow === 'tree') { libTree.add(treeCur() || null); return; }
   const inside = libFolders.some((f) => f.id === libSel) ? libSel : '';
-  libDialog('Neuer Ordner', `<label class="srow">Name <input id="fdName" maxlength="80" placeholder="z. B. Weihnachten"></label><label class="srow">In Ordner <select id="fdParent">${folderOptions(inside)}</select></label>`, (d) => {
+  libDialog('Neue Sammlung', `<label class="srow">Name <input id="fdName" maxlength="80" placeholder="z. B. Weihnachten"></label><label class="srow">Liegt in <select id="fdParent">${folderOptions(inside)}</select></label>`, (d) => {
     const name = d.querySelector('#fdName').value.trim();
     if (!name) return false;
     const f = { id: 'f' + Date.now().toString(36), name, parent: d.querySelector('#fdParent').value || null };
@@ -1877,25 +1884,12 @@ const treeCur = () => (libFolders.some((f) => f.id === libSel) ? libSel : '');
 function treeGo(id) { libSel = id || 'all'; localStorage.setItem('cantoro-libsel', libSel); $('libSearch').value = ''; renderLibrary(); $('library').scrollTop = 0; }
 function pickFolder(id) {
   if (id === 'new') { newFolder(); return; }
-  if (id === 'edit') {
-    const f = libFolders.find((x) => x.id === libSel);
-    const d = libDialog('Ordner bearbeiten', `<label class="srow">Name <input id="fdName" maxlength="80" value="${esc(f.name)}"></label><label class="srow">In Ordner <select id="fdParent">${folderOptions(f.parent, f.id)}</select></label><button class="btn danger" id="fdDel">Ordner löschen (Stücke bleiben erhalten)</button>`, (dd) => {
-      f.name = dd.querySelector('#fdName').value.trim() || f.name; f.parent = dd.querySelector('#fdParent').value || null; saveFolders(); renderLibrary();
-    });
-    d.querySelector('#fdDel').onclick = async () => {
-      if (!confirm(`Ordner „${f.name}“ löschen? Die Stücke wandern eine Ebene nach oben.`)) return;
-      for (const x of libFolders) if (x.parent === f.id) x.parent = f.parent;
-      for (const r of await store.list()) if (r.folder === f.id) { r.folder = f.parent || ''; await store.put('scores', r); }
-      libFolders = libFolders.filter((x) => x.id !== f.id); saveFolders(); libSel = 'all'; d.remove(); renderLibrary();
-    };
-    return;
-  }
   if (id !== 'fav') { if (library.reg() !== 'all') library.go('all', 1); libHow = 'tree'; localStorage.setItem('cantoro-libhow', libHow); syncHow(); treeGo(id === 'top' ? '' : id); return; }
   if (libHow === 'tree') { libHow = flatHow(); localStorage.setItem('cantoro-libhow', libHow); syncHow(); }
   libSel = id; localStorage.setItem('cantoro-libsel', libSel); if (library.reg() !== 'all') library.go('all', 1); else renderLibrary();
 }
 // what the dialog for a piece (js/neustueck.js) needs from the app
-const pieceHooks = () => ({ store, dialog: libDialog, esc, ico, toast: (m, ms) => toast(m, ms), pop: (b, l) => popMenu(b, l), folderOptions, addFolder: (n) => { const q = { id: 'f' + Date.now().toString(36), name: n, parent: null }; libFolders.push(q); saveFolders(); return q.id; },
+const pieceHooks = () => ({ store, dialog: libDialog, esc, ico, toast: (m, ms) => toast(m, ms), pop: (b, l) => popMenu(b, l), colls: () => libFolders.map((f) => [f.id, folderPath(f.id)]).sort((a, b) => a[1].localeCompare(b[1], 'de')), addFolder: (n) => { const q = { id: 'f' + Date.now().toString(36), name: n, parent: null }; libFolders.push(q); saveFolders(); return q.id; },
   metaRead: (r) => metaRead(r), shown, docKind, sing: activeTab === 'sing', pieces, autoTrim: () => settings.autoTrim !== false, drop: async (l) => { for (const r of l) await store.del('scores', r.id); renderLibrary(); },
   doc: { load: (r) => docView.fetch(r), paint: (...a) => docView.paint(...a), keep: (r, q) => docView.keep(r, q), letGo: (q) => docView.letGo(q) }, midi: { send: (l) => midiSend(l), learn: (cb) => { if (cb) connectMidi().catch(() => 0); midiLearn = cb; }, openBy: (r) => midiOpenDialog(r) },
   keepAsking: (on) => { if ((settings.newAsk !== false) !== on) { settings.newAsk = on; saveSettings(); $('sNewAsk').checked = on; if (!on) toast('Neue Stücke werden ohne Nachfrage abgelegt. Ändern unter Einstellungen → Daten.', 3500); } } });
@@ -1913,9 +1907,11 @@ if (!localStorage.getItem('cantoro-lib2')) { localStorage.setItem('cantoro-lib2'
 // up to v180 the collections were a tab of their own: whoever left it open starts with the folders again
 if (!localStorage.getItem('cantoro-lib3')) { localStorage.setItem('cantoro-lib3', '1'); try { const o = JSON.parse(localStorage.getItem('cantoro-reg') || '{}'); if (o.cur === 'col') { o.cur = 'all'; localStorage.setItem('cantoro-reg', JSON.stringify(o)); localStorage.setItem('cantoro-libhow', 'tree'); } } catch (e) { /* nothing kept */ } }
 let libHow = localStorage.getItem('cantoro-libhow') || 'tree';
+const inAz = (l, id) => l.filter((r) => libTree.inside(r, id)).sort((a, b) => a.name.localeCompare(b.name, 'de', { numeric: true }));
 const libTree = setupTree({
   box: $('libList'), ico, esc, toast, folders: () => libFolders, setFolders: (l) => { libFolders = l; }, save: saveFolders, dialog: libDialog, options: folderOptions, pop: popAt,
   row: (r) => libRow(r), put: (r) => store.put('scores', r), all: () => store.list(), redraw: () => renderLibrary(), send: (id) => sendFolder(id), cur: () => treeCur(), go: treeGo,
+  play: async (f) => sets.startItems(f.name, inAz(await store.list(), f.id)), toSet: async (f) => sets.newFrom(inAz(await store.list(), f.id), f.name),
 });
 const flatHow = () => localStorage.getItem('cantoro-libflat') || 'list'; // tiles or compact rows; the tree keeps the look of the last one
 const syncHow = () => { if (libHow !== 'tree') localStorage.setItem('cantoro-libflat', libHow); $('library').classList.toggle('compact', flatHow() === 'rows'); $('library').classList.toggle('tree', libHow === 'tree'); document.querySelectorAll('#libHow [data-how]').forEach((b) => { b.classList.toggle('on', b.dataset.how === flatHow()); b.setAttribute('aria-checked', b.dataset.how === flatHow()); }); };
@@ -1925,7 +1921,7 @@ syncHow();
 const library = setupRegister({
   folder: () => libSel !== 'all', plain: (k) => { if (libHow === 'tree') { libHow = flatHow(); localStorage.setItem('cantoro-libhow', libHow); syncHow(); } if (k === 'all') { libSel = 'all'; localStorage.setItem('cantoro-libsel', libSel); } },
   box: $('libList'), bar: $('libSel'), az: $('libAz'), fbtn: $('libFilterBtn'), chips: $('libChips'), esc, ico, pop: (b, l) => popMenu(b, l), dialog: libDialog, toast: (m, ms) => toast(m, ms), store, shown, sets, docKind, stale, metaRead,
-  folders: () => folderOptions(null), redraw: () => renderLibrary(), send: (l) => senden.open(l), top: () => { $('library').scrollTop = 0; }, join: (l) => pieces.join(l), download, zip: async (f) => (await import('./export.js')).zip(f), open: (r) => openStored(r.id), openAt: (r, m) => singOpen(r, m), book: (l, n) => bookDialog(l, n),
+  choose: (l) => libTree.choose(l), cols: (r) => { const o = new Set(); for (const id of insOf(r)) for (let f = libFolders.find((x) => x.id === id); f; f = libFolders.find((x) => x.id === f.parent)) o.add(folderPath(f.id)); return [...o]; }, redraw: () => renderLibrary(), send: (l) => senden.open(l), top: () => { $('library').scrollTop = 0; }, join: (l) => pieces.join(l), download, zip: async (f) => (await import('./export.js')).zip(f), open: (r) => openStored(r.id), openAt: (r, m) => singOpen(r, m), book: (l, n) => bookDialog(l, n),
 });
 $('libPick').onclick = () => (library.selecting() ? library.stop() : library.start());
 /** another file for the same piece: what is drawn, noted and set up stays */
@@ -1973,7 +1969,7 @@ async function midiSend(l) {
 /** the first line of an entry, as chosen under "Anzeige der Namen" */
 function rowName(r, fmt = settings.listName) {
   if (!fmt) return r.name; const m = shown(r.meta), f = (r.meta && r.meta.f) || {}, who = m.composer || '';
-  return listName(fmt, { titel: r.name, komponist: who, nachname: who.replace(/\s*\(.*\)$/, '').split(' ').pop(), satz: m.arranger, opus: m.opus, tonart: f.key, takt: f.time, besetzung: f.cast, gattung: m.genre, jahr: m.year, dauer: f.sec ? lenText(f.sec) : '', ordner: r.folder ? folderPath(r.folder) : '', sammlung: (r.col || []).join(', ') });
+  return listName(fmt, { titel: r.name, komponist: who, nachname: who.replace(/\s*\(.*\)$/, '').split(' ').pop(), satz: m.arranger, opus: m.opus, tonart: f.key, takt: f.time, besetzung: f.cast, gattung: m.genre, jahr: m.year, dauer: f.sec ? lenText(f.sec) : '', ordner: r.folder ? folderPath(r.folder) : '', sammlung: colNames(r) });
 }
 async function nameDialog() {
   const all = await store.list(), ex = all.filter((r) => shown(r.meta).composer).concat(all).slice(0, 3), own = !NAME_READY.some((x) => x[0] === (settings.listName || ''));
@@ -1992,15 +1988,16 @@ function sortKey(r, k) {
 async function renderLibrary() {
   let recs = [];
   try { recs = await store.list(); } catch (e) { /* private mode */ }
+  if (recs.some((r) => 'col' in r) && !cloudState().busy) try { await colsIn(recs); } catch (e) { console.warn('Sammlungen', e); }
   const every = recs, stand = singName(), go = verlauf.last(every) || (stand ? { name: stand } : null); $('libGo').classList.toggle('hidden', !go); if (go) { $('libGo').lastElementChild.innerHTML = `Weiter: <b>${esc(go.name)}</b>${go.t === 's' ? ` <small>${go.n}/${go.of} · ${esc(go.song)}</small>` : ''}`; $('libGo').firstElementChild.firstElementChild.setAttribute('href', go.t === 's' ? '#i-rows' : '#i-play'); } if ($('library').dataset.sec === 'hist') verlauf.draw(every);
   { const open = easy() && activeTab !== 'sing' ? docs.order.filter((id) => unsaved(docs.meta[id] || {}) && (id !== docs.active || isRef(id) || !docBlank())) : []; $('libOpen').classList.toggle('hidden', !open.length); $('libOpen').innerHTML = open.map((id) => `<button data-id="${id}">${ico('pen')}<span><b>${esc(docTitle(id))}</b><small>Noch nicht in den Dateien gespeichert</small></span></button>`).join(''); }
   libTabsSync(); renderFolders(recs); if (recs.some(stale)) setTimeout(metaFill, 300);
   const q = $('libSearch').value.trim().toLowerCase(), words = q.split(/\s+/).filter(Boolean);
-  recs = recs.filter((r) => { if (!q) return true; const t = [r.name, folderPath(r.folder), metaText(r.meta), library.words(r)].join(' ').toLowerCase(); return words.every((w) => t.includes(w)); });
+  recs = recs.filter((r) => { if (!q) return true; const t = [r.name, colNames(r), metaText(r.meta), library.words(r)].join(' ').toLowerCase(); return words.every((w) => t.includes(w)); });
   $('libSrt').classList.toggle('hidden', recs.length < 2 && !q);
   const tree = libHow === 'tree'; recs = library.filter(recs, every, tree); $('libPick').classList.toggle('hidden', every.length < 2); $('libFilterBtn').classList.toggle('hidden', every.length < 2);
   if (tree || library.reg() !== 'all') { /* every folder is shown */ } else if (libSel === 'fav') recs = recs.filter((r) => r.fav);
-  else if (libSel !== 'all') recs = recs.filter((r) => r.folder && isUnder(r.folder, libSel));
+  else if (libSel !== 'all') recs = recs.filter((r) => insOf(r).some((id) => isUnder(id, libSel)));
   const sort = $('libSort').value;
   const down = sortDown(), az = (a, b) => a.name.localeCompare(b.name, 'de', { numeric: true }), M = new Map(recs.map((r) => [r, sortKey(r, sort)]));
   const by = (a, b) => { const x = M.get(a), y = M.get(b); if (x === '' || y === '') return x === y ? az(a, b) : x === '' ? 1 : -1; return (sort === 'recent' && b.fav - a.fav) || (typeof x === 'number' ? x - y : String(x).localeCompare(String(y), 'de', { numeric: true })) * (down ? -1 : 1) || az(a, b); }; recs.sort(by);
@@ -2012,7 +2009,7 @@ async function renderLibrary() {
   }
   if (tree) { libTree.draw(recs, q); library.after(recs, q, null); library.ticks(); return; }
   if (library.draw(recs, q, by, libRow)) { library.ticks(); return; }
-  if (!recs.length) { box.innerHTML = `<p class="muted small">${$('libChips').firstChild ? 'Kein Stück passt zu diesem Filter.' : q ? 'Nichts gefunden.' : libSel === 'all' ? 'Noch keine eigenen Stücke – öffne eine Datei.' : 'In dieser Ansicht sind noch keine Stücke. Über ⋯ an einem Stück kannst du es in einen Ordner legen.'}</p>`; library.after([], q, null); library.ticks(); return; }
+  if (!recs.length) { box.innerHTML = `<p class="muted small">${$('libChips').firstChild ? 'Kein Stück passt zu diesem Filter.' : q ? 'Nichts gefunden.' : libSel === 'all' ? 'Noch keine eigenen Stücke – öffne eine Datei.' : 'In dieser Ansicht sind noch keine Stücke. Über ⋯ an einem Stück kannst du es in Sammlungen legen.'}</p>`; library.after([], q, null); library.ticks(); return; }
   box.innerHTML = '';
   for (const r of recs) box.appendChild(libRow(r));
   library.after(recs, q, sort === 'az' ? (r) => r.name : sort === 'who' ? (r) => whoKey(r).replace('\uffff', '#') : null); library.ticks();
@@ -2039,20 +2036,20 @@ async function metaRead(r, xml) {
 }
 function libRow(r) {
     const el = document.createElement('div'), lp = lastPiece();
-    el.className = 'item'; el.dataset.rec = r.id; el.dataset.in = libFolders.some((f) => f.id === r.folder) ? r.folder : '';
+    el.className = 'item'; el.dataset.rec = r.id; el.dataset.in = insOf(r).filter((id) => libFolders.some((f) => f.id === id)).join(' ');
     const ext = (r.file.split('.').pop() || '').toUpperCase();
-    const fp = r.folder && (libHow !== 'tree' || $('libSearch').value.trim()) ? folderPath(r.folder) : '';
+    const tr = libHow === 'tree' && !$('libSearch').value.trim(), at0 = tr ? treeCur() : '', fp = insOf(r).filter((id) => id !== at0).map(folderPath).filter(Boolean).join(', ');
     const kind = docKind(r), nAnn = kind !== 'score' && r.ann ? Object.values(r.ann).reduce((a, l) => a + (l ? l.length : 0), 0) : 0;
     const badge = r.leer ? `<span class="ic leer">${ico('plus')}</span>` : kind === 'pdf' ? '<span class="ic pdf">PDF</span>' : kind === 'img' ? `<span class="ic img">${ico('image')}</span>` : kind === 'text' ? `<span class="ic">TXT</span>` : `<span class="ic ${ext === 'CAPX' ? 'cap' : 'xml'}">${ext === 'CAPX' ? 'CAP' : 'XML'}</span>`;
-    el.innerHTML = `${badge}<div class="tx"><div class="t1">${esc(rowName(r))}</div><div class="t2" title="${esc([ext, new Date(r.added).toLocaleDateString('de-DE'), ...metaLine(r, true)].join(' · '))}">${r.leer ? 'Noten fehlen noch · ' : ''}${esc((metaLine(r).length ? metaLine(r) : [ext, new Date(r.added).toLocaleDateString('de-DE')]).join(' · '))}${nAnn ? ` · ✎ ${nAnn} Anmerkung${nAnn > 1 ? 'en' : ''}` : ''}${fp ? ' · 📁 ' + esc(fp) : ''}</div></div>
-      ${lp && lp.id === r.id && lp.bar > 1 ? `<button class="go-on" data-a="go" title="Dort weitermachen, wo du aufgehört hast" aria-label="Weiter ab Takt ${lp.bar}">${ico('play')} <em>Takt</em> ${lp.bar}</button>` : ''}<button class="act ${r.fav ? 'fav' : ''}" data-a="fav" title="Favorit">${r.fav ? '★' : '☆'}</button><button class="act" data-a="more" title="Umbenennen, Ordner, Originaldatei, Löschen">⋯</button>`;
+    el.innerHTML = `${badge}<div class="tx"><div class="t1">${esc(rowName(r))}</div><div class="t2" title="${esc([ext, new Date(r.added).toLocaleDateString('de-DE'), ...metaLine(r, true)].join(' · '))}">${r.leer ? 'Noten fehlen noch · ' : ''}${esc((metaLine(r).length ? metaLine(r) : [ext, new Date(r.added).toLocaleDateString('de-DE')]).join(' · '))}${nAnn ? ` · ✎ ${nAnn} Anmerkung${nAnn > 1 ? 'en' : ''}` : ''}${fp ? ` · 📁 ${at0 ? 'auch in ' : ''}${esc(fp)}` : ''}</div></div>
+      ${lp && lp.id === r.id && lp.bar > 1 ? `<button class="go-on" data-a="go" title="Dort weitermachen, wo du aufgehört hast" aria-label="Weiter ab Takt ${lp.bar}">${ico('play')} <em>Takt</em> ${lp.bar}</button>` : ''}<button class="act ${r.fav ? 'fav' : ''}" data-a="fav" title="Favorit">${r.fav ? '★' : '☆'}</button><button class="act" data-a="more" title="Umbenennen, Sammlungen, Originaldatei, Löschen">⋯</button>`;
     el.onclick = (e) => {
       const at = e.target.closest('[data-a]'), a = at && at.dataset.a;
       if (a === 'go') { resumeLast(); return; }
       if (a === 'fav') { r.fav = !r.fav; store.put('scores', r).then(renderLibrary); return; }
       if (a === 'more') {
         popMenu(at, [['sheet', 'Noten anzeigen', '', () => singOpen(r)], ...(kind !== 'score' && !r.leer ? [['piano', 'Am Klavier öffnen', '', () => readAtKeys(r)]] : []), ...(kind === 'pdf' || kind === 'img' ? [['omr', 'Noten erkennen …', '', () => recoFile(r)]] : []), ...(kind === 'score' ? [['play', 'Üben', '', async () => { if (activeTab !== 'score') showTab('score'); await openStored(r.id); }], ['piano', 'Am Klavier öffnen', '', () => readAtKeys(r)], ['pen', 'Im Editor öffnen', '', async () => { if (activeTab !== 'score') showTab('score'); await openStored(r.id); notesView('edit'); }]] : []),
-          '-', ['rows', 'In Setliste aufnehmen …', '', () => sets.addTo(r, at)], ['layers', 'In Sammlung aufnehmen …', '', () => setTimeout(() => library.colMenu([r], at))], ...(kind === 'score' && !r.leer ? [['pdf', 'Als PDF speichern …', '', () => pdfDialog({ id: r.id, name: r.name })]] : []), ...((kind === 'score' && !r.leer) || (r.view && r.view.audio) ? [['wave', r.view && r.view.audio ? 'Tonspur im Audio-Editor öffnen' : 'Im Audio-Editor öffnen', '', () => recToAudio(r)]] : []), ['share', 'Senden …', '', () => senden.open([r])], ['pen', 'Bearbeiten: Angaben, Seiten, Audio …', '', () => pieceDialog(r)], ['check', 'Auswählen', '', () => library.start([r])], ['plus', 'Mit anderen zusammenfügen …', '', () => { library.start([r]); toast('Wähle die anderen Stücke und tippe unten auf „Zusammenfügen“.', 3400); }], '-', ['copy', 'Verdoppeln', '', () => pieceTwin(r)], r.leer ? ['plus', 'Noten hinzufügen …', '', () => einlesen.fill(r)] : ['repeat', 'Datei austauschen …', '', () => pieceSwap(r)], ['plug', 'Per MIDI öffnen …', '', () => midiOpenDialog(r)], ['download', 'Originaldatei speichern', '', async () => { const x = await store.full(r); if (x) download(new Blob([x.data]), x.file, 'application/octet-stream'); }], ['trash', 'Löschen', '', () => pieceDrop(r)]]);
+          '-', ['rows', 'In Setliste aufnehmen …', '', () => sets.addTo(r, at)], ['folder', 'Sammlungen …', '', () => libTree.choose([r])], ...(at0 && insOf(r).includes(at0) ? [['x', 'Aus dieser Sammlung nehmen', '', async () => { moveIns(r, at0, ''); await store.put('scores', r); renderLibrary(); toast(`„${r.name}“ aus „${folderPath(at0).split(' / ').pop()}“ genommen.`, 2200); }]] : []), ...(kind === 'score' && !r.leer ? [['pdf', 'Als PDF speichern …', '', () => pdfDialog({ id: r.id, name: r.name })]] : []), ...((kind === 'score' && !r.leer) || (r.view && r.view.audio) ? [['wave', r.view && r.view.audio ? 'Tonspur im Audio-Editor öffnen' : 'Im Audio-Editor öffnen', '', () => recToAudio(r)]] : []), ['share', 'Senden …', '', () => senden.open([r])], ['pen', 'Bearbeiten: Angaben, Seiten, Audio …', '', () => pieceDialog(r)], ['check', 'Auswählen', '', () => library.start([r])], ['plus', 'Mit anderen zusammenfügen …', '', () => { library.start([r]); toast('Wähle die anderen Stücke und tippe unten auf „Zusammenfügen“.', 3400); }], '-', ['copy', 'Verdoppeln', '', () => pieceTwin(r)], r.leer ? ['plus', 'Noten hinzufügen …', '', () => einlesen.fill(r)] : ['repeat', 'Datei austauschen …', '', () => pieceSwap(r)], ['plug', 'Per MIDI öffnen …', '', () => midiOpenDialog(r)], ['download', 'Originaldatei speichern', '', async () => { const x = await store.full(r); if (x) download(new Blob([x.data]), x.file, 'application/octet-stream'); }], ['trash', 'Löschen', '', () => pieceDrop(r)]]);
         return;
       }
       if (r.leer) { einlesen.fill(r); return; }
@@ -2062,20 +2059,20 @@ function libRow(r) {
 }
 // ----- dragging pieces and folders into folders and out of them, in every view of the files -----
 {
-  const all = async (w) => (await store.list()).filter((r) => w.ids.includes(r.id)), where = (to) => (to ? `in „${folderPath(to)}“` : 'aus dem Ordner genommen');
-  const inOf = (id) => { const x = [...document.querySelectorAll('#libList .item')].find((e) => e.dataset.rec === id); return x ? x.dataset.in || '' : null; };
+  const all = async (w) => (await store.list()).filter((r) => w.ids.includes(r.id)), where = (to) => (to ? `in „${folderPath(to)}“` : 'aus der Sammlung genommen'), here = () => (libHow === 'tree' ? treeCur() : '');
+  const inOf = (id) => { const x = [...document.querySelectorAll('#libList .item')].find((e) => e.dataset.rec === id); return x ? (x.dataset.in || '').split(' ').filter(Boolean) : null; };
   setupDrag({
     root: $('library'), ico, esc, folders: () => [...libFolders].sort((a, b) => folderPath(a.id).localeCompare(folderPath(b.id), 'de')), path: folderPath, browse: () => libHow === 'tree', current: () => (libHow === 'tree' ? treeCur() : ''), go: treeGo,
     folderOf: (id) => (libFolders.find((f) => f.id === id) || {}).parent || '',
     picked: (id) => { const l = library.pickedIds(); return l.includes(id) ? l : [id]; },
     nameOf: (w) => (w.f ? folderPath(w.f).split(' / ').pop() : w.ids.length > 1 ? `${w.ids.length} Stücke` : (document.querySelector(`#libList .item[data-rec="${CSS.escape(w.ids[0])}"] .t1`) || {}).textContent || 'Stück'),
-    canPut: (w, to) => (w.f ? to !== ((libFolders.find((f) => f.id === w.f) || {}).parent || '') && !(to && isUnder(to, w.f)) : w.ids.some((id) => inOf(id) !== to)),
+    canPut: (w, to) => (w.f ? to !== ((libFolders.find((f) => f.id === w.f) || {}).parent || '') && !(to && isUnder(to, w.f)) : w.ids.some((id) => { const l = inOf(id) || []; return to ? !l.includes(to) : !!here() && l.includes(here()); })),
     put: async (w, to) => {
       if (w.f) { const f = libFolders.find((x) => x.id === w.f); if (!f || (to && isUnder(to, w.f))) return; f.parent = to || null; saveFolders(); toast(`„${f.name}“ liegt jetzt ${to ? `in „${folderPath(to)}“` : 'ganz oben'}.`, 2200); return; }
-      const L = await all(w); for (const r of L) if ((r.folder || '') !== to) { r.folder = to; await store.put('scores', r); }
+      const L = await all(w); for (const r of L) if (moveIns(r, here(), to)) await store.put('scores', r);
       toast(L.length === 1 ? `„${L[0].name}“ ${to ? 'liegt jetzt ' : ''}${where(to)}.` : `${L.length} Stücke ${to ? 'liegen jetzt ' : ''}${where(to)}.`, 2200);
     },
-    fresh: (w) => libTree.add(libHow === 'tree' ? treeCur() || null : null, async (f) => { if (w.f) { const x = libFolders.find((q) => q.id === w.f); if (x && !isUnder(f.id, w.f)) x.parent = f.id; saveFolders(); } else for (const r of await all(w)) { r.folder = f.id; await store.put('scores', r); } library.stop(); }),
+    fresh: (w) => libTree.add(libHow === 'tree' ? treeCur() || null : null, async (f) => { if (w.f) { const x = libFolders.find((q) => q.id === w.f); if (x && !isUnder(f.id, w.f)) x.parent = f.id; saveFolders(); } else for (const r of await all(w)) if (moveIns(r, here(), f.id)) await store.put('scores', r); library.stop(); }),
     menu: (el, x, y) => popAt(x, y, el.dataset.drag ? libTree.menuOf(el.dataset.drag) : el.querySelector('[data-a=more]')),
     done: () => { library.stop(); renderLibrary(); },
   });
@@ -2086,7 +2083,7 @@ $('libList').addEventListener('click', (e) => {
   ({ open: () => $('fileInput').click(), scan: () => openScan(), cam: () => openCam(), new: () => libBlank(), demos: () => libSection('demos'), get: () => paar.get(), ms: () => msPick(), dir: () => einlesen.pickFolder(), imslp: () => { libSection('imslp'); $('imQ').focus(); } })[b.dataset.start]();
 });
 // sections of the file browser and the kind of files shown
-// three tabs; the collections are a way to order the pieces (libWhere). Exercises and IMSLP open from "Neu" and have no tab
+// three tabs; the collections are the folders of "Meine Stücke". Exercises and IMSLP open from "Neu" and have no tab
 function libTabsSync() { const on = $('library').dataset.sec; document.querySelectorAll('#libTabs [data-sec]').forEach((b) => { b.classList.toggle('on', b.dataset.sec === on); b.setAttribute('aria-selected', b.dataset.sec === on); }); }
 function libSection(sec) {
   if (sec === 'gen') sec = 'demos';
@@ -2306,7 +2303,7 @@ async function renderCloud() {
       <label class="srow">Name dieses Geräts <input type="text" id="clDev" class="cl-in" maxlength="40" value="${esc(st.device ? st.device.name : '')}"></label>
       ${devs.length ? `<div class="srow cl-devs"><span>Verbundene Geräte<br>${devs.map(([id, d]) => `<small class="muted">${esc(d.name)}${st.device && id === st.device.id ? ' (dieses)' : ''} · ${cloudAgo(d.last)}</small>`).join('<br>')}</span></div>` : ''}
     </div>
-    <p class="muted small">Abgeglichen werden Bibliothek (Originaldateien und Ordner), Notensatz-Tabs, Aufnahmen sowie Übe-Statistiken. Die Einstellungen (Tastengröße, Ansicht …) bleiben je Gerät. Wurde etwas auf zwei Geräten zugleich geändert, gilt die neuere Änderung; Tabs und Ordner werden zusammengeführt.</p>`;
+    <p class="muted small">Abgeglichen werden Bibliothek (Originaldateien und Sammlungen), Notensatz-Tabs, Aufnahmen sowie Übe-Statistiken. Die Einstellungen (Tastengröße, Ansicht …) bleiben je Gerät. Wurde etwas auf zwei Geräten zugleich geändert, gilt die neuere Änderung; Tabs und Sammlungen werden zusammengeführt.</p>`;
     $('clSync').onclick = async () => { const r = await cloudSync(); if (r) toast(`Abgeglichen: ${r.pushed} hochgeladen, ${r.pulled} übernommen${r.removedHere + r.removedThere ? `, ${r.removedHere + r.removedThere} gelöscht` : ''}`, 3000); };
     $('clOff').onclick = async () => { if (confirm('Abgleich trennen? Die Daten in diesem Browser und im Speicher bleiben erhalten.')) { await cloudDisconnect(); cloudMode = null; renderCloud(); } };
     $('clAuto').onchange = (e) => setAuto(e.target.checked);
@@ -2418,7 +2415,7 @@ async function importChorfolio(buf) {
     n++;
   }
   if (d.own) localStorage.setItem('webpiano-ownvoice', d.own);
-  toast(`${n} ${n === 1 ? 'Stück' : 'Stücke'} und ${(d.folders || []).length} Ordner aus Chorfolio übernommen.`, 3500);
+  toast(`${n} ${n === 1 ? 'Stück' : 'Stücke'} und ${(d.folders || []).length} Sammlungen aus Chorfolio übernommen.`, 3500);
   renderLibrary();
 }
 // backups of MobileSheets (js/msb.js): look inside first, say what is there, take it over then
@@ -2432,7 +2429,7 @@ async function msImport(files) {
     say('Sicherung wird gelesen …', files[0].name, 0); const M = await import('./msb.js'), P = await M.openBackup(files, { signal: stop.signal, tell: (x) => { wait.children[2].value = x; } });
     const n = P.songs.length - P.missing.length; if (!n) throw new Error('Darin sind keine Noten zu finden.' + (P.db ? ' Die Liste der Stücke ist da, aber nicht ihre Dateien. Wähle die Datenbank und die Notendateien zusammen aus.' : ''));
     box.innerHTML = `<p><b>${n} ${n === 1 ? 'Stück' : 'Stücke'}</b>${P.sets.length ? `, ${P.sets.length} Setliste${P.sets.length > 1 ? 'n' : ''}` : ''}${P.sounds ? `, ${P.sounds} Tonspur${P.sounds > 1 ? 'en' : ''}` : ''} gefunden.</p>${P.missing.length ? `<details class="muted small"><summary>${P.missing.length} ohne lesbare Datei</summary>${P.missing.slice(0, 200).map(esc).join('<br>')}</details>` : ''}
-      <label class="srow">In Ordner <input data-o maxlength="60" value="MobileSheets"></label>${P.sets.length ? '<label class="srow sw"><span>Setlisten übernehmen</span><input type="checkbox" data-s checked></label>' : ''}${P.sounds ? '<label class="srow sw"><span>Tonspuren übernehmen</span><input type="checkbox" data-t checked></label>' : ''}
+      <label class="srow">Sammlung für Stücke ohne eigene <input data-o maxlength="60" value="MobileSheets"></label>${P.sets.length ? '<label class="srow sw"><span>Setlisten übernehmen</span><input type="checkbox" data-s checked></label>' : ''}${P.sounds ? '<label class="srow sw"><span>Tonspuren übernehmen</span><input type="checkbox" data-t checked></label>' : ''}
       <p class="muted small">Mit dabei: Titel, Komponist, Sammlungen, Stichwörter, Sterne, Notizen, Tempo, Lesezeichen und Seitenauswahl. Eingezeichnetes kommt nicht mit. Was schon da ist, wird übersprungen.</p>`;
     const go = document.createElement('button'); go.className = 'btn primary'; go.textContent = 'Übernehmen'; okB.after(go);
     go.onclick = async () => {
@@ -5488,7 +5485,7 @@ let editorPieceId = null; // library id of the piece in the active tab (set by t
 async function askSave(name, meta = {}, facts = null) {
   const all = await store.list().catch(() => []), last = localStorage.getItem('cantoro-savein') || '';
   return new Promise((ok) => {
-    let done = false; const d = libDialog('In Dateien speichern', `<label class="srow">Titel <input id="svName" maxlength="200" value="${esc(name)}"></label><label class="srow">Ordner <select id="svFolder">${folderOptions(last)}<option value="+">Neuer Ordner …</option></select></label><label class="srow hidden" id="svNew">Name des Ordners <input id="svFolderNew" maxlength="80" placeholder="z. B. Weihnachten"></label><p class="muted small" id="svHint"></p>${metaForm(meta, { facts })}`, (x) => {
+    let done = false; const d = libDialog('In Dateien speichern', `<label class="srow">Titel <input id="svName" maxlength="200" value="${esc(name)}"></label><label class="srow">Sammlung <select id="svFolder">${folderOptions(last)}<option value="+">Neue Sammlung …</option></select></label><label class="srow hidden" id="svNew">Name der Sammlung <input id="svFolderNew" maxlength="80" placeholder="z. B. Weihnachten"></label><p class="muted small" id="svHint"></p>${metaForm(meta, { facts })}`, (x) => {
       const t = x.querySelector('#svName').value.trim(); let f = x.querySelector('#svFolder').value; if (!t) return false;
       if (f === '+') { const n = x.querySelector('#svFolderNew').value.trim(); if (!n) { x.querySelector('#svFolderNew').focus(); return false; } const q = { id: 'f' + Date.now().toString(36), name: n, parent: null }; libFolders.push(q); saveFolders(); f = q.id; }
       localStorage.setItem('cantoro-savein', f); done = true; ok({ name: t, folder: f, meta: readMeta(x) });
@@ -5500,7 +5497,7 @@ async function askSave(name, meta = {}, facts = null) {
   });
 }
 const pieceRec = (xml, { name, folder }) => ({ id: 'e' + Date.now(), name, folder, file: (name.replace(/[^\w\-äöüÄÖÜß ]/g, '') || 'Stück') + '.musicxml', data: new TextEncoder().encode(xml).buffer, added: Date.now(), opened: Date.now(), fav: false, settings: {} });
-const savedToast = (r) => toast(`„${r.name}“ liegt jetzt in den Dateien${r.folder ? ` im Ordner „${folderPath(r.folder)}“` : ''}.`, 2800);
+const savedToast = (r) => toast(`„${r.name}“ liegt jetzt in den Dateien${r.folder ? ` in „${folderPath(r.folder)}“` : ''}.`, 2800);
 // a tab that only shows an exercise or a file from elsewhere
 async function saveRef(id) {
   const m = docs.meta[id], r = m.ref; if (r.kind === 'file' && (await store.get('scores', r.id).catch(() => null))) { toast('Dieses Stück liegt schon in den Dateien.'); return; }
@@ -5536,7 +5533,7 @@ async function deliver(blob, name, many = null, to = expTo(), from = null) {
   if (audio) { await store.put('recordings', { id: 'a' + Date.now(), kind: 'audio', name: name.replace(/\.[^.]+$/, ''), blob, mime: blob.type || 'audio/mpeg', created: Date.now() }); return 'Liegt bei den Tonspuren (Noten → Mitlaufen → Tonspur).'; }
   const home = from || editorPieceId && (await store.get('scores', editorPieceId).catch(() => null)), folder = home ? home.folder || '' : localStorage.getItem('cantoro-savein') || ''; let k = 0;
   for (const f of many || [{ blob, name }]) { const rec = { id: 'x' + Date.now() + k++, name: f.name.replace(/\.[^.]+$/, ''), file: f.name, mime: f.blob.type || '', data: await f.blob.arrayBuffer(), added: Date.now(), opened: Date.now(), fav: false, settings: {}, folder }; await metaRead(rec); await store.put('scores', rec); }
-  renderLibrary(); return `${many ? many.length + ' Stimmen liegen' : 'Liegt'} jetzt in den Dateien${folder && folderPath(folder) ? ` im Ordner „${folderPath(folder)}“` : ''}.`;
+  renderLibrary(); return `${many ? many.length + ' Stimmen liegen' : 'Liegt'} jetzt in den Dateien${folder && folderPath(folder) ? ` in „${folderPath(folder)}“` : ''}.`;
 }
 // export in all formats
 $('edExports').innerHTML = FORMATS.map((f) => `<button class="exp" data-exp="${f.id}"><b>${f.name}</b><small>${f.desc}</small></button>`).join('');
@@ -6920,7 +6917,7 @@ function searchItems(recs) {
   for (const b of document.querySelectorAll('#menu [data-act]:not(.hidden)')) if (b.dataset.act !== 'find') it.push(go('m-' + b.dataset.act, 'Aktion', b.textContent.trim(), () => b.click()));
   it.push(go('x-folder', 'Daten', 'Ganzen Ordner einlesen …', () => einlesen.pickFolder(), 'importieren Unterordner viele Dateien'), go('x-twice', 'Daten', 'Doppelte Stücke suchen …', () => einlesen.doubles(), 'Dubletten Duplikate'), go('x-later', 'Daten', 'Platzhalter anlegen …', () => einlesen.placeholders(), 'fehlende Noten'), go('x-names', 'Daten', 'Anzeige der Namen in den Dateien …', () => nameDialog(), 'Titelformat Liste'), go('x-pair', 'Noten', 'Geräte verbinden (führen, folgen, wie ein Buch) …', () => paar.panel(), 'Tablets koppeln zusammen blättern'));
   it.push(go('x-backup', 'Daten', 'Sicherung speichern (ZIP)', () => $('backupBtn').click(), 'Backup'), go('x-restore', 'Daten', 'Sicherung laden …', () => $('restoreInput').click(), 'Backup wiederherstellen'), go('x-ms', 'Daten', 'MobileSheets-Sicherung übernehmen …', msPick, 'msb msf Import Umzug'));
-  recs.sort((a, b) => b.opened - a.opened).forEach((r) => it.push(go('p-' + r.id, 'Stück', r.name, () => { navTo('score'); openStored(r.id); }, folderPath(r.folder))));
+  recs.sort((a, b) => b.opened - a.opened).forEach((r) => it.push(go('p-' + r.id, 'Stück', r.name, () => { navTo('score'); openStored(r.id); }, colNames(r))));
   DEMOS.forEach((d) => it.push(go('d-' + d.id, 'Übungsstück', d.title, () => { navTo('score'); openScore(simpleToMusicXML(d), { id: d.id, kind: 'demo', name: d.title }); }, d.composer)));
   it.push(...hbItems());
   setRows().forEach((r, i) => it.push(go('s-' + i, 'Einstellung', r.label, () => { navTo('settings'); showSetting(r.el); }, r.group + ' ' + r.text)));
@@ -9167,7 +9164,7 @@ function tourSteps(which) {
     { el: shownEl('.kb-bar'), title: 'Klaviatur-Leiste', text: 'Oktave verschieben, Tasten größer oder kleiner, Metronom und <b>Pedal</b>. Der Streifen darüber ändert die Höhe.', before: tab('play') },
     { el: navEl('sing'), demo: 'blaettern', title: 'Noten', text: 'Nur das Blatt, für Probe und Auftritt. Am Rand tippen <b>blättert</b>, in der Mitte tippen zeigt die Knöpfe. Mit dem Stift <b>zeichnest</b> du ein.', before: tab('sing') },
     { el: navEl('score'), demo: 'hoeren', title: 'Üben', text: 'Ein Stück <b>anhören, mitsingen und üben</b>, langsamer, in Schleifen oder nur mit deiner Stimme.', before: files(true) },
-    { el: shownEl('#library', '#libList'), demo: 'datei', title: 'Deine Dateien', text: 'MuseScore, capella, MusicXML, MIDI, PDF und Fotos – in Ordnern sortiert, in Setlisten und Sammlungen. Unter <b>Neu</b> findest du auch freie Noten (IMSLP).', before: files(true) },
+    { el: shownEl('#library', '#libList'), demo: 'datei', title: 'Deine Dateien', text: 'MuseScore, capella, MusicXML, MIDI, PDF und Fotos – in Sammlungen sortiert, für Auftritte in Setlisten. Unter <b>Neu</b> findest du auch freie Noten (IMSLP).', before: files(true) },
     { el: navEl('edit'), demo: 'erkennen', title: 'Editor', text: 'Ein Menü mit drei Teilen: im <b>Notensatz</b> schreibst du Noten, <b>Noten erkennen</b> macht aus Foto oder PDF spielbare Noten, <b>Arrangieren</b> setzt ein Stück für andere Stimmen. Das offene Stück kommt beim Wechsel mit.', before: files(false) },
     { el: shownEl('#edTabs'), demo: 'schreiben', title: 'Notensatz', text: 'Fünf Reiter führen zu allen Zeichen. Eine eigene Tour dazu findest du dort unter <b>Ansicht</b> (Auge).', before: reg('notes') },
     { el: shownEl('#tabMore', '#bnMore'), demo: 'mitsingen', toro: 'happy', title: 'Mehr', text: 'Einstellungen und Tools: der <b>Gesangscoach</b> Toro, <b>Training</b> (Gehör, Noten lesen), <b>Stimmgerät</b>, <b>Metronom</b>, <b>Gitarre</b>.', before: tab('play') },
@@ -9413,7 +9410,7 @@ $('libNew').onclick = () => newMenu({ dialog: libDialog, ico, easy }, [
 ]);
 $('libEtc').onclick = (e) => popMenu(e.currentTarget, [
   'Viele Noten auf einmal', ['folder', 'Ganzen Ordner einlesen …', '', () => einlesen.pickFolder()], ['upload', 'Aus MobileSheets übernehmen …', '', msPick], ['download', 'Von einem Gerät empfangen …', '', () => paar.get()],
-  '-', ['folder', 'Neuer Ordner …', '', () => { libSection('mine'); newFolder(); }], ['layers', 'Ein Stück aus mehreren Dateien …', '', async () => { const l = await pieces.files('.pdf,image/*,.musicxml,.mxl,.xml,.capx'); if (l.length === 1) toast('Wähle im Fenster mehrere Dateien auf einmal.', 3000); else if (l.length) pieces.join(l, { fresh: true }); }], ['clock', 'Platzhalter (Noten kommen später) …', '', () => einlesen.placeholders()], ['rows', 'Notenpapier …', '', () => paperDialog()],
+  '-', ['folder', 'Neue Sammlung …', '', () => { libSection('mine'); newFolder(); }], ['layers', 'Ein Stück aus mehreren Dateien …', '', async () => { const l = await pieces.files('.pdf,image/*,.musicxml,.mxl,.xml,.capx'); if (l.length === 1) toast('Wähle im Fenster mehrere Dateien auf einmal.', 3000); else if (l.length) pieces.join(l, { fresh: true }); }], ['clock', 'Platzhalter (Noten kommen später) …', '', () => einlesen.placeholders()], ['rows', 'Notenpapier …', '', () => paperDialog()],
   'Geräte', ['plug', 'Tablets verbinden …', '', () => paar.panel()], ['hand', 'Fußpedal und Tasten …', '', () => stage.pedalDialog()], ['piano', 'MIDI-Keyboard …', '', midiSetup],
 ]);
 const midiSetup = () => midiWindow({ dialog: libDialog, toast }, document.querySelector('#midiCard .slist'), { supported: midiSupported(), connect: () => connectMidi(false), connected: () => !!midi.access });

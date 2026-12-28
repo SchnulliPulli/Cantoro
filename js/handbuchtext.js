@@ -48,21 +48,25 @@ Danach startet Cantoro ohne Browserleiste und geht auch ohne Internet. Eine neue
 Am Handy und Tablet wischst du seitwärts, um zum nächsten Reiter zu kommen.
 
 **Weiter** macht dort weiter, wo du aufgehört hast, auch mitten in einer Setliste.`, ['Dateien öffnen', 'files']],
-    ['Ordner, Reihenfolge, Aussehen', `Deine Stücke liegen in Ordnern, wie am Computer: Ordner antippen öffnet ihn, darüber steht der Weg zurück. Auf Tablet und PC stehen alle Ordner auch links. Darüber gibt es genau drei Knöpfe: links, wie die Stücke geordnet sind (nach Ordnern, alle in einer Liste oder z. B. nach Komponisten oder Sammlungen), in der Mitte die Reihenfolge, rechts Kacheln oder Liste. Die Suche findet immer Stücke aus allen Ordnern.
+    ['Sammlungen, Reihenfolge, Aussehen', `Deine Stücke ordnest du in **Sammlungen**. Sie sehen aus wie Ordner am Computer: Antippen öffnet eine Sammlung, darin kann es Untersammlungen geben, darüber steht der Weg zurück. Auf Tablet und PC stehen alle Sammlungen auch links.
 
-**Sammlungen** sind eigene Gruppen quer durch alle Ordner. Ein Stück liegt in einem Ordner, kann aber in mehreren Sammlungen sein. Du brauchst sie nur, wenn Ordner und Setlisten nicht reichen.`],
-    ['Verschieben und mehrere auswählen', `- **Verschieben**: Stück oder Ordner auf einen Ordner ziehen. Am Handy und Tablet erst kurz gedrückt halten, dann ziehen.
-- **Mehrere**: Stücke auswählen und dann in Ordner, Setliste oder Sammlung legen, Angaben ändern, zusammenfügen, senden oder löschen.`],
+Anders als bei Ordnern kann ein Stück **in mehreren Sammlungen** liegen, zum Beispiel unter „Weihnachten“ und unter „Kirchenchor“. Es bleibt trotzdem ein einziges Stück: Was du einzeichnest oder änderst, siehst du überall. Über ⋯ → **Sammlungen** setzt du die Häkchen. **Aus dieser Sammlung nehmen** entfernt das Stück nur dort, **Löschen** entfernt es ganz.
+
+Eine Sammlung lässt sich über ⋯ auch nacheinander öffnen, senden oder zur Setliste machen. **Setlisten** sind für Auftritte da: Dort zählt die Reihenfolge.
+
+Über den Stücken gibt es genau drei Knöpfe: links, wie sie geordnet sind (nach Sammlungen, alle in einer Liste oder z. B. nach Komponisten), in der Mitte die Reihenfolge, rechts Kacheln oder Liste. Die Suche findet immer alle Stücke.`],
+    ['Verschieben und mehrere auswählen', `- **Verschieben**: Stück oder Sammlung auf eine Sammlung ziehen. Am Handy und Tablet erst kurz gedrückt halten, dann ziehen.
+- **Mehrere**: Stücke auswählen und dann in Sammlungen oder eine Setliste legen, Angaben ändern, zusammenfügen, senden oder löschen.`],
     ['Angaben, Seiten, Audio und MIDI eines Stücks', `Das Fenster kommt bei jedem neuen Stück und später über ⋯ → **Bearbeiten**. Es hat drei Reiter:
 
-- **Angaben**: Titel, Sterne, Setlisten, Sammlungen, Ordner, Komponist, Tonart und mehr.
+- **Angaben**: Titel, Sterne, Setlisten, Sammlungen, Komponist, Tonart und mehr.
 - **Seiten** (PDF und Bilder): drehen, zuschneiden, weglassen, weitere Dateien anhängen. Die Reihenfolge kannst du eintippen, zum Beispiel 1-4, 2, 5. Die Datei selbst bleibt unverändert.
 - **Audio & MIDI**: eine Tonspur mit Anfang, Ende, Tempo und Lautstärke, auf Wunsch spielt sie beim Öffnen gleich los. Dazu Befehle an dein Keyboard, sobald das Stück aufgeht.
 
 Bei PDFs und Bildern fragt die App am Ende, ob die Noten erkannt werden sollen. **Nein, nur das Blatt** speichert und zeigt es, **Ja, erkennen** schickt es gleich zur Erkennung.`],
     ['Suchen, sortieren, filtern', `Die Suche findet auch Komponist, Tonart, Besetzung und Stichwörter. Sortieren geht nach zwölf Merkmalen, auf- und absteigend. Über die **Register** (Alle Stücke ▾) blätterst du nach Komponisten, Tonarten, Besetzung und mehr. Filter, zum Beispiel nach Bewertung oder Tonspur, lassen sich merken.`],
     ['Das Menü ⋯ am Stück', `Hier findest du alles zu einem Stück: Noten anzeigen, Üben, am Klavier öffnen, im Editor öffnen, bearbeiten (Angaben, Seiten, Audio, MIDI), senden, Original speichern, löschen. Am PC geht auch ein Rechtsklick.`],
-    ['Viele Noten auf einmal', `Unter **⋯ → Ganzen Ordner einlesen** (oben in den Dateien) kommen Hunderte Dateien samt Unterordnern herein. Unterordner werden auf Wunsch zu Ordnern, Komponisten oder Sammlungen. Doppelte überspringt die App. Am Ende steht, was nicht gelesen werden konnte und warum.
+    ['Viele Noten auf einmal', `Unter **⋯ → Ganzen Ordner einlesen** (oben in den Dateien) kommen Hunderte Dateien samt Unterordnern herein. Unterordner werden auf Wunsch zu Sammlungen, Komponisten oder zur Art. Doppelte überspringt die App. Am Ende steht, was nicht gelesen werden konnte und warum.
 
 Gibt Android einen Ordner nicht frei, bietet die App an, die Dateien selbst auszuwählen.`],
     ['Umzug von MobileSheets', `In den Dateien **⋯ → Aus MobileSheets übernehmen**. Es gibt zwei Wege:
@@ -71,7 +75,7 @@ Gibt Android einen Ordner nicht frei, bietet die App an, die Dateien selbst ausz
 - **Ganzer Ordner**: den Ordner wählen, in dem MobileSheets seine Dateien speichert. Schalte vorher in MobileSheets unter Einstellungen → Speicher **Datenbankdatei verfügbar machen** ein, dann kommen auch Titel, Komponisten und Setlisten mit. Ohne sie kommen nur die Noten. Beginnt der Pfad mit Android/data, sperrt Android ihn: Dann in MobileSheets einen eigenen Ordner einstellen oder die Sicherung nehmen.
 
 Noten, Angaben, Sammlungen, Lesezeichen, Setlisten und Tonspuren werden übernommen. Versteht Cantoro eine Sicherung nicht, erklärt es den Weg über den Ordner.`],
-    ['Senden und empfangen', `Ein Stück, mehrere, eine Setliste oder einen ganzen Ordner verschickst du über ⋯ → **Senden**:
+    ['Senden und empfangen', `Ein Stück, mehrere, eine Setliste oder eine ganze Sammlung verschickst du über ⋯ → **Senden**:
 
 - direkt an ein anderes Gerät mit Cantoro,
 - mit einer App wie Quick Share, AirDrop, WhatsApp oder E-Mail,
