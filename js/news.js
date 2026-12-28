@@ -1,6 +1,10 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 193, items: [
+    'Dateien: Tablets verbinden, Fußpedal und MIDI-Keyboard stehen jetzt im Menü ⋯ statt in einem eigenen Knopf.',
+    'Dateien: Mit dem Finger seitwärts wischen wechselt zwischen Verlauf, Meine Stücke und Setlisten.',
+  ] },
   { v: 192, items: [
     'Audio am Handy und Tablet: Punkte der Lautstärke-Kurve lassen sich jetzt mit dem Finger auch nach oben und unten ziehen.',
     'Audio: Mit dem Finger nach oben oder unten wischen blättert durch viele Spuren.',

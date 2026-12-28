@@ -45,6 +45,8 @@ Danach startet Cantoro ohne Browserleiste und geht auch ohne Internet. Eine neue
 - **Meine Stücke**: alles, was du abgelegt hast.
 - **Setlisten**: Stücke in fester Reihenfolge, zum Beispiel für ein Konzert.
 
+Am Handy und Tablet wischst du seitwärts, um zum nächsten Reiter zu kommen.
+
 **Weiter** macht dort weiter, wo du aufgehört hast, auch mitten in einer Setliste.`, ['Dateien öffnen', 'files']],
     ['Ordner, Reihenfolge, Aussehen', `Deine Stücke liegen in Ordnern, wie am Computer: Ordner antippen öffnet ihn, darüber steht der Weg zurück. Auf Tablet und PC stehen alle Ordner auch links. Darüber gibt es genau drei Knöpfe: links, wie die Stücke geordnet sind (nach Ordnern, alle in einer Liste oder z. B. nach Komponisten oder Sammlungen), in der Mitte die Reihenfolge, rechts Kacheln oder Liste. Die Suche findet immer Stücke aus allen Ordnern.
 
@@ -76,7 +78,7 @@ Noten, Angaben, Sammlungen, Lesezeichen, Setlisten und Tonspuren werden übernom
 - als eine Datei mit allem.
 
 Am anderen Gerät: **⋯ → Von einem Gerät empfangen**.`],
-    ['Tablets, Pedal und Keyboard einrichten', 'Der Knopf mit dem Stecker (**Geräte**) oben in den Dateien: **Tablets verbinden** (zwei nebeneinander wie ein Buch, oder alle zeigen dieselbe Seite), **Fußpedal und Tasten**, **MIDI-Keyboard**.'],
+    ['Tablets, Pedal und Keyboard einrichten', 'Oben in den Dateien im Menü **⋯** unter **Geräte**: **Tablets verbinden** (zwei nebeneinander wie ein Buch, oder alle zeigen dieselbe Seite), **Fußpedal und Tasten**, **MIDI-Keyboard**.'],
     ['PDFs zusammenfügen und teilen', `- **Zusammenfügen**: mehrere Dateien auswählen → **Zusammenfügen**, oder **⋯ → Ein Stück aus mehreren Dateien**.
 - **Teilen**: Ein Liederbuch öffnen, **Mehr → In einzelne Stücke teilen**. Grundlage sind die Lesezeichen.
 - **Liederbuch behalten**: Lesezeichen → **Inhaltsverzeichnis eintippen**. Danach steht jedes Lied einzeln in den Dateien.`],

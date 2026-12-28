@@ -1,5 +1,4 @@
-// "Neu" in the files: one window with the ways to a new piece, and "Geräte" for everything that is set up once
-// (other tablets, pedal, MIDI keyboard).
+// "Neu" in the files: one window with the ways to a new piece, and the windows behind "⋯" (MIDI keyboard, MobileSheets).
 
 /** H: { dialog, esc, ico, easy() }; L: [[icon, title, text, action, { big, easy }]] */
 export function newMenu(H, L) {
@@ -16,7 +15,7 @@ export function newMenu(H, L) {
 export function midiWindow(H, list, { supported, connect, connected }) {
   if (!supported) { H.toast('Dieser Browser kann kein MIDI. Am iPhone und iPad geht es nicht, sonst mit Chrome oder Edge.', 4500); return; }
   const home = document.createComment('midi'); list.before(home);
-  const d = H.dialog('MIDI-Keyboard', '<p class="muted small">Keyboard mit USB oder Bluetooth verbinden, dann „Verbinden“ antippen. Unten bei „Test“ siehst du, ob die Tasten ankommen.</p><div class="gm-l"></div><p class="muted small">Schalter und Pedale am Keyboard können auch blättern: Geräte → Fußpedal. Ein einzelnes Stück lässt sich per Knopf am Keyboard öffnen: ⋯ am Stück → Bearbeiten → Audio &amp; MIDI.</p>', () => true);
+  const d = H.dialog('MIDI-Keyboard', '<p class="muted small">Keyboard mit USB oder Bluetooth verbinden, dann „Verbinden“ antippen. Unten bei „Test“ siehst du, ob die Tasten ankommen.</p><div class="gm-l"></div><p class="muted small">Schalter und Pedale am Keyboard können auch blättern: Dateien → ⋯ → Fußpedal. Ein einzelnes Stück lässt sich per Knopf am Keyboard öffnen: ⋯ am Stück → Bearbeiten → Audio &amp; MIDI.</p>', () => true);
   d.classList.add('gm-dlg'); d.querySelector('.gm-l').append(list); d.querySelector('[data-x]').remove(); d.querySelector('[data-ok]').textContent = 'Fertig';
   new MutationObserver((_, o) => { if (d.isConnected) return; o.disconnect(); home.replaceWith(list); }).observe(document.body, { childList: true });
   if (!connected()) connect();

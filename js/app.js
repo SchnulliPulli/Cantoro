@@ -26,6 +26,7 @@ import { audioExport, voicesOf } from './audiofile.js';
 import { layWords, cleanLay, LAY0 } from './pagelay.js';
 import { setupEinlesen } from './einlesen.js';
 import { newMenu, midiWindow, msWindow } from './neu.js';
+import { setupSwipe } from './libwisch.js';
 import { listName, PARTS as NAME_PARTS, READY as NAME_READY } from './listname.js';
 import { setupMini } from './miniklavier.js';
 import { start as spendeStart, fresh as spendeFresh, canGive, gives, decide } from './spende.js';
@@ -2101,6 +2102,7 @@ $('imOpen').onclick = () => imslp.pick();
 $('imScan').onclick = () => openScan();
 $('libTabs').onclick = (e) => { const b = e.target.closest('[data-sec]'); if (b) libSection(b.dataset.sec); };
 libSection(/^(sets|hist)$/.test(localStorage.getItem('cantoro-libsec')) ? localStorage.getItem('cantoro-libsec') : 'mine');
+setupSwipe($('library'), { list: ['hist', 'mine', 'sets'], now: () => $('library').dataset.sec, go: libSection, sec: (x) => $({ hist: 'libSecHist', mine: 'libSecMine', sets: 'libSecSets' }[x]), busy: () => !$('libSel').classList.contains('hidden') });
 // while the file browser is open the keyboard steps aside (more room for the list)
 new MutationObserver(() => { const on = !$('library').classList.contains('hidden'); $('app').classList.toggle('lib-open', on); $('dtFiles').setAttribute('aria-pressed', on); $('dtList').querySelectorAll('.dt.on').forEach((t) => t.setAttribute('aria-selected', !on)); if (!on) { library.stop(); if (activeTab === 'sing') setTimeout(() => { if (activeTab === 'sing' && !singWait) syncSing(); }, 40); } }).observe($('library'), { attributes: true, attributeFilter: ['class'] });
 
@@ -9409,9 +9411,9 @@ $('libNew').onclick = () => newMenu({ dialog: libDialog, ico, easy }, [
 $('libEtc').onclick = (e) => popMenu(e.currentTarget, [
   'Viele Noten auf einmal', ['folder', 'Ganzen Ordner einlesen …', '', () => einlesen.pickFolder()], ['upload', 'Aus MobileSheets übernehmen …', '', msPick], ['download', 'Von einem Gerät empfangen …', '', () => paar.get()],
   '-', ['folder', 'Neuer Ordner …', '', () => { libSection('mine'); newFolder(); }], ['layers', 'Ein Stück aus mehreren Dateien …', '', async () => { const l = await pieces.files('.pdf,image/*,.musicxml,.mxl,.xml,.capx'); if (l.length === 1) toast('Wähle im Fenster mehrere Dateien auf einmal.', 3000); else if (l.length) pieces.join(l, { fresh: true }); }], ['clock', 'Platzhalter (Noten kommen später) …', '', () => einlesen.placeholders()], ['rows', 'Notenpapier …', '', () => paperDialog()],
+  'Geräte', ['plug', 'Tablets verbinden …', '', () => paar.panel()], ['hand', 'Fußpedal und Tasten …', '', () => stage.pedalDialog()], ['piano', 'MIDI-Keyboard …', '', midiSetup],
 ]);
 const midiSetup = () => midiWindow({ dialog: libDialog, toast }, document.querySelector('#midiCard .slist'), { supported: midiSupported(), connect: () => connectMidi(false), connected: () => !!midi.access });
-$('libDev').onclick = (e) => popMenu(e.currentTarget, [['layers', 'Tablets verbinden …', '', () => paar.panel()], ['hand', 'Fußpedal und Tasten …', '', () => stage.pedalDialog()], ['piano', 'MIDI-Keyboard …', '', midiSetup]]);
 $('libClose').onclick = () => $('library').classList.add('hidden');
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && !$('library').classList.contains('hidden') && inNotes() && activeTab !== 'sing' && score.steps.length) { $('library').classList.add('hidden'); e.stopPropagation(); }
