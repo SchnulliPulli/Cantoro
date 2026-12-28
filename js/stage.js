@@ -70,7 +70,7 @@ export function setupStage({ view: V, engine, store, pieces, settings, save, pop
   async function trimRest() {
     if (!trimming() || V.view.auto) return; const run = trimRun, rec = V.rec, A = V.auto, l = V.pageList().filter((q) => !q.off && !q.c), i = V.rec.dvPage || 0, L = [...new Set([...l.slice(i), ...l.slice(0, i)].map((q) => q.p))].filter((p) => A[p] == null), gone = () => run !== trimRun || V.rec !== rec; let some = [];
     for (const [k, p] of L.entries()) {
-      do await new Promise((r) => setTimeout(r, V.painting || V.penDown ? 120 : 15)); while (!gone() && (V.painting || V.penDown || V.live)); if (gone()) return;
+      do await new Promise((r) => setTimeout(r, V.painting || V.penBusy() ? 120 : 15)); while (!gone() && (V.painting || V.penBusy() || V.live)); if (gone()) return;
       try { A[p] = await boxOf(p); } catch (e) { A[p] = 0; } if (gone()) return; some.push(p); if (some.length >= 6 || k === L.length - 1) { V.recut(some); some = []; }
     }
     V.saveView({ auto: A });

@@ -1,6 +1,10 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 203, items: [
+    'Radieren mit der Taste am S Pen hängt nicht mehr: Speichern und Vorladen warten jetzt, bis der Stift ruht.',
+    'Liegt die Hand vor dem Stift auf dem Blatt, zeichnet und radiert sie nichts mehr. Das hilft besonders beim Apple Pencil.',
+  ] },
   { v: 202, items: [
     'Dateien am Handy und Tablet: Langes Drücken auf ein Stück öffnet jetzt wieder sein Menü.',
     'Menüs kleben am Handy nicht mehr am Rand, und Hinweise liegen nicht mehr darüber.',

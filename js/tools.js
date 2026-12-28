@@ -208,6 +208,8 @@ export const store = {
   get: (name, id) => tx(name, 'readonly', (s) => s.get(id)),
   keys: (name) => tx(name, 'readonly', (s) => s.getAllKeys()),
   put: (name, obj) => (name === 'scores' ? putScore(obj) : tx(name, 'readwrite', (s) => s.put(obj))).then((r) => { changed(name, obj && (obj.id || obj.k)); return r; }),
+  /** changes only what is around the file (drawings, page): the content is not read through again. fn(piece) */
+  patch: (id, fn) => both((S, L) => { const q = S.get(id); q.onsuccess = () => { const r = q.result; if (!r) return; const l = L.get(id); l.onsuccess = () => { const d = l.result && l.result.data; fn(r); S.put(r); L.put(d && d.light && d.byteLength === bytesOf(r.data).length ? { ...r, data: d } : lighten(r)); }; }; }).then(() => changed('scores', id)),
   del: (name, id) => (name === 'scores' ? both((S, L) => { S.delete(id); L.delete(id); }) : tx(name, 'readwrite', (s) => s.delete(id))).then((r) => { changed(name, id); return r; }),
   clear: (name) => (name === 'scores' ? both((S, L) => { S.clear(); L.clear(); }) : tx(name, 'readwrite', (s) => s.clear())).then((r) => { changed(name, null); return r; }),
 };

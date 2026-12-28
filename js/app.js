@@ -1506,7 +1506,7 @@ function savePieceSettings(patch) {
 // ----- PDF / image viewer with annotations (docview.js) -----
 const docView = new DocView($('docView'), {
   toast: (m, ms) => toast(m, ms),
-  onSave: (rec) => { if (rec.home) { const m = docs.meta[rec.home], v = { ann: rec.ann, view: rec.view, dvPage: rec.dvPage }; if (m) m.sing = v; else if (rec.home.startsWith('sing:')) { const all = docs.sheets || (docs.sheets = {}), k = rec.home.slice(5); delete all[k]; all[k] = v; Object.keys(all).slice(0, -30).forEach((x) => delete all[x]); } saveDocs(); return; } dvSaved = store.get('scores', rec.id).then((r) => { if (!r) return; r.ann = rec.ann; r.dvPage = rec.dvPage; if (rec.view && Object.keys(rec.view).length) r.view = rec.view; else delete r.view; return store.put('scores', r); }).catch((e) => toast('Speichern fehlgeschlagen: ' + e.message, 4000)); },
+  onSave: (rec) => { if (rec.home) { const m = docs.meta[rec.home], v = { ann: rec.ann, view: rec.view, dvPage: rec.dvPage }; if (m) m.sing = v; else if (rec.home.startsWith('sing:')) { const all = docs.sheets || (docs.sheets = {}), k = rec.home.slice(5); delete all[k]; all[k] = v; Object.keys(all).slice(0, -30).forEach((x) => delete all[x]); } saveDocs(); return; } dvSaved = store.patch(rec.id, (r) => { r.ann = rec.ann; r.dvPage = rec.dvPage; if (rec.view && Object.keys(rec.view).length) r.view = rec.view; else delete r.view; }).catch((e) => toast('Speichern fehlgeschlagen: ' + e.message, 4000)); },
   onEnd: (d) => { if (!sets.running()) toast(d > 0 ? 'Letzte Seite' : 'Erste Seite', 900); else sets.step(d); },
   onClose: () => { singKey = ''; placeSet(); if (omr.fromDoc) return; renderLibrary(); if (inNotes()) $('library').classList.remove('hidden'); },
   onEsc: () => {},
@@ -4658,7 +4658,7 @@ function saveSession() {
   rememberLast();
 }
 window.addEventListener('pagehide', saveSession);
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveSession(); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { saveSession(); if (docView.open_) docView.flush(); } }); // drawings wait for a pause of the pen: not when the app goes away
 async function restoreSession() {
   let st;
   try { st = JSON.parse(localStorage.getItem('webpiano-session') || 'null'); } catch (e) { st = null; }

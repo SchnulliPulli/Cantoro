@@ -229,7 +229,7 @@ export class DocView {
     });
     { let t = 0; const stop = () => clearInterval(t); r.querySelector('.dv-pick').addEventListener('pointerdown', (e) => { const b = e.target.closest('[data-p]'), k = b && b.dataset.p; stop(); if (/^(left|right|up|down)$/.test(k || '')) { let n = 0; t = setInterval(() => { if (++n > 4) this.nudge(k, true); }, 90); } }); for (const n of ['pointerup', 'pointercancel', 'pointerleave']) r.querySelector('.dv-pick').addEventListener(n, stop); }
     this.scroller.addEventListener('scroll', () => { this.updatePageNo(); this.lazyRender(); }, { passive: true });
-    new ResizeObserver(() => { const s = this.scroller; if (this.penDown) { this.wait = true; return; } if (this.rec && s.clientWidth && (Math.abs(s.clientWidth - (this.lastW || 0)) > 20 || (this.fit === 'page' && Math.abs(s.clientHeight - (this.lastH || 0)) > 20))) { const at = this.cur || 0; this.layout(); if (this.fit === 'page' || this.paged) this.goTo(at, 0, true); } }).observe(this.scroller);
+    new ResizeObserver(() => { const s = this.scroller; if (this.penDown || (this.air && this.air.busy())) { this.wait = true; return; } if (this.rec && s.clientWidth && (Math.abs(s.clientWidth - (this.lastW || 0)) > 20 || (this.fit === 'page' && Math.abs(s.clientHeight - (this.lastH || 0)) > 20))) { const at = this.cur || 0; this.layout(); if (this.fit === 'page' || this.paged) this.goTo(at, 0, true); } }).observe(this.scroller);
     this.keyH = (e) => this.onKey(e); const awake = () => { if (document.hidden || !this.rec) return; for (const t of [60, 900]) setTimeout(() => this.look2(), t); }; document.addEventListener('visibilitychange', awake); addEventListener('pageshow', awake);
     this.bindPen(); this.bindTaps(); this.bindPinch();
   }
@@ -433,7 +433,7 @@ export class DocView {
   }
   async pumpAll() {
     for (;;) {
-      const P = this.live ? null : this.visiblePages().filter((q) => q.rendered !== q.w && q.bad !== q.w).sort((a, b) => this.onScreen(b) - this.onScreen(a))[0];
+      const P = this.live ? null : this.visiblePages().filter((q) => q.rendered !== q.w && q.bad !== q.w && (this.onScreen(q) || !this.penBusy())).sort((a, b) => this.onScreen(b) - this.onScreen(a))[0];
       if (!P) { if (!await this.makeSmall()) return; continue; }
       const calm = (this.fast ? (P.rough ? 420 : 60) : P.rough && !this.onScreen(P) ? 250 : 0) - (performance.now() - (this.moved || -1e4)); if (calm > 0) { await new Promise((r) => setTimeout(r, calm)); continue; } // while pages fly past none of them is painted
       this.painting = P; try { await within(this.renderPage(P), (this.patience || 15000) * (1 + (P.fail || 0))); } catch (e) { await this.stuck(P); } if (P.err) { P.err = false; await this.failed(P, P.w); } this.painting = null;
@@ -443,7 +443,7 @@ export class DocView {
   // ----- a small picture of every page, made while nothing else is to do: it stands there at once when pages are turned, the
   // sharp one follows. Scans of 600 dpi take seconds to unpack. With it the piece stays readable even if the PDF part fails -----
   async makeSmall() {
-    if (!this.rec || !(this.pdf || this.rec.sheet) || document.hidden || this.live || this.penDown) return false; const at = (this.pages[this.cur || 0] || {}).src || 0, dist = (i) => (i >= at ? i - at : (at - i) * 2);
+    if (!this.rec || !(this.pdf || this.rec.sheet) || document.hidden || this.live || this.penBusy()) return false; const at = (this.pages[this.cur || 0] || {}).src || 0, dist = (i) => (i >= at ? i - at : (at - i) * 2);
     const next = this.src.map((S, i) => i).filter((i) => !this.src[i].pic && !this.src[i].dull && dist(i) < 40).sort((a, b) => dist(a) - dist(b))[0]; if (next == null) return false;
     const S = this.src[next], w = Math.round(SMALL * Math.min(1, Math.sqrt(S.ratio / 0.7))), job = { spare: true }, cv = document.createElement('canvas'); this.painting = job;
     try { await within(this.paint(cv, S, 0, [0, 0, 1, 1], w, Math.round(w / S.ratio), job), 20000); await this.snap(S, cv); } catch (e) { if (!e || e.name !== 'RenderingCancelledException') { S.dull = true; try { if (job.task) job.task.cancel(); } catch (x) { /* done */ } if (e && e.slow) await this.revive(); } }
@@ -587,6 +587,8 @@ export class DocView {
   }
   // ----- the pen -----
   // over the sheet or on it a moment ago: what touches the glass now is the palm
+  /** the pen writes, rubs or is over the sheet: nothing that costs time may start now. With the S Pen's button held Chrome reports no touch */
+  penBusy(ms = 850) { return this.penNear(ms) || !!(this.air && this.air.busy()); }
   penNear(ms = 700) { return this.penDown || performance.now() - this.penAt < ms; }
   setPenOnly(on) { this.penOnly = !!on; this.root.classList.toggle('pen-only', this.penOnly); }
   penOpens() { return !this.edit && !this.perf && this.tool === 'none' && !(this.extra && this.extra.penStay && this.extra.penStay()); }
@@ -594,8 +596,9 @@ export class DocView {
     const sc = this.scroller; let over = 0, away = 0;
     const near = (on) => this.root.classList.toggle('pen-near', on);
     const seen = (e) => {
-      if (e.pointerType !== 'pen') return; const t = performance.now(), gone = t - this.penAt > 700; this.penAt = t; near(true); clearTimeout(away); away = setTimeout(() => near(this.penDown), 900);
-      if (e.type === 'pointerdown') { this.penDown = true; this.live = false; clearTimeout(this.penT); } else if (!e.buttons) this.penDown = false;
+      if (e.pointerType !== 'pen') return; const t = performance.now(), gone = t - this.penAt > 700; this.penAt = t; near(true); clearTimeout(away); away = setTimeout(() => { near(this.penDown); if (!this.penBusy() && this.rec) this.lazyRender(); }, 900);
+      const J = this.painting; if (gone && J && J.task && (J.spare || (J.el && !this.onScreen(J)))) try { J.task.cancel(); } catch (x) { /* done */ } // painted in advance: later
+      if (e.type === 'pointerdown') { if (this.palm) this.palm(); this.penDown = true; this.live = false; clearTimeout(this.penT); } else if (!e.buttons) this.penDown = false;
       if (this.edit && !this.penOnly) this.setPenOnly(true);
       if (e.type === 'pointermove' && !e.buttons && !this.penDown) { // held over the sheet: the layer opens before the first stroke
         if (gone) { over = t; if (t - (this.penShut || 0) > 1500) this.penShut = 0; } else if (!this.penShut && over && t - over > 180 && this.penOpens()) { over = 0; this.setEdit(true, 'pen'); }
@@ -603,13 +606,14 @@ export class DocView {
     };
     for (const n of ['pointerdown', 'pointermove', 'pointerup']) sc.addEventListener(n, (e) => { seen(e); if (e.pointerType === 'pen') this.root.classList.toggle('pen-rub', rubs(e) || this.air.busy()); }, true);
     // the S Pen's button in Chrome on Android (stiftknopf.js): rubs out while it is held, a click in the air changes the tool
-    let at = null; const page = (e) => this.pages.find((P) => { if (!P.rendered) return false; const r = P.an.getBoundingClientRect(); return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; });
+    let at = null, box = new Map(); const rect = (P) => { let r = box.get(P); if (!r) box.set(P, r = P.an.getBoundingClientRect()); return r; }; // read once per rub: nothing moves meanwhile, and reading after every move of the ring costs a new layout each time
+    const page = (e) => this.pages.find((P) => { if (!P.rendered) return false; const r = rect(P); return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; });
     this.air = penButton(sc, {
       on: () => !!this.rec && !this.perf && this.opt.erase.btn !== 'none',
       aim: (e) => this.rubAt(e), did: () => this.erasing, back: () => { this.doUndo(); this.redo = []; this.erasing = false; },
-      start: () => { this.erasing = false; at = null; this.root.classList.add('pen-rub'); },
+      start: () => { this.erasing = false; at = null; box.clear(); this.root.classList.add('pen-rub'); },
       rub: (e) => {
-        this.rubAt(e); const P = page(e); if (!P) { at = null; return; } const [x, y] = this.rel(P, e), R = this.rubR(P), o = at && at.P === P ? at : { x, y };
+        this.rubAt(e); const P = page(e); if (!P) { at = null; return; } const b = rect(P), [x, y] = this.inv(P, (e.clientX - b.left) / b.width, (e.clientY - b.top) / b.height), R = this.rubR(P), o = at && at.P === P ? at : { x, y };
         const n = Math.min(40, Math.ceil(Math.hypot(x - o.x, (y - o.y) / P.own) / (R * 0.8))) || 1; for (let j = 1; j <= n; j++) this.eraseAt(P, o.x + ((x - o.x) * j) / n, o.y + ((y - o.y) * j) / n); at = { P, x, y };
       },
       end: () => { if (this.erasing) this.save(); this.erasing = false; at = null; this.rubAt(null); this.root.classList.remove('pen-rub'); },
@@ -851,11 +855,12 @@ export class DocView {
     this.save();
   }
   save() {
-    clearTimeout(this.saveT);
-    this.saveT = setTimeout(() => this.flush(), 600);
+    // the whole file is written with it: not between two strokes, but after 20 seconds at the latest
+    const t = performance.now(); this.dirtyAt = this.dirtyAt || t; clearTimeout(this.saveT);
+    const go = () => { if (this.penBusy(1500) && performance.now() - this.dirtyAt < 20000) this.saveT = setTimeout(go, 500); else this.flush(); }; this.saveT = setTimeout(go, 600);
   }
   flush() {
-    clearTimeout(this.saveT);
+    clearTimeout(this.saveT); this.dirtyAt = 0;
     if (!this.rec) return;
     const now = JSON.stringify(this.ann);
     if (now === JSON.stringify(this.rec.ann || {}) && !this.dirtyMeta && !this.dirtyView) return;
@@ -959,6 +964,8 @@ export class DocView {
       e.preventDefault();
       try { an.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
       const [x, y] = this.rel(P, e);
+      // it was the resting hand after all: the pen came down, or the system took the touch back
+      if (e.pointerType === 'touch') this.palm = () => { this.palm = null; if (!cur) return; const a = cur; cur = null; pid = null; P.now = null; this.rubAt(null); if (a.erase) { if (this.erasing) { this.doUndo(); this.redo = []; } this.erasing = false; } else if (!a.drag) this.drawAnn(P); };
       pid = e.pointerId; down = { t: performance.now(), x: e.clientX, y: e.clientY, n: this.undo.length };
       if (tool === 'pick') { const a = this.hit(P, x, y); this.select(a ? [P.src, a] : null); cur = a ? { drag: a, x, y } : null; if (!a) pid = null; return; }
       if (tool === 'erase') { this.erasing = false; this.rubAt(e); this.eraseAt(P, x, y); cur = { erase: true, x, y }; return; }
@@ -998,7 +1005,7 @@ export class DocView {
       }
     });
     const end = (e) => {
-      if (pid !== e.pointerId) return;
+      if (pid !== e.pointerId) return; if (e.pointerType === 'touch') { if (e.type === 'pointercancel' && this.palm) { this.palm(); if (!cur) return; } this.palm = null; }
       // two quick taps with the pen: from the pen to the eraser and back. The dot of the first tap goes again
       if (e.pointerType === 'pen' && e.type === 'pointerup' && this.edit && this.opt.erase.two && cur && !cur.drag && (cur.erase ? this.tool === 'erase' : /^(pen|hl)$/.test(cur.t))) {
         const T = this.tapAt, now = performance.now(), tap = down && now - down.t < 220 && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 7 && (cur.far || 0) < 7;

@@ -84,6 +84,8 @@ Ziel: Chrome und Edge ab 109, Firefox ab 128, Safari (iPhone, iPad, Mac) ab 15. 
 iPhone und iPad: `js/apfel.js` (nur dort geladen). Langes Drücken wird zum `contextmenu`, die Dateiauswahl bekommt keine unbekannten Endungen, `download` geht in der installierten App ans Teilen-Fenster (`saving` in `js/tools.js`), gedruckt wird über die ganze Seite statt aus einem Rahmen.
 
 ## Lange Stücke, Geschwindigkeit
+Solange der Stift schreibt oder radiert (`penBusy` in `js/docview.js`, auch mit gedrückter S-Pen-Taste, die Chrome nur als Schweben meldet), startet nichts Aufwendiges: kein Speichern, Vorladen oder Ausmessen. Nur Anmerkungen speichern: `store.patch`, nicht `store.put`.
+
 Nichts darf das Handy länger als etwa eine halbe Sekunde blockieren. `js/nachzeichnen.js`: nur die Zeilen um den Bildschirm sind in der Seite (über hunderttausend Elemente bremsen sonst jeden Wechsel). `prepare` in `js/score.js` und `preLay` in `js/pagelay.js`: Anordnen in kleinen Schritten; dafür hat `vendor/osmd-schritte.min.js` gegenüber dem Original Schritt-Fassungen einiger Methoden (siehe `vendor/OSMD-LICENSE.txt`). `js/blattlager.js`: fertige Seiten für den Bereich Noten. Player geben immer nur die nächsten Sekunden an den Ton.
 
 ## Mikrofon
