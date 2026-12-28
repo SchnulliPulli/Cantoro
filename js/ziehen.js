@@ -39,7 +39,8 @@ export function setupDrag(H) {
   function end() {
     if (!g) return; const G = g; g = null; clearTimeout(G.t); clearTimeout(G.wait); cancelAnimationFrame(G.raf); G.at.removeEventListener('touchmove', G.block); G.el.classList.remove('dz-up'); root.classList.remove('dragging');
     if (ghost) ghost.remove(); if (tray) tray.remove(); ghost = tray = null; document.querySelectorAll('.dz-on').forEach((x) => x.classList.remove('dz-on')); try { root.releasePointerCapture(G.id); } catch (e) { /* already */ }
-    if (G.up) { const no = (e) => { e.preventDefault(); e.stopPropagation(); }; addEventListener('click', no, { capture: true, once: true }); setTimeout(() => removeEventListener('click', no, true), 60); }
+    if (G.up) { const no = (e) => { if (!e.isTrusted) return; e.preventDefault(); e.stopPropagation(); }; addEventListener('click', no, true); // the finger's own click only: the menu below is opened by a click made here
+      setTimeout(() => removeEventListener('click', no, true), 60); }
     return G;
   }
   root.addEventListener('pointerdown', (e) => {

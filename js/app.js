@@ -5405,7 +5405,7 @@ function popMenu(btn, items) {
     const radio = it[4] != null;
     return `<button data-i="${popActs.length - 1}" role="${radio ? 'menuitemcheckbox' : 'menuitem'}"${radio ? ` aria-checked="${!!it[4]}"` : ''} class="${it[4] ? 'on' : ''}"><svg class="i"><use href="#i-${it[4] ? 'check' : it[0]}"/></svg><span>${it[1]}</span><small>${isTouchDev ? '' : it[2] || ''}</small></button>`;
   }).join('');
-  M.classList.remove('hidden');
+  M.classList.remove('hidden'); M.style.left = M.style.top = '0'; $('toast').classList.add('hidden'); // measured at the edge: beside its last place it would be squeezed. A hint never lies over a menu
   popFor = btn; btn.classList.add('open'); btn.setAttribute('aria-expanded', 'true');
   const b = btn.getBoundingClientRect(), w = M.offsetWidth, h = M.offsetHeight;
   const [x, y] = popXY || [b.left, b.bottom + 5 + h > innerHeight - 6 && b.top - h - 5 > 0 ? b.top - h - 5 : b.bottom + 5];
@@ -6346,7 +6346,7 @@ function openDtMenu(x, y) {
     '-', ...docs.order.map((id, i) => ['go:' + id, `${id === docs.active ? '● ' : ''}${docTitle(id)}`, i < 9 ? '' : '']),
   ];
   M.innerHTML = items.map((it) => (it === '-' ? '<hr>' : `<button data-m="${it[0]}"><span>${esc(it[1])}</span><small>${it[2]}</small></button>`)).join('');
-  M.classList.remove('hidden');
+  M.classList.remove('hidden'); M.style.left = M.style.top = '0'; $('toast').classList.add('hidden');
   const w = M.offsetWidth, h = M.offsetHeight;
   M.style.left = Math.max(6, Math.min(innerWidth - w - 6, x)) + 'px';
   M.style.top = Math.max(6, Math.min(innerHeight - h - 6, y)) + 'px';

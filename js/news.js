@@ -1,6 +1,11 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 202, items: [
+    'Dateien am Handy und Tablet: Langes Drücken auf ein Stück öffnet jetzt wieder sein Menü.',
+    'Menüs kleben am Handy nicht mehr am Rand, und Hinweise liegen nicht mehr darüber.',
+    'iPhone quer: größere Knöpfe im Fenster „Die Datei ist fertig“.',
+  ] },
   { v: 201, items: [
     'iPhone und iPad: Langes Drücken öffnet jetzt auch dort die Menüs, zum Beispiel auf einem Notenblatt oder einem Tab.',
     'iPhone und iPad: In der Dateiauswahl lassen sich jetzt alle Notendateien antippen, auch MuseScore und capella. In der installierten App gehen fertige Dateien über „In Dateien sichern“ oder an eine andere App.',
