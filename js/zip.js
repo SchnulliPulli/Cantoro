@@ -15,6 +15,17 @@ export function decodeText(bytes) {
   try { return new TextDecoder(label).decode(u8); } catch (e) { return new TextDecoder('utf-8').decode(u8); }
 }
 
+/** unpacks a stream, but stops at a file made to fill the memory: music and pictures never shrink to a hundredth */
+export async function limited(stream, packed) {
+  const max = Math.max(1e8, packed * 100), r = stream.getReader(), parts = []; let n = 0;
+  for (;;) {
+    const { done, value } = await r.read(); if (done) break;
+    n += value.length; if (n > max) { r.cancel().catch(() => {}); throw new Error('Diese Datei ist beschädigt oder unsicher: Sie wird beim Entpacken viel zu groß.'); }
+    parts.push(value);
+  }
+  const o = new Uint8Array(n); let q = 0; for (const p of parts) { o.set(p, q); q += p.length; } return o;
+}
+
 export function unzip(buf) {
   const u8 = new Uint8Array(buf);
   const dv = new DataView(buf);
@@ -53,7 +64,7 @@ export function unzip(buf) {
       if (f.method === 8) {
         if (typeof DecompressionStream === 'undefined') throw new Error('Browser unterstützt kein Entpacken (DecompressionStream). Bitte Browser aktualisieren.');
         const stream = new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
-        return new Uint8Array(await new Response(stream).arrayBuffer());
+        return await limited(stream, data.length);
       }
       throw new Error('Nicht unterstützte ZIP-Kompression: ' + f.method);
     },

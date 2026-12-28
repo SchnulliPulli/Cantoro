@@ -47,8 +47,10 @@ export function setupPaar({ V, store, dialog, toast, esc, ico, open, share, sets
     const r = V.rec; if (only || !r || !V.pages.length) return null; const P = V.pages[V.cur || 0], y = V.paged ? 0 : Math.max(0, Math.min(1, (V.scroller.scrollTop + V.scroller.clientHeight * 0.25 - P.el.offsetTop) / P.h)), s = sets();
     return { t: 'at', id: r.id, n: r.name || '', rev: revOf(r), p: V.cur || 0, of: V.pages.length, y: +y.toFixed(2), h: V.paged && V.half ? 1 : 0, w: V.paged ? V.cols : 1, b: opt.buch ? 1 : 0, k: spread, sd: opt.side, f: opt.first, a: opt.alle || opt.buch ? 1 : 0, s: s ? `${s.name} · ${s.n} / ${s.of}` : '' };
   }
-  let due = 0; const send = () => { if (role !== 'lead' || due) return; due = setTimeout(() => { due = 0; const s = state(), k = JSON.stringify(s); if (s && k !== last) { last = k; tell(s); } }, 90); };
+  let due = 0; const send = () => { if (role !== 'lead' || due) return; due = setTimeout(() => { due = 0; const s = state(), k = JSON.stringify(s); if (s && k !== last) { last = k; shown.add(s.id); tell(s); } }, 90); };
+  const shown = new Set(); // a following device gets only what this one has shown since they are connected, never anything else of the library
   async function give(p, id) {
+    if (!shown.has(id)) { tell({ t: 'none', id }, [p]); return; }
     const f = await share(id).catch(() => null); if (!f) { tell({ t: 'none', id }, [p]); return; } const { data, ...meta } = f, u = new Uint8Array(data); tell({ t: 'file', meta, size: u.length }, [p]);
     for (let i = 0; i < u.length; i += CH) { while (p.ch.readyState === 'open' && p.ch.bufferedAmount > 1e6) await new Promise((r) => setTimeout(r, 20)); if (p.ch.readyState !== 'open') return; p.ch.send(u.slice(i, i + CH)); }
   }
@@ -112,12 +114,12 @@ export function setupPaar({ V, store, dialog, toast, esc, ico, open, share, sets
       if (m.t === 'big') { if (m.size > 0 && m.size < 2e8) inc = { big: new Uint8Array(m.size), size: m.size, got: 0 }; return; }
       if (m.t === 'gift' || m.t === 'gave') { gifted(p, m); return; } if (m.t === 'take' || m.t === 'got') { if (p.take) p.take(m); return; } if (m.t === 'file' && m.gift) { inc = { meta: m.meta, size: m.size, parts: [], got: 0, gift: 1 }; if (!m.size) { inc = null; store1(p, m.meta, new ArrayBuffer(0)); } return; }
       if (role === 'lead') { if (m.t === 'need') give(p, m.id); else if (m.t === 'turn' && (opt.alle || opt.buch)) { const d = m.d > 0 ? 1 : -1, i = (V.cur || 0) + d; if (opt.buch) leaf(d); else if (V.paged ? !V.step(d) : i < 0 || i >= V.pages.length) V.atEnd(d); else if (!V.paged) V.goTo(i); } else if (m.t === 'side') { opt.side = m.v === 'l' ? 'r' : 'l'; save(); settle(); if (D && D.dataset.k === 'panel') panel(); } } /* always a whole page, even if this device shows only a part of it */
-      else if (m.t === 'at') follow(m); else if (m.t === 'file') inc = { meta: m.meta, size: m.size, parts: [], got: 0 }; else if (m.t === 'none') toast('Dieses Stück konnte nicht übertragen werden.', 3000); else if (m.t === 'bye') { p.bye = true; drop(p); }
+      else if (m.t === 'at') follow(m); else if (m.t === 'file') { if (m.meta && wanted && wanted.startsWith(String(m.meta.id))) inc = { meta: m.meta, size: m.size, parts: [], got: 0 }; } // only what was asked for else if (m.t === 'none') toast('Dieses Stück konnte nicht übertragen werden.', 3000); else if (m.t === 'bye') { p.bye = true; drop(p); }
     };
     p.pc.onconnectionstatechange = () => { const s = p.pc.connectionState; clearTimeout(lost); if (s === 'failed' || s === 'closed') drop(p); else if (s === 'disconnected') lost = setTimeout(() => { if (p.pc.connectionState !== 'connected') drop(p); }, 12000); };
   }
   function drop(p) { if (!peers.includes(p)) return; peers = peers.filter((x) => x !== p); if (p.take) p.take(null); { const x = taking.get(p); if (x) { taking.delete(p); if (D && D === x.d) shut(); if (x.T && x.k) x.q.then(() => x.T.done()); } } try { p.pc.close(); } catch (e) { /* closed */ } if (p.up && !p.quiet) toast(p.bye ? 'Das führende Gerät hat die Verbindung beendet.' : 'Verbindung zu einem Gerät beendet.', 3500); if (role === 'follow') stop(false); else if (p.up && !live().length && !D) stop(false); mark(); if (D && D.dataset.k === 'panel') panel(); }
-  function stop(say = true) { if (say) tell({ t: 'bye' }); const l = peers; peers = []; setTimeout(() => l.forEach((p) => { try { p.pc.close(); } catch (e) { /* closed */ } }), say ? 200 : 0); role = ''; here = null; wanted = ''; back(); end.classList.add('hidden'); mark(); }
+  function stop(say = true) { if (say) tell({ t: 'bye' }); const l = peers; peers = []; shown.clear(); setTimeout(() => l.forEach((p) => { try { p.pc.close(); } catch (e) { /* closed */ } }), say ? 200 : 0); role = ''; here = null; wanted = ''; back(); end.classList.add('hidden'); mark(); }
   const peer = () => { const pc = new RTCPeerConnection({ iceServers: [] }), p = { pc, ch: null, up: false }; peers.push(p); return p; };
 
   // ---------- camera and codes ----------

@@ -81,7 +81,7 @@ export function setupMore({ pieces, V, R, act, small, metro, bpm, beats, hush, t
   function face(b, B, k) { b.innerHTML = `${ico((BTN.find((x) => x[0] === B.a) || [0, 0, 'check'])[2])}${B.n ? `<span>${esc(B.n)}</span>` : ''}`; b.title = bname(B); b.onclick = () => press(B); b.oncontextmenu = (e) => { e.preventDefault(); e.stopPropagation(); if (!V.perf) edit(b, k); }; }
   function press(B) {
     const a = B.a, v = B.v; if (a === 'tone') ring([+v || 60]); else if (a === 'say') say(v, 0); else if (a === 'track') playTrack(v); else if (a === 'piece') sing.open(v, B.pg); else if (a === 'mark') { const m = (V.view.marks || []).find((x) => x.n === v); if (m) V.goSrc(m.p, m.x ?? 0.5, m.y || 0); else toast('Dieses Lesezeichen gibt es nicht mehr.'); }
-    else if (a === 'url') window.open(v, '_blank', 'noopener'); else act(a);
+    else if (a === 'url') { if (/^(https?:\/\/|mailto:)/i.test(v)) window.open(v, '_blank', 'noopener,noreferrer'); else toast('Diese Adresse lässt sich nicht öffnen.', 2500); } else act(a);
   }
   const place = async (B, k) => { const at = await api.pickAt('Wo soll der Knopf stehen?'); if (!at) return; B.b = at; const l = btns().slice(); if (k == null) l.push(B); else l[k] = B; V.saveView({ btns: l }); V.placePins(); };
   const edit = (at, k) => { const B = btns()[k]; pop(at, [esc(bname(B)), ['play', 'Auslösen', '', () => press(B)], ['pen', 'Ändern …', '', () => btnDialog(k)], ['hand', 'Verschieben', '', () => place({ ...B }, k)], ['trash', 'Löschen', '', () => { const l = btns().filter((_, i) => i !== k); V.saveView({ btns: l.length ? l : null }); V.placePins(); }]]); };

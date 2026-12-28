@@ -1,6 +1,6 @@
 // Offline support: app shell (one cache per version, never changed afterwards: old and new files must not mix), vendored notation library,
 // and the Android share target (files shared into the app).
-const VERSION = 'webpiano-v203';
+const VERSION = 'webpiano-v204';
 const SHELL = [
   './', 'index.html', 'css/style.css', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
   'js/app.js', 'js/news.js', 'js/installieren.js', 'js/jingle.js', 'js/spende.js', 'js/miniklavier.js', 'js/datenschutz.js', 'js/legal.js', 'js/leicht.js', 'js/toro.js', 'js/coach.js', 'js/stimmanalyse.js', 'js/haltung.js', 'js/vorfuehrung.js', 'js/coachcam.js', 'js/legal-config.js', 'js/audio.js', 'js/sounds.js', 'js/sf2.js', 'js/harmony.js', 'js/osmdfast.js', 'js/satzzeile.js', 'js/handbuch.js', 'js/handbuchtext.js', 'js/pagescan.js', 'js/echo.js', 'js/echoworker.js', 'js/micworklet.js', 'js/mitsing.js', 'js/mithoeren.js', 'js/ausschnitt.js', 'js/tempo.js', 'js/xmldoc.js', 'js/nachzeichnen.js', 'js/blattlager.js', 'js/mikro.js', 'js/omrvor.js', 'js/mittext.js', 'js/mitsingui.js', 'js/ueben.js', 'js/heft.js', 'js/hints.js', 'js/data.js', 'js/appdir.js', 'js/schema.js', 'js/navorder.js', 'js/rhythm.js', 'js/singcap.js', 'js/syncore.js', 'js/cloudsync.js', 'js/tour.js', 'js/docview.js', 'js/keyboard.js', 'js/theory.js', 'js/score.js', 'js/musicxml.js', 'js/pitch.js', 'js/transpose.js',
@@ -30,7 +30,7 @@ self.addEventListener('install', (e) => {
 });
 self.addEventListener('message', (e) => { if (e.data === 'jetzt') self.skipWaiting(); });
 self.addEventListener('activate', (e) => {
-  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== VERSION && k !== VCACHE && k !== 'webpiano-ext' && k !== 'webpiano-sounds-1' && k !== 'webpiano-share').map((k) => caches.delete(k)))).then(() => self.clients.claim())
+  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== VERSION && k !== VCACHE && k !== 'webpiano-sounds-1' && k !== 'webpiano-share').map((k) => caches.delete(k)))).then(() => self.clients.claim())
     .then(() => caches.open(VCACHE)).then(async (c) => { for (const r of await c.keys()) if (/\/vendor\/pdfjs\//.test(r.url) && !VENDOR.some((v) => r.url.endsWith(v.replace('./', '/')))) await c.delete(r); })); // the reader of an older version
 });
 
@@ -59,15 +59,14 @@ self.addEventListener('fetch', (e) => {
   // sounds: js/sounds.js keeps them in a cache of their own
   if (url.pathname.includes('/sounds/')) return;
   if (url.pathname.endsWith('/js/news.js') && url.searchParams.has('u')) return; // what is new in the version that waits
-  const external = url.origin !== location.origin;
-  if (external && !/cdn\.jsdelivr\.net/.test(url.host)) return;
-  const vendor = !external && url.pathname.includes('/vendor/');
-  const cacheName = external ? 'webpiano-ext' : vendor ? VCACHE : VERSION;
+  if (url.origin !== location.origin) return; // everything the app needs comes from its own server
+  const vendor = url.pathname.includes('/vendor/');
+  const cacheName = vendor ? VCACHE : VERSION;
   e.respondWith(caches.open(cacheName).then(async (cache) => {
-    const hit = await cache.match(e.request, { ignoreSearch: !external });
+    const hit = await cache.match(e.request, { ignoreSearch: true });
     const dev = location.hostname === 'localhost' && /^8\d{3}$/.test(location.port); // working on the app: always the file from the disk
-    if (hit && !external && !dev) return hit; // never looked up again: a new version brings all its files at once
-    const ask = () => fetch(external || e.request.mode === 'navigate' ? e.request : new Request(e.request, { cache: 'no-cache' }));
+    if (hit && !dev) return hit; // never looked up again: a new version brings all its files at once
+    const ask = () => fetch(e.request.mode === 'navigate' ? e.request : new Request(e.request, { cache: 'no-cache' }));
     // a second try after a moment: Safari never asks again for a module that failed once
     const net = ask().catch(() => new Promise((ok) => setTimeout(ok, 600)).then(ask)).then((res) => {
       if (res.ok) cache.put(e.request, res.clone());

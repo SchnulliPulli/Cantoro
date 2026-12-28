@@ -1,6 +1,11 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 204, items: [
+    'Sicherer: Der Browser führt in Cantoro nur noch Cantoros eigenen Code aus. Versteckter Code in fremden Noten wird gesperrt.',
+    'Verbundene Geräte bekommen nur die Stücke, die gerade gezeigt werden, und können nichts Eigenes überschreiben.',
+    'Dateien, die beim Entpacken den Speicher füllen würden, werden abgelehnt.',
+  ] },
   { v: 203, items: [
     'Radieren mit der Taste am S Pen hängt nicht mehr: Speichern und Vorladen warten jetzt, bis der Stift ruht.',
     'Liegt die Hand vor dem Stift auf dem Blatt, zeichnet und radiert sie nichts mehr. Das hilft besonders beim Apple Pencil.',

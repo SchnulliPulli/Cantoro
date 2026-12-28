@@ -78,6 +78,9 @@ Die Seiteneinstellungen gibt es nur einmal (`#edPg` in `index.html`). `pdfDialog
 
 PDFs immer über `openPdf` in `js/docview.js` öffnen: Safari versucht einen gescheiterten `import` nie noch einmal, darum gibt es dort drei Wege. `vendor/pdfjs/` ist die „legacy“-Fassung von pdf.js, mit esbuild für Safari 15 umgeschrieben; die normale braucht Safari 17.4.
 
+## Sicherheit
+Texte aus Dateien (Titel, Liedtext, Namen, Sammlungen) immer mit `esc` ausgeben. Zweite Mauer: die Content-Security-Policy in `index.html`. Sie erlaubt nur eigene Dateien und die Skripte in `index.html` an ihrer Prüfsumme; keine `onclick="…"` im HTML, nichts von fremden Servern laden. Ändert sich ein Skript in `index.html`: `node tests/start.test.mjs --schreiben`. Entpacken nur mit `limited` in `js/zip.js` (Test: `node tests/zip.test.mjs`). Nachrichten eines verbundenen Geräts (`js/paar.js`) sind fremde Eingaben: nur geben, was gezeigt wurde, nur nehmen, was angefragt ist.
+
 ## Browser
 Ziel: Chrome und Edge ab 109, Firefox ab 128, Safari (iPhone, iPad, Mac) ab 15. Kein `(?<=` oder `(?<!` in Suchmustern und kein `static {`: Safari vor 16.4 startet die App dann gar nicht (Test: `node tests/browser.test.mjs`). Was älteren Browsern fehlt, ergänzt `js/altgeraet.js`, auch die Farben aus `color-mix` (dort nur die Form `color-mix(in srgb, A 20%, B)`).
 
