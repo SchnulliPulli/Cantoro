@@ -1,6 +1,9 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 186, items: [
+    'Freie Noten suchen und berichtigte Takte hochladen laufen über eine neue Adresse.',
+  ] },
   { v: 185, items: [
     'Noten: Ein Stück öffnet immer gleich als Blatt. Die alte Ansicht mit den Knöpfen an der Seite gibt es nicht mehr.',
     'Radierer mit der Taste am Samsung-Stift: Der Kreis folgt jetzt auch, wenn der Stift das Glas berührt.',
