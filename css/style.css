@@ -2132,15 +2132,29 @@ body.nq-on .plaus { display: none; }
 #app.scorefocus .skip-rest { bottom: 68px; }
 
 /* ----- the check with its fixed place on the scan page: sheet and notes, beside or below them the questions ----- */
-.scan-chk { position: absolute; z-index: 7; right: 0; top: 0; bottom: 0; width: 400px; box-sizing: border-box; overflow-y: auto; padding: 10px calc(12px + var(--safe-r)) 12px 12px; background: var(--panel); border-left: 1px solid var(--line); } .scan-chk.hidden { display: none; }
+.scan-chk { position: absolute; z-index: 7; right: 0; top: 0; bottom: 0; width: 400px; box-sizing: border-box; overflow: hidden; display: flex; flex-direction: column; padding: 10px calc(12px + var(--safe-r)) calc(10px + var(--safe-b)) 12px; background: var(--panel); border-left: 1px solid var(--line); } .scan-chk.hidden { display: none; }
 #tab-scan.chk .scan-cmp { right: 400px; } #tab-scan.chk .sc-ck, #tab-scan.chk .sc-foot { display: none; } .sc-ck.hidden { display: none; }
-.scan-chk .plaus, body.nq-dock .scan-chk .nq, .scan-chk .nq { position: static; width: auto; max-width: none; max-height: none; overflow: visible; padding: 0; border: 0; border-radius: 0; box-shadow: none; background: none; } .scan-chk .nq-h { cursor: default; touch-action: auto; }
+.scan-chk .plaus, body.nq-dock .scan-chk .nq, .scan-chk .nq { position: static; width: auto; max-width: none; max-height: none; overflow-x: hidden; overflow-y: auto; flex: 0 1 auto; min-height: 0; padding: 0; border: 0; border-radius: 0; box-shadow: none; background: none; } .scan-chk .nq-h { cursor: default; touch-action: auto; }
+/* only the middle scrolls, the buttons that finish a question stay in view */
+.scan-chk > :is(.nq, .plaus) { overscroll-behavior: contain; } .scan-chk .plaus > .pl-b { bottom: 0; margin-bottom: 0; padding-bottom: 0; }
+.nq > .nq-f { position: sticky; bottom: -10px; z-index: 1; margin: 6px 0 -10px; padding: 2px 0 10px; background: var(--panel); } .scan-chk .nq > .nq-f { bottom: 0; margin-bottom: 0; padding-bottom: 0; }
+.nq > .nq-t { gap: 4px; } .nq > .nq-t button { padding: 0 1px; font-size: 12px; white-space: nowrap; } .nq-h b { flex: 0 0 auto; max-width: 45%; } .nq-h span { flex: 0 1 auto; min-width: 0; }
+.nq .nq-f button { font-size: 14px; } .nq .nq-f button:first-child { flex: 0 0 52px; } .nq .nq-f button:last-child:not(.warn) { flex: 2 1 0; }
 .nq .nq-dup button { flex: 1 1 0; display: flex; align-items: center; justify-content: center; gap: 5px; white-space: nowrap; }
 .od-ln { border: 1px solid var(--line); border-radius: 12px; padding: 0 12px; font-size: 14px; } .od-ln summary { padding: 11px 0; cursor: pointer; } .od-ln summary small { color: var(--muted); margin-left: 6px; } .od-ln p { margin: 0 0 8px; color: var(--ink2); font-size: 13px; } .od-ln .row-inline { margin: 10px 0 12px; }
 @media (max-width: 1000px) and (orientation: landscape) { .scan-chk { width: min(348px, 48vw); } #tab-scan.chk .scan-cmp { right: min(348px, 48vw); } }
 @media (max-width: 1000px) and (orientation: portrait) {
   #tab-scan.chk { display: flex; flex-direction: column; } #tab-scan.chk #omr { display: none; } #tab-scan.chk .scan-cmp { position: relative; inset: auto; flex: 1 1 0; min-height: 130px; }
   .scan-chk { position: relative; inset: auto; width: auto; flex: 0 1 auto; max-height: 64%; border-left: 0; border-top: 1px solid var(--line); padding-left: calc(12px + var(--safe-l)); }
+}
+/* tablet upright: sheet and bar side by side, the tools in few rows */
+@media (min-width: 701px) and (max-width: 1000px) and (orientation: portrait) and (min-height: 501px) {
+  .scan-chk > :is(.nq, .plaus:not(.tm)) { display: flex; flex-wrap: wrap; align-content: flex-start; } body.nq-on .scan-chk > .plaus { display: none; }
+  .scan-chk > :is(.nq, .plaus:not(.tm)) > * { flex: 0 0 100%; min-width: 0; box-sizing: border-box; } .scan-chk > * > .hidden { display: none !important; }
+  .scan-chk > :is(.nq, .plaus:not(.tm)) > .pl-pic { flex: 0 0 calc(42% - 8px); width: calc(42% - 8px); height: clamp(118px, 17vh, 210px); max-height: none; object-fit: contain; margin: 2px 8px 8px 0; }
+  .scan-chk > :is(.nq, .plaus:not(.tm)) > .nq-bar { flex: 1 1 50%; height: clamp(118px, 17vh, 210px); margin: 2px 0 8px; }
+  .scan-chk .nq button { height: 44px; } .scan-chk .nq .nq-h button { height: 40px; min-width: 44px; }
+  .scan-chk .nq > .nq-t button { font-size: 13.5px; } .nq-two { display: flex; gap: 5px; } .nq-two .nq-dup { flex: 3 1 0; flex-wrap: nowrap; } .nq-two .nq-mv { flex: 2 1 0; } .nq-two button { white-space: nowrap; padding: 0 4px; }
 }
 
 /* on the phone the questions and the correction have the whole screen: sheet and bar on top as large as possible, all buttons below at the thumb */
@@ -2176,7 +2190,7 @@ body.nq-on .plaus { display: none; }
 body.tm-on :is(#plausCard, #nq) { display: none !important; }
 .tm-g { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; margin: 8px 0; } .tm-g button, .tm-s button { height: 40px; padding: 0 4px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel2); color: var(--ink); font: inherit; font-weight: 650; cursor: pointer; } .tm :is(.tm-g, .tm-s) button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
 .tm-r { display: flex; flex-wrap: wrap; gap: 8px 16px; font-size: 13.5px; } .tm-r label { display: flex; align-items: center; gap: 6px; } .tm-r :is(input, select) { height: 36px; border: 1px solid var(--line); border-radius: 9px; background: var(--panel2); color: var(--ink); font: inherit; padding: 0 8px; } .tm-r input { width: 56px; }
-.tm-s { display: flex; gap: 6px; margin: 10px 0 0; } .tm-s button { flex: 1 1 0; font-size: 13px; } .tm .tm-i { margin: 8px 0; }
+.tm-s { display: flex; gap: 6px; margin: 10px 0 0; } .tm-s + .tm-r { margin-top: 10px; } .tm-s button { flex: 1 1 0; font-size: 13px; } .tm .tm-i { margin: 8px 0; }
 .sc-two .sc-in { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 10px; align-items: start; } .sc-two .sc-new { border-top: 0; border-left: 0; } .sc-two .sc-sys { max-width: none; margin-bottom: 0; } .sc-two .sc-sys > small { display: none; } .sc-two .sc-pair { border-radius: 0; } .sc-sd { white-space: nowrap; }
 @media (max-width: 700px) { .sc-sd span { display: none; } } #tab-scan.chk .sc-top { flex-wrap: wrap; row-gap: 4px; }
 @media (max-width: 700px) and (orientation: portrait), (max-height: 500px) and (orientation: landscape) {

@@ -1,6 +1,10 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 207, items: [
+    'Prüfung nach dem Scan am Tablet hochkant: Unten wird nichts mehr abgeschnitten. Blatt und gelesener Takt stehen nebeneinander und sind größer',
+    'Note ändern: weniger Zeilen, und Rückgängig, Entfernen und Fertig bleiben immer unten sichtbar',
+  ] },
   { v: 206, items: [
     'Prüfung nach dem Scan: KI fragen. Die App macht ein Bild der unklaren Takte und eine fertige Anweisung für Claude, ChatGPT oder Gemini. Die Antwort fügst du ein, vergleichst sie mit dem Blatt und übernimmst sie Takt für Takt.',
   ] },
