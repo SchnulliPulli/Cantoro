@@ -365,6 +365,15 @@ Sollen Schnitte und Effekte für alle Spuren zusammen gelten: **Spur → Schnitt
     ['Lautstärke-Kurve und Blenden', `**Kurve** zeigt auf jeder Spur eine Linie. Antippen setzt einen Punkt, Ziehen verschiebt ihn, ein Tipp auf den Punkt öffnet Wert und Löschen. So wird zum Beispiel die Begleitung leiser, solange jemand singt.
 
 Mit **Verschieben** hat jedes Stück oben zwei kleine Punkte: nach innen ziehen blendet ein oder aus. Unter **Mehr → Weicher Übergang** gehen zwei Stücke ineinander über, die sich berühren.`],
+    ['Notenspuren (MIDI)', `**+ → Notenspur** legt eine Spur aus Noten an. Jede Zeile ist ein Ton, links steht die Klaviatur.
+
+- **Setzen**: Antippen setzt eine Note, Ziehen verschiebt sie, am rechten Rand ziehen macht sie länger
+- **Auswählen**: einen Rahmen um mehrere Noten ziehen, dann verschieben, löschen oder den **Anschlag** ändern
+- **Raster** sagt, worauf Noten einrasten. Mit zwei Fingern vergrößerst und verschiebst du
+- Der rote Knopf nimmt auf, was du auf dem MIDI-Klavier oder den PC-Tasten (Y X C V …) spielst. Ein Takt wird vorgezählt
+- **Mehr**: ins Raster rücken, Oktave ändern, wiederholen, **Im Notensatz öffnen**
+
+**Fertig** macht aus den Noten den Klang der Spur. Das Notenzeichen an der Spur öffnet sie wieder. Auch MIDI-Dateien und die Stimmen eines Stücks kommen als Notenspuren. **Mehr → In eine Notenspur umwandeln** hört die Töne aus einer Aufnahme heraus; am besten geht das mit einem Klavier oder einer einzelnen Stimme.`],
     ['Mischpult', `**Mischpult** zeigt alle Spuren mit Reglern und Pegeln und rechts die Summe. M schaltet stumm, S lässt nur diese Spur klingen. Das Regler-Zeichen öffnet den Klang: Klangregler zum Ziehen, fertige Vorlagen, Kompressor, Hall und Echo.
 
 Der **Begrenzer** der Summe verhindert, dass es verzerrt. **Lautheit messen** sagt, wie laut die Mischung wirkt, und stellt sie auf Wunsch richtig ein.`],

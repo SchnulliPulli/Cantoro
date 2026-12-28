@@ -1,6 +1,13 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 190, items: [
+    'Audio: Notenspuren (MIDI). Töne im Raster setzen, ziehen, verlängern und löschen, mit jedem Instrument der App.',
+    'Audio: Notenspuren mit einem MIDI-Klavier oder den PC-Tasten einspielen, während die anderen Spuren laufen. „Ins Raster rücken“ glättet den Rhythmus.',
+    'Audio: MIDI-Dateien öffnen. Die Stimmen eines Stücks kommen jetzt mit ihren Noten und lassen sich Ton für Ton ändern.',
+    'Audio: Eine Aufnahme in eine Notenspur umwandeln, zum Beispiel um sie mit einem anderen Instrument zu spielen. Eine Notenspur öffnet sich auf Wunsch auch im Notensatz.',
+    'Behoben: Eine Marke im Audio-Editor ließ sich auf neuen Geräten manchmal nicht setzen.',
+  ] },
   { v: 189, items: [
     'Audio: „Probe hören“ ist neu. Die Stelle läuft im Kreis, Regler wirken sofort, und „Vorher / Nachher“ zeigt den Unterschied. Auch gespeicherte Aufnahmen kann man vor dem Laden anhören.',
     'Audio: Töne begradigen und eine zweite Stimme dazu singen lassen, passend zur Tonart (für einzelne Stimmen).',

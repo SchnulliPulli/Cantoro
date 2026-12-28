@@ -284,6 +284,7 @@ function updateKbInfo() {
 }
 
 function userDown(midi, vel = 0.8, fromMidi = false) {
+  if (activeTab === 'audio' && ton && ton.note(midi, vel, true)) return; // the note track of the audio editor is open
   const h = held.get(midi);
   if (h) {
     h.count++;
@@ -306,6 +307,7 @@ function userDown(midi, vel = 0.8, fromMidi = false) {
 }
 
 function userUp(midi, force = false) {
+  if (activeTab === 'audio' && ton && ton.note(midi, 0, false)) return;
   const h = held.get(midi);
   if (!h) return;
   h.count--;
@@ -7159,6 +7161,7 @@ function openTon() {
       docs: () => docs.order.map((id) => [id, docTitle(id)]), read: async (id) => { if (isRef(id)) await refToDoc(id); return id === docs.active ? editor.sc : readDoc(id); },
       playOpt: () => ({ expr: { on: settings.expr.on, human: settings.expr.human, beat: settings.expr.beat }, chordTones }), places: () => EXP_TO, place: expTo, deliver: (blob, name, to, many) => deliver(blob, name, many, to),
       toNotes: (buf, name) => { showTab('edit'); $('edA2N').click(); a2nFromAudio(buf, name); },
+      nameOf: (m) => noteName(m, settings.naming), notes: async (l, o) => { const { notesToScore } = await import('./transcribe.js'), K = l.map((n) => n.m), many = l.some((n, i) => l[i + 1] && l[i + 1].on < n.off - 0.12), sc = notesToScore(l, { kind: many || Math.max(...K) - Math.min(...K) > 26 ? 'piano' : 'voice', beats: o.beats, beatType: 4, bpm: o.bpm, title: o.title, grid0: o.grid0 }).sc; newDoc(sc, { dirty: true }); showTab('edit'); toast('Die Notenspur ist als neues Stück angelegt.', 2600); },
       askPiece: async () => { const l = (await store.list()).sort((a, b) => (b.opened || 0) - (a.opened || 0)); if (!l.length) { toast('Es liegen noch keine Stücke in den Dateien.', 2600); return null; } return new Promise((ok) => { const d = libDialog('An welches Stück?', `<input type="search" placeholder="Suchen" aria-label="Stück suchen"><div class="pc-l">${l.map((r) => `<button class="btn" data-id="${esc(r.id)}">${esc(r.name)}</button>`).join('')}</div>`, () => false); d.querySelector('[data-ok]').remove(); const done = (v) => { d.remove(); ok(v); }; d.addEventListener('click', (e) => { const b = e.target.closest('[data-id]'); if (b) done(b.dataset.id); else if (e.target === d || e.target.closest('[data-x]')) done(null); }); d.querySelector('input').oninput = (e) => { const q = e.target.value.trim().toLowerCase(); d.querySelectorAll('[data-id]').forEach((b) => b.classList.toggle('hidden', !!q && !b.textContent.toLowerCase().includes(q))); }; }); },
       attach: async (blob, name, pid) => { const id = 'a' + Date.now(); await store.put('recordings', { id, kind: 'audio', name, blob, mime: blob.type || 'audio/mpeg', created: Date.now() }); if (docView.rec && docView.rec.id === pid) docView.flush(); const r = await store.get('scores', pid); if (!r) return 'Das Stück gibt es nicht mehr, der Ton liegt bei den Tonspuren.'; const v = (r.view = r.view || {}); v.tracks = [...(v.tracks || (v.audio ? [{ id: v.audio, name: v.audioName || 'Aufnahme' }] : [])), { id, name }]; v.audio = id; v.audioName = name; await store.put('scores', r); return `Hängt jetzt an „${r.name}“ (Noten → Mitlaufen).`; },
     });

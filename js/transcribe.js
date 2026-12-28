@@ -355,16 +355,17 @@ export function detectMetre(notes, beats) {
   return 4;
 }
 // notes (seconds) -> score for the editor
-export function notesToScore(notes, { kind = 'piano', beats: nb = 4, beatType = 4, bpm = null, grid = 12, title = 'Aufnahme', fifths = null } = {}) {
-  let { beats, bpm: tempo } = trackBeats(notes, bpm);
-  beats = smoothBeats(notes, beats, tempo);
+export function notesToScore(notes, { kind = 'piano', beats: nb = 4, beatType = 4, bpm = null, grid = 12, title = 'Aufnahme', fifths = null, grid0 = null } = {}) {
+  // grid0: the notes were written on a grid that starts there (seconds) – nothing to guess
+  let beats, tempo;
+  if (grid0 != null) { tempo = bpm; const end = notes.reduce((m, n) => Math.max(m, n.off), 0); beats = []; for (let t = grid0; t < end + 480 / bpm; t += 60 / bpm) beats.push(t); } else { ({ beats, bpm: tempo } = trackBeats(notes, bpm)); beats = smoothBeats(notes, beats, tempo); }
   if (!bpm) tempo = beatTempo(beats, tempo);
   // "auto": the metre from the accents
   const autoTime = !nb;
   if (autoTime) { nb = detectMetre(notes, beats); beatType = 4; }
   const nBar = nb;
   const key = fifths == null ? detectKey(notes) : { fifths, mode: 'major' };
-  const k = downbeat(notes, beats, nBar);
+  const k = grid0 != null ? 0 : downbeat(notes, beats, nBar);
   const beatDiv = (4 / beatType) * DIV;
   // time in "metronome seconds": beat i at i * beatSec, so the rhythm code sees a steady tempo
   const beatSec = 60 / tempo;
