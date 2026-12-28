@@ -1,6 +1,9 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 191, items: [
+    'Der Link zum Quelltext (unter Lizenzen) führt zur neuen Adresse auf GitHub.',
+  ] },
   { v: 190, items: [
     'Audio: Notenspuren (MIDI). Töne im Raster setzen, ziehen, verlängern und löschen, mit jedem Instrument der App.',
     'Audio: Notenspuren mit einem MIDI-Klavier oder den PC-Tasten einspielen, während die anderen Spuren laufen. „Ins Raster rücken“ glättet den Rhythmus.',

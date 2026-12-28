@@ -52,7 +52,7 @@ const lizenzen = () => list([
   ['Salamander Grand Piano V3', ' (Klavierklang), © Alexander Holm, CC BY 3.0, verkleinert'],
   ['MuseScore_General', ' (Instrumente), MIT, einzeln entnommen und verkleinert'],
   ['wordfreq', ' (Wortlisten für Liedtexte), © Robyn Speer, Daten CC BY-SA 4.0, gekürzt und ergänzt'],
-]) + `<p>Die vollständigen Lizenztexte liegen bei den Dateien im ${link('https://github.com/SchnulliPulli/Cantoro', 'Quelltext auf GitHub')}. Die Netze der Noten-Erkennung sind eigene Entwicklungen.</p>`;
+]) + `<p>Die vollständigen Lizenztexte liegen bei den Dateien im ${link('https://github.com/studio-toro/Cantoro', 'Quelltext auf GitHub')}. Die Netze der Noten-Erkennung sind eigene Entwicklungen.</p>`;
 
 const TABS = [['impressum', 'Impressum', impressum], ['datenschutz', 'Datenschutz', datenschutz], ['nutzung', 'Nutzung', nutzung], ['lizenzen', 'Lizenzen', lizenzen]];
 export function legal(tab = 'impressum') {
