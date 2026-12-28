@@ -6,9 +6,9 @@ export const LEGAL = {
   street: '',
   city: '',
   country: 'Deutschland',
-  email: '',
+  email: 'info@cantoro.de',
   phone: '',      // freiwillig
   authority: '',  // Datenschutz-Aufsichtsbehörde des Bundeslandes, freiwillig
-  updated: '26.12.2026',
+  updated: '28.12.2026',
 };
 export const legalReady = () => !!(LEGAL.name && LEGAL.street && LEGAL.city && LEGAL.email);

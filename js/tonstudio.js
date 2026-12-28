@@ -156,7 +156,10 @@ export function setupTon(H) {
   list.addEventListener('pointermove', (e) => {
     const f = fingers.get(e.pointerId); if (!f) return; const L = list.querySelector('canvas'), x = e.clientX - L.getBoundingClientRect().left; f.x = x; f.y = e.clientY;
     if (pin && fingers.size === 2) { const [a, c] = [...fingers.values()], d = Math.max(20, Math.abs(a.x - c.x)); spp = Math.max(0.25, Math.min(Math.max(2000, (endOf(P) * 1.3) / W()), (pin.spp * pin.d) / d)); x0 = Math.max(0, pin.s - ((a.x + c.x) / 2) * spp); draw(); return; }
-    const D = drag; if (!D) return; if (!D.moved) { if (Math.abs(x - D.x) < (D.t === 'mouse' ? 3 : 7) && !(D.k === 'mv' && Math.abs(e.clientY - D.y) > 24)) return; D.moved = true; if (/^(mv|l|r|fi|fo|env)$/.test(D.k)) { snap(); D.undo = true; D.base = JSON.stringify(P.tracks); } } const s = smp(x);
+    const D = drag; if (!D) return; if (D.k === 'vs') { list.scrollTop = D.st - (e.clientY - D.y); return; }
+    // a finger going up or down scrolls through the tracks
+    if (!D.moved && D.t !== 'mouse' && (D.k === 'sel' || D.k === 'pan') && list.scrollHeight > list.clientHeight + 2 && Math.abs(e.clientY - D.y) > 9 && Math.abs(e.clientY - D.y) > 1.4 * Math.abs(x - D.x)) { D.k = 'vs'; D.moved = true; D.st = list.scrollTop; return; }
+    if (!D.moved) { if ((D.k === 'env' ? Math.hypot(x - D.x, e.clientY - D.y) : Math.abs(x - D.x)) < (D.t === 'mouse' ? 3 : 7) && !(D.k === 'mv' && Math.abs(e.clientY - D.y) > 24)) return; D.moved = true; if (/^(mv|l|r|fi|fo|env)$/.test(D.k)) { snap(); D.undo = true; D.base = JSON.stringify(P.tracks); } } const s = smp(x);
     if (D.k === 'pan') { x0 = Math.max(0, D.x0 - (x - D.x) * spp); draw(); return; }
     if (D.k === 'sel') { const v = snapTo(Math.min(s, Math.max(endOf(P), D.fix))); sel = Math.abs(v - D.fix) < 2 ? null : { a: Math.min(v, D.fix), b: Math.max(v, D.fix) }; clip = ''; if (x < 16 && x0 > 0) x0 = Math.max(0, x0 - 12 * spp); else if (x > W() - 16 && x0 + W() * spp < endOf(P)) x0 += 12 * spp; sync(); draw(); return; }
     P.tracks = JSON.parse(D.base);

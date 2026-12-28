@@ -119,7 +119,8 @@ function toast(msg, ms = 2600) {
   t.textContent = msg;
   // in the editor below the tools, never over them
   const sh = activeTab === 'edit' ? $('edSheet').getBoundingClientRect() : null;
-  t.style.top = sh && sh.height > 60 ? sh.top + 10 + 'px' : '';
+  const au = activeTab === 'audio' ? document.querySelector('.tn-roll:not(.hidden) canvas, .tn-list') : null, ar = au && au.getBoundingClientRect();
+  t.style.top = sh && sh.height > 60 ? sh.top + 10 + 'px' : ar && ar.height > 60 ? ar.top + 32 + 'px' : '';
   t.classList.remove('hidden');
   toast.at = Date.now();
   clearTimeout(toast.timer);

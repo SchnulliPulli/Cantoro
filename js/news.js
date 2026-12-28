@@ -1,6 +1,13 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 192, items: [
+    'Audio am Handy und Tablet: Punkte der Lautstärke-Kurve lassen sich jetzt mit dem Finger auch nach oben und unten ziehen.',
+    'Audio: Mit dem Finger nach oben oder unten wischen blättert durch viele Spuren.',
+    'Audio am Handy im Querformat: Das Mischpult passt ganz auf den Bildschirm, und die Notenspur hat mehr Platz.',
+    'Audio: Hinweise liegen nicht mehr über den Knöpfen.',
+    'Impressum: Kontakt über info@cantoro.de.',
+  ] },
   { v: 191, items: [
     'Der Link zum Quelltext (unter Lizenzen) führt zur neuen Adresse auf GitHub.',
   ] },

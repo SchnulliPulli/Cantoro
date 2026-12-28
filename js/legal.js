@@ -4,19 +4,19 @@ import { canGive } from './spende.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const link = (u, t) => `<a href="${u}" target="_blank" rel="noopener">${t}</a>`;
-const open_ = '<p class="lg-miss">Name, Anschrift und E-Mail des Betreibers sind hier noch nicht eingetragen.</p>';
+const open_ = `<p class="lg-miss">${L.email ? 'Name und Anschrift' : 'Name, Anschrift und E-Mail'} des Betreibers sind hier noch nicht eingetragen.</p>`;
 const addr = () => (legalReady() ? `<p>${[L.name, L.street, L.city, L.country].filter(Boolean).map(esc).join('<br>')}</p>` : open_);
 const mail = () => `<a href="mailto:${esc(L.email)}">${esc(L.email)}</a>`;
 const list = (A) => `<ul>${A.map(([b, t]) => `<li><b>${b}</b>${t}</li>`).join('')}</ul>`;
 
 const impressum = () => `<h3>Angaben gemäß § 5 DDG</h3>${addr()}
-  ${legalReady() ? `<h3>Kontakt</h3><p>E-Mail: ${mail()}${L.phone ? `<br>Telefon: ${esc(L.phone)}` : ''}</p><h3>Verantwortlich für den Inhalt</h3><p>${esc(L.name)}, Anschrift wie oben.</p>` : ''}
+  ${L.email ? `<h3>Kontakt</h3><p>E-Mail: ${mail()}${L.phone ? `<br>Telefon: ${esc(L.phone)}` : ''}</p>` : ''}${legalReady() ? `<h3>Verantwortlich für den Inhalt</h3><p>${esc(L.name)}, Anschrift wie oben.</p>` : ''}
   <h3>Art des Angebots</h3><p>Cantoro ist ein privates, nicht kommerzielles Projekt: eine Web-App zum Singen, Üben und Notenschreiben. Es gibt keine kostenpflichtigen Leistungen und keine Werbung.</p>
   <h3>Haftung für Inhalte und Links</h3><p>Die Inhalte wurden mit Sorgfalt erstellt. Eine Gewähr für Richtigkeit, Vollständigkeit und Aktualität gibt es nicht. Für verlinkte Seiten sind ihre Betreiber verantwortlich; werden Rechtsverletzungen bekannt, wird der Link entfernt.</p>
   <h3>Urheberrecht und Marken</h3><p>Programm und Texte dieser Seite sind urheberrechtlich geschützt, soweit unter „Lizenzen“ nichts anderes steht. MobileSheets, MuseScore, capella, IMSLP und andere genannte Namen gehören ihren Inhabern. Cantoro gehört zu keinem dieser Anbieter.</p>`;
 
 const datenschutz = () => `<p>Kurz gesagt: <b>Deine Noten und Einstellungen bleiben auf deinem Gerät.</b> Es gibt kein Konto, keine Cookies, keine Werbung und keine Besucherzählung.</p>
-  <h3>1. Verantwortlich</h3>${addr()}${legalReady() ? `<p>E-Mail: ${mail()}</p>` : ''}
+  <h3>1. Verantwortlich</h3>${addr()}${L.email ? `<p>E-Mail: ${mail()}</p>` : ''}
   <h3>2. Aufruf der Seite</h3><p>Die Seite liegt bei <b>GitHub Pages</b> (GitHub Inc., USA). Beim Laden verarbeitet GitHub technisch nötige Daten wie IP-Adresse, Zeitpunkt, Datei und Browser. Der Betreiber von Cantoro bekommt diese Daten nicht. Rechtsgrundlage ist Art. 6 Abs. 1 lit. f DSGVO (sichere Bereitstellung). Einzelheiten: ${link('https://docs.github.com/de/site-policy/privacy-policies/github-general-privacy-statement', 'Datenschutzerklärung von GitHub')}. Schriften, Klänge und Programmteile liegen auf demselben Server, es wird nichts von Dritten nachgeladen.</p>
   <h3>3. Speicher in deinem Browser</h3><p>Noten, Scans, Notizen, Aufnahmen und Einstellungen liegen im Speicher dieses Browsers und, wenn du es einrichtest, in deinem eigenen Ordner. Das ist für die Funktionen nötig, die du benutzt (§ 25 Abs. 2 Nr. 2 TDDDG).</p>
   <h3>4. Mikrofon und Kamera</h3><p>Nur wenn du sie einschaltest. Töne und Bilder wertet dein Gerät selbst aus. Sie werden nicht verschickt. Das gilt auch für den Gesangscoach: Er misst Mund, Kopf und Schultern im laufenden Bild und speichert davon weder Bilder noch Messpunkte.</p>
