@@ -17,11 +17,11 @@ Umschalten: **Mehr → Einsteiger-Modus** oder **Mehr → Alle Funktionen zeigen
 
 Dieses Handbuch beschreibt alle Funktionen. Findest du einen Knopf nicht, schalte zuerst alle Funktionen ein.`],
     ['Das erste Stück öffnen', `1. Tippe auf **Noten** oder **Üben** und dann auf **Dateien**.
-2. Wähle **Datei öffnen** oder **Neu**.
+2. Tippe auf **Neu** und wähle: **Kamera**, **Datei öffnen**, **Noten erkennen** und mehr.
 3. Ein Fenster fragt nach Titel, Setlisten, Seiten und weiteren Angaben. Was die App schon kennt, steht drin.
 4. Bestätige mit **OK**. Das Stück liegt jetzt in deinen Dateien.
 
-Hast du noch keine Noten zur Hand? Unter **Neu → Übungsstück spielen** gibt es Lieder und Chorsätze zum Ausprobieren.`, ['Dateien öffnen', 'files']],
+Hast du noch keine Noten zur Hand? Unter **Neu → Übungsstück** gibt es Lieder und Chorsätze zum Ausprobieren.`, ['Dateien öffnen', 'files']],
     ['Welche Dateien gehen', `- **MuseScore** (.mscz, .mscx), **capella** (.capx), **MusicXML** (.musicxml, .xml, .mxl) und **MIDI**: Diese Noten kannst du abspielen, üben und ändern.
 - **PDF und Bilder**: zum Anzeigen, Singen und Einzeichnen. Abspielbar werden sie mit „Noten erkennen“.
 - **Liedtexte mit Akkorden** (ChordPro, .txt).
@@ -57,15 +57,16 @@ Danach startet Cantoro ohne Browserleiste und geht auch ohne Internet. Eine neue
 - **Seiten** (PDF und Bilder): drehen, zuschneiden, weglassen, weitere Dateien anhängen. Die Reihenfolge kannst du eintippen, zum Beispiel 1-4, 2, 5. Die Datei selbst bleibt unverändert.
 - **Audio & MIDI**: eine Tonspur mit Anfang, Ende, Tempo und Lautstärke, auf Wunsch spielt sie beim Öffnen gleich los. Dazu Befehle an dein Keyboard, sobald das Stück aufgeht.
 
-Bei PDFs und Bildern speichert **Speichern und Noten erkennen** alles und schickt das Blatt gleich zur Erkennung.`],
+Bei PDFs und Bildern fragt die App am Ende, ob die Noten erkannt werden sollen. **Nein, nur das Blatt** speichert und zeigt es, **Ja, erkennen** schickt es gleich zur Erkennung.`],
     ['Suchen, sortieren, filtern', `Die Suche findet auch Komponist, Tonart, Besetzung und Stichwörter. Sortieren geht nach zwölf Merkmalen, auf- und absteigend. Über die **Register** (Alle Stücke ▾) blätterst du nach Komponisten, Tonarten, Besetzung und mehr. Filter, zum Beispiel nach Bewertung oder Tonspur, lassen sich merken.`],
     ['Das Menü ⋯ am Stück', `Hier findest du alles zu einem Stück: Noten anzeigen, Üben, am Klavier öffnen, im Editor öffnen, bearbeiten (Angaben, Seiten, Audio, MIDI), senden, Original speichern, löschen. Am PC geht auch ein Rechtsklick.`],
-    ['Viele Noten auf einmal', `Unter **Neu → Ganzen Ordner einlesen** kommen Hunderte Dateien samt Unterordnern herein. Unterordner werden auf Wunsch zu Ordnern, Komponisten oder Sammlungen. Doppelte überspringt die App. Am Ende steht, was nicht gelesen werden konnte und warum.
+    ['Viele Noten auf einmal', `Unter **⋯ → Ganzen Ordner einlesen** (oben in den Dateien) kommen Hunderte Dateien samt Unterordnern herein. Unterordner werden auf Wunsch zu Ordnern, Komponisten oder Sammlungen. Doppelte überspringt die App. Am Ende steht, was nicht gelesen werden konnte und warum.
 
 Gibt Android einen Ordner nicht frei, bietet die App an, die Dateien selbst auszuwählen.`],
-    ['Umzug von MobileSheets', `1. In MobileSheets eine Sicherung (.msb) machen oder Stücke als .msf teilen.
-2. In Cantoro **Neu → Umzug von MobileSheets** wählen.
-3. Die Datei öffnen.
+    ['Umzug von MobileSheets', `In den Dateien **⋯ → Aus MobileSheets übernehmen**. Es gibt zwei Wege:
+
+- **Sicherung**: in MobileSheets eine Sicherung (.msb) machen oder Stücke als .msf teilen und die Datei öffnen.
+- **Ganzer Ordner**: den Ordner wählen, in dem MobileSheets seine Dateien speichert. Schalte vorher in MobileSheets unter Einstellungen → Speicher **Datenbankdatei verfügbar machen** ein, dann kommen auch Titel, Komponisten und Setlisten mit. Ohne sie kommen nur die Noten. Beginnt der Pfad mit Android/data, sperrt Android ihn: Dann in MobileSheets einen eigenen Ordner einstellen oder die Sicherung nehmen.
 
 Noten, Angaben, Sammlungen, Lesezeichen, Setlisten und Tonspuren werden übernommen. Versteht Cantoro eine Sicherung nicht, erklärt es den Weg über den Ordner.`],
     ['Senden und empfangen', `Ein Stück, mehrere, eine Setliste oder einen ganzen Ordner verschickst du über ⋯ → **Senden**:
@@ -74,8 +75,9 @@ Noten, Angaben, Sammlungen, Lesezeichen, Setlisten und Tonspuren werden übernom
 - mit einer App wie Quick Share, AirDrop, WhatsApp oder E-Mail,
 - als eine Datei mit allem.
 
-Am anderen Gerät: **Neu → Von einem Gerät empfangen**.`],
-    ['PDFs zusammenfügen und teilen', `- **Zusammenfügen**: mehrere Dateien auswählen → **Zusammenfügen**, oder **Neu → Ein Stück aus mehreren Dateien**.
+Am anderen Gerät: **⋯ → Von einem Gerät empfangen**.`],
+    ['Tablets, Pedal und Keyboard einrichten', 'Der Knopf mit dem Stecker (**Geräte**) oben in den Dateien: **Tablets verbinden** (zwei nebeneinander wie ein Buch, oder alle zeigen dieselbe Seite), **Fußpedal und Tasten**, **MIDI-Keyboard**.'],
+    ['PDFs zusammenfügen und teilen', `- **Zusammenfügen**: mehrere Dateien auswählen → **Zusammenfügen**, oder **⋯ → Ein Stück aus mehreren Dateien**.
 - **Teilen**: Ein Liederbuch öffnen, **Mehr → In einzelne Stücke teilen**. Grundlage sind die Lesezeichen.
 - **Liederbuch behalten**: Lesezeichen → **Inhaltsverzeichnis eintippen**. Danach steht jedes Lied einzeln in den Dateien.`],
     ['Freie Noten suchen', 'Unter **Neu → Freie Noten suchen** durchsuchst du die Sammlung IMSLP. Werk antippen, Ausgabe wählen: imslp.org öffnet sich, dort bestätigst du die Bedingungen und lädst das PDF. Zurück in Cantoro erscheint **PDF geladen?** Ein Tippen auf **Öffnen** zeigt die Noten, Titel und Komponist stehen schon dabei. In der Android-App kannst du das fertige PDF auch gleich aus der Download-Meldung mit Cantoro öffnen. Dafür brauchst du Internet.'],
@@ -160,7 +162,7 @@ Schneller geht es mit dem Stift:
 Du siehst die Gesamtdauer und kannst sortieren, mischen und die Liste als Text teilen.`, ['Dateien öffnen', 'files']],
     ['Aus der Setliste singen', 'Am Ende eines Stücks geht es gleich mit dem nächsten weiter. Die Nachbarstücke sind schon geladen, deshalb gibt es kein leeres Blatt.'],
     ['Notenheft drucken', 'Eine Setliste oder mehrere ausgewählte Stücke werden **ein PDF** mit Inhaltsverzeichnis und Seitenzahlen.'],
-    ['Noten fehlen noch', 'Mit **Neu → Platzhalter** hältst du den Platz in der Setliste frei. Kommt die Datei später dazu, bleibt alles an seiner Stelle.'],
+    ['Noten fehlen noch', 'Mit **⋯ → Platzhalter** (oben in den Dateien) hältst du den Platz in der Setliste frei. Kommt die Datei später dazu, bleibt alles an seiner Stelle.'],
   ] },
   { id: 'ueben', ico: 'play', name: 'Üben', sub: 'Anhören, Tempo, Stimmen, Schleife', tab: 'score', items: [
     ['Abspielen', `In **Einfach** schwebt unten über den Noten eine kleine Leiste: Takt zurück, Start, Takt vor, Tempo, Anfangston, Vollbild und die Stelle im Stück. Du kannst sie am Griff verschieben. In **Profi** stehen die Knöpfe fest oben. **Tippe in die Noten**, um an eine Stelle zu springen. Am PC: \`Leertaste\` startet und hält an.
@@ -326,7 +328,7 @@ Unter **Strophen** wählst du, was mit dem Text geschieht:
 
 Im Notensatz geht das auch später: **Stück → Weitere Strophen**. In der dunklen Falz fehlen manchmal Buchstaben, lies den Text einmal durch.`],
     ['Lange Dokumente', 'Jede gelesene Seite wird sofort gesichert. Nach einem Abbruch geht es unter **Weiterlesen** genau dort weiter. **Anhalten** stoppt sofort, ✕ verwirft den Scan.'],
-    ['Nur ein PDF machen', '**Neu → Mit der Kamera scannen** macht aus Notenblättern ein sauberes PDF: gerade, zugeschnitten, ohne Schatten. Noten erkennen kannst du später immer noch.'],
+    ['Nur ein PDF machen', '**Neu → Kamera** macht aus Notenblättern ein sauberes PDF: gerade, zugeschnitten, ohne Schatten. Danach fragt die App, ob die Noten erkannt werden sollen. Das geht auch später noch.'],
     ['Aus einer Aufnahme', 'Im Notensatz unter **Eingabe** wandelst du eine Aufnahme oder Audiodatei in Noten um. Am besten geht ein einzelnes Klavier oder eine einzelne Stimme.'],
   ] },
   { id: 'arr', ico: 'spark', name: 'Arrangieren', sub: 'Für Chor, Klavier oder Ensemble setzen', tab: 'arrange', items: [

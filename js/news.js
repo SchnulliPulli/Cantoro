@@ -1,6 +1,11 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 187, items: [
+    'Dateien: „Neu“ öffnet jetzt ein Fenster mit allen Wegen zu einem neuen Stück. Kamera, Datei und Noten erkennen stehen ganz oben. Danach fragt die App, ob die Noten erkannt werden sollen.',
+    'Dateien → Geräte: Tablets verbinden, Fußpedal und MIDI-Keyboard einrichten, ohne ein Stück zu öffnen.',
+    'MobileSheets: Du kannst auch den ganzen Ordner einlesen. Liegt die Datenbank darin, kommen Titel, Komponisten, Setlisten und Tonspuren mit.',
+  ] },
   { v: 186, items: [
     'Freie Noten suchen und berichtigte Takte hochladen laufen über eine neue Adresse.',
   ] },

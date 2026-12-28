@@ -25,6 +25,7 @@ import * as versions from './versions.js';
 import { audioExport, voicesOf } from './audiofile.js';
 import { layWords, cleanLay, LAY0 } from './pagelay.js';
 import { setupEinlesen } from './einlesen.js';
+import { newMenu, midiWindow, msWindow } from './neu.js';
 import { listName, PARTS as NAME_PARTS, READY as NAME_READY } from './listname.js';
 import { setupMini } from './miniklavier.js';
 import { start as spendeStart, fresh as spendeFresh, canGive, gives, decide } from './spende.js';
@@ -2002,7 +2003,7 @@ async function renderLibrary() {
   const box = $('libList'); box.classList.toggle('ft', tree && !$('library').classList.contains('lib-none'));
   if (!recs.length && $('library').classList.contains('lib-none')) {
     const c = (id, ic, t, d) => `<button data-start="${id}"${/^(open|cam|demos|imslp)$/.test(id) ? '' : ' class="pro"'}>${ico(ic)}<b>${t}</b><small>${d}</small></button>`;
-    box.innerHTML = `<div class="lib-start">${c('open', 'folder', 'Datei öffnen', 'MuseScore, capella, MusicXML, MIDI, PDF, Foto')}${c('scan', 'omr', 'Noten erkennen', 'Aus Foto oder PDF wird ein spielbares Stück')}${c('cam', 'camera', 'Mit der Kamera scannen', 'Notenblätter werden ein sauberes PDF')}${c('new', 'pen', 'Selbst schreiben', 'Neues Stück im Notensatz')}${c('demos', 'piano', 'Übungsstück spielen', 'Lieder und Chorsätze zum Ausprobieren')}${c('dir', 'folder', 'Ganzen Ordner einlesen', 'Viele Noten auf einmal, mit Unterordnern')}${c('get', 'plug', 'Von einem Gerät empfangen', 'Noten aus Cantoro auf einem anderen Gerät')}${c('ms', 'upload', 'Umzug von MobileSheets', 'Sicherung mit Noten und Setlisten')}${c('imslp', 'search', 'Freie Noten suchen', 'In der Sammlung IMSLP')}</div>`;
+    box.innerHTML = `<div class="lib-start">${c('cam', 'camera', 'Kamera', 'Notenblätter fotografieren')}${c('open', 'folder', 'Datei öffnen', 'PDF, Bild, MuseScore, MusicXML, capella, MIDI')}${c('scan', 'omr', 'Noten erkennen', 'Aus Foto oder PDF wird ein spielbares Stück')}${c('new', 'pen', 'Selbst schreiben', 'Neues Stück im Notensatz')}${c('demos', 'piano', 'Übungsstück spielen', 'Lieder und Chorsätze zum Ausprobieren')}${c('dir', 'folder', 'Ganzen Ordner einlesen', 'Viele Noten auf einmal, mit Unterordnern')}${c('get', 'plug', 'Von einem Gerät empfangen', 'Noten aus Cantoro auf einem anderen Gerät')}${c('ms', 'upload', 'Umzug von MobileSheets', 'Sicherung mit Noten und Setlisten')}${c('imslp', 'search', 'Freie Noten suchen', 'In der Sammlung IMSLP')}</div>`;
     return;
   }
   if (tree) { libTree.draw(recs, q); library.after(recs, q, null); library.ticks(); return; }
@@ -2414,7 +2415,8 @@ async function importChorfolio(buf) {
 }
 // backups of MobileSheets (js/msb.js): look inside first, say what is there, take it over then
 const isMs = (f) => /\.(msb|msf|mss|db)$/i.test(f.name);
-function msPick() { const i = document.createElement('input'); i.type = 'file'; i.multiple = true; i.onchange = () => i.files.length && msImport([...i.files]); i.click(); } // without "accept": phones hide endings they do not know
+function msPick() { msWindow({ dialog: libDialog, ico }, { backup: msFile, folder: () => einlesen.pickFolder() }); }
+function msFile() { const i = document.createElement('input'); i.type = 'file'; i.multiple = true; i.onchange = () => i.files.length && msImport([...i.files]); i.click(); } // without "accept": phones hide endings they do not know
 async function msImport(files) {
   const stop = new AbortController(), wait = document.createElement('div'); wait.className = 'ms-run'; wait.innerHTML = '<b></b><small></small><progress max="1" value="0"></progress>'; const say = (a, b, x) => { wait.children[0].textContent = a; wait.children[1].textContent = b; wait.children[2].value = x || 0; };
   const D = libDialog('MobileSheets-Sicherung', '<div class="ms-box"></div>', () => { stop.abort(); return true; }), box = D.querySelector('.ms-box'), okB = D.querySelector('[data-ok]'); okB.classList.add('hidden'); box.append(wait); const gone = new MutationObserver(() => { if (!D.isConnected) { stop.abort(); gone.disconnect(); } }); gone.observe(document.body, { childList: true });
@@ -8339,6 +8341,10 @@ $('ofSave').onclick = async () => {
     // the photos are not needed any more, except when they belong to a scan whose notes are recognised
     const job = omr.job, read = omr.pages.some((p) => p.res); omr.busy = false; bar.classList.add('hidden');
     if (!read) { if (job) { job.gone = true; omr.job = null; } omrReset(); omrTray(); if (job) keepQ = keepQ.then(() => dropJob(job.id)).catch(() => {}); } else omrPlain(false);
+    if (!old && settings.newAsk !== false) {
+      await store.put('scores', rec); renderLibrary(); const to = await (await import('./neustueck.js')).newPieces(pieceHooks(), [rec]); renderLibrary();
+      if (to === 'scan') { toScan(rec); return; } if (to === 'gone' || to === 'keep') { showTab('sing'); singHome(); return; } rec = (await store.get('scores', rec.id)) || rec;
+    }
     await pieceShow(rec); toast(old ? `${n > 1 ? n + ' Seiten' : 'Eine Seite'} an „${name}“ angefügt` : `„${name}“ liegt als PDF in den Dateien`, 3500);
   } catch (e) { console.error(e); toast('Das PDF ließ sich nicht erstellen: ' + e.message, 4000); } finally { if (omr.run === run) { omr.busy = false; bar.classList.add('hidden'); $('omrFine').classList.remove('off'); if (activeTab === 'scan') omrTray(); } }
 };
@@ -9377,10 +9383,18 @@ $('dtFiles').onclick = () => {
 };
 $('libOpen').onclick = (e) => { const b = e.target.closest('[data-id]'); if (!b) return; heavy.held = null; $('library').classList.add('hidden'); if (b.dataset.id !== docs.active) activateDoc(b.dataset.id); else viewSync(); };
 const libBlank = () => { $('library').classList.add('hidden'); openNewDlg(); };
-$('libNew').onclick = (e) => popMenu(e.currentTarget, [
-  ['pen', 'Leeres Notenblatt …', 'Alt+N', libBlank], ['camera', 'Mit der Kamera scannen (PDF) …', '', () => openCam()], ['omr', 'Noten erkennen (Foto, PDF) …', '', () => openScan()], ['mic', 'Aus einer Aufnahme …', '', () => $('edA2N').click()], '-',
-  ['folder', 'Neuer Ordner …', '', () => { libSection('mine'); newFolder(); }], ['text', 'Liedtext mit Akkorden …', '', () => textDialog()], ['rows', 'Notenpapier …', '', () => paperDialog()], ['plus', 'Platzhalter (Noten kommen später) …', '', () => einlesen.placeholders()], ['layers', 'Ein Stück aus mehreren Dateien …', '', async () => { const l = await pieces.files('.pdf,image/*,.musicxml,.mxl,.xml,.capx'); if (l.length === 1) toast('Wähle im Fenster mehrere Dateien auf einmal.', 3000); else if (l.length) pieces.join(l, { fresh: true }); }], '-', ['plug', 'Von einem Gerät empfangen …', '', () => paar.get()], ['upload', 'Ganzen Ordner einlesen …', '', () => einlesen.pickFolder()], ['upload', 'Aus MobileSheets übernehmen …', '', msPick], '-', ['search', 'Freie Noten suchen (IMSLP) …', '', () => { libSection('imslp'); $('imQ').focus(); }], ['piano', 'Übungsstücke, Tonleitern …', '', () => libSection('demos')],
+const viaClip = async () => { try { for (const it of await navigator.clipboard.read()) { const t = it.types.find((x) => /^image\/|pdf$/.test(x)); if (t) { importFiles([new File([await it.getType(t)], 'Eingefügt.' + (t.split('/')[1] || 'png').replace('jpeg', 'jpg'), { type: t })]); return; } } toast('In der Zwischenablage ist kein Bild.', 2500); } catch (e) { toast('Die Zwischenablage lässt sich hier nicht lesen. Am PC geht auch Strg+V.', 3500); } };
+$('libNew').onclick = () => newMenu({ dialog: libDialog, ico, easy }, [
+  ['camera', 'Kamera', 'Notenblätter fotografieren', () => openCam(), { big: 1, easy: 1 }], ['folder', 'Datei öffnen', 'PDF, Bild, MuseScore, MusicXML, capella, MIDI', () => $('fileInput').click(), { big: 1, easy: 1 }], ['omr', 'Noten erkennen', 'Foto oder PDF wird ein spielbares Stück', () => openScan(), { big: 1 }],
+  ['mic', 'Aufnahme oder Audiodatei', 'Töne werden Noten', () => $('edA2N').click()], ['pen', 'Leeres Notenblatt', 'selbst schreiben', libBlank], ['text', 'Liedtext mit Akkorden', 'für Gitarre und Begleitung', () => textDialog()], ['paste', 'Aus der Zwischenablage', 'kopiertes Bild', viaClip],
+  ['search', 'Freie Noten suchen', 'in der Sammlung IMSLP', () => { libSection('imslp'); $('imQ').focus(); }, { easy: 1 }], ['piano', 'Übungsstück', 'Lieder und Chorsätze zum Ausprobieren', () => libSection('demos'), { easy: 1 }],
 ]);
+$('libEtc').onclick = (e) => popMenu(e.currentTarget, [
+  'Viele Noten auf einmal', ['folder', 'Ganzen Ordner einlesen …', '', () => einlesen.pickFolder()], ['upload', 'Aus MobileSheets übernehmen …', '', msPick], ['download', 'Von einem Gerät empfangen …', '', () => paar.get()],
+  '-', ['folder', 'Neuer Ordner …', '', () => { libSection('mine'); newFolder(); }], ['layers', 'Ein Stück aus mehreren Dateien …', '', async () => { const l = await pieces.files('.pdf,image/*,.musicxml,.mxl,.xml,.capx'); if (l.length === 1) toast('Wähle im Fenster mehrere Dateien auf einmal.', 3000); else if (l.length) pieces.join(l, { fresh: true }); }], ['clock', 'Platzhalter (Noten kommen später) …', '', () => einlesen.placeholders()], ['rows', 'Notenpapier …', '', () => paperDialog()],
+]);
+const midiSetup = () => midiWindow({ dialog: libDialog, toast }, document.querySelector('#midiCard .slist'), { supported: midiSupported(), connect: () => connectMidi(false), connected: () => !!midi.access });
+$('libDev').onclick = (e) => popMenu(e.currentTarget, [['layers', 'Tablets verbinden …', '', () => paar.panel()], ['hand', 'Fußpedal und Tasten …', '', () => stage.pedalDialog()], ['piano', 'MIDI-Keyboard …', '', midiSetup]]);
 $('libClose').onclick = () => $('library').classList.add('hidden');
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && !$('library').classList.contains('hidden') && inNotes() && activeTab !== 'sing' && score.steps.length) { $('library').classList.add('hidden'); e.stopPropagation(); }

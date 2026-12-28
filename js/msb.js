@@ -179,7 +179,7 @@ export async function openBackup(list, o = {}) {
     else if (h[0] === 0x50 && h[1] === 0x4b && h[2] === 3) { const z = await unzipBlob(files[0]); if (!z) break; files = []; for (const x of z) { STOP(o.signal); const q = await x.get(); q.name || Object.defineProperty(q, 'name', { value: x.name }); files.push(q); } } else break;
   }
   if (!files.length) throw new Error('Die Datei ist leer.');
-  if (files.length > 1) { for (const f of files) { const h = await read(f, 0, 16); if (!db && lat.decode(h) === SQL_HEAD) { const q = await findDb(f, o); if (q) { db = q; continue; } } if (!db && /\.ms[bfs]$/i.test(f.name || '')) { main = f; continue; } loose.set(baseOf(f.name).toLowerCase().normalize('NFC'), f); } } else main = files[0];
+  if (files.length > 1) { for (const f of files) { const h = await read(f, 0, 16); if (!db && lat.decode(h) === SQL_HEAD) { const q = await findDb(f, o); if (q) { db = q; continue; } } if (!db && /\.ms[bfs]$/i.test(f.name || '')) { main = f; continue; } const n = baseOf(f.name).toLowerCase().normalize('NFC'); if (loose.has(n)) loose.get(n).push(f); else loose.set(n, [f]); } } else main = files[0];
   if (!db && main) db = await findDb(main, { ...o, tell: (x) => o.tell && o.tell(x * 0.3) }); const found = new Map(); let songs, sets = [];
   if (db) { ({ songs, sets } = songsOf(db.db)); } else if (!main) throw new Error('Darin ist keine Datenbank von MobileSheets.');
   const known = db ? new Map() : null, byName = new Map(); if (known) for (const s of songs) for (const f of [...s.files, ...s.audio]) {
@@ -187,7 +187,7 @@ export async function openBackup(list, o = {}) {
     f.key = e.key; known.set(e.key, { size: f.size, name: f.name });
   }
   const multi = new Map([...byName].filter(([, l]) => l.length > 1));
-  for (const [n, f] of loose) if (!known || known.has(n)) found.set(n, f);
+  for (const [n, l] of loose) { if (!known) found.set(n, l[0]); else for (const e of byName.get(n) || []) found.set(e.key, l.find((f) => f.dir && f.dir === e.dir) || l[0]); }
   if (main && (!known || [...known.keys()].some((n) => !found.has(n)))) for (const [n, f] of await findFiles(main, known, db && files.length === 1 ? [db.range] : [], { ...o, multi, tell: (x) => o.tell && o.tell(0.3 + x * 0.7) })) found.set(n, f.blob);
   if (!db) { // only names: every sheet is a song, a sound file belongs to the sheet with the same name
     const all = [...found.keys()], stem = (n) => n.replace(/\.[^.]+$/, '').toLowerCase(); songs = all.filter((n) => SHEET.test(extOf(n))).map((n, i) => ({ id: i + 1, title: n.replace(/\.[^.]+$/, '').replace(/_/g, ' '), files: [{ name: n, path: n, order: '' }], audio: all.filter((x) => SOUND.test(extOf(x)) && stem(x) === stem(n)).map((x) => ({ name: x, title: x.replace(/\.[^.]+$/, '') })), marks: [], notes: [], people: {}, col: [], custom: [], tags: '' }));

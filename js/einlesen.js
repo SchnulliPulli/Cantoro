@@ -4,6 +4,7 @@ import { lists, saveLists } from './setlist.js';
 import { sig } from './tools.js';
 
 const NOTES = /\.(capx|msc[zx]|musicxml|xml|mxl|midi?|pdf|png|jpe?g|webp|gif|bmp|avif|cho|crd|pro|chopro|chordpro|txt)$/i, BACKUP = /\.(msb|msf|mss)$|^mobilesheets.*\.db$/i;
+const SOUND = /\.(mp3|m4a|aac|ogg|oga|opus|wav|flac|wma|mp4|3gp|amr)$/i; // go along only with the database of MobileSheets
 const MIME = { pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', bmp: 'image/bmp', avif: 'image/avif', txt: 'text/plain' };
 const uid = (k) => k + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 // light pieces (js/tools.js) carry a checksum instead of their content
@@ -14,7 +15,7 @@ const count = (n, a = 'Stück', b = 'Stücke') => `${n} ${n === 1 ? a : b}`;
 /** all files of a folder with their path: [{ get, path: ['Bach', 'Motetten'], name }] (path without the folder itself).
  *  out.other: names Cantoro cannot read, out.shut: folders that may not be opened, out.backup: backups of MobileSheets */
 export async function walk(dir, path = [], out = [], signal = null, tell = null) {
-  out.other = out.other || []; out.shut = out.shut || []; out.backup = out.backup || []; const subs = [];
+  out.other = out.other || []; out.shut = out.shut || []; out.backup = out.backup || []; out.sound = out.sound || []; const subs = [];
   try {
     for await (const h of dir.values()) {
       if (signal && signal.aborted) return out; if (h.name.startsWith('.')) continue;
@@ -24,7 +25,7 @@ export async function walk(dir, path = [], out = [], signal = null, tell = null)
   for (const h of subs) if (path.length < 20) await walk(h, [...path, h.name], out, signal, tell);
   return out;
 }
-function take(out, name, path, get) { if (NOTES.test(name)) out.push({ get, path, name }); else if (BACKUP.test(name)) out.backup.push({ get, name }); else if (!/^(thumbs\.db|desktop\.ini)$/i.test(name)) out.other.push(name); }
+function take(out, name, path, get) { if (NOTES.test(name)) out.push({ get, path, name }); else if (BACKUP.test(name)) out.backup.push({ get, name }); else if (SOUND.test(name)) out.sound.push({ get, path, name }); else if (!/^(thumbs\.db|desktop\.ini)$/i.test(name)) out.other.push(name); }
 /** what was dropped on the window, folders and files in any mixture. Has to be called at once, the browser forgets the items */
 export function dropped(items) {
   const L = [...items].filter((i) => i.kind === 'file').map((i) => (i.getAsFileSystemHandle ? i.getAsFileSystemHandle() : i.webkitGetAsEntry()));
@@ -77,10 +78,15 @@ export function setupEinlesen(H) {
     try { const L = await fn(stop.signal, (n) => { sm.textContent = count(n, 'Datei', 'Dateien'); }); return stop.signal.aborted ? null : L; } catch (e) { if (!stop.signal.aborted) toast('Der Ordner lässt sich nicht lesen: ' + e.message, 5000); return null; } finally { D.remove(); }
   }
   async function drop(items) { const get = dropped(items), r = await look(get); if (r) ask(...r); }
-  const fromFiles = (F) => { let root = ''; const L = []; L.other = []; L.shut = []; L.backup = []; for (const f of F) { if (f.name.startsWith('.')) continue; const p = (f.webkitRelativePath || f.name).split('/'); p.pop(); root = root || p[0] || ''; take(L, f.name, p.slice(1), async () => f); } return [L, root]; };
+  const fromFiles = (F) => { let root = ''; const L = []; L.other = []; L.shut = []; L.backup = []; L.sound = []; for (const f of F) { if (f.name.startsWith('.')) continue; const p = (f.webkitRelativePath || f.name).split('/'); p.pop(); root = root || p[0] || ''; take(L, f.name, p.slice(1), async () => f); } return [L, root]; };
   function wait(t, stop) { const D = dialog(t, '<div class="ms-run"><b></b><small></small><progress></progress></div>', () => true); D.querySelector('[data-ok]').classList.add('hidden'); D.querySelector('[data-x]').addEventListener('click', () => stop.abort()); D.onclick = null; return D; }
   async function ask(L, root) {
-    if (L.backup && L.backup.length && H.ms && confirm(`Hier liegt eine Sicherung von MobileSheets („${L.backup[0].name}“). Mit Setlisten, Titeln und Komponisten übernehmen?`)) { H.ms(await Promise.all([...L.backup, ...(/\.db$/i.test(L.backup[0].name) ? L : [])].map((x) => x.get()))); return; }
+    if (L.backup && L.backup.length && H.ms && confirm(`Das ist der Ordner von MobileSheets („${L.backup[0].name}“ liegt darin). Mit Titeln, Komponisten und Setlisten übernehmen?`)) {
+      // the folder a file lies in goes along: the same name may be there twice
+      const db = L.backup.filter((x) => /\.db$/i.test(x.name)), P = db.length ? [db[0], ...L, ...(L.sound || [])] : L.backup, F = []; const stop = new AbortController(), W = wait('Dateien werden geöffnet …', stop), pr = W.querySelector('progress'); pr.max = P.length;
+      for (let i = 0; i < P.length && !stop.signal.aborted; i += 60) { F.push(...await Promise.all(P.slice(i, i + 60).map(async (x) => { const f = await x.get(); if (x.path) try { f.dir = (x.path[x.path.length - 1] || root || '').toLowerCase().normalize('NFC'); } catch (e) { /* without */ } return f; }))); pr.value = i; }
+      W.remove(); if (!stop.signal.aborted) H.ms(F); return;
+    }
     const E = [...new Set((L.other || []).map((n) => (/\.[a-z0-9]{1,8}$/i.exec(n) || ['ohne Endung'])[0].toLowerCase()))], rest = E.length ? `${count(L.other.length, 'andere Datei bleibt', 'andere Dateien bleiben')} außen vor (${E.slice(0, 5).join(', ')}${E.length > 5 ? ' …' : ''}).` : '', shut = (L.shut || []).length ? `Nicht lesbar: ${L.shut.slice(0, 3).join(', ')}${L.shut.length > 3 ? ' …' : ''}.` : '';
     if (!L.length) { toast('In diesem Ordner sind keine Noten, die Cantoro lesen kann. ' + rest + shut, 6000); return; }
     const deep = Math.min(3, Math.max(...L.map((x) => x.path.length))), dash = L.filter((x) => / [-–—] /.test(x.name)).length;
