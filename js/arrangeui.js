@@ -11,14 +11,16 @@ const GROUPS = ['Chor', 'Klavier', 'Ensemble'], FROM = { symbole: 'aus den Akkor
 /** H: { box, engine, ico, esc, toast, docs(), read(id), active(), open(), create(sc), naming(), keyName(fifths, mode), settings, save } */
 export function setupArrange(H) {
   const { box, engine, ico, esc, toast } = H; let doc = null, src = null, P = null, R = null, run = 0, pick = -1, play = null, o = {}, stamp = '', at = 0, tab = '', V = null, follow = true, rate = 1, sys = [], secOn = null; const mute = new Set();
-  box.innerHTML = `<div class="ar"><section class="card ar-src"><label>Stück <select data-a="doc"></select></label><button class="btn" data-a="open" title="Anderes Stück öffnen" aria-label="Anderes Stück öffnen">${ico('folder')} <span>Anderes Stück</span></button></section>
-    <section class="card ar-to"></section><section class="card ar-pre"><div class="ar-top"><div class="ar-h"><button class="btn ar-ib" data-a="start" title="Zum Anfang (Pos1)" aria-label="Zum Anfang">${ico('prev')}</button><button class="btn primary ar-play" data-a="play" title="Abspielen ab dem Cursor (Leertaste)"></button><span class="ar-tp"><button data-a="slow" title="Langsamer" aria-label="Langsamer">−</button><b></b><button data-a="fast" title="Schneller" aria-label="Schneller">+</button></span><span class="ar-pos"></span><i></i><button class="btn primary" data-a="ok" title="Als neues Stück anlegen">${ico('check')} <span>Als neues Stück</span><em>Anlegen</em></button></div>
-      <div class="ar-map"></div></div><div class="ar-tex hidden"></div><div class="ar-ln"><div class="ar-mix" role="group" aria-label="Stimmen"></div><div class="ar-var"><button class="btn" data-a="dice" title="Gleiche Einstellungen, andere Lösung">${ico('spark')} Andere Fassung</button><button class="btn" data-a="undice" title="Vorige Fassung">${ico('undo')} Vorige</button></div></div><p class="muted small ar-n"></p><div class="ar-pic" aria-label="Noten. Antippen setzt den Cursor"></div></section><section class="card ar-set"></section></div>`;
-  const map = arrMap(box.querySelector('.ar-map'), { esc, seek: (t) => seek(t, !!play || innerWidth > 860), section: (x) => { if (x.i == null) { seek(x.a); return; } secOn = secOn === x.i ? null : x.i; paintMap(); if (secOn != null && !play) { at = x.a; place(false); if (innerWidth > 860) q('.ar-pre').scrollTo({ top: 0, behavior: 'smooth' }); } } });
+  box.innerHTML = `<div class="ar"><div class="ar-side"><section class="card ar-src"><label>Stück <select data-a="doc"></select></label><button class="btn" data-a="open" title="Anderes Stück öffnen" aria-label="Anderes Stück öffnen">${ico('folder')} <span>Anderes Stück</span></button></section><section class="card ar-to"></section><section class="card ar-set"></section></div>
+    <section class="card ar-pre"><div class="ar-top"><div class="ar-h"><button class="btn ar-ib ar-sb" data-a="side" title="Auswahl links ein- und ausblenden" aria-label="Auswahl links ein- und ausblenden">${ico('sliders')}</button><button class="btn ar-ib" data-a="start" title="Zum Anfang (Pos1)" aria-label="Zum Anfang">${ico('prev')}</button><button class="btn primary ar-play" data-a="play" title="Abspielen ab dem Cursor (Leertaste)"></button><span class="ar-tp"><button data-a="slow" title="Langsamer" aria-label="Langsamer">−</button><b></b><button data-a="fast" title="Schneller" aria-label="Schneller">+</button></span><span class="ar-pos"></span><i></i><button class="btn primary" data-a="ok" title="Als neues Stück anlegen">${ico('check')} <span>Als neues Stück</span><em>Anlegen</em></button></div>
+      <div class="ar-map"></div></div><div class="ar-tex hidden"></div><div class="ar-ln"><div class="ar-mix" role="group" aria-label="Stimmen"></div><div class="ar-var"><button class="btn" data-a="dice" title="Gleiche Einstellungen, andere Lösung">${ico('spark')} Andere Fassung</button><button class="btn" data-a="undice" title="Vorige Fassung">${ico('undo')} Vorige</button></div></div><p class="muted small ar-n"></p><div class="ar-pic" aria-label="Noten. Antippen setzt den Cursor"></div></section></div>`;
+  const map = arrMap(box.querySelector('.ar-map'), { esc, seek: (t) => seek(t, !!play || wide()), section: (x) => { if (x.i == null) { seek(x.a); return; } secOn = secOn === x.i ? null : x.i; paintMap(); if (secOn != null && !play) { at = x.a; place(wide()); } } });
+  const wide = () => getComputedStyle(q('.ar-pic')).overflowY === 'auto'; // the notes have a window of their own, else the whole page scrolls
+  if (H.settings.arrBar === 0) box.firstElementChild.classList.add('noside');
   const q = (s) => box.querySelector(s), S = () => { const s = (H.settings.arr = H.settings.arr || { target: 'satb' }); if (!s.harm) Object.assign(s, RECIPES.classic[1], { form: 'auto', rec: '' }); return s; };
   async function load(id, force) {
      doc = id; let sc = null; try { sc = await H.read(id); } catch (e) { console.warn('Arrangieren:', e); } if (doc !== id) return;
-    const sig = id + ':' + (sc ? JSON.stringify(sc.parts).length + ':' + sc.fifths + sc.beats + sc.beatType + (sc.pickup || 0) + (sc.title || '') : ''); if (sig === stamp && !force) { docs(); return; } stamp = sig; halt(); at = 0; q('.ar-pre').scrollTop = 0; secOn = null; mute.clear(); rate = 1;
+    const sig = id + ':' + (sc ? JSON.stringify(sc.parts).length + ':' + sc.fifths + sc.beats + sc.beatType + (sc.pickup || 0) + (sc.title || '') : ''); if (sig === stamp && !force) { docs(); return; } stamp = sig; halt(); at = 0; q('.ar-pic').scrollTop = 0; secOn = null; mute.clear(); rate = 1;
     src = sc ? JSON.parse(JSON.stringify(sc)) : null; o = { mel: null, per: 'auto', fresh: false, semi: 'auto', keep: true, chords: null, tex: {}, passes: 1, lift: 0, seed: 1 }; pick = -1; docs(); think();
   }
   // a hymn tune for a choir in a classical sound gets its chords the way the old masters set them
@@ -82,12 +84,12 @@ export function setupArrange(H) {
   // the new score line by line; the next lines are drawn as soon as they are needed. The old ones stay until the new ones are there
   let more = null, want = 0, eye = null;
   async function draw() {
-    const el = q('.ar-pic'), id = ++run; if (eye) eye.disconnect(); if (!R || !V) return; const { draw: D } = await import('./scancmp.js'), sc = R.sc, n = V.L.nMeas, step = el.clientWidth < 520 ? 2 : el.clientWidth < 900 ? 3 : 4, tail = document.createElement('p'); let m = 0, busy = false, first = true, seen = true; const list = []; want = V.L.measAt(at); tail.className = 'ar-tail';
+    const el = q('.ar-pic'), id = ++run; if (eye) eye.disconnect(); if (!R || !V) return; const { draw: D } = await import('./scancmp.js'), sc = R.sc, n = V.L.nMeas, step = el.clientWidth < 520 ? 2 : el.clientWidth < 640 ? 3 : 4, tall = !wide() ? 1e4 : box.clientHeight < 480 ? box.clientHeight - 150 : el.clientHeight - 14, tail = document.createElement('p'); let m = 0, busy = false, first = true, seen = true; const list = []; want = V.L.measAt(at); tail.className = 'ar-tail';
     more = async () => {
       if (busy) return; busy = true;
       while (m < n && (seen || m <= want) && id === run) {
         const m0 = m, m1 = Math.min(n, m + step) - 1, r = await D(sc, m0, m1).catch((e) => (console.warn('Vorschau:', e), null)); if (id !== run || !el.isConnected) return; m = m1 + 1; if (!r) continue;
-        const d = document.createElement('div'); d.className = 'ar-sy'; d.style.aspectRatio = `${r.w} / ${r.h}`; d.style.width = Math.min(100, (r.w * 0.95 / el.clientWidth) * 100) + '%'; d.append(r.svg); if (first) { el.replaceChildren(tail); sys = list; first = false; } el.insertBefore(d, tail); list.push({ d, r, m0, m1 }); eye.observe(tail); place(false);
+        const d = document.createElement('div'); d.className = 'ar-sy'; d.style.aspectRatio = `${r.w} / ${r.h}`; d.style.width = Math.min(100, (r.w * 0.95 / el.clientWidth) * 100, tall > 110 ? (tall * r.w / r.h / el.clientWidth) * 100 : 100) + '%'; /* a whole system fits into the window */ d.append(r.svg); if (first) { el.replaceChildren(tail); sys = list; first = false; } el.insertBefore(d, tail); list.push({ d, r, m0, m1 }); eye.observe(tail); place(false);
         await new Promise((ok) => setTimeout(ok, 0)); const b = tail.getBoundingClientRect(); seen = b.height + b.width > 0 && b.top < innerHeight + 500;
       }
       busy = false; if (m >= n) { eye.disconnect(); tail.remove(); }
@@ -101,7 +103,10 @@ export function setupArrange(H) {
     const k = m - y.m0, B = y.r.bars[k], l = [...(y.r.pts[k] || [])], off = at - L.mStart[m]; if (!B) return; if (!l.length) l.push([0, B[0]]); l.push([L.mLen[m], B[1]]); let i = 0; while (i < l.length - 2 && l[i + 1][0] <= off + 0.01) i++; const [a, x] = l[i], [b, z] = l[i + 1]; c.style.left = (off <= a ? x : x + (z - x) * Math.min(1, (off - a) / Math.max(1, b - a))) * 100 + '%';
     if (m + 6 > want) { want = m + 6; if (more) more(); }
   };
-  function look(d) { const w = q('.ar-pre'), own = w.scrollHeight > w.clientHeight + 4 && getComputedStyle(w).overflowY !== 'visible', sc = own ? w : null, r = d.getBoundingClientRect(), t = (sc ? sc.getBoundingClientRect().top : 0) + (innerWidth > 860 ? q('.ar-top') : q('.ar-h')).offsetHeight + 8, b = sc ? sc.getBoundingClientRect().bottom : innerHeight - 70; if (r.top < t || r.bottom > b) d.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+  function look(d) {
+    const own = wide(), w = own ? q('.ar-pic') : box, W = w.getBoundingClientRect(), r = d.getBoundingClientRect(), t = own ? W.top + 6 : q('.ar-top').getBoundingClientRect().height + W.top + 6; if (r.top >= t - 2 && r.bottom <= Math.min(W.bottom, innerHeight) + 2) return;
+    w.scrollTo({ top: w.scrollTop + r.top - t, behavior: r.top < t || r.top > t + W.height * 1.5 ? 'auto' : 'smooth' });
+  }
   for (const e of ['wheel', 'touchmove']) box.addEventListener(e, (x) => { if (play && !x.target.closest('.ar-map')) follow = false; }, { passive: true }); // looked at by hand: the page stays where it is
   q('.ar-pic').onclick = (e) => {
     const y = sys.find((x) => x.d.contains(e.target)); if (!y || !V) return; const r = y.d.getBoundingClientRect(), x = (e.clientX - r.left) / r.width; let best = null;
@@ -112,7 +117,7 @@ export function setupArrange(H) {
   const secAt = (t) => { const p = V.pos.find((x) => x[1] >= t - 0.5); return p ? p[0] : 0; };
   function now() { return at; }
   function halt() { if (!play) return; clearTimeout(play.timer); cancelAnimationFrame(play.raf); play = null; engine.stopAll('auto'); face(); }
-  const face = () => { const b = q('[data-a=play]'); b.innerHTML = `${ico(play ? 'pause' : 'play')} <span>${play ? 'Pause' : 'Abspielen'}</span>`; b.setAttribute('aria-pressed', !!play); q('.ar-tp b').textContent = R ? Math.round((R.sc.tempo || 90) * rate) : ''; };
+  const face = () => { const b = q('[data-a=play]'); b.innerHTML = `${ico(play ? 'pause' : 'play')} <span>${play ? 'Pause' : 'Abspielen'}</span>`; b.setAttribute('aria-pressed', !!play); box.firstElementChild.classList.toggle('run', !!play); q('.ar-tp b').textContent = R ? Math.round((R.sc.tempo || 90) * rate) : ''; };
   async function listen() {
     if (play) { halt(); return; } if (!V || !V.all.length) return; if (at >= V.end - 2) at = 0; const X = (play = { timer: 0, raf: 0 }), W = V, sc = W.sc; face(); await engine.init();
     const names = sc.parts.flatMap((p) => p.staves.map(() => p.name)), snd = names.map((n) => (sc.sound === 'auto' || /klavier/i.test(n) ? soundFor(n) : null)); await engine.ensure([...snd, engine.instrument].filter((x) => x && x !== 'grand')); if (play !== X) return;
@@ -121,7 +126,7 @@ export function setupArrange(H) {
     const one = (n) => { if (mute.has(n.gi)) return; const [v, x] = voiced(n), t = t0 + (n.t - s0) * k, d = n.dur * k; if (snd[n.gi]) engine.playNoteAs(snd[n.gi], n.m, v, Math.max(engine.now, t), d, x); else engine.playNote(n.m, v, Math.max(engine.now, t), d, x); };
     const stop = t0 + (W.total - s0) * k + 0.4, feed = () => { if (play !== X) return; const c = engine.now; while (i < all.length && t0 + (all[i].t - s0) * k < c + 1.6) one(all[i++]); if (i >= all.length && c > stop) { halt(); at = 0; follow = true; place(false); return; } X.timer = setTimeout(feed, 300); };
     const run2 = () => { if (play !== X) return; const s = s0 + (engine.now - t0) / k; while (j < pos.length - 1 && pos[j + 1][0] <= s) j++; const p = pos[j], z = pos[j + 1], L = W.L; if (p && s >= p[0]) { const zt = z && z[1] > p[1] ? z[1] : L.mStart[L.measAt(p[1] + 0.01)] + L.mLen[L.measAt(p[1] + 0.01)], zs = z ? z[0] : W.total; at = Math.min(zt - 0.5, p[1] + (zt - p[1]) * Math.min(1, (s - p[0]) / Math.max(0.01, zs - p[0]))); place(true); } X.raf = requestAnimationFrame(run2); };
-    follow = true; feed(); run2();
+    follow = true; { const y = sys.find((x) => x.d.contains(q('.ar-cur'))); if (y) look(y.d); } feed(); run2();
   }
   const again = (f) => { const on = !!play; halt(); f(); face(); if (on) listen(); };
   let v2 = {};
@@ -130,11 +135,11 @@ export function setupArrange(H) {
     if (g) { tab = g.dataset.g; cards(); return; }
     if (v) { const i = +v.dataset.v, n = V.names.length, fast = Date.now() - (v2.at || 0) < 350 && v2.i === i; v2 = { at: Date.now(), i, was: fast ? v2.was : mute.size === n - 1 && !mute.has(i) }; again(() => { if (fast) { mute.clear(); if (!v2.was) for (let k = 0; k < n; k++) if (k !== i) mute.add(k); } else if (mute.has(i)) mute.delete(i); else mute.add(i); }); paintMap(); return; }
     if (x) { if (x.dataset.x) o.tex[secOn] = x.dataset.x; else delete o.tex[secOn]; make(); return; }
-    if (t) { S().target = t.dataset.t; tab = ''; secOn = null; o.tex = {}; mute.clear(); H.save(); again2(); if (innerWidth <= 860) q('.ar-pre').scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
+    if (t) { S().target = t.dataset.t; tab = ''; secOn = null; o.tex = {}; mute.clear(); H.save(); again2(); if (!wide()) q('.ar-pre').scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
     if (c) { pick = +c.dataset.c === pick ? -1 : +c.dataset.c; chords(); return; }
     if (s) { setChord({ ...q('.ar-pick').list[+s.dataset.s].ch }); return; }
     if (rc) { const x = S(); Object.assign(x, RECIPES[rc.dataset.rec][1], { rec: rc.dataset.rec }); o.tex = {}; H.save(); again2(); return; }
-    if (!a) return; const k = a.dataset.a; if (k === 'dice') { o.seed++; make(); } if (k === 'undice') { o.seed = Math.max(1, o.seed - 1); make(); } if (k === 'start') seek(0); if (k === 'notex') { secOn = null; paintMap(); } if (k === 'slow' || k === 'fast') again(() => { const b = R ? R.sc.tempo || 90 : 90, n = Math.round(b * rate) + (k === 'fast' ? 4 : -4); rate = Math.max(30, Math.min(260, n)) / b; }); if (k === 'open') { halt(); H.open(); } if (k === 'play') listen(); if (k === 'ok' && R) { halt(); H.create(R.sc); }
+    if (!a) return; const k = a.dataset.a; if (k === 'dice') { o.seed++; make(); } if (k === 'undice') { o.seed = Math.max(1, o.seed - 1); make(); } if (k === 'start') seek(0); if (k === 'side') { H.settings.arrBar = box.firstElementChild.classList.toggle('noside') ? 0 : 1; H.save(); if (!play) draw(); } if (k === 'notex') { secOn = null; paintMap(); } if (k === 'slow' || k === 'fast') again(() => { const b = R ? R.sc.tempo || 90 : 90, n = Math.round(b * rate) + (k === 'fast' ? 4 : -4); rate = Math.max(30, Math.min(260, n)) / b; }); if (k === 'open') { halt(); H.open(); } if (k === 'play') listen(); if (k === 'ok' && R) { halt(); H.create(R.sc); }
   };
   box.onchange = (e) => {
     const a = e.target.dataset.a, v = e.target.value, s = S(); if (!a) return;

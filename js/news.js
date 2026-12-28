@@ -1,6 +1,11 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 188, items: [
+    'Arrangieren neu aufgeteilt: Links die Auswahl, rechts oben das Bild mit den Stimmen, darunter die Noten in einem eigenen Fenster. Beim Abspielen laufen Bild und Noten immer mit dem Cursor mit, auch am Handy.',
+    'Arrangieren: Der Knopf mit den Reglern blendet die Auswahl links aus. Dann haben die Noten die ganze Breite.',
+    'Noten erkennen am Handy: Das Blatt ist viel größer, darunter stehen nur noch die Seiten, eine Zeile Werkzeuge und der Hauptknopf. Weitere Seiten kommen über das Plus neben den Seiten dazu.',
+  ] },
   { v: 187, items: [
     'Dateien: „Neu“ öffnet jetzt ein Fenster mit allen Wegen zu einem neuen Stück. Kamera, Datei und Noten erkennen stehen ganz oben. Danach fragt die App, ob die Noten erkannt werden sollen.',
     'Dateien → Geräte: Tablets verbinden, Fußpedal und MIDI-Keyboard einrichten, ohne ein Stück zu öffnen.',

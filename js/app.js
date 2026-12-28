@@ -8193,6 +8193,8 @@ function omrTray() {
     if (p.thumb) omrThDraw(d.firstChild, p);
     box.appendChild(d);
   });
+  // phone: one tile at the end instead of three buttons
+  if (P.length && !omr.stream) { const b = document.createElement('button'); b.className = 'omr-plus'; b.innerHTML = `${ico('plus')}<span>Seite</span>`; b.setAttribute('aria-label', 'Weitere Seite'); b.onclick = () => popMenu(b, [['camera', 'Weitere Seite fotografieren', '', () => $('omrCamBtn').click()], ['folder', 'Foto oder PDF öffnen', '', () => $('omrFile').click()], ['paste', 'Aus der Zwischenablage', '', () => $('omrPaste').click()]]); box.appendChild(b); }
   if (omr.rest && omr.rest.length && !omr.busy && P.length) { const b = document.createElement('button'); b.className = 'omr-rest'; b.textContent = `+ ${omr.rest.length} ausgelassene`; b.title = 'Ausgelassene Seiten wieder dazunehmen'; b.onclick = () => { omr.rest.forEach((p) => omr.pages.splice(Math.min(p.was ?? 1e9, omr.pages.length), 0, p)); omr.rest = []; omrChanged(); omrThumbs(); }; box.appendChild(b); }
   box.scrollLeft = left; omrPickBar();
   $('omrPgAct').classList.toggle('hidden', !P.length || omr.cur < 0); $('omrMany').classList.toggle('hidden', !tick || todo < 60);
@@ -8451,8 +8453,9 @@ function pageSet(s, n) {
   return out;
 }
 const pageText = (L) => { const out = []; for (let i = 0; i < L.length;) { let j = i; while (L[j + 1] === L[j] + 1) j++; out.push(j > i ? `${L[i]}–${L[j]}` : `${L[i]}`); i = j + 1; } return out.join(', '); };
+$('omrAdj').onclick = () => { const on = $('omr').classList.toggle('omr-adj'); $('omrAdj').setAttribute('aria-expanded', on); };
 function omrPickBar() {
-  const P = omr.pages, open = P.filter((p) => !p.res && !p.pend), on = !omr.busy && !omr.stream && !omr.crop && P.length > 1 && open.length > 0 && !omr.plain, b = $('omrPick'); b.classList.toggle('hidden', !on); if (!on) return;
+  const P = omr.pages, open = P.filter((p) => !p.res && !p.pend), on = !omr.busy && !omr.stream && !omr.crop && P.length > 1 && open.length > 0 && !omr.plain, b = $('omrPick'); b.classList.toggle('hidden', !on); b.classList.toggle('few', P.length < 9); if (!on) return;
   b.querySelector('[data-p=one]').textContent = `Nur Seite ${omr.cur + 1}`; b.querySelector('[data-p=one]').classList.toggle('hidden', omr.cur < 0);
   const i = b.querySelector('input'); if (document.activeElement !== i) { i.value = pageText(P.map((p, k) => (p.res || p.skip ? 0 : k + 1)).filter(Boolean)); i.classList.remove('bad'); }
 }
@@ -8816,8 +8819,8 @@ async function omrShow() {
   const n = sts.reduce((a, st) => a + st.ev.filter((e) => !e.rest).length + (st.v2 || []).filter((e) => !e.rest).length, 0);
   const meas = sts.length ? Math.round(sts[0].ev.reduce((a, e) => a + (DUR_LEN[e.d] || 0) * (e.dots ? 1.5 : 1), 0) / ((sc.beats * 192) / sc.beatType)) : 0;
   const nSt = omr.results.reduce((a, r) => a + r.staves.length, 0);
-  $('omrInfo').textContent = nSt
-    ? `${open ? `${omr.results.length} von ${omr.pages.length} Seiten gelesen · ` : omr.results.length > 1 ? omr.results.length + ' Seiten · ' : ''}${nSt} Notenzeilen · ${sc ? sc.parts.map((p) => p.name).join(', ') + ' · ' + sc.beats + '/' + sc.beatType + ' · ' + keyName(sc.fifths, settings.naming === 'en' ? 'en' : 'de') + '-Dur · ' : ''}≈${meas} Takte · ${n} Noten/Akkorde${angle && !last.net ? ` · Schräglage ${angle}° korrigiert` : ''}${omr.ms ? ` · ${(omr.ms / 1000).toFixed(1).replace('.', ',')} s` : ''}${omr.ms - omr.msN > 1500 ? ` (Noten ${Math.round(omr.msN / 1000)} s, Text ${Math.round((omr.ms - omr.msN) / 1000)} s${omr.how ? ', ' + omr.how : ''})` : ''}. Grün/Orange = erkannte Noten, Rot = Pausen, Blau = Notenlinien und Taktstriche.${last.classic ? ' (Einfache Erkennung – das genauere Modell konnte nicht geladen werden: ' + last.classic + ')' : ''}`
+  $('omrInfo').innerHTML = nSt
+    ? `${open ? `${omr.results.length} von ${omr.pages.length} Seiten gelesen · ` : omr.results.length > 1 ? omr.results.length + ' Seiten · ' : ''}${nSt} Notenzeilen · ${sc ? esc(sc.parts.map((p) => p.name).join(', ')) + ' · ' + sc.beats + '/' + sc.beatType + ' · ' + keyName(sc.fifths, settings.naming === 'en' ? 'en' : 'de') + '-Dur · ' : ''}≈${meas} Takte · ${n} Noten/Akkorde${angle && !last.net ? ` · Schräglage ${angle}° korrigiert` : ''}<span class="oi-more">${omr.ms ? ` · ${(omr.ms / 1000).toFixed(1).replace('.', ',')} s` : ''}${omr.ms - omr.msN > 1500 ? ` (Noten ${Math.round(omr.msN / 1000)} s, Text ${Math.round((omr.ms - omr.msN) / 1000)} s${omr.how ? ', ' + omr.how : ''})` : ''}. Grün/Orange = erkannte Noten, Rot = Pausen, Blau = Notenlinien und Taktstriche.</span>${last.classic ? ' (Einfache Erkennung – das genauere Modell konnte nicht geladen werden: ' + esc(last.classic) + ')' : ''}`
     : 'Keine Notenlinien gefunden – näher heran, gerader und heller fotografieren.';
   $('omrUse').disabled = !n; $('omrNew').disabled = !n; $('omrSave').disabled = false;
   omrTray();
