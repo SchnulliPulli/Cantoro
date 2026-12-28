@@ -3,6 +3,8 @@
 // by their own beginnings together with the names the database (or the container) gives. Everything is read in slices, a backup
 // may be larger than the memory. Nothing is ever written to it.
 
+import { annotationsOf, onPage, reach, scaleOf } from './msann.js';
+
 // ---------- SQLite, reading only ----------
 const u16 = (d, p) => (d[p] << 8) | d[p + 1], u32 = (d, p) => ((d[p] << 24) | (d[p + 1] << 16) | (d[p + 2] << 8) | d[p + 3]) >>> 0;
 export const SQL_HEAD = 'SQLite format 3\0';
@@ -181,7 +183,7 @@ export async function openBackup(list, o = {}) {
   if (!files.length) throw new Error('Die Datei ist leer.');
   if (files.length > 1) { for (const f of files) { const h = await read(f, 0, 16); if (!db && lat.decode(h) === SQL_HEAD) { const q = await findDb(f, o); if (q) { db = q; continue; } } if (!db && /\.ms[bfs]$/i.test(f.name || '')) { main = f; continue; } const n = baseOf(f.name).toLowerCase().normalize('NFC'); if (loose.has(n)) loose.get(n).push(f); else loose.set(n, [f]); } } else main = files[0];
   if (!db && main) db = await findDb(main, { ...o, tell: (x) => o.tell && o.tell(x * 0.3) }); const found = new Map(); let songs, sets = [];
-  if (db) { ({ songs, sets } = songsOf(db.db)); } else if (!main) throw new Error('Darin ist keine Datenbank von MobileSheets.');
+  let ink = null; if (db) { ({ songs, sets } = songsOf(db.db)); try { ink = annotationsOf(db.db); } catch (e) { console.warn('Eingezeichnetes', e); } } else if (!main) throw new Error('Darin ist keine Datenbank von MobileSheets.');
   const known = db ? new Map() : null, byName = new Map(); if (known) for (const s of songs) for (const f of [...s.files, ...s.audio]) {
     const n = f.name.toLowerCase().normalize('NFC'), p = f.path.toLowerCase().normalize('NFC'), l = byName.get(n) || []; let e = l.find((q) => q.path === p); if (!e) { e = { path: p, dir: dirOf(p), key: l.length ? n + '\n' + p : n }; l.push(e); byName.set(n, l); }
     f.key = e.key; known.set(e.key, { size: f.size, name: f.name });
@@ -194,7 +196,7 @@ export async function openBackup(list, o = {}) {
     if (!songs.length) throw new Error('Darin sind keine Noten zu finden. Ist das eine Sicherung von MobileSheets?');
   }
   const get = (n) => { const k = n && n.key; if (k) return found.get(k); n = n.name || n; return found.get(n) || found.get(n.toLowerCase().normalize('NFC')); }, missing = []; for (const s of songs) { const l = s.files.filter((f) => SHEET.test(extOf(f.name))); s.lost = !l.length || l.some((f) => !get(f)); if (s.lost) missing.push(s.title); }
-  return { songs, sets, get, missing, db: !!db, sounds: songs.reduce((n, s) => n + s.audio.filter((a) => get(a)).length, 0) };
+  return { songs, sets, get, missing, ink: ink && ink.info.all ? ink : null, sql: db ? db.db : null, db: !!db, sounds: songs.reduce((n, s) => n + s.audio.filter((a) => get(a)).length, 0) };
 }
 /** what a file looks like from outside, for looking into a backup that was not understood. A few bytes between the files are in it, which can hold parts of file names */
 export async function describe(f, signal) {
@@ -219,26 +221,51 @@ export async function takeOver(P, H) {
     const v = {}, tr = []; if (H.sounds) for (const a of s.audio) { const b = P.get(a); if (!b) continue; const id = 'a' + hash(a.name + b.size); if (!(await had('recordings', id))) { await H.store.put('recordings', { id, kind: 'audio', name: a.title, blob: new Blob([await b.arrayBuffer()], { type: MIME[extOf(a.name)] || 'audio/mpeg' }), mime: MIME[extOf(a.name)] || 'audio/mpeg', created: now }); seen.add(id); res.sounds++; } tr.push({ id, name: a.title }); }
     if (tr.length) { v.tracks = tr; v.audio = tr[0].id; v.audioName = tr[0].name; } if (s.notes.length) v.note = { t: s.notes.join('\n\n').slice(0, 4000), show: 1, s: 0 }; if (s.bpm) v.bpm = s.bpm; if (s.beats) v.beats = s.beats; const d = s.dur > 36000 ? s.dur / 1000 : s.dur; if (d >= 5 && d < 36000) v.dur = Math.round(d); return v;
   }
+  // ---- what was drawn (js/msann.js)
+  const by = H.ink !== false && P.ink ? P.ink.by : new Map(), isPic = (f) => /^(jpe?g|png|webp|gif|bmp)$/.test(extOf(f.name)); res.ink = 0; res.inkBad = 0;
+  // page n of the song → file and page in it
+  const spot = (files, n) => { for (let i = 0; i < files.length; i++) { const o = isPic(files[i]) ? [0] : pageOrder(files[i].order), len = o.length || files[i].count || (i === files.length - 1 ? Infinity : 1); if (n < len) return { i, p: o.length ? o[n] : n }; n -= len; } return null; };
+  const sheets = (s) => s.files.filter((f) => SHEET.test(extOf(f.name)) && P.get(f)), sizes = async (f, L) => { try { return await H.sizes(P.get(f), isPic(f) ? 'pic' : extOf(f.name), L); } catch (e) { console.warn('Seitengröße', f.name, e); return new Map(); } };
+  /** → [{ i: file, p: page, list, size }] */
+  async function placed(s) { const files = sheets(s), G = new Map(), out = []; for (const A of by.get(s.id) || []) { const q = spot(files, A.page); if (!q) { res.inkBad++; continue; } const k = q.i + ' ' + q.p; if (!G.has(k)) G.set(k, { ...q, list: [] }); G.get(k).list.push(A); } for (const i of new Set([...G.values()].map((x) => x.i))) { const L = [...G.values()].filter((x) => x.i === i); if (!isPic(files[i]) && extOf(files[i].name) !== 'pdf') { res.inkBad += L.reduce((a, x) => a + x.list.length, 0); continue; } const z = await sizes(files[i], L.map((x) => x.p)); for (const x of L) { const size = z.get(x.p); if (size) out.push({ ...x, size, pic: isPic(files[i]) }); else res.inkBad += x.list.length; } } return out; }
+  let K = null; if (by.size) { // the unit is the same everywhere: found from the pieces with the most drawings
+    const L = []; for (const s of P.songs.filter((x) => by.has(x.id)).sort((a, b) => by.get(b.id).length - by.get(a.id).length).slice(0, 12)) { STOP(H.signal); for (const x of await placed(s)) L.push({ ...reach(x.list), w: x.size[0], h: x.size[1], pic: x.pic }); } res.inkBad = 0;
+    const k = (l) => scaleOf(l, P.ink.info.max), a = k(L.filter((x) => !x.pic)), b = k(L.filter((x) => x.pic)); K = (pic) => (pic ? b ?? a : a ?? b); res.scale = [a, b];
+  }
+  /** the drawings of these songs into the pieces; at(file, page) → [piece, page in it] */
+  async function draw(songs, at) {
+    for (const s of songs) { if (!by.has(s.id)) continue; const all = by.get(s.id), ids = [...new Set(all.map((A) => A.layer).filter((x) => x != null))]; for (const x of await placed(s)) {
+      const to = at(x.i, x.p), k = K(x.pic); if (!to || k == null) { res.inkBad += x.list.length; continue; } const [rec, p] = to; rec.view = rec.view || {}; rec.ann = rec.ann || {};
+      const layer = (id) => { if (ids.length < 2 || id == null) return 0; const L = rec.view.layers || (rec.view.layers = [{ i: 0, n: 'Ebene 1' }]), n = P.ink.info.layers.get(id) || 'Ebene ' + (ids.indexOf(id) + 1); let q = L.find((y) => y.n === n); if (!q) { if (L.length === 1 && !L[0].ms) { L[0] = { i: 0, n, ms: 1 }; return 0; } q = { i: Math.max(...L.map((y) => y.i)) + 1, n }; L.push(q); } return q.i; };
+      const l = onPage(x.list, x.size, k, layer); if (l.length) rec.ann[p] = [...(rec.ann[p] || []), ...l]; const lines = x.list.filter((A) => A.kind !== 'pen').length + x.list.filter((A) => A.kind === 'pen').reduce((a, A) => a + A.seg.length, 0); res.ink += l.length; res.inkBad += Math.max(0, lines - l.length);
+    } }
+  }
+  /** a piece that was taken over before: collections and drawings it does not have yet */
+  async function late(id0, songs, at) {
+    const r = await H.store.get('scores', id0); if (!r) return; let c = false; const cols = [...new Set(songs.flatMap((s) => (s.people && s.people.col) || []))]; if (cols.length && !(r.in || []).length && (!r.folder || r.folder === H.folder)) { r.folder = ''; r.col = cols; c = true; }
+    if (songs.some((s) => by.has(s.id))) { const R = [r]; for (let k = 1; k < 9; k++) { const q = await H.store.get('scores', id0 + '-' + k); if (!q) break; R.push(q); } const drawn = R.flatMap((q) => Object.values(q.ann || {}).filter(Array.isArray).flat()); if (!drawn.length || (H.again && drawn.every((a) => a.ms))) { for (const q of R) q.ann = {}; const n = res.ink; await draw(songs, (i, p) => at(R, i, p)); if (res.ink > n) { res.late = (res.late || 0) + 1; for (const q of R.slice(1)) await H.store.put('scores', q); c = true; } } else res.inkHad = true; }
+    if (c) await H.store.put('scores', r);
+  }
   const done = new Set();
   for (const s of P.songs) {
     STOP(H.signal); H.tell && H.tell(n++ / P.songs.length, s.title); if (done.has(s)) continue; done.add(s);
     try {
       const files = s.files.filter((f) => SHEET.test(extOf(f.name)) && P.get(f)), f0 = files[0]; if (!f0) { res.failed.push(s.title); continue; } const same = byFile.get(f0.key || f0.name.toLowerCase()) || [s], b0 = P.get(f0), id0 = 'ms' + hash(f0.name + '|' + b0.size + (same.length > 1 ? '' : '|' + s.title));
       if (same.length > 1 && files.length === 1) {
-        same.forEach((q) => { done.add(q); of.set(q.id, { id: id0, name: q.title, mk: q.title.slice(0, 60) }); }); if (await had('scores', id0)) { res.had += same.length; continue; }
+        same.forEach((q) => { done.add(q); of.set(q.id, { id: id0, name: q.title, mk: q.title.slice(0, 60) }); }); if (await had('scores', id0)) { res.had += same.length; await late(id0, same, (R, i, p) => [R[0], p]); continue; }
         const marks = []; let notes = [], tr = {}; for (const q of same) { const o = pageOrder(q.files[0].order), a = o.length ? o[0] : 0; marks.push({ n: q.title.slice(0, 60), p: a }); q.marks.forEach((m) => marks.push({ n: `${q.title}: ${m.n}`.slice(0, 60), p: o.length ? o[Math.min(o.length - 1, Math.max(0, m.p - 1))] : Math.max(0, m.p - 1) })); const e = await extras(q); if (e.note) notes.push(q.title + ': ' + e.note.t); if (e.tracks) tr = { tracks: [...(tr.tracks || []), ...e.tracks], audio: tr.audio || e.audio, audioName: tr.audioName || e.audioName }; }
         const rec = { id: id0, ...base({ people: { col: same.flatMap((q) => q.people.col || []) } }, clean(f0.name), 'application/pdf', await b0.arrayBuffer(), f0.name.replace(/\.pdf$/i, '').replace(/_/g, ' ')), view: { marks: marks.sort((a, b) => a.p - b.p), ...tr, ...(notes.length ? { note: { t: notes.join('\n\n').slice(0, 4000), show: 0, s: 0 } } : {}) } };
-        const cs = [...new Set(same.flatMap((q) => q.people.composer || []))]; await put(rec, cs.length === 1 ? { composer: cs[0] } : {}); res.books++; res.pieces += same.length; continue;
+        const cs = [...new Set(same.flatMap((q) => q.people.composer || []))]; await draw(same, (i, p) => [rec, p]); await put(rec, cs.length === 1 ? { composer: cs[0] } : {}); res.books++; res.pieces += same.length; continue;
       }
-      of.set(s.id, { id: id0, name: s.title }); if (await had('scores', id0)) { res.had++; continue; }
+      const joined = files.length > 1 && files.every(isPic), at = (R, i, p) => (joined ? [R[0], i] : R[i] ? [R[i], p] : null); of.set(s.id, { id: id0, name: s.title }); if (await had('scores', id0)) { res.had++; await late(id0, [s], at); continue; }
       const own = info(s), view = await extras(s), pics = files.filter((f) => /^(jpe?g|png|webp|gif|bmp)$/.test(extOf(f.name))); let k = 0;
-      const jobs = pics.length > 1 && pics.length === files.length ? ['pics'] : files;
+      const jobs = joined ? ['pics'] : files, R = [];
       for (const f of jobs) {
         let rec; if (f === 'pics') { const L = []; for (const q of pics) L.push(await H.picture(P.get(q))); rec = base(s, clean(s.title) + '.pdf', 'application/pdf', await H.imagesPdf(L, { title: s.title, composer: own.composer || '' }).arrayBuffer()); }
         else { const e = extOf(f.name), txt = TEXT.test(e); rec = base(s, clean(txt || jobs.length < 2 ? s.title : s.title + ' ' + (k + 1)) + '.' + (txt && e !== 'txt' ? 'cho' : e), MIME[e] || (txt ? 'text/plain' : ''), await P.get(f).arrayBuffer(), k ? `${s.title} (${k + 1})` : ''); }
         const v = k ? {} : { ...view }, o = f === 'pics' ? [] : pageOrder(f.order); if (o.length && !(f.count && o.length === f.count && o.every((p, i) => p === i)) && extOf(f.name) === 'pdf') v.pages = o.map((p) => ({ p }));
-        if (!k && s.marks.length) v.marks = s.marks.map((m) => ({ n: m.n, p: o.length ? o[Math.min(o.length - 1, Math.max(0, m.p - 1))] : Math.max(0, m.p - 1) })); if (Object.keys(v).length) rec.view = v; await put({ id: k ? id0 + '-' + k : id0, ...(k ? { mp: id0 } : {}), ...rec }, { ...own }); k++;
-      } res.pieces++;
+        if (!k && s.marks.length) v.marks = s.marks.map((m) => ({ n: m.n, p: o.length ? o[Math.min(o.length - 1, Math.max(0, m.p - 1))] : Math.max(0, m.p - 1) })); if (Object.keys(v).length) rec.view = v; R.push({ id: k ? id0 + '-' + k : id0, ...(k ? { mp: id0 } : {}), ...rec }); k++;
+      } await draw([s], (i, p) => at(R, i, p)); for (const r of R) await put(r, { ...own }); res.pieces++;
     } catch (e) { if (e.name === 'AbortError' || /quota/i.test(e.name + e.message)) throw e; console.warn('MobileSheets', s.title, e); res.failed.push(s.title); }
   }
   if (H.setlists && P.sets.length) { const L = H.lists(); for (const s of P.sets) { const items = s.items.map((i) => of.get(i)).filter(Boolean), id = 'lm' + hash(s.name + P.sets.indexOf(s)), at = L.findIndex((x) => x.id === id); if (!items.length || at >= 0) continue; L.push({ id, name: s.name.slice(0, 80), items: items.map((x) => ({ ...x })) }); res.sets++; } H.saveLists(L); }

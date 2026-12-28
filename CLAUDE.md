@@ -85,6 +85,9 @@ Immer über `openMic()` in `js/mikro.js` öffnen, nie direkt: iPhone und iPad er
 ## Freie Noten (IMSLP)
 `js/imslp.js` (Suche, Ausgaben, Karte „PDF geladen?“). IMSLP antwortet anderen Seiten nicht, darum fragt der Worker (`cloudflare/worker.js`, `/noten` und `/noten/werk`); kennt er das noch nicht, sucht die App bei Wikidata. Die PDFs selbst nie über den Worker laden: Die Bedingungen müssen auf imslp.org bestätigt werden.
 
+## MobileSheets
+`js/msb.js` (Sicherung, Datenbank, Übernahme), `js/msann.js` (Eingezeichnetes; Test: `node tests/msann.test.mjs`). Das Format ist nicht öffentlich beschrieben: Gelesen wird nur, was bei allen Daten genau aufgeht, der Rest wird gezählt und gemeldet, nie geraten. „Aufbau kopieren“ nach der Übernahme liefert, was zum Verbessern nötig ist.
+
 ## Google
 `info/index.html` ist die Seite „Über Cantoro“ für Suchmaschinen und zum Weitergeben, dazu `robots.txt`, `sitemap.xml` und die Vorschau `icons/vorschau.jpg`. Kommt eine Hauptfunktion dazu, dort ergänzen.
 

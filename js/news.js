@@ -1,6 +1,10 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 198, items: [
+    'Aus MobileSheets kommt jetzt auch Eingezeichnetes mit: Stift, Textmarker, Texte und Linien, danach frei bearbeitbar. Das Format ist nicht öffentlich beschrieben, darum können einzelne Zeichen fehlen.',
+    'Schon übernommen? Lies die Sicherung noch einmal ein: Fehlende Sammlungen und Eingezeichnetes kommen dazu, nichts wird doppelt.',
+  ] },
   { v: 197, items: [
     'Neu: die Mappe. PDF, erkannte Noten, Bilder und Texte eines Stücks liegen zusammen und zählen als ein Eintrag. „Noten“ zeigt das Blatt, „Üben“ und „Editor“ nehmen die Noten dazu.',
     'Erkennst du die Noten aus einem PDF, landen sie von selbst in derselben Mappe. Vorhandene Stücke legst du über „Gleiche Titel zusammenlegen“ zusammen.',

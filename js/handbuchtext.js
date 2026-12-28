@@ -81,9 +81,11 @@ Gibt Android einen Ordner nicht frei, bietet die App an, die Dateien selbst ausz
     ['Umzug von MobileSheets', `In den Dateien **⋯ → Aus MobileSheets übernehmen**. Es gibt zwei Wege:
 
 - **Sicherung**: in MobileSheets eine Sicherung (.msb) machen oder Stücke als .msf teilen und die Datei öffnen.
-- **Ganzer Ordner**: den Ordner wählen, in dem MobileSheets seine Dateien speichert. Schalte vorher in MobileSheets unter Einstellungen → Speicher **Datenbankdatei verfügbar machen** ein, dann kommen auch Titel, Komponisten und Setlisten mit. Ohne sie kommen nur die Noten. Beginnt der Pfad mit Android/data, sperrt Android ihn: Dann in MobileSheets einen eigenen Ordner einstellen oder die Sicherung nehmen.
+- **Ganzer Ordner**: den Ordner wählen, in dem MobileSheets seine Dateien speichert. Schalte vorher in MobileSheets unter Einstellungen → Speicher **Datenbankdatei verfügbar machen** ein, dann kommen auch Titel, Komponisten, Setlisten und Eingezeichnetes mit. Ohne sie kommen nur die Noten. Beginnt der Pfad mit Android/data, sperrt Android ihn: Dann in MobileSheets einen eigenen Ordner einstellen oder die Sicherung nehmen.
 
-Noten, Angaben, Sammlungen, Lesezeichen, Setlisten und Tonspuren werden übernommen. Versteht Cantoro eine Sicherung nicht, erklärt es den Weg über den Ordner.`],
+Noten, Angaben, Sammlungen, Lesezeichen, Setlisten und Tonspuren werden übernommen. Mehrere Dateien eines Stücks kommen in eine Mappe.
+
+**Eingezeichnetes** (Stift, Textmarker, Texte, Linien) kommt mit, soweit Cantoro es lesen kann. Du änderst es danach wie selbst Gezeichnetes. MobileSheets beschreibt sein Format nicht: Manche Stempel und Formen fehlen deshalb, am Ende steht, wie viele. Hast du die Stücke früher schon übernommen, lies die Sicherung einfach noch einmal ein. Dann kommt nur das Fehlende dazu. Versteht Cantoro eine Sicherung nicht, erklärt es den Weg über den Ordner.`],
     ['Senden und empfangen', `Ein Stück, mehrere, eine Setliste oder eine ganze Sammlung verschickst du über ⋯ → **Senden**:
 
 - direkt an ein anderes Gerät mit Cantoro,
