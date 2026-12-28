@@ -1639,7 +1639,7 @@ const stage = setupStage({ view: docView, engine, store, pieces, settings, save:
       const pcm = await render(engine, sc, { expr: { on: settings.expr.on, human: settings.expr.human, beat: settings.expr.beat }, chordTones, countIn: count, mix: (gi) => ({ gain: !how ? 1 : how === 'loud' ? (own.includes(gi) ? 1 : 0.35) : own.includes(gi) ? 0 : 1, pan: 0 }) }, show); if (stop()) return null;
       return { blob: wav(pcm), lead: 0.15 + (count ? (k + (up ? k - up : 0)) * bt * comp : 0) };
     },
-    kind: (r) => (r.words ? 'text' : r.sheet ? 'score' : docKind(r)), next: () => (sets.running() ? sets.next() : null), setPos: () => (sets.running() ? sets.pos() : null), setPiece: () => (sets.running() ? sets.piece() : null), sets: (b) => sets.menu(b), recs: () => store.list().catch(() => []), line: (r) => metaLine(r), files: () => singHome(), midi: (l) => midiSend(l), names: () => store.list(),
+    audio: (id) => recToAudio(docView.rec, id), kind: (r) => (r.words ? 'text' : r.sheet ? 'score' : docKind(r)), next: () => (sets.running() ? sets.next() : null), setPos: () => (sets.running() ? sets.pos() : null), setPiece: () => (sets.running() ? sets.piece() : null), sets: (b) => sets.menu(b), recs: () => store.list().catch(() => []), line: (r) => metaLine(r), files: () => singHome(), midi: (l) => midiSend(l), names: () => store.list(),
     prev: () => { const s = docs.singPrev, now = slotId(); return slotOk(s) && slotId(s) !== now && !sets.running() ? { name: slotName(s), go: () => { docView.flush(); slotSet(s); syncSing(); } } : null; },
     open: async (id, pg = null) => { const r = await store.get('scores', id); if (!r) { toast('Dieses Stück gibt es nicht mehr.'); return; } if (docView.open_) docView.flush(); if (pg != null) r.dvPage = pg; await singOpen(r); },
     text: () => textDialog(docView.rec.id), pair: () => paar.panel(),
@@ -2048,7 +2048,7 @@ function libRow(r) {
       if (a === 'fav') { r.fav = !r.fav; store.put('scores', r).then(renderLibrary); return; }
       if (a === 'more') {
         popMenu(at, [['sheet', 'Noten anzeigen', '', () => singOpen(r)], ...(kind !== 'score' && !r.leer ? [['piano', 'Am Klavier öffnen', '', () => readAtKeys(r)]] : []), ...(kind === 'pdf' || kind === 'img' ? [['omr', 'Noten erkennen …', '', () => recoFile(r)]] : []), ...(kind === 'score' ? [['play', 'Üben', '', async () => { if (activeTab !== 'score') showTab('score'); await openStored(r.id); }], ['piano', 'Am Klavier öffnen', '', () => readAtKeys(r)], ['pen', 'Im Editor öffnen', '', async () => { if (activeTab !== 'score') showTab('score'); await openStored(r.id); notesView('edit'); }]] : []),
-          '-', ['rows', 'In Setliste aufnehmen …', '', () => sets.addTo(r, at)], ['layers', 'In Sammlung aufnehmen …', '', () => setTimeout(() => library.colMenu([r], at))], ...(kind === 'score' && !r.leer ? [['pdf', 'Als PDF speichern …', '', () => pdfDialog({ id: r.id, name: r.name })]] : []), ['share', 'Senden …', '', () => senden.open([r])], ['pen', 'Bearbeiten: Angaben, Seiten, Audio …', '', () => pieceDialog(r)], ['check', 'Auswählen', '', () => library.start([r])], ['plus', 'Mit anderen zusammenfügen …', '', () => { library.start([r]); toast('Wähle die anderen Stücke und tippe unten auf „Zusammenfügen“.', 3400); }], '-', ['copy', 'Verdoppeln', '', () => pieceTwin(r)], r.leer ? ['plus', 'Noten hinzufügen …', '', () => einlesen.fill(r)] : ['repeat', 'Datei austauschen …', '', () => pieceSwap(r)], ['plug', 'Per MIDI öffnen …', '', () => midiOpenDialog(r)], ['download', 'Originaldatei speichern', '', async () => { const x = await store.full(r); if (x) download(new Blob([x.data]), x.file, 'application/octet-stream'); }], ['trash', 'Löschen', '', () => pieceDrop(r)]]);
+          '-', ['rows', 'In Setliste aufnehmen …', '', () => sets.addTo(r, at)], ['layers', 'In Sammlung aufnehmen …', '', () => setTimeout(() => library.colMenu([r], at))], ...(kind === 'score' && !r.leer ? [['pdf', 'Als PDF speichern …', '', () => pdfDialog({ id: r.id, name: r.name })]] : []), ...((kind === 'score' && !r.leer) || (r.view && r.view.audio) ? [['wave', r.view && r.view.audio ? 'Tonspur im Audio-Editor öffnen' : 'Im Audio-Editor öffnen', '', () => recToAudio(r)]] : []), ['share', 'Senden …', '', () => senden.open([r])], ['pen', 'Bearbeiten: Angaben, Seiten, Audio …', '', () => pieceDialog(r)], ['check', 'Auswählen', '', () => library.start([r])], ['plus', 'Mit anderen zusammenfügen …', '', () => { library.start([r]); toast('Wähle die anderen Stücke und tippe unten auf „Zusammenfügen“.', 3400); }], '-', ['copy', 'Verdoppeln', '', () => pieceTwin(r)], r.leer ? ['plus', 'Noten hinzufügen …', '', () => einlesen.fill(r)] : ['repeat', 'Datei austauschen …', '', () => pieceSwap(r)], ['plug', 'Per MIDI öffnen …', '', () => midiOpenDialog(r)], ['download', 'Originaldatei speichern', '', async () => { const x = await store.full(r); if (x) download(new Blob([x.data]), x.file, 'application/octet-stream'); }], ['trash', 'Löschen', '', () => pieceDrop(r)]]);
         return;
       }
       if (r.leer) { einlesen.fill(r); return; }
@@ -5594,6 +5594,7 @@ function audioDialog(sc, labels, opt = {}) {
     <label class="srow">Format <select id="auFmt"><option value="mp3">MP3 (klein)</option><option value="wav">WAV (beste Qualität)</option></select></label>
     <label class="sw small"><input type="checkbox" id="auCount"><span>Einzählen</span></label>
     <label class="sw small"><input type="checkbox" id="auMetro"><span>Metronom durchgehend</span></label>
+    <button class="btn" type="button" data-ton>${ico('wave')} Im Audio-Editor mischen, jede Stimme auf einer Spur</button>
     <div class="au-prog hidden" id="auProg"><div><i></i></div><span></span></div>`, async () => {
     if (busy) return false;
     busy = true;
@@ -5619,6 +5620,7 @@ function audioDialog(sc, labels, opt = {}) {
   });
   d.querySelector('[data-ok]').textContent = 'Speichern';
   d.querySelector('[data-x]').addEventListener('click', () => { stop = true; });
+  d.querySelector('[data-ton]').onclick = () => { stop = true; d.remove(); toAudio({ sc, name: sc.title || 'Stück' }); };
   d.addEventListener('click', (e) => { if (e.target === d) stop = true; });
   if (many) d.querySelector('#auWhat').onchange = (e) => d.querySelector('#auHowRow').classList.toggle('hidden', e.target.value === 'all');
   return d;
@@ -7157,8 +7159,16 @@ function openTon() {
       docs: () => docs.order.map((id) => [id, docTitle(id)]), read: async (id) => { if (isRef(id)) await refToDoc(id); return id === docs.active ? editor.sc : readDoc(id); },
       playOpt: () => ({ expr: { on: settings.expr.on, human: settings.expr.human, beat: settings.expr.beat }, chordTones }), places: () => EXP_TO, place: expTo, deliver: (blob, name, to, many) => deliver(blob, name, many, to),
       toNotes: (buf, name) => { showTab('edit'); $('edA2N').click(); a2nFromAudio(buf, name); },
+      askPiece: async () => { const l = (await store.list()).sort((a, b) => (b.opened || 0) - (a.opened || 0)); if (!l.length) { toast('Es liegen noch keine Stücke in den Dateien.', 2600); return null; } return new Promise((ok) => { const d = libDialog('An welches Stück?', `<input type="search" placeholder="Suchen" aria-label="Stück suchen"><div class="pc-l">${l.map((r) => `<button class="btn" data-id="${esc(r.id)}">${esc(r.name)}</button>`).join('')}</div>`, () => false); d.querySelector('[data-ok]').remove(); const done = (v) => { d.remove(); ok(v); }; d.addEventListener('click', (e) => { const b = e.target.closest('[data-id]'); if (b) done(b.dataset.id); else if (e.target === d || e.target.closest('[data-x]')) done(null); }); d.querySelector('input').oninput = (e) => { const q = e.target.value.trim().toLowerCase(); d.querySelectorAll('[data-id]').forEach((b) => b.classList.toggle('hidden', !!q && !b.textContent.toLowerCase().includes(q))); }; }); },
+      attach: async (blob, name, pid) => { const id = 'a' + Date.now(); await store.put('recordings', { id, kind: 'audio', name, blob, mime: blob.type || 'audio/mpeg', created: Date.now() }); if (docView.rec && docView.rec.id === pid) docView.flush(); const r = await store.get('scores', pid); if (!r) return 'Das Stück gibt es nicht mehr, der Ton liegt bei den Tonspuren.'; const v = (r.view = r.view || {}); v.tracks = [...(v.tracks || (v.audio ? [{ id: v.audio, name: v.audioName || 'Aufnahme' }] : [])), { id, name }]; v.audio = id; v.audioName = name; await store.put('scores', r); return `Hängt jetzt an „${r.name}“ (Noten → Mitlaufen).`; },
     });
   }).catch((e) => { tonLoad = null; toast('Der Audio-Editor lädt gerade nicht: ' + e.message, 4000); })).then(() => ton && activeTab === 'audio' && ton.show());
+}
+/** other parts of the app hand over sound or a piece: it becomes a project of its own */
+async function toAudio({ list, sc, name }) { $('library').classList.add('hidden'); if (activeTab !== 'audio') showTab('audio'); await openTon(); if (!ton) return; if (sc) await ton.bringPiece(sc, name); else await ton.bring(list, name); }
+async function recToAudio(r, only = null) { // the sound files of a piece, or its voices
+  const v = r.view || {}, l = (v.tracks || (v.audio ? [{ id: v.audio, name: v.audioName || 'Aufnahme' }] : [])).filter((x) => !only || x.id === only), list = []; for (const x of l) { const a = await store.get('recordings', x.id).catch(() => null); if (a && a.blob) list.push({ name: x.name || a.name || 'Aufnahme', blob: a.blob }); }
+  if (list.length) return toAudio({ list, name: r.name }); const x = await store.get('scores', r.id); if (!x || docKind(x) !== 'score') { toast('Zu diesem Stück gibt es keine Tonspur.', 2600); return; } const sc = fromMusicXML(await fileToMusicXML(x.data, x.file)); if (x.settings && x.settings.transpose) transposeScore(sc, x.settings.transpose); return toAudio({ sc, name: r.name });
 }
 $('eaArr').onclick = () => openArrange('satb');
 $('eaPlayCh').onchange = () => { editor.playChords = $('eaPlayCh').checked; };

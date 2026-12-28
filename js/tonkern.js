@@ -14,7 +14,7 @@ export const endOf = (p) => p.tracks.reduce((m, t) => Math.max(m, trackEnd(t)), 
 
 /** the clips cut in two at x */
 export function splitAt(t, x) {
-  const out = []; for (const c of t.clips) { const k = x - c.at; if (k > 0 && k < c.len) out.push({ ...c, len: k }, { ...c, id: uid('c'), at: x, off: c.off + k, len: c.len - k }); else out.push(c); }
+  const out = []; for (const c of t.clips) { const k = x - c.at; if (k > 0 && k < c.len) { const l = { ...c, len: k }, r = { ...c, id: uid('c'), at: x, off: c.off + k, len: c.len - k }; delete l.fo; delete r.fi; out.push(l, r); } else out.push(c); }
   t.clips = out.sort(byAt); return t;
 }
 /** what lies between a and b, starting at 0 */
@@ -25,15 +25,17 @@ export function sliceOf(t, a, b) {
 /** takes a … b away; close: what follows moves up */
 export function cutOut(t, a, b, close = true) {
   if (b <= a) return t; splitAt(t, a); splitAt(t, b);
-  t.clips = t.clips.filter((c) => !(c.at >= a && c.at + c.len <= b)); if (close) for (const c of t.clips) if (c.at >= b) c.at -= b - a; return t;
+  t.clips = t.clips.filter((c) => !(c.at >= a && c.at + c.len <= b)); if (close) { for (const c of t.clips) if (c.at >= b) c.at -= b - a; if (t.env && t.env.length) { const x = envAt(t.env, a), y = envAt(t.env, b); t.env = [...t.env.filter((p) => p[0] < a), [a, x], ...(Math.abs(x - y) > 0.01 ? [[a + 1, y]] : []), ...t.env.filter((p) => p[0] > b).map((p) => [p[0] - b + a, p[1]])]; } } return t;
 }
 /** clips (from sliceOf) at x; push: what follows makes room, else it is written over */
 export function insertAt(t, x, clips, len, push = true) {
-  if (push) { splitAt(t, x); for (const c of t.clips) if (c.at >= x) c.at += len; } else cutOut(t, x, x + len, false);
+  if (push) { splitAt(t, x); for (const c of t.clips) if (c.at >= x) c.at += len; if (t.env && t.env.length) { const v = envAt(t.env, x); t.env = [...t.env.filter((p) => p[0] < x), [x, v], [x + len, v], ...t.env.filter((p) => p[0] > x).map((p) => [p[0] + len, p[1]])]; } } else cutOut(t, x, x + len, false);
   t.clips.push(...clips.map((c) => ({ ...c, id: uid('c'), at: c.at + x }))); t.clips.sort(byAt); return t;
 }
 /** a … b becomes one new clip that may be longer or shorter */
-export function replaceRange(t, a, b, src, len) { cutOut(t, a, b, true); return insertAt(t, a, [newClip(src, 0, 0, len)], len, true); }
+export function replaceRange(t, a, b, src, len) { const E = t.env, f = len / Math.max(1, b - a); delete t.env; cutOut(t, a, b, true); insertAt(t, a, [newClip(src, 0, 0, len)], len, true); if (E) t.env = E.map(([x, v]) => [x <= a ? x : x >= b ? x + len - b + a : Math.round(a + (x - a) * f), v]); return t; }
+/** the volume curve of a track at x, in dB: a line from point to point */
+export function envAt(E, x) { if (!E || !E.length) return 0; if (x <= E[0][0]) return E[0][1]; for (let i = 1; i < E.length; i++) if (x < E[i][0]) { const [a, u] = E[i - 1], [b, v] = E[i]; return u + ((v - u) * (x - a)) / Math.max(1, b - a); } return E[E.length - 1][1]; }
 /** a clip to another place, maybe on another track; it lies over what is there */
 export function moveClip(p, id, to, at) {
   const from = p.tracks.find((t) => t.clips.some((c) => c.id === id)), c = from && from.clips.find((x) => x.id === id), T = p.tracks.find((t) => t.id === to) || from; if (!c) return p;
@@ -48,14 +50,16 @@ export function trimClip(t, id, side, x, srcLen) {
 }
 /** clips that go on without a break in the same source become one again */
 export function joined(clips) {
-  const out = []; for (const c of [...clips].sort(byAt)) { const p = out[out.length - 1]; if (p && p.src === c.src && p.g === c.g && p.at + p.len === c.at && p.off + p.len === c.off) p.len += c.len; else out.push({ ...c }); } return out;
+  const out = []; for (const c of [...clips].sort(byAt)) { const p = out[out.length - 1]; if (p && p.src === c.src && p.g === c.g && !p.fo && !c.fi && p.at + p.len === c.at && p.off + p.len === c.off) p.len += c.len; else out.push({ ...c }); if (out[out.length - 1] !== p || !p) continue; if (c.fo) p.fo = c.fo; } return out;
 }
 const RAMP = 132; // 3 ms: a cut in the middle of a wave must not click
+/** how long a clip swells and dies away; both together never longer than the clip */
+export function fades(c) { let fi = Math.max(0, c.fi || 0), fo = Math.max(0, c.fo || 0); if (fi + fo > c.len) { const f = c.len / (fi + fo); fi = Math.floor(fi * f); fo = Math.floor(fo * f); } return { fi, fo }; }
 /** the clips as they are played: { at, off, len, g, src, in, out } with the lengths of the tiny ramps at hard cuts */
 export function pieces(t, srcOf) {
   const L = joined(t.clips), val = (c, k) => { const s = srcOf(c.src); let v = 0; for (let i = 0; s && i < s.numberOfChannels; i++) v += (s.getChannelData(i)[c.off + k] || 0) / s.numberOfChannels; return v * c.g; };
   const flows = (p, c) => { if (!p || !c || p.at + p.len !== c.at) return false; const a = val(p, p.len - 1), b = val(c, 0); return Math.abs(b - a) <= 0.006 + 2 * Math.max(Math.abs(a - val(p, p.len - 2)), Math.abs(val(c, 1) - b)); };
-  return L.map((c, i) => { const s = srcOf(c.src), r = Math.min(RAMP, c.len >> 1); return { ...c, in: c.off === 0 && !(L[i - 1] && L[i - 1].at + L[i - 1].len === c.at) ? 0 : flows(L[i - 1], c) ? 0 : r, out: s && c.off + c.len >= s.length && !(L[i + 1] && c.at + c.len === L[i + 1].at) ? 0 : flows(c, L[i + 1]) ? 0 : r }; });
+  return L.map((c, i) => { const s = srcOf(c.src), r = Math.min(RAMP, c.len >> 1); const e = fades(c), I = (v) => Math.max(v, e.fi), O = (v) => Math.max(v, e.fo); return { ...c, in: I(c.off === 0 && !(L[i - 1] && L[i - 1].at + L[i - 1].len === c.at) ? 0 : flows(L[i - 1], c) ? 0 : r), out: O(s && c.off + c.len >= s.length && !(L[i + 1] && c.at + c.len === L[i + 1].at) ? 0 : flows(c, L[i + 1]) ? 0 : r) }; });
 }
 /** the sound of a track between a and b, without its effects: [left] or [left, right] */
 export function rangeSound(t, a, b, srcOf) {
@@ -100,3 +104,19 @@ export function pack(s) {
   const f = 32767 / top; for (let k = 0; k < K; k++) { const d = s.getChannelData(k); for (let i = 0, j = k * n; i < n; i++, j++) out[j] = Math.round(d[i] * f); } return { ch: K, n, top, data: out.buffer };
 }
 export function unpack({ ch, n, top, data }) { const a = new Int16Array(data), f = top / 32767; return Array.from({ length: ch }, (_, k) => { const o = new Float32Array(n); for (let i = 0, j = k * n; i < n; i++, j++) o[i] = a[j] * f; return o; }); }
+
+// ---------- places ----------
+/** a soft passage between two clips that touch: the sound around the cut, one dying away while the other swells. → { a, b, ch } or null if there is nothing left to use */
+export function crossfade(l, r, srcOf, want = SR) {
+  const S1 = srcOf(l.src), S2 = srcOf(r.src), x = r.at; if (!S1 || !S2 || l.at + l.len !== x) return null; const d = Math.min(want >> 1, S1.length - l.off - l.len, r.off, l.len >> 1, r.len >> 1); if (d < SR / 200) return null;
+  const n = d * 2, K = Math.max(S1.numberOfChannels, S2.numberOfChannels), ch = Array.from({ length: K }, (_, k) => { const a = S1.getChannelData(Math.min(k, S1.numberOfChannels - 1)), b = S2.getChannelData(Math.min(k, S2.numberOfChannels - 1)), o = new Float32Array(n), p = l.off + l.len - d, q = r.off - d; for (let i = 0; i < n; i++) { const t = ((i + 0.5) / n) * (Math.PI / 2); o[i] = a[p + i] * l.g * Math.cos(t) + b[q + i] * r.g * Math.sin(t); } return o; }); return { a: x - d, b: x + d, ch };
+}
+/** places of rest: [[from, to] …] at least `min` seconds long and clearly quieter than the rest */
+export function pauses(ch, { min = 1.5, under = 26 } = {}) {
+  const H = 2205, n = ch[0].length, N = Math.floor(n / H), E = new Float32Array(N); for (let k = 0; k < N; k++) { let e = 0; for (const c of ch) for (let i = k * H, z = i + H; i < z; i += 2) e += c[i] * c[i]; E[k] = 10 * Math.log10(e / (H * ch.length) * 2 + 1e-10); }
+  const S = [...E].sort((a, b) => a - b), lim = Math.max(-58, Math.min(S[Math.floor(N * 0.85)] - under, -20)), out = []; let a = -1; for (let k = 0; k <= N; k++) { const q = k < N && E[k] < lim; if (q && a < 0) a = k; if (!q && a >= 0) { if ((k - a) * H >= min * SR) out.push([a * H, k * H]); a = -1; } } return out;
+}
+/** marks move along when all of a project is cut or gets longer */
+export function shiftMarks(L, a, b, by) { return (L || []).filter((m) => !(by < 0 && m.x > a && m.x < b)).map((m) => (m.x >= b ? { ...m, x: m.x + by } : m)); }
+/** the parts between the marks: [{ name, a, b }] */
+export function parts(L, end) { const M = [...(L || [])].filter((m) => m.x < end).sort((a, b) => a.x - b.x), out = []; if (!M.length || M[0].x > SR / 2) M.unshift({ x: 0, name: 'Anfang' }); M.forEach((m, i) => { const b = M[i + 1] ? M[i + 1].x : end; if (b - m.x > SR / 10) out.push({ name: m.name, a: m.x, b }); }); return out; }

@@ -1,6 +1,15 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 189, items: [
+    'Audio: „Probe hören“ ist neu. Die Stelle läuft im Kreis, Regler wirken sofort, und „Vorher / Nachher“ zeigt den Unterschied. Auch gespeicherte Aufnahmen kann man vor dem Laden anhören.',
+    'Audio: Töne begradigen und eine zweite Stimme dazu singen lassen, passend zur Tonart (für einzelne Stimmen).',
+    'Audio: Lautstärke als Kurve zeichnen, Stücke an den Ecken ein- und ausblenden, zwei Stücke weich ineinander übergehen lassen.',
+    'Audio: Mischpult mit Pegeln, Klangregler zum Ziehen, Vorlagen für Stimme, Chor und Klavier, Begrenzer und Lautheitsmesser.',
+    'Audio: Kompressor, Knackser entfernen, scharfes S mildern, laut und leise angleichen, Chor-Effekt und mehr.',
+    'Audio: Lange Proben an den Pausen in Teile zerlegen und jeden Teil als eigene Datei speichern. Tempo erkennen. Nur eine ausgewählte Stelle neu aufnehmen.',
+    'Audio und der Rest: In den Dateien (⋯), beim Üben, im Notensatz und beim Mitlaufen öffnet ein Knopf das Stück im Audio-Editor. Die fertige Mischung lässt sich an ein Stück hängen.',
+  ] },
   { v: 188, items: [
     'Arrangieren neu aufgeteilt: Links die Auswahl, rechts oben das Bild mit den Stimmen, darunter die Noten in einem eigenen Fenster. Beim Abspielen laufen Bild und Noten immer mit dem Cursor mit, auch am Handy.',
     'Arrangieren: Der Knopf mit den Reglern blendet die Auswahl links aus. Dann haben die Noten die ganze Breite.',

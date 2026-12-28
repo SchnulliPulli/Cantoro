@@ -351,15 +351,33 @@ Mit **Spur** (+) kommen weitere dazu. Alles bleibt auf deinem Gerät.`, ['Audio 
 3. **Teilen** schneidet am Cursor. Mit **Verschieben** legst du die Teile an eine andere Stelle oder auf eine andere Spur und ziehst sie an den Rändern kürzer oder länger.
 
 Zwei Finger vergrößern, am PC \`Strg\` und Mausrad. Jeder Schritt lässt sich zurücknehmen, die Aufnahme selbst geht nie verloren.`],
-    ['Effekte', `**Effekte** gelten für die Auswahl, ohne Auswahl für die ganze Spur. **Vorhören** spielt ein paar Sekunden zur Probe.
+    ['Effekte und Probe hören', `**Effekte** gelten für die Auswahl, ohne Auswahl für die ganze Spur. **Probe hören** spielt ein paar Sekunden im Kreis. Dabei kannst du die Regler verstellen und mit **Vorher / Nachher** vergleichen. Erst **Anwenden** ändert etwas.
 
-- Lauter, leiser, volle Lautstärke, ein- und ausblenden
-- **Rauschen mindern**: am besten vorher eine Stelle nur mit Rauschen auswählen und als Probe merken
-- Brummen, Trittschall und Wind entfernen
-- Tonhöhe oder Tempo ändern, ohne dass sich das andere ändert
-- Solostimme leiser, Stille am Rand abschneiden, rückwärts, Mono
+- **Lautstärke**: lauter, einheitliche Lautheit, laut und leise angleichen, Kompressor, Begrenzer
+- **Reparieren**: Rauschen, Knackser, Brummen, Trittschall, scharfes S, Pausen still machen. Beim Rauschen hilft eine Probe: vorher eine Stelle nur mit Rauschen auswählen und merken
+- **Stimme**: Töne begradigen, eine zweite Stimme dazu, Tonhöhe oder Tempo ändern
+- **Klang**: Wärme, Chor-Effekt, Breite, Tonbereich
 
 Sollen Schnitte und Effekte für alle Spuren zusammen gelten: **Spur → Schnitte und Effekte für alle Spuren**.`],
+    ['Töne begradigen und zweite Stimme', `Beides geht nur mit **einer einzelnen Stimme** oder einem einstimmigen Instrument, nicht mit Chor oder Akkorden. Cantoro sucht die Tonart selbst, du kannst sie ändern.
+
+**Wie genau** sagt, wie nah der Ton an die richtige Höhe rückt. **Weich** lässt Vibrato und Schleifer stehen. **Zweite Stimme dazu** singt dieselbe Melodie zum Beispiel eine Terz höher und legt sie auf eine neue Spur.`],
+    ['Lautstärke-Kurve und Blenden', `**Kurve** zeigt auf jeder Spur eine Linie. Antippen setzt einen Punkt, Ziehen verschiebt ihn, ein Tipp auf den Punkt öffnet Wert und Löschen. So wird zum Beispiel die Begleitung leiser, solange jemand singt.
+
+Mit **Verschieben** hat jedes Stück oben zwei kleine Punkte: nach innen ziehen blendet ein oder aus. Unter **Mehr → Weicher Übergang** gehen zwei Stücke ineinander über, die sich berühren.`],
+    ['Mischpult', `**Mischpult** zeigt alle Spuren mit Reglern und Pegeln und rechts die Summe. M schaltet stumm, S lässt nur diese Spur klingen. Das Regler-Zeichen öffnet den Klang: Klangregler zum Ziehen, fertige Vorlagen, Kompressor, Hall und Echo.
+
+Der **Begrenzer** der Summe verhindert, dass es verzerrt. **Lautheit messen** sagt, wie laut die Mischung wirkt, und stellt sie auf Wunsch richtig ein.`],
+    ['Probe aufteilen, Marken', `**Mehr → Pausen finden** zerlegt einen langen Mitschnitt: An jeder Pause entsteht eine Marke. Eigene Marken setzt der Knopf mit der Nadel (Taste K). Oben im Lineal antippen: umbenennen, bis zur nächsten auswählen, löschen.
+
+Unter **Ausgeben → Jeder Abschnitt zwischen den Marken** bekommst du aus jedem Teil eine eigene Datei mit dem Namen der Marke.`],
+    ['Takte und Tempo', `**Mehr → Tempo erkennen** hört, wie schnell eine Aufnahme ist. Danach zeigt das Lineal Takte, das Metronom läuft mit und Schnitte rasten auf den Schlägen ein. Du kannst die Aufnahme auch auf ein anderes Tempo bringen. Freies Tempo ohne klaren Schlag geht nicht.`],
+    ['Nur eine Stelle neu aufnehmen', `Die misslungene Stelle auswählen und **Aufnehmen** drücken. Die Musik beginnt kurz davor, aufgenommen wird nur die Auswahl, danach hört die Aufnahme von selbst auf.`],
+    ['Verbunden mit dem Rest der App', `- **Dateien → ⋯ → Im Audio-Editor öffnen**: die Stimmen eines Stücks oder seine Tonspur
+- **Als Audio speichern** im Üben und im Notensatz → „Im Audio-Editor mischen“
+- **Noten → Mitlaufen**: Das Wellen-Zeichen öffnet die Tonspur hier
+- **Ausgeben → Wohin → An ein Stück hängen**: Die fertige Mischung liegt gleich zum Mitlaufen beim Stück
+- **Ausgeben → In Noten umwandeln**`],
     ['Mischen', '**M** macht eine Spur stumm, **S** spielt nur sie. Der Regler-Knopf (oder der Name) öffnet Lautstärke, links/rechts, Tiefen, Mitten, Höhen, Kompressor, Hall und Echo. Das hörst du sofort, und es lässt sich immer wieder ändern.'],
     ['Aufnehmen', 'Der rote Knopf nimmt am Cursor auf eine freie Spur auf, die anderen Spuren spielen mit. Nimm dafür Kopfhörer. Das Metronom daneben zählt auf Wunsch einen Takt vor. Liegt deine Aufnahme immer etwas zu spät (oft bei Bluetooth), stell dort **Aufnahme verschieben** ein.'],
     ['Ausgeben und merken', '**Ausgeben** macht eine MP3- oder WAV-Datei: alles gemischt, nur die Auswahl oder jede Spur einzeln. **In Noten umwandeln** schickt die Aufnahme an den Notensatz. Projekte merkt sich die App von selbst, sie stehen unter dem Namen oben rechts. Sie sind nicht Teil der Sicherung: Was wichtig ist, bitte ausgeben.'],
