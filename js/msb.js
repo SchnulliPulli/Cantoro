@@ -237,7 +237,7 @@ export async function takeOver(P, H) {
         let rec; if (f === 'pics') { const L = []; for (const q of pics) L.push(await H.picture(P.get(q))); rec = base(s, clean(s.title) + '.pdf', 'application/pdf', await H.imagesPdf(L, { title: s.title, composer: own.composer || '' }).arrayBuffer()); }
         else { const e = extOf(f.name), txt = TEXT.test(e); rec = base(s, clean(txt || jobs.length < 2 ? s.title : s.title + ' ' + (k + 1)) + '.' + (txt && e !== 'txt' ? 'cho' : e), MIME[e] || (txt ? 'text/plain' : ''), await P.get(f).arrayBuffer(), k ? `${s.title} (${k + 1})` : ''); }
         const v = k ? {} : { ...view }, o = f === 'pics' ? [] : pageOrder(f.order); if (o.length && !(f.count && o.length === f.count && o.every((p, i) => p === i)) && extOf(f.name) === 'pdf') v.pages = o.map((p) => ({ p }));
-        if (!k && s.marks.length) v.marks = s.marks.map((m) => ({ n: m.n, p: o.length ? o[Math.min(o.length - 1, Math.max(0, m.p - 1))] : Math.max(0, m.p - 1) })); if (Object.keys(v).length) rec.view = v; await put({ id: k ? id0 + '-' + k : id0, ...rec }, { ...own }); k++;
+        if (!k && s.marks.length) v.marks = s.marks.map((m) => ({ n: m.n, p: o.length ? o[Math.min(o.length - 1, Math.max(0, m.p - 1))] : Math.max(0, m.p - 1) })); if (Object.keys(v).length) rec.view = v; await put({ id: k ? id0 + '-' + k : id0, ...(k ? { mp: id0 } : {}), ...rec }, { ...own }); k++;
       } res.pieces++;
     } catch (e) { if (e.name === 'AbortError' || /quota/i.test(e.name + e.message)) throw e; console.warn('MobileSheets', s.title, e); res.failed.push(s.title); }
   }

@@ -152,11 +152,11 @@ const plainName = (t) => String(t || '').replace(/ \((PDF|Notensatz)\)$/, '').tr
 const GENERATED = /\/Scan( \d+)?\/|\(Notensatz\)( \(\d+\))?\.(musicxml|pdf|cantoro\.json)$/i;
 function songPlan(recs, folders) {
   if (!songDirs()) return null;
-  const byName = new Map(), rec = new Map(), snd = new Map(), used = new Set(), scan = new Map(), low = (t) => t.toLowerCase();
+  const front = new Map(recs.map((r) => [r.id, r])), byName = new Map(), rec = new Map(), snd = new Map(), used = new Set(), scan = new Map(), low = (t) => t.toLowerCase();
   const dirFor = (title, folder = '') => { const n = safeName(plainName(title) || 'Ohne Titel', 60), f = folderPath(folders, folder); return 'Lieder/' + (f ? f + '/' : '') + n; };
   const known = new Map(), same = (d) => { const k = low(d); if (!known.has(k)) known.set(k, d); return known.get(k); }; // no "Ave Maria" beside "ave maria"
   for (const r of recs) {
-    const d = same(dirFor(r.song || r.name, r.folder)), n = low(plainName(r.name)); rec.set(r.id, d); if (!byName.has(n)) byName.set(n, d);
+    const d = same(dirFor((front.get(r.mp) || r).song || (front.get(r.mp) || r).name, r.folder)), n = low(plainName(r.name)); rec.set(r.id, d); if (!byName.has(n)) byName.set(n, d);
     for (const a of [r.view && r.view.audio, ...((r.view && r.view.tracks) || []).map((t) => t && t.id)]) if (a && !snd.has(a)) snd.set(a, d);
   }
   const byTitle = (t) => byName.get(low(plainName(t))) || same(dirFor(t));

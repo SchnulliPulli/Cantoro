@@ -55,6 +55,15 @@ Anders als bei Ordnern kann ein Stück **in mehreren Sammlungen** liegen, zum Be
 Eine Sammlung lässt sich über ⋯ auch nacheinander öffnen, senden oder zur Setliste machen. **Setlisten** sind für Auftritte da: Dort zählt die Reihenfolge.
 
 Über den Stücken gibt es genau drei Knöpfe: links, wie sie geordnet sind (nach Sammlungen, alle in einer Liste oder z. B. nach Komponisten), in der Mitte die Reihenfolge, rechts Kacheln oder Liste. Die Suche findet immer alle Stücke.`],
+    ['Die Mappe: alles zu einem Stück', `Zu einem Stück gehören oft mehrere Dateien: das PDF, die erkannten Noten, ein Foto, der Text. In einer **Mappe** liegen sie zusammen und sind in der Liste ein Eintrag. Die Zahl neben dem Stück sagt, wie viele es sind. Antippen zeigt sie.
+
+- **Dazulegen**: am Stück ⋯ → **Weitere Datei dazulegen**, vom Gerät oder aus deinen Dateien.
+- **Von selbst**: Erkennst du die Noten aus einem PDF deiner Dateien und speicherst sie, kommen sie in dieselbe Mappe.
+- **Öffnen**: „Noten“ zeigt die Datei, die vorn steht. „Üben“ und „Editor“ nehmen die Noten dazu.
+- **Ändern**: Im Fenster der Mappe stellst du über ⋯ eine andere Datei nach vorn, nimmst eine heraus oder löschst sie.
+- **Alte Stücke**: Der Knopf links über den Stücken → **Gleiche Titel zusammenlegen** findet PDFs und Noten mit gleichem Titel. Du kannst auch mehrere auswählen und auf **Mappe** tippen.
+
+Jede Datei behält ihr Eingezeichnetes. Senden und Löschen gelten für die ganze Mappe.`],
     ['Verschieben und mehrere auswählen', `- **Verschieben**: Stück oder Sammlung auf eine Sammlung ziehen. Am Handy und Tablet erst kurz gedrückt halten, dann ziehen.
 - **Mehrere**: Stücke auswählen und dann in Sammlungen oder eine Setliste legen, Angaben ändern, zusammenfügen, senden oder löschen.`],
     ['Angaben, Seiten, Audio und MIDI eines Stücks', `Das Fenster kommt bei jedem neuen Stück und später über ⋯ → **Bearbeiten**. Es hat drei Reiter:

@@ -1,6 +1,10 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 197, items: [
+    'Neu: die Mappe. PDF, erkannte Noten, Bilder und Texte eines Stücks liegen zusammen und zählen als ein Eintrag. „Noten“ zeigt das Blatt, „Üben“ und „Editor“ nehmen die Noten dazu.',
+    'Erkennst du die Noten aus einem PDF, landen sie von selbst in derselben Mappe. Vorhandene Stücke legst du über „Gleiche Titel zusammenlegen“ zusammen.',
+  ] },
   { v: 196, items: [
     'Dateien: Ordner und Sammlungen sind jetzt eins. Es heißt Sammlung, sieht aus wie ein Ordner, und ein Stück kann in mehreren liegen. Deine Ordner und Sammlungen sind alle noch da.',
     'Am Stück über ⋯: „Sammlungen“ mit Häkchen und „Aus dieser Sammlung nehmen“.',

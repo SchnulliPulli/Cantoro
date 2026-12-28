@@ -46,7 +46,7 @@ export function setupSend({ store, dialog, toast, esc, ico, folders, setFolders,
       on(true);
       try {
         if (go === 'pack') { const z = await pack(L, F, o, say, () => !d.isConnected); if (!z) return; download(z, `${safe(title)}.cantoro.zip`); d.remove(); toast(`Gespeichert (${mb(z.size)}). In Cantoro mit „Öffnen“ laden.`, 4000); }
-        else { const files = as === 'pdf' ? await pdfs(L, d.querySelector('[data-ann]').checked, say, () => !d.isConnected) : await originals(L); if (!d.isConnected) return; hand(d, files, title); }
+        else { const files = as === 'pdf' ? await pdfs(L.filter((r) => !r.mp || !L.some((x) => x.id === r.mp)), d.querySelector('[data-ann]').checked, say, () => !d.isConnected) : await originals(L); if (!d.isConnected) return; hand(d, files, title); }
       } catch (x) { console.error(x); say('Das ging nicht: ' + x.message); on(false); }
     });
     return d;
@@ -108,7 +108,7 @@ export function setupSend({ store, dialog, toast, esc, ico, folders, setFolders,
       want: (id) => !(how === 'skip' && have.has(id)),
       put: async (meta, data) => {
         const id = !meta.id || (have.has(meta.id) && how === 'both') ? uid() : meta.id, old = have.has(id) ? all.find((r) => r.id === id) : null, r = { ...clean(meta), id, name: String(meta.name || 'Noten').slice(0, 200), data, added: Date.now(), opened: Date.now(), settings: meta.settings || {} }, at = insOf(meta).map((q) => map.get(q)).filter(Boolean); r.folder = ''; delete r.in; setIns(r, at.length ? at : old ? insOf(old) : []);
-        if (!old) r.fav = false; else r.fav = !!old.fav; await store.put('scores', r); to.set(meta.id, id); k++; last = r;
+        if (!old) r.fav = false; else r.fav = !!old.fav; if (r.mp) { const f = to.get(r.mp) || (have.has(r.mp) ? r.mp : ''); if (f && f !== id) r.mp = f; else delete r.mp; } await store.put('scores', r); to.set(meta.id, id); k++; last = r;
       },
       done: () => {
         if (SL.length) { const M = lists().slice(); for (const s of SL) { const items = (s.items || []).map((x) => (x.brk ? x : { ...x, id: to.get(x.id) || (have.has(x.id) ? x.id : null) })).filter((x) => x.brk || x.id); if (items.length) M.push({ ...s, id: uid('l'), items }); } setLists(M); }

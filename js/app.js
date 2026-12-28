@@ -48,7 +48,8 @@ import { recogniseSmart, omrReady } from './omr.js';
 import { initKontext } from './kontext.js';
 import { setupReader } from './klavnoten.js';
 import { setupTree } from './filetree.js';
-import { insOf, moveIns, takeCols } from './sammlung.js';
+import { insOf, setIns, moveIns, takeCols } from './sammlung.js';
+import { setupMappe, mappen } from './mappe.js';
 import { setupDrag, setupOutside } from './ziehen.js';
 import { setupRegister } from './register.js';
 import { pack, picture, newJob, saveJob, savePage, dropJob, openJobs, loadJob, savePics, loadPics, putScan, getScan, allScans, dropScan, noteScan, inWorker, countLern, dropLern } from './scanstore.js';
@@ -1519,7 +1520,7 @@ const docView = new DocView($('docView'), {
     docView.close();
     omr.fromDoc = null;
     omrOpen(true);
-    omr.title = String(info.name).replace(/\.(pdf|png|jpe?g|webp|gif)$/i, '') + (rec ? '' : ` – S. ${info.page}`);
+    omr.src = info.id || ''; omr.title = String(info.name).replace(/\.(pdf|png|jpe?g|webp|gif)$/i, '') + (rec ? '' : ` – S. ${info.page}`);
     omr.at = rec ? info.page - 1 : 0; omrFiles([file]);
   },
 });
@@ -1534,6 +1535,8 @@ function slotSet(s) { const was = slot(); if (was && slotId(was) !== slotId(s)) 
 /** from the notes to the stand: the piece of the tab comes along */
 function slotFromTab() {
   const id = docs.active, m = docs.meta[id] || {}; if (sets.running() || !id || (!isRef(id) && docBlank())) return; const r = m.ref;
+  const front = r && r.kind === 'file' && !m.dirty ? mpNow.of(r.id)[0] : null; // the piece lies in a folder with a PDF in front: back to that sheet
+  if (front && front.id !== r.id && !front.leer && docKind(front) !== 'score') { slotSet({ ref: { kind: 'file', id: front.id, doc: 1 }, name: front.name }); return; }
   slotSet(r && r.kind !== 'gen' ? { ref: r, name: m.name || 'Stück' } : !r && m.piece && !m.dirty ? { ref: { kind: 'file', id: m.piece }, name: docTitle(id) } : { tab: id });
 }
 /** and back: the piece on the stand gets its tab; false for a PDF or a picture */
@@ -1597,7 +1600,8 @@ async function syncSing(force = false) {
 }
 let singT = 0; addEventListener('resize', () => { clearTimeout(singT); singT = setTimeout(() => { if (activeTab === 'sing' && docView.rec && docView.rec.sheet && singFit()) { const [w, h] = docView.rec.shot || []; if (!w || Math.abs(w / h - innerWidth / innerHeight) > 0.12) { docView.rec.shot = [innerWidth, innerHeight]; syncSing(); } } }, 350); });
 /** a PDF has notes only after they have been read */
-function askRead(t) {
+function askRead(t, ask = false) {
+  const at = slot(), id = at && at.ref && at.ref.kind === 'file' && at.ref.id; if (id && !ask) { mappe.notes(id).then(async (n) => { if (!n) { askRead(t, true); return; } if (docView.stage) docView.setStage(false); if (activeTab !== 'score') showTab('score'); await openStored(n.id); if (t === 'edit') notesView('edit'); }).catch(() => askRead(t, true)); return; }
   if (docView.rec && docView.rec.words) { if (t === 'edit') textDialog(docView.rec.id); else toast('Das ist ein Text mit Akkorden, ohne Noten zum Üben.', 2600); return; }
   const d = libDialog(t === 'edit' ? 'Editor' : 'Üben', '<p>Das hier ist ein PDF oder ein Bild. Zum Üben mit dem Player und zum Bearbeiten müssen die Noten erst erkannt werden.</p>', () => { docView.action('omr'); }); d.querySelector('[data-ok]').textContent = 'Noten erkennen';
 }
@@ -1620,9 +1624,9 @@ function inKey(n, m) {
 // pieces out of several files, pages in and out (seiten.js)
 let dvSaved = Promise.resolve();
 const pieces = { ...setupPieces({ store, dialog: libDialog, toast: (m, ms) => toast(m, ms), esc, ico, open: (r) => sheetRec(r), metaRead: (r) => metaRead(r), redraw: () => renderLibrary(), show: (r, only) => pieceShow(r, only) }), saved: () => dvSaved, show: (r, only) => pieceShow(r, only), camera: (r) => openCam({ id: r.id, name: r.name }),
-  choose: (not, ok) => { // some pieces from the files
-    store.list().then((all) => { const L = all.filter((r) => r.id !== not && !r.leer).sort((a, b) => a.name.localeCompare(b.name, 'de')), on = []; if (!L.length) { toast('Noch keine anderen Stücke in den Dateien.'); return; }
-      const d = libDialog('Stücke einfügen', `<input type="search" placeholder="Suchen …" aria-label="Suchen"><div class="sl-pick">${L.map((r) => `<label class="sw" data-t="${esc((r.name + ' ' + metaLine(r).join(' ')).toLowerCase())}"><input type="checkbox" value="${esc(r.id)}"> <span>${esc(r.name)}<small>${esc(metaLine(r).join(' · '))}</small></span></label>`).join('')}</div>`, () => { if (!on.length) return false; ok(on.map((id) => L.find((r) => r.id === id))); }); d.querySelector('[data-ok]').textContent = 'Einfügen';
+  choose: (not, ok, o = {}) => { // some pieces from the files
+    store.list().then((all) => { const L = all.filter((r) => r.id !== not && !r.leer && !(o.skip && o.skip(r))).sort((a, b) => a.name.localeCompare(b.name, 'de')), on = []; if (!L.length) { toast('Noch keine anderen Stücke in den Dateien.'); return; }
+      const d = libDialog(o.title || 'Stücke einfügen', `<input type="search" placeholder="Suchen …" aria-label="Suchen"><div class="sl-pick">${L.map((r) => `<label class="sw" data-t="${esc((r.name + ' ' + metaLine(r).join(' ')).toLowerCase())}"><input type="checkbox" value="${esc(r.id)}"> <span>${esc(r.name)} <small>${esc([(r.file.split('.').pop() || '').toUpperCase(), ...metaLine(r)].join(' · '))}</small></span></label>`).join('')}</div>`, () => { if (!on.length) return false; ok(on.map((id) => L.find((r) => r.id === id))); }); d.querySelector('[data-ok]').textContent = o.ok || 'Einfügen';
       d.querySelector('[type=search]').oninput = (e) => { const w = e.target.value.toLowerCase().split(/\s+/).filter(Boolean); d.querySelectorAll('.sl-pick label').forEach((l) => l.classList.toggle('hidden', !w.every((x) => l.dataset.t.includes(x)))); }; d.querySelector('.sl-pick').onchange = (e) => { const id = e.target.value; if (e.target.checked) on.push(id); else on.splice(on.indexOf(id), 1); };
     }).catch((e) => toast(e.message));
   } };
@@ -1633,6 +1637,7 @@ async function pieceShow(r, only) {
 }
 const stage = setupStage({ view: docView, engine, store, pieces, settings, save: saveSettings, pop: (b, l) => popMenu(b, l), dialog: libDialog, toast: (m, ms) => toast(m, ms), esc, ico, look: setPaper,
   sing: {
+    mappe: () => { docView.flush(); mappe.show(docView.rec.id); },
     mini: () => mini.show(), miniOn: () => mini.on(),
     fit: singFit, paper: (k) => { singLs('paper', k); syncSing(); }, size: (v) => { if (v != null) { singLs('size', Math.max(0.5, Math.min(2, Math.round(v * 100) / 100))); syncSing(); } return singSize(); }, again: () => syncSing(),
     tones: singTones, times: (sc) => singTimes(sc, { on: settings.expr.on, human: settings.expr.human, beat: settings.expr.beat }), note: (m) => inKey(noteName(m, settings.naming === 'en' ? 'en' : 'de'), m),
@@ -1659,7 +1664,7 @@ const stage = setupStage({ view: docView, engine, store, pieces, settings, save:
       }
       const { imagesPdf } = await import('./export.js'), pdf = imagesPdf(await Promise.all(P.map(async (p) => ({ w: p.w, h: p.h, data: new Uint8Array(await p.blob.arrayBuffer()) }))), { title: base }), file = base + '.pdf';
       if (how === 'dev') { download(pdf, file); toast('PDF gespeichert.', 1600); return; }
-      const n = { id: 'x' + Date.now(), name: base + ' (PDF)', file, mime: 'application/pdf', data: await pdf.arrayBuffer(), added: Date.now(), opened: Date.now(), fav: false, settings: {}, folder: rec.folder || '' }; await metaRead(n); await store.put('scores', n); renderLibrary(); toast(`„${n.name}“ liegt jetzt in den Dateien.`, 2600);
+      const n = { id: 'x' + Date.now(), name: base + ' (PDF)', file, mime: 'application/pdf', data: await pdf.arrayBuffer(), added: Date.now(), opened: Date.now(), fav: false, settings: {}, folder: rec.folder || '' }; await metaRead(n); await store.put('scores', n); if (rec.id && !rec.home) await mappe.join(rec.id, [n.id]); renderLibrary(); toast(rec.home ? `„${n.name}“ liegt jetzt in den Dateien.` : `Das PDF liegt jetzt in der Mappe von „${rec.name}“.`, 2600);
     },
     use: async (t) => { const S = docView.rec.S, bar = S ? S.geo.findIndex((b) => b && b.p === docView.srcNow()) : -1; if (t !== 'score' && t !== 'edit') { if (t === 'arrange' && !slotToTab('edit')) return; docView.setStage(false); showTab(t); return; } docView.setStage(false); notesView(t); if (t === 'score' && bar > 0) for (let i = 0; i < 60; i++) { await new Promise((r) => setTimeout(r, 150)); if (activeTab !== 'score') return; if (score.steps.length && score.measureCount > bar && $('scoreLoading').classList.contains('hidden')) { score.gotoMeasure(bar + 1); return; } } },
   }, song: (d) => sets.running() ? sets.step(d) : toast('Gerade läuft keine Setliste.', 1500) });
@@ -1813,6 +1818,7 @@ async function openStored(id, extra = {}) {
   heavy.held = null;
   const rec = await store.get('scores', id);
   if (!rec) return;
+  if (docKind(rec) !== 'score' && activeTab === 'score') { const n = await mappe.notes(id); if (n) { await openStored(n.id, extra); return; } }
   if (docKind(rec) !== 'score' || (activeTab === 'sing' && !extra.tab)) { await singOpen(rec); return; }
   $('library').classList.add('hidden');
   await scoreBusy(true, rec.name);
@@ -1866,7 +1872,7 @@ function renderFolders(recs) {
   $('libFolders').innerHTML = `<h3>Sammlungen</h3><button class="${tree && !treeCur() ? 'on' : ''}" data-f="top" data-to="">${ico('layers')}<span>Alle Sammlungen</span></button>${nFav || fav ? `<button class="${fav ? 'on' : ''}" data-f="fav"><i class="st">★</i><span>Favoriten</span> <small>${nFav}</small></button>` : ''}${libTree.side(recs, tree ? treeCur() : '')}<button data-f="new" class="more">${ico('plus')}<span>Neue Sammlung …</span></button>`;
   const [t] = library.cur(), w = $('libWhere'); w.firstElementChild.textContent = tree ? 'Nach Sammlungen' : reg !== 'all' ? `Nach ${WHERE[reg] || t}` : fav ? 'Favoriten' : 'Alle in einer Liste';
   w.onclick = () => popMenu(w, [['folder', 'Nach Sammlungen', '', () => pickFolder('top'), tree], ['list', 'Alle in einer Liste', '', () => library.go('all'), !tree && reg === 'all' && !fav], ...(nFav || fav ? [['spark', 'Favoriten', String(nFav), () => pickFolder('fav'), fav]] : []), '-',
-    ...library.regs().slice(1).map(([k, nm, i]) => [i, `Nach ${WHERE[k] || nm}`, '', () => library.go(k), !tree && reg === k]), ['gear', 'Weitere …', '', () => library.go('+')], '-', ['pen', 'Anzeige der Namen …', '', () => nameDialog()], ...(recs.length > 1 ? [['copy', 'Doppelte suchen …', '', () => einlesen.doubles()]] : [])]);
+    ...library.regs().slice(1).map(([k, nm, i]) => [i, `Nach ${WHERE[k] || nm}`, '', () => library.go(k), !tree && reg === k]), ['gear', 'Weitere …', '', () => library.go('+')], '-', ['pen', 'Anzeige der Namen …', '', () => nameDialog()], ...(recs.length > 1 ? [['copy', 'Doppelte suchen …', '', () => einlesen.doubles()], ['layers', 'Gleiche Titel zusammenlegen …', '', () => mappe.same()]] : [])]);
 }
 function newFolder() {
   if (libHow === 'tree') { libTree.add(treeCur() || null); return; }
@@ -1893,25 +1899,36 @@ const pieceHooks = () => ({ store, dialog: libDialog, esc, ico, toast: (m, ms) =
   metaRead: (r) => metaRead(r), shown, docKind, sing: activeTab === 'sing', pieces, autoTrim: () => settings.autoTrim !== false, drop: async (l) => { for (const r of l) await store.del('scores', r.id); renderLibrary(); },
   doc: { load: (r) => docView.fetch(r), paint: (...a) => docView.paint(...a), keep: (r, q) => docView.keep(r, q), letGo: (q) => docView.letGo(q) }, midi: { send: (l) => midiSend(l), learn: (cb) => { if (cb) connectMidi().catch(() => 0); midiLearn = cb; }, openBy: (r) => midiOpenDialog(r) },
   keepAsking: (on) => { if ((settings.newAsk !== false) !== on) { settings.newAsk = on; saveSettings(); $('sNewAsk').checked = on; if (!on) toast('Neue Stücke werden ohne Nachfrage abgelegt. Ändern unter Einstellungen → Daten.', 3500); } } });
-const toScan = (r) => { navTo('scan'); omrFiles([new File([r.data], r.file, { type: r.mime || (docKind(r) === 'pdf' ? 'application/pdf' : 'image/jpeg') })]); };
+const toScan = (r) => { navTo('scan'); omr.src = r.id; omrFiles([new File([r.data], r.file, { type: r.mime || (docKind(r) === 'pdf' ? 'application/pdf' : 'image/jpeg') })]); };
 async function pieceDialog(r, tab) {
   r = (await store.full(r)) || r; if (stale(r)) await metaRead(r); if (docView.open_ && docView.rec.id === r.id) { docView.flush(); await dvSaved; r = (await store.get('scores', r.id)) || r; }
   const to = await (await import('./neustueck.js')).newPieces(pieceHooks(), [r], { edit: true, tab }); if (!to) return;
   if (currentPiece && currentPiece.id === r.id) currentPiece.name = r.name; renderLibrary(); if (docView.open_ && docView.rec.id === r.id) { singKey = ''; docView.dirtyView = docView.dirtyMeta = false; if (to !== 'scan') await singOpen(r); }
   if (to === 'scan') toScan((await store.full(r)) || r);
 }
-async function pieceDrop(r) { if (confirm(`„${r.name}“ aus den Dateien löschen?`)) { await store.del('scores', r.id); renderLibrary(); } }
+async function pieceDrop(r) { const L = await withAll([r]); if (confirm(L.length > 1 ? `Die Mappe „${r.name}“ mit allen ${L.length} Dateien löschen? Einzelne Dateien löschst du unter „Mappe“.` : `„${r.name}“ aus den Dateien löschen?`)) { for (const x of L) await store.del('scores', x.id); renderLibrary(); } }
 // all pieces at once or a tree with folders in folders
 // 'tree' = folder by folder (the usual way), else all pieces in one list or by a register; tiles or lines are kept apart (flatHow)
 if (!localStorage.getItem('cantoro-lib2')) { localStorage.setItem('cantoro-lib2', '1'); const o = localStorage.getItem('cantoro-libhow'); if (o && o !== 'tree') localStorage.setItem('cantoro-libflat', o); localStorage.setItem('cantoro-libhow', 'tree'); }
 // up to v180 the collections were a tab of their own: whoever left it open starts with the folders again
 if (!localStorage.getItem('cantoro-lib3')) { localStorage.setItem('cantoro-lib3', '1'); try { const o = JSON.parse(localStorage.getItem('cantoro-reg') || '{}'); if (o.cur === 'col') { o.cur = 'all'; localStorage.setItem('cantoro-reg', JSON.stringify(o)); localStorage.setItem('cantoro-libhow', 'tree'); } } catch (e) { /* nothing kept */ } }
 let libHow = localStorage.getItem('cantoro-libhow') || 'tree';
+// the files of one piece that lie together (js/mappe.js); mpNow = as the list was drawn last
+let mpNow = mappen([]);
+const badgeOf = (r) => { const k = docKind(r), ext = (r.file.split('.').pop() || '').toUpperCase(); return r.leer ? `<span class="ic leer">${ico('plus')}</span>` : k === 'pdf' ? '<span class="ic pdf">PDF</span>' : k === 'img' ? `<span class="ic img">${ico('image')}</span>` : k === 'text' ? '<span class="ic">TXT</span>' : `<span class="ic ${ext === 'CAPX' ? 'cap' : 'xml'}">${ext === 'CAPX' ? 'CAP' : 'XML'}</span>`; };
+const mappe = setupMappe({
+  store, dialog: libDialog, toast: (m, ms) => toast(m, ms), esc, ico, kind: docKind, badge: badgeOf, pop: (b, l) => popMenu(b, l), redraw: () => renderLibrary(), choose: (id, ok, o) => pieces.choose(id, ok, o), open: (r) => singOpen(r), reco: (r) => recoFile(r),
+  use: async (r, t) => { if (activeTab !== 'score') showTab('score'); await openStored(r.id); if (t === 'edit') notesView('edit'); }, save: async (r) => { const x = await store.full(r); if (x) download(new Blob([x.data]), x.file, 'application/octet-stream'); },
+  rec: async (f, front) => { const data = await f.arrayBuffer(), r = { id: 's' + Date.now() + Math.random().toString(36).slice(2, 7), name: front.name, file: f.name, mime: f.type || '', data, added: Date.now(), opened: Date.now(), fav: false, settings: {}, ann: {}, folder: front.folder || '' }; if (docKind(r) === 'score') await fileToMusicXML(data, f.name); await metaRead(r); return r; },
+});
+/** with everything that lies in the same folder of a piece */
+const withAll = async (L) => { const M = mappen(await store.list()); return [...new Map(L.flatMap((r) => (M.of(r.id)[0] || {}).id === r.id ? M.of(r.id) : [r]).map((r) => [r.id, r])).values()]; };
+const sendOut = async (L, o = {}) => { const A = await withAll(L); senden.open(A, L.length === 1 && A.length > 1 && !o.name ? { ...o, name: L[0].name } : o); };
 const inAz = (l, id) => l.filter((r) => libTree.inside(r, id)).sort((a, b) => a.name.localeCompare(b.name, 'de', { numeric: true }));
 const libTree = setupTree({
   box: $('libList'), ico, esc, toast, folders: () => libFolders, setFolders: (l) => { libFolders = l; }, save: saveFolders, dialog: libDialog, options: folderOptions, pop: popAt,
-  row: (r) => libRow(r), put: (r) => store.put('scores', r), all: () => store.list(), redraw: () => renderLibrary(), send: (id) => sendFolder(id), cur: () => treeCur(), go: treeGo,
-  play: async (f) => sets.startItems(f.name, inAz(await store.list(), f.id)), toSet: async (f) => sets.newFrom(inAz(await store.list(), f.id), f.name),
+  row: (r) => libRow(r), put: (r) => store.put('scores', r), all: async () => mappen(await store.list()).list, redraw: () => renderLibrary(), send: (id) => sendFolder(id), cur: () => treeCur(), go: treeGo,
+  play: async (f) => sets.startItems(f.name, inAz(mappen(await store.list()).list, f.id)), toSet: async (f) => sets.newFrom(inAz(mappen(await store.list()).list, f.id), f.name),
 });
 const flatHow = () => localStorage.getItem('cantoro-libflat') || 'list'; // tiles or compact rows; the tree keeps the look of the last one
 const syncHow = () => { if (libHow !== 'tree') localStorage.setItem('cantoro-libflat', libHow); $('library').classList.toggle('compact', flatHow() === 'rows'); $('library').classList.toggle('tree', libHow === 'tree'); document.querySelectorAll('#libHow [data-how]').forEach((b) => { b.classList.toggle('on', b.dataset.how === flatHow()); b.setAttribute('aria-checked', b.dataset.how === flatHow()); }); };
@@ -1921,7 +1938,7 @@ syncHow();
 const library = setupRegister({
   folder: () => libSel !== 'all', plain: (k) => { if (libHow === 'tree') { libHow = flatHow(); localStorage.setItem('cantoro-libhow', libHow); syncHow(); } if (k === 'all') { libSel = 'all'; localStorage.setItem('cantoro-libsel', libSel); } },
   box: $('libList'), bar: $('libSel'), az: $('libAz'), fbtn: $('libFilterBtn'), chips: $('libChips'), esc, ico, pop: (b, l) => popMenu(b, l), dialog: libDialog, toast: (m, ms) => toast(m, ms), store, shown, sets, docKind, stale, metaRead,
-  choose: (l) => libTree.choose(l), cols: (r) => { const o = new Set(); for (const id of insOf(r)) for (let f = libFolders.find((x) => x.id === id); f; f = libFolders.find((x) => x.id === f.parent)) o.add(folderPath(f.id)); return [...o]; }, redraw: () => renderLibrary(), send: (l) => senden.open(l), top: () => { $('library').scrollTop = 0; }, join: (l) => pieces.join(l), download, zip: async (f) => (await import('./export.js')).zip(f), open: (r) => openStored(r.id), openAt: (r, m) => singOpen(r, m), book: (l, n) => bookDialog(l, n),
+  choose: (l) => libTree.choose(l), cols: (r) => { const o = new Set(); for (const id of insOf(r)) for (let f = libFolders.find((x) => x.id === id); f; f = libFolders.find((x) => x.id === f.parent)) o.add(folderPath(f.id)); return [...o]; }, redraw: () => renderLibrary(), send: (l) => sendOut(l), with: withAll, mappe: (l) => mappe.together(l), top: () => { $('library').scrollTop = 0; }, join: (l) => pieces.join(l), download, zip: async (f) => (await import('./export.js')).zip(f), open: (r) => openStored(r.id), openAt: (r, m) => singOpen(r, m), book: (l, n) => bookDialog(l, n),
 });
 $('libPick').onclick = () => (library.selecting() ? library.stop() : library.start());
 /** another file for the same piece: what is drawn, noted and set up stays */
@@ -1931,7 +1948,7 @@ function pieceSwap(r) {
     try { const data = await f.arrayBuffer(); if (!doc(n)) await fileToMusicXML(data, f.name); const now = await store.get('scores', r.id); Object.assign(now, { data, file: f.name, mime: f.type || (now.leer ? '' : now.mime) || '', edited: Date.now() }); const free = now.leer; delete now.leer; if (docView.open_ && docView.rec.id === r.id) { docView.close(true); singKey = ''; } if (free) { now.ann = {}; delete now.view; now.meta = now.meta && now.meta.own ? { own: now.meta.own } : undefined; } await store.put('scores', now); if (free) fresher(now.id, now); renderLibrary(); toast(free ? 'Die Noten sind da.' : 'Datei ausgetauscht. Eingezeichnetes und Angaben sind geblieben.', 2600); } catch (e) { toast(`${f.name}: ${e.message}`, 4500); }
   }; i.click();
 }
-async function pieceTwin(r) { r = await store.full(r); if (!r) return; const n = { ...r, id: 's' + Date.now() + Math.random().toString(36).slice(2, 7), name: r.name + ' (Kopie)', added: Date.now(), opened: Date.now() }; await store.put('scores', n); renderLibrary(); }
+async function pieceTwin(r) { r = await store.full(r); if (!r) return; const n = { ...r, id: 's' + Date.now() + Math.random().toString(36).slice(2, 7), name: r.name + ' (Kopie)', added: Date.now(), opened: Date.now() }; delete n.mp; await store.put('scores', n); renderLibrary(); }
 /** empty staves to write on */
 function paperDialog() {
   import('./paper.js').then(({ PAPERS, paperPdf }) => libDialog('Notenpapier', `<label class="srow">Titel <input data-n maxlength="100" placeholder="z. B. Skizzen"></label><label class="srow">Linien <select data-k>${PAPERS.map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select></label><label class="srow">Seiten <input data-p type="number" min="1" max="50" value="2"></label><label class="srow">Format <select data-w><option value="">Hochformat</option><option value="1">Querformat</option></select></label><p class="muted small">Zum Beschreiben mit dem Stift. Auch als Platzhalter, bis die richtige Datei da ist (⋯ am Stück, „Datei austauschen“).</p>`, async (d) => {
@@ -1989,11 +2006,13 @@ async function renderLibrary() {
   let recs = [];
   try { recs = await store.list(); } catch (e) { /* private mode */ }
   if (recs.some((r) => 'col' in r) && !cloudState().busy) try { await colsIn(recs); } catch (e) { console.warn('Sammlungen', e); }
-  const every = recs, stand = singName(), go = verlauf.last(every) || (stand ? { name: stand } : null); $('libGo').classList.toggle('hidden', !go); if (go) { $('libGo').lastElementChild.innerHTML = `Weiter: <b>${esc(go.name)}</b>${go.t === 's' ? ` <small>${go.n}/${go.of} · ${esc(go.song)}</small>` : ''}`; $('libGo').firstElementChild.firstElementChild.setAttribute('href', go.t === 's' ? '#i-rows' : '#i-play'); } if ($('library').dataset.sec === 'hist') verlauf.draw(every);
+  mpNow = mappen(recs); const full = recs, MP = mpNow; recs = MP.list;
+  for (const r of recs) for (const x of MP.of(r.id).slice(1)) if (setIns(x, insOf(r))) store.put('scores', x); // the files of one piece lie where the front one lies
+  const every = recs, stand = singName(), go = verlauf.last(full) || (stand ? { name: stand } : null); $('libGo').classList.toggle('hidden', !go); if (go) { $('libGo').lastElementChild.innerHTML = `Weiter: <b>${esc(go.name)}</b>${go.t === 's' ? ` <small>${go.n}/${go.of} · ${esc(go.song)}</small>` : ''}`; $('libGo').firstElementChild.firstElementChild.setAttribute('href', go.t === 's' ? '#i-rows' : '#i-play'); } if ($('library').dataset.sec === 'hist') verlauf.draw(full);
   { const open = easy() && activeTab !== 'sing' ? docs.order.filter((id) => unsaved(docs.meta[id] || {}) && (id !== docs.active || isRef(id) || !docBlank())) : []; $('libOpen').classList.toggle('hidden', !open.length); $('libOpen').innerHTML = open.map((id) => `<button data-id="${id}">${ico('pen')}<span><b>${esc(docTitle(id))}</b><small>Noch nicht in den Dateien gespeichert</small></span></button>`).join(''); }
-  libTabsSync(); renderFolders(recs); if (recs.some(stale)) setTimeout(metaFill, 300);
+  libTabsSync(); renderFolders(recs); if (full.some(stale)) setTimeout(metaFill, 300);
   const q = $('libSearch').value.trim().toLowerCase(), words = q.split(/\s+/).filter(Boolean);
-  recs = recs.filter((r) => { if (!q) return true; const t = [r.name, colNames(r), metaText(r.meta), library.words(r)].join(' ').toLowerCase(); return words.every((w) => t.includes(w)); });
+  recs = recs.filter((r) => { if (!q) return true; const t = [colNames(r), library.words(r), ...MP.of(r.id).flatMap((x) => [x.name, metaText(x.meta)])].join(' ').toLowerCase(); return words.every((w) => t.includes(w)); });
   $('libSrt').classList.toggle('hidden', recs.length < 2 && !q);
   const tree = libHow === 'tree'; recs = library.filter(recs, every, tree); $('libPick').classList.toggle('hidden', every.length < 2); $('libFilterBtn').classList.toggle('hidden', every.length < 2);
   if (tree || library.reg() !== 'all') { /* every folder is shown */ } else if (libSel === 'fav') recs = recs.filter((r) => r.fav);
@@ -2040,16 +2059,17 @@ function libRow(r) {
     const ext = (r.file.split('.').pop() || '').toUpperCase();
     const tr = libHow === 'tree' && !$('libSearch').value.trim(), at0 = tr ? treeCur() : '', fp = insOf(r).filter((id) => id !== at0).map(folderPath).filter(Boolean).join(', ');
     const kind = docKind(r), nAnn = kind !== 'score' && r.ann ? Object.values(r.ann).reduce((a, l) => a + (l ? l.length : 0), 0) : 0;
-    const badge = r.leer ? `<span class="ic leer">${ico('plus')}</span>` : kind === 'pdf' ? '<span class="ic pdf">PDF</span>' : kind === 'img' ? `<span class="ic img">${ico('image')}</span>` : kind === 'text' ? `<span class="ic">TXT</span>` : `<span class="ic ${ext === 'CAPX' ? 'cap' : 'xml'}">${ext === 'CAPX' ? 'CAP' : 'XML'}</span>`;
+    const badge = badgeOf(r), MP = mpNow.of(r.id), nMp = MP.length, sc = kind === 'score' ? r : MP.find((x) => docKind(x) === 'score' && !x.leer);
     el.innerHTML = `${badge}<div class="tx"><div class="t1">${esc(rowName(r))}</div><div class="t2" title="${esc([ext, new Date(r.added).toLocaleDateString('de-DE'), ...metaLine(r, true)].join(' · '))}">${r.leer ? 'Noten fehlen noch · ' : ''}${esc((metaLine(r).length ? metaLine(r) : [ext, new Date(r.added).toLocaleDateString('de-DE')]).join(' · '))}${nAnn ? ` · ✎ ${nAnn} Anmerkung${nAnn > 1 ? 'en' : ''}` : ''}${fp ? ` · 📁 ${at0 ? 'auch in ' : ''}${esc(fp)}` : ''}</div></div>
-      ${lp && lp.id === r.id && lp.bar > 1 ? `<button class="go-on" data-a="go" title="Dort weitermachen, wo du aufgehört hast" aria-label="Weiter ab Takt ${lp.bar}">${ico('play')} <em>Takt</em> ${lp.bar}</button>` : ''}<button class="act ${r.fav ? 'fav' : ''}" data-a="fav" title="Favorit">${r.fav ? '★' : '☆'}</button><button class="act" data-a="more" title="Umbenennen, Sammlungen, Originaldatei, Löschen">⋯</button>`;
+      ${lp && lp.id === r.id && lp.bar > 1 ? `<button class="go-on" data-a="go" title="Dort weitermachen, wo du aufgehört hast" aria-label="Weiter ab Takt ${lp.bar}">${ico('play')} <em>Takt</em> ${lp.bar}</button>` : ''}${nMp > 1 ? `<button class="act mp" data-a="mp" title="${nMp} Dateien in der Mappe" aria-label="${nMp} Dateien in der Mappe">${ico('layers')}<b>${nMp}</b></button>` : ''}<button class="act ${r.fav ? 'fav' : ''}" data-a="fav" title="Favorit">${r.fav ? '★' : '☆'}</button><button class="act" data-a="more" title="Umbenennen, Sammlungen, Originaldatei, Löschen">⋯</button>`;
     el.onclick = (e) => {
       const at = e.target.closest('[data-a]'), a = at && at.dataset.a;
       if (a === 'go') { resumeLast(); return; }
+      if (a === 'mp') { mappe.show(r.id); return; }
       if (a === 'fav') { r.fav = !r.fav; store.put('scores', r).then(renderLibrary); return; }
       if (a === 'more') {
-        popMenu(at, [['sheet', 'Noten anzeigen', '', () => singOpen(r)], ...(kind !== 'score' && !r.leer ? [['piano', 'Am Klavier öffnen', '', () => readAtKeys(r)]] : []), ...(kind === 'pdf' || kind === 'img' ? [['omr', 'Noten erkennen …', '', () => recoFile(r)]] : []), ...(kind === 'score' ? [['play', 'Üben', '', async () => { if (activeTab !== 'score') showTab('score'); await openStored(r.id); }], ['piano', 'Am Klavier öffnen', '', () => readAtKeys(r)], ['pen', 'Im Editor öffnen', '', async () => { if (activeTab !== 'score') showTab('score'); await openStored(r.id); notesView('edit'); }]] : []),
-          '-', ['rows', 'In Setliste aufnehmen …', '', () => sets.addTo(r, at)], ['folder', 'Sammlungen …', '', () => libTree.choose([r])], ...(at0 && insOf(r).includes(at0) ? [['x', 'Aus dieser Sammlung nehmen', '', async () => { moveIns(r, at0, ''); await store.put('scores', r); renderLibrary(); toast(`„${r.name}“ aus „${folderPath(at0).split(' / ').pop()}“ genommen.`, 2200); }]] : []), ...(kind === 'score' && !r.leer ? [['pdf', 'Als PDF speichern …', '', () => pdfDialog({ id: r.id, name: r.name })]] : []), ...((kind === 'score' && !r.leer) || (r.view && r.view.audio) ? [['wave', r.view && r.view.audio ? 'Tonspur im Audio-Editor öffnen' : 'Im Audio-Editor öffnen', '', () => recToAudio(r)]] : []), ['share', 'Senden …', '', () => senden.open([r])], ['pen', 'Bearbeiten: Angaben, Seiten, Audio …', '', () => pieceDialog(r)], ['check', 'Auswählen', '', () => library.start([r])], ['plus', 'Mit anderen zusammenfügen …', '', () => { library.start([r]); toast('Wähle die anderen Stücke und tippe unten auf „Zusammenfügen“.', 3400); }], '-', ['copy', 'Verdoppeln', '', () => pieceTwin(r)], r.leer ? ['plus', 'Noten hinzufügen …', '', () => einlesen.fill(r)] : ['repeat', 'Datei austauschen …', '', () => pieceSwap(r)], ['plug', 'Per MIDI öffnen …', '', () => midiOpenDialog(r)], ['download', 'Originaldatei speichern', '', async () => { const x = await store.full(r); if (x) download(new Blob([x.data]), x.file, 'application/octet-stream'); }], ['trash', 'Löschen', '', () => pieceDrop(r)]]);
+        popMenu(at, [['sheet', 'Noten anzeigen', '', () => singOpen(r)], ...(kind !== 'score' && !r.leer ? [['piano', 'Am Klavier öffnen', '', () => readAtKeys(r)]] : []), ...((kind === 'pdf' || kind === 'img') && !sc ? [['omr', 'Noten erkennen …', '', () => recoFile(r)]] : []), ...(sc ? [['play', 'Üben', '', async () => { if (activeTab !== 'score') showTab('score'); await openStored(sc.id); }], ...(kind === 'score' ? [['piano', 'Am Klavier öffnen', '', () => readAtKeys(r)]] : []), ['pen', 'Im Editor öffnen', '', async () => { if (activeTab !== 'score') showTab('score'); await openStored(sc.id); notesView('edit'); }]] : []),
+          '-', ['rows', 'In Setliste aufnehmen …', '', () => sets.addTo(r, at)], ['folder', 'Sammlungen …', '', () => libTree.choose([r])], ...(at0 && insOf(r).includes(at0) ? [['x', 'Aus dieser Sammlung nehmen', '', async () => { moveIns(r, at0, ''); await store.put('scores', r); renderLibrary(); toast(`„${r.name}“ aus „${folderPath(at0).split(' / ').pop()}“ genommen.`, 2200); }]] : []), ['layers', nMp > 1 ? `Mappe: ${nMp} Dateien …` : 'Weitere Datei dazulegen …', '', () => mappe.show(r.id)], ...(kind === 'score' && !r.leer ? [['pdf', 'Als PDF speichern …', '', () => pdfDialog({ id: r.id, name: r.name })]] : []), ...((kind === 'score' && !r.leer) || (r.view && r.view.audio) ? [['wave', r.view && r.view.audio ? 'Tonspur im Audio-Editor öffnen' : 'Im Audio-Editor öffnen', '', () => recToAudio(r)]] : []), ['share', 'Senden …', '', () => sendOut([r])], ['pen', 'Bearbeiten: Angaben, Seiten, Audio …', '', () => pieceDialog(r)], ['check', 'Auswählen', '', () => library.start([r])], ['plus', 'Mit anderen zusammenfügen …', '', () => { library.start([r]); toast('Wähle die anderen Stücke und tippe unten auf „Zusammenfügen“.', 3400); }], '-', ['copy', 'Verdoppeln', '', () => pieceTwin(r)], r.leer ? ['plus', 'Noten hinzufügen …', '', () => einlesen.fill(r)] : ['repeat', 'Datei austauschen …', '', () => pieceSwap(r)], ['plug', 'Per MIDI öffnen …', '', () => midiOpenDialog(r)], ['download', 'Originaldatei speichern', '', async () => { const x = await store.full(r); if (x) download(new Blob([x.data]), x.file, 'application/octet-stream'); }], ['trash', 'Löschen', '', () => pieceDrop(r)]]);
         return;
       }
       if (r.leer) { einlesen.fill(r); return; }
@@ -5482,16 +5502,16 @@ $('edOpen').onchange = async (e) => {
 };
 let editorPieceId = null; // library id of the piece in the active tab (set by the tab manager)
 // the first time: name and folder are asked, after that saving is one press
-async function askSave(name, meta = {}, facts = null) {
-  const all = await store.list().catch(() => []), last = localStorage.getItem('cantoro-savein') || '';
+async function askSave(name, meta = {}, facts = null, src = null) {
+  const all = await store.list().catch(() => []), last = src ? src.folder || '' : localStorage.getItem('cantoro-savein') || '';
   return new Promise((ok) => {
     let done = false; const d = libDialog('In Dateien speichern', `<label class="srow">Titel <input id="svName" maxlength="200" value="${esc(name)}"></label><label class="srow">Sammlung <select id="svFolder">${folderOptions(last)}<option value="+">Neue Sammlung …</option></select></label><label class="srow hidden" id="svNew">Name der Sammlung <input id="svFolderNew" maxlength="80" placeholder="z. B. Weihnachten"></label><p class="muted small" id="svHint"></p>${metaForm(meta, { facts })}`, (x) => {
       const t = x.querySelector('#svName').value.trim(); let f = x.querySelector('#svFolder').value; if (!t) return false;
       if (f === '+') { const n = x.querySelector('#svFolderNew').value.trim(); if (!n) { x.querySelector('#svFolderNew').focus(); return false; } const q = { id: 'f' + Date.now().toString(36), name: n, parent: null }; libFolders.push(q); saveFolders(); f = q.id; }
       localStorage.setItem('cantoro-savein', f); done = true; ok({ name: t, folder: f, meta: readMeta(x) });
     });
-    d.querySelector('[data-ok]').textContent = 'Speichern'; const hint = () => { const t = d.querySelector('#svName').value.trim(); d.querySelector('#svHint').textContent = all.some((r) => r.name === t) ? 'Ein Stück mit diesem Titel gibt es schon. Es bleibt erhalten.' : ''; }; hint(); d.querySelector('#svName').oninput = hint;
-    d.querySelector('#svFolder').onchange = (e) => { const n = e.target.value === '+'; d.querySelector('#svNew').classList.toggle('hidden', !n); if (n) d.querySelector('#svFolderNew').focus(); };
+    d.querySelector('[data-ok]').textContent = 'Speichern'; const hint = () => { const t = d.querySelector('#svName').value.trim(); d.querySelector('#svHint').textContent = all.some((r) => r.name === t) ? 'Ein Stück mit diesem Titel gibt es schon. Es bleibt erhalten.' : ''; if (src) d.querySelector('#svHint').textContent = d.querySelector('#svFolder').value === (src.folder || '') ? `Kommt in dieselbe Mappe wie „${src.file || src.name}“.` : 'Wird ein eigenes Stück.'; }; setTimeout(hint); d.querySelector('#svName').oninput = hint;
+    d.querySelector('#svFolder').onchange = (e) => { const n = e.target.value === '+'; d.querySelector('#svNew').classList.toggle('hidden', !n); if (n) d.querySelector('#svFolderNew').focus(); hint(); };
     d.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter' && e.target.matches('input')) d.querySelector('[data-ok]').click(); if (e.key === 'Escape') d.remove(); });
     new MutationObserver((_, o) => { if (!d.isConnected) { o.disconnect(); if (!done) ok(null); } }).observe(document.body, { childList: true });
   });
@@ -5510,7 +5530,8 @@ $('dtSave').onclick = () => { if (isRef(docs.active)) saveRef(docs.active); else
 $('edSave').onclick = async () => {
   if (isRef(docs.active)) { saveRef(docs.active); return; }
   const had = editorPieceId && (await store.get('scores', editorPieceId).catch(() => null)); let where = null;
-  if (!had) { const at = docs.active; where = await askSave(editor.sc.title || 'Neues Stück', pickMeta(metaOf(editor.sc)), metaFacts(editor.sc)); if (!where || docs.active !== at) return; const p = putMeta(editor.sc, where.meta); if (where.name !== editor.sc.title) p.title = where.name; if (Object.keys(p).some((k) => JSON.stringify(p[k]) !== JSON.stringify(editor.sc[k]))) editor.setProps(p); }
+  const src = !had && (docs.meta[docs.active] || {}).src ? await store.get('scores', docs.meta[docs.active].src).catch(() => null) : null;
+  if (!had) { const at = docs.active; where = await askSave(editor.sc.title || 'Neues Stück', pickMeta(metaOf(editor.sc)), metaFacts(editor.sc), src); if (!where || docs.active !== at) return; const p = putMeta(editor.sc, where.meta); if (where.name !== editor.sc.title) p.title = where.name; if (Object.keys(p).some((k) => JSON.stringify(p[k]) !== JSON.stringify(editor.sc[k]))) editor.setProps(p); }
   const xml = editor.xml();
   const name = editor.sc.title || 'Neues Stück';
   const data = new TextEncoder().encode(xml).buffer;
@@ -5518,7 +5539,7 @@ $('edSave').onclick = async () => {
   if (rec) { rec.data = data; rec.name = name; rec.opened = Date.now(); }
   else { rec = pieceRec(xml, where); editorPieceId = rec.id; }
   setDocMeta({ piece: editorPieceId, dirty: false }); if (editor.sc.scan && editor.sc.scan.id) rec.scan = editor.sc.scan.id; for (const k of ['layout', 'layoutP']) if (editor.sc[k]) { rec.settings = { ...rec.settings, [k]: editor.sc[k] }; if (currentPiece && currentPiece.id === rec.id) currentPiece.settings = { ...currentPiece.settings, [k]: editor.sc[k] }; } await metaRead(rec, xml);
-  await store.put('scores', rec);
+  if (src && where) rec.src = src.id; await store.put('scores', rec); if (src && where && where.folder === (src.folder || '')) await mappe.join(src.id, [rec.id]);
   versions.save(verRef(), editor.sc, 'saved').catch(() => {}); if (editor.sc.scan) { const sc = editor.sc; noteScan(sc).catch(() => {}).then(() => lernLater(sc)).catch((e) => console.warn('Trainingspaare:', e)); }
   renderLibrary();
   if (where) savedToast(rec); else toast(`„${name}“ gespeichert.`, 2000);
@@ -5532,7 +5553,7 @@ async function deliver(blob, name, many = null, to = expTo(), from = null) {
   if (to !== 'lib' || !ok) download(blob, name); if (to === 'dev') { if (!from && !many && /\.pdf$/i.test(name)) await keepPdf(docs.active, editor.sc.title, blob).catch(() => {}); return ''; } if (!ok) return 'Dieses Format geht nur auf das Gerät.';
   if (audio) { await store.put('recordings', { id: 'a' + Date.now(), kind: 'audio', name: name.replace(/\.[^.]+$/, ''), blob, mime: blob.type || 'audio/mpeg', created: Date.now() }); return 'Liegt bei den Tonspuren (Noten → Mitlaufen → Tonspur).'; }
   const home = from || editorPieceId && (await store.get('scores', editorPieceId).catch(() => null)), folder = home ? home.folder || '' : localStorage.getItem('cantoro-savein') || ''; let k = 0;
-  for (const f of many || [{ blob, name }]) { const rec = { id: 'x' + Date.now() + k++, name: f.name.replace(/\.[^.]+$/, ''), file: f.name, mime: f.blob.type || '', data: await f.blob.arrayBuffer(), added: Date.now(), opened: Date.now(), fav: false, settings: {}, folder }; await metaRead(rec); await store.put('scores', rec); }
+  for (const f of many || [{ blob, name }]) { const rec = { id: 'x' + Date.now() + k++, name: f.name.replace(/\.[^.]+$/, ''), file: f.name, mime: f.blob.type || '', data: await f.blob.arrayBuffer(), added: Date.now(), opened: Date.now(), fav: false, settings: {}, folder }; await metaRead(rec); await store.put('scores', rec); if (home && home.id && !many) { await mappe.join(home.id, [rec.id]); renderLibrary(); return `Liegt in der Mappe von „${home.name}“.`; } }
   renderLibrary(); return `${many ? many.length + ' Stimmen liegen' : 'Liegt'} jetzt in den Dateien${folder && folderPath(folder) ? ` in „${folderPath(folder)}“` : ''}.`;
 }
 // export in all formats
@@ -7894,7 +7915,7 @@ function omrOpen(on, keep = false) {
 function omrReset() {
   if (omr.busy) { omrHalt(); omr.run++; omr.busy = false; $('omrBusy').classList.add('hidden'); scanOn = false; applyWakeLock(); if (omr.job) { omr.job.busy = null; omrKeep(); } } // stays on the list of unfinished scans
   if (omr.crop) omrCropEnd();
-  $('omrNew').disabled = true; omr.title = ''; omr.pages = []; omr.rest = []; omr.results = []; omr.cur = -1; omr.done = false; omr.sc = null; omr.scOf = null; omr.job = null; omr.live = null; omr.look = false; omr.into = null; omrPlain(false); clearTimeout(liveT); liveBar(); omrPdfs.forEach((q) => q.then((l) => l.close()).catch(() => {})); omrPdfs.clear();
+  $('omrNew').disabled = true; omr.title = ''; omr.src = ''; omr.pages = []; omr.rest = []; omr.results = []; omr.cur = -1; omr.done = false; omr.sc = null; omr.scOf = null; omr.job = null; omr.live = null; omr.look = false; omr.into = null; omrPlain(false); clearTimeout(liveT); liveBar(); omrPdfs.forEach((q) => q.then((l) => l.close()).catch(() => {})); omrPdfs.clear();
   $('omrKey').value = 'auto'; $('omrClef').value = 'auto'; $('omrInfo').textContent = ''; omr.songs = null; $('omrSongL').classList.add('hidden'); $('omrVerL').classList.add('hidden'); $('omrRowsL').classList.add('hidden');
   $('omrCanvas').classList.add('hidden'); $('omrEmpty').classList.remove('hidden'); omrMark('');
 }
@@ -7959,7 +7980,7 @@ $('omrPdf').onclick = () => { if (omr.busy || !omr.pages.length) return; omr.pla
 /** a file from the list goes to the recognition */
 async function recoFile(r) {
   if (omr.busy) { toast('Es werden gerade schon Noten erkannt.', 2500); return; }
-  const x = await store.full(r); if (!x) return; omrOpen(true); omr.title = r.name; omrFiles([new File([x.data], x.file || 'Noten.pdf', { type: x.mime || (docKind(x) === 'pdf' ? 'application/pdf' : 'image/png') })]);
+  const x = await store.full(r); if (!x) return; omrOpen(true); omr.title = r.name; omr.src = r.id; omrFiles([new File([x.data], x.file || 'Noten.pdf', { type: x.mime || (docKind(x) === 'pdf' ? 'application/pdf' : 'image/png') })]);
 }
 $('omrCamBtn').onclick = () => { if (!$('omr').classList.contains('omr-opening')) omrStartCam(); };
 async function omrStartCam(id = settings.scan.cam) {
@@ -8493,7 +8514,7 @@ function omrKeep(pg = null) {
   (omr.rest || []).forEach((p) => { p.skip = true; }); const pages = [...omr.pages, ...(omr.rest || [])], title = omr.title, plain = !!omr.plain;
   return (keepQ = keepQ.then(async () => {
     if (job.gone) return; if (!pages.length) { job.gone = true; if (omr.job === job) omr.job = null; await dropJob(job.id); return; }
-    job.plain = plain; await saveJob(job, pages, title); if (pg && pg.res) await savePage(pg);
+    job.plain = plain; job.src = omr.src || job.src || ''; await saveJob(job, pages, title); if (pg && pg.res) await savePage(pg);
   }).catch((e) => { console.warn('Scan sichern:', e); if (!omr.full && /Quota/i.test(e.name + e.message)) { omr.full = true; toast('Der Speicher ist voll: Die Seiten können nicht zwischengespeichert werden.', 4000); } }));
 }
 // closed on purpose, or closed by the system while another app was in front: no crash
@@ -8512,7 +8533,7 @@ async function omrOld() {
     if (!P.length) { toast('Dieser Scan lässt sich nicht mehr laden.', 3000); await dropJob(j.id).catch(() => {}); omrOld(); return; }
     omr.job = { ...newJob(), id: j.id, soft: +(j.soft || 0) };
     if (j.busy && !byPurpose(j.id)) { omr.job.soft++; omr.job.hurt = j.busy; } // the page of the crash is read carefully, after a second crash all of them
-    scanBye(false); omr.title = j.title; if (j.plain) { omr.plainAuto = true; omrPlain(true); }
+    scanBye(false); omr.title = j.title; omr.src = j.src || ''; if (j.plain) { omr.plainAuto = true; omrPlain(true); }
     for (const q of P) {
       const p = omrPage(q.page != null ? async (w) => (await omrPdf(q.blob))[q.page](w) : blobPage(q.blob), { photo: q.photo, from: { blob: q.blob, page: q.page } });
       Object.assign(p, { key: q.key, quad: q.quad, half: q.half, turn: q.turn, blur: q.blur, skip: !!q.skip && !q.res, res: q.res });
@@ -8716,7 +8737,7 @@ async function liveStart() {
     const q = omrScore(R), o = omr.scOf, raw = await q, sc = raw && (await omrFix(raw, o)).sc; if (omr.live !== l) return; if (!sc || !sc.scan || !sc.scan.from) { omr.live = null; return; }
     liveGrow = (await import('./scanlive.js')).grow; if (omr.live !== l) return;
     l.id = sc.scan.id; l.full = sc; liveOld[l.id] = { full: sc, base: { [R.length]: JSON.stringify(sc) } };
-    const imgs = R.map((r) => r.img); omrPages[l.id] = imgs; if (activeTab === 'scan') editor.away = true; openInTab(JSON.parse(JSON.stringify(sc)), { dirty: true });
+    const imgs = R.map((r) => r.img); omrPages[l.id] = imgs; if (activeTab === 'scan') editor.away = true; openInTab(JSON.parse(JSON.stringify(sc)), { dirty: true, src: omr.src || '' });
     if (job) { job.live = l.id; omrKeep(); } l.kept = scanStay(sc, imgs, [...omr.pages]).then(scanList); await l.kept;
     if (activeTab === 'scan') await scanCheck(l.id); else editor.away = false;
   } finally { l.at = false; }
@@ -8856,7 +8877,7 @@ async function omrTake(at = null) {
     const { songsIn, mainSong } = await scanBlock(), S = songsIn(omr.results), m = mainSong(omr.results), imgs = omr.results.map((r) => r.img), pages = [...omr.pages];
     for (let i = S.length - 1; i >= 0; i--) if (S[i].title && i !== m) { const raw = await omrScore(omr.results, i); if (!raw) continue; const { sc: o } = await omrFix(raw); await versesDo(o, how).catch(() => ''); openInTab(o, { dirty: true }); if (o.scan) { omrPages[o.scan.id] = imgs; await scanStay(o, imgs, pages); } }
   }
-  openInTab(sc, { dirty: true }); omr.done = true;
+  openInTab(sc, { dirty: true, src: omr.src || '' }); omr.done = true;
   omrAside(); const imgs = omr.results.map((r) => r.img), job = omr.job;
   if (job && omr.pages.every((p) => p.res)) { job.gone = true; omr.job = null; keepQ = keepQ.then(() => dropJob(job.id)).catch(() => {}); } // pages that are still open can be read later on
   $('library').classList.add('hidden');

@@ -28,7 +28,8 @@ export function loadOSMD() {
 }
 
 // Convert any supported file to MusicXML text
-export async function fileToMusicXML(buf, name) { const xml = await fileText(buf, name); return tenorClef(xml, /\.capx?$/i.test(name)); }
+// without <?xml at the beginning OSMD would take the notes for an address
+export async function fileToMusicXML(buf, name) { const t = String(await fileText(buf, name)).replace(/^[\uFEFF\s]+/, ''), xml = /^<(!DOCTYPE|!--|score-)/i.test(t) ? '<?xml version="1.0" encoding="UTF-8"?>\n' + t : t; return tenorClef(xml, /\.capx?$/i.test(name)); }
 async function fileText(buf, name) {
   const lower = name.toLowerCase();
   if (/\.midi?$/.test(lower) || (buf.byteLength > 14 && new Uint8Array(buf, 0, 4).every((b, i) => b === [0x4d, 0x54, 0x68, 0x64][i]))) {
