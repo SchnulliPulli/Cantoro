@@ -46,6 +46,15 @@ const snap = (d) => JSON.stringify([...d.db.entries()].sort());
 let n = 0;
 const test = async (name, fn) => { await fn(); n++; console.log('✓', name); };
 
+await test('many pieces gone at once: stop, bring back or delete', async () => {
+  const B = memStore(), a = device('A'), b = device('B'); for (let i = 0; i < 12; i++) a.set('p:' + i, { name: 'S' + i }, 'N' + i); await a.sync(B); await b.sync(B);
+  const again = async (d, gone) => { const r = await syncRun({ backend: B, local: d.local, base: d.base, gone, device: { id: d.id, name: d.id }, localChangedAt: Date.now() + 1e6 }); d.base = r.base; return r.res; };
+  a.del('p:0'); a.del('p:1'); await a.sync(B); await b.sync(B); assert.equal(b.db.size, 10); // a few: as always
+  for (let i = 2; i < 12; i++) a.del('p:' + i); await assert.rejects(a.sync(B), (e) => e.many && e.many.here === 10); await b.sync(B); assert.equal(b.db.size, 10);
+  await again(a, 'keep'); assert.equal(a.db.size, 10); assert.equal(snap(a), snap(b));
+  for (let i = 2; i < 12; i++) a.del('p:' + i); await again(a, 'delete'); await assert.rejects(b.sync(B), (e) => e.many && e.many.there === 10); assert.equal(b.db.size, 10);
+  await again(b, 'keep'); await a.sync(B); assert.equal(a.db.size, 10); assert.equal(snap(a), snap(b));
+});
 await test('canon sorts keys', () => { assert.equal(canon({ b: 1, a: [1, { d: 2, c: 3 }] }), '{"a":[1,{"c":3,"d":2}],"b":1}'); });
 
 await test('first device uploads, second takes over', async () => {

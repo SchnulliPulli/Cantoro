@@ -113,8 +113,9 @@ Nach dem Öffnen bereitet die App alle Seiten im Hintergrund vor. Öffne ein lan
     ['Ansicht einstellen', `Unter **Ansicht** wählst du:
 
 - untereinander rollen, Seite für Seite, halbe Seiten oder zwei Seiten nebeneinander,
+- **Im Querformat zwei Seiten**: Drehst du ein Tablet oder nutzt einen PC, stehen von selbst zwei Seiten nebeneinander. Das ist von Anfang an eingeschaltet,
 - Papier weiß, warm oder dunkel für die Bühne,
-- Ränder automatisch oder von Hand abschneiden,
+- Ränder: Sie werden von selbst abgeschnitten, auch Flecken, Schatten und Fußzeilen am Rand. Passt es einmal nicht, wähle **Ränder → Von Hand** oder **Ganze Seiten zeigen**,
 - einen Scan aufhellen,
 - Seiten ordnen, drehen, einfügen und entfernen.
 
@@ -434,6 +435,9 @@ Die vier Balken zeigen den Schnitt deiner letzten fünf Übungstage. Alles wird 
 Du kannst alles **nach Art** ablegen oder in **einem Ordner je Lied** mit Original, MusicXML, PDF und Scan. Der Browser fragt manchmal neu nach der Erlaubnis. Die Android-App fragt nur einmal.`],
     ['ZIP-Datei', '**ZIP sichern** packt alles in eine Datei: Noten, Eingezeichnetes, Setlisten, Aufnahmen, Einstellungen. **Laden** holt es zurück, auch auf einem anderen Gerät.'],
     ['Abgleich zwischen Geräten', 'Mit **Google Drive**, **WebDAV** (zum Beispiel Nextcloud) oder einer **Synology** bleiben Handy, Tablet und PC gleich: Einstellungen → Daten & Speicherort → Abgleich zwischen Geräten. Bei Google Drive genügt **Mit Google anmelden**, auf jedem Gerät mit demselben Konto. Für die anderen steht die Anleitung direkt daneben.'],
+    ['Schutz vor Datenverlust', `Am sichersten sind **zwei Kopien an verschiedenen Orten**: der Ordner oder der Abgleich für jeden Tag und ab und zu eine **ZIP-Datei**, zum Beispiel auf einem USB-Stick. Die ZIP-Datei ändert niemand mehr, auch kein Fehler.
+
+Ordner und Abgleich übernehmen auch Gelöschtes. Fehlen **auf einmal viele Stücke**, hält Cantoro deshalb an und fragt: **Zurückholen** oder **Wirklich löschen**. Bei Google Drive liegt Gelöschtes noch 30 Tage im Papierkorb.`],
     ['Datenschutz', 'Noten, Aufnahmen und Mikrofon bleiben auf dem Gerät. Nur wenn du zustimmst, werden berichtigte Takte mit ihrem Ausschnitt vom Blatt hochgeladen. Das kannst du jederzeit ändern. Datenschutzerklärung, Impressum und Lizenzen stehen unten im Menü **Mehr** und in den Einstellungen.'],
   ] },
   { id: 'help', ico: 'help', name: 'Wenn etwas nicht geht', sub: 'Häufige Fragen', items: [

@@ -70,6 +70,12 @@ Text: `js/handbuchtext.js` (ein Kapitel je Bereich), Anzeige: `js/handbuch.js`. 
 ## Audio-Editor
 Editor → Audio (`#tab-audio`). `js/tonkern.js` (Spuren und Ausschnitte, ohne Bildschirm), `js/tonfx.js` (Effekte, reine Funktionen, gerechnet in `js/tonworker.js`), `js/tonmix.js` (Klang: Klangregler, Kompressor, Hall; gleich beim Hören und Ausgeben), `js/tonrec.js` (Aufnahme), `js/tonstudio.js` (Seite), `js/tonmehr.js` (Mischpult, Klangregler, Marken, Pausen, Tempo), `js/tonstimme.js` (Tonhöhe einer einzelnen Stimme hören und ändern), `js/tonnoten.js` (Notenspuren: Noten in `t.mid.list`, der Klang daraus ist eine gewöhnliche Quelle `t.mid.src`). Test: `node tests/ton.test.mjs`. Der Ton selbst wird nie verändert: Ein Ausschnitt zeigt nur auf eine Quelle, ein Effekt macht eine neue. Projekte liegen in `kv` unter `ton:p:`, Quellen unter `ton:s:`. Aufnehmen gibt es nur hier, nicht in Noten oder Tools.
 
+## Seiten in Noten
+Um das Blatt ist es immer schwarz. `js/rand.js` findet den bedruckten Teil einer Seite (Test: `node tests/rand.test.mjs`); wichtigste Regel: nie Noten abschneiden, im Zweifel die Seite ganz lassen. Gemessenes steht in `rec.view.auto` mit `v: 2`; ändert sich das Verfahren deutlich, die Zahl erhöhen (`js/stage.js`, `cutOf` in `js/docview.js`). Im Querformat zeigen große Bildschirme von selbst zwei Seiten (`looks` in `js/docview.js`, abschaltbar mit `settings.pair`); die gewählte Art zu blättern (`mode`) bleibt dabei gemerkt.
+
+## Sicherung und Abgleich
+Ordner (`syncNow` in `js/data.js`) und Abgleich (`js/syncore.js`) geben Gelöschtes weiter. Fehlen auf einmal viele Stücke (`tooMany`), halten beide an und `manyGone` in `js/app.js` fragt. Diese Bremse nie umgehen.
+
 ## Tempo
 `js/tempo.js` liest das Tempo und alle Wechsel aus den Noten (nicht OSMD: das kennt nur ein Tempo je Takt und übersieht Halbe = 60) und zeichnet die Liste „Tempo im Stück“. Beim Üben gesetzte Wechsel stehen in `rec.settings.tempi`, im Editor in `sc.tempo` und `sc.meas[m].tempo`.
 

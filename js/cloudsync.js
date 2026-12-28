@@ -167,7 +167,7 @@ function gdrive(cfg) {
     async del(p) {
       const id = await fileId(p);
       if (!id) return;
-      const r = await af(`${GD}/${id}`, { method: 'DELETE' });
+      const r = await af(`${GD}/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: '{"trashed":true}' }); // into the bin of the Drive, where it can be fetched back for 30 days
       ids.delete(p);
       if (!r.ok && r.status !== 404) await fail(r, 'Löschen ' + p);
     },
@@ -360,7 +360,7 @@ export async function cloudInit() {
 const auto = () => connected() && cloud.cfg.auto !== false && !cloud.needLogin;
 export function scheduleCloud(ms = 5000) { clearTimeout(timer); timer = setTimeout(() => (onStage() ? scheduleCloud(20000) : cloudSync().catch(() => {})), ms); }
 // one sync run; returns the result or null (not connected / already running)
-export async function cloudSync() {
+export async function cloudSync(gone) {
   if (!connected()) return null;
   if (cloud.busy) { again = true; return null; }
   cloud.busy = true; emit();
@@ -371,7 +371,7 @@ export async function cloudSync() {
     for (let attempt = 0; ; attempt++) {
       const base = await kvGet('cloudBase');
       try {
-        out = await syncRun({ backend: backend(), local: syncLocal, skip: syncLocal.skip, base, device: cloud.device, localChangedAt: +(localStorage.getItem('cantoro-changed') || 0) });
+        out = await syncRun({ backend: backend(), local: syncLocal, skip: syncLocal.skip, gone, base, device: cloud.device, localChangedAt: +(localStorage.getItem('cantoro-changed') || 0) });
         break;
       } catch (e) { if (!e.retry || attempt >= 2) throw e; await new Promise((r) => setTimeout(r, 1500 + Math.random() * 1500)); }
     }
@@ -387,6 +387,7 @@ export async function cloudSync() {
   } catch (e) {
     cloud.error = e.message === 'Failed to fetch' ? 'Speicher nicht erreichbar (offline oder Zugriff nicht freigegeben)' : e.message;
     if (e.login) cloud.needLogin = true;
+    if (e.many && ctx.onMany) ctx.onMany(e.many.here, e.many.there);
     console.warn('Cloud-Abgleich', e);
   } finally {
     cloud.busy = false; firstDone = true;

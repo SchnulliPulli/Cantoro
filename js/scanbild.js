@@ -1,7 +1,6 @@
 // Photos of a sheet become pages like from a good scanner: light and shadows evened out, the edge of the table and
 // fingers gone, staves level, ink black and sharp, white margins cut to the same measure on all pages.
 // Pure computing: no dialog, no network.
-import { inkBox } from './stage.js';
 
 export const LOOKS = [['sw', 'Schwarz-Weiß'], ['grau', 'Grau'], ['farbe', 'Farbe'], ['foto', 'Original']];
 const sizeOf = (s) => [s.naturalWidth || s.width, s.naturalHeight || s.height];
@@ -91,6 +90,20 @@ function rim(V, w, h, P) {
   for (let e = R; e < R + 3; e++) { for (let x = 0; x < a; x++) { see(x, e); see(x, b - 1 - e); } for (let y = 0; y < b; y++) { see(e, y); see(a - 1 - e, y); } }
   while (Q.length) { const i = Q.pop(), x = i % a, y = (i / a) | 0; see(x - 1, y); see(x + 1, y); see(x, y - 1); see(x, y + 1); }
   for (let y = 0; y < b; y++) for (let x = 0; x < a; x++) if (seen[y * a + x]) for (let j = Math.max(0, (y - 3) * s); j < Math.min(h, (y + 4) * s); j++) { const f = Math.max(0, (x - 3) * s), t = Math.min(w, (x + 4) * s); V.fill(255, j * w + f, j * w + t); if (P) for (const p of P) p.fill(255, j * w + f, j * w + t); }
+}
+
+/** everything printed, also the footer, because here the rest is gone for good (for showing pages: js/rand.js): [l, t, r, b] with a small margin, or null when nothing is worth cutting */
+function inkBox(cv) {
+  const w = cv.width, h = cv.height, d = cv.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, w, h).data, L = new Uint8Array(w * h), H = new Uint32Array(256), col = new Uint16Array(w), row = new Uint16Array(h);
+  for (let i = 0, k = 0; k < L.length; i += 4, k++) H[(L[k] = d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11)]++;
+  let paper = 255; for (let n = 0; paper > 0; paper--) if ((n += H[paper]) > L.length * 0.5) break; const ink = paper - 45; if (paper < 110) return null; // a dark photo stays whole
+  for (let y = 0, k = 0; y < h; y++) for (let x = 0; x < w; x++, k++) if (L[k] < ink) { col[x]++; row[y]++; }
+  const rim = (a, len) => { const m = Math.round(a.length * 0.015), max = Math.round(a.length * 0.06), side = (g) => { let i = 0; while (i < max && a[g(i)] > len * 0.45) i++; return i ? i + 2 : m; }; return [side((i) => i), a.length - 1 - side((i) => a.length - 1 - i)]; };
+  const [x0, x1] = rim(col, h), [y0, y1] = rim(row, w); col.fill(0); row.fill(0); for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (L[y * w + x] < ink) { col[x]++; row[y]++; }
+  const l = col.findIndex((n) => n > 1), t = row.findIndex((n) => n > 1); let r = w - 1, b = h - 1; while (r > 0 && col[r] < 2) r--; while (b > 0 && row[b] < 2) b--; if (l < 0 || t < 0 || r - l < w * 0.2 || b - t < h * 0.05) return null;
+  const q = [Math.max(0, l / w - 0.015), Math.max(0, t / h - 0.012), Math.min(1, (r + 1) / w + 0.015), Math.min(1, (b + 1) / h + 0.012)];
+  for (const [i, min] of [[0, 0.6], [1, 0.35]]) { const d = min - (q[i + 2] - q[i]); if (d > 0) { q[i] = Math.max(0, Math.min(1 - min, q[i] - d / 2)); q[i + 2] = q[i] + min; } } // a page with few signs does not become huge
+  const c = q.map((v) => +v.toFixed(4)); return (c[2] - c[0]) * (c[3] - c[1]) > 0.97 ? null : c;
 }
 
 /** what is printed on the finished page, as fractions; null: leave the page whole */

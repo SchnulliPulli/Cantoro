@@ -23,6 +23,9 @@ export function canon(v) {
 export const hashItem = (meta, dh) => sig(enc.encode(canon(meta === undefined ? null : meta))) + '|' + (dh || '');
 export const kindOf = (k) => (k.startsWith('p:') ? 'piece' : k.startsWith('d:') ? 'doc' : k.startsWith('r:') ? 'rec' : k.startsWith('ls:') ? 'ls' : /^s[op]?:/.test(k) ? 'scan' : k);
 
+/** so many pieces gone at once is hardly meant: an accident, a broken storage or somebody else at the device */
+export const tooMany = (gone, all) => gone >= 8 && gone > all * 0.25;
+
 export async function readIndex(B) {
   const b = await B.get(INDEX);
   if (!b) return null;
@@ -47,6 +50,7 @@ function freePath(want, k, used) {
  * @param o.base     { items: { key: { l, r } } } of the last sync with this storage, or null (first time)
  * @param o.skip     key → true: neither sent nor fetched nor deleted
  * @param o.device   { id, name }
+ * @param o.gone     many pieces have disappeared: undefined → stop with an error (e.many), 'delete' → delete them everywhere, 'keep' → bring them back
  * @param o.localChangedAt  time of the last change on this device (wins against an older remote change)
  */
 export async function syncRun(o) {
@@ -55,8 +59,13 @@ export async function syncRun(o) {
   const remote = loaded || { app: 'cantoro', v: 1, rev: 0, at: 0, devices: {}, items: {} };
   const startRev = remote.rev || 0;
   const first = !o.base;
-  const bItems = (o.base && o.base.items) || {};
+  const bItems = { ...((o.base && o.base.items) || {}) };
   const loc = await L.items();
+  if (o.gone !== 'delete') {
+    const all = Object.keys(bItems).filter((k) => k.startsWith('p:') && !(o.skip && o.skip(k))), here = all.filter((k) => !loc.has(k) && remote.items[k]), there = all.filter((k) => loc.has(k) && !remote.items[k]);
+    if (o.gone === 'keep') for (const k of [...here, ...there]) delete bItems[k]; // as if never synced: what one side still has comes to the other
+    else if (tooMany(here.length, all.length) || tooMany(there.length, all.length)) { const e = new Error('Angehalten: Auf einmal fehlen viele Stücke'); e.many = { here: here.length, there: there.length }; throw e; }
+  }
   const nb = {};
   const res = { pushed: 0, pulled: 0, removedHere: 0, removedThere: 0, conflicts: 0, kinds: new Set(), errors: [] };
   const used = new Map();

@@ -1489,7 +1489,8 @@ body.nq-on .backup-nag, .backup-nag.wait { display: none; }
 .ed-sheet .ed-selp path[fill=none] { fill: none; }
 .data-badge.on { background: color-mix(in srgb, var(--accent) 30%, var(--panel2)); color: var(--ink); }
 /* ===== PDF-/Bild-Viewer mit Anmerkungen ===== */
-.docview { position: absolute; inset: 0; display: flex; flex-direction: column; background: #3a3d4a; color: var(--ink); padding: 0 var(--safe-r, 0px) 0 var(--safe-l, 0px); }
+.docview { position: absolute; inset: 0; display: flex; flex-direction: column; background: #000; color: var(--ink); padding: 0 var(--safe-r, 0px) 0 var(--safe-l, 0px); }
+.docview.sheet { background: #000; }
 .docview.hidden { display: none; }
 .dv-t .dv-stamp-l { font-family: Georgia, serif; font-style: italic; font-weight: 700; min-width: 1.6em; }
 .dv-c { width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--panel2); background: var(--c); cursor: pointer; box-shadow: 0 0 0 1px var(--line); }
@@ -2345,7 +2346,7 @@ body.tm-on :is(#plausCard, #nq) { display: none !important; }
 .docview .dv-over { position: absolute; z-index: 2; left: 50%; top: 50%; transform: translate(-50%, -50%); clip-path: inset(0 0 50% 0); }
 .docview .dv-over::after { content: ''; position: absolute; left: 0; right: 0; top: calc(50% - 3px); border-top: 3px solid var(--accent); }
 .docview.picking .dv-an { cursor: crosshair; }
-:is(.docview[data-paper=night]) .dv-page-el { filter: invert(.92) hue-rotate(180deg); } .docview[data-paper=night] { background: #111; } .docview[data-paper=sepia] .dv-page-el { filter: sepia(.35) brightness(.96); }
+:is(.docview[data-paper=night]) .dv-page-el { filter: invert(.92) hue-rotate(180deg); } .docview[data-paper=sepia] .dv-page-el { filter: sepia(.35) brightness(.96); }
 #app[data-paper=night] #osmd { filter: invert(.92) hue-rotate(180deg); } #app[data-paper=sepia] #osmd { filter: sepia(.35) brightness(.96); }
 .dv-pin { position: absolute; z-index: 3; width: 30px; height: 30px; margin: -15px 0 0 -15px; padding: 0; border-radius: 50%; border: 2px solid #fff; background: hsl(var(--h) 70% 42%); color: #fff; font: 700 14px system-ui, sans-serif; opacity: .85; cursor: pointer; box-shadow: 0 1px 5px #0007; } .dv-pin.b { width: 16px; height: 16px; margin: -8px 0 0 -8px; font-size: 0; pointer-events: none; opacity: .7; } .docview.drawing .dv-pin { pointer-events: none; } .dv-pin.hit { animation: dvhit 1.2s ease-out; } @keyframes dvhit { 0%, 60% { transform: scale(3); } 100% { transform: none; } }
 /* running along */
@@ -2550,7 +2551,7 @@ body.tm-on :is(#plausCard, #nq) { display: none !important; }
 .pa-two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: 100%; } .pa-two .btn { flex-direction: column; height: auto; padding: 14px 8px; gap: 4px; white-space: normal; text-align: center; } .pa-two small { font-weight: 400; opacity: .85; } .pa-qr { width: min(100%, 48dvh, 340px); aspect-ratio: 1; margin: 6px auto 12px; border-radius: 12px; overflow: hidden; background: #fff; } .pa-qr svg { display: block; width: 100%; height: 100%; }
 .pa-dlg video { display: block; width: 100%; max-height: 44dvh; object-fit: cover; border-radius: 12px; background: #000; } .pa-dlg video.hidden { display: none; } .pa-dlg textarea { width: 100%; box-sizing: border-box; } .pa-txt { width: 100%; }
 .pa-chip { position: absolute; z-index: 6; right: 10px; top: calc(10px + var(--dv-top, 0px)); display: inline-flex; align-items: center; gap: 5px; min-width: 34px; height: 34px; padding: 0 9px; border: 1px solid var(--line2); border-radius: 17px; background: var(--panel); color: var(--accent2, var(--accent)); font: inherit; font-weight: 650; opacity: .85; cursor: pointer; } .pa-chip.hidden, .pa-end.hidden { display: none; } .pa-chip .i { width: 17px; height: 17px; } .docview.perf .pa-chip { opacity: .35; }
-.pa-end { position: absolute; z-index: 5; inset: var(--dv-top, 0px) 0 var(--dv-foot, 0px); display: grid; place-items: center; background: var(--bg); color: var(--muted); }
+.pa-end { position: absolute; z-index: 5; inset: var(--dv-top, 0px) 0 var(--dv-foot, 0px); display: grid; place-items: center; background: #000; color: #9a9aa5; }
 .lib-dlg .srow .el-ex { display: block; margin: 1px 0 0; } .lib-dlg .srow:not(.sw) > select { width: 100%; max-width: none; } .lib-dlg .srow.sw { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 12px; margin: 10px 0; }
 /* Singen shows one piece and has no tabs */
 #app[data-tab="sing"] :is(#dtList, #dtAdd, #dtMore, #dtSave, #dtFiles, #dtSide), #app[data-tab="sing"] #libClose { display: none !important; }

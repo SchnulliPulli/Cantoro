@@ -8,7 +8,7 @@ import { toMusicXML, hasTrans, scoreInView } from './editor.js';
 import { zip, crc32 } from './export.js';
 import { scanParts, takePart, losePart, blobSig } from './scanstore.js';
 import { unzip } from './zip.js';
-import { hashItem, canon, kindOf } from './syncore.js';
+import { hashItem, canon, kindOf, tooMany } from './syncore.js';
 import { inApp, appKnown, appReady, appPick, appForget, appDir, appInfo } from './appdir.js';
 
 const enc = new TextEncoder();
@@ -431,7 +431,8 @@ async function* walk(d, base = '') {
   }
 }
 // 1) take over files the user put into / changed in Bibliothek/, 2) write everything that changed
-export async function syncNow() {
+// gone: what to do when many pieces have disappeared from the app at once (see tooMany in syncore.js): 'delete' or 'keep'
+export async function syncNow(gone) {
   if (!dir || fsState.status !== 'ok') return null;
   if (syncing) { syncAgain = true; return null; }
   syncing = true;
@@ -440,6 +441,14 @@ export async function syncNow() {
     const stRec = await store.get('kv', STATE);
     const state = (stRec && stRec.val) || { paths: {}, time: 0 };
     state.paths = state.paths || {};
+    if (state.ids && gone !== 'delete') {
+      const has = new Set((await store.list()).map((r) => r.id)), lost = state.ids.filter((id) => !has.has(id));
+      if (gone === 'keep' && lost.length) { // the files are still in the folder, with everything that belongs to them
+        const L = new Set(lost), lib = JSON.parse(await (await (await fileAt(dir, 'Bibliothek/bibliothek.json', false)).getFile()).text()), F = ctx.getFolders() || [];
+        for (const f of lib.folders || []) if (!F.some((x) => x.id === f.id)) F.push(f); ctx.setFolders(F);
+        for (const { path, ...meta } of lib.pieces || []) if (path && L.has(meta.id)) try { await store.put('scores', migrateRecord({ ...meta, data: await (await (await fileAt(dir, path, false)).getFile()).arrayBuffer() })); res.imported++; } catch (e) { console.warn('Zurückholen', path, e); }
+      } else if (tooMany(lost.length, state.ids.length)) { if (ctx.onMany) ctx.onMany(lost.length, 0); throw new Error('Angehalten: Auf einmal fehlen viele Stücke'); }
+    }
     // ---- read: new or changed files in Bibliothek/ and Lieder/
     let before = null, sums = null; const mine = songDirs() ? 'Lieder' : 'Bibliothek'; state.twins = state.twins || {};
     for (const top of ['Bibliothek', 'Lieder']) {
@@ -506,7 +515,7 @@ export async function syncNow() {
       } catch (e) { /* already gone */ }
       delete state.paths[p];
     }
-    state.time = Date.now();
+    state.time = Date.now(); state.ids = (await store.list()).map((r) => r.id);
     await store.put('kv', { k: STATE, val: state });
     fsState.last = state.time; fsState.error = '';
     localStorage.setItem('cantoro-lastbackup', String(state.time));

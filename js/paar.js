@@ -31,11 +31,11 @@ export function setupPaar({ V, store, dialog, toast, esc, ico, open, share, sets
   const pageOf = (k, side, f) => 2 * k - off(f) + (side === 'r' ? 1 : 0), spreadOf = (i, f) => Math.floor((i + off(f)) / 2);
   /** shows the page i of this device alone and whole; without such a page the sheet stays empty */
   function lay(i) {
-    if (!was) was = { m: V.mode, f: V.fit, h: V.halves };
-    if (V.mode !== 'page' || V.fit !== 'page') { const m = localStorage.getItem('cantoro-dv-mode'); V.fit = 'page'; V.zoom = 1; V.setMode('page'); if (m == null) localStorage.removeItem('cantoro-dv-mode'); else localStorage.setItem('cantoro-dv-mode', m); }
+    if (!was) was = { m: V.mode, f: V.fit, h: V.halves }; const alone = V.solo; V.solo = true; // never two pages on this one
+    if (!alone || V.mode !== 'page' || V.fit !== 'page') { const m = localStorage.getItem('cantoro-dv-mode'); V.fit = 'page'; V.zoom = 1; V.setMode('page'); if (m == null) localStorage.removeItem('cantoro-dv-mode'); else localStorage.setItem('cantoro-dv-mode', m); }
     const none = i < 0 || i >= V.pages.length; end.classList.toggle('hidden', !none); if (!none && (V.cur !== i || V.half)) V.goTo(i, 0, true);
   }
-  const back = () => { if (!was) return; const w = was; was = null; V.fit = w.f; if (V.rec) V.setMode(w.m); else V.mode = w.m; };
+  const back = () => { if (!was) return; const w = was; was = null; V.solo = false; V.fit = w.f; if (V.rec) V.setMode(w.m); else V.mode = w.m; };
   /** the leading device keeps to its own side, whatever moved the page */
   function align(k = spreadOf(V.cur || 0, opt.first)) { if (moving || !V.rec || !V.pages.length) return; moving = true; try { spread = k; lay(pageOf(k, opt.side, opt.first)); } finally { moving = false; } }
   function leaf(d) { const k = spread + d, last = spreadOf(V.pages.length - 1, opt.first); if (k < 0 || k > last) { V.atEnd(d); return; } align(k); send(); }

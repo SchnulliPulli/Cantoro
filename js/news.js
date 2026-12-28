@@ -1,6 +1,12 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 205, items: [
+    'Noten: Der Platz um das Blatt ist jetzt schwarz.',
+    'Noten: Leere Ränder werden viel zuverlässiger von selbst abgeschnitten, auch bei Schatten, Flecken und Fußzeilen und auch bei MusicXML. Fotos von einem Buch auf dem Tisch bleiben oft ganz, dafür gibt es Ansicht, Ränder. Deine alten Stücke werden beim Öffnen neu gemessen.',
+    'Noten: Drehst du ein Tablet ins Querformat, stehen zwei Seiten nebeneinander, am PC auch. Ausschalten: Ansicht, Im Querformat zwei Seiten.',
+    'Schutz vor Datenverlust: Fehlen auf einmal viele Stücke, löscht Cantoro sie nicht auch noch im Ordner oder auf den anderen Geräten, sondern fragt. Bei Google Drive liegt Gelöschtes jetzt im Papierkorb.',
+  ] },
   { v: 204, items: [
     'Sicherer: Der Browser führt in Cantoro nur noch Cantoros eigenen Code aus. Versteckter Code in fremden Noten wird gesperrt.',
     'Verbundene Geräte bekommen nur die Stücke, die gerade gezeigt werden, und können nichts Eigenes überschreiben.',

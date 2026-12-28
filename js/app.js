@@ -2134,6 +2134,7 @@ for (const d of DEMOS) {
 
 // ================= data: complete backup, restore, folder, reminder (see data.js / schema.js) =================
 configureData({
+  onMany: (here, there) => manyGone(here, there),
   getFolders: () => libFolders,
   setFolders: (f) => { libFolders = f; saveFolders(); },
   toast: (m, ms) => toast(m, ms),
@@ -2267,7 +2268,16 @@ document.addEventListener('pointerup', (e) => { if (e.pointerType !== 'mouse') a
 
 // ----- sync between devices: Google Drive or NAS (cloudsync.js) -----
 let cloudMode = null, dsmNeedsOtp = false, cloudReloadDue = false;
+// many pieces gone at once: neither the folder nor the storage follows before somebody has said so
+let manyAsk = false;
+function manyGone(here, there) {
+  if (manyAsk) return; manyAsk = true; const n = Math.max(here, there);
+  const go = async (how) => { manyAsk = false; let a = null; try { if (folderState().status === 'ok') a = await syncNow(how); if (cloudState().connected) a = (await cloudSync(how)) || a; } catch (e) { console.warn('Abgleich', e); } if (a) toast(how === 'keep' ? 'Die Stücke sind wieder da.' : 'Gelöscht, auch in den Kopien.', 3000); renderLibrary(); syncDataUI(); };
+  const d = libDialog(`${n} Stücke fehlen auf einmal`, `<p>${here >= there ? 'In dieser App' : 'Im gemeinsamen Speicher'} sind viele Stücke verschwunden. Cantoro hat deshalb <b>angehalten und nichts weiter gelöscht</b>. In ${here >= there ? 'der Kopie' : 'dieser App'} sind sie noch da.</p><p>Warst du das nicht, hole sie zurück.</p>`, () => { go('keep'); });
+  d.querySelector('[data-ok]').textContent = 'Zurückholen'; const x = d.querySelector('[data-x]'); x.textContent = 'Später'; const b = document.createElement('button'); b.className = 'btn'; b.textContent = 'Wirklich löschen'; b.onclick = () => { d.remove(); go('delete'); }; x.after(b);
+}
 configureCloud({
+  onMany: manyGone,
   onApplied: (r, startup) => {
     renderLibrary();
     const k = r.kinds;

@@ -6,6 +6,7 @@ import { turned } from './docview.js';
 import { readToc } from './register.js';
 import { partsOf } from './omrteile.js';
 import { order as orderOf } from './seiten.js';
+import { printed } from './rand.js';
 
 export const MODES = [['scroll', 'Untereinander (rollen)', 'rows'], ['page', 'Seite für Seite', 'file'], ['split', 'Halbe Seiten: unten + oben', 'split'], ['half', 'Halbe Seiten: von oben überdecken', 'layers'], ['two', 'Zwei Seiten nebeneinander', 'cols']];
 export const LOOKS = [['', 'Weißes Papier'], ['sepia', 'Warmes Papier'], ['night', 'Nacht (dunkel)']];
@@ -17,16 +18,8 @@ export const keyName = (k) => ({ ' ': 'Leertaste', ArrowRight: '→', ArrowLeft:
 
 /** the printed part of a picture: [l, t, r, b] with a small margin, or null when nothing is worth cutting */
 export function inkBox(cv) {
-  const w = cv.width, h = cv.height, d = cv.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, w, h).data, L = new Uint8Array(w * h), H = new Uint32Array(256), col = new Uint16Array(w), row = new Uint16Array(h);
-  for (let i = 0, k = 0; k < L.length; i += 4, k++) H[(L[k] = d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11)]++;
-  let paper = 255; for (let n = 0; paper > 0; paper--) if ((n += H[paper]) > L.length * 0.5) break; const ink = paper - 45; if (paper < 110) return null; // a dark photo stays whole
-  for (let y = 0, k = 0; y < h; y++) for (let x = 0; x < w; x++, k++) if (L[k] < ink) { col[x]++; row[y]++; }
-  const rim = (a, len) => { const m = Math.round(a.length * 0.015), max = Math.round(a.length * 0.06), side = (g) => { let i = 0; while (i < max && a[g(i)] > len * 0.45) i++; return i ? i + 2 : m; }; return [side((i) => i), a.length - 1 - side((i) => a.length - 1 - i)]; };
-  const [x0, x1] = rim(col, h), [y0, y1] = rim(row, w); col.fill(0); row.fill(0); for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (L[y * w + x] < ink) { col[x]++; row[y]++; }
-  const l = col.findIndex((n) => n > 1), t = row.findIndex((n) => n > 1); let r = w - 1, b = h - 1; while (r > 0 && col[r] < 2) r--; while (b > 0 && row[b] < 2) b--; if (l < 0 || t < 0 || r - l < w * 0.2 || b - t < h * 0.05) return null;
-  const q = [Math.max(0, l / w - 0.015), Math.max(0, t / h - 0.012), Math.min(1, (r + 1) / w + 0.015), Math.min(1, (b + 1) / h + 0.012)];
-  for (const [i, min] of [[0, 0.6], [1, 0.35]]) { const d = min - (q[i + 2] - q[i]); if (d > 0) { q[i] = Math.max(0, Math.min(1 - min, q[i] - d / 2)); q[i + 2] = q[i] + min; } } // a page with few signs does not become huge
-  const c = q.map((v) => +v.toFixed(4)); return (c[2] - c[0]) * (c[3] - c[1]) > 0.97 ? null : c;
+  const w = cv.width, h = cv.height, d = cv.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, w, h).data, L = new Uint8Array(w * h);
+  for (let i = 0, k = 0; k < L.length; i += 4, k++) L[k] = d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11; return printed(L, w, h);
 }
 
 /** the frame around what is to be seen of a page. full = the picture of the whole page */
@@ -62,18 +55,20 @@ export function setupStage({ view: V, engine, store, pieces, settings, save, pop
     for (const a of V.ann[p] || []) { const b = V.box(a, own); c[0] = Math.max(0, Math.min(c[0], b[0] - 0.01)); c[1] = Math.max(0, Math.min(c[1], b[1] - 0.01)); c[2] = Math.min(1, Math.max(c[2], b[2] + 0.01)); c[3] = Math.min(1, Math.max(c[3], b[3] + 0.01)); }
     return c.map((v) => +v.toFixed(4));
   };
-  const trimming = () => !V.rec.sheet && V.trims(V.view);
+  // engraved notes on paper have margins, too; fitted to the screen they have none. Their pages change with size and key: nothing is kept of them
+  const trimming = () => V.trims(V.view) && !(V.rec.sheet && (V.rec.words || sing.fit())), kept = () => !V.rec.sheet && V.view.auto && V.view.auto.v === 2;
+  V.pair = () => settings.pair !== false;
   async function ready() {
-    trimRun++; if (!trimming()) return; if (V.view.auto) { V.auto = V.view.auto; return; } V.auto = {}; const l = V.pageList().filter((q) => !q.off), i = Math.min(V.rec.dvPage || 0, l.length - 1);
+    trimRun++; if (!trimming()) return; if (kept()) { V.auto = V.view.auto; return; } V.auto = {}; const l = V.pageList().filter((q) => !q.off), i = Math.min(V.rec.dvPage || 0, l.length - 1);
     for (const q of l.slice(i, i + 2)) if (!q.c && V.auto[q.p] == null) try { V.auto[q.p] = await boxOf(q.p); } catch (e) { V.auto[q.p] = 0; }
   }
   async function trimRest() {
-    if (!trimming() || V.view.auto) return; const run = trimRun, rec = V.rec, A = V.auto, l = V.pageList().filter((q) => !q.off && !q.c), i = V.rec.dvPage || 0, L = [...new Set([...l.slice(i), ...l.slice(0, i)].map((q) => q.p))].filter((p) => A[p] == null), gone = () => run !== trimRun || V.rec !== rec; let some = [];
+    if (!trimming() || kept()) return; const run = trimRun, rec = V.rec, A = V.auto, l = V.pageList().filter((q) => !q.off && !q.c), i = V.rec.dvPage || 0, L = [...new Set([...l.slice(i), ...l.slice(0, i)].map((q) => q.p))].filter((p) => A[p] == null), gone = () => run !== trimRun || V.rec !== rec; let some = [];
     for (const [k, p] of L.entries()) {
       do await new Promise((r) => setTimeout(r, V.painting || V.penBusy() ? 120 : 15)); while (!gone() && (V.painting || V.penBusy() || V.live)); if (gone()) return;
       try { A[p] = await boxOf(p); } catch (e) { A[p] = 0; } if (gone()) return; some.push(p); if (some.length >= 6 || k === L.length - 1) { V.recut(some); some = []; }
     }
-    V.saveView({ auto: A });
+    if (!rec.sheet) { A.v = 2; V.saveView({ auto: A }); }
   }
   async function setTrim(on) { const l = own().map((q) => { const n = { ...q }; delete n.c; return n; }); V.saveView({ trim: on ? 1 : 0, auto: null, pages: plain(l) ? null : l }); V.auto = null; await ready(); setPages(l); if (on) trimRest(); toast(on ? 'Weiße Ränder werden abgeschnitten. Die Datei selbst bleibt unverändert.' : 'Die ganzen Seiten sind zu sehen.', 2200); }
   function trimMenu(btn) {
@@ -195,8 +190,8 @@ export function setupStage({ view: V, engine, store, pieces, settings, save, pop
   // ---------- view menu ----------
   function view(btn) {
     const cur = settings.paper || '', S = sheet(), Z = sing.size();
-    pop(btn, [...(S ? ['Noten', ['file', 'Als Blatt Papier', '', () => sing.paper('page'), !sing.fit()], ['expand', 'An den Bildschirm angepasst', '', () => sing.paper('fit'), sing.fit()], ['zoomin', 'Noten größer', Math.round(Z * 100) + ' %', () => sing.size(Z * 1.15)], ['zoomout', 'Noten kleiner', '', () => sing.size(Z / 1.15)]] : []),'Blättern', ...MODES.map(([k, t, i]) => [i, t, '', () => V.setMode(k), V.mode === k]), 'Papier', ...LOOKS.map(([k, t]) => ['file', t, '', () => look(k), cur === k]), '-',
-      ...(V.rec.score ? [['sliders', 'Seite einrichten …', '', () => sing.pdf(true)]] : []), ['clock', 'Uhrzeit beim Aufführen', '', () => { settings.singClock = !clockOn(); save(); tick(); }, clockOn()], ['layers', 'Seiten ordnen, einfügen, entfernen …', '', () => pagesDialog()], ...(S ? [] : [['crop', 'Ränder …', '', () => setTimeout(() => trimMenu(btn), 0)]]), ...(V.rec.sheet ? [] : [['sun', 'Scan aufhellen (weißer Grund)', '', () => { V.saveView({ clean: V.view.clean ? null : 1 }); clean(); }, !!V.view.clean]])]);
+    pop(btn, [...(S ? ['Noten', ['file', 'Als Blatt Papier', '', () => sing.paper('page'), !sing.fit()], ['expand', 'An den Bildschirm angepasst', '', () => sing.paper('fit'), sing.fit()], ['zoomin', 'Noten größer', Math.round(Z * 100) + ' %', () => sing.size(Z * 1.15)], ['zoomout', 'Noten kleiner', '', () => sing.size(Z / 1.15)]] : []),'Blättern', ...MODES.map(([k, t, i]) => [i, t, '', () => { const two = V.now === 'two' && V.mode !== 'two' && k !== 'two'; if (two) { settings.pair = false; save(); toast('Im Querformat steht jetzt auch nur noch eine Seite.', 2600); } V.setMode(k); }, V.mode === k]), ['cols', 'Im Querformat zwei Seiten', 'große Bildschirme', () => { settings.pair = settings.pair === false; save(); V.setMode(V.mode); if (settings.pair && V.now !== 'two') toast('Zwei Seiten erscheinen, sobald ein großer Bildschirm quer liegt.', 2800); }, settings.pair !== false], 'Papier', ...LOOKS.map(([k, t]) => ['file', t, '', () => look(k), cur === k]), '-',
+      ...(V.rec.score ? [['sliders', 'Seite einrichten …', '', () => sing.pdf(true)]] : []), ['clock', 'Uhrzeit beim Aufführen', '', () => { settings.singClock = !clockOn(); save(); tick(); }, clockOn()], ['layers', 'Seiten ordnen, einfügen, entfernen …', '', () => pagesDialog()], ...(S && sing.fit() || V.rec.words ? [] : [['crop', 'Ränder …', '', () => setTimeout(() => trimMenu(btn), 0)]]), ...(V.rec.sheet ? [] : [['sun', 'Scan aufhellen (weißer Grund)', '', () => { V.saveView({ clean: V.view.clean ? null : 1 }); clean(); }, !!V.view.clean]])]);
   }
   const clean = () => root.classList.toggle('clean', !!V.view.clean && !V.rec.sheet)
   // ---------- running along ----------

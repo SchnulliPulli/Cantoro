@@ -229,7 +229,7 @@ export class DocView {
     });
     { let t = 0; const stop = () => clearInterval(t); r.querySelector('.dv-pick').addEventListener('pointerdown', (e) => { const b = e.target.closest('[data-p]'), k = b && b.dataset.p; stop(); if (/^(left|right|up|down)$/.test(k || '')) { let n = 0; t = setInterval(() => { if (++n > 4) this.nudge(k, true); }, 90); } }); for (const n of ['pointerup', 'pointercancel', 'pointerleave']) r.querySelector('.dv-pick').addEventListener(n, stop); }
     this.scroller.addEventListener('scroll', () => { this.updatePageNo(); this.lazyRender(); }, { passive: true });
-    new ResizeObserver(() => { const s = this.scroller; if (this.penDown || (this.air && this.air.busy())) { this.wait = true; return; } if (this.rec && s.clientWidth && (Math.abs(s.clientWidth - (this.lastW || 0)) > 20 || (this.fit === 'page' && Math.abs(s.clientHeight - (this.lastH || 0)) > 20))) { const at = this.cur || 0; this.layout(); if (this.fit === 'page' || this.paged) this.goTo(at, 0, true); } }).observe(this.scroller);
+    new ResizeObserver(() => { const s = this.scroller; if (this.penDown || (this.air && this.air.busy())) { this.wait = true; return; } if (this.rec && s.clientWidth && (Math.abs(s.clientWidth - (this.lastW || 0)) > 20 || (this.fit === 'page' && Math.abs(s.clientHeight - (this.lastH || 0)) > 20))) { const at = this.cur || 0, was = this.now; this.layout(); if (this.fit === 'page' || this.paged || was !== this.now) this.goTo(at, 0, true); } }).observe(this.scroller);
     this.keyH = (e) => this.onKey(e); const awake = () => { if (document.hidden || !this.rec) return; for (const t of [60, 900]) setTimeout(() => this.look2(), t); }; document.addEventListener('visibilitychange', awake); addEventListener('pageshow', awake);
     this.bindPen(); this.bindTaps(); this.bindPinch();
   }
@@ -295,7 +295,7 @@ export class DocView {
   }
   // the first page (or two) is painted beforehand, in the size it will have
   async prime(rec, src) {
-    const l = (((rec.view || {}).pages) || []).filter((q) => !q.off && q.p >= 0 && q.p < src.length), two = this.mode === 'two' && this.scroller.clientWidth > this.scroller.clientHeight;
+    const l = (((rec.view || {}).pages) || []).filter((q) => !q.off && q.p >= 0 && q.p < src.length), two = this.looks(src) === 'two' && this.scroller.clientWidth > this.scroller.clientHeight;
     for (const q of (l.length ? l : src.map((_, p) => ({ p }))).slice(0, two ? 2 : 1)) {
       const S = src[q.p], rot = ((q.r || 0) % 360 + 360) % 360, c = this.cutOf(q, rec.view || {}), ratio = ((rot % 180 ? 1 / S.ratio : S.ratio) * Math.max(0.05, c[2] - c[0])) / Math.max(0.05, c[3] - c[1]), w = this.pageW(ratio, two ? 2 : 1); if (!(w > 0)) return;
       const h1 = Math.round(w / ratio), d = this.dpr(w, h1), pw = Math.round(w * d), ph = Math.round(h1 * d), k = [pw, ph, rot, c].join(), cv = document.createElement('canvas'); if (S.pre && S.pre.k === k) continue;
@@ -318,7 +318,7 @@ export class DocView {
   unhold(now = false) { const h = this.held; clearTimeout(this.heldT); if (!h) return; this.held = null; if (now) h.remove(); else { h.classList.add('go'); setTimeout(() => h.remove(), 180); } }
   // the pages in the order, turned and cut as the user wants them; without own order all pages of the file
   // what is shown of a page: cut by hand, or the white margins taken off by itself (stage.js finds them)
-  cutOf(q, v = this.view) { if (q.c) return q.c; const b = this.trims && this.trims(v) ? ((v === this.view && this.auto) || v.auto || {})[q.p] : null; return b ? turned(b, q.r || 0) : [0, 0, 1, 1]; }
+  cutOf(q, v = this.view) { if (q.c) return q.c; const b = this.trims && this.trims(v) ? ((v === this.view && this.auto) || (v.auto && v.auto.v === 2 ? v.auto : {}))[q.p] : null; return b ? turned(b, q.r || 0) : [0, 0, 1, 1]; }
   // new margins for pages that are already standing there; the place being read stays where it is
   recut(list) {
     const at = this.pages[this.cur || 0], sc = this.scroller, d = at && at.h ? (sc.scrollTop - at.el.offsetTop) / at.h : 0; let n = 0;
@@ -331,7 +331,7 @@ export class DocView {
     for (const q of this.pageList()) if (!q.off) this.addPage(q);
     this.placePins();
     const i = Math.max(0, Math.min(this.pages.length - 1, at));
-    this.restoring = true; this.pos = this.mode === 'two' ? i - (i % 2) : i; this.half = false; this.layout(); this.restoring = false;
+    this.restoring = true; this.now = this.looks(); this.pos = this.now === 'two' ? i - (i % 2) : i; this.half = false; this.layout(); this.restoring = false;
     if (i) this.goTo(i, 0, true); else this.scroller.scrollTop = 0;
   }
   saveView(patch) { Object.assign(this.view, patch); for (const k in this.view) if (this.view[k] == null) delete this.view[k]; this.dirtyView = true; this.save(); }
@@ -349,8 +349,13 @@ export class DocView {
   }
   get open_() { return !!this.rec; }
 
-  get paged() { return this.mode !== 'scroll'; }
-  get halves() { return this.mode === 'half' || this.mode === 'split'; }
+  // what is shown now: the way chosen, or on a big screen held sideways two pages side by side (pair, set in stage.js)
+  looks(src = this.src) {
+    const s = this.scroller, W = s.clientWidth, H = s.clientHeight; if (!W) return this.now || this.mode; if (this.solo || !this.pair || !this.pair() || W <= H || W < 800 || H < 480) return this.mode;
+    const l = src === this.src ? this.pageList().filter((q) => !q.off) : src.map((_, p) => ({ p })), wide = l.filter((q) => ((q.r || 0) % 180 ? 1 / src[q.p].ratio : src[q.p].ratio) > 1.05).length; return l.length > 1 && wide < l.length / 2 ? 'two' : this.mode; // pages lying across are wide enough alone
+  }
+  get paged() { return (this.now || this.mode) !== 'scroll'; }
+  get halves() { return /^(half|split)$/.test(this.now || this.mode); }
   addPage(q) {
     const i = this.pages.length, S = this.src[q.p], rot = ((q.r || 0) % 360 + 360) % 360, c = this.cutOf(q);
     const el = document.createElement('div');
@@ -371,12 +376,12 @@ export class DocView {
   layout() {
     const W = this.scroller.clientWidth;
     if (!W) return;
-    this.lastW = W;
+    this.lastW = W; const now = this.looks(); if (now !== this.now) { const at = this.cur || 0; this.now = now; this.half = false; this.pos = now === 'two' ? at - (at % 2) : at; }
     const H = this.scroller.clientHeight, paged = this.paged; this.lastH = H;
-    this.root.classList.toggle('paged', paged); this.root.classList.toggle('zoomed', this.zoom > 1.01); this.root.dataset.mode = this.mode;
+    this.root.classList.toggle('paged', paged); this.root.classList.toggle('zoomed', this.zoom > 1.01); this.root.dataset.mode = now;
     this.root.querySelector('.dv-fit').textContent = this.fit === 'page' ? '↔' : '↕';
     this.root.querySelector('.dv-fit').title = this.fit === 'page' ? 'Seitenbreite' : 'Ganze Seite';
-    this.cols = this.mode === 'two' && W > H ? 2 : 1;
+    this.cols = now === 'two' && W > H && this.pages.length > 1 ? 2 : 1;
     for (const P of this.pages) {
       const w = this.pageW(P.ratio, this.cols, this.zoom);
       P.w = w; P.h = Math.round(w / P.ratio);
@@ -392,9 +397,9 @@ export class DocView {
   show() {
     for (const P of this.pages) {
       const on = !this.paged || (P.i >= this.pos && P.i < this.pos + this.cols), over = this.paged && this.half && P.i === this.pos + 1;
-      const sp = this.mode === 'split'; P.el.classList.toggle('dv-off', !on && !over); P.el.classList.toggle('dv-over', over && !sp); P.el.classList.toggle('dv-next2', over && sp); P.el.classList.toggle('dv-low', on && sp && this.half && this.cols === 1);
+      const sp = this.now === 'split'; P.el.classList.toggle('dv-off', !on && !over); P.el.classList.toggle('dv-over', over && !sp); P.el.classList.toggle('dv-next2', over && sp); P.el.classList.toggle('dv-low', on && sp && this.half && this.cols === 1);
     }
-    const cut = this.mode === 'split' && this.half && this.cols === 1; this.pagesEl.classList.toggle('dv-split', cut); if (cut) this.cutSplit();
+    const cut = this.now === 'split' && this.half && this.cols === 1; this.pagesEl.classList.toggle('dv-split', cut); if (cut) this.cutSplit();
   }
   // where a page is cut: in the white between two lines of notes, as close to the middle as possible
   gap(P, from, to) {
@@ -577,7 +582,7 @@ export class DocView {
     const i = P.i + d; if (i < 0 || i >= this.pages.length) this.atEnd(d); else { this.goTo(i, 0, !!on); this.aim = { y: Math.max(0, this.pages[i].el.offsetTop - 8), t: performance.now() }; }
   }
   atEnd(d) { if (this.onEnd) this.onEnd(d); }
-  setMode(m) { const at = this.cur || 0; this.mode = m; localStorage.setItem('cantoro-dv-mode', m); this.half = false; this.pos = m === 'two' ? at - (at % 2) : at; this.layout(); this.goTo(at, 0, true); }
+  setMode(m) { const at = this.cur || 0; this.mode = m; localStorage.setItem('cantoro-dv-mode', m); this.half = false; this.now = this.looks(); this.pos = this.now === 'two' ? at - (at % 2) : at; this.layout(); this.goTo(at, 0, true); }
   // stage: nothing but the sheet. A tap in the middle brings the controls back
   // Two layers may lie over it: the overview (over: where am I, what sounds) and the drawing tools (edit). In the performance
   // mode everything but turning is locked
