@@ -68,7 +68,7 @@ import { analyze, accompaniment, injectHarmony, showFigures, figuredTones, parse
 import { Metronome, connectMidi, midi, midiSupported, store, download, b64, unb64 } from './tools.js';
 import { cloud, cloudInit, cloudState, cloudSync, scheduleCloud, configureCloud, finishRedirect, googleConnect, googleLogin, cloudApp, webdavConnect, dsmLogin, cloudDisconnect, setAuto, renameDevice, redirectUri, modeName } from './cloudsync.js';
 import { startTour, tourRunning } from './tour.js';
-import { pdfPages, loadPdfjs, DocView, docKind, isText } from './docview.js';
+import { pdfPages, openPdf, DocView, docKind, isText } from './docview.js';
 import { songPages } from './songtext.js';
 import { setupStage, LOOKS } from './stage.js';
 import { jingle } from './jingle.js';
@@ -2445,8 +2445,8 @@ function msFile() { const i = document.createElement('input'); i.type = 'file'; 
 /** size of some pages in points, of a picture in pixels: Map(page → [w, h]) */
 async function pageSizes(blob, kind, pages) {
   if (kind === 'pic') { const m = await createImageBitmap(blob), z = [m.width, m.height]; m.close(); return new Map(pages.map((p) => [p, z])); }
-  const lib = await loadPdfjs(), task = lib.getDocument({ data: new Uint8Array(await blob.arrayBuffer()), isEvalSupported: false }), out = new Map();
-  try { const pdf = await task.promise; for (const p of new Set(pages)) if (p < pdf.numPages) { const v = (await pdf.getPage(p + 1)).getViewport({ scale: 1 }); out.set(p, [v.width, v.height]); } } finally { task.destroy(); } return out;
+  const pdf = await openPdf(await blob.arrayBuffer()), out = new Map();
+  try { for (const p of new Set(pages)) if (p < pdf.numPages) { const v = (await pdf.getPage(p + 1)).getViewport({ scale: 1 }); out.set(p, [v.width, v.height]); } } finally { pdf.destroy(); } return out;
 }
 async function msImport(files) {
   const stop = new AbortController(), wait = document.createElement('div'); wait.className = 'ms-run'; wait.innerHTML = '<b></b><small></small><progress max="1" value="0"></progress>'; const say = (a, b, x) => { wait.children[0].textContent = a; wait.children[1].textContent = b; wait.children[2].value = x || 0; };

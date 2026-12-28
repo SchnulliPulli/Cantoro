@@ -1,6 +1,9 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 199, items: [
+    'iPhone, iPad und Mac: PDFs öffnen jetzt auch mit älterem Safari. Klappt das Laden des PDF-Lesers einmal nicht, versucht es die App von selbst auf einem anderen Weg.',
+  ] },
   { v: 198, items: [
     'Aus MobileSheets kommt jetzt auch Eingezeichnetes mit: Stift, Textmarker, Texte und Linien, danach frei bearbeitbar. Das Format ist nicht öffentlich beschrieben, darum können einzelne Zeichen fehlen.',
     'Schon übernommen? Lies die Sicherung noch einmal ein: Fehlende Sammlungen und Eingezeichnetes kommen dazu, nichts wird doppelt.',

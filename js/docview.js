@@ -10,13 +10,13 @@
 
 import { penButton } from './stiftknopf.js';
 import { TOOLDEF, loadOpts, saveOpts, setHtml, sample, cutLine, scratch } from './werkzeug.js';
-const PDFJS = new URL('../vendor/pdfjs/pdf.min.mjs', import.meta.url).href;
-const PDFJS_WORKER = new URL('../vendor/pdfjs/pdf.worker.min.mjs', import.meta.url).href;
+// the "legacy" build of pdf.js 4.10.38: the other one needs Safari 17.4
+const PDFJS = new URL('../vendor/pdfjs/pdf-alle.min.js', import.meta.url).href;
+const PDFJS_WORKER = new URL('../vendor/pdfjs/pdf-worker-alle.min.js', import.meta.url).href;
 let pdfjsP = null;
 // the pages of a PDF as pictures, large enough for the note recognition
 export async function pdfPages(buf, { max = 1000, width = 2000, onCount } = {}) {
-  const pdfjs = await loadPdfjs();
-  const pdf = await pdfjs.getDocument({ data: new Uint8Array(buf.slice(0)), isEvalSupported: false }).promise;
+  const pdf = await openPdf(buf);
   const n = Math.min(max, pdf.numPages);
   if (onCount) onCount(n, pdf.numPages);
   const pages = [...Array(n).keys()].map((i) => async (w = width) => {
@@ -32,12 +32,27 @@ export async function pdfPages(buf, { max = 1000, width = 2000, onCount } = {}) 
 const SMALL = 1150; // width of the quick picture of a page
 const TOUCH = matchMedia('(pointer: coarse)').matches;
 const within = (p, ms) => { let t = 0; return Promise.race([p, new Promise((_, no) => { t = setTimeout(() => no(Object.assign(new Error('Das dauert zu lange.'), { slow: true })), ms); })]).finally(() => clearTimeout(t)); };
-export function loadPdfjs() {
+// Safari does not try a module again that could not be loaded once ("Importing a module script failed"), not before the page is loaded anew.
+// So: 1 as usual, 2 under another address, 3 past every cache and as a file in the memory
+const blobOf = async (u) => { const r = await fetch(u, { cache: 'no-store' }); if (!r.ok) throw new Error('HTTP ' + r.status); return URL.createObjectURL(new Blob([await r.text()], { type: 'text/javascript' })); };
+const WAYS = [async () => [PDFJS, PDFJS_WORKER], async () => ['?n=' + Date.now()].flatMap((q) => [PDFJS + q, PDFJS_WORKER + q]), () => Promise.all([blobOf(PDFJS), blobOf(PDFJS_WORKER)])];
+let pdfWay = 0;
+function loadPdfjs() {
   if (!pdfjsP) {
-    pdfjsP = import(PDFJS).then((m) => { m.GlobalWorkerOptions.workerSrc = PDFJS_WORKER; return m; });
+    pdfjsP = WAYS[pdfWay]().then(async ([lib, worker]) => { const m = await import(lib); m.GlobalWorkerOptions.workerSrc = worker; return m; });
     pdfjsP.catch(() => { pdfjsP = null; });
   }
   return pdfjsP;
+}
+/** opens a PDF (ArrayBuffer or bytes) */
+export async function openPdf(buf) {
+  for (let n = 0; ; n++) {
+    let lib = null; const way = pdfWay;
+    try { lib = await loadPdfjs(); return await lib.getDocument({ data: new Uint8Array(buf.slice(0)), isEvalSupported: false }).promise; } catch (e) {
+      if (lib && !/worker|module|import/i.test(e.message)) throw e; // the file itself is broken
+      console.warn('PDF-Leser', way, e); if (way === pdfWay) { pdfjsP = null; pdfWay = (way + 1) % WAYS.length; } if (n >= WAYS.length - 1) throw new Error('Der PDF-Leser ließ sich nicht laden. Prüfe die Internetverbindung und lade die App neu.');
+    }
+  }
 }
 
 export const docKind = (rec) => {
@@ -261,7 +276,7 @@ export class DocView {
   async read(rec) {
     const buf = rec.data instanceof ArrayBuffer ? rec.data : rec.data && rec.data.buffer ? rec.data.buffer : rec.data;
     if (docKind(rec) === 'pdf') {
-      const pdfjs = await loadPdfjs(), pdf = await pdfjs.getDocument({ data: new Uint8Array(buf.slice(0)), isEvalSupported: false }).promise, src = [];
+      const pdf = await openPdf(buf), src = [];
       for (let i = 1; i <= pdf.numPages; i++) { const pg = await pdf.getPage(i), vp = pg.getViewport({ scale: 1 }); src.push({ ratio: vp.width / vp.height, pg }); }
       return { pdf, img: null, src };
     }

@@ -1,6 +1,6 @@
 // Pieces made of several files: joining, inserting, taking pages out, dividing a songbook.
 // The pages of a PDF are copied as they are (pdf-lib), pictures and engraved notes become pages of their own.
-import { DocView, loadPdfjs, docKind } from './docview.js';
+import { DocView, openPdf, docKind } from './docview.js';
 import { imagesPdf } from './export.js';
 import { booklet, partOf } from './heft.js';
 
@@ -33,7 +33,7 @@ const jpg = (c) => new Promise((ok, no) => c.toBlob((b) => (b ? b.arrayBuffer().
 export async function picture(blob) { const m = await createImageBitmap(blob), k = Math.min(1, 3000 / Math.max(m.width, m.height)), c = document.createElement('canvas'); c.width = Math.round(m.width * k); c.height = Math.round(m.height * k); const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(m, 0, 0, c.width, c.height); m.close(); return jpg(c); }
 // a protected or damaged PDF cannot be taken apart: its pages are taken over as pictures
 async function pictures(bytes) {
-  const js = await loadPdfjs(), pdf = await js.getDocument({ data: bytes.slice(), isEvalSupported: false }).promise, out = [];
+  const pdf = await openPdf(bytes), out = [];
   try { for (let i = 1; i <= pdf.numPages; i++) { const pg = await pdf.getPage(i), v = pg.getViewport({ scale: 1 }), vp = pg.getViewport({ scale: 1800 / v.width }), c = document.createElement('canvas'); c.width = Math.round(vp.width); c.height = Math.round(vp.height); await pg.render({ canvasContext: c.getContext('2d'), viewport: vp, background: '#ffffff' }).promise; out.push(await jpg(c)); c.width = 0; pg.cleanup(); } } finally { pdf.destroy(); }
   return new Uint8Array(await imagesPdf(out).arrayBuffer());
 }
