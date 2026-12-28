@@ -212,14 +212,17 @@ export const store = {
   clear: (name) => (name === 'scores' ? both((S, L) => { S.clear(); L.clear(); }) : tx(name, 'readwrite', (s) => s.clear())).then((r) => { changed(name, null); return r; }),
 };
 
+/** by: another way to hand a file over, (blob, name) → true when it takes care (js/apfel.js) */
+export const saving = { by: null };
 export function download(data, name, type = 'application/octet-stream') {
   const blob = data instanceof Blob ? data : new Blob([data], { type });
+  if (saving.by && saving.by(blob, name)) return;
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = name;
   document.body.appendChild(a);
   a.click();
-  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 60000); // Safari asks first and fetches the file only after the answer
 }
 
 export function b64(bytes) {

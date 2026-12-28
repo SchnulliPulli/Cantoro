@@ -10,7 +10,7 @@ import { PitchInput } from './pitch.js';
 import { transposeXML, keyName } from './transpose.js';
 import { Keyboard } from './keyboard.js';
 import { noteName, chordName, isBlack, INTERVALS } from './theory.js';
-import { installGuide } from './installieren.js';
+import { installGuide, isApple, mySystem, myBrowser } from './installieren.js';
 import { ScorePlayer, fileToMusicXML } from './score.js';
 import { simpleToMusicXML, scaleExercise, SCALE_KEYS } from './musicxml.js';
 import { DEMOS } from './demos.js';
@@ -65,7 +65,7 @@ import { setupUeben } from './ueben.js';
 import { PracticeLog, KeyDetector, problemSpots, heat, WARMUPS, warmupKeys } from './smart.js';
 import { unzip } from './zip.js';
 import { analyze, accompaniment, injectHarmony, showFigures, figuredTones, parseFigures, autoStyle, ACC_STYLES } from './harmony.js';
-import { Metronome, connectMidi, midi, midiSupported, store, download, b64, unb64 } from './tools.js';
+import { Metronome, connectMidi, midi, midiSupported, store, download, saving, b64, unb64 } from './tools.js';
 import { cloud, cloudInit, cloudState, cloudSync, scheduleCloud, configureCloud, finishRedirect, googleConnect, googleLogin, cloudApp, webdavConnect, dsmLogin, cloudDisconnect, setAuto, renameDevice, redirectUri, modeName } from './cloudsync.js';
 import { startTour, tourRunning } from './tour.js';
 import { pdfPages, openPdf, DocView, docKind, isText } from './docview.js';
@@ -1660,7 +1660,7 @@ const stage = setupStage({ view: docView, engine, store, pieces, settings, save:
       if (how === 'print') {
         const U = P.map((p) => URL.createObjectURL(p.blob)), f = document.createElement('iframe'); f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0'; document.body.appendChild(f); const d = f.contentDocument, wide = P[0].w > P[0].h; d.open();
         d.write(`<!doctype html><title>${esc(base)}</title><style>@page{size:A4 ${wide ? 'landscape' : 'portrait'};margin:0}body{margin:0}div{height:${wide ? 209.5 : 296.5}mm;page-break-after:always;display:flex;align-items:center;justify-content:center}div:last-child{page-break-after:auto}img{max-width:100%;max-height:100%}</style>${U.map((u) => `<div><img src="${u}"></div>`).join('')}`); d.close();
-        await Promise.all([...d.images].map((i) => i.decode().catch(() => 0))); f.contentWindow.focus(); f.contentWindow.print(); setTimeout(() => { f.remove(); U.forEach((u) => URL.revokeObjectURL(u)); }, 60000); return;
+        await Promise.all([...d.images].map((i) => i.decode().catch(() => 0))); if (isApple) { await (await import('./apfel.js')).printFrame(f); f.remove(); setTimeout(() => U.forEach((u) => URL.revokeObjectURL(u)), 120000); return; } f.contentWindow.focus(); f.contentWindow.print(); setTimeout(() => { f.remove(); U.forEach((u) => URL.revokeObjectURL(u)); }, 60000); return;
       }
       const { imagesPdf } = await import('./export.js'), pdf = imagesPdf(await Promise.all(P.map(async (p) => ({ w: p.w, h: p.h, data: new Uint8Array(await p.blob.arrayBuffer()) }))), { title: base }), file = base + '.pdf';
       if (how === 'dev') { download(pdf, file); toast('PDF gespeichert.', 1600); return; }
@@ -2226,7 +2226,7 @@ async function checkBackupNag() {
   if (score.active || editor.play || [...document.querySelectorAll('.ed-props, .omr.omr-pages, .omr.omr-cam, #plausCard, .nq, dialog[open]')].some((e) => e.getClientRects().length)) { $('backupNag').classList.add('hidden'); nagT = setTimeout(checkBackupNag, 20000); return; }
   if (keepMode() === 'off' || !backupDue(settings.autoBackup || 'weekly')) { $('backupNag').classList.add('hidden'); return; }
   const last = +(localStorage.getItem('cantoro-lastbackup') || 0);
-  $('backupNagTxt').textContent = last ? `Letzte Sicherung ${ago(last)} – jetzt deine Noten sichern?` : 'Deine Noten sind bisher nur in diesem Browser – jetzt sichern?';
+  $('backupNagTxt').textContent = last ? `Letzte Sicherung ${ago(last)} – jetzt deine Noten sichern?` : forgets ? 'Deine Noten sind nur in diesem Browser. Safari kann sie löschen, wenn du länger als eine Woche nicht hier warst – jetzt sichern?' : 'Deine Noten sind bisher nur in diesem Browser – jetzt sichern?';
   $('backupNag').classList.remove('hidden');
 }
 // the reminder makes room for every window; looked up only while it is there
@@ -4526,6 +4526,8 @@ $('startToneBtn').onclick = async () => {
 // ----- PWA: install, file handling, share target -----
 let installEvt = null;
 const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+if (isApple) import('./apfel.js').then((A) => A.setupApfel({ esc, installed: standalone, save: (f) => { saving.by = f; } })).catch((e) => console.warn('iPhone/iPad:', e));
+const forgets = !standalone && (mySystem === 'ios' || (mySystem === 'mac' && myBrowser === 'safari')); // Safari may empty a site that was not opened for a while; not the installed app
 window.addEventListener('beforeinstallprompt', (e) => {
   e.preventDefault();
   installEvt = e;

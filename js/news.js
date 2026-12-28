@@ -1,6 +1,12 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 201, items: [
+    'iPhone und iPad: Langes Drücken öffnet jetzt auch dort die Menüs, zum Beispiel auf einem Notenblatt oder einem Tab.',
+    'iPhone und iPad: In der Dateiauswahl lassen sich jetzt alle Notendateien antippen, auch MuseScore und capella. In der installierten App gehen fertige Dateien über „In Dateien sichern“ oder an eine andere App.',
+    'iPhone und iPad: Drucken druckt nur die Noten, nicht die ganze App. Der erste Strich mit dem Apple Pencil verschiebt das Blatt nicht mehr.',
+    'Safari kann Noten löschen, wenn man lange nicht da war: Die Erinnerung an die Sicherung sagt das jetzt.',
+  ] },
   { v: 200, items: [
     'In allen verbreiteten Browsern geprüft: Chrome, Edge, Firefox und Safari, neu und älter.',
     'Ältere iPhones und iPads (ab iOS 15) sollten Cantoro jetzt starten können.',

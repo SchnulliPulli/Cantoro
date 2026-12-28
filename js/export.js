@@ -4,6 +4,7 @@ import { drumPitch } from './drums.js';
 // files carry written pitch plus <transpose>; MIDI, capella and ABC sound at concert pitch
 const toMusicXML = (sc, o) => xmlOf(hasTrans(sc) ? scoreInView(sc, true) : sc, o);
 const concert = (sc) => (hasTrans(sc) ? scoreInView(sc, false) : sc);
+import { isApple } from './installieren.js';
 import { loadOSMD } from './score.js';
 import { PAGE_FORMATS, layoutOf, partLayoutOf, layOut, preLay } from './pagelay.js';
 import { readIn } from './osmdfast.js';
@@ -480,6 +481,7 @@ export async function print(sc) {
   d.write(`<!doctype html><html><head><title>${esc(sc.title || 'Cantoro')}</title><style>@page{size:${w.toFixed(1)}mm ${h.toFixed(1)}mm;margin:0}body{margin:0}div{page-break-after:always;width:${w.toFixed(1)}mm;height:${(h - 0.2).toFixed(1)}mm;overflow:hidden}div:last-child{page-break-after:auto}svg{width:100%;height:100%}</style></head><body>${ps.map((p) => `<div>${p.svg}</div>`).join('')}</body></html>`);
   d.close();
   await new Promise((r) => setTimeout(r, 300));
+  if (isApple) { await (await import('./apfel.js')).printFrame(f); f.remove(); return; }
   f.contentWindow.focus();
   f.contentWindow.print();
   setTimeout(() => f.remove(), 60000);

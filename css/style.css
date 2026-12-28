@@ -49,6 +49,7 @@
   color-scheme: light;
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html { -webkit-touch-callout: none; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--ink);
   font: 15px/1.45 "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overscroll-behavior: none;
   -webkit-font-smoothing: antialiased; font-feature-settings: "cv11", "ss01"; }

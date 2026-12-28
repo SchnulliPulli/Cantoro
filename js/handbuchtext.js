@@ -34,6 +34,8 @@ Das sehr alte capella-Format .cap geht nicht. Speichere es in capella als .capx.
 - **Windows, Linux, Mac mit Chrome oder Edge**: Installieren-Zeichen rechts in der Adresszeile.
 - **Mac mit Safari**: Menü Ablage → **Zum Dock hinzufügen** (ab macOS 14).
 - **Firefox**: unter Windows das Web-App-Zeichen in der Adresszeile (ab Version 143).
+- **iPhone, iPad und Safari am Mac:** Im Browser kann Safari deine Noten löschen, wenn du länger als eine Woche nicht da warst. Als App installiert passiert das nicht. Mache trotzdem ab und zu eine Sicherung.
+- **Dateien sichern in der installierten App (iPhone, iPad):** Im Teilen-Fenster „In Dateien sichern“ wählen.
 - **Vorher schon Stücke angelegt?** Auf iPhone und iPad haben App und Browser getrennte Speicher. Mache im Browser eine Sicherung (Einstellungen → Daten) und lies sie in der App ein.
 - **Fertige Android-App**: Sie liegt auf der GitHub-Seite von Cantoro unter „Releases“ und fragt nur einmal nach dem Speicherzugriff.
 

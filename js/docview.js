@@ -624,7 +624,7 @@ export class DocView {
     for (const n of ['pointerup', 'pointercancel']) rb.addEventListener(n, () => { if (was && was !== 'none' && performance.now() - held > 450) { const t = was; setTimeout(() => this.setTool(t), 0); this.rubbed = performance.now(); } });
     for (const n of ['pointerup', 'pointercancel']) addEventListener(n, (e) => { if (e.pointerType === 'pen') this.penDown = false; }, true);
     // while the pen writes the browser must not start to move the sheet: that would end the stroke
-    sc.addEventListener('touchstart', (e) => { if ((this.penOnly || this.penNear()) && !e.target.closest('.dv-pin, .dv-sb') && e.cancelable) e.preventDefault(); }, { passive: false, capture: true });
+    sc.addEventListener('touchstart', (e) => { if ((this.penOnly || this.penNear() || (e.touches[0] && e.touches[0].touchType === 'stylus')) && !e.target.closest('.dv-pin, .dv-sb') && e.cancelable) e.preventDefault(); }, { passive: false, capture: true });
     sc.addEventListener('contextmenu', (e) => { if (this.penOnly || this.penNear()) { e.preventDefault(); e.stopPropagation(); } }, true);
   }
   setOver(on) { if (on) this.setEdit(false); this.over = on; this.root.classList.toggle('over', on); if (this.extra && this.extra.over) this.extra.over(on); }

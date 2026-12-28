@@ -81,6 +81,8 @@ PDFs immer über `openPdf` in `js/docview.js` öffnen: Safari versucht einen ges
 ## Browser
 Ziel: Chrome und Edge ab 109, Firefox ab 128, Safari (iPhone, iPad, Mac) ab 15. Kein `(?<=` oder `(?<!` in Suchmustern und kein `static {`: Safari vor 16.4 startet die App dann gar nicht (Test: `node tests/browser.test.mjs`). Was älteren Browsern fehlt, ergänzt `js/altgeraet.js`, auch die Farben aus `color-mix` (dort nur die Form `color-mix(in srgb, A 20%, B)`).
 
+iPhone und iPad: `js/apfel.js` (nur dort geladen). Langes Drücken wird zum `contextmenu`, die Dateiauswahl bekommt keine unbekannten Endungen, `download` geht in der installierten App ans Teilen-Fenster (`saving` in `js/tools.js`), gedruckt wird über die ganze Seite statt aus einem Rahmen.
+
 ## Lange Stücke, Geschwindigkeit
 Nichts darf das Handy länger als etwa eine halbe Sekunde blockieren. `js/nachzeichnen.js`: nur die Zeilen um den Bildschirm sind in der Seite (über hunderttausend Elemente bremsen sonst jeden Wechsel). `prepare` in `js/score.js` und `preLay` in `js/pagelay.js`: Anordnen in kleinen Schritten; dafür hat `vendor/osmd-schritte.min.js` gegenüber dem Original Schritt-Fassungen einiger Methoden (siehe `vendor/OSMD-LICENSE.txt`). `js/blattlager.js`: fertige Seiten für den Bereich Noten. Player geben immer nur die nächsten Sekunden an den Ton.
 
