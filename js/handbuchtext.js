@@ -327,6 +327,13 @@ Handschrift wird nicht erkannt.`],
 - Eine zweite Stimme darf mitten im Takt aufhören. Nur die erste muss den Takt füllen.
 
 Taktart und Auftakt änderst du auch dort, für einen Takt oder ab hier. Fertige Seiten kannst du schon prüfen, während die nächsten gelesen werden.`],
+    ['KI fragen', `Unklare Takte kannst du einer KI zeigen, die Bilder lesen kann, zum Beispiel Claude, ChatGPT oder Gemini. In der Prüfung auf **KI fragen** tippen:
+
+1. **Bild** und **Anweisung** in den Chat mit der KI geben. Am Handy geht beides zusammen mit **An eine App senden**. Bis zu acht Stellen passen in eine Anfrage.
+2. Die Antwort kopieren und **Antwort einfügen** tippen.
+3. Jeden Takt mit dem Blatt vergleichen und übernehmen, was stimmt.
+
+Takte, die nicht aufgehen, nimmt Cantoro nicht an. Auch eine KI verliest sich, sieh also genau hin. Cantoro schickt selbst nichts ab: Was du weitergibst, sieht der Anbieter der KI. Im Einsteiger-Modus fehlt der Knopf.`],
     ['Vergleichen', 'Unter **Gescannte Noten** bleiben Original und gelesene Noten zusammen gespeichert. **Vergleichen** zeigt sie unter- oder nebeneinander.'],
     ['Was oft schiefgeht', `Schwierig sind gemischte Triolen, Quintolen, sehr kurze Bögen, dichte Klaviersätze und die letzten Noten einer Seite. Höre das Stück nach dem Erkennen einmal an, Fehler fallen so am schnellsten auf.
 

@@ -7350,6 +7350,7 @@ function plausBox() {
       if (b.dataset.p === 'st') { const q = [x, ...x.peers][+b.dataset.i], all = [x, ...x.peers]; q.peers = all.filter((z) => z !== q); q.order = x.order || all; plaus.list[plaus.i] = q; plausShow(); return; } // another staff of this bar
       if (b.dataset.p === 'help') { plaus.open = !plaus.open; c.querySelector('.pl-help').classList.toggle('hidden', !plaus.open); b.setAttribute('aria-expanded', plaus.open); return; }
       if (b.dataset.p === 'hear') { barHear(x.gi, x.m); return; }
+      if (b.dataset.p === 'ki') { kiOpen(); return; }
       if (b.dataset.p === 'small') { plausOpen({ small: true }); return; }
       if (b.dataset.p === 'big') { plausOpen({ small: false }); return; }
       if (b.dataset.p === 'same') { const n = plaus.note; const o0 = JSON.parse(JSON.stringify(editor.sc)); editor.snapshot(); const d = plaus.G.carry(editor.sc, n.ask); editor.changed(); lernKeep(null, 'fix', o0); toast(`${d.length === 1 ? 'Ein Takt' : d.length + ' Takte'} ebenso geändert. Rückgängig geht mit dem Pfeil.`, 3000); plausOpen({ from: plaus.i }); return; }
@@ -7424,6 +7425,29 @@ async function plausOpen({ quiet = false, from = 0, keep = false, small = null, 
   plaus = { help: helpOf, list, i: Math.min(from, list.length - 1), sc: editor.sc, small, rest: all.small, G, note, words: wordsOf };
   plausShow(keep); chkLook(); chkFlags();
   return list.length;
+}
+// ----- doubtful bars for a language model: the user carries the question there and the answer back (js/kiui.js) -----
+const KI_NO = /^(text|tiesyl|sylend|number|metre|octave|key|free|dyn|symbol|nav|volta|rep)$/, kiFit = (x) => !!(editor.sc.scan && editor.sc.scan.bars) && [x, ...(x.peers || [])].some((q) => !KI_NO.test(q.type));
+async function kiOpen() {
+  const [M, K] = await Promise.all([import('./kiui.js'), import('./ki.js')]), S = editor.sc.scan; if (!plaus || !S) return;
+  if (!omrPages[S.id]) { const l = await loadPics(S.id).catch(() => null); if (l) omrPages[S.id] = l; } if (!omrPages[S.id]) { toast('Von diesem Stück sind keine Blätter gespeichert.', 3000); return; }
+  if (!plaus || editor.sc.scan !== S) return; const sc0 = editor.sc, shown = plaus.list[plaus.i], about = (gi, m, L) => ({ gi, m, bar: measNo(L, m), name: editor.staffLabel(gi), msg: '' });
+  const gather = () => { const L = edLayout(editor.sc), out = [], seen = new Set(), l = plaus ? plaus.list : [], i = Math.max(0, l.indexOf(shown)); let here = 0;
+    for (const x of [...l.slice(i), ...l.slice(0, i)]) for (const q of [x, ...(x.peers || [])]) { const k = q.gi + ':' + q.m, b = S.bars[q.m]; if (KI_NO.test(q.type) || seen.has(k)) continue; seen.add(k); if (!b || !b.slice(3).some((z) => z[0] === q.gi) || !K.linesOf(editor.sc, q.gi, q.m, L)) continue; out.push({ ...about(q.gi, q.m, L), msg: q.msg }); if (x === shown) here++; }
+    return { out, here }; };
+  const G = gather(); if (!G.here) { toast('Diesen Takt kann die App nicht einzeln ersetzen. Ändere ihn über „Note ändern“.', 3500); return; }
+  M.openKi({ sc: () => editor.sc, items: () => gather().out, here: G.here, about, pics: () => omrPages[S.id], bitmap: scanBitmap, esc, ico, toast, save: () => editor.save(), take: (l) => { if (editor.sc.scan && editor.sc.scan.id === S.id && plaus) kiTake(l, K); else if (sc0) toast('Inzwischen ist ein anderes Stück offen.', 2500); } });
+}
+// taken over like a correction by hand; not kept for training, because nobody has set these notes himself
+function kiTake(l, K) {
+  editor.snapshot(); const S = editor.sc.scan, at = plaus.i, done = [], ask = []; let n = 0, first = null;
+  for (const z of l) {
+    const old = z.state === 'new' ? JSON.parse(JSON.stringify(editor.sc)) : null; if (old && !K.putVoices(editor.sc, z.gi, z.m, z.voices)) continue; n++; first ??= z.m;
+    (S.ok || (S.ok = [])).push(...plaus.list.flatMap((x) => [x, ...(x.peers || [])]).filter((q) => q.gi === z.gi && q.m === z.m && !KI_NO.test(q.type)).map((q) => q.id)); plaus.G.okBar(editor.sc, z.gi, z.m);
+    if (old) { plaus.note = null; if (plausCarry(old) && plaus.note) { done.push(...plaus.note.done); ask.push(plaus.note); } }
+  }
+  const note = ask.length ? { ...ask[ask.length - 1], done } : null; editor.sel = Math.min(editor.sel, editor.ev.length - 1); editor.anchor = null; editor.msel = []; editor.changed(); plausOpen({ from: at, note }).then(() => { if (scanChk && first != null && !plaus) chkSync(first); });
+  toast(`${n === 1 ? 'Ein Takt' : n + ' Takte'} übernommen. Rückgängig geht mit dem Pfeil.`, 3000);
 }
 // phone: the questions fill the screen, this button changes to the piece with every open bar marked and back
 const chkSheetBtn = (at) => (scanChk ? `<button class="btn ghost chk-sheet" data-${at}="sheet" title="Zum Stück: offene Takte ansehen und auswählen" aria-label="Zum Stück">${ico('image')}<span>Stück</span></button>` : '');
@@ -7503,7 +7527,7 @@ function plausShow(keep = false) { // keep: the selection stays where it is
     + rowsAsk() + plausNote() + `<div class="pl-help${plaus.open ? '' : ' hidden'}"><p><b>1.</b> Oben ist das Blatt, darunter das, was Cantoro gelesen hat. Die fragliche Note ist rot.</p><p><b>2.</b> Ist beides gleich? Dann „Passt so“.</p><p><b>3.</b> Sieht eine der anderen Lesarten aus wie das Blatt? Tippe sie an.</p><p><b>4.</b> Sonst tippe im gelesenen Takt die falsche Note an und ändere sie. Gleiche Stellen werden mitgeändert, alles lässt sich rückgängig machen.</p></div>`
     + staves + `<div class="pl-t"><b>Takt ${x.bar} · ${esc(editor.staffLabel(x.gi))}${tmPill('p', x.m)}${H.head ? `<em>${esc(H.head)}</em>` : ''}</b><span>${esc(x.msg)}</span>${H.tip ? `<span class="pl-tip">${ico('eye')}${esc(H.tip)}</span>` : ''}</div><canvas class="pl-pic hidden" title="So steht es auf dem Blatt. Verschieben und mit zwei Fingern oder dem Mausrad vergrößern"></canvas><div class="nq-bar" title="So hat Cantoro den Takt gelesen. Tippe eine Note an, um sie zu ändern."></div>`
     + (pics.length ? `<div class="pl-alt"><span>Oder sieht es so aus?</span><div>${pics.map(([f, k]) => `<button data-p="fix" data-i="${k}" title="${esc(f.label)} übernehmen"><i class="pl-mini"></i><small>${esc(f.label)}</small></button>`).join('')}</div></div>` : '') + (i ? '' : plausAuto())
-    + `<div class="pl-b">${txt.map(([f, k], j) => `<button class="btn${j ? '' : ' primary'}" data-p="fix" data-i="${k}">${esc(f.label)}</button>`).join('')}<button class="btn${txt.length ? '' : ' primary'}" data-p="ok">Passt so</button>${!text ? '<button class="btn" data-p="note">Note ändern</button>' : ''}${sure > 1 && text ? `<button class="btn" data-p="all" title="Wörter, die in anderen Stimmen oder an anderer Stelle schon richtig stehen">Alle ${sure} sicheren Wörter übernehmen</button>` : ''}${x.edit ? '<button class="btn" data-p="own">Selbst schreiben</button>' : ''}${!text ? `<button class="btn pl-hear" data-p="hear" title="Diesen Takt anhören" aria-label="Diesen Takt anhören">${ico('volume')}</button>` : ''}</div>`;
+    + `<div class="pl-b">${txt.map(([f, k], j) => `<button class="btn${j ? '' : ' primary'}" data-p="fix" data-i="${k}">${esc(f.label)}</button>`).join('')}<button class="btn${txt.length ? '' : ' primary'}" data-p="ok">Passt so</button>${!text ? '<button class="btn" data-p="note">Note ändern</button>' : ''}${sure > 1 && text ? `<button class="btn" data-p="all" title="Wörter, die in anderen Stimmen oder an anderer Stelle schon richtig stehen">Alle ${sure} sicheren Wörter übernehmen</button>` : ''}${x.edit ? '<button class="btn" data-p="own">Selbst schreiben</button>' : ''}${!text ? `<button class="btn pl-hear" data-p="hear" title="Diesen Takt anhören" aria-label="Diesen Takt anhören">${ico('volume')}</button>` : ''}${kiFit(x) ? `<button class="btn pro" data-p="ki" title="Unklare Takte einer KI wie Claude oder ChatGPT zeigen und die Antwort einfügen">${ico('spark')} KI fragen</button>` : ''}</div>`;
   const pic = c.querySelector('canvas'); if (plausPic(pic, x)) pic.classList.remove('hidden');
   if (!inCheck()) return; chkSync(x.m);
   if (!keep) { editor.staff = x.gi; editor.voice = x.v || 0; editor.sel = x.ei; editor.anchor = null; editor.msel = []; editor.selByUser = true; }

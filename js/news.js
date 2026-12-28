@@ -1,6 +1,9 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 206, items: [
+    'Prüfung nach dem Scan: KI fragen. Die App macht ein Bild der unklaren Takte und eine fertige Anweisung für Claude, ChatGPT oder Gemini. Die Antwort fügst du ein, vergleichst sie mit dem Blatt und übernimmst sie Takt für Takt.',
+  ] },
   { v: 205, items: [
     'Noten: Der Platz um das Blatt ist jetzt schwarz.',
     'Noten: Leere Ränder werden viel zuverlässiger von selbst abgeschnitten, auch bei Schatten, Flecken und Fußzeilen und auch bei MusicXML. Fotos von einem Buch auf dem Tisch bleiben oft ganz, dafür gibt es Ansicht, Ränder. Deine alten Stücke werden beim Öffnen neu gemessen.',

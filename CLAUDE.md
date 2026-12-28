@@ -36,6 +36,7 @@ Anleitung: `tests/scan/README.md`. Kurz:
 | `js/ausschnitt.js` | Ausschnitt vom Blatt in der Prüfung: verschieben, vergrößern, merken |
 | `js/omrtext.js`, `js/spell.js` | Titel, Liedtext und Angaben |
 | `js/plausible.js`, `js/plausauto.js`, `js/gleich.js`, `js/lesart.js` | Fragen nach dem Scan, automatische Korrekturen, gleiche Stellen, andere Lesarten |
+| `js/ki.js`, `js/kiui.js` | „KI fragen“ in der Prüfung: Bild und feste Anweisung für ein Sprachmodell, Antwort prüfen und übernehmen. Die App sendet selbst nichts, die Antwort ist fremde Eingabe (Test: `node tests/ki.test.mjs`) |
 | `js/lern.js`, `js/nachtrag.js`, `js/spende.js`, `cloudflare/` | berichtigte Takte sammeln und mit Zustimmung (`js/datenschutz.js`) hochladen |
 | `training/` | Netz nachtrainieren (Python), eigene Anleitung im Ordner |
 
