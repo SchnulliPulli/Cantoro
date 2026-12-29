@@ -2,6 +2,8 @@
 
 // ---------------- Metronome ----------------
 // accents: per beat 2 = accent, 1 = normal, 0 = silent. Subdivision clicks are quieter.
+/** does this device vibrate? (iPhone and iPad never let a page do it, a computer has nothing to vibrate with) */
+export const canVibrate = () => !!navigator.vibrate && matchMedia('(any-pointer: coarse)').matches;
 export class Metronome {
   constructor(engine, onBeat) {
     this.engine = engine;
@@ -12,10 +14,13 @@ export class Metronome {
     this.accents = [2, 1, 1, 1];
     this.running = false;
     this.silent = false; // beats are only shown
+    this.vib = false; // beats are felt: long for the accent, short for the others
     this.taps = [];
     this.trainer = { on: false, step: 2, every: 4, target: 140 };
     this.gap = { on: false, play: 2, mute: 2 };
   }
+  /** how a beat shows: '' = sound, 'both' = sound and vibration, 'vib' = vibration only, 'see' | 'edge' = only to be seen */
+  mode(m) { const v = canVibrate(); this.vib = v && (m === 'both' || m === 'vib'); this.silent = m === 'see' || m === 'edge' || (m === 'vib' && v); }
   setBeats(n) {
     this.beats = n;
     const old = this.accents;
@@ -32,7 +37,7 @@ export class Metronome {
     clearInterval(this.timer);
     this.timer = setInterval(() => this.tick(), 25);
   }
-  stop() { this.running = false; clearInterval(this.timer); if (this.trainer.on && this.startBpm) this.bpm = this.startBpm; }
+  stop() { if (this.vib && this.running) try { navigator.vibrate(0); } catch (e) { /* ignore */ } this.running = false; clearInterval(this.timer); if (this.trainer.on && this.startBpm) this.bpm = this.startBpm; }
   // tempo set by hand: also the tempo the trainer goes back to
   setBpm(v) { this.bpm = Math.max(20, Math.min(300, Math.round(v) || 90)); this.startBpm = this.bpm; return this.bpm; }
   tick() {
@@ -63,6 +68,7 @@ export class Metronome {
         if (sub === 0) this.engine.click(this.next, acc === 2 && this.beats > 1);
         else this.engine.click(this.next, false, 0.35);
       }
+      if (sub === 0 && this.vib && !muted && acc > 0) { const run = this.run, ms = acc === 2 && this.beats > 1 ? 70 : 30; setTimeout(() => { if (this.running && run === this.run && this.vib) try { navigator.vibrate(ms); } catch (e) { /* ignore */ } }, Math.max(0, (this.next - now) * 1000)); }
       if (sub === 0) {
         const run = this.run;
         setTimeout(() => { if (this.running && run === this.run && this.onBeat) this.onBeat(beat, bar, bpm, muted); }, Math.max(0, (this.next - now) * 1000));

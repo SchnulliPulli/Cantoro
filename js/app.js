@@ -66,7 +66,7 @@ import { setupUeben } from './ueben.js';
 import { PracticeLog, KeyDetector, problemSpots, heat, WARMUPS, warmupKeys } from './smart.js';
 import { unzip } from './zip.js';
 import { analyze, accompaniment, injectHarmony, showFigures, figuredTones, parseFigures, autoStyle, ACC_STYLES } from './harmony.js';
-import { Metronome, connectMidi, midi, midiSupported, store, download, saving, b64, unb64 } from './tools.js';
+import { Metronome, canVibrate, connectMidi, midi, midiSupported, store, download, saving, b64, unb64 } from './tools.js';
 import { cloud, cloudInit, cloudState, cloudSync, scheduleCloud, configureCloud, finishRedirect, googleConnect, googleLogin, cloudApp, webdavConnect, dsmLogin, cloudDisconnect, setAuto, renameDevice, redirectUri, modeName } from './cloudsync.js';
 import { startTour, tourRunning } from './tour.js';
 import { pdfPages, openPdf, DocView, docKind, isText } from './docview.js';
@@ -2662,13 +2662,15 @@ $('mDots').onclick = (e) => {
 };
 const TEMPO_NAMES = [[40, 'Grave'], [60, 'Largo'], [66, 'Larghetto'], [76, 'Adagio'], [108, 'Andante'], [120, 'Moderato'], [156, 'Allegro'], [176, 'Vivace'], [200, 'Presto'], [999, 'Prestissimo']];
 const showBpm = () => { $('mBpm').textContent = metro.bpm; $('mBpmRange').value = metro.bpm; $('mTempoName').textContent = TEMPO_NAMES.find((t) => metro.bpm < t[0])[1]; };
-const saveMetro = () => localStorage.setItem('cantoro-metro', JSON.stringify({ bpm: metro.startBpm || metro.bpm, beats: metro.beats, subdiv: metro.subdiv, accents: metro.accents, trainer: metro.trainer, gap: metro.gap }));
+const saveMetro = () => localStorage.setItem('cantoro-metro', JSON.stringify({ bpm: metro.startBpm || metro.bpm, beats: metro.beats, subdiv: metro.subdiv, accents: metro.accents, trainer: metro.trainer, gap: metro.gap, out: $('mOut').value }));
 const setBpm = (v) => { metro.setBpm(v); showBpm(); saveMetro(); };
 document.querySelectorAll('[data-bpm]').forEach((b) => b.onclick = () => setBpm(metro.bpm + +b.dataset.bpm));
 $('mBpmRange').oninput = (e) => setBpm(+e.target.value);
 $('mBeats').onchange = (e) => { metro.setBeats(+e.target.value); renderDots(); saveMetro(); };
 $('mSub').onchange = (e) => { metro.subdiv = +e.target.value; saveMetro(); };
 $('mTap').onclick = () => setBpm(metro.tap());
+$('mOut').closest('label').classList.toggle('hidden', !canVibrate());
+$('mOut').onchange = () => { metro.mode($('mOut').value); if (metro.vib && !metro.running) try { navigator.vibrate(70); } catch (e) { /* ignore */ } saveMetro(); };
 const syncMetroOpts = () => {
   metro.trainer = { on: $('mTrainer').checked, step: +$('mTrStep').value || 2, every: +$('mTrEvery').value || 4, target: +$('mTrTarget').value || 140 };
   metro.gap = { on: $('mGap').checked, play: +$('mGapPlay').value || 2, mute: +$('mGapMute').value || 2 };
@@ -2685,7 +2687,7 @@ try { // as it was the last time
   if (m) {
     metro.setBpm(m.bpm); metro.setBeats(m.beats || 4); metro.subdiv = m.subdiv || 1;
     if (m.accents && m.accents.length === metro.beats) metro.accents = m.accents;
-    $('mBeats').value = metro.beats; $('mSub').value = metro.subdiv;
+    $('mBeats').value = metro.beats; $('mSub').value = metro.subdiv; if (/^(both|vib)$/.test(m.out || '')) { $('mOut').value = m.out; metro.mode(m.out); }
     const t = m.trainer || {}, g = m.gap || {};
     $('mTrainer').checked = !!t.on; $('mTrStep').value = t.step || 2; $('mTrEvery').value = t.every || 4; $('mTrTarget').value = t.target || 140;
     $('mGap').checked = !!g.on; $('mGapPlay').value = g.play || 2; $('mGapMute').value = g.mute || 2;

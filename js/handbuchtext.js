@@ -122,7 +122,9 @@ Nach dem Öffnen bereitet die App alle Seiten im Hintergrund vor. Öffne ein lan
 **Halbe Seiten**: Oben steht schon die nächste Zeile, unten noch der Rest dieser Seite. So liest du beim Umblättern weiter.`],
     ['Anfangstöne', '**Töne** gibt für jede Stimme den ersten Ton an, nacheinander oder als Akkord, ab jedem Takt. Bei PDFs trägst du die Töne einmal ein, dann sind sie gespeichert.'],
     ['Meine Stimme', 'Bei spielbaren Noten hebst du deine Stimme farbig hervor oder zeigst nur sie. Das Stück lässt sich höher oder tiefer setzen.'],
-    ['Mitlaufen und automatisch blättern', `**Mitlaufen** markiert den klingenden Takt und blättert von selbst. Die Begleitung kommt aus den Noten, auch ohne deine Stimme.
+    ['Mitlaufen und automatisch blättern', `Das Metronom dort zählt ein oder läuft durch. Bei **Schlag** wählst du, ob du es hörst, nur siehst oder (Handy und Tablet, nicht iPhone und iPad) nur spürst.
+
+**Mitlaufen** markiert den klingenden Takt und blättert von selbst. Die Begleitung kommt aus den Noten, auch ohne deine Stimme.
 
 Bei PDFs blättert die App nach Zeit, zu einer Tonspur oder so, wie du es ihr einmal vorgemacht hast (Zeiten lernen).`],
     ['Mikrofon hört mit', `Cantoro hört zu und findet die Stelle, an der ihr gerade seid. Der Takt wird markiert und die Seite blättert kurz vor dem Ende um, ganz ohne festes Tempo.
@@ -437,7 +439,7 @@ Die vier Balken zeigen den Schnitt deiner letzten fünf Übungstage. Alles wird 
     ['Werkzeuge für die Stimme', 'Unter dem Coach, wenn alle Funktionen eingeschaltet sind: Tonhöhe sehen, Einsingen durch den ganzen Umfang, Referenzton und Bordun, Intonation auswerten, Stimmumfang messen.', ['Coach öffnen', 'voice']],
     ['Training', 'Noten lesen und Gehörbildung: Töne, Intervalle und Akkorde erkennen oder nachsingen.', ['Training öffnen', 'trainer']],
     ['Stimmgerät', 'Chromatisch oder nach Instrument: Gitarre, Bass, Ukulele, Geige, Bratsche, Cello und mehr. Die Saite wird von selbst erkannt. **Für die ganze App übernehmen** überträgt Kammerton und Stimmung auf Klavier und Noten.', ['Stimmgerät öffnen', 'tune']],
-    ['Metronom', '1 bis 12 Schläge, Unterteilungen, Betonungen, Tempo-Trainer und Lücken-Training. Die App erkennt auch das Tempo von Klatschen oder Musik.', ['Metronom öffnen', 'tools']],
+    ['Metronom', '1 bis 12 Schläge, Unterteilungen, Betonungen, Tempo-Trainer und Lücken-Training. Auf Handys und Tablets, die vibrieren können, stellst du bei **Schlag** „hören und vibrieren“ oder „nur vibrieren“ ein. iPhone und iPad erlauben das Webseiten nicht. Die App erkennt auch das Tempo von Klatschen oder Musik.', ['Metronom öffnen', 'tools']],
     ['Gitarre', 'Ein Kurs in 14 Schritten, Griffe, Griff-Trainer, Lieder zum Begleiten und Tonleitern auf dem Griffbrett.', ['Gitarre öffnen', 'guitar']],
   ] },
   { id: 'data', ico: 'lock', name: 'Sichern & mehrere Geräte', sub: 'Wo deine Noten liegen und wie sie sicher sind', items: [

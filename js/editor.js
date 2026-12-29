@@ -2275,12 +2275,13 @@ export class Editor {
       start: () => { this.penSeen(); this.lastErase = null; },
       aim: (e) => this.penHover({ x: e.clientX, y: e.clientY, erase: true }),
       rub: (e) => this.penErase(e.clientX, e.clientY, true),
+      hide: () => this.penHover(null), lift: () => { this.lastErase = null; },
       end: () => this.penHover(null),
       click: () => { this.penSeen(); this.setPenTool('erase'); },
     });
     const penNear = (e) => { if (isPen(e)) this.penNearT = performance.now(); };
     // no browser text selection / callout on the sheet (a long press would select the part name "Klavier")
-    el.addEventListener('selectstart', (e) => e.preventDefault());
+    el.addEventListener('selectstart', (e) => { const n = e.target.nodeType === 3 ? e.target.parentNode : e.target; if (!n.closest || !n.closest('.pen-glass')) e.preventDefault(); });
     const noSel = () => { const s = window.getSelection && window.getSelection(); if (s && s.rangeCount && !s.isCollapsed) s.removeAllRanges(); };
     el.addEventListener('pointerdown', (e) => {
       if (isPen(e)) { this.penSeen(); this.penContact = true; penNear(e); }

@@ -4,6 +4,7 @@
 // below follows the – possibly bent – staves and puts the symbols on them. Everything stays on the device.
 import { smallClefs, CLEFS } from './omrclef.js';
 import { fourBeams, beamLinks, beamValues } from './omrbalken.js';
+import { wedges, shortHairs } from './omrart.js';
 import { imageToGray } from './omr.js';
 import { mend } from './omrbild.js';
 import { load, runTile, M, handheld, breath, patience, gpuName } from './omrcore.js';
@@ -501,6 +502,8 @@ function marksOf(R, S) {
   for (const p of L0) { const { hits, last } = trace(p, 1, R0); const e = hits.filter((q) => !usedR.has(q)).sort((a, b) => b.cx - a.cx)[0]; if (e) { usedR.add(e); slurs.push({ x0: p.x, y0: p.y, x1: e.x, y1: e.y, v: Math.min(p.v, e.v) }); } else if (p.v > 0.4 && last.x - p.ix > c2 * 1.6) slurs.push({ x0: p.x, y0: p.y, x1: last.x * 2, y1: last.y * 2, v: p.v * 0.6, loose: true, from: 'L' }); }
   for (const p of R0) if (!usedR.has(p) && p.v > 0.4) { const { last } = trace(p, -1, []); if (p.ix - last.x > c2 * 1.6 && !slurs.some((q) => Math.abs(q.x1 - p.x) < S && Math.abs(q.y1 - p.y) < S)) slurs.push({ x0: last.x * 2, y0: last.y * 2, x1: p.x, y1: p.y, v: p.v * 0.6, loose: true, from: 'R' }); }
   const arts = peaks(R, ['stac', 'acc', 'ten', 'ferm'], 0.4, c2 * 0.6, c2 * 0.5).map((q) => ({ x: q.x, y: q.y, k: { stac: 'staccato', acc: 'accent', ten: 'tenuto', ferm: 'fermata' }[q.k], v: q.v }));
+  // a dash together with an accent or a dot is close to the other sign and seen more faintly
+  for (const k of ['ten', 'stac']) for (const q of peaks(R, [k], 0.16, c2 * 0.6, c2 * 0.4)) { const nm = k === 'ten' ? 'tenuto' : 'staccato'; if (arts.some((a) => a.k === nm && Math.abs(a.x - q.x) < S * 0.6 && Math.abs(a.y - q.y) < S * 0.6)) continue; if (arts.some((a) => !a.weak && a.k !== nm && a.k !== 'fermata' && a.v > 0.5 && Math.abs(a.x - q.x) < S * 0.5 && Math.abs(a.y - q.y) > S * 0.35 && Math.abs(a.y - q.y) < S * 1.5)) arts.push({ x: q.x, y: q.y, k: nm, v: 0.81, weak: true }); }
   // a single weak dot or dash on a whole page is a speck of dirt
   const some = (k) => arts.filter((q) => q.k === k).length;
   return { dyn: D, hair, slurs, arts: arts.filter((q) => q.v > 0.8 || !/staccato|tenuto/.test(q.k) || some(q.k) > 5) };
@@ -819,7 +822,8 @@ async function assemble(R, img, traces, S, net) {
     st.lines = [];
   });
   const sl = staves.map((st) => st.slope).sort((a, b) => a - b)[staves.length >> 1] || 0;
-  await breath(); const marks = marksOf(R, S); marks.slurs = moreBows({ w: R.w, h: R.h, slur: R.hm[CH.slur] }, staves, marks.slurs, S);
+  await breath(); const marks = marksOf(R, S); marks.slurs = moreBows({ w: R.w, h: R.h, slur: R.hm[CH.slur] }, staves, marks.slurs, S); shortHairs(marks, staves, S); await breath();
+  const wedge = wedges(img, staves).filter((o) => net !== 'hand' || o.k !== 'strong-accent'); // written flags and loops look like a ^ marks.arts = [...marks.arts.filter((a) => !wedge.some((o) => Math.abs(o.x - a.x) < S * 0.6 && Math.abs(o.y - a.y) < S * 0.45)), ...wedge];
   const res = { marks, staves, systems, S, angle: +((Math.atan(sl) * 180) / Math.PI).toFixed(1), img, net: true, fifths: 0 };
   if (side) res.edge = { l: side.l, r: side.r };
   return res;

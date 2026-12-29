@@ -329,9 +329,9 @@ function attach(all, placed, staves, piano) {
       if (a && z && a.x <= z.x && !a.e.hp && !z.e.hpE) { a.e.hp = h.type; z.e.hpE = true; }
     }
     for (const c of mk.arts || []) {
-      let b = null, bd = 5.5; // the nearest head, in any staff of the system
+      const far = /^(strong-accent|staccatissimo)$/.test(c.k) ? 1.8 : 0; let b = null, bd = 5.5 + far; // the nearest head, in any staff of the system. The ^ stands above the stem, too
       if (!reach(c, 9)) continue;
-      for (const q of sts) for (const p of ev(q)) { if (p.rest || Math.abs(p.x - c.x) > S * 1.1) continue; const dy = Math.min(...p.ys.map((y) => Math.abs(y - c.y))) / S, out = c.y < top(q, c.x) - S * 5.5 || c.y > bot(q, c.x) + S * 5.5; const cst = dy + Math.abs(p.x - c.x) / S; if (!out && cst < bd) { bd = cst; b = p; } }
+      for (const q of sts) for (const p of ev(q)) { if (p.rest || Math.abs(p.x - c.x) > S * 1.1) continue; const dy = Math.min(...p.ys.map((y) => Math.abs(y - c.y))) / S, out = c.y < top(q, c.x) - S * (5.5 + far) || c.y > bot(q, c.x) + S * (5.5 + far); const cst = dy + Math.abs(p.x - c.x) / S; if (!out && cst < bd) { bd = cst; b = p; } }
       if (b) { const A = b.e.art || (b.e.art = []); if (!A.includes(c.k)) A.push(c.k); }
     }
     const sl = [...(mk.slurs || [])].sort((a, b) => b.x1 - b.x0 - (a.x1 - a.x0));

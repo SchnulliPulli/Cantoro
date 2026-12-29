@@ -1,6 +1,11 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 219, items: [
+    'Noten, S Pen: Der Radierer folgt dem Stift jetzt auch, wenn du bei gedrückter Taste auf dem Glas reibst, und verschwindet danach wieder.',
+    'Metronom: Handys und Tablets können jeden Schlag auch vibrieren, auf Wunsch ganz ohne Ton. Einstellen in Tools beim Metronom und in Noten unter Mitlaufen, jeweils bei „Schlag“. iPhone und iPad erlauben das nicht.',
+    'Noten erkennen: Marcato (^) und Staccatissimo werden jetzt gelesen, breite Akzente nicht mehr mit einer Gabel verwechselt, und Tenuto zusammen mit Akzent oder Punkt wird öfter gefunden.',
+  ] },
   { v: 218, items: [
     'Noten erkennen, Handschrift: Das Netz kennt jetzt viele alte und neue Schreibweisen von Schlüsseln, Vorzeichen, Pausen und Taktziffern. Tonart, Taktart und Noten stimmen dadurch deutlich öfter. Vergleiche die Noten bitte weiterhin mit dem Blatt.',
   ] },

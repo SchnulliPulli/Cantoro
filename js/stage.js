@@ -1,6 +1,6 @@
 // Playing from PDFs and pictures: pages in any order, turned and cut · places and jumps · running along by time,
 // with a recording or the metronome · pedal and key assignment. The viewer itself is docview.js.
-import { Metronome } from './tools.js';
+import { Metronome, canVibrate } from './tools.js';
 import { setupMore, MORE_ACTIONS, ranges } from './stagemore.js';
 import { turned } from './docview.js';
 import { readToc } from './register.js';
@@ -198,7 +198,7 @@ export function setupStage({ view: V, engine, store, pieces, settings, save, pop
   const box = document.createElement('div'); box.className = 'dv-run hidden'; root.appendChild(box); const beat = document.createElement('div'); beat.className = 'dv-beat hidden'; root.appendChild(beat);
   const R = { on: false, t: 0, audio: null, url: '', learn: null, last: 0, a: null, b: null, wait: false }; let raf = 0;
   const metro = new Metronome(engine, (b, bar) => { const end = V.view.mstop; if (end && !R.wait && !R.on && bar >= end) { hush(); return; } beat.className = 'dv-beat' + (b ? '' : ' one') + (V.view.mshow === 'edge' ? ' edge' : ''); beat.innerHTML = Array.from({ length: metro.beats }, (_, i) => `<i class="${i === b ? 'on' : ''}"></i>`).join(''); if (R.wait && bar >= 1) { R.wait = false; begin(); if (R.audio) hush(); } });
-  const quiet = () => { metro.silent = !!V.view.mshow; };
+  const quiet = () => { metro.mode(V.view.mshow || ''); };
   const hush = () => { metro.stop(); beat.classList.add('hidden'); };
   const played = () => { const S = sheet(); return S && (S.T || (S.T = sing.times(S.sc))); }; // notes know how long they take
   const dur = () => (R.audio && isFinite(R.audio.duration) ? R.audio.duration : V.view.dur || (played() ? Math.max(5, played().total) : 180)), now = () => (R.audio ? R.audio.currentTime : R.t);
@@ -213,7 +213,7 @@ export function setupStage({ view: V, engine, store, pieces, settings, save, pop
       ${canEar() && !has ? `<div class="dr-r"><span>Mikrofon</span><label class="sw"><input type="checkbox" data-r="ear"${v.ear ? ' checked' : ''}> <span>hört mit</span></label>${v.ear ? `<span class="dr-ear"${R.ear ? ' data-ear="wait"' : ''}><i></i><b>${R.ear ? '' : 'Start mit ▶'}</b></span>` : '<small class="muted">folgt deinem Tempo</small>'}</div>` : ''}
       <div class="dr-r"><span>Blättern</span><label class="sw"><input type="checkbox" data-r="follow"${v.follow === false ? '' : ' checked'}> <span>von selbst</span></label>${v.turns ? '<button class="mini" data-r="forget">Zeiten vergessen</button>' : ''}<button class="mini${R.learn ? ' active' : ''}" data-r="learn" title="Einmal mitlaufen lassen und selbst blättern. Cantoro merkt sich die Zeiten.">${R.learn ? 'Fertig gelernt' : 'Zeiten lernen'}</button></div>
       <div class="dr-r"><span>Metronom</span><input type="number" data-r="bpm" min="20" max="300" value="${bpm()}" aria-label="Schläge pro Minute"><select data-r="beats" aria-label="Schläge je Takt">${[1, 2, 3, 4, 5, 6, 7].map((n) => `<option${n === beats() ? ' selected' : ''}>${n}</option>`).join('')}</select><select data-r="click" aria-label="Metronom">${[['', 'aus'], ['in', 'nur einzählen'], ['on', 'ganz durch']].map(([k, t]) => `<option value="${k}"${(v.click || '') === k ? ' selected' : ''}>${t}</option>`).join('')}</select></div>
-      <div class="dr-r"><span>Schlag</span><select data-r="mshow" aria-label="Metronom hören oder sehen">${[['', 'hören'], ['see', 'nur sehen'], ['edge', 'Rand leuchtet']].map(([k, t]) => `<option value="${k}"${(v.mshow || '') === k ? ' selected' : ''}>${t}</option>`).join('')}</select><select data-r="mstop" aria-label="Metronom hört auf">${[['', 'endlos'], [1, '1 Takt'], [2, '2 Takte'], [4, '4 Takte'], [8, '8 Takte']].map(([k, t]) => `<option value="${k}"${String(v.mstop || '') === String(k) ? ' selected' : ''}>${t}</option>`).join('')}</select></div>`;
+      <div class="dr-r"><span>Schlag</span><select data-r="mshow" aria-label="Metronom hören, fühlen oder sehen">${[['', 'hören'], ...(canVibrate() ? [['both', 'hören und vibrieren'], ['vib', 'nur vibrieren']] : []), ['see', 'nur sehen'], ['edge', 'Rand leuchtet']].map(([k, t]) => `<option value="${k}"${(v.mshow || '') === k ? ' selected' : ''}>${t}</option>`).join('')}</select><select data-r="mstop" aria-label="Metronom hört auf">${[['', 'endlos'], [1, '1 Takt'], [2, '2 Takte'], [4, '4 Takte'], [8, '8 Takte']].map(([k, t]) => `<option value="${k}"${String(v.mstop || '') === String(k) ? ' selected' : ''}>${t}</option>`).join('')}</select></div>`;
     tickUi();
   }
   const tickUi = () => { playUi(); if (box.classList.contains('hidden')) return; const d = dur(), t = now(); q('.dr-t').textContent = `${mmss(t)} / ${mmss(d)}`; if (document.activeElement !== q('[data-r=pos]')) q('[data-r=pos]').value = d ? (t / d) * 1000 : 0; };

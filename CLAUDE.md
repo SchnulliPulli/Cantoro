@@ -25,6 +25,7 @@ Anleitung: `tests/scan/README.md`. Kurz:
 | `js/omrvor.js` | Bild vor dem Lesen gerade drehen, Größe schätzen und reparieren, in einem eigenen Worker (`ready`, `sized` in `js/omrnet.js`) |
 | `js/omrbild.js` | Bild vor dem Lesen reparieren (ausgebleichte Köpfe und Balken) |
 | `js/omrclef.js`, `js/omrbalken.js` | im Bild nachsehen: kleine Schlüsselwechsel, vier Balken (Vierundsechzigstel), wo ein Balken anfängt und endet |
+| `js/omrart.js` | Zeichen an Noten, die das Netz nicht kennt, an ihrer Form im Bild: Marcato (^), Staccatissimo; kurze „Gabel“ an einer Note = breiter Akzent (Test: `node tests/zeichen.test.mjs`) |
 | `js/omrscore.js` | aus Zeichen werden Takte: Rhythmus, Triolen, Stimmen, Bögen |
 | `js/omrblock.js`, `js/strophen.js` | Lieder einer Seite trennen, Textblöcke mit Strophen, Angaben zu Text und Melodie; Strophen unter die Noten oder ausgeschrieben (Test: `node tests/strophen.test.mjs`) |
 | `js/omrpartitur.js` | Orchesterpartituren: Namen am Rand jeder Zeile (`text.rows`) und feste Reihenfolge der Partitur ordnen die Zeilen den Stimmen zu; „Nur die Singstimmen“ |
@@ -98,6 +99,8 @@ Ziel: Chrome und Edge ab 109, Firefox ab 128, Safari (iPhone, iPad, Mac) ab 15. 
 iPhone und iPad: `js/apfel.js` (nur dort geladen). Langes Drücken wird zum `contextmenu`, die Dateiauswahl bekommt keine unbekannten Endungen, `download` geht in der installierten App ans Teilen-Fenster (`saving` in `js/tools.js`), gedruckt wird über die ganze Seite statt aus einem Rahmen.
 
 ## Lange Stücke, Geschwindigkeit
+S Pen mit gedrückter Taste **auf dem Glas**: Chrome meldet dann gar keine Zeiger-Ereignisse, sondern wählt Text aus. Darum liegt solange ein unsichtbares Textraster über dem Blatt (`glassGrid` in `js/stiftknopf.js`), aus der Auswahl ergibt sich die Stelle des Stifts. Nicht entfernen.
+
 Solange der Stift schreibt oder radiert (`penBusy` in `js/docview.js`, auch mit gedrückter S-Pen-Taste, die Chrome nur als Schweben meldet), startet nichts Aufwendiges: kein Speichern, Vorladen oder Ausmessen. Nur Anmerkungen speichern: `store.patch`, nicht `store.put`.
 
 Nichts darf das Handy länger als etwa eine halbe Sekunde blockieren. `js/nachzeichnen.js`: nur die Zeilen um den Bildschirm sind in der Seite (über hunderttausend Elemente bremsen sonst jeden Wechsel). `prepare` in `js/score.js` und `preLay` in `js/pagelay.js`: Anordnen in kleinen Schritten; dafür hat `vendor/osmd-schritte.min.js` gegenüber dem Original Schritt-Fassungen einiger Methoden (siehe `vendor/OSMD-LICENSE.txt`). `js/blattlager.js`: fertige Seiten für den Bereich Noten. Player geben immer nur die nächsten Sekunden an den Ton.

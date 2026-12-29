@@ -615,7 +615,7 @@ export class DocView {
     const page = (e) => this.pages.find((P) => { if (!P.rendered) return false; const r = rect(P); return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; });
     this.air = penButton(sc, {
       on: () => !!this.rec && !this.perf && this.opt.erase.btn !== 'none',
-      aim: (e) => this.rubAt(e), did: () => this.erasing, back: () => { this.doUndo(); this.redo = []; this.erasing = false; },
+      aim: (e) => this.rubAt(e), hide: () => this.rubAt(null), lift: () => { at = null; }, did: () => this.erasing, back: () => { this.doUndo(); this.redo = []; this.erasing = false; },
       start: () => { this.erasing = false; at = null; box.clear(); this.root.classList.add('pen-rub'); },
       rub: (e) => {
         this.rubAt(e); const P = page(e); if (!P) { at = null; return; } const b = rect(P), [x, y] = this.inv(P, (e.clientX - b.left) / b.width, (e.clientY - b.top) / b.height), R = this.rubR(P), o = at && at.P === P ? at : { x, y };
@@ -753,7 +753,7 @@ export class DocView {
     });
     this.scroller.addEventListener('pointerdown', () => { if (!b.classList.contains('hidden')) this.setPanel(false); }, true);
     // the eraser shows how far it reaches: while it rubs, and when a mouse or a pen is held over the sheet
-    this.scroller.addEventListener('pointermove', (e) => { if (e.buttons || e.pointerType === 'touch') return; const by = e.pointerType === 'pen' && (e.buttons & 62); this.rubAt((this.tool === 'erase' || by) && e.target.classList.contains('dv-an') ? e : null); });
+    this.scroller.addEventListener('pointermove', (e) => { if (e.buttons || e.pointerType === 'touch') return; const by = e.pointerType === 'pen' && (e.buttons & 62); if (!this.air.busy()) this.rubAt((this.tool === 'erase' || by) && e.target.classList.contains('dv-an') ? e : null); });
     this.scroller.addEventListener('pointerleave', () => this.rubAt(null));
   }
   /** the ring of the eraser. It never reads the layout: many points arrive between two pictures */
