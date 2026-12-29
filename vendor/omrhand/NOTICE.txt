@@ -1,0 +1,3 @@
+hand-1.bin / hand-1.json: eigenes Netz von Cantoro für handgeschriebene Noten, erster Stand.
+Trainiert mit dem Paket im Ordner training/ (hand.py, handseiten.py), ausschließlich mit künstlich erzeugten Seiten.
+Es stecken keine fremden Handschriften oder Sammlungen darin.

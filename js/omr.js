@@ -10,13 +10,21 @@ import { readPage, omrReady, watch } from './omrnet.js';
 export { omrReady };
 import { toScoreNet } from './omrscore.js';
 import { readAgain } from './omrnach.js';
+import { hardly, surer } from './lesbar.js';
 
 // The neural network reads the page; the classic method below is only used when it cannot run
 // (no memory, model not loaded offline).
-export async function recogniseSmart(src, progress, turn) {
+// kind: '' finds out by itself, 'print', 'hand' (handwriting, with a network of its own)
+export async function recogniseSmart(src, progress, turn, kind = '') {
   const live = watch();
   try {
-    const r = await readPage(src, progress && ((x) => progress(x * 0.93)), turn);
+    let far = 0; const show = progress && ((x) => { if (x > far) progress(far = x); });
+    let r = await readPage(src, show && ((x) => show(x * (kind === 'hand' ? 1 : 0.93))), turn, kind === 'hand' ? 'hand' : '');
+    if (kind === 'hand') { r.hand = true; live(); return r; }
+    // print hardly to be read looks like handwriting: the other network has a look, and the one that is surer is believed
+    if (!kind && hardly(r) === 'hand') try {
+      const h = await readPage(src, show && ((x) => show(0.93 + 0.07 * x)), turn ?? null, 'hand'); if (surer(h, r)) { h.hand = true; live(); return h; }
+    } catch (e) { live(); console.warn('Handschrift-Netz:', e); }
     if (progress) progress(0.93);
     try { await readAgain(r, progress && ((x) => progress(0.93 + 0.07 * x))); } catch (e) { live(); console.warn('Nachlesen:', e); } // the first reading stays
     live(); return r;

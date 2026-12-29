@@ -62,7 +62,7 @@ export function keepBars(sc, imgs, list, how, bitmap, by = null) {
       const c = document.createElement('canvas'); c.width = w; c.height = hh; const p = await bitmap(im, x0, y0, w, hh); c.getContext('2d').drawImage(p, 0, 0); if (p.close) p.close();
       const blob = await new Promise((ok) => c.toBlob(ok, 'image/png')); c.width = c.height = 0; if (!blob) continue;
       const rel = (l) => l && l.map((v) => v.map((e) => (e.x != null ? { ...e, x: e.x - x0 } : e))), [beats, beatType] = L.mTime[m];
-      out.push({ id, at: Date.now(), how, ...(ki ? { by: ki } : {}), w, h: hh, bar: [Math.round(b[1]) - x0, Math.round(b[2]) - x0], staff: [st[1] - y0, st[2] - y0], clef: clefAt(L.staves[gi].s, L.mStart[m]), fifths: normKey((L.mKey[m] || 0) + partKeyShift(now, L.staves[gi].pi)), beats, beatType, len: L.mLen[m], ev: rel(ev), old: rel(old), blob });
+      out.push({ id, at: Date.now(), how, ...(ki ? { by: ki } : {}), ...((S.hand || []).includes(b[0]) ? { hand: 1 } : {}), w, h: hh, bar: [Math.round(b[1]) - x0, Math.round(b[2]) - x0], staff: [st[1] - y0, st[2] - y0], clef: clefAt(L.staves[gi].s, L.mStart[m]), fifths: normKey((L.mKey[m] || 0) + partKeyShift(now, L.staves[gi].pi)), beats, beatType, len: L.mLen[m], ev: rel(ev), old: rel(old), blob });
     }
     if (out.length) await putLern(out); if (gone.length) await dropLern(gone);
   }).catch((e) => console.warn('Trainingspaare:', e)));

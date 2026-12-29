@@ -1,6 +1,10 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 215, items: [
+    'Noten erkennen: Handgeschriebene Noten liest jetzt ein eigenes Netz. Cantoro merkt von selbst, wenn ein Blatt nach Handschrift aussieht. Das ist ein erster Stand mit noch vielen Fehlern, vergleiche die Noten bitte mit dem Blatt.',
+    'Noten erkennen: Unter „Art der Noten“ kannst du selbst festlegen, ob ein Blatt gedruckt oder handgeschrieben ist.',
+  ] },
   { v: 214, items: [
     'Noten erkennen: Sieht ein Blatt nach Handschrift aus oder ist das Bild zu klein zum Lesen, sagt Cantoro das jetzt deutlich, statt ohne Hinweis falsche Noten zu zeigen.',
   ] },

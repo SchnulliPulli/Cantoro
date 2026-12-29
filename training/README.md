@@ -27,6 +27,20 @@ Jeder Takt, den du beim Prüfen eines Scans berichtigst oder bestätigst, wird i
 
 Jeder achte Takt wird zurückgehalten und nie gelernt. An ihnen zeigt der Vergleich, ob das neue Netz mehr Noten richtig sieht. Takte, die du über „KI fragen“ übernommen hast, tragen den Vermerk `"by": "ki"`. Sie werden mitgelernt, zählen aber nie zu den Prüftakten. `--ohne-ki` lässt sie ganz weg. `python paare.py` misst das jetzige Netz an allen gesammelten Takten.
 
+## Mehr Arten gedruckter Noten
+Das jetzige Netz hat vor allem an Chorsätzen und Klassik geübt. **8 Mehr Arten gedruckter Noten** erweitert es um Klavier, einzelne Instrumente, Leadsheets und Jazz, Gitarre, Lied mit Klavier, Streichquartett, Orchester, Anfängerhefte, Gesangbücher und Volksmusik, in zwölf Notenschriften. Knapp die Hälfte der Seiten sieht aus wie ein alter Druck: zugelaufene Farbe, gerissene Linien, alte Pausen und Schlüssel, fleckiges Papier.
+
+1. `start.bat`, **8** wählen, am besten über Nacht (8 Stunden, andere Dauer: `start.bat mehr --stunden 12`). Es geht vom bisher besten Netz aus und übt das Alte mit. Noch einmal **8** macht mit dem Erreichten weiter.
+2. Am Ende steht für jede Art einzeln, wie viele Zeichen das alte und das neue Netz richtig sieht, auch für eine Notenschrift, die nie gelernt wurde. Netz und Bericht liegen in `ergebnis`.
+3. Vor dem Einbauen in `vendor/omr` mit echten Blättern vergleichen (`tests/scan/README.md`). Kein Blatt darf schlechter werden.
+
+Noch besser wird es mit echtem Material:
+- **`scans`**: gescannte PDFs aller Art, zum Beispiel gemeinfreie Drucke von imslp.org aus verschiedenen Jahrhunderten und Verlagen. Das bringt am meisten, denn echter Druck lässt sich nur zum Teil nachahmen. Zuerst mit **5** lernen, dann **8**.
+- **`noten`**: Stücke als MusicXML, MXL, MEI, Humdrum oder ABC. Sie werden in vielen Schriften neu gesetzt.
+- **`paare`**: Takte, die du in der App berichtigt hast, gerade aus Klavier- und Orchesternoten.
+
+Nicht zu lernen sind Zeichen, für die das Netz keine Klasse hat: Gregorianik (Quadratnoten), Tabulatur, Schlagzeug mit Kreuzköpfen. Die Schriften stehen unter der SIL Open Font License, siehe `SCHRIFTEN.txt`.
+
 ## Handschrift: ein eigenes Netz
 Handgeschriebene Noten bekommen ein eigenes Netz. Das für gedruckte Noten bleibt unverändert und wird dadurch nicht schlechter. Alte Handschriften (Feder, Archiv) und neue (Kugelschreiber, Bleistift) zählen beim Lernen gleich viel und werden getrennt gemessen.
 
@@ -40,7 +54,7 @@ Es geht auch ganz ohne Sammlung, dann übt das Netz nur mit künstlicher Handsch
 1. Sammlungen herunterladen, auspacken und als Ordner in `handschriften` legen, zum Beispiel `handschriften/MusiCorpus` und `handschriften/MUSCIMA`. Wie es darin geordnet ist, ist egal: Zu jeder Lösung (MuNG als `.mung` oder `.xml`, COCO als `.json`) wird das Bild gesucht. Liegt alles woanders, genügt `handschriften/ordner.txt` mit einem Ordner je Zeile.
 2. Nur einmal zur Kontrolle: `start.bat ansehen` liest alles ein und zeichnet die Lösung in zwölf Seiten ein (`arbeit_hand/ansehen`). Sitzen die Zeichen richtig, ist alles gut. Meldet es viele unbekannte Zeichennamen, stehen sie in `arbeit_hand/zeichen.txt`.
 3. `start.bat`, **7 Kurzer Probelauf**, dann **6 Handschrift** über Nacht (8 Stunden, andere Dauer: `start.bat hand --stunden 12`). Noch einmal **6** trainiert mit dem Erreichten weiter und nimmt neue Sammlungen dazu.
-4. Netz und Bericht liegen in `ergebnis_hand`. **Nicht** nach `vendor/omr` kopieren, dort liegt das Netz für gedruckte Noten.
+4. Netz und Bericht liegen in `ergebnis_hand`. **Nicht** nach `vendor/omr` kopieren, dort liegt das Netz für gedruckte Noten. Zum Einbauen in die App: `model.bin` und `model.json` als `hand-2.bin` und `hand-2.json` nach `vendor/omrhand/` (jedes Mal eine neue Nummer, die alten Dateien löschen) und den Namen in `NETS` (`js/omrcore.js`) und in `sw.js` ändern.
 
 Eigene Ordner namens `alt` oder `neu` legen die Gruppe fest, sonst entscheidet die Sammlung (MUSCIMA = neu, alles andere = alt). Etwa jeder achte Schreiber wird nie gelernt; an ihm misst der Bericht. Liegt zu diesen Seiten auch MusicXML, liest zusätzlich die ganze App sie Ton für Ton.
 

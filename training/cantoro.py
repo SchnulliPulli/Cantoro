@@ -9,6 +9,9 @@ def ordner(name):
 def P(*x): return os.path.join(A, *x)
 ordner('')
 def zahl(d): return sum(1 for f in os.listdir(d) if f.endswith('.npz') and '.tmp' not in f) if os.path.isdir(d) else 0
+def bestes():
+    """das zuletzt fertig gewordene Netz für gedruckte Noten"""
+    l = [f for f in (GRUND, FEIN, P('mehr.pt')) if os.path.exists(f) and not os.path.exists(f + '.stand')]; return max(l, key=os.path.getmtime) if l else START
 def prozesse(): return max(1, min(10, (os.cpu_count() or 4) - 2))
 def wach(an=True):
     """Windows soll beim Training nicht in den Ruhezustand gehen"""
@@ -78,8 +81,8 @@ def nach(a):
     z.lernen(P('seiten2'), P('pruef2'), NACH, a.stunden * .3, B=128, helfer=prozesse(), dev=a.geraet or 'cuda'); z.export(NACH, P('neu')); open(NACH + '.fertig', 'w').close()
 def vergleich(a):
     import werkstatt as w
-    q = q_ = FEIN if os.path.exists(FEIN) else GRUND
-    if not os.path.exists(q): sys.exit('Es gibt noch kein neues Netz.')
+    q = q_ = bestes()
+    if q == START: sys.exit('Es gibt noch kein neues Netz.')
     from lernen import export; export(q, P('neu'))
     auf = []
     for x in sorted(glob.glob(os.path.join(w.TEST, '**', '*.musicxml'), recursive=True)):
@@ -113,11 +116,28 @@ def vergleich(a):
         dev = geraet(a.geraet); x, y = (pa.messen(laden(f, dev).eval(), D, dev) for f in (START, q_)); u, v = (100 * m['gut'] / max(1, m['noten']) for m in (x, y))
         sag(f"Berichtigte Takte ({x['takte']} zurückgehalten, {x['noten']} Noten) · Noten mit Wert gesehen: alt {u:.1f} %, neu {v:.1f} % · erfunden: alt {x['zuviel']}, neu {y['zuviel']}")
         if x['noten'] >= 100: plus.append(v - u)
+    if os.path.isdir(P('pruef_arten')): plus.append(arten(a, q_, sag))
     if not plus: sys.exit('Zu wenige Testseiten für einen Vergleich.')
     gut = min(plus) > -.5 and max(plus) > .5; sag('Ergebnis: ' + ('Das neue Netz ist besser.' if gut else 'Noch keine klare Verbesserung. Das alte Netz behalten oder länger trainieren.'))
     os.makedirs(ERG, exist_ok=True); [shutil.copy(P('neu', f), ERG) for f in ('model.bin', 'model.json', 'nach.bin', 'nach.json') if os.path.exists(P('neu', f))]
     with open(os.path.join(ERG, 'bericht.txt'), 'a', encoding='utf-8') as f: f.write('\n'.join(Z) + '\n')
     print(f'\nNetz und Bericht liegen in {ERG}')
+def arten(a, neu, sag):
+    """altes und neues Netz je Art von Noten; gibt die Veränderung im Mittel zurück"""
+    import vielfalt as v
+    from lernen import geraet, laden, pruefen, pruefsatz
+    dev = geraet(a.geraet); n0, n1 = laden(START, dev), laden(neu, dev); D = []; sag('Zeichen richtig je Art von Noten (nie gelernte künstliche Seiten):')
+    for k, d in v.pruefseiten(P('pruef_arten'), 12, min(4, prozesse())): s = pruefsatz(d, 80); x, y = (100 * pruefen(n, s, dev)[1] for n in (n0, n1)); D.append(y - x); sag(f'  {v.NAMEN[k]:28s} {x:5.1f} -> {y:5.1f} %')
+    return sum(D) / len(D)
+def mehr(a):
+    """viel mehr Arten gedruckter Noten; geht vom bisher besten Netz aus und übt das Alte mit, damit nichts verlernt wird"""
+    import vielfalt as v, seiten as sz
+    from lernen import export, training
+    ZIEL, von = P('mehr.pt'), P('mehr_start.pt'); n = len(v.eigene()); kern = prozesse(); os.makedirs(A, exist_ok=True)
+    print(f'{n} eigene Stücke im Ordner „noten“ gefunden.' if n else 'Ordner „noten“ ist leer. Eigene Stücke (MusicXML, MXL, MEI, ABC) darin machen das Üben noch vielfältiger.')
+    v.erzeugen(P('vielfalt'), a.seiten, kern); sz.erzeugen(P('seiten'), max(500, a.seiten // 3), kern); prue = v.pruefseiten(P('pruef_arten'), 12, min(4, kern))
+    if not (os.path.exists(ZIEL + '.stand') and os.path.exists(von)): shutil.copy(bestes(), von) # noch einmal gewählt: weiter mit dem Erreichten
+    training(von, ZIEL, [(P('vielfalt'), 1), (P('seiten'), .5), (P('scans'), min(.3, zahl(P('scans')) / 300)), (P('paare'), min(.2, zahl(P('paare')) / 200))], a.stunden, a.lr * .7, kern, [d for _, d in prue], a.geraet, a.stapel); export(ZIEL, P('neu')); vergleich(a)
 def hand(a):
     """eigenes Netz nur für Handschrift; das Netz für gedruckte Noten bleibt, wie es ist. Alte und neue Handschriften zählen gleich viel"""
     import hand as h, handseiten, seiten as sz
@@ -152,7 +172,7 @@ def hand(a):
             if q: sag(f"  ganze App, {dict(alt='alte', neu='neue')[g]} Handschriften ({len(q)} Seiten) · Töne richtig {f('alt', 'ton'):.1f} -> {f('neu', 'ton'):.1f} % · mit Notenwert {f('alt', 'wert'):.1f} -> {f('neu', 'wert'):.1f} %")
     os.makedirs(ERG, exist_ok=True); [shutil.copy(P('neu', f), ERG) for f in ('model.bin', 'model.json')]
     with open(os.path.join(ERG, 'bericht.txt'), 'a', encoding='utf-8') as f: f.write('\n'.join(Z) + '\n')
-    print(f'\nNetz und Bericht liegen in {ERG}. Beides gehört nicht nach vendor/omr: Dort liegt das Netz für gedruckte Noten.')
+    print(f'\nNetz und Bericht liegen in {ERG}. In die App gehört es nach vendor/omrhand (siehe README.md), nicht nach vendor/omr: Dort liegt das Netz für gedruckte Noten.')
 def ansehen(a):
     """Handschriften einlesen und die Lösung zur Kontrolle einzeichnen"""
     import hand as h
@@ -169,7 +189,7 @@ def alles(a):
     if not os.path.exists(NACH + '.fertig'): a.stunden = std; nach(a)
     vergleich(a)
 
-BEF = dict(einrichten=einrichten, seiten=seiten, grund=grund, scans=scans, paare=paare, fein=fein, nach=nach, vergleich=vergleich, alles=alles, hand=hand, ansehen=ansehen)
+BEF = dict(einrichten=einrichten, seiten=seiten, grund=grund, scans=scans, paare=paare, fein=fein, nach=nach, vergleich=vergleich, alles=alles, hand=hand, ansehen=ansehen, mehr=mehr)
 def main():
     p = argparse.ArgumentParser(description=__doc__); p.add_argument('befehl', nargs='?', choices=BEF); f = p.add_argument
     f('--stunden', type=float, default=8, help='Dauer des Grundtrainings, das Feintraining dauert halb so lang'); f('--seiten', type=int, default=8000, help='künstliche Seiten'); f('--scanseiten', type=int, default=1600, help='höchstens so viele Scanseiten lesen'); f('--jedatei', type=int, default=12, help='höchstens so viele Seiten aus einer Datei')
@@ -187,16 +207,17 @@ Cantoro · Notenerkennung trainieren
   5  Neu gescannte Noten dazunehmen und weiter trainieren
   6  Handschrift: eigenes Netz für alte und neue Handschriften (Ordner „handschriften“)
   7  Handschrift: kurzer Probelauf
+  8  Mehr Arten gedruckter Noten: Klavier, Jazz, Gitarre, Orchester, alte Drucke … (Ordner „noten“)
   0  Ende""")
         w = input('Auswahl: ').strip()
         if w == '3': a.stunden = .35; a.seiten = 600; a.scanseiten = 60; a.pruefseiten = 15; ordner('_probe')
         if w == '5': # das bisher beste Netz ist der neue Ausgangspunkt und liest alle Scans noch einmal, jetzt besser
-            if os.path.exists(FEIN):
-                os.replace(FEIN, GRUND); from lernen import export; export(GRUND, P('neu'))
+            if bestes() not in (START, GRUND):
+                os.replace(bestes(), GRUND); from lernen import export; export(GRUND, P('neu'))
                 for x in ('gelesen', 'scans'): shutil.rmtree(P(x), ignore_errors=True)
             if os.path.exists(FEIN + '.stand'): os.remove(FEIN + '.stand')
         if w == '7': a.stunden = .35; a.seiten = 600; a.pruefseiten = 12; a.probe = True
-        a.befehl = {'1': 'einrichten', '2': 'alles', '3': 'alles', '4': 'vergleich', '5': 'alles', '6': 'hand', '7': 'hand'}.get(w)
+        a.befehl = {'1': 'einrichten', '2': 'alles', '3': 'alles', '4': 'vergleich', '5': 'alles', '6': 'hand', '7': 'hand', '8': 'mehr'}.get(w)
         if not a.befehl: return
     wach()
     try: BEF[a.befehl](a)

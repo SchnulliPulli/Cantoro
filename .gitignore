@@ -1,6 +1,8 @@
 .testdata/
 tests/scan/node_modules/
 training/paare/*.zip
+training/noten/**
+!training/noten/HIER_STUECKE_ABLEGEN.txt
 training/arbeit*/
 training/ergebnis*/
 android/.gradle/

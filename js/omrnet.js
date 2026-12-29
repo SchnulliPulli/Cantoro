@@ -130,9 +130,9 @@ export function cover(a, b, fixed, most = 704) {
   for (let i = 0; i < n; i++) at.push(x0 + i * step);
   return { at, size };
 }
-async function infer(img, progress, live) {
+async function infer(img, progress, live, kind) {
   if (warming) await warming;
-  const G = await calculator(), { cores: W, gpu, m } = G;
+  const G = await calculator(), { cores: W, gpu } = G, m = W.length ? null : await load(false, kind);
   const { w, h } = img, n = normalise(img);
   const W2 = Math.ceil(w / 2), H2 = Math.ceil(h / 2);
   const hm = P.map(() => new Uint8Array(W2 * H2));
@@ -148,7 +148,7 @@ async function infer(img, progress, live) {
       live(); const [tx, ty] = tiles[next++], f = new Float32Array(tw * th); let ink = 0;
       for (let y = Math.max(0, -ty); y < th && ty + y < h; y++) for (let x = Math.max(0, -tx); x < tw && tx + x < w; x++) { const v = n[(ty + y) * w + tx + x]; f[y * tw + x] = v; if (v > 0.5) ink++; }
       if (ink >= 60) {
-        const o = core ? (await core.ask({ f, tw, th }, [f.buffer])).o : await runTile(m, f, tw, th);
+        const o = core ? (await core.ask({ f, tw, th, kind }, [f.buffer])).o : await runTile(m, f, tw, th);
         const a = M / 2, iw = tw / 2 - M, ih = th / 2 - M, nc = NC;
         for (let y = 0; y < ih; y++) {
           const yy = ty / 2 + a + y; if (yy < 0 || yy >= H2) continue;
@@ -165,7 +165,7 @@ async function infer(img, progress, live) {
     try { live(); } catch (h) { await G.end(); throw h; }
     if (!W.length) throw e;
     console.warn('Prozessorkerne:', e); W.forEach((c) => c.stop()); if (gentle.on) pool = []; else { gentle.on = gentle.lost = true; pool = null; } await G.end(); // once more with a single core
-    return infer(img, progress, live);
+    return infer(img, progress, live, kind);
   }
   await G.end();
   return { hm, w: W2, h: H2 };
@@ -362,7 +362,8 @@ function vor(kind, data) {
   if (!W) { W = new Worker(new URL('./omrvor.js', import.meta.url), { type: 'module' }); W.onmessage = ({ data: d }) => { const q = wAsk.get(d.id); wAsk.delete(d.id); if (q) if (d.e) q[1](new Error(d.e)); else q[0](d.o); if (!wAsk.size) { clearTimeout(wT); wT = setTimeout(vorStop, 30000); } }; W.onerror = () => { const l = [...wAsk.values()]; wAsk.clear(); W.terminate(); W = 'none'; at = null; l.forEach((q) => q[1](new Error('Vorbereitung'))); }; }
   const id = ++wNo; return patience(new Promise((a, b) => { wAsk.set(id, [a, b]); W.postMessage({ id, kind, data }); }), 60, 'Vorbereitung').catch((e) => { console.warn('Bild vorbereiten:', e.message); if (wAsk.has(id)) { wAsk.delete(id); vorStop(); } return null; });
 }
-export async function readPage(src, progress, hand) {
+// hand: quarter turns chosen by the user. kind: which network reads ('' print, 'hand' handwriting)
+export async function readPage(src, progress, hand, kind = '') {
   const live = watch(), breath = async () => { await pause(); live(); };
   // the bar only goes forward, however often the page has to be looked at: every step gets a share of what is left
   let far = 0; const leg = (f) => { const a = far, d = (1 - a) * f; return (x) => { const v = a + d * x; if (v > far) { far = v; if (progress) progress(v); } }; };
@@ -375,7 +376,7 @@ export async function readPage(src, progress, hand) {
   const run = async (k, piece) => {
     if (full.w * k * full.h * k > 9e6) k = Math.sqrt(9e6 / (full.w * full.h));
     await breath(); const Z = full === at ? await vor('sized', { k }) : null; live(); if (Z) levels.set(Z.im, Z.n); let im = Z ? Z.im : resizeGray(full, k); if (piece) im = piece(im); await breath();
-    const r = await infer(im, leg(piece ? 0.08 : 0.85), live); live();
+    const r = await infer(im, leg(piece ? 0.08 : 0.85), live, kind); live();
     // the space is not known exactly yet: look for staves of several sizes
     let res = null;
     for (const s of [10.5, 8, 13.5]) { const t = traceStaves(r, s), len = t.reduce((a, p) => a + (p[p.length - 1].x - p[0].x) * (lined(im, p) > 0.4 ? 1 : 0.3), 0); if (!res || len > res.len * 1.15) res = { t, len }; }
@@ -406,7 +407,7 @@ export async function readPage(src, progress, hand) {
   // turned by itself, and hardly a staff with a clef: a photo with little music, where other lines (a table, a wall) misled. Upright once more
   if (hand == null && turn === 1 && src.w !== 0) {
     const sum = (r) => r.staves.reduce((a, s) => a + ((s.right - s.left) / r.S) * (s.C.some((c) => c.v > 0.5 && c.x < s.left + r.S * 8) ? 1 : 0.2), 0), v = sum(res);
-    if (v < 150) { const o = await readPage(src, null, 0); if (o.staves.length && sum(o) > v * 1.3) return o; }
+    if (v < 150) { const o = await readPage(src, null, 0, kind); if (o.staves.length && sum(o) > v * 1.3) return o; }
   }
   if (full.mended) res.mended = true;
   res.full = full; // for the text recognition (js/omrtext.js), dropped afterwards

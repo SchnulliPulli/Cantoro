@@ -1813,6 +1813,8 @@ html[data-boot="score"] #tab-score, html[data-boot="edit"] #tab-edit { display: 
 .omr-pg.new .omr-th { border-style: dashed; }
 .omr-pg.skip .omr-th { opacity: .35; } .omr-tick { position: absolute; top: 3px; left: 3px; width: 26px; height: 26px; padding: 0; border-radius: 8px; border: 2px solid #fff; background: #0008; color: #fff; display: grid; place-items: center; cursor: pointer; box-shadow: 0 0 0 1px #0006; }
 .omr-tick[aria-checked=true] { background: var(--accent); } .omr-tick[aria-checked=false] svg { visibility: hidden; } .omr-tick svg.i { width: 16px; height: 16px; } .omr-tick::after { content: ''; position: absolute; inset: -6px; }
+.omr-art { display: flex; align-items: center; gap: 10px; margin: 8px 0 0; font-size: 13px; color: var(--muted); } .omr-art select { flex: 0 1 220px; min-width: 0; }
+.omr:not(.omr-pages) .omr-art, .omr.omr-cam .omr-art, .omr.omr-crop .omr-art, .omr.omr-plain .omr-art { display: none; }
 .omr-rest { flex: 0 0 auto; align-self: center; border: 1px dashed var(--line); background: none; color: var(--accent); border-radius: 10px; padding: 10px 12px; max-width: 130px; cursor: pointer; }
 .omr-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0 2px; font-size: 13.5px; } .omr-pick input { flex: 1 1 110px; min-width: 0; max-width: 260px; height: 38px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel2); color: var(--ink); padding: 0 10px; } .omr-pick input.bad { border-color: #ef4444; } .omr-pick .chip { height: 38px; }
 .omr-pg.to .omr-th { outline: 3px solid var(--accent); }
@@ -3078,7 +3080,7 @@ input[type=range]:focus-visible { outline: 2px solid var(--accent2); outline-off
   .omr-tray { padding-bottom: 2px; } .omr-pgact { margin: 0; } .omr-pgact .tbtn { height: 40px; }
   #omr.omr-pages .omr-main { flex-wrap: nowrap; margin: 4px 0 0; } #omr.omr-pages .omr-main .btn { flex: 1 1 auto; min-height: 46px; font-size: 15px; } #omr.omr-pages .omr-main #omrPdf { flex: 0 0 auto; padding: 0 14px; } #omrPdf .lg { display: none; } #omrPdf .sm { display: inline; } #omr.omr-has .omr-main #omrPdf { display: none; }
   #omrInfo { margin: 6px 2px 0; } #omrAdj { display: inline-flex; } #omr .omr-go { margin-top: auto; padding: 8px 0 0; flex-wrap: wrap; gap: 6px; bottom: 0; } .omr-go > #omrNew { flex: 1 1 58%; min-height: 46px; } .omr-go > #omrAdj { flex: 0 1 auto; min-height: 46px; }
-  #omr:not(.omr-adj) .omr-res.form-grid > label:not(.omr-wide) { display: none; }
+  #omr:not(.omr-adj) .omr-res.form-grid > label:not(.omr-wide), #omr.omr-has:not(.omr-adj) .omr-art { display: none; }
 }
 @media (max-width: 600px) { #omr:has(#omrBusy:not(.hidden)) #omrPdf { display: none !important; } }
 /* reading was not possible: handwriting, picture too small (js/lesbar.js) */

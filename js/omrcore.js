@@ -23,25 +23,14 @@ async function strong(f) {
   const back = []; for (const C of [globalThis.HTMLCanvasElement, globalThis.OffscreenCanvas]) if (C) { const P = C.prototype, g = P.getContext; back.push(() => { P.getContext = g; }); P.getContext = function (k, o) { return g.call(this, k, /^webgl/.test(k) ? { ...o, ...STRONG } : o); }; }
   try { return await f(); } finally { back.forEach((q) => q()); }
 }
-let model = null, loading = null;
-export async function load(cpu) { // cpu: without the graphics chip (in a worker)
-  if (model) return model;
-  if (!loading) loading = (async () => {
-    const tf = await import('../vendor/basicpitch/tf.fesm.min.js');
-    await (cpu ? tf.ready() : strong(() => tf.ready()));
-    // graphics chip if there is a real one, otherwise WebAssembly (much faster than plain JavaScript)
-    let backend = tf.getBackend();
-    if (cpu || backend !== 'webgl' || !(chip = lookGl())) {
-      try {
-        const wm = await import('../vendor/tfwasm/tf-backend-wasm.min.js');
-        wm.setWasmPaths({ 'tfjs-backend-wasm.wasm': WASM + 'tfjs-backend-wasm.wasm', 'tfjs-backend-wasm-simd.wasm': WASM + 'tfjs-backend-wasm-simd.wasm', 'tfjs-backend-wasm-threaded-simd.wasm': WASM + 'tfjs-backend-wasm-simd.wasm' });
-        const old = backend;
-        if (await tf.setBackend('wasm')) backend = 'wasm';
-        await tf.setBackend(old);
-      } catch (e) { console.warn('WebAssembly:', e); }
-    }
-    const base = new URL('../vendor/omr/', import.meta.url).href;
-    const [meta, buf] = await Promise.all([fetch(base + 'model.json').then((r) => r.json()), fetch(base + 'model.bin').then((r) => { if (!r.ok) throw new Error('Modell nicht geladen'); return r.arrayBuffer(); })]);
+// The networks: '' reads print, 'hand' handwriting (its file gets a new name when it is trained further, see VENDOR in sw.js)
+export const NETS = { '': ['omr/model.json', 'omr/model.bin'], hand: ['omrhand/hand-1.json', 'omrhand/hand-1.bin'] };
+const models = new Map(), loading = new Map(); let engine = null;
+export async function load(cpu, kind = '') { // cpu: without the graphics chip (in a worker)
+  if (models.has(kind)) return models.get(kind);
+  if (!loading.has(kind)) loading.set(kind, (async () => {
+    const { tf, backend } = await (engine || (engine = start(cpu).catch((e) => { engine = null; throw e; }))), [json, bin] = NETS[kind], base = new URL('../vendor/', import.meta.url).href;
+    const [meta, buf] = await Promise.all([fetch(base + json).then((r) => { if (!r.ok) throw new Error('Modell nicht geladen'); return r.json(); }), fetch(base + bin).then((r) => { if (!r.ok) throw new Error('Modell nicht geladen'); return r.arrayBuffer(); })]);
     let o = 0;
     const W = meta.layers.map((sh) => {
       const n = sh.reduce((a, b) => a * b, 1), c = sh[3];
@@ -52,10 +41,25 @@ export async function load(cpu) { // cpu: without the graphics chip (in a worker
       for (let i = 0; i < n; i++) f[i] = q[i] * s[i % c];
       return { w: tf.tensor4d(f, sh), b: tf.tensor1d(b.slice()) };
     });
-    model = { tf, W, depth: meta.depth, backend };
-    return model;
-  })().catch((e) => { loading = null; throw e; });
-  return loading;
+    const m = { tf, W, depth: meta.depth, backend }; models.set(kind, m); return m;
+  })().catch((e) => { loading.delete(kind); throw e; }));
+  return loading.get(kind);
+}
+async function start(cpu) {
+  const tf = await import('../vendor/basicpitch/tf.fesm.min.js');
+  await (cpu ? tf.ready() : strong(() => tf.ready()));
+  // graphics chip if there is a real one, otherwise WebAssembly (much faster than plain JavaScript)
+  let backend = tf.getBackend();
+  if (cpu || backend !== 'webgl' || !(chip = lookGl())) {
+    try {
+      const wm = await import('../vendor/tfwasm/tf-backend-wasm.min.js');
+      wm.setWasmPaths({ 'tfjs-backend-wasm.wasm': WASM + 'tfjs-backend-wasm.wasm', 'tfjs-backend-wasm-simd.wasm': WASM + 'tfjs-backend-wasm-simd.wasm', 'tfjs-backend-wasm-threaded-simd.wasm': WASM + 'tfjs-backend-wasm-simd.wasm' });
+      const old = backend;
+      if (await tf.setBackend('wasm')) backend = 'wasm';
+      await tf.setBackend(old);
+    } catch (e) { console.warn('WebAssembly:', e); }
+  }
+  return { tf, backend };
 }
 // What is not needed any more is given back at once: otherwise all steps of a tile stay in memory until its end,
 // which is several times as much and too much for a phone.

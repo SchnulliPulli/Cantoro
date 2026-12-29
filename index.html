@@ -1273,6 +1273,7 @@ window.bootNav = (q) => { const t = document.documentElement.dataset.boot; if (t
         <button class="btn" id="omrReco" title="Aus diesen Seiten ein spielbares Stück machen"><svg class="i"><use href="#i-omr"/></svg> Noten erkennen</button>
         <input type="file" id="omrNative" accept="image/*" capture="environment" hidden>
       </div>
+      <label class="omr-art" id="omrArtL"><span>Art der Noten</span><select id="omrArt" autocomplete="off"><option value="">Automatisch</option><option value="print">Gedruckt</option><option value="hand">Handschrift</option></select></label>
       <div id="omrFine" class="omr-fine">
         <div class="seg of-look" role="group" aria-label="Aussehen der Seiten"></div>
         <label class="of-pow"><span>Schwärze</span><input type="range" id="ofPow" min="0" max="100" step="5" aria-label="Schwärze"></label>

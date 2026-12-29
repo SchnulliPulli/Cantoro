@@ -321,7 +321,7 @@ Alles wird auf deinem Gerät gelesen, ohne Internet.`, ['Noten erkennen öffnen'
 - Die **Automatik** löst aus, sobald das ganze Blatt ruhig und scharf im Bild liegt.
 - Ins Bild tippen stellt scharf.
 
-Handschrift kann Cantoro nicht lesen, nur gedruckte Noten. Sieht ein Blatt nach Handschrift aus oder ist das Bild zu klein, sagt die App das nach dem Lesen. Zum Ansehen und Hineinschreiben legst du es mit **Nur als PDF** in den Dateien ab.`],
+**Handschrift** liest Cantoro mit einem eigenen Netz. Die App merkt von selbst, wenn ein Blatt danach aussieht, und liest es dann ein zweites Mal. Irrt sie sich, stelle **Art der Noten** auf „Gedruckt“ oder „Handschrift“ und tippe noch einmal auf **Noten lesen**. Handschrift ist noch neu und macht viele Fehler, vergleiche die Noten darum mit dem Blatt. Ist ein Blatt gar nicht zu lesen oder das Bild zu klein, sagt die App das. Zum Ansehen und Hineinschreiben legst du es mit **Nur als PDF** in den Dateien ab.`],
     ['Prüfen', `Die App zeigt den Ausschnitt vom Blatt und darunter, was sie gelesen hat.
 
 - Stimmt beides überein? **Passt so**.

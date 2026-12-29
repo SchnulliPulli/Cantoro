@@ -7972,7 +7972,7 @@ function omrReset() {
   if (omr.busy) { omrHalt(); omr.run++; omr.busy = false; $('omrBusy').classList.add('hidden'); scanOn = false; applyWakeLock(); if (omr.job) { omr.job.busy = null; omrKeep(); } } // stays on the list of unfinished scans
   if (omr.crop) omrCropEnd();
   omrWarn(null); $('omrNew').disabled = true; omr.title = ''; omr.src = ''; omr.pages = []; omr.rest = []; omr.results = []; omr.cur = -1; omr.done = false; omr.sc = null; omr.scOf = null; omr.job = null; omr.live = null; omr.look = false; omr.into = null; omrPlain(false); clearTimeout(liveT); liveBar(); omrPdfs.forEach((q) => q.then((l) => l.close()).catch(() => {})); omrPdfs.clear();
-  $('omrKey').value = 'auto'; $('omrClef').value = 'auto'; $('omrInfo').textContent = ''; omr.songs = null; $('omrSongL').classList.add('hidden'); $('omrVerL').classList.add('hidden'); $('omrRowsL').classList.add('hidden');
+  $('omrKey').value = 'auto'; $('omrClef').value = 'auto'; $('omrArt').value = omr.art = ''; $('omrInfo').textContent = ''; omr.songs = null; $('omrSongL').classList.add('hidden'); $('omrVerL').classList.add('hidden'); $('omrRowsL').classList.add('hidden');
   $('omrCanvas').classList.add('hidden'); $('omrEmpty').classList.remove('hidden'); omrMark('');
 }
 function omrEnter(was) {
@@ -8522,6 +8522,8 @@ async function omrRowsAsk() {
 }
 $('omrRows').value = settings.scan.rows || 'all'; $('omrRows').onchange = () => { settings.scan.rows = $('omrRows').value; saveSettings(); if (omr.results.length) omrShow(); };
 $('omrClef').onchange = $('omrKey').onchange = $('omrLyr').onchange = () => omr.results.length && omrShow();
+// print or handwriting: the pages are read anew, but only when asked to
+$('omrArt').onchange = () => { omr.art = $('omrArt').value; if (omr.busy || !omr.results.length) return; omr.pages.forEach((p) => { p.res = null; }); omrChanged(); $('omrInfo').textContent = ''; omrWarn(null); toast('Tippe auf „Noten lesen“, dann werden die Seiten neu gelesen.', 3500); };
 // srcs: pictures / canvases or functions that deliver one; they become the next pages and are read
 function omrRun(srcs) {
   const n = omr.pages.length; for (const q of srcs) omr.pages.push(omrPage(q, { photo: !!q.photo, from: q.from }));
@@ -8739,7 +8741,7 @@ async function omrRead() {
       net.gentle.on = care(pg) || net.gentle.lost;
       if (!pg.thumb) pg.thumb = thumbOf(src);
       if (!omr.look) omr.cur = no; omrTray(); if (!omr.look) omrPeek(src); // somebody looks at another page: it stays
-      const r = await Promise.race([recogniseSmart(src, (p) => show(i, 0, p), pg.turn), held]);
+      const r = await Promise.race([recogniseSmart(src, (p) => show(i, 0, p), pg.turn, omr.art), held]);
       if (omr.run !== run) return; // closed meanwhile
       letGo(src); show(i, 0, 1); tNotes = performance.now() - t0; bad = 0;
       const first = no === 0 || N <= 6;

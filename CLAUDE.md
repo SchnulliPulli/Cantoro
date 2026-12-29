@@ -32,7 +32,7 @@ Anleitung: `tests/scan/README.md`. Kurz:
 | `js/omrnach.js`, `js/omrnachnet.js` | zweites kleines Netz für zweifelhafte Takte |
 | `js/scanstore.js`, `js/scanwork.js` | Seiten zwischenspeichern, Weiterlesen, Zusammensetzen im Hintergrund |
 | `js/fortschritt.js` | Balken beim Lesen: Anteil an der Zeit, lernt das Tempo des Geräts (Test: `node tests/fortschritt.test.mjs`) |
-| `js/lesbar.js` | Hinweis nach dem Lesen: Handschrift, Bild zu klein (Test: `node tests/lesbar.test.mjs`) |
+| `js/lesbar.js` | Hinweis nach dem Lesen: Handschrift, Bild zu klein. Sieht eine Seite nach Handschrift aus, liest `recogniseSmart` sie mit dem Handschrift-Netz noch einmal (`r.hand`); „Art der Noten“ (`#omrArt`) legt es fest. Gedruckte Seiten bleiben davon unberührt (Test: `node tests/lesbar.test.mjs`) |
 | `js/scancmp.js` | Vergleich: Blatt und gelesene Noten untereinander |
 | `js/ausschnitt.js` | Ausschnitt vom Blatt in der Prüfung: verschieben, vergrößern, merken |
 | `js/omrtext.js`, `js/spell.js` | Titel, Liedtext und Angaben |
@@ -40,7 +40,8 @@ Anleitung: `tests/scan/README.md`. Kurz:
 | `js/ki.js`, `js/kiui.js` | „KI fragen“ in der Prüfung: Bild und feste Anweisung für ein Sprachmodell, Antwort prüfen und übernehmen. Die App sendet selbst nichts, die Antwort ist fremde Eingabe (Test: `node tests/ki.test.mjs`) |
 | `js/lern.js`, `js/nachtrag.js`, `js/spende.js`, `cloudflare/` | berichtigte Takte sammeln und mit Zustimmung (`js/datenschutz.js`) hochladen. `by: 'ki'` = von einer KI gelesen und übernommen; wird erst hochgeladen, wenn der Worker das kennt (`ki: true` an seiner Adresse), und beim Training nie als Maßstab benutzt |
 | `training/` | Netz nachtrainieren (Python), eigene Anleitung im Ordner |
-| `training/hand.py`, `training/handseiten.py` | eigenes Netz nur für Handschrift: Sammlungen einlesen (MuNG, COCO), künstliche Handschrift (Test: `python training/test_hand.py`). Alt und neu immer gleich gewichten und getrennt messen; das Ergebnis nie nach `vendor/omr` |
+| `training/hand.py`, `training/handseiten.py` | eigenes Netz nur für Handschrift: Sammlungen einlesen (MuNG, COCO), künstliche Handschrift (Test: `python training/test_hand.py`). Alt und neu immer gleich gewichten und getrennt messen; das Ergebnis nie nach `vendor/omr`, sondern nach `vendor/omrhand` mit neuem Dateinamen (`NETS` in `js/omrcore.js`, `VENDOR` in `sw.js`) |
+| `training/vielfalt.py` | Seiten für viel mehr Arten gedruckter Noten (Klavier, Jazz, Gitarre, Orchester, alte Drucke …) in zwölf Schriften (`schriften.bin`), Menüpunkt 8; misst je Art einzeln |
 
 Gemessen und verworfen (nicht noch einmal versuchen): Durchscheinende Rückseite aus dem Bild entfernen (frisst Notenlinien und Punkte), blasse Köpfe nachträglich streichen, die ganze Seite in anderer Größe noch einmal lesen. Wölbung und Schatten am Falz gleicht die Erkennung schon aus. Den Text einer ganzen Seite in Streifen lesen: nur bei Partituren (`sparse` in `js/omrtext.js`), bei Liedern liest er sonst anders. Nach dem Netz ist die Texterkennung am PC der langsamste Teil, nicht die Grafikkarte.
 
