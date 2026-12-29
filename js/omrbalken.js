@@ -53,3 +53,41 @@ export function fourBeams(img, staves) {
     for (const r of st.R) { if (r.p.Rt < 0.25) continue; const f = sure(restHeight(img, r, st.s), BALKEN.rest); if (f) r.x4 = f; }
   }
 }
+// the end of a stem, also of a thin and pale one (small or blurred pictures): it has to be darker than the paper on both sides
+function stemEnd(img, h, s, d) {
+  const l = []; for (let v = -3; v <= 3; v += 0.5) for (let u = -1.6; u <= 1.6; u += 0.4) l.push(dark(img, h.x + u * s, h.y + v * s)); l.sort((a, b) => a - b);
+  const paper = l[Math.floor(l.length * 0.15)], ink = l[Math.floor(l.length * 0.95)] - paper, step = 0.5, on = (x, y) => { const c = dark(img, x, y); return c > paper + ink * 0.5 || (c > paper + ink * 0.18 && c - Math.min(dark(img, x - s * 0.35, y), dark(img, x + s * 0.35, y)) > ink * 0.12); };
+  let best = null; for (let u = 0.3; u <= 0.95; u += 0.05) {
+    const x = h.x - d * u * s; let y = h.y + d * s * 0.6, gap = 0, end = y, sum = 0;
+    for (; Math.abs(y - h.y) < s * 9; y += d * step) { if (on(x, y)) { end = y; gap = 0; sum += dark(img, x, y); } else if ((gap += step) > s * 0.2) break; }
+    const n = Math.abs(end - h.y); if (n >= s * 2 && (!best || n > best.n + s * 0.25 || (n > best.n - s * 0.25 && sum / n > best.k))) best = { n, x, end, k: sum / n };
+  }
+  return best;
+}
+/** Which notes hang on one beam: h.bj = 1 (joined to the next note on the right), 0 (the beam ends here); not set if it cannot be told.
+    Shows where a group of five, six or seven begins and ends (js/omrscore.js) */
+export function beamLinks(img, staves) {
+  for (const st of staves) {
+    const s = st.s, stems = [];
+    for (const h of [...st.H].sort((a, b) => a.x - b.x)) {
+      if (h.k === 'grace' || h.p.e + h.p.s + h.p.t < 0.5) continue; const d = h.attr.up >= h.attr.down ? -1 : 1, b = stemEnd(img, h, s, d); if (!b) { stems.push({ x: h.x, d, none: true }); continue; }
+      const o = stems.find((q) => q.d === d && !q.none && Math.abs(q.x - b.x) < s * 0.45); // the heads of a chord share a stem
+      if (o) { o.h.push(h); if (d * (b.end - o.end) > 0) o.end = b.end; } else stems.push({ x: b.x, end: b.end, d, h: [h], E: edge(img, h, s) });
+    }
+    // how much of the straight line between the ends of two stems is ink. A beam is half a space thick, a staff line that happens to run there is not
+    const ink = (a, b, d) => {
+      const n = Math.max(8, Math.round((b.x - a.x) / s * 3)), E = Math.max(a.E, b.E); let on = 0;
+      for (let k = 1; k < n; k++) { const x = a.x + ((b.x - a.x) * k) / n, y = a.end + ((b.end - a.end) * k) / n; if ([0, 0.15, -0.15, 0.3, -0.3, 0.45].some((u) => dark(img, x, y - d * s * (0.13 + u)) > E && dark(img, x, y - d * s * (0.37 + u)) > E)) on++; }
+      return on / (n - 1);
+    };
+    for (const d of [-1, 1]) {
+      const l = stems.filter((q) => q.d === d), far = (a, b) => !b || b.x - a.x > s * 14, put = (a, v) => a.h.forEach((h) => { h.bj = v; });
+      // the figure of the group is printed at the beam, right where the stem in the middle ends: that stem looks too long
+      for (let i = 0; i + 2 < l.length; i++) {
+        const [a, m, b] = l.slice(i, i + 3); if (a.none || m.none || b.none || far(a, m) || far(m, b)) continue; const y = a.end + ((b.end - a.end) * (m.x - a.x)) / (b.x - a.x), over = d * (m.end - y);
+        if (over > s * 0.3 && over < s * 3.5 && ink(a, b, d) > 0.85) m.end = y;
+      }
+      l.forEach((a, i) => { const b = l[i + 1]; if (a.none || (b && b.none)) return; const f = far(a, b) ? 0 : ink(a, b, d); if (f > 0.85) put(a, 1); else if (f < 0.6) put(a, 0); });
+    }
+  }
+}

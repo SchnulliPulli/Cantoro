@@ -1,12 +1,12 @@
 // Other readings of a doubtful bar after a scan, the most likely first. Two sources: a rest that was only filled in
 // belongs to the note beside it, and what the reader itself had in second place (scan.alt, js/omrscore.js).
 // Every reading is a whole bar, so that the check can draw it next to the sheet. Pure module (no DOM).
-import { layout, evLen, decompose, VKEY } from './editor.js';
+import { layout, evLen, decompose, VKEY, TUP_NAME } from './editor.js';
 import { barOf } from './gleich.js';
 
 const OWN = ['d', 'dots', 'tup', 'tl', 'rest', 'n', 'gr', 'tie'], VN = { w: 'Ganze', h: 'Halbe', q: 'Viertel', e: 'Achtel', s: 'Sechzehntel', t: '32stel', x: '64stel' };
 const cp = (x) => JSON.parse(JSON.stringify(x)), sig = (l) => l.map((e) => (e.rest ? 'r' : e.n.map((n) => n.m).sort().join('+')) + '/' + Math.round(evLen(e) * 10)).join(' ');
-const val = (e) => (e.dots ? (e.dots > 1 ? 'doppelt punktierte ' : 'punktierte ') : '') + VN[e.d] + (e.tup ? (/[lb]e?$/.test(VN[e.d]) && e.d === 'h' ? 'ntriole' : 'triole') : '');
+const val = (e) => (e.dots ? (e.dots > 1 ? 'doppelt punktierte ' : 'punktierte ') : '') + VN[e.d] + (e.tup > 3 ? ` (${TUP_NAME[e.tup] || 'Gruppe'})` : e.tup ? (/[lb]e?$/.test(VN[e.d]) && e.d === 'h' ? 'ntriole' : 'triole') : '');
 // puts a reading into the bar; words, dynamics and slurs stay with the sign they belong to
 export function setBar(sc, gi, m, ev) {
   const L = layout(sc), b = barOf(sc, L, gi, m); if (!b || b.V.length !== 1) return false;

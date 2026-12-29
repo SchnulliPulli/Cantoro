@@ -24,7 +24,7 @@ Anleitung: `tests/scan/README.md`. Kurz:
 | `js/omrcore.js`, `js/omrnet.js`, `js/omrworker.js` | neuronales Netz: Notenlinien, Zeichen, Bögen |
 | `js/omrvor.js` | Bild vor dem Lesen gerade drehen, Größe schätzen und reparieren, in einem eigenen Worker (`ready`, `sized` in `js/omrnet.js`) |
 | `js/omrbild.js` | Bild vor dem Lesen reparieren (ausgebleichte Köpfe und Balken) |
-| `js/omrclef.js`, `js/omrbalken.js` | im Bild nachsehen: kleine Schlüsselwechsel, vier Balken (Vierundsechzigstel) |
+| `js/omrclef.js`, `js/omrbalken.js` | im Bild nachsehen: kleine Schlüsselwechsel, vier Balken (Vierundsechzigstel), wo ein Balken anfängt und endet |
 | `js/omrscore.js` | aus Zeichen werden Takte: Rhythmus, Triolen, Stimmen, Bögen |
 | `js/omrblock.js`, `js/strophen.js` | Lieder einer Seite trennen, Textblöcke mit Strophen, Angaben zu Text und Melodie; Strophen unter die Noten oder ausgeschrieben (Test: `node tests/strophen.test.mjs`) |
 | `js/omrpartitur.js` | Orchesterpartituren: Namen am Rand jeder Zeile (`text.rows`) und feste Reihenfolge der Partitur ordnen die Zeilen den Stimmen zu; „Nur die Singstimmen“ |
@@ -42,7 +42,7 @@ Anleitung: `tests/scan/README.md`. Kurz:
 
 Gemessen und verworfen (nicht noch einmal versuchen): Durchscheinende Rückseite aus dem Bild entfernen (frisst Notenlinien und Punkte), blasse Köpfe nachträglich streichen, die ganze Seite in anderer Größe noch einmal lesen. Wölbung und Schatten am Falz gleicht die Erkennung schon aus. Den Text einer ganzen Seite in Streifen lesen: nur bei Partituren (`sparse` in `js/omrtext.js`), bei Liedern liest er sonst anders. Nach dem Netz ist die Texterkennung am PC der langsamste Teil, nicht die Grafikkarte.
 
-Bekannte Schwächen: gemischte Triolen, Quintolen und Sextolen, sehr kurze Bögen, letzte Noten einer Seite.
+Quintolen, Sextolen, Septolen (`e.tup` = 5, 6, 7): `beamLinks` in `js/omrbalken.js` sieht im Bild nach, welche Noten an einem Balken hängen (`h.bj`, Test: `node tests/balken.test.mjs`); eine Gruppe muss ihren Balken genau ausfüllen. Bekannte Schwächen: solche Gruppen ohne gemeinsamen Balken oder mit Pausen, dichte Klaviersätze, Handschrift.
 
 ## Bedienung, die so bleiben soll
 - Das Klavier öffnet auf keinem Gerät von selbst im Vollbild, weder beim Start der App noch wenn man auf „Klavier“ tippt (Knopf über den Tasten, Einstellung möglich). Die Klaviatur verschiebt sich nie von allein. Über den Tasten stehen keine Schnellstart-Kacheln.

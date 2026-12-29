@@ -1,6 +1,10 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 213, items: [
+    'Noten erkennen: Quintolen, Sextolen und Septolen werden jetzt gelesen, gemischte Triolen viel sicherer. Cantoro sieht dafür im Bild nach, welche Noten an einem Balken hängen.',
+    'Noten erkennen: Bindebögen, die über das Zeilenende in die nächste Zeile gehen, werden besser verbunden.',
+  ] },
   { v: 212, items: [
     'KI fragen: Jede Stelle lässt sich jetzt anhaken. Hilft die Antwort der KI nicht weiter, kannst du damit bestätigen, was schon richtig gelesen ist.',
     'KI fragen: Die Antwort findet auch dann ihren Takt, wenn die KI die Taktzahl statt der Ausschnittsnummer schreibt. Wer aus Versehen die Anweisung statt der Antwort einfügt, bekommt das gesagt.',

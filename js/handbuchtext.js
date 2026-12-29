@@ -340,7 +340,7 @@ Taktart und Auftakt änderst du auch dort, für einen Takt oder ab hier. Fertige
 
 Takte, die nicht aufgehen, nimmt Cantoro nicht an. Auch eine KI verliest sich, sieh also genau hin. Cantoro schickt selbst nichts ab: Was du weitergibst, sieht der Anbieter der KI. Übernommene Takte zählen beim Sammeln fürs Training mit und sind dort als „KI“ gekennzeichnet. Im Einsteiger-Modus fehlt der Knopf.`],
     ['Vergleichen', 'Unter **Gescannte Noten** bleiben Original und gelesene Noten zusammen gespeichert. **Vergleichen** zeigt sie unter- oder nebeneinander.'],
-    ['Was oft schiefgeht', `Schwierig sind gemischte Triolen, Quintolen, sehr kurze Bögen, dichte Klaviersätze und die letzten Noten einer Seite. Höre das Stück nach dem Erkennen einmal an, Fehler fallen so am schnellsten auf.
+    ['Was oft schiefgeht', `Schwierig sind unscharfe Fotos, dichte Klaviersätze, Handschrift und Gruppen wie Quintolen, wenn sie keinen gemeinsamen Balken haben. Höre das Stück nach dem Erkennen einmal an, Fehler fallen so am schnellsten auf.
 
 Mit deiner Zustimmung helfen berichtigte Takte, die Erkennung zu verbessern. Das stellst du unter Einstellungen → Datenschutz ein.`],
     ['Partituren mit Orchester', `Ganze Partituren gehen auch. Cantoro liest auf jeder Seite die Namen am Rand und ordnet die Zeilen den richtigen Stimmen zu, auch wenn Instrumente fehlen.
