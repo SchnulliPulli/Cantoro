@@ -369,7 +369,7 @@ export function setupStage({ view: V, engine, store, pieces, settings, save, pop
   }
   // ---------- clock ----------
   const clockOn = () => settings.singClock === true, clock2 = document.createElement('div'); clock2.className = 'dv-time'; root.appendChild(clock2);
-  const tick = () => { const t = new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }); clock2.textContent = t; clock2.classList.toggle('hidden', !clockOn()); }; tick(); setInterval(tick, 5000);
+  const tick = () => { if (!clockOn()) { clock2.classList.add('hidden'); return; } const t = new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }); clock2.textContent = t; clock2.classList.remove('hidden'); }; tick(); setInterval(tick, 5000);
   const more = setupMore({ pieces, V, R, act, small, metro, bpm, beats, hush, tonesNow: () => { const S = sheet(); return S ? sing.tones(S.sc, tb.classList.contains('hidden') ? 0 : tm) : (V.view.tones || []).map(([name, midi]) => ({ name, midi })); }, nameOf, ring, store, settings, save, pop, dialog, toast, esc, ico, look, song, sing: { ...sing, actions: () => ACTIONS }, playTrack, pedalDialog });
   more.order = () => pagesDialog(); more.pickAt = pickAt; more.setJump = setJump; more.linkMenu = linkMenu;
   V.extra = {

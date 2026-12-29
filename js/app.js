@@ -746,7 +746,7 @@ function showTab(t) {
   if (t !== 'score' && score.playing) score.pause();
   if (t !== 'score' && scoreFocus) setScoreFocus(false);
   if (t !== 'edit') { if (editor.play) editor.stopPlay(); if (editor.rec) editor.stopRecording(); }
-  if (t === 'edit') editorShown();
+  if (t === 'guitar') gOpen(); if (t === 'edit') { if (!$('edPal').innerHTML) setEdTab(); editorShown(); } // built when they are needed for the first time
   if (t === 'score' || t === 'edit' || t === 'voice') fitKb(); // now that the toolbars have their height
   if (inNotes(t)) setTimeout(() => { if (docsReady) viewSync(); }, 0);
   if (t !== 'trainer') { if (noteTrainer.active) stopReading(); ear.stop(); }
@@ -4330,8 +4330,8 @@ $('fpStart').onclick = () => {
   const chords = set.ch || [[gs.root, gs.type]];
   fp.open({ chords: mode === 'beat' && set.seq ? set.seq : chords, mode, order: mode === 'beat' ? 'seq' : $('fpOrder').value, bpm: +$('fpBpm').value || 60, beatsPerChord: +$('fpPer').value || 4, lowTop: $('fpLowTop').checked, left: gs.left, sound: $('fpSound').checked, autoStrum: $('fpAuto').checked });
 };
-renderChords();
-setGMode(gs.mode || 'course');
+// only when the guitar is opened for the first time
+var gReady = false; function gOpen() { if (gReady) return; gReady = true; renderChords(); setGMode(gs.mode || 'course'); }
 $('vMic').onclick = () => setMic(!pitch.running);
 
 // sung notes act like played notes in score & trainers (without sound)
@@ -6923,7 +6923,6 @@ function applyPalText() { const t = $('palText').value.trim(); if (!editor.setTe
 $('edPal').addEventListener('keydown', (e) => { if (e.target.id === 'palText') { if (e.key === 'Enter') { e.preventDefault(); applyPalText(); } if (e.key === 'Escape') e.target.blur(); } });
 $('palTempi').onclick = () => tempoDialog();
 $('palTempo').addEventListener('keydown', (e) => { if (e.key === 'Enter') e.target.blur(); });
-setEdTab();
 $('edTools').addEventListener('change', (e) => {
   const id = e.target.id;
   if (id === 'palMpl') setView({ mpl: +e.target.value });

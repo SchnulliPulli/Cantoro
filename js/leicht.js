@@ -22,13 +22,17 @@ export function thin(items) {
   return out;
 }
 export function setupEasy(settings, saveSettings) {
-  S = settings; save = saveSettings;
+  S = settings; save = saveSettings; if (easy()) mark(); else setTimeout(mark, 2500); look(); // everything is shown: the marks can wait until the app has started
+}
+let marked = false;
+function mark() {
+  if (marked) return; marked = true;
   document.querySelectorAll(OUT).forEach((e) => e.classList.add('pro'));
   document.querySelectorAll('#menu .menu-sec').forEach((h) => { const l = h.nextElementSibling; if (l && l.children.length && [...l.children].every((x) => x.classList.contains('pro'))) { h.classList.add('pro'); l.classList.add('pro'); } });
   const T = document.getElementById('tab-settings');
   T.querySelectorAll('.srow').forEach((r) => { if (!r.matches(KEEP) && !r.querySelector(KEEP)) r.classList.add('pro'); });
-  T.querySelectorAll('.sgroup').forEach((g) => { const R = [...g.querySelectorAll('.srow')]; if (R.every((r) => r.classList.contains('pro'))) g.classList.add('pro'); });
-  look();
+  const nav = document.querySelectorAll('#setNav [data-g]');
+  T.querySelectorAll('.sgroup').forEach((g, i) => { const R = [...g.querySelectorAll('.srow')]; if (R.every((r) => r.classList.contains('pro'))) { g.classList.add('pro'); if (nav[i]) nav[i].classList.add('pro'); } });
 }
 function look() { document.documentElement.classList.toggle('lite', easy()); for (const f of after) f(easy()); }
-export function setEasy(on) { S.easy = !!on; save(); look(); }
+export function setEasy(on) { mark(); S.easy = !!on; save(); look(); }
