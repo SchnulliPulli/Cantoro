@@ -64,6 +64,25 @@ function stemEnd(img, h, s, d) {
   }
   return best;
 }
+// how much of the straight line between the ends of two stems is ink. A beam is half a space thick, a staff line that happens to run there is not
+function beamInk(img, a, b, d, s) {
+  const n = Math.max(8, Math.round((b.x - a.x) / s * 3)), E = Math.max(a.E, b.E); let on = 0;
+  for (let k = 1; k < n; k++) { const x = a.x + ((b.x - a.x) * k) / n, y = a.end + ((b.end - a.end) * k) / n; if ([0, 0.15, -0.15, 0.3, -0.3, 0.45].some((u) => dark(img, x, y - d * s * (0.13 + u)) > E && dark(img, x, y - d * s * (0.37 + u)) > E)) on++; }
+  return on / (n - 1);
+}
+// stems that hang on one beam, whatever their heads were read as: [[{ x, end, d, h: [heads] }, …], …], at least two each
+function beamGroups(img, heads, s) {
+  const stems = [], out = [];
+  for (const h of [...heads].sort((a, b) => a.x - b.x)) {
+    const d = h.attr.up >= h.attr.down ? -1 : 1, b = stemEnd(img, h, s, d); if (!b) continue;
+    const o = stems.find((q) => q.d === d && Math.abs(q.x - b.x) < s * 0.45); if (o) { o.h.push(h); if (d * (b.end - o.end) > 0) o.end = b.end; } else stems.push({ x: b.x, end: b.end, d, h: [h], E: edge(img, h, s) });
+  }
+  for (const d of [-1, 1]) {
+    let g = []; const l = stems.filter((q) => q.d === d), done = () => { if (g.length > 1) out.push(g); g = []; };
+    l.forEach((a, i) => { g.push(a); const b = l[i + 1]; if (!b || b.x - a.x > s * 14 || beamInk(img, a, b, d, s) < 0.85) done(); });
+  }
+  return out;
+}
 /** Which notes hang on one beam: h.bj = 1 (joined to the next note on the right), 0 (the beam ends here); not set if it cannot be told.
     Shows where a group of five, six or seven begins and ends (js/omrscore.js) */
 export function beamLinks(img, staves) {
@@ -74,12 +93,7 @@ export function beamLinks(img, staves) {
       const o = stems.find((q) => q.d === d && !q.none && Math.abs(q.x - b.x) < s * 0.45); // the heads of a chord share a stem
       if (o) { o.h.push(h); if (d * (b.end - o.end) > 0) o.end = b.end; } else stems.push({ x: b.x, end: b.end, d, h: [h], E: edge(img, h, s) });
     }
-    // how much of the straight line between the ends of two stems is ink. A beam is half a space thick, a staff line that happens to run there is not
-    const ink = (a, b, d) => {
-      const n = Math.max(8, Math.round((b.x - a.x) / s * 3)), E = Math.max(a.E, b.E); let on = 0;
-      for (let k = 1; k < n; k++) { const x = a.x + ((b.x - a.x) * k) / n, y = a.end + ((b.end - a.end) * k) / n; if ([0, 0.15, -0.15, 0.3, -0.3, 0.45].some((u) => dark(img, x, y - d * s * (0.13 + u)) > E && dark(img, x, y - d * s * (0.37 + u)) > E)) on++; }
-      return on / (n - 1);
-    };
+    const ink = (a, b, d) => beamInk(img, a, b, d, s);
     for (const d of [-1, 1]) {
       const l = stems.filter((q) => q.d === d), far = (a, b) => !b || b.x - a.x > s * 14, put = (a, v) => a.h.forEach((h) => { h.bj = v; });
       // the figure of the group is printed at the beam, right where the stem in the middle ends: that stem looks too long
@@ -90,4 +104,19 @@ export function beamLinks(img, staves) {
       l.forEach((a, i) => { const b = l[i + 1]; if (a.none || (b && b.none)) return; const f = far(a, b) ? 0 : ink(a, b, d); if (f > 0.85) put(a, 1); else if (f < 0.6) put(a, 0); });
     }
   }
+}
+
+/** Handwriting only: heads are often tiny there, the network finds them but takes some in the middle of a beam for quarter or
+    grace notes. What hangs on a beam is an eighth or shorter: such a head gets the value of the others on the same beam */
+export function beamValues(img, staves) {
+  let n = 0;
+  for (const st of staves) {
+    const s = st.s, short = (h) => h.p.e + h.p.s + h.p.t, G = beamGroups(img, st.H.filter((h) => h.k !== 'w'), s);
+    for (const g of G) {
+      const H = g.flatMap((q) => q.h), sure = H.filter((h) => h.k !== 'grace' && short(h) > 0.5 && short(h) > h.p.q + h.p.h); if (!sure.length || sure.length < H.length * 0.34) continue;
+      const m = {}; for (const v of ['e', 's', 't']) m[v] = sure.reduce((a, h) => a + h.p[v], 0) / sure.length; const best = m.e >= m.s && m.e >= m.t ? 'e' : m.s >= m.t ? 's' : 't';
+      for (const h of H) if (!sure.includes(h)) { const own = short(h) > 0.45 ? h.p : null, p = { ...h.p, h: 0.02, q: 0.05, grace: 0 }; for (const v of ['e', 's', 't']) p[v] = Math.max(0.02, own ? (own[v] + m[v]) / 2 : m[v]); h.p = p; h.k = best; n++; }
+    }
+  }
+  return n;
 }

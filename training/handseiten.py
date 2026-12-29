@@ -5,7 +5,7 @@ von einer anderen erfundenen Hand. „alt“: Kiel- und Stahlfeder, winzige Köp
 Liegen Sammlungen vor (hand.py), kommt ein Teil der Zeichen aus echten Handschriften: eine Seite nimmt sie immer von einem Schreiber."""
 import glob, math, os, pickle, random, time, xml.etree.ElementTree as ET
 import cv2, numpy as np
-import seiten as sz
+import feder, seiten as sz
 from seiten import X, bbox, bez, nums, tag
 
 HIER = os.path.dirname(os.path.abspath(__file__)); E = 180. # Linienabstand in den Einheiten von Verovio
@@ -32,6 +32,7 @@ class Hand:
         s.kipp = R.uniform(-.7, .1) if s.kopf != 'strich' else R.uniform(-1, -.35)
         s.hals = R.choices(('druck', 'mitte', 'rechts'), (3, 5, 2) if alt else (5, 3, 2))[0]; s.balken = S * R.uniform(.16, .5); s.fahne = R.choice(['schrift', 'bogen', 'strich'])
         s.pause = R.choices(('schrift', 'spiegel', 'zacke'), (3, 5 if alt else 0, 3))[0]; s.tinte = R.uniform(0, .12) if alt else R.uniform(0, .3)
+        s.feder = feder.Schreiber(s); s.frei = {g for g in feder.FORMEN if R.random() < .8} # diese Zeichen zieht er frei, die übrigen sehen dem Druck ähnlich
         s.echt = {k: v for k, v in s.bau.items() if R.random() < .75}
     def ton(s): return min(.6, max(0, s.tinte + s.R.uniform(-.05, .1) * (1 + s.druck)))
     def strich(s, b, P, th=None, ruhe=1., ton=None):
@@ -83,6 +84,7 @@ class Hand:
         n = BAU.get(g); S = s.S
         if n in s.echt: # echtes Zeichen aus einer Sammlung, auf 20 Punkte Linienabstand gebracht
             m, ax, ay, ur = s.R.choice(s.echt[n]); return s.setzen(b, (m, ax, ay), x if ur == 'xy' else cx, y if ur in ('y', 'xy') else cy, f * S / 20)
+        if g in s.frei: return s.feder.male(b, g, cx, y if feder.LAGE.get(g, 1) else cy, f)
         if n == 'Rq' and s.pause != 'schrift':
             q = [(-.35, -.8), (.3, -.75), (-.1, 1)] if s.pause == 'spiegel' else [(-.3, -1.2), (.25, -.5), (-.2, 0), (.3, .5), (-.1, 1.1)]
             return s.strich(b, [(cx + u * S, cy + v * S) for u, v in q], s.stift * 1.4)

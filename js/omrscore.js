@@ -14,6 +14,29 @@ const VAL = ['w', 'h', 'q', 'e', 's', 't', 'x'];
 const pOf = (q, v, r) => (v === 'x' ? q.p[r ? 'Rt' : 't'] * (q.x4 || 0) : v === 't' ? q.p[r ? 'Rt' : 't'] * (1 - (q.x4 || 0)) : q.p[r ? RV[v] : v]); // 64ths: js/omrbalken.js
 const RV = { w: 'Rw', h: 'Rh', q: 'Rq', e: 'Re', s: 'Rs', t: 'Rt' };
 const SHARPS = 'FCGDAEB', FLATS = 'BEADGCF';
+// ----- handwriting: every writer draws clefs, signs and figures in another way, so no single one of them is believed -----
+// Clefs and key are found together, over all lines of a page: the signs of a key stand in a fixed order, and each clef puts
+// them somewhere else. lines: [{ k: part, C: [{k, p}] clefs at the start, A: [{posF, up, dn}] signs behind it }]
+export function handKey(lines, nSt, top, usual = null) {
+  const CL = ['G', 'F', 'C3', 'C4', 'G8'], sum = {};
+  const pl = (l, c) => { const q = l.C; if (!q) return 0; const n = c[0] === 'C' ? q.p.C * (Math.abs(q.pos - 2) < 1 === (c === 'C4') ? 1 : 0.3) : q.p[c]; return n / Math.max(0.3, q.p.G + q.p.F + q.p.C + q.p.G8); };
+  const fit = (l, c, n) => {
+    const want = [...(n > 0 ? SHARPS : FLATS).slice(0, Math.abs(n))], seen = {}; let s = 0;
+    for (const a of l.A) { const w = Math.min(1, (n > 0 ? a.up : n < 0 ? a.dn : 0) * 2), st = STEPS[(((top[c] - Math.round(a.posF)) % 7) + 7) % 7], all = Math.min(1, Math.max(a.up, a.dn) * 2); if (w && want.includes(st)) { const v = w - (seen[st] || 0); if (v > 0) { s += v; seen[st] = w; } } else s -= 0.6 * all; }
+    return s - 0.55 * want.filter((q) => !seen[q]).length;
+  };
+  let best = null;
+  for (let n = -7; n <= 7; n++) {
+    let s = usual === n ? 0.5 : 0; const clefs = [];
+    for (let k = 0; k < nSt; k++) {
+      const L = lines.filter((l) => l.k === k); if (!L.length) { clefs.push(null); continue; }
+      const c = CL.map((c) => [c, L.reduce((a, l) => a + 2 * pl(l, c) + fit(l, c, n), 0)]).reduce((a, b) => (b[1] > a[1] + 1e-6 ? b : a)); clefs.push(c[0]); s += c[1];
+    }
+    if (!best || s > best.s + 1e-6 || (Math.abs(s - best.s) < 1e-6 && Math.abs(n) < Math.abs(best.n))) best = { s, n, clefs };
+    sum[n] = s;
+  }
+  return best;
+}
 const med = (a) => [...a].sort((x, y) => x - y)[a.length >> 1];
 const cost = (p, max = 6) => Math.min(max, -Math.log(Math.max(1e-4, Math.min(1, p))));
 
@@ -370,6 +393,21 @@ function attach(all, placed, staves, piano) {
 }
 
 // spans: gets every bar of every staff with its doubts and its place, for js/omrnach.js
+// what stands at the start of a handwritten line: the clef and the signs of the key, also faint ones
+function handLine(st, k, S) {
+  const C = st.c0 || st.C.filter((c) => c.x < st.left + S * 8).sort((a, b) => b.v - a.v)[0], x0 = C ? C.x + S * 0.6 : st.left + S * 0.5, h0 = Math.min(st.bars[0] ?? 1e9, ...st.H.filter((h) => h.v > 0.5 && h.x > x0 + S).map((h) => h.x), ...st.D.map((d) => d.x)), A = []; let last = x0 + S * 1.8;
+  for (const a of st.A.filter((q) => q.x > x0 && q.x < Math.min(h0 - S * 0.6, x0 + S * 12)).sort((a, b) => a.x - b.x)) { const up = a.p.ksharp + (a.p.sharp || 0) * 0.5, dn = a.p.kflat + (a.p.flat || 0) * 0.5; if (a.x - last > S * 2.6 || Math.max(up, dn) < 0.12) continue; if (a.p.kflat + a.p.ksharp < 0.2 && h0 - a.x < S * 2.6) continue; A.push({ posF: a.posF, up, dn }); last = a.x; }
+  return { k, C, A };
+}
+// the length of a bar that fits best: mean cost of reading each bar with it. seen: the length the figures say (0: none)
+function handLen(M, seen) {
+  const B = M.flatMap((m, i) => (i && i < M.length - 1 ? m.ev.filter((ev) => ev && ev.length > 1).map((ev) => [ev, m.S]) : [])), step = Math.max(1, Math.floor(B.length / 48)), Q = B.filter((_, i) => !(i % step)); if (Q.length < 4) return 0;
+  let best = null; for (const l of [72, 96, 144, 192, 216, 240, 288, 36, 48, 120, 384]) {
+    let c = 0; for (const [ev, S] of Q) { const v = voices(ev, S); c += Math.min(9, solve(v ? v[0] : ev, l, null, S).cost); } c = c / Q.length - (l === seen ? 0.8 : 0) + ([72, 96, 144, 192].includes(l) ? 0 : 0.5);
+    if (!best || c < best.c - 1e-6) best = { l, c };
+  }
+  return best.l;
+}
 export function toScoreNet(results, { title = 'Erkannte Noten', spans = null } = {}) {
   const RS = Array.isArray(results) ? results : [results], res = RS.filter((r) => r.staves.length); // pages without notes (a cover) keep their number
   if (!res.length) return null;
@@ -398,6 +436,13 @@ export function toScoreNet(results, { title = 'Erkannte Noten', spans = null } =
   // … but not when the notes hang far below the staff: then it is written as it sounds
   if (low.size) { const P = {}; for (const sy of all) { const at = assign(sy.staves); sy.staves.forEach((st, j) => { if (low.has(at[j])) (P[at[j]] = P[at[j]] || []).push(...st.H.map((h) => h.pos)); }); } for (const k of [...low]) { const p = (P[k] || []).sort((x, y) => x - y); if (p.length && p[p.length >> 1] > 8) low.delete(k); } }
   for (const k of low) if (clefs[k] === 'G') clefs[k] = 'G8';
+  // handwriting: one key and one clef for each part, from all lines of the page together
+  const HK = new Map(); let hk0 = null;
+  for (const r of res) if (r.hand && r.fixFifths == null) {
+    const L = all.filter((sy) => sy.r === r).flatMap((sy) => { const at = assign(sy.staves); return sy.staves.map((st, j) => handLine(st, at[j], sy.S)).filter((l) => l.k >= 0); });
+    const q = handKey(L, nSt, TOP, hk0); q.sure = L.some((l) => l.A.length); if (!q.sure && hk0 != null) q.n = hk0; HK.set(r, q); hk0 = q.n;
+    for (const k of low) if (q.clefs[k] === 'G') q.clefs[k] = 'G8';
+  }
   // ----- bars: per system, for every part the symbols between two lines -----
   const hint = { 2: 0, 3: 0, 4: 0, 6: 0, 8: 0 }; // single digits of the first metre
   const M = []; // {parts:[events], key?, time?, rep…}
@@ -422,7 +467,7 @@ export function toScoreNet(results, { title = 'Erkannte Noten', spans = null } =
   all.forEach((sy, si) => {
     const S = sy.S, at = assign(sy.staves); sy.at = at;
     const parts = sy.staves.map((st, i) => ({ st, k: at[i], i })).filter((q) => q.k >= 0);
-    parts.forEach((q) => { q.clef = q.st.fixClef || q.st.clef || clefs[q.k]; if (q.clef === 'G' && low.has(q.k) && !q.st.fixClef) q.clef = 'G8'; });
+    parts.forEach((q) => { q.clef = q.st.fixClef || (HK.has(sy.r) && HK.get(sy.r).clefs[q.k]) || q.st.clef || clefs[q.k]; if (q.clef === 'G' && low.has(q.k) && !q.st.fixClef) q.clef = 'G8'; });
     // the start of the line: clef, key, metre
     parts.forEach((q) => {
       const st = q.st, x0 = st.c0 ? st.c0.x + S * 0.8 : st.left + S * 0.5, h0 = Math.min(1e9, ...st.H.map((h) => h.x), ...st.R.map((h) => h.x), (st.bars[0] ?? 1e9));
@@ -434,7 +479,7 @@ export function toScoreNet(results, { title = 'Erkannte Noten', spans = null } =
       q.dig = st.D.filter((d) => d.x > q.start - S && d.x < h0 && d.x < q.start + S * 7);
       if (q.dig.length) q.start = Math.max(...q.dig.map((d) => d.x)) + S * 0.5;
     });
-    const key = keyOf(parts.map((q) => q.zone)), agree = parts.filter((q) => keyOf([q.zone]) === key).length / Math.max(1, parts.length);
+    const key = HK.has(sy.r) ? HK.get(sy.r).n : keyOf(parts.map((q) => q.zone)), agree = HK.has(sy.r) ? 1 : parts.filter((q) => keyOf([q.zone]) === key).length / Math.max(1, parts.length);
     const time0 = timeOf(parts.map((q) => q.dig));
     if (!M.length) parts.forEach((q) => q.dig.forEach((d) => { const c = d.k[1]; if (/\d/.test(c)) hint[c] = (hint[c] || 0) + 1; }));
     const nb = sy.bars.length;
@@ -514,6 +559,8 @@ export function toScoreNet(results, { title = 'Erkannte Noten', spans = null } =
     M[i].time = t; L0 = l;
   }
   const ml = modeLen(M);
+  // handwriting: the figures are often missing or wrong. The length that makes the most bars work out decides, a figure only helps
+  if (res.some((r) => r.hand)) { const l = handLen(M, time ? barLen(time) : 0); if (l) { if (time && barLen(time) !== l) time = null; ml.l = l; } }
   if (time && barLen(time) !== ml.l && ml.n >= 6 && !M.some((m, i) => i && m.time)) { const t = M.reduce((a, m) => a + m.nat.filter((l) => l === barLen(time)).length, 0); if (t < ml.n * 0.25) time = null; }
   if (!time) {
     time = METRE[ml.l] || [4, 4];

@@ -60,6 +60,8 @@ def crop(d,R,nr,hard=1.0,z=Z):
     img,pts,lines,S=d['img'],d['pts'],d['lines'],float(d['s']); h,w=img.shape
     # aim at a random symbol or staff piece
     nw=pts[(pts[:,0]>=45)] if R.random()<.45 else pts; nw=nw if len(nw) else pts; t=nw[R.randrange(len(nw))]
+    if 'hand' in d and R.random()<.3: # Schlüssel, Vorzeichen und Taktart: wenige je Seite, von Schreiber zu Schreiber ganz verschieden
+        q=pts[(pts[:,0]>=16)&(pts[:,0]<=38)&((pts[:,0]<=21)|(pts[:,0]>=28))]; t=q[R.randrange(len(q))] if len(q) else t
     scan='maske' in d # gelesener Scan: Linien und gültiger Bereich als Karten statt als Zeichnung
     if not scan and 'hand' not in d and R.random()<.35: # gedruckte Zeichen gehören nicht in Handschriften
         d,foc=stick(d,R); img,pts,lines=d['img'],d['pts'],d['lines']; t=foc or t

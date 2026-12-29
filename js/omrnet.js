@@ -3,7 +3,7 @@
 // dots, accidentals, rests, clefs, digits) and the lines (staves, barlines, system lines). The code
 // below follows the – possibly bent – staves and puts the symbols on them. Everything stays on the device.
 import { smallClefs, CLEFS } from './omrclef.js';
-import { fourBeams, beamLinks } from './omrbalken.js';
+import { fourBeams, beamLinks, beamValues } from './omrbalken.js';
 import { imageToGray } from './omr.js';
 import { mend } from './omrbild.js';
 import { load, runTile, M, handheld, breath, patience, gpuName } from './omrcore.js';
@@ -402,7 +402,7 @@ export async function readPage(src, progress, hand, kind = '') {
     if (o && clefsAt(o.r, o.t) > c0 + 0.2) { best = o; bestLen = o.len; turn += 2; } else full = keep;
   }
   ({ im: img, r: R, t: st, s: S } = best);
-  await breath(); const res = await assemble(R, img, st, S);
+  await breath(); const res = await assemble(R, img, st, S, kind);
   res.turn = turn;
   // turned by itself, and hardly a staff with a clef: a photo with little music, where other lines (a table, a wall) misled. Upright once more
   if (hand == null && turn === 1 && src.w !== 0) {
@@ -533,7 +533,7 @@ function sidePage(staves, img, S) {
   }
   return out.drop.size ? out : null;
 }
-async function assemble(R, img, traces, S) {
+async function assemble(R, img, traces, S, net) {
   const { hm, w } = R, c2 = S / 2;
   const heat = (c, x, y) => { x = Math.round(x); y = Math.round(y); return x < 0 || y < 0 || x >= w || y >= R.h ? 0 : hm[c][y * w + x] / 255; };
   let staves = traces.map((pts) => {
@@ -767,6 +767,15 @@ async function assemble(R, img, traces, S) {
       if (joints.every((q) => link[q] > 0.12 && gap(q) < gm * 1.5 && (!seen || inked(staves[q - 1], staves[q]) > 0.6))) { sys.splice(i, j - i + 1, idx); }
     }
   }
+  // handwriting: brackets and strokes at the margin tie neighbours together that do not belong together. Systems of different
+  // size are rare there: an even division is taken if it explains the barlines (one below the other within a system only) better
+  if (net === 'hand' && new Set(sys.map((s) => s.length)).size > 1) {
+    const cx = (st) => st.cand.filter((q) => q.v > 0.4 && q.x > st.left + S * 8 && q.x < st.right - S * 2).map((q) => q.x), hit = (A, B) => A.filter((x) => B.some((y) => Math.abs(x - y) < S * 1.3)).length;
+    const line = link.map((_, i) => { if (!i) return 0; const A = cx(staves[i - 1]), B = cx(staves[i]), n = A.length + B.length; return Math.min(A.length, B.length) < 3 ? 0 : ((hit(A, B) + hit(B, A)) / n - 0.5) * 3; });
+    const worth = (cut) => link.reduce((s, v, i) => { if (!i) return 0; const q = Math.min(0.9, v) - 0.45 + line[i]; return s + (cut(i) ? -q : q); }, 0);
+    let best = null; for (let n = 2; n <= staves.length; n++) if (staves.length % n === 0) { const w = worth((i) => i % n === 0); if (!best || w > best.w) best = { n, w }; }
+    const heads = new Set(sys.map((s) => s[0])); if (best && best.w > worth((i) => heads.has(i))) sys = Array.from({ length: staves.length / best.n }, (_, k) => Array.from({ length: best.n }, (_, i) => k * best.n + i));
+  }
   const systems = sys.map((idx) => ({ staves: idx }));
   systems.forEach((sy, k) => {
     const sts = sy.staves.map((i) => staves[i]); sts.forEach((st) => { st.sys = k; });
@@ -801,6 +810,7 @@ async function assemble(R, img, traces, S) {
     st.clef = c0 ? clefOf(c0) : null; st.c0 = c0;
   });
   // small clefs within the line that the network has missed
+  if (net === 'hand') { beamValues(img, staves); await breath(); }
   fourBeams(img, staves); await breath(); beamLinks(img, staves);
   await breath(); for (const c of smallClefs(img, staves, S)) if (c.v > CLEFS.on && !c.st.C.some((q) => Math.abs(q.x - c.x) < S * 2)) c.st.C.push({ x: c.x, y: c.st.topAt(c.x) + c.st.s * (c.k === 'G' ? 3 : 1), k: c.k, v: c.v, p: { [c.k]: c.v }, pos: c.k === 'G' ? 6 : 2, small: true });
   staves.forEach((st) => {
