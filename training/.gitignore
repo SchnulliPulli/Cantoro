@@ -3,6 +3,8 @@ arbeit*/
 ergebnis*/
 scans/*
 !scans/HIER_PDFS_ABLEGEN.txt
+handschriften/*
+!handschriften/HIER_HANDSCHRIFTEN_ABLEGEN.txt
 testseiten/
 app/
 __pycache__/

@@ -188,7 +188,7 @@ def arbeiter(out,seed,puls,stop,gross=False):
             for d in seite(R,t,files,gross):
                 f=os.path.join(out,f'{seed}_{k:05d}'); np.savez_compressed(f+'.tmp.npz',**d); os.replace(f+'.tmp.npz',f+'.npz'); k+=1
         except Exception: pass   # einzelne Stücke, die Verovio nicht setzen kann
-def erzeugen(out,n,prozesse,seed=None,gross=False):
+def erzeugen(out,n,prozesse,seed=None,gross=False,wer=arbeiter):
     os.makedirs(out,exist_ok=True); zahl=lambda: sum(1 for f in os.listdir(out) if f.endswith('.npz') and '.tmp' not in f)
     a=zahl()
     if a>=n: return a
@@ -196,7 +196,7 @@ def erzeugen(out,n,prozesse,seed=None,gross=False):
     seed=seed or int(time.time())%10**7*100; stop=mp.Value('i',0); W_=[]; t0=time.time(); last=0; tot=0
     def neu():
         nonlocal seed,tot
-        seed+=1; puls=mp.Value('d',time.time()); q=mp.Process(target=arbeiter,args=(out,seed,puls,stop,gross),daemon=True); q.start(); return [q,puls]
+        seed+=1; puls=mp.Value('d',time.time()); q=mp.Process(target=wer,args=(out,seed,puls,stop,gross),daemon=True); q.start(); return [q,puls]
     try:
         W_=[neu() for _ in range(prozesse)]
         while (z:=zahl())<n:

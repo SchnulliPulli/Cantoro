@@ -1,0 +1,3 @@
+Hier kommen Sammlungen mit handgeschriebenen Noten und eingezeichneter Lösung hinein, ausgepackt, je Sammlung ein Ordner.
+Woher sie kommen und wie es weitergeht, steht in README.md unter „Handschrift“.
+Eigene Ordner namens „alt“ und „neu“ legen fest, zu welcher Gruppe die Seiten darin gehören.

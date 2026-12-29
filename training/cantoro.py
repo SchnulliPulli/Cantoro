@@ -118,6 +118,45 @@ def vergleich(a):
     os.makedirs(ERG, exist_ok=True); [shutil.copy(P('neu', f), ERG) for f in ('model.bin', 'model.json', 'nach.bin', 'nach.json') if os.path.exists(P('neu', f))]
     with open(os.path.join(ERG, 'bericht.txt'), 'a', encoding='utf-8') as f: f.write('\n'.join(Z) + '\n')
     print(f'\nNetz und Bericht liegen in {ERG}')
+def hand(a):
+    """eigenes Netz nur für Handschrift; das Netz für gedruckte Noten bleibt, wie es ist. Alte und neue Handschriften zählen gleich viel"""
+    import hand as h, handseiten, seiten as sz
+    from lernen import export, geraet, laden, pruefen, pruefsatz, training
+    druck = P('seiten') if zahl(P('seiten')) >= 500 else None; ordner('_hand' + ('_probe' if a.probe else '')); os.makedirs(A, exist_ok=True); N, ZIEL = a.seiten, P('hand.pt'); kern = prozesse()
+    print('Handschriften einlesen'); h.einlesen(A)
+    echt = {g: zahl(P(g)) for g in ('alt', 'neu')}
+    for g, n in echt.items():
+        if not n: print(f"  Keine {dict(alt='alten', neu='neuen')[g]} Handschriften gefunden, dafür wird nur künstlich geübt. Woher sie kommen, steht in README.md.")
+    print('Künstliche Handschrift erzeugen'); handseiten.erzeugen(P('pruef_kunst'), min(60, N), min(4, kern), 980000000); handseiten.erzeugen(P('kunst'), N // 2, kern)
+    if os.listdir(P('bau')): handseiten.erzeugen(P('kunst_echt'), N // 2, kern, bau=P('bau')) # mit Zeichen echter Schreiber
+    if not druck: druck = P('druck'); sz.erzeugen(druck, min(800, N // 4), kern)
+    sz.erzeugen(P('pruef_druck'), min(40, N), min(4, kern), 990000000)
+    # wenige echte Seiten nicht zu oft wiederholen, sonst lernt das Netz sie auswendig
+    teil = [(P(g), .3 * min(1, n / 60)) for g, n in echt.items()]; rest = .9 - sum(x for _, x in teil); ke = zahl(P('kunst_echt')) > 0; teil += [(P('kunst'), rest * (.5 if ke else 1)), (P('kunst_echt'), rest * .5 if ke else 0), (druck, .1)]
+    prue = [(n, P(d)) for n, d in (('alte Handschriften', 'pruef_alt'), ('neue Handschriften', 'pruef_neu'), ('künstliche Handschrift', 'pruef_kunst'), ('Druck (zum Vergleich)', 'pruef_druck')) if zahl(P(d))]
+    von = START
+    if os.path.exists(ZIEL): # noch einmal gewählt: weiter mit dem Erreichten
+        von = P('hand_start.pt')
+        if not os.path.exists(ZIEL + '.stand'): shutil.copy(ZIEL, von)
+        elif not os.path.exists(von): von = START
+    training(von, ZIEL, teil, a.stunden, a.lr, kern, [d for n, d in prue if 'Druck' not in n], a.geraet, a.stapel); export(ZIEL, P('neu')); Z = []
+    def sag(s): Z.append(s); print(s, flush=True)
+    dev = geraet(a.geraet); n0, n1 = laden(START, dev), laden(ZIEL, dev); sag('\nHandschrift ' + time.strftime('%d.%m.%Y %H:%M') + f" · gelernt aus {echt['alt']} alten und {echt['neu']} neuen Seiten")
+    for name, d in prue: s = pruefsatz(d); sag(f'  {name}, {zahl(d)} nie gelernte Seiten · Zeichen richtig: bisheriges Netz {100 * pruefen(n0, s, dev)[1]:.1f} %, Handschrift-Netz {100 * pruefen(n1, s, dev)[1]:.1f} %')
+    X = json.load(open(P('pruef.json'), encoding='utf-8')) if os.path.exists(P('pruef.json')) else []; random.Random(3).shuffle(X); X = [x for g in ('alt', 'neu') for x in [y for y in X if y['gruppe'] == g][:a.pruefseiten // 2] if os.path.exists(x['bild'])]
+    if X: # ganze App: Ton für Ton gegen die Noten der Sammlung
+        import werkstatt as w
+        auf = [dict(id=f'hand{i}', seiten=[(x['bild'], 0)], xml=x['xml'], modelle=['alt', 'neu'], g=x['gruppe']) for i, x in enumerate(X)]; R = {}; w.laufen(auf, P('neu'), lambda i, m, d: R.__setitem__((i, m), d), not a.kein_browser)
+        for g in ('alt', 'neu'):
+            q = [x['id'] for x in auf if x['g'] == g]; f = lambda m, k: 100 * sum(R.get((i, m), {}).get(k, 0) for i in q) / len(q)
+            if q: sag(f"  ganze App, {dict(alt='alte', neu='neue')[g]} Handschriften ({len(q)} Seiten) · Töne richtig {f('alt', 'ton'):.1f} -> {f('neu', 'ton'):.1f} % · mit Notenwert {f('alt', 'wert'):.1f} -> {f('neu', 'wert'):.1f} %")
+    os.makedirs(ERG, exist_ok=True); [shutil.copy(P('neu', f), ERG) for f in ('model.bin', 'model.json')]
+    with open(os.path.join(ERG, 'bericht.txt'), 'a', encoding='utf-8') as f: f.write('\n'.join(Z) + '\n')
+    print(f'\nNetz und Bericht liegen in {ERG}. Beides gehört nicht nach vendor/omr: Dort liegt das Netz für gedruckte Noten.')
+def ansehen(a):
+    """Handschriften einlesen und die Lösung zur Kontrolle einzeichnen"""
+    import hand as h
+    ordner('_hand'); os.makedirs(A, exist_ok=True); h.einlesen(A); h.ansehen(A)
 def alles(a):
     """macht dort weiter, wo etwas fehlt"""
     import werkstatt as w; std = a.stunden
@@ -130,11 +169,11 @@ def alles(a):
     if not os.path.exists(NACH + '.fertig'): a.stunden = std; nach(a)
     vergleich(a)
 
-BEF = dict(einrichten=einrichten, seiten=seiten, grund=grund, scans=scans, paare=paare, fein=fein, nach=nach, vergleich=vergleich, alles=alles)
+BEF = dict(einrichten=einrichten, seiten=seiten, grund=grund, scans=scans, paare=paare, fein=fein, nach=nach, vergleich=vergleich, alles=alles, hand=hand, ansehen=ansehen)
 def main():
     p = argparse.ArgumentParser(description=__doc__); p.add_argument('befehl', nargs='?', choices=BEF); f = p.add_argument
     f('--stunden', type=float, default=8, help='Dauer des Grundtrainings, das Feintraining dauert halb so lang'); f('--seiten', type=int, default=8000, help='künstliche Seiten'); f('--scanseiten', type=int, default=1600, help='höchstens so viele Scanseiten lesen'); f('--jedatei', type=int, default=12, help='höchstens so viele Seiten aus einer Datei')
-    f('--ohne-ki', action='store_true', help='Takte weglassen, die eine KI gelesen hat')
+    f('--probe', action='store_true', help='Handschrift: kurzer Versuch in eigenen Ordnern'); f('--ohne-ki', action='store_true', help='Takte weglassen, die eine KI gelesen hat')
     f('--pruefseiten', type=int, default=60); f('--lr', type=float, default=6e-4); f('--stapel', type=int, help='Ausschnitte je Schritt, sonst nach Speicher der Karte'); f('--geraet', help='cuda oder cpu'); f('--kein-browser', action='store_true'); a = p.parse_args()
     if not a.befehl:
         print(f"""
@@ -146,6 +185,8 @@ Cantoro · Notenerkennung trainieren
   3  Kurzer Probelauf (etwa eine halbe Stunde Training, zum Testen)
   4  Nur alt und neu vergleichen
   5  Neu gescannte Noten dazunehmen und weiter trainieren
+  6  Handschrift: eigenes Netz für alte und neue Handschriften (Ordner „handschriften“)
+  7  Handschrift: kurzer Probelauf
   0  Ende""")
         w = input('Auswahl: ').strip()
         if w == '3': a.stunden = .35; a.seiten = 600; a.scanseiten = 60; a.pruefseiten = 15; ordner('_probe')
@@ -154,7 +195,8 @@ Cantoro · Notenerkennung trainieren
                 os.replace(FEIN, GRUND); from lernen import export; export(GRUND, P('neu'))
                 for x in ('gelesen', 'scans'): shutil.rmtree(P(x), ignore_errors=True)
             if os.path.exists(FEIN + '.stand'): os.remove(FEIN + '.stand')
-        a.befehl = {'1': 'einrichten', '2': 'alles', '3': 'alles', '4': 'vergleich', '5': 'alles'}.get(w)
+        if w == '7': a.stunden = .35; a.seiten = 600; a.pruefseiten = 12; a.probe = True
+        a.befehl = {'1': 'einrichten', '2': 'alles', '3': 'alles', '4': 'vergleich', '5': 'alles', '6': 'hand', '7': 'hand'}.get(w)
         if not a.befehl: return
     wach()
     try: BEF[a.befehl](a)

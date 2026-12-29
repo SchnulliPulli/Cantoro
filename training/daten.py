@@ -61,7 +61,7 @@ def crop(d,R,nr,hard=1.0,z=Z):
     # aim at a random symbol or staff piece
     nw=pts[(pts[:,0]>=45)] if R.random()<.45 else pts; nw=nw if len(nw) else pts; t=nw[R.randrange(len(nw))]
     scan='maske' in d # gelesener Scan: Linien und gültiger Bereich als Karten statt als Zeichnung
-    if not scan and R.random()<.35:
+    if not scan and 'hand' not in d and R.random()<.35: # gedruckte Zeichen gehören nicht in Handschriften
         d,foc=stick(d,R); img,pts,lines=d['img'],d['pts'],d['lines']; t=foc or t
     cx=t[1]+R.uniform(-.4,.4)*z; cy=t[2]+R.uniform(-.4,.4)*z
     easy=R.random()<.3; lv=0 if easy else hard

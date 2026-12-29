@@ -27,6 +27,27 @@ Jeder Takt, den du beim Prüfen eines Scans berichtigst oder bestätigst, wird i
 
 Jeder achte Takt wird zurückgehalten und nie gelernt. An ihnen zeigt der Vergleich, ob das neue Netz mehr Noten richtig sieht. Takte, die du über „KI fragen“ übernommen hast, tragen den Vermerk `"by": "ki"`. Sie werden mitgelernt, zählen aber nie zu den Prüftakten. `--ohne-ki` lässt sie ganz weg. `python paare.py` misst das jetzige Netz an allen gesammelten Takten.
 
+## Handschrift: ein eigenes Netz
+Handgeschriebene Noten bekommen ein eigenes Netz. Das für gedruckte Noten bleibt unverändert und wird dadurch nicht schlechter. Alte Handschriften (Feder, Archiv) und neue (Kugelschreiber, Bleistift) zählen beim Lernen gleich viel und werden getrennt gemessen.
+
+Es geht auch ganz ohne Sammlung, dann übt das Netz nur mit künstlicher Handschrift. Wirklich gut wird es erst mit echten Seiten samt Lösung:
+
+| Sammlung | Gruppe | Woher |
+|---|---|---|
+| MusiCorpus (gut 1300 Seiten, vor allem historisch) | alt | [LINDAT](https://lindat.mff.cuni.cz/repository/items/7483c0a9-4184-4b1e-9834-1b8fb7cdd465) |
+| MUSCIMA++ (140 Seiten, 50 Schreiber von heute) | neu | [Lösungen](https://ufal.mff.cuni.cz/muscima); die Bilder kommen aus CVC-MUSCIMA, der Weg dorthin steht auf derselben Seite. Gebraucht werden die Bilder **mit** Notenlinien |
+
+1. Sammlungen herunterladen, auspacken und als Ordner in `handschriften` legen, zum Beispiel `handschriften/MusiCorpus` und `handschriften/MUSCIMA`. Wie es darin geordnet ist, ist egal: Zu jeder Lösung (MuNG als `.mung` oder `.xml`, COCO als `.json`) wird das Bild gesucht. Liegt alles woanders, genügt `handschriften/ordner.txt` mit einem Ordner je Zeile.
+2. Nur einmal zur Kontrolle: `start.bat ansehen` liest alles ein und zeichnet die Lösung in zwölf Seiten ein (`arbeit_hand/ansehen`). Sitzen die Zeichen richtig, ist alles gut. Meldet es viele unbekannte Zeichennamen, stehen sie in `arbeit_hand/zeichen.txt`.
+3. `start.bat`, **7 Kurzer Probelauf**, dann **6 Handschrift** über Nacht (8 Stunden, andere Dauer: `start.bat hand --stunden 12`). Noch einmal **6** trainiert mit dem Erreichten weiter und nimmt neue Sammlungen dazu.
+4. Netz und Bericht liegen in `ergebnis_hand`. **Nicht** nach `vendor/omr` kopieren, dort liegt das Netz für gedruckte Noten.
+
+Eigene Ordner namens `alt` oder `neu` legen die Gruppe fest, sonst entscheidet die Sammlung (MUSCIMA = neu, alles andere = alt). Etwa jeder achte Schreiber wird nie gelernt; an ihm misst der Bericht. Liegt zu diesen Seiten auch MusicXML, liest zusätzlich die ganze App sie Ton für Ton.
+
+So funktioniert es: `hand.py` übersetzt die Sammlungen in die Zeichen des Netzes, `handseiten.py` malt künstliche Handschrift (jede Seite eine andere erfundene Hand, ein Teil mit echten Zeichen aus den Sammlungen). `python test_hand.py` prüft den Import ohne Sammlung.
+
+**Lizenz beachten:** MUSCIMA++ darf nur nicht kommerziell benutzt und nur unter gleichen Bedingungen weitergegeben werden (CC BY-NC-SA 4.0). Ob das auch für ein damit trainiertes Netz gilt, ist rechtlich nicht geklärt. Bei jeder Sammlung die Bedingungen lesen, bevor das Netz veröffentlicht wird. Die Sammlungen selbst nie ins Repo legen.
+
 ## Eigene Notensammlung benutzen
 - `scans/ordner.txt`: ein Ordner je Zeile. Alle PDFs und Bilder darin werden mitbenutzt, auch in Unterordnern, nichts wird verändert. Dieselbe Datei zählt nur einmal, höchstens 12 Seiten je Datei (`--jedatei`).
 - `scans/ohne.txt`: Muster für Dateien, die nie gelernt werden, zum Beispiel Stücke aus dem Test.

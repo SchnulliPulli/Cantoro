@@ -30,9 +30,10 @@ def ac(dev):
     return torch.autocast('cuda', torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16)
 
 def pruefsatz(ordner, n=160):
-    R = random.Random(77); nr = np.random.RandomState(77); fs = sorted(f for f in os.listdir(ordner) if f.endswith('.npz') and '.tmp' not in f); o = []
+    """ordner: einer oder mehrere, aus denen dann reihum gleich viele Ausschnitte kommen"""
+    R = random.Random(77); nr = np.random.RandomState(77); D = [ordner] if isinstance(ordner, str) else ordner; F = [sorted(os.path.join(d, f) for f in os.listdir(d) if f.endswith('.npz') and '.tmp' not in f) for d in D]; o = []
     while len(o) < n:
-        r = daten.crop(dict(np.load(os.path.join(ordner, R.choice(fs)))), R, nr)
+        r = daten.crop(dict(np.load(R.choice(F[len(o) % len(F)]))), R, nr)
         if r is not None: o.append(r)
     return [tuple(torch.from_numpy(np.stack([q[i] for q in o[k:k + 8]])) for i in range(3)) for k in range(0, n, 8)]
 @torch.no_grad()
