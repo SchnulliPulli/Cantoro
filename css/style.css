@@ -3081,3 +3081,7 @@ input[type=range]:focus-visible { outline: 2px solid var(--accent2); outline-off
   #omr:not(.omr-adj) .omr-res.form-grid > label:not(.omr-wide) { display: none; }
 }
 @media (max-width: 600px) { #omr:has(#omrBusy:not(.hidden)) #omrPdf { display: none !important; } }
+/* reading was not possible: handwriting, picture too small (js/lesbar.js) */
+.omr-warn { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; padding: 10px 14px; border-radius: 12px; border-left: 4px solid #f5a524; background: color-mix(in srgb, #f5a524 14%, var(--panel2)); line-height: 1.45; }
+.omr-warn.hidden { display: none; }
+#omr.omr-hand.omr-pages.omr-has:not(.omr-plain) .omr-main #omrPdf { display: inline-flex; } #omr.omr-hand #omrPdf .lg { display: inline; } #omr.omr-hand #omrPdf .sm { display: none; }

@@ -1,6 +1,9 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 214, items: [
+    'Noten erkennen: Sieht ein Blatt nach Handschrift aus oder ist das Bild zu klein zum Lesen, sagt Cantoro das jetzt deutlich, statt ohne Hinweis falsche Noten zu zeigen.',
+  ] },
   { v: 213, items: [
     'Noten erkennen: Quintolen, Sextolen und Septolen werden jetzt gelesen, gemischte Triolen viel sicherer. Cantoro sieht dafür im Bild nach, welche Noten an einem Balken hängen.',
     'Noten erkennen: Bindebögen, die über das Zeilenende in die nächste Zeile gehen, werden besser verbunden.',

@@ -45,6 +45,7 @@ import { LEVELS, choirCheck, addBreaths, reduction, sungLines, isKeys } from './
 import * as takt from './takt.js';
 import { showBar } from './ausschnitt.js';
 import { recogniseSmart, omrReady } from './omr.js';
+import { hint as omrHint } from './lesbar.js';
 import { initKontext } from './kontext.js';
 import { setupReader } from './klavnoten.js';
 import { setupTree } from './filetree.js';
@@ -7970,7 +7971,7 @@ function omrOpen(on, keep = false) {
 function omrReset() {
   if (omr.busy) { omrHalt(); omr.run++; omr.busy = false; $('omrBusy').classList.add('hidden'); scanOn = false; applyWakeLock(); if (omr.job) { omr.job.busy = null; omrKeep(); } } // stays on the list of unfinished scans
   if (omr.crop) omrCropEnd();
-  $('omrNew').disabled = true; omr.title = ''; omr.src = ''; omr.pages = []; omr.rest = []; omr.results = []; omr.cur = -1; omr.done = false; omr.sc = null; omr.scOf = null; omr.job = null; omr.live = null; omr.look = false; omr.into = null; omrPlain(false); clearTimeout(liveT); liveBar(); omrPdfs.forEach((q) => q.then((l) => l.close()).catch(() => {})); omrPdfs.clear();
+  omrWarn(null); $('omrNew').disabled = true; omr.title = ''; omr.src = ''; omr.pages = []; omr.rest = []; omr.results = []; omr.cur = -1; omr.done = false; omr.sc = null; omr.scOf = null; omr.job = null; omr.live = null; omr.look = false; omr.into = null; omrPlain(false); clearTimeout(liveT); liveBar(); omrPdfs.forEach((q) => q.then((l) => l.close()).catch(() => {})); omrPdfs.clear();
   $('omrKey').value = 'auto'; $('omrClef').value = 'auto'; $('omrInfo').textContent = ''; omr.songs = null; $('omrSongL').classList.add('hidden'); $('omrVerL').classList.add('hidden'); $('omrRowsL').classList.add('hidden');
   $('omrCanvas').classList.add('hidden'); $('omrEmpty').classList.remove('hidden'); omrMark('');
 }
@@ -8768,7 +8769,7 @@ async function omrRead() {
   omr.busy = false; job.busy = null; scanOn = false; applyWakeLock(); bar.classList.add('hidden'); omr.ms = Math.round(performance.now() - t0); omr.msN = Math.round(tNotes); omr.how = net.how();
   if (omr.hold) { const k = omr.pages.findIndex((p) => !p.res && !p.pend); if (k > 0) omr.cur = k - 1; }
   omrMark(''); liveBar(); await omrChanged();
-  if (activeTab !== 'scan' && omr.run === run) { omrMark('ready'); toast(err ? 'Beim Erkennen gab es ein Problem. Mehr unter „Editor → Noten erkennen“.' : 'Die Noten sind gelesen. Öffne sie unter „Editor → Noten erkennen“.', 4500); }
+  if (activeTab !== 'scan' && omr.run === run) { omrMark('ready'); const w = omrHint(omr.results); toast(w && !err ? w.t + '. Mehr unter „Editor → Noten erkennen“.' : err ? 'Beim Erkennen gab es ein Problem. Mehr unter „Editor → Noten erkennen“.' : 'Die Noten sind gelesen. Öffne sie unter „Editor → Noten erkennen“.', 4500); }
   if (err) $('omrInfo').textContent = (omr.results.length ? 'Nicht jede Seite ließ sich lesen: ' : 'Erkennung fehlgeschlagen: ') + err.message;
 }
 // ----- a document that is still being read: its finished pages are a piece already, beside the reading it can be checked and
@@ -8786,7 +8787,7 @@ function liveTry() {
   if (omr.busy && omr.pages.length > 1 && liveWide() && activeTab === 'scan' && !scanCmp && !omr.crop && !omr.stream && settings.liveCheck !== false) liveStart();
 }
 async function liveStart() {
-  const R = liveHead(); if (omr.live || !R.some((r) => r.staves.length)) return; if ((await scanBlock()).songsIn(R).length > 1) return; if (omr.live) return; // several songs: which one is asked at the end
+  const R = liveHead(); if (omr.live || !R.some((r) => r.staves.length)) return; { const w = omrHint(R); if (w && w.all) return; } // nothing worth checking yet if ((await scanBlock()).songsIn(R).length > 1) return; if (omr.live) return; // several songs: which one is asked at the end
   const l = (omr.live = { id: null, res: R, at: true, seen: true }), job = omr.job;
   try {
     const q = omrScore(R), o = omr.scOf, raw = await q, sc = raw && (await omrFix(raw, o)).sc; if (omr.live !== l) return; if (!sc || !sc.scan || !sc.scan.from) { omr.live = null; return; }
@@ -8836,7 +8837,7 @@ async function liveStep() {
   if (!omr.busy && omr.results.length && omr.pages.every((p) => p.res || p.skip)) { // the last page
     const how = $('omrVer').value, tb = scanTab(l.id); if (how !== 'text' && tb && !nq && !tm) { const on = tb === docs.active, sc = JSON.parse(JSON.stringify(on ? editor.sc : readDoc(tb))), said = await versesDo(sc, how).catch(() => ''); if (said) { if (on) { editor.snapshot(); editor.sc = sc; editor.changed(); } else docPut(tb, sc); } }
     const job = omr.job, n = R.length, open = !!scanCmp && scanCmp.id === l.id; if (job) { job.gone = true; omr.job = null; keepQ = keepQ.then(() => dropJob(job.id)).catch(() => {}); }
-    omrNext(); omrTray(); scanList(); const cur = scanTab(l.id), t = cur && (cur === docs.active ? editor.sc : readDoc(cur)); toast(`Alle ${n} Seiten sind gelesen.${open ? '' : ` „${(t && t.title) || 'Scan'}“ steht unten in der Liste.`}`, 3500);
+    omrNext(); omrTray(); scanList(); const cur = scanTab(l.id), t = cur && (cur === docs.active ? editor.sc : readDoc(cur)); const w = omrHint(R); toast(w ? `${w.t}. ${w.s}` : `Alle ${n} Seiten sind gelesen.${open ? '' : ` „${(t && t.title) || 'Scan'}“ steht unten in der Liste.`}`, w ? 8000 : 3500);
   }
 }
 async function liveSave(id, sc, imgs) {
@@ -8906,7 +8907,7 @@ async function omrShow() {
     if (omr.scOf !== o || omr.busy || !omr.results.length) return; if (sc) omrFix(sc);
   }
   omr.sc = sc; const open = omrTodo().length; $('omrVerL').classList.toggle('hidden', !(sc && (sc.verses || sc.parts.some((p) => p.staves.some((s) => s.ev.some((e) => e.ly2))))));
-  $('omrNew').classList.toggle('primary', !open); $('omrNew').lastChild.textContent = open ? ' Bisherige Seiten öffnen' : ' Als neues Stück öffnen'; // reading on comes first
+  const warn = omrHint(omr.results); omrWarn(warn); $('omrNew').classList.toggle('primary', !open && !(warn && warn.all)); $('omrNew').lastChild.textContent = open ? ' Bisherige Seiten öffnen' : ' Als neues Stück öffnen'; // reading on comes first
   const sts = sc ? sc.parts.flatMap((p) => p.staves) : [];
   const n = sts.reduce((a, st) => a + st.ev.filter((e) => !e.rest).length + (st.v2 || []).filter((e) => !e.rest).length, 0);
   const meas = sts.length ? Math.round(sts[0].ev.reduce((a, e) => a + (DUR_LEN[e.d] || 0) * (e.dots ? 1.5 : 1), 0) / ((sc.beats * 192) / sc.beatType)) : 0;
@@ -8917,6 +8918,7 @@ async function omrShow() {
   $('omrUse').disabled = !n; $('omrNew').disabled = !n; $('omrSave').disabled = false;
   omrTray();
 }
+function omrWarn(w) { const el = $('omrWarn'); el.classList.toggle('hidden', !w); $('omr').classList.toggle('omr-hand', !!w && w.k === 'hand'); el.innerHTML = w ? `<b>${esc(w.t)}</b><span>${esc(w.s)}</span>` : ''; }
 const DUR_LEN = { w: 192, h: 96, q: 48, e: 24, s: 12, t: 6, x: 3 };
 // whole piece: a new tab with all parts, clefs, key and metre
 $('omrNew').onclick = () => omrTake();

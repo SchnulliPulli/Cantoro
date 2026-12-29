@@ -32,6 +32,7 @@ Anleitung: `tests/scan/README.md`. Kurz:
 | `js/omrnach.js`, `js/omrnachnet.js` | zweites kleines Netz für zweifelhafte Takte |
 | `js/scanstore.js`, `js/scanwork.js` | Seiten zwischenspeichern, Weiterlesen, Zusammensetzen im Hintergrund |
 | `js/fortschritt.js` | Balken beim Lesen: Anteil an der Zeit, lernt das Tempo des Geräts (Test: `node tests/fortschritt.test.mjs`) |
+| `js/lesbar.js` | Hinweis nach dem Lesen: Handschrift, Bild zu klein (Test: `node tests/lesbar.test.mjs`) |
 | `js/scancmp.js` | Vergleich: Blatt und gelesene Noten untereinander |
 | `js/ausschnitt.js` | Ausschnitt vom Blatt in der Prüfung: verschieben, vergrößern, merken |
 | `js/omrtext.js`, `js/spell.js` | Titel, Liedtext und Angaben |
