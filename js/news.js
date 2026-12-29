@@ -1,6 +1,9 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 218, items: [
+    'Noten erkennen, Handschrift: Das Netz kennt jetzt viele alte und neue Schreibweisen von Schlüsseln, Vorzeichen, Pausen und Taktziffern. Tonart, Taktart und Noten stimmen dadurch deutlich öfter. Vergleiche die Noten bitte weiterhin mit dem Blatt.',
+  ] },
   { v: 217, items: [
     'Noten erkennen, Handschrift: Schlüssel und Tonart werden jetzt aus allen Zeilen gemeinsam bestimmt, die Taktart auch dann, wenn ihre Ziffern nicht lesbar sind.',
     'Noten erkennen, Handschrift: Klavierzeilen werden sicherer zu Paaren zusammengefasst, und Noten an einem Balken nicht mehr als Viertel gelesen.',
