@@ -1,7 +1,7 @@
 // Doubtful bars for a language model and back.  node tests/ki.test.mjs
 import assert from 'node:assert/strict';
 import { layout } from '../js/editor.js';
-import { linesOf, eventsOf, voicesOf, putVoices, request, answer, compare } from '../js/ki.js';
+import { linesOf, eventsOf, voicesOf, putVoices, request, answer, compare, wordAt, syllables, putWord } from '../js/ki.js';
 let n = 0; const test = (t, f) => { f(); n++; console.log('✓', t); }, cp = (x) => JSON.parse(JSON.stringify(x));
 const N = (m, d, o = {}) => ({ d, dots: 0, rest: false, n: [].concat(m).map((q) => ({ m: q, p: 0 })), ...o }), R = (d, o = {}) => ({ d, dots: 0, rest: true, n: [], ...o });
 const piece = () => ({ title: 'T', beats: 4, beatType: 4, fifths: 1, tempo: 100, meas: {}, parts: [{ name: 'Sopran', prog: 0, staves: [{ clef: 'G', ev: [
@@ -38,6 +38,17 @@ test('answers as they really come: talk around it, typographic quotes, a comma t
   const j = '{"cantoro":1,"id":"ab12","takte":[{"nr":1,"sicher":true,"stimmen":["B4:4 F#4:2."],"hinweis":"punktierte Halbe"}]}';
   for (const t of [j, 'Gern!\n```json\n' + j + '\n```\nViel Spaß', j.replace(/"/g, '“'), j.replace(']}]}', '],}],}').replace('"hinweis":"punktierte Halbe"}', '"hinweis":"punktierte Halbe",}')]) { const a = answer(t); assert.equal(a.id, 'ab12'); assert.deepEqual(a.bars[0].lines, ['B4:4 F#4:2.']); }
   for (const t of ['', 'Ich kann das Bild nicht sehen.', '{"takte":[]}', '[1,2]']) assert.throws(() => answer(t));
+});
+test('words: found again, syllables fitted, taken over', () => {
+  const s = piece(), q = { word: true, gi: 0, v: 0, m: 0, key: 'lyr', t: 0, text: 'Alle' }, at = wordAt(s, q); assert.equal(at.parts.length, 2); assert.equal(at.after, 'Welt singt so');
+  assert.deepEqual(syllables('Al-len', at.parts), ['Al-', 'len']); assert.deepEqual(syllables('der  Welt', at.parts), ['der', 'Welt']); assert.deepEqual(syllables('Al-', at.parts), ['Al-']); assert.equal(syllables('Allen', at.parts).join(''), 'Al-len');
+  assert.throws(() => syllables('a-b-c', at.parts), /Zu viele Silben/); assert.throws(() => syllables(' - ', at.parts), /keinen Text/); assert.ok(!/[<>=]/.test(syllables('<img src=x>', at.parts).join('')));
+  const t = request(s, 'zz', [{ gi: 0, m: 1, name: 'Sopran' }, { ...q, name: 'Sopran', msg: 'kein bekanntes Wort', alt: ['Al-len'] }]); for (const w of ['2 Ausschnitte', 'ein Takt zum Notenlesen und ein Wort', 'Bisher gelesen: "Al-le"', 'Platz für 2 Silben', 'Welt singt so', '"text":"se-lig"']) assert.ok(t.includes(w), w);
+  assert.ok(!request(s, 'zz', [{ gi: 0, m: 1, name: 'Sopran' }]).includes('Liedtext')); assert.equal(answer(t).bars.length, 2);
+  const miss = { word: true, gi: 0, v: 0, m: 0, key: 'lyr', t: 96, text: '' }, round = { id: 'zz', items: [{ gi: 0, m: 0, was: '' }, q, miss, { ...q, text: 'weg' }, q] };
+  const C = compare(s, round, { id: 'zz', bars: [{ nr: 1, sure: true, lines: ['G4:8 A4:8 B4:4 B4:2~'], note: '' }, { nr: 2, sure: true, text: 'Al-len', lines: [], note: '' }, { nr: 3, sure: true, text: 'gu', lines: [], note: '' }, { nr: 4, sure: true, text: 'x', lines: [], note: '' }, { nr: 5, sure: true, text: null, lines: [], note: '' }] });
+  assert.deepEqual(C.list.map((z) => z.state), ['new', 'new', 'new', 'bad', 'bad']); assert.equal(C.list[1].old + '>' + C.list[1].neu, 'Al-le>Al-len'); assert.equal(s.parts[0].staves[0].ev[1].lyr, 'le'); assert.equal(s.parts[0].staves[0].ev[2].lyr, undefined);
+  putWord(s, q, ['Al-', 'len']); assert.equal(s.parts[0].staves[0].ev[1].lyr, 'len');
 });
 test('comparison: new, the same, not sure, wrong, missing; the piece itself stays untouched', () => {
   const s = piece(), w = JSON.stringify(s), it = (m) => ({ gi: 0, m, was: linesOf(s, 0, m).join('|') }), round = { items: [it(0), it(1), it(2)] };

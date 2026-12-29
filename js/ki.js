@@ -9,6 +9,7 @@
 import { layout, evLen, spell, decompose, openAt, putAt, fixSlurs, tupCount, normKey, partKeyShift, STEPS, STEP_PC, CLEFS, VKEY, measNo } from './editor.js';
 import { barOf } from './gleich.js';
 import { readings } from './lesart.js';
+import { wordsOf, spread } from './spell.js';
 
 const D = { w: 1, h: 2, q: 4, e: 8, s: 16, t: 32, x: 64 }, DN = Object.fromEntries(Object.entries(D).map(([k, v]) => [v, k])), cp = (x) => JSON.parse(JSON.stringify(x));
 const LINES = { G: ['E4', 'F5'], G8: ['E3', 'F4'], G8a: ['E5', 'F6'], F: ['G2', 'A3'], C3: ['F3', 'G4'], C4: ['D3', 'E4'] }, ACC = { '-2': 'bb', '-1': 'b', 0: '', 1: '#', 2: '##' };
@@ -73,11 +74,41 @@ export function putVoices(sc, gi, m, voices) {
   return true;
 }
 
+// ----- words: { word: true, gi, v, m, key, ei, t, text } text = as it was read, '' = a note without a syllable -----
+const plain = (s) => String(s || '').normalize('NFC').replace(/[^\p{L}\p{M}\p{N}\s'’‘`´.,;:!?"“”„()‿…-]/gu, '').replace(/[‐‑–—]/g, '-').replace(/\s+/g, ' ').trim();
+const evOf = (sc, q) => { const s = sc.parts.flatMap((x) => x.staves)[q.gi]; return (s && s[VKEY[q.v]]) || []; };
+/** the notes of the word as the piece is now (a correction before it may have moved them), or null */
+export function wordAt(sc, q, all = wordsOf(sc)) {
+  const { L, words } = all;
+  if (!q.text) { const z = ((L.pv[q.v] || [])[q.gi] || []).find((z) => z.first && !z.e.rest && !z.e.gr && Math.abs(z.t - q.t) < 1 && !z.e[q.key]); return z ? { parts: [{ ei: z.ei, m: q.m, s: '' }], before: '', after: '' } : null; }
+  const line = words.filter((o) => o.gi === q.gi && o.v === q.v && o.key === q.key), l = line.filter((o) => o.raw === q.text && o.parts[0].m === q.m); if (!l.length) return null;
+  const o = l.reduce((a, b) => (Math.abs(b.parts[0].t - q.t) < Math.abs(a.parts[0].t - q.t) ? b : a)), i = line.indexOf(o), say = (r) => r.map((w) => w.raw).join(' '); return { parts: o.parts, before: say(line.slice(Math.max(0, i - 3), i)), after: say(line.slice(i + 1, i + 4)) };
+}
+/** the text of an answer over the notes of the word; throws in words for the user */
+export function syllables(text, parts) {
+  const t = plain(text).slice(0, 120), n = parts.length; if (!/[\p{L}\p{N}]/u.test(t)) throw new Error('Die KI erkennt hier keinen Text');
+  const W = t.replace(/\s*-\s*/g, '-').split(' ').map((w) => w.split(/-+/).filter(Boolean)).filter((w) => w.length), S = W.flatMap((w, i) => w.map((s, k) => s + (k < w.length - 1 || (i === W.length - 1 && /-$/.test(t)) ? '-' : '')));
+  if (S.length > n) throw new Error(`Zu viele Silben: ${S.length} statt ${n}`);
+  if (S.length === 1 && n > 1 && !/-$/.test(t)) { const core = S[0].replace(/[^\p{L}'’]+$/gu, '').replace(/^[^\p{L}]+/gu, ''), c = core && spread(parts.map((p) => p.s), core); if (c && c.every(Boolean)) return c.map((x, i) => x + (i < n - 1 ? '-' : '')); }
+  return S;
+}
+export function putWord(sc, q, syl, at = wordAt(sc, q)) { if (!at) return false; const ev = evOf(sc, q); at.parts.forEach((p, i) => { if (syl[i]) ev[p.ei][q.key] = syl[i]; else delete ev[p.ei][q.key]; }); return true; }
+const asRead = (sc, q, at) => { const ev = evOf(sc, q); return at && at.parts.map((p) => ev[p.ei][q.key] || ''); };
+// syllables as one text: "Welt sin-gen"
+export const joined = (l) => l.reduce((a, s) => a + (a && !/-$/.test(a) ? ' ' : '') + s, '');
+
 const SHARPS = ['F#', 'C#', 'G#', 'D#', 'A#', 'E#', 'B#'], FLATS = ['Bb', 'Eb', 'Ab', 'Db', 'Gb', 'Cb', 'Fb'];
 const keyText = (f) => (!f ? 'keine Vorzeichen' : `${Math.abs(f)} ${f > 1 ? 'Kreuze' : f > 0 ? 'Kreuz' : 'Be'} (${(f > 0 ? SHARPS : FLATS).slice(0, Math.abs(f)).join(', ')})`);
-/** the request for a round of bars. items: [{ gi, m, name, msg }] */
+/** the request for a round. items: [{ gi, m, name, msg }] bars, or words (see above) with { alt: [words] } */
 export function request(sc, id, items) {
-  const L = layout(sc), one = items.map((q, i) => {
+  let all = null; const L = layout(sc), W = items.filter((q) => q.word).length, B = items.length - W, count = (k, a, b) => (k === 1 ? a : `${k} ${b}`), one = items.map((q, i) => {
+    if (q.word) {
+      const at = wordAt(sc, q, (all ||= wordsOf(sc))) || { parts: [], before: '', after: '' }, ev = evOf(sc, q), n = at.parts.length, verse = q.key === 'lyr' ? 1 : +q.key.slice(2);
+      return `### Ausschnitt ${i + 1} (Takt ${measNo(L, q.m)}, ${q.name}): Liedtext
+- ${q.text ? `Bisher gelesen: "${joined(at.parts.map((p) => ev[p.ei][q.key] || ''))}"` : 'Bisher gelesen: nichts, unter einer Note fehlt eine Silbe'}. Platz für ${n === 1 ? 'eine Silbe' : n + ' Silben'}${verse > 1 ? `. Gemeint ist die ${verse}. Textzeile` : ''}
+${at.before || at.after ? `- Davor steht: "${at.before}". Danach steht: "${at.after}"\n` : ''}- Unklar: ${String(q.msg || 'Das Wort war schwer zu lesen.').replace(/\s+/g, ' ')}
+${q.alt && q.alt.length ? `- Vermutung: ${q.alt.join('  oder  ')}\n` : ''}`;
+    }
     const f = keyAt(sc, L, q.gi, q.m), l = linesOf(sc, q.gi, q.m, L) || [], alt = readings(sc, q.gi, q.m, 2, L).map((r) => lineOf(r.ev, f)), clef = clefAt(sc, L, q.gi, q.m), [lo, hi] = LINES[clef] || LINES.G;
     return `### Ausschnitt ${i + 1} (Takt ${measNo(L, q.m)}, ${q.name})
 - Schlüssel: ${CLEFS[clef] || CLEFS.G}. Unterste Linie = ${lo}, oberste Linie = ${hi}
@@ -85,7 +116,7 @@ export function request(sc, id, items) {
 - Unklar: ${String(q.msg || 'Die Notenwerte waren schwer zu lesen.').replace(/\s+/g, ' ')}
 ${l.map((s, v) => (s ? `- Bisher gelesen, Stimme ${v + 1}: ${s}\n` : '')).join('')}${alt.length ? `- Andere mögliche Lesarten: ${alt.join('  oder  ')}\n` : ''}`;
   });
-  return `Du bist ein sehr genauer Notenleser. Im beigefügten Bild ${items.length === 1 ? 'ist ein Takt' : `sind ${items.length} Takte`} aus einem eingescannten Notenblatt zu sehen, links oben nummeriert. Eine Noten-Erkennung war sich dort nicht sicher. Lies jeden Ausschnitt selbst vom Bild ab und berichtige die bisherige Lesung.
+  return `Du bist ein sehr genauer Notenleser. Im beigefügten Bild ${items.length === 1 ? 'ist ein Ausschnitt' : `sind ${items.length} Ausschnitte`} aus einem eingescannten Notenblatt zu sehen, links oben nummeriert${W ? `: ${B ? `${count(B, 'ein Takt', 'Takte')} zum Notenlesen und ` : ''}${count(W, 'ein Wort', 'Wörter')} im Liedtext` : ''}. Eine Noten-Erkennung war sich dort nicht sicher. Lies jeden Ausschnitt selbst vom Bild ab und berichtige die bisherige Lesung.
 
 ## So gehst du vor
 1. Lies nur den hellen Teil des Ausschnitts. Die blassen Ränder gehören zu den Nachbartakten.
@@ -94,7 +125,14 @@ ${l.map((s, v) => (s ? `- Bisher gelesen, Stimme ${v + 1}: ${s}\n` : '')).join('
 4. Bestimme jeden Notenwert an Kopf (hohl oder gefüllt), Hals, Fähnchen, Balken und Punkten. Achte auf Pausen und auf kleine Ziffern für Triolen.
 5. Zähle nach: Stimme 1 muss den Takt genau füllen. Prüfe das bei jedem Takt, bevor du antwortest.
 6. Rate nicht. Ist etwas nicht zu erkennen oder geht der Takt nicht auf, setze "sicher": false.
-
+${W ? `
+## Liedtext
+Steht bei einem Ausschnitt „Liedtext“, lies nur das genannte Wort unter (selten über) den Noten, keine Töne. Die Nachbarwörter helfen dir, die Stelle zu finden.
+- Schreibe es genau wie gedruckt, auch alte Schreibweisen, Großbuchstaben und Satzzeichen.
+- Silben eines Wortes mit Bindestrich trennen: "se-lig". Zwei Wörter mit Leerzeichen: "der Welt". Nicht mehr Silben als angegeben.
+- Geht das Wort nach der letzten Silbe weiter, endet der Text mit einem Bindestrich: "se-".
+- Klangsilben wie "du", "uh" oder "dab" sind richtig und werden nicht in ein echtes Wort geändert.
+` : ''}
 ## Schreibweise
 Jede Stimme ist eine Zeile, die Zeichen sind durch Leerzeichen getrennt: Tonname:Notenwert
 - Tonnamen international: C D E F G A B (B ist das deutsche H), dann # oder b, dann die Oktave. C4 ist das eingestrichene C.
@@ -108,10 +146,10 @@ Jede Stimme ist eine Zeile, die Zeichen sind durch Leerzeichen getrennt: Tonname
 ## Antwort
 Antworte nur mit einem Codeblock in genau diesem Aufbau, mit jedem Ausschnitt einmal, auch wenn die bisherige Lesung stimmt. "hinweis" ist ein kurzer Satz, was anders ist.
 \`\`\`json
-{"cantoro":1,"id":"${id}","takte":[{"nr":1,"sicher":true,"stimmen":["G4:4. A4:8 B4:2"],"hinweis":""}]}
+{"cantoro":1,"id":"${id}","takte":[{"nr":1,"sicher":true,"stimmen":["G4:4. A4:8 B4:2"],"hinweis":""}${W ? ',{"nr":2,"sicher":true,"text":"se-lig","hinweis":""}' : ''}]}
 \`\`\`
-
-## Die Takte
+${W ? 'Bei einem Takt steht "stimmen", bei Liedtext steht "text".\n' : ''}
+## Die Ausschnitte
 ${one.join('\n')}`.trim() + '\n';
 }
 
@@ -121,17 +159,24 @@ export function answer(text) {
   const clean = (s) => s.replace(/[“”„‟]/g, '"').replace(/[\u00a0\u2009\u202f]/g, ' ').replace(/,\s*([}\]])/g, '$1'), tries = [...text.matchAll(/```[a-z]*\s*([\s\S]*?)```/gi)].map((q) => q[1]); tries.reverse(); tries.push(text);
   let j = null; for (const t of tries) { const a = t.search(/[{[]/), z = Math.max(t.lastIndexOf('}'), t.lastIndexOf(']')); if (a < 0 || z <= a) continue; const s = t.slice(a, z + 1); for (const x of [s, clean(s)]) { try { j = JSON.parse(x); break; } catch (e) { /* the next way */ } } if (j) break; }
   const l = Array.isArray(j) ? j : j && (j.takte || j.bars); if (!Array.isArray(l) || !l.length) throw new Error('Darin ist keine Antwort im verlangten Format. Kopiere den ganzen Codeblock der KI.');
-  const bars = l.slice(0, 64).filter((q) => q && typeof q === 'object' && +q.nr > 0).map((q) => ({ nr: +q.nr, sure: q.sicher !== false && q.sicher !== 'false', lines: (Array.isArray(q.stimmen) ? q.stimmen : [q.stimmen]).filter((s) => typeof s === 'string').slice(0, 8), note: typeof q.hinweis === 'string' ? q.hinweis.slice(0, 200) : '' }));
+  const bars = l.slice(0, 64).filter((q) => q && typeof q === 'object' && +q.nr > 0).map((q) => ({ nr: +q.nr, sure: q.sicher !== false && q.sicher !== 'false', lines: (Array.isArray(q.stimmen) ? q.stimmen : [q.stimmen]).filter((s) => typeof s === 'string').slice(0, 8), text: typeof q.text === 'string' ? q.text.slice(0, 200) : null, note: typeof q.hinweis === 'string' ? q.hinweis.slice(0, 200) : '' }));
   if (!bars.length) throw new Error('Darin steht kein Takt.'); return { id: typeof j.id === 'string' ? j.id : '', bars };
 }
 /** what the answer means for the piece: per bar of the round { q, state: 'new' | 'same' | 'unsure' | 'bad' | 'none', voices, why, note, moved } and the piece with it */
 export function compare(sc, round, ans) {
-  const out = cp(sc), L = layout(sc);
-  const list = round.items.map((q, i) => {
-    const a = ans.bars.find((b) => b.nr === i + 1), was = linesOf(sc, q.gi, q.m, L), r = { q, state: 'none', note: a ? a.note : '', moved: !!was && was.join('|') !== q.was }; if (!a) return r;
+  const out = cp(sc), L = layout(sc), all = round.items.some((q) => q.word) ? wordsOf(sc) : null;
+  // words first: their notes are counted, and a corrected bar may have more or fewer of them
+  const list = [], jobs = round.items.map((q, i) => [q, i]).sort((a, b) => !!b[0].word - !!a[0].word); for (const [q, i] of jobs) list[i] = one(q, i);
+  function one(q, i) {
+    const a = ans.bars.find((b) => b.nr === i + 1), at = q.word ? wordAt(sc, q, all) : null, was = q.word ? asRead(sc, q, at) : linesOf(sc, q.gi, q.m, L), r = { q, state: 'none', note: a ? a.note : '', moved: !q.word && !!was && was.join('|') !== q.was }; if (!a) return r;
+    if (q.word) {
+      if (!was) return { ...r, state: 'bad', why: 'Der Text wurde hier inzwischen geändert' };
+      try { if (a.text == null) throw new Error('Dazu fehlt der Text in der Antwort'); r.voices = syllables(a.text, at.parts); r.old = joined(was); r.neu = joined(r.voices); putWord(out, q, r.voices, at); r.state = r.old === r.neu ? 'same' : 'new'; if (!a.sure) r.unsure = true; } catch (e) { r.state = a.sure ? 'bad' : 'unsure'; r.voices = null; r.why = e.message; }
+      return r;
+    }
     if (!was) return { ...r, state: 'bad', why: 'Dieser Takt lässt sich nicht einzeln ersetzen' };
     try { r.voices = voicesOf(sc, q.gi, q.m, a.lines, L); if (!putVoices(out, q.gi, q.m, r.voices)) throw new Error('Dieser Takt lässt sich nicht einzeln ersetzen'); r.state = (linesOf(out, q.gi, q.m) || []).join('|') === was.join('|') ? 'same' : 'new'; if (!a.sure) r.unsure = true; } catch (e) { r.state = 'bad'; r.voices = null; r.why = e.message; }
     if (!a.sure && r.state === 'bad') r.state = 'unsure'; return r;
-  });
+  }
   return { list, sc: out };
 }

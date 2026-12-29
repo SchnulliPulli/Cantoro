@@ -1,6 +1,10 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 208, items: [
+    'KI fragen: Die Kleinigkeiten gehen jetzt gleich mit, also einzelne unsichere Noten und Wörter im Liedtext. Bis zu zwölf Stellen passen in eine Nachricht',
+    'KI fragen gibt es auch, wenn nur noch Kleinigkeiten offen sind',
+  ] },
   { v: 207, items: [
     'Prüfung nach dem Scan am Tablet hochkant: Unten wird nichts mehr abgeschnitten. Blatt und gelesener Takt stehen nebeneinander und sind größer',
     'Note ändern: weniger Zeilen, und Rückgängig, Entfernen und Fertig bleiben immer unten sichtbar',
