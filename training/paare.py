@@ -26,8 +26,9 @@ def laden(ort=ORT):
                     g = cv2.imdecode(np.frombuffer(f.read(r['bild']), np.uint8), 0)
                     if g is not None and r['clef'] in OBEN: D[r['id']] = (r, g)
         except (zipfile.BadZipFile, KeyError, ValueError) as e: print('  nicht lesbar:', os.path.basename(z), str(e)[:80])
+    if '--ohne-ki' in sys.argv: D = {k: v for k, v in D.items() if v[0].get('by') != 'ki'}
     return D
-def pruef(k): return int(hashlib.sha1(k.encode()).hexdigest()[:8], 16) % 8 == 0 # wird nie gelernt
+def pruef(k, r): return r.get('by') != 'ki' and int(hashlib.sha1(k.encode()).hexdigest()[:8], 16) % 8 == 0 # wird nie gelernt. Was eine KI gelesen hat, ist kein Maßstab
 
 def gross(r, g):
     """auf einheitlichen Linienabstand bringen"""
@@ -93,7 +94,7 @@ def blaetter(net, D, ziel, dev, je=24, breit=1500):
     """viele Ausschnitte zusammen auf eine Seite, sonst wären die Trainingsausschnitte fast leer"""
     os.makedirs(ziel, exist_ok=True)
     for f in glob.glob(os.path.join(ziel, '*.npz')): os.remove(f)
-    L = [k for k in sorted(D) if not pruef(k)]; nr = gut = weg = 0
+    L = [k for k in sorted(D) if not pruef(k, D[k][0])]; nr = gut = weg = 0
     for a in range(0, len(L), je):
         T = [t for t in (lehre(net, *D[k], dev) for k in L[a:a + je]) if len(t[1])]; gut += sum(t[4] for t in T); weg += sum(t[5] for t in T); x = y = z = 0; ort = []
         for t in T:
@@ -113,7 +114,7 @@ def messen(net, D, dev, alle=False, schwelle=.4):
     """Anteil der Noten, die das Netz an der richtigen Stelle mit richtigem Wert sieht, und Zeichen, die es dazu erfindet (nur zurückgehaltene Takte)"""
     da = gut = zuviel = n = 0
     for k, (r, g0) in D.items():
-        if not alle and not pruef(k): continue
+        if not alle and not pruef(k, r): continue
         n += 1; g, f = gross(r, g0); Q = sehen(net, g, dev); q = Q[KOPF]; K = q.max(0); pk = (K >= cv2.dilate(K, np.ones((5, 5)))) & (K > schwelle); frei = [(2 * x + .5, 2 * y + .5, KOPF[int(q[:, y, x].argmax())]) for y, x in zip(*np.where(pk))]
         for t in soll(r, f):
             if t['y'] is None or t['k'] == KLEIN: continue
@@ -124,5 +125,5 @@ def messen(net, D, dev, alle=False, schwelle=.4):
 
 if __name__ == '__main__': # python paare.py [Netz]: wie gut liest das Netz die gesammelten Takte?
     import lernen
-    D = laden(); dev = lernen.geraet(); m = messen(lernen.laden(sys.argv[1] if len(sys.argv) > 1 else os.path.join(HIER, 'start.pt'), dev).eval(), D, dev, True) if D else sys.exit('Im Ordner paare liegt noch nichts.')
+    D = laden(); dev = lernen.geraet(); N = [x for x in sys.argv[1:] if not x.startswith('--')]; m = messen(lernen.laden(N[0] if N else os.path.join(HIER, 'start.pt'), dev).eval(), D, dev, True) if D else sys.exit('Im Ordner paare liegt noch nichts.')
     print(f"{m['takte']} Takte, {m['noten']} Noten: {100 * m['gut'] / max(1, m['noten']):.1f} % mit richtigem Wert gesehen, {m['zuviel']} erfunden")

@@ -7297,9 +7297,9 @@ var plaus = null, nq = null, scanChk = null; // showTab may run before this line
 const inCheck = () => activeTab === 'edit' || (activeTab === 'scan' && !!scanChk), checkBox = () => (scanChk ? $('scanChk') : document.body);
 function chkSync(m) { if (!scanChk || !scanCmp) return; if (m != null) scanCmp.at(m); clearTimeout(scanChk.t); scanChk.t = setTimeout(() => { if (!scanChk || !scanCmp) return; const s = JSON.stringify(editor.sc.parts) + JSON.stringify(editor.sc.meas || 0); if (s === scanChk.was) return; scanChk.was = s; scanCmp.refresh(JSON.parse(JSON.stringify(editor.sc))); }, 200); }
 // what is put right by hand stays on the device as a pair for training (js/lern.js)
-function lernKeep(list, how, old = null) {
+function lernKeep(list, how, old = null, by = null) {
   const S = editor.sc.scan, imgs = S && omrPages[S.id]; if (!imgs || settings.lern === false) return; const sc = editor.sc;
-  import('./lern.js').then((M) => M.keepBars(sc, imgs, old ? M.changedBars(old, sc) : list, how, scanBitmap)).then(() => spendeFresh()).catch((e) => console.warn('Trainingspaare:', e));
+  import('./lern.js').then((M) => M.keepBars(sc, imgs, old ? M.changedBars(old, sc) : list, how, scanBitmap, by)).then(() => spendeFresh()).catch((e) => console.warn('Trainingspaare:', e));
 }
 // changed later on, wherever that was: settings.lernLate 'ask' (default) | 'auto' | 'off'
 async function lernLater(sc, asked = false) {
@@ -7340,7 +7340,7 @@ function plausBox() {
       if (b.dataset.p === 'side') { chkEnd(); plausClose(); if (scanCmp) { scanCmp.side(true); scanCmp.flags(null); } return; }
       if (b.dataset.p === 'pin') { if (scanChk) scanChkOut('edit', plaus.i); else { settings.checkIn = 'scan'; saveSettings(); scanCheck(editor.sc.scan.id, null, plaus.i); } return; }
       if (b.dataset.p === 'out') { scanChkOut(b.dataset.to); return; }
-      if (b.dataset.p === 'undo') { editor.undo(); plausOpen({ from: plaus.i }); return; }
+      if (b.dataset.p === 'undo') { const old = JSON.parse(JSON.stringify(editor.sc)); editor.undo(); lernKeep(null, 'back', old); plausOpen({ from: plaus.i }); return; }
       if (b.dataset.p === 'auto') { const q = editor.sc.scan.auto[+b.dataset.i]; editor.staff = q.gi; editor.voice = q.v; editor.sel = q.ei; editor.anchor = null; editor.msel = []; editor.selByUser = true; editor.render(); editor.scrollToSel(); syncEditorUI(); const pic = c.querySelector('canvas'); if (pic) pic.classList.toggle('hidden', !plausPic(pic, q)); barDraw(c.querySelector('.nq-bar'), q, [{ gi: q.gi, v: q.v, ei: q.ei, color: '#7468ff' }], q.t[0] === '„');
         // the card shows this place now; the arrows lead back to the questions
         c.querySelector('details').open = false; const t = c.querySelector('.pl-t'); if (t) { t.querySelector('b').textContent = `Takt ${q.bar} · ${editor.staffLabel(q.gi)}`; t.querySelector('span').textContent = `Selbst berichtigt: ${q.t}. Stimmt das nicht, tippe die Note an und ändere sie.`; }
@@ -7443,18 +7443,19 @@ async function kiOpen() {
   const G = gather(); if (!G.out.length) { toast('Diese Stelle kann die App nicht einzeln ersetzen. Ändere sie über „Note ändern“.', 3500); return; }
   M.openKi({ sc: () => editor.sc, items: () => gather().out, here: G.here, about, pics: () => omrPages[S.id], bitmap: scanBitmap, esc, ico, toast, save: () => editor.save(), take: (l) => { if (editor.sc.scan && editor.sc.scan.id === S.id && plaus) kiTake(l, K); else if (sc0) toast('Inzwischen ist ein anderes Stück offen.', 2500); } });
 }
-// taken over like a correction by hand; not kept for training, because nobody has set these notes himself
+// taken over like a correction by hand. For training these bars are kept with a mark: read by a model, compared by the user
 function kiTake(l, K) {
-  editor.snapshot(); const S = editor.sc.scan, at = plaus.i, done = [], ask = []; let n = 0, first = null;
+  const before = JSON.parse(JSON.stringify(editor.sc)), good = []; editor.snapshot(); const S = editor.sc.scan, at = plaus.i, done = [], ask = []; let n = 0, first = null;
   // words first: a bar that is taken over may have more or fewer notes than before
   for (const z of l.filter((q) => q.word)) {
     const at = K.wordAt(editor.sc, z); if (!at) continue; if (z.state === 'new') { if (!K.putWord(editor.sc, z, z.voices)) continue; if (z.text) plausWords({ gi: z.gi, v: z.v, key: z.key, parts: at.parts, text: z.text }); } n++; first ??= z.m; if (z.ok) (S.ok || (S.ok = [])).push(z.ok);
   }
   for (const z of l.filter((q) => !q.word)) {
-    const old = z.state === 'new' ? JSON.parse(JSON.stringify(editor.sc)) : null; if (old && !K.putVoices(editor.sc, z.gi, z.m, z.voices)) continue; n++; first ??= z.m;
+    const old = z.state === 'new' ? JSON.parse(JSON.stringify(editor.sc)) : null; if (old && !K.putVoices(editor.sc, z.gi, z.m, z.voices)) continue; n++; first ??= z.m; if (!old) good.push({ gi: z.gi, m: z.m });
     (S.ok || (S.ok = [])).push(...[...plaus.list, ...(plaus.other || [])].flatMap((x) => [x, ...(x.peers || [])]).filter((q) => q.gi === z.gi && q.m === z.m && !KI_NO.test(q.type)).map((q) => q.id)); plaus.G.okBar(editor.sc, z.gi, z.m);
     if (old) { plaus.note = null; if (plausCarry(old) && plaus.note) { done.push(...plaus.note.done); ask.push(plaus.note); } }
   }
+  lernKeep(null, 'fix', before, 'ki'); if (good.length) lernKeep(good, 'ok', null, 'ki');
   const note = ask.length ? { ...ask[ask.length - 1], done } : null; editor.sel = Math.min(editor.sel, editor.ev.length - 1); editor.anchor = null; editor.msel = []; editor.changed(); plausOpen({ from: at, note }).then(() => { if (scanChk && first != null && !plaus) chkSync(first); });
   toast(`${n === 1 ? 'Eine Stelle' : n + ' Stellen'} übernommen. Rückgängig geht mit dem Pfeil.`, 3000);
 }
@@ -8618,7 +8619,7 @@ async function scanList() {
   $('omr').classList.toggle('omr-kept', !!L.length); const sum = L.reduce((a, r) => a + r.size, 0);
   box.innerHTML = L.length ? `<h3>Gescannte Noten <small>${mbOf(sum)} auf diesem Gerät</small></h3>` + L.map((r) => `<div class="od"><button class="od-go" data-go="${r.id}" title="Blatt und gelesene Noten vergleichen">${r.thumb ? `<img src="${url(r.thumb)}" alt="">` : '<span class="od-no"></span>'}<span><b>${esc(r.title)}</b><small>${new Date(r.at).toLocaleDateString('de-DE')} · ${r.pages === 1 ? '1 Seite' : r.pages + ' Seiten'} · ${mbOf(r.size)}</small></span><em>Vergleichen</em></button>
     <details data-id="${r.id}"${was === r.id ? ' open' : ''}><summary title="Mehr" aria-label="Mehr zu ${esc(r.title)}">⋯</summary><div><button data-ck="${r.id}">Prüfen</button><button data-ed="${r.id}">Noten öffnen</button><button data-sv="${r.id}">In Dateien speichern</button><button data-of="${r.id}">Original speichern</button><button data-re="${r.id}">Neu lesen</button><button class="od-x" data-del="${r.id}">Löschen</button></div></details></div>`).join('') : '';
-  const n = await countLern().catch(() => 0); if (L.length || n) box.insertAdjacentHTML('beforeend', `<details class="od-ln"><summary>Berichtigte Takte zum Trainieren <small>${n}</small></summary><p>Jeder Takt, den du beim Prüfen berichtigst oder bestätigst, wird mit seinem Ausschnitt vom Blatt gesammelt. Fehler, die dir erst später auffallen, zählen auch, egal ob du sie hier oder im Notensatz berichtigst. Damit lässt sich die Erkennung am PC weiter trainieren. ${gives() ? 'Neue Takte werden im Hintergrund hochgeladen (Einstellungen → Datenschutz).' : 'Alles bleibt auf diesem Gerät, bis du es speicherst.'}</p><label class="sw"><input type="checkbox" data-lern${settings.lern === false ? '' : ' checked'}><span>Sammeln</span></label><label class="srow">Später geänderte Takte <select data-late>${[['ask', 'Nachfragen'], ['auto', 'Automatisch ablegen'], ['off', 'Nicht sammeln']].map(([k, t]) => `<option value="${k}"${k === (settings.lernLate || 'ask') ? ' selected' : ''}>${t}</option>`).join('')}</select></label><div class="row-inline"><button class="btn" data-ln="zip"${n ? '' : ' disabled'}>${ico('download')} Als Datei speichern</button><button class="btn ghost" data-ln="del"${n ? '' : ' disabled'}>Löschen</button></div></details>`);
+  const n = await countLern().catch(() => 0); if (L.length || n) box.insertAdjacentHTML('beforeend', `<details class="od-ln"><summary>Berichtigte Takte zum Trainieren <small>${n}</small></summary><p>Jeder Takt, den du beim Prüfen berichtigst oder bestätigst, wird mit seinem Ausschnitt vom Blatt gesammelt. Fehler, die dir erst später auffallen, zählen auch, egal ob du sie hier oder im Notensatz berichtigst. Takte, die eine KI gelesen und du übernommen hast, sind gekennzeichnet. Damit lässt sich die Erkennung am PC weiter trainieren. ${gives() ? 'Neue Takte werden im Hintergrund hochgeladen (Einstellungen → Datenschutz).' : 'Alles bleibt auf diesem Gerät, bis du es speicherst.'}</p><label class="sw"><input type="checkbox" data-lern${settings.lern === false ? '' : ' checked'}><span>Sammeln</span></label><label class="srow">Später geänderte Takte <select data-late>${[['ask', 'Nachfragen'], ['auto', 'Automatisch ablegen'], ['off', 'Nicht sammeln']].map(([k, t]) => `<option value="${k}"${k === (settings.lernLate || 'ask') ? ' selected' : ''}>${t}</option>`).join('')}</select></label><div class="row-inline"><button class="btn" data-ln="zip"${n ? '' : ' disabled'}>${ico('download')} Als Datei speichern</button><button class="btn ghost" data-ln="del"${n ? '' : ' disabled'}>Löschen</button></div></details>`);
   box.classList.toggle('hidden', !L.length && !n);
 }
 $('omrDocs').onclick = async (e) => {

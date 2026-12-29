@@ -25,7 +25,10 @@ async function parcel(open, { n, size }) {
   }
   return out.length ? { list, text: JSON.stringify({ format: 'cantoro-paare', v: 1, paare: out }) } : null;
 }
-const openOnes = async () => (await allLern()).filter((r) => r.up !== r.at && r.up !== -1);
+// bars a language model has read are marked. An older worker drops the mark, so they wait until it says that it knows it
+let ki = null;
+const kiOk = async () => { if (ki == null) try { const r = await fetch(ZIEL.replace(/\/$/, '') + '/', { mode: 'cors', credentials: 'omit', referrerPolicy: 'origin', cache: 'no-store' }); if (r.ok) ki = (await r.json()).ki === true; } catch (e) { /* asked again next time */ } return ki === true; };
+const openOnes = async () => { const l = (await allLern()).filter((r) => r.up !== r.at && r.up !== -1); return l.some((r) => r.by) && !(await kiOk()) ? l.filter((r) => !r.by) : l; };
 const send = (text, keepalive = false) => fetch(ZIEL.replace(/\/$/, '') + '/paare', { method: 'POST', body: text, headers: { 'Content-Type': 'text/plain' }, mode: 'cors', credentials: 'omit', referrerPolicy: 'origin', cache: 'no-store', keepalive });
 // marks what has arrived; a bar put right again in the meantime counts as new
 async function done(list, bad = []) { const now = new Map((await allLern()).map((r) => [r.id, r])); await putLern(list.map((r, i) => [r, i]).filter(([r]) => now.has(r.id) && now.get(r.id).at === r.at).map(([r, i]) => ({ ...now.get(r.id), up: bad.includes(i) ? -1 : r.at }))); }

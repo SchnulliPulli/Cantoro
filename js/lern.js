@@ -45,22 +45,24 @@ export async function laterBars(sc) {
 /** changes that were no reading errors are not offered again */
 export async function notRead(id, list) { const r = await getScan(id); if (r) await putScan({ ...r, no: { ...(r.no || {}), ...Object.fromEntries(list.map((q) => [q.gi + ':' + q.k, q.sig])) } }); }
 let line = Promise.resolve();
-// list: [{ gi, m }]; how: 'fix' put right, 'ok' confirmed. bitmap(im, x, y, w, h) gives a piece of a page
-export function keepBars(sc, imgs, list, how, bitmap) {
+// list: [{ gi, m }]; how: 'fix' put right, 'ok' confirmed, 'back' undone: only takes away what is as it was read. by: 'ki' a language model
+// read it and the user compared it with the sheet (js/kiui.js), so that training can leave it out. bitmap(im, x, y, w, h) gives a piece of a page
+export function keepBars(sc, imgs, list, how, bitmap, by = null) {
   const S = sc.scan; if (!S || !S.id || !S.bars || !imgs || !list.length) return line;
   const now = JSON.parse(JSON.stringify(sc));
   return (line = line.then(async () => {
     const L = layout(now), late = list.every((q) => q.k != null); if (!late && L.nMeas !== S.bars.length) return; // bars were put in or taken out: the places do not fit any more
-    const r = await getScan(S.id), first = r ? JSON.parse(r.first) : null, F = first && layout(first), out = [], gone = [];
+    const r = await getScan(S.id), first = r ? JSON.parse(r.first) : null, F = first && layout(first), out = [], gone = [], had = how === 'ok' ? new Map((await allLern()).map((q) => [q.id, q])) : null;
     for (const { gi, m, k = m, bar = S.bars[m] } of list) {
       const b = framed(bar, gi), st = b && b.slice(3).find((q) => q[0] === gi), im = b && imgs[b[0]]; if (!st || !im) continue;
       const id = `${S.id}:${gi}:${k}`, ev = barOf(now, L, gi, m), old = F && (late || F.nMeas === L.nMeas) ? barOf(first, F, gi, k) : null;
-      if (how === 'fix' && old && same(old, ev)) { gone.push(id); continue; } // taken back
+      if (how !== 'ok' && old && same(old, ev)) { gone.push(id); continue; } if (how === 'back') continue; // taken back
+      const was = had && had.get(id), ki = by || (was && was.by && same(was.ev, ev) ? was.by : null);
       const h = st[2] - st[1], x0 = Math.max(0, Math.round(b[1] - h)), x1 = Math.min(im.w, Math.round(b[2] + h)), y0 = Math.max(0, Math.round(st[1] - h * 1.6)), y1 = Math.min(im.h, Math.round(st[2] + h * 1.6)), w = x1 - x0, hh = y1 - y0; if (w < 20 || hh < 20) continue;
       const c = document.createElement('canvas'); c.width = w; c.height = hh; const p = await bitmap(im, x0, y0, w, hh); c.getContext('2d').drawImage(p, 0, 0); if (p.close) p.close();
       const blob = await new Promise((ok) => c.toBlob(ok, 'image/png')); c.width = c.height = 0; if (!blob) continue;
       const rel = (l) => l && l.map((v) => v.map((e) => (e.x != null ? { ...e, x: e.x - x0 } : e))), [beats, beatType] = L.mTime[m];
-      out.push({ id, at: Date.now(), how, w, h: hh, bar: [Math.round(b[1]) - x0, Math.round(b[2]) - x0], staff: [st[1] - y0, st[2] - y0], clef: clefAt(L.staves[gi].s, L.mStart[m]), fifths: normKey((L.mKey[m] || 0) + partKeyShift(now, L.staves[gi].pi)), beats, beatType, len: L.mLen[m], ev: rel(ev), old: rel(old), blob });
+      out.push({ id, at: Date.now(), how, ...(ki ? { by: ki } : {}), w, h: hh, bar: [Math.round(b[1]) - x0, Math.round(b[2]) - x0], staff: [st[1] - y0, st[2] - y0], clef: clefAt(L.staves[gi].s, L.mStart[m]), fifths: normKey((L.mKey[m] || 0) + partKeyShift(now, L.staves[gi].pi)), beats, beatType, len: L.mLen[m], ev: rel(ev), old: rel(old), blob });
     }
     if (out.length) await putLern(out); if (gone.length) await dropLern(gone);
   }).catch((e) => console.warn('Trainingspaare:', e)));

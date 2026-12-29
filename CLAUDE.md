@@ -37,7 +37,7 @@ Anleitung: `tests/scan/README.md`. Kurz:
 | `js/omrtext.js`, `js/spell.js` | Titel, Liedtext und Angaben |
 | `js/plausible.js`, `js/plausauto.js`, `js/gleich.js`, `js/lesart.js` | Fragen nach dem Scan, automatische Korrekturen, gleiche Stellen, andere Lesarten |
 | `js/ki.js`, `js/kiui.js` | „KI fragen“ in der Prüfung: Bild und feste Anweisung für ein Sprachmodell, Antwort prüfen und übernehmen. Die App sendet selbst nichts, die Antwort ist fremde Eingabe (Test: `node tests/ki.test.mjs`) |
-| `js/lern.js`, `js/nachtrag.js`, `js/spende.js`, `cloudflare/` | berichtigte Takte sammeln und mit Zustimmung (`js/datenschutz.js`) hochladen |
+| `js/lern.js`, `js/nachtrag.js`, `js/spende.js`, `cloudflare/` | berichtigte Takte sammeln und mit Zustimmung (`js/datenschutz.js`) hochladen. `by: 'ki'` = von einer KI gelesen und übernommen; wird erst hochgeladen, wenn der Worker das kennt (`ki: true` an seiner Adresse), und beim Training nie als Maßstab benutzt |
 | `training/` | Netz nachtrainieren (Python), eigene Anleitung im Ordner |
 
 Gemessen und verworfen (nicht noch einmal versuchen): Durchscheinende Rückseite aus dem Bild entfernen (frisst Notenlinien und Punkte), blasse Köpfe nachträglich streichen, die ganze Seite in anderer Größe noch einmal lesen. Wölbung und Schatten am Falz gleicht die Erkennung schon aus. Den Text einer ganzen Seite in Streifen lesen: nur bei Partituren (`sparse` in `js/omrtext.js`), bei Liedern liest er sonst anders. Nach dem Netz ist die Texterkennung am PC der langsamste Teil, nicht die Grafikkarte.

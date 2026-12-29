@@ -333,7 +333,7 @@ Taktart und Auftakt änderst du auch dort, für einen Takt oder ab hier. Fertige
 2. Die Antwort kopieren und **Antwort einfügen** tippen.
 3. Jede Stelle mit dem Blatt vergleichen und übernehmen, was stimmt.
 
-Takte, die nicht aufgehen, nimmt Cantoro nicht an. Auch eine KI verliest sich, sieh also genau hin. Cantoro schickt selbst nichts ab: Was du weitergibst, sieht der Anbieter der KI. Im Einsteiger-Modus fehlt der Knopf.`],
+Takte, die nicht aufgehen, nimmt Cantoro nicht an. Auch eine KI verliest sich, sieh also genau hin. Cantoro schickt selbst nichts ab: Was du weitergibst, sieht der Anbieter der KI. Übernommene Takte zählen beim Sammeln fürs Training mit und sind dort als „KI“ gekennzeichnet. Im Einsteiger-Modus fehlt der Knopf.`],
     ['Vergleichen', 'Unter **Gescannte Noten** bleiben Original und gelesene Noten zusammen gespeichert. **Vergleichen** zeigt sie unter- oder nebeneinander.'],
     ['Was oft schiefgeht', `Schwierig sind gemischte Triolen, Quintolen, sehr kurze Bögen, dichte Klaviersätze und die letzten Noten einer Seite. Höre das Stück nach dem Erkennen einmal an, Fehler fallen so am schnellsten auf.
 

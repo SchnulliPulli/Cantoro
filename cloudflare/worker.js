@@ -56,7 +56,7 @@ const in64 = (b) => { let s = ''; for (let i = 0; i < b.length; i += 8192) s += 
 /** aus dem, was ankommt, wird ein neues, geprüftes Paar */
 export function paar(r) {
   muss(r && typeof r === 'object', 'Paar'); muss(typeof r.id === 'string' && /^[a-f0-9]{24}$/.test(r.id), 'id'); const png = reinesPng(aus64(r.png));
-  return { id: r.id, at: zahl(r.at, 1.6e12, 4e12, 'at'), how: eins(r.how, ['fix', 'ok'], 'how'), w: png.w, h: png.h, bar: strecke(r.bar, 'bar'), staff: strecke(r.staff, 'staff'), clef: eins(r.clef, SCHLUESSELNAMEN, 'clef'), fifths: zahl(r.fifths, -7, 7, 'fifths'),
+  return { id: r.id, at: zahl(r.at, 1.6e12, 4e12, 'at'), how: eins(r.how, ['fix', 'ok'], 'how'), ...(r.by != null ? { by: eins(r.by, ['ki'], 'by') } : {}), w: png.w, h: png.h, bar: strecke(r.bar, 'bar'), staff: strecke(r.staff, 'staff'), clef: eins(r.clef, SCHLUESSELNAMEN, 'clef'), fifths: zahl(r.fifths, -7, 7, 'fifths'),
     beats: zahl(r.beats, 1, 64, 'beats'), beatType: zahl(r.beatType, 1, 64, 'beatType'), len: zahl(r.len, 0, 5000, 'len'), ev: stimmen(r.ev, 'ev'), old: r.old ? stimmen(r.old, 'old') : null, png: in64(png.b) };
 }
 
@@ -139,7 +139,7 @@ export default {
         if (req.method === 'DELETE') { await env.PAARE.delete(k); return antwort({ ok: 1 }, 200, von); }
         if (req.method === 'GET') { const t = await env.PAARE.get(k); return t == null ? antwort({ fehler: 'nicht da' }, 404, von) : new Response(t, { headers: { ...kopf(von), 'Content-Type': 'application/json; charset=utf-8', 'Content-Disposition': 'attachment' } }); }
       }
-      if (url.pathname === '/' && req.method === 'GET') return antwort({ cantoro: 'bereit', speicher: !!env.PAARE, schluessel: !!env.SCHLUESSEL && env.SCHLUESSEL.length >= 16, google: googleDa(env) }, 200, von);
+      if (url.pathname === '/' && req.method === 'GET') return antwort({ cantoro: 'bereit', speicher: !!env.PAARE, schluessel: !!env.SCHLUESSEL && env.SCHLUESSEL.length >= 16, google: googleDa(env), ki: true }, 200, von);
       return antwort({ fehler: 'gibt es nicht' }, 404, von);
     } catch (e) {
       if (e instanceof Falsch) return antwort({ fehler: e.message }, 400, von);

@@ -26,7 +26,7 @@ Im Worker:
 Die Adresse des Workers steht oben auf seiner Seite, etwa `https://cantoro-paare.DEIN-NAME.workers.dev`. Im Browser geöffnet, muss dort stehen:
 
 ```
-{"cantoro":"bereit","speicher":true,"schluessel":true,"google":false}
+{"cantoro":"bereit","speicher":true,"schluessel":true,"google":false,"ki":true}
 ```
 
 ## 6. In der App eintragen

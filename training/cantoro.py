@@ -108,7 +108,7 @@ def vergleich(a):
         if g < 300: plus.pop(); sag('  Das sind zu wenige Takte für ein Urteil, sie zählen im Ergebnis nicht mit. Lege mehr Scans dazu.')
     for q in T: sag(f"  {os.path.basename(q['seiten'][0][0]):24s} Töne {100 * R.get((q['id'], 'alt'), {}).get('ton', 0):5.1f} -> {100 * R.get((q['id'], 'neu'), {}).get('ton', 0):5.1f} · mit Wert {100 * R.get((q['id'], 'alt'), {}).get('wert', 0):5.1f} -> {100 * R.get((q['id'], 'neu'), {}).get('wert', 0):5.1f} · Takte gehen auf {R.get((q['id'], 'alt'), {}).get('geht', 0)} -> {R.get((q['id'], 'neu'), {}).get('geht', 0)}")
     import paare as pa; D = pa.laden()
-    if any(pa.pruef(k) for k in D): # berichtigte Takte, die nie gelernt wurden: die Lösung ist bekannt
+    if any(pa.pruef(k, D[k][0]) for k in D): # berichtigte Takte, die nie gelernt wurden: die Lösung ist bekannt
         from lernen import geraet, laden
         dev = geraet(a.geraet); x, y = (pa.messen(laden(f, dev).eval(), D, dev) for f in (START, q_)); u, v = (100 * m['gut'] / max(1, m['noten']) for m in (x, y))
         sag(f"Berichtigte Takte ({x['takte']} zurückgehalten, {x['noten']} Noten) · Noten mit Wert gesehen: alt {u:.1f} %, neu {v:.1f} % · erfunden: alt {x['zuviel']}, neu {y['zuviel']}")
@@ -134,6 +134,7 @@ BEF = dict(einrichten=einrichten, seiten=seiten, grund=grund, scans=scans, paare
 def main():
     p = argparse.ArgumentParser(description=__doc__); p.add_argument('befehl', nargs='?', choices=BEF); f = p.add_argument
     f('--stunden', type=float, default=8, help='Dauer des Grundtrainings, das Feintraining dauert halb so lang'); f('--seiten', type=int, default=8000, help='künstliche Seiten'); f('--scanseiten', type=int, default=1600, help='höchstens so viele Scanseiten lesen'); f('--jedatei', type=int, default=12, help='höchstens so viele Seiten aus einer Datei')
+    f('--ohne-ki', action='store_true', help='Takte weglassen, die eine KI gelesen hat')
     f('--pruefseiten', type=int, default=60); f('--lr', type=float, default=6e-4); f('--stapel', type=int, help='Ausschnitte je Schritt, sonst nach Speicher der Karte'); f('--geraet', help='cuda oder cpu'); f('--kein-browser', action='store_true'); a = p.parse_args()
     if not a.befehl:
         print(f"""
