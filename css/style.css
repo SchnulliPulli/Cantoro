@@ -2507,6 +2507,9 @@ body.tm-on :is(#plausCard, #nq) { display: none !important; }
 .dv-star { min-width: 34px; font-size: 20px; padding: 0 4px; }
 .dv-stamps { position: absolute; z-index: 9; left: var(--mid); transform: translateX(-50%); top: calc(8px + var(--dv-top, 0px)); display: grid; grid-template-columns: repeat(auto-fill, minmax(54px, 1fr)); gap: 6px; width: min(560px, calc(100% - var(--sl) - var(--sr) - 16px)); max-height: min(330px, 50dvh); box-sizing: border-box; padding: 10px; border-radius: 14px; background: var(--panel); border: 1px solid var(--line2); box-shadow: 0 16px 40px #000a; } .dv-shapes { width: min(380px, calc(100% - 16px)); }
 .dv-pick { flex-wrap: wrap; justify-content: center; width: max-content; max-width: min(520px, calc(100% - var(--sl) - var(--sr) - 16px)); }
+/* the grid that tells where the S Pen is: what Chrome selects in it must not be seen */
+.pen-glass, .pen-glass * { -webkit-text-fill-color: transparent; }
+.pen-glass::selection, .pen-glass *::selection { background: transparent; background-color: rgba(0, 0, 0, 0); color: transparent; -webkit-text-fill-color: transparent; text-shadow: none; }
 /* a pen writes: fingers move the sheet */
 .docview.pen-rub .dv-t[data-t=erase] { outline: 2px solid var(--accent); outline-offset: -2px; }
 .docview:is(.pen-only, .pen-near) :is(.dv-scroll, .dv-an, .dv-page-el) { touch-action: none !important; }

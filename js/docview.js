@@ -597,6 +597,12 @@ export class DocView {
   penNear(ms = 700) { return this.penDown || performance.now() - this.penAt < ms; }
   setPenOnly(on) { this.penOnly = !!on; this.root.classList.toggle('pen-only', this.penOnly); }
   penOpens() { return !this.edit && !this.perf && this.tool === 'none' && !(this.extra && this.extra.penStay && this.extra.penStay()); }
+  /** the pen has begun: the tools come with it, right after the first dot is painted. They lie over the sheet, nothing moves.
+   *  Not where they would open under the pen (the next stroke would hit a button): there they wait until it rests */
+  penOpen(y) {
+    if (!this.penOpens()) return; const r = this.root.getBoundingClientRect(); if (y < r.top + 90 || y > r.bottom - 150) return;
+    requestAnimationFrame(() => { if (!this.rec || !this.penOpens()) return; const at = this.rubP; this.setEdit(true, 'pen'); if (at) this.rubAt({ clientX: at[0], clientY: at[1] }); }); // the ring of the eraser stays
+  }
   bindPen() {
     const sc = this.scroller; let over = 0, away = 0;
     const near = (on) => this.root.classList.toggle('pen-near', on);
@@ -618,7 +624,7 @@ export class DocView {
       aim: (e) => this.rubAt(e), hide: () => this.rubAt(null), lift: () => { at = null; }, did: () => this.erasing, back: () => { this.doUndo(); this.redo = []; this.erasing = false; },
       start: () => { this.erasing = false; at = null; box.clear(); this.root.classList.add('pen-rub'); },
       rub: (e) => {
-        this.rubAt(e); const P = page(e); if (!P) { at = null; return; } const b = rect(P), [x, y] = this.inv(P, (e.clientX - b.left) / b.width, (e.clientY - b.top) / b.height), R = this.rubR(P), o = at && at.P === P ? at : { x, y };
+        if (!this.edit) this.penOpen(e.clientY); this.rubAt(e); const P = page(e); if (!P) { at = null; return; } const b = rect(P), [x, y] = this.inv(P, (e.clientX - b.left) / b.width, (e.clientY - b.top) / b.height), R = this.rubR(P), o = at && at.P === P ? at : { x, y };
         const n = Math.min(40, Math.ceil(Math.hypot(x - o.x, (y - o.y) / P.own) / (R * 0.8))) || 1; for (let j = 1; j <= n; j++) this.eraseAt(P, o.x + ((x - o.x) * j) / n, o.y + ((y - o.y) * j) / n); at = { P, x, y };
       },
       end: () => { if (this.erasing) this.save(); this.erasing = false; at = null; this.rubAt(null); this.root.classList.remove('pen-rub'); },
@@ -964,7 +970,7 @@ export class DocView {
       // the pen draws even in "Ansehen" (a pen is for writing); in a layer it has opened, fingers and the palm do not count
       if (tool === 'none' && e.pointerType === 'pen' && !this.perf) tool = 'pen'; if (this.perf) tool = 'none';
       if (tool === 'none' || tool === 'link') return;
-      const pen = e.pointerType === 'pen'; if (!pen && (this.penOnly || this.penNear()) && e.pointerType === 'touch') return;
+      const pen = e.pointerType === 'pen'; if (pen) this.penOpen(e.clientY); if (!pen && (this.penOnly || this.penNear()) && e.pointerType === 'touch') return;
       if (cur && !pen) return; // one stroke at a time
       e.preventDefault();
       try { an.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
@@ -1021,7 +1027,7 @@ export class DocView {
         this.tapAt = tap ? { t: now, x: e.clientX, y: e.clientY, n: down.n } : null;
       }
       pid = null; P.now = null; this.rubAt(null);
-      if (e.pointerType === 'pen') { // the tools come once the pen rests: the sheet must not move between two strokes
+      if (e.pointerType === 'pen') { // if the tools are not there yet, they come once the pen rests
         clearTimeout(this.penT); if (this.wait) { this.wait = false; this.penT = setTimeout(() => { this.layout(); this.goTo(this.cur || 0, 0, true); }, 700); }
         else if (this.penOpens()) this.penT = setTimeout(() => { if (this.rec && !this.penDown && this.penOpens()) this.setEdit(true, 'pen'); }, 600);
       }

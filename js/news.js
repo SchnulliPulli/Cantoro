@@ -1,6 +1,10 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 220, items: [
+    'Noten, S Pen: Beim Radieren mit der Taste erscheint keine blaue Markierung mehr auf dem Blatt.',
+    'Noten: Die Leiste mit den Werkzeugen ist jetzt sofort da, sobald der Stift schreibt oder radiert.',
+  ] },
   { v: 219, items: [
     'Noten, S Pen: Der Radierer folgt dem Stift jetzt auch, wenn du bei gedrückter Taste auf dem Glas reibst, und verschwindet danach wieder.',
     'Metronom: Handys und Tablets können jeden Schlag auch vibrieren, auf Wunsch ganz ohne Ton. Einstellen in Tools beim Metronom und in Noten unter Mitlaufen, jeweils bei „Schlag“. iPhone und iPad erlauben das nicht.',
