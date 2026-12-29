@@ -336,7 +336,7 @@ Taktart und Auftakt änderst du auch dort, für einen Takt oder ab hier. Fertige
 
 1. **Bild** und **Anweisung** in den Chat mit der KI geben. Am Handy geht beides zusammen mit **An eine App senden**. Bis zu zwölf Stellen passen in eine Anfrage: zuerst die unklaren Takte, dann die Kleinigkeiten, also einzelne Noten und Wörter im Liedtext.
 2. Die Antwort kopieren und **Antwort einfügen** tippen.
-3. Jede Stelle mit dem Blatt vergleichen und übernehmen, was stimmt.
+3. Jede Stelle mit dem Blatt vergleichen und anhaken, was stimmt. Weiß die KI nicht weiter, kannst du damit auch bestätigen, was Cantoro schon richtig gelesen hat.
 
 Takte, die nicht aufgehen, nimmt Cantoro nicht an. Auch eine KI verliest sich, sieh also genau hin. Cantoro schickt selbst nichts ab: Was du weitergibst, sieht der Anbieter der KI. Übernommene Takte zählen beim Sammeln fürs Training mit und sind dort als „KI“ gekennzeichnet. Im Einsteiger-Modus fehlt der Knopf.`],
     ['Vergleichen', 'Unter **Gescannte Noten** bleiben Original und gelesene Noten zusammen gespeichert. **Vergleichen** zeigt sie unter- oder nebeneinander.'],

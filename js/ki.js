@@ -99,13 +99,16 @@ export const joined = (l) => l.reduce((a, s) => a + (a && !/-$/.test(a) ? ' ' : 
 
 const SHARPS = ['F#', 'C#', 'G#', 'D#', 'A#', 'E#', 'B#'], FLATS = ['Bb', 'Eb', 'Ab', 'Db', 'Gb', 'Cb', 'Fb'];
 const keyText = (f) => (!f ? 'keine Vorzeichen' : `${Math.abs(f)} ${f > 1 ? 'Kreuze' : f > 0 ? 'Kreuz' : 'Be'} (${(f > 0 ? SHARPS : FLATS).slice(0, Math.abs(f)).join(', ')})`);
+// which note of the bar is meant, in words: "2 von 3 (A4)"
+function noteNo(ev, at, L, sc, q) { const p = at.parts[0], l = ((L.pv[q.v] || [])[q.gi] || []).filter((z) => z.first && z.t > L.mStart[q.m] - 0.5 && z.t < L.mStart[q.m] + L.mLen[q.m] - 0.5 && !z.e.rest && !z.e.gr), i = p ? l.findIndex((z) => z.ei === p.ei) : -1; if (i < 0) return 'ohne Text'; const w = spell(l[i].e.n[0].m, keyAt(sc, L, q.gi, q.m), l[i].e.n[0].p || 0); return `${i + 1} von ${l.length} (${w.step}${ACC[w.alter]}${w.oct})`; }
+const EX = { line: 'G4:4. A4:8 B4:2', text: 'se-lig' }, HEAD = 'Du bist ein sehr genauer Notenleser.'; // the example in the request
 /** the request for a round. items: [{ gi, m, name, msg }] bars, or words (see above) with { alt: [words] } */
 export function request(sc, id, items) {
   let all = null; const L = layout(sc), W = items.filter((q) => q.word).length, B = items.length - W, count = (k, a, b) => (k === 1 ? a : `${k} ${b}`), one = items.map((q, i) => {
     if (q.word) {
       const at = wordAt(sc, q, (all ||= wordsOf(sc))) || { parts: [], before: '', after: '' }, ev = evOf(sc, q), n = at.parts.length, verse = q.key === 'lyr' ? 1 : +q.key.slice(2);
       return `### Ausschnitt ${i + 1} (Takt ${measNo(L, q.m)}, ${q.name}): Liedtext
-- ${q.text ? `Bisher gelesen: "${joined(at.parts.map((p) => ev[p.ei][q.key] || ''))}"` : 'Bisher gelesen: nichts, unter einer Note fehlt eine Silbe'}. Platz für ${n === 1 ? 'eine Silbe' : n + ' Silben'}${verse > 1 ? `. Gemeint ist die ${verse}. Textzeile` : ''}
+- ${q.text ? `Bisher gelesen: "${joined(at.parts.map((p) => ev[p.ei][q.key] || ''))}"` : `Bisher gelesen: nichts. Es geht um die Note ${noteNo(ev, at, L, sc, q)}: Steht unter ihr eine Silbe? Wenn nicht (die vorige Silbe klingt weiter), ist die Antwort "text":""`}. Platz für ${n === 1 ? 'eine Silbe' : n + ' Silben'}${verse > 1 ? `. Gemeint ist die ${verse}. Textzeile` : ''}
 ${at.before || at.after ? `- Davor steht: "${at.before}". Danach steht: "${at.after}"\n` : ''}- Unklar: ${String(q.msg || 'Das Wort war schwer zu lesen.').replace(/\s+/g, ' ')}
 ${q.alt && q.alt.length ? `- Vermutung: ${q.alt.join('  oder  ')}\n` : ''}`;
     }
@@ -116,7 +119,7 @@ ${q.alt && q.alt.length ? `- Vermutung: ${q.alt.join('  oder  ')}\n` : ''}`;
 - Unklar: ${String(q.msg || 'Die Notenwerte waren schwer zu lesen.').replace(/\s+/g, ' ')}
 ${l.map((s, v) => (s ? `- Bisher gelesen, Stimme ${v + 1}: ${s}\n` : '')).join('')}${alt.length ? `- Andere mögliche Lesarten: ${alt.join('  oder  ')}\n` : ''}`;
   });
-  return `Du bist ein sehr genauer Notenleser. Im beigefügten Bild ${items.length === 1 ? 'ist ein Ausschnitt' : `sind ${items.length} Ausschnitte`} aus einem eingescannten Notenblatt zu sehen, links oben nummeriert${W ? `: ${B ? `${count(B, 'ein Takt', 'Takte')} zum Notenlesen und ` : ''}${count(W, 'ein Wort', 'Wörter')} im Liedtext` : ''}. Eine Noten-Erkennung war sich dort nicht sicher. Lies jeden Ausschnitt selbst vom Bild ab und berichtige die bisherige Lesung.
+  return `${HEAD} Im beigefügten Bild ${items.length === 1 ? 'ist ein Ausschnitt' : `sind ${items.length} Ausschnitte`} aus einem eingescannten Notenblatt zu sehen, links oben nummeriert${W ? `: ${B ? `${count(B, 'ein Takt', 'Takte')} zum Notenlesen und ` : ''}${count(W, 'ein Wort', 'Wörter')} im Liedtext` : ''}. Eine Noten-Erkennung war sich dort nicht sicher. Lies jeden Ausschnitt selbst vom Bild ab und berichtige die bisherige Lesung.
 
 ## So gehst du vor
 1. Lies nur den hellen Teil des Ausschnitts. Die blassen Ränder gehören zu den Nachbartakten.
@@ -146,9 +149,10 @@ Jede Stimme ist eine Zeile, die Zeichen sind durch Leerzeichen getrennt: Tonname
 ## Antwort
 Antworte nur mit einem Codeblock in genau diesem Aufbau, mit jedem Ausschnitt einmal, auch wenn die bisherige Lesung stimmt. "hinweis" ist ein kurzer Satz, was anders ist.
 \`\`\`json
-{"cantoro":1,"id":"${id}","takte":[{"nr":1,"sicher":true,"stimmen":["G4:4. A4:8 B4:2"],"hinweis":""}${W ? ',{"nr":2,"sicher":true,"text":"se-lig","hinweis":""}' : ''}]}
+{"cantoro":1,"id":"${id}","takte":[${[B && { nr: items.findIndex((q) => !q.word) + 1, sicher: true, stimmen: [EX.line], hinweis: '' }, W && { nr: items.findIndex((q) => q.word) + 1, sicher: true, text: EX.text, hinweis: '' }].filter(Boolean).sort((a, b) => a.nr - b.nr).map((q) => JSON.stringify(q)).join(',')}]}
 \`\`\`
-${W ? 'Bei einem Takt steht "stimmen", bei Liedtext steht "text".\n' : ''}
+"nr" ist die Nummer des Ausschnitts, nicht die Taktzahl.${W ? ' Bei einem Takt steht "stimmen", bei Liedtext steht "text".' : ''}
+
 ## Die Ausschnitte
 ${one.join('\n')}`.trim() + '\n';
 }
@@ -159,19 +163,32 @@ export function answer(text) {
   const clean = (s) => s.replace(/[“”„‟]/g, '"').replace(/[\u00a0\u2009\u202f]/g, ' ').replace(/,\s*([}\]])/g, '$1'), tries = [...text.matchAll(/```[a-z]*\s*([\s\S]*?)```/gi)].map((q) => q[1]); tries.reverse(); tries.push(text);
   let j = null; for (const t of tries) { const a = t.search(/[{[]/), z = Math.max(t.lastIndexOf('}'), t.lastIndexOf(']')); if (a < 0 || z <= a) continue; const s = t.slice(a, z + 1); for (const x of [s, clean(s)]) { try { j = JSON.parse(x); break; } catch (e) { /* the next way */ } } if (j) break; }
   const l = Array.isArray(j) ? j : j && (j.takte || j.bars); if (!Array.isArray(l) || !l.length) throw new Error('Darin ist keine Antwort im verlangten Format. Kopiere den ganzen Codeblock der KI.');
-  const bars = l.slice(0, 64).filter((q) => q && typeof q === 'object' && +q.nr > 0).map((q) => ({ nr: +q.nr, sure: q.sicher !== false && q.sicher !== 'false', lines: (Array.isArray(q.stimmen) ? q.stimmen : [q.stimmen]).filter((s) => typeof s === 'string').slice(0, 8), text: typeof q.text === 'string' ? q.text.slice(0, 200) : null, note: typeof q.hinweis === 'string' ? q.hinweis.slice(0, 200) : '' }));
-  if (!bars.length) throw new Error('Darin steht kein Takt.'); return { id: typeof j.id === 'string' ? j.id : '', bars };
+  const bars = l.slice(0, 64).filter((q) => q && typeof q === 'object' && (parseInt(q.nr, 10) > 0 || q.stimmen || q.text != null)).map((q) => ({ nr: parseInt(q.nr, 10) || 0, sure: q.sicher !== false && q.sicher !== 'false', lines: (Array.isArray(q.stimmen) ? q.stimmen : [q.stimmen]).filter((s) => typeof s === 'string').slice(0, 8), text: typeof q.text === 'string' ? q.text.slice(0, 200) : null, note: typeof q.hinweis === 'string' ? q.hinweis.slice(0, 200) : '' }));
+  if (!bars.length) throw new Error('Darin steht kein Takt.');
+  // the clipboard still holds the request: its example is no answer
+  if (text.includes(HEAD) && bars.every((b) => b.text === EX.text || b.lines[0] === EX.line)) throw new Error('Das ist die Anweisung, nicht die Antwort. Kopiere im Chat, was die KI geschrieben hat.'); return { id: typeof j.id === 'string' ? j.id : '', bars };
+}
+// which answer belongs to which place. Models now and then write the number of the bar instead of the number of the picture, or count anew
+function pairs(sc, L, items, bars) {
+  const fits = (q, b) => (q.word ? b.text != null : b.lines.length > 0), out = items.map((q, i) => bars.find((b) => b.nr === i + 1 && fits(q, b)) || null), free = () => bars.filter((b) => !out.includes(b) && !out.some((o) => o && o.nr === b.nr && o.nr > 0));
+  items.forEach((q, i) => { if (!out[i]) out[i] = free().find((b) => fits(q, b) && b.nr === measNo(L, q.m)) || null; });
+  for (const word of [false, true]) { const I = items.map((q, i) => i).filter((i) => !out[i] && !!items[i].word === word), F = free().filter((b) => fits({ word }, b)); if (I.length && I.length === F.length) I.forEach((i, k) => { out[i] = F[k]; }); }
+  return out.map((b, i) => b || bars.find((x) => x.nr === i + 1) || null);
 }
 /** what the answer means for the piece: per bar of the round { q, state: 'new' | 'same' | 'unsure' | 'bad' | 'none', voices, why, note, moved } and the piece with it */
 export function compare(sc, round, ans) {
   const out = cp(sc), L = layout(sc), all = round.items.some((q) => q.word) ? wordsOf(sc) : null;
   // words first: their notes are counted, and a corrected bar may have more or fewer of them
-  const list = [], jobs = round.items.map((q, i) => [q, i]).sort((a, b) => !!b[0].word - !!a[0].word); for (const [q, i] of jobs) list[i] = one(q, i);
+  const list = [], mine = pairs(sc, L, round.items, ans.bars), jobs = round.items.map((q, i) => [q, i]).sort((a, b) => !!b[0].word - !!a[0].word); for (const [q, i] of jobs) list[i] = one(q, i);
   function one(q, i) {
-    const a = ans.bars.find((b) => b.nr === i + 1), at = q.word ? wordAt(sc, q, all) : null, was = q.word ? asRead(sc, q, at) : linesOf(sc, q.gi, q.m, L), r = { q, state: 'none', note: a ? a.note : '', moved: !q.word && !!was && was.join('|') !== q.was }; if (!a) return r;
+    const a = mine[i], at = q.word ? wordAt(sc, q, all) : null, was = q.word ? asRead(sc, q, at) : linesOf(sc, q.gi, q.m, L), r = { q, state: 'none', note: a ? a.note : '', moved: !q.word && !!was && was.join('|') !== q.was, can: !!was, old: q.word && was ? joined(was) : undefined }; if (!a) return r;
     if (q.word) {
       if (!was) return { ...r, state: 'bad', why: 'Der Text wurde hier inzwischen geändert' };
-      try { if (a.text == null) throw new Error('Dazu fehlt der Text in der Antwort'); r.voices = syllables(a.text, at.parts); r.old = joined(was); r.neu = joined(r.voices); putWord(out, q, r.voices, at); r.state = r.old === r.neu ? 'same' : 'new'; if (!a.sure) r.unsure = true; } catch (e) { r.state = a.sure ? 'bad' : 'unsure'; r.voices = null; r.why = e.message; }
+      try { if (a.text == null) throw new Error('Dazu fehlt der Text in der Antwort');
+        if (!q.text) { // a note without a syllable: there may be none, or the one that was read stands at the next note already
+          const ev = evOf(sc, q), nx = ev.slice(at.parts[0].ei + 1).find((e) => !e.rest && !e.gr), bare = (s) => plain(s).toLowerCase().replace(/[^\p{L}\p{N}]/gu, ''), t = bare(a.text), next = !!t && !!nx && !!nx[q.key] && bare(nx[q.key]) === t; if (!t || next) { r.voices = ['']; r.neu = ''; r.none = next ? 'next' : 'none'; r.next = next ? nx[q.key] : ''; r.state = 'same'; if (!a.sure) r.unsure = true; return r; }
+        }
+        r.voices = syllables(a.text, at.parts); r.old = joined(was); r.neu = joined(r.voices); putWord(out, q, r.voices, at); r.state = r.old === r.neu ? 'same' : 'new'; if (!a.sure) r.unsure = true; } catch (e) { r.state = a.sure ? 'bad' : 'unsure'; r.voices = null; r.why = e.message; }
       return r;
     }
     if (!was) return { ...r, state: 'bad', why: 'Dieser Takt lässt sich nicht einzeln ersetzen' };

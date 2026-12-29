@@ -32,7 +32,7 @@ test('nonsense is refused with a reason', () => {
 });
 test('the request says what is needed', () => {
   const t = request(piece(), 'ab12', [{ gi: 0, m: 1, name: 'Sopran', msg: 'Es fehlte eine Halbe.' }]); for (const w of ['"id":"ab12"', 'Unterste Linie = E4', '1 Kreuz (F#)', 'Takt 2, Sopran', 'B4:4 F#4:4 r:2', 'Es fehlte eine Halbe.']) assert.ok(t.includes(w), w);
-  const ex = answer(t); assert.equal(ex.id, 'ab12'); assert.equal(eventsOf(ex.bars[0].lines[0]).length, 3); // the example follows its own rules
+  const ex = answer(t.replace('Notenleser', '')); assert.equal(ex.id, 'ab12'); assert.equal(eventsOf(ex.bars[0].lines[0]).length, 3); // the example follows its own rules
 });
 test('answers as they really come: talk around it, typographic quotes, a comma too many', () => {
   const j = '{"cantoro":1,"id":"ab12","takte":[{"nr":1,"sicher":true,"stimmen":["B4:4 F#4:2."],"hinweis":"punktierte Halbe"}]}';
@@ -44,7 +44,7 @@ test('words: found again, syllables fitted, taken over', () => {
   assert.deepEqual(syllables('Al-len', at.parts), ['Al-', 'len']); assert.deepEqual(syllables('der  Welt', at.parts), ['der', 'Welt']); assert.deepEqual(syllables('Al-', at.parts), ['Al-']); assert.equal(syllables('Allen', at.parts).join(''), 'Al-len');
   assert.throws(() => syllables('a-b-c', at.parts), /Zu viele Silben/); assert.throws(() => syllables(' - ', at.parts), /keinen Text/); assert.ok(!/[<>=]/.test(syllables('<img src=x>', at.parts).join('')));
   const t = request(s, 'zz', [{ gi: 0, m: 1, name: 'Sopran' }, { ...q, name: 'Sopran', msg: 'kein bekanntes Wort', alt: ['Al-len'] }]); for (const w of ['2 Ausschnitte', 'ein Takt zum Notenlesen und ein Wort', 'Bisher gelesen: "Al-le"', 'Platz für 2 Silben', 'Welt singt so', '"text":"se-lig"']) assert.ok(t.includes(w), w);
-  assert.ok(!request(s, 'zz', [{ gi: 0, m: 1, name: 'Sopran' }]).includes('Liedtext')); assert.equal(answer(t).bars.length, 2);
+  assert.ok(!request(s, 'zz', [{ gi: 0, m: 1, name: 'Sopran' }]).includes('Liedtext')); assert.equal(answer(t.replace('Notenleser', '')).bars.length, 2);
   const miss = { word: true, gi: 0, v: 0, m: 0, key: 'lyr', t: 96, text: '' }, round = { id: 'zz', items: [{ gi: 0, m: 0, was: '' }, q, miss, { ...q, text: 'weg' }, q] };
   const C = compare(s, round, { id: 'zz', bars: [{ nr: 1, sure: true, lines: ['G4:8 A4:8 B4:4 B4:2~'], note: '' }, { nr: 2, sure: true, text: 'Al-len', lines: [], note: '' }, { nr: 3, sure: true, text: 'gu', lines: [], note: '' }, { nr: 4, sure: true, text: 'x', lines: [], note: '' }, { nr: 5, sure: true, text: null, lines: [], note: '' }] });
   assert.deepEqual(C.list.map((z) => z.state), ['new', 'new', 'new', 'bad', 'bad']); assert.equal(C.list[1].old + '>' + C.list[1].neu, 'Al-le>Al-len'); assert.equal(s.parts[0].staves[0].ev[1].lyr, 'le'); assert.equal(s.parts[0].staves[0].ev[2].lyr, undefined);
@@ -54,5 +54,19 @@ test('comparison: new, the same, not sure, wrong, missing; the piece itself stay
   const s = piece(), w = JSON.stringify(s), it = (m) => ({ gi: 0, m, was: linesOf(s, 0, m).join('|') }), round = { items: [it(0), it(1), it(2)] };
   const r = compare(s, round, { bars: [{ nr: 1, sure: true, lines: ['G4:4 A4:4 B4:2~'], note: '' }, { nr: 2, sure: false, lines: ['B4:4 F#4:2.'], note: 'x' }] }); assert.deepEqual(r.list.map((q) => q.state), ['same', 'new', 'none']); assert.ok(r.list[1].unsure); assert.equal(linesOf(r.sc, 0, 1)[0], 'B4:4 F#4:2.');
   const q = compare(s, round, { bars: [{ nr: 1, sure: true, lines: ['G4:4'], note: '' }, { nr: 3, sure: false, lines: [''], note: '' }] }); assert.deepEqual(q.list.map((x) => x.state), ['bad', 'none', 'unsure']); assert.equal(JSON.stringify(s), w);
+});
+test('numbers that are off still find their place; the request itself is no answer', () => {
+  const s = piece(), q = { word: true, gi: 0, v: 0, m: 0, key: 'lyr', t: 0, text: 'Alle' }, w = (m) => ({ gi: 0, m, was: linesOf(s, 0, m).join('|') }), st = (items, bars) => compare(s, { items }, answer(JSON.stringify({ takte: bars }))).list.map((z) => z.state + (z.neu || ''));
+  for (const nr of [1, 2, 37, '1.', undefined]) assert.deepEqual(st([q], [{ nr, sicher: true, text: 'Al-len' }]), ['newAl-len'], 'nr ' + nr);
+  assert.deepEqual(st([w(1), q], [{ nr: 1, text: 'Al-len' }, { nr: 2, stimmen: ['B4:2 F#4:2'] }]), ['new', 'newAl-len']);
+  assert.deepEqual(st([w(0), w(1), w(2)], [{ nr: 1, stimmen: ['G4:1'] }]), ['new', 'none', 'none']);
+  const r = request(s, 'zz', [{ ...q, name: 'Sopran' }]); assert.ok(r.includes('"nr":1,"sicher":true,"text"') && !r.includes('"nr":2')); assert.throws(() => answer(r), /Anweisung/);
+  assert.equal(answer(r + '\n```json\n{"id":"zz","takte":[{"nr":1,"text":"Al-len"}]}\n```').bars[0].text, 'Al-len');
+  const n = compare(s, { items: [q, w(0)] }, { bars: [] }).list; assert.ok(n.every((z) => z.state === 'none' && z.can)); assert.equal(n[0].old, 'Al-le');
+});
+test('the number of the bar instead of the picture, and a syllable that belongs to the next note', () => {
+  const s = piece(); delete s.parts[0].staves[0].ev[3].lyr; const q = { word: true, gi: 0, v: 0, m: 1, key: 'lyr', t: 192, text: '' }, go = (text, nr = 37) => compare(s, { items: [q] }, answer(JSON.stringify({ takte: [{ nr, sicher: true, text }] }))).list[0];
+  assert.deepEqual([go('singt').state, go('singt').none, go('Singt-').none], ['same', 'next', 'next']); assert.deepEqual([go('').state, go('').none], ['same', 'none']); assert.deepEqual([go('Welt', 1).state, go('Welt').neu], ['new', 'Welt']);
+  assert.ok(request(s, 'zz', [{ ...q, name: 'Tenor' }]).includes('Note 1 von 2 (B4)'));
 });
 console.log(`\n${n} Tests ok`);

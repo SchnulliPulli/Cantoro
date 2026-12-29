@@ -7444,17 +7444,17 @@ async function kiOpen() {
 }
 // taken over like a correction by hand. For training these bars are kept with a mark: read by a model, compared by the user
 function kiTake(l, K) {
-  const before = JSON.parse(JSON.stringify(editor.sc)), good = []; editor.snapshot(); const S = editor.sc.scan, at = plaus.i, done = [], ask = []; let n = 0, first = null;
+  const before = JSON.parse(JSON.stringify(editor.sc)), good = [], mine = []; editor.snapshot(); const S = editor.sc.scan, at = plaus.i, done = [], ask = []; let n = 0, first = null;
   // words first: a bar that is taken over may have more or fewer notes than before
   for (const z of l.filter((q) => q.word)) {
     const at = K.wordAt(editor.sc, z); if (!at) continue; if (z.state === 'new') { if (!K.putWord(editor.sc, z, z.voices)) continue; if (z.text) plausWords({ gi: z.gi, v: z.v, key: z.key, parts: at.parts, text: z.text }); } n++; first ??= z.m; if (z.ok) (S.ok || (S.ok = [])).push(z.ok);
   }
   for (const z of l.filter((q) => !q.word)) {
-    const old = z.state === 'new' ? JSON.parse(JSON.stringify(editor.sc)) : null; if (old && !K.putVoices(editor.sc, z.gi, z.m, z.voices)) continue; n++; first ??= z.m; if (!old) good.push({ gi: z.gi, m: z.m });
+    const old = z.state === 'new' ? JSON.parse(JSON.stringify(editor.sc)) : null; if (old && !K.putVoices(editor.sc, z.gi, z.m, z.voices)) continue; n++; first ??= z.m; if (!old) (z.state === 'keep' ? mine : good).push({ gi: z.gi, m: z.m });
     (S.ok || (S.ok = [])).push(...[...plaus.list, ...(plaus.other || [])].flatMap((x) => [x, ...(x.peers || [])]).filter((q) => q.gi === z.gi && q.m === z.m && !KI_NO.test(q.type)).map((q) => q.id)); plaus.G.okBar(editor.sc, z.gi, z.m);
     if (old) { plaus.note = null; if (plausCarry(old) && plaus.note) { done.push(...plaus.note.done); ask.push(plaus.note); } }
   }
-  lernKeep(null, 'fix', before, 'ki'); if (good.length) lernKeep(good, 'ok', null, 'ki');
+  lernKeep(null, 'fix', before, 'ki'); if (good.length) lernKeep(good, 'ok', null, 'ki'); if (mine.length) lernKeep(mine, 'ok'); // confirmed by the user, not by the answer
   const note = ask.length ? { ...ask[ask.length - 1], done } : null; editor.sel = Math.min(editor.sel, editor.ev.length - 1); editor.anchor = null; editor.msel = []; editor.changed(); plausOpen({ from: at, note }).then(() => { if (scanChk && first != null && !plaus) chkSync(first); });
   toast(`${n === 1 ? 'Eine Stelle' : n + ' Stellen'} übernommen. Rückgängig geht mit dem Pfeil.`, 3000);
 }

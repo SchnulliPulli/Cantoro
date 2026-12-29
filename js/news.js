@@ -1,6 +1,11 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 212, items: [
+    'KI fragen: Jede Stelle lässt sich jetzt anhaken. Hilft die Antwort der KI nicht weiter, kannst du damit bestätigen, was schon richtig gelesen ist.',
+    'KI fragen: Die Antwort findet auch dann ihren Takt, wenn die KI die Taktzahl statt der Ausschnittsnummer schreibt. Wer aus Versehen die Anweisung statt der Antwort einfügt, bekommt das gesagt.',
+    'KI fragen: Steht unter einer Note wirklich keine Silbe, kann die KI das jetzt sagen. Eine Silbe, die schon unter der nächsten Note steht, wird nicht doppelt gesetzt.',
+  ] },
   { v: 211, items: [
     'Üben: Bis zu vier Stimmen können zugleich mitsingen. Bei „Meine Stimme“ auf „Mehrere zusammen …“ tippen, am Ende gibt es für jede Stimme ein Ergebnis',
   ] },
