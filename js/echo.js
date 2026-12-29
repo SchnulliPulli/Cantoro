@@ -76,7 +76,7 @@ export class VoiceEar {
     let rp = 0, mp = 0; for (let i = 0; i < M; i++) { rp += ref[i] * ref[i]; mp += mic[i] * mic[i]; } this.quiet = rp / M < 1e-8 ? this.quiet + 1 : 0;
     if (this.count % 16 === 0 && this.count >= 24 && this.quiet < 10) this.seek();
     let e = mic, y = null, x = null; if (this.cancel && this.delay != null) { const from = this.L - M - Math.max(0, this.delay - 48); x = this.ref.subarray(from, from + M); ({ e, y } = this.can.run(mic, x)); }
-    this.e.copyWithin(0, M); this.e.set(e, W - M); this.y.copyWithin(0, M); if (y) this.y.set(y, W - M); else this.y.fill(0, W - M); this.r.copyWithin(0, M); if (x) this.r.set(x, W - M); else this.r.fill(0, W - M); return this.pitch(mp / M);
+    this.e.copyWithin(0, M); this.e.set(e, W - M); this.y.copyWithin(0, M); if (y) this.y.set(y, W - M); else this.y.fill(0, W - M); this.r.copyWithin(0, M); if (x) this.r.set(x, W - M); else this.r.fill(0, W - M); const p = this.pitch(mp / M); if (this.poly) { const k = this.poly.push(e, y, x); if (k) p.pk = k; } return p;
   }
   /** one held chord fits at many delays; summed over several chords only the true one stays */
   seek() {

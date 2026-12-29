@@ -42,7 +42,7 @@ export function setupUeben({ root, score, settings, save, mit, ico, esc, toast, 
   function groups() { const V = mit.voices(), sung = V.some((v) => !v.inst); if (lite()) return [['', sung ? ['hear', 'learn', 'help'] : ['hear', ...KEYS]]]; return sung ? [['', ['hear', ...SING, 'spot']], ['Am Klavier', KEYS]] : [['', ['hear', ...KEYS, 'spot']], ['Singen', V.length > 1 ? SING : ['help', 'solo']]]; }
   const card = (k) => { const [i, t, d] = PRE[k]; return `<button data-p="${k}" class="${on === k ? 'on' : ''}" aria-pressed="${on === k}">${ico(i)}<b>${t}</b><small>${d}</small></button>`; };
   const sw = (k, t, v) => `<label class="sw"><input type="checkbox" data-c="${k}"${v ? ' checked' : ''}><span>${t}</span></label>`, sel = (k, l, v) => `<select class="oc-sel" data-s="${k}">${l.map(([x, t]) => `<option value="${esc(x)}"${String(x) === String(v) ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>`;
-  const who = () => { const V = mit.voices(), v = mit.voice(); return V.length ? sel('voice', V.map((x) => [x.k, x.label]), v && v.k) : ''; };
+  const who = () => { const V = mit.voices(), v = mit.voice(), G = mit.group(), m = G.length > 1; if (!V.length) return ''; return sel('voice', [...(m ? [['*', G.map((x) => x.label).join(' + ')]] : []), ...V.map((x) => [x.k, x.label]), ...(V.length > 1 && !lite() ? [['+', 'Mehrere zusammen …']] : [])], m ? '*' : v && v.k); };
   // Profi: singing with feedback without touching tempo, loop or anything else
   const sung = () => (score.mode !== 'sing' ? 'off' : mit.S.own > 0 ? 'help' : 'solo');
   const SUNG = [['off', 'headphones', 'Aus', 'Nur anhören'], ['help', 'mic', 'Mitsingen', 'Deine Stimme klingt mit'], ['solo', 'sing', 'Ohne Hilfe', 'Nur die anderen spielen']];
@@ -61,7 +61,7 @@ export function setupUeben({ root, score, settings, save, mit, ico, esc, toast, 
     const b = e.target.closest('.ez button'); if (!b) return; if ('out' in b.dataset) { $(b.dataset.out).click(); return; } const d = b.dataset;
     const was = score.active; if (was && !('t' in d)) score.pause(); if (d.p) { on = d.p; PRE[d.p][3](); draw(); if (done) done(); } else if (d.t) { if (+d.t === 100) { check('adaptive', false); check('speedUp', false); } setTempo(+d.t); draw(); } // original means original: nothing makes it faster or slower
   });
-  root.addEventListener('change', (e) => { const x = e.target, k = x.dataset.c || x.dataset.s; if (!k) return; if (k === 'voice') { mit.setVoice(x.value); draw(); } else if (k === 'countIn' || k === 'metroScore') check(k, x.checked); else mit.set({ [k]: x.type === 'checkbox' ? x.checked : k === 'level' ? x.value : x.value === '' ? null : +x.value }); if (k === 'level') draw(); });
+  root.addEventListener('change', (e) => { const x = e.target, k = x.dataset.c || x.dataset.s; if (!k) return; if (k === 'voice') { if (x.value === '+') { draw(); mit.choose(draw); } else if (x.value !== '*') { mit.setVoice(x.value); draw(); } } else if (k === 'countIn' || k === 'metroScore') check(k, x.checked); else mit.set({ [k]: x.type === 'checkbox' ? x.checked : k === 'level' ? x.value : x.value === '' ? null : +x.value }); if (k === 'level') draw(); });
   clearInterval(tick); tick = setInterval(() => { if (root.offsetWidth && !simple()) heads(); const s = pro.querySelector('.ue-st'); if (s && s.offsetWidth) { const t = mit.state(); if (s.textContent !== t) s.textContent = t; } }, 700);
   draw(); openSec(settings.ueSec || ''); return { draw, part, mode: () => { on = ''; score.lead = false; draw(); } };
 }

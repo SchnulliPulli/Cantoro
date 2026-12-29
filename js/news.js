@@ -1,6 +1,9 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 211, items: [
+    'Üben: Bis zu vier Stimmen können zugleich mitsingen. Bei „Meine Stimme“ auf „Mehrere zusammen …“ tippen, am Ende gibt es für jede Stimme ein Ergebnis',
+  ] },
   { v: 210, items: [
     'Die App startet etwas schneller: Gitarre, Werkzeuge im Notensatz und Einsteiger-Modus werden erst vorbereitet, wenn du sie brauchst',
   ] },

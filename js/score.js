@@ -756,7 +756,7 @@ export class ScorePlayer {
   }
 
   // ---------- practice helpers ----------
-  isPractice(staff) { return this.mode === 'sing' ? !!this.sing && staff === this.sing.staff : this.mode !== 'listen' && this.practice.has(staff); }
+  isPractice(staff) { return this.mode === 'sing' ? !!this.sing && [this.sing, ...(this.sing.more || [])].some((g) => g.staff === staff) : this.mode !== 'listen' && this.practice.has(staff); }
 
   staffGain(staff) {
     const m = this.staffMix[this.staves.findIndex((s) => s.id === staff)];
@@ -778,8 +778,11 @@ export class ScorePlayer {
   }
 
   /** the note the singer has to sing: one voice of one staff, in a chord the outer note */
-  isMine(n, s) {
-    const g = this.sing; if (!g || n.staff !== g.staff || n.cue || n.tied || (g.v != null && n.v !== g.v)) return false; const l = s.notes.filter((x) => x.staff === g.staff && !x.cue && !x.tied && (g.v == null || x.v === g.v)), k = (this.staffVoices && this.staffVoices[g.staff]) || [], low = g.v != null && k.indexOf(g.v) > 0;
+  isMine(n, s) { return this.mineOf(n, s) >= 0; }
+  /** which of the sung voices it belongs to: 0 the own one, 1 … those singing along (sing.more), -1 none */
+  mineOf(n, s) { const g = this.sing; if (!g) return -1; if (this.isOf(g, n, s)) return 0; return g.more ? g.more.findIndex((q) => this.isOf(q, n, s)) + 1 || -1 : -1; }
+  isOf(g, n, s) {
+    if (n.staff !== g.staff || n.cue || n.tied || (g.v != null && n.v !== g.v)) return false; const l = s.notes.filter((x) => x.staff === g.staff && !x.cue && !x.tied && (g.v == null || x.v === g.v)), k = (this.staffVoices && this.staffVoices[g.staff]) || [], low = g.v != null && k.indexOf(g.v) > 0;
     return n === l.reduce((a, b) => ((low ? b.midi < a.midi : b.midi > a.midi) ? b : a));
   }
   /** a sung note has been judged */
@@ -1013,7 +1016,7 @@ export class ScorePlayer {
       if (practice && this.mode === 'along') {
         this.windows.push({ midi: n.midi, when, tol: Math.min(0.35, Math.max(0.15, dur * 0.6)), hit: false, meas: s.meas });
       }
-      if (sing && practice) this.hooks.onSing({ m: n.midi + tr, a: when, b: when + dur, meas: s.meas, src: n.src, others: s.notes.filter((x) => x !== n).map((x) => x.midi + tr) });
+      if (sing && practice) this.hooks.onSing({ k: this.mineOf(n, s), m: n.midi + tr, a: when, b: when + dur, meas: s.meas, src: n.src, others: s.notes.filter((x) => x !== n).map((x) => x.midi + tr) });
       if (practice && !sing && this.mode !== 'listen' && this.expectedOf(s).includes(n.midi)) {
         const tgt = { midi: n.midi, start: when, end: when + dur };
         this.later(when, () => { this.target = tgt; this.hooks.onTarget && this.hooks.onTarget(tgt); });

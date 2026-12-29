@@ -2,6 +2,7 @@
 // frame: { t (s, when it was sung), f (Hz), c (0..1), alt [[f, c]], lev, floor, y (what the speaker played) }
 
 export const VERDICT = { ok: 'getroffen', high: 'zu hoch', low: 'zu tief', other: 'anderer Ton', none: 'nicht gehört' };
+// with several voices at once (mehrstimmig.js): 'mix' = lies in the overtones of another voice, does not count
 // tol: how many cents beside the note still count; need: for how much of the note. find: it is enough to reach the note at some point
 export const LEVELS = {
   anfang: { tol: 90, need: 0.2, find: true, name: 'Anfänger', what: 'Ungefähr der richtige Ton genügt' }, leicht: { tol: 60, need: 0.35, find: true, name: 'Leicht', what: 'Kleine Fehler zählen nicht' },
@@ -21,11 +22,12 @@ export function deviation(f, note, { hz = (m) => 440 * 2 ** ((m - 69) / 12), oct
   if (others.some((m) => m !== note && Math.abs(fold(1200 * Math.log2(f.f / hz(m)))) < 35) && f.lev < 0.6 * (f.y || 0)) return null; return cents(f.f);
 }
 
-/** the verdict on one note. F: the frames from its beginning to its end; n: { m, a, b } in seconds */
+/** the verdict on one note. F: the frames from its beginning to its end; n: { m, a, b } in seconds. o.ask(f, n): another way to find the cents */
 export function judge(F, n, o = {}) {
-  const L = LEVELS[o.level] || LEVELS.normal, len = n.b - n.a, lead = Math.min(0.12, len * 0.3), D = F.map((f) => [f.t, deviation(f, n.m, { ...o, others: n.others })]), core = D.filter(([t]) => t >= n.a + lead && t <= n.b - Math.min(0.05, len * 0.1)), v = core.filter((x) => x[1] != null);
+  const L = LEVELS[o.level] || LEVELS.normal, len = n.b - n.a, lead = Math.min(0.12, len * 0.3), D = o.ask ? F.map((f) => [f.t, o.ask(f, n)]).filter((x) => x[1] !== undefined) : F.map((f) => [f.t, deviation(f, n.m, { ...o, others: n.others })]), core = D.filter(([t]) => t >= n.a + lead && t <= n.b - Math.min(0.05, len * 0.1)), v = core.filter((x) => x[1] != null && x[1] !== 'mix');
+  if (o.ask && core.filter((x) => x[1] === 'mix').length > 0.5 * core.length) return { v: 'mix' };
   if (!core.length || v.length < Math.max(1, 0.4 * core.length)) return { v: 'none', part: core.length ? v.length / core.length : 0 };
-  const dev = mid(v.map((x) => x[1])), hit = v.filter((x) => Math.abs(x[1]) <= L.tol + (L.find ? 0 : 12)).length / v.length, first = D.find((x) => x[1] != null && Math.abs(x[1]) < 130), late = first ? first[0] - n.a : null;
+  const dev = mid(v.map((x) => x[1])), hit = v.filter((x) => Math.abs(x[1]) <= L.tol + (L.find ? 0 : 12)).length / v.length, first = D.find((x) => x[1] != null && x[1] !== 'mix' && Math.abs(x[1]) < 130), late = first ? first[0] - n.a : null;
   const res = (k) => ({ v: k, dev: Math.round(dev), late, hit }); if (hit >= L.need && (L.find || Math.abs(dev) <= L.tol)) return res('ok');
   // the middle is right but the note was not held: on which side did it leave?
   if (Math.abs(dev) < 130) { const off = Math.abs(dev) > L.tol ? dev : mid(v.map((x) => x[1]).filter((x) => Math.abs(x) > L.tol + 12)) || dev; return res(off > 0 ? 'high' : 'low'); } return res('other');
@@ -33,6 +35,7 @@ export function judge(F, n, o = {}) {
 
 /** what to say after a run. R: [{ v, dev, late, meas }] */
 export function summary(R) {
+  R = R.filter((r) => r.v !== 'mix');
   const n = R.length, c = (k) => R.filter((r) => r.v === k).length, ok = c('ok'), heard = R.filter((r) => r.v !== 'none'), near = heard.filter((r) => Math.abs(r.dev) < 130).map((r) => r.dev), drift = near.length >= 4 ? near.reduce((a, b) => a + b, 0) / near.length : 0, late = mid(heard.filter((r) => r.late != null).map((r) => r.late)) ?? 0;
   const M = new Map(); for (const r of R) { const q = M.get(r.meas) || { meas: r.meas, n: 0, bad: 0 }; q.n++; if (r.v !== 'ok') q.bad++; M.set(r.meas, q); } const B = [...M.values()].sort((a, b) => a.meas - b.meas);
   let worst = null; for (let i = 0; i < B.length; i++) for (let k = i; k < Math.min(B.length, i + 4); k++) { const s = B.slice(i, k + 1), bad = s.reduce((a, x) => a + x.bad, 0), all = s.reduce((a, x) => a + x.n, 0), w = bad / (all + 1.5); if (bad >= 2 && bad / all >= 0.34 && (!worst || w > worst.w)) worst = { a: B[i].meas, b: B[k].meas, w }; }

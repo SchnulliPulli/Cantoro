@@ -227,6 +227,11 @@ Mit Metronom und beim Mitspielen bleibt das Tempo gerade.`],
 4. Start drücken und singen.
 
 Cantoro spielt über den Lautsprecher und hört gleichzeitig zu. Mit Kopfhörern ist die Erkennung am sichersten.`, ['Üben öffnen', 'score']],
+    ['Zu mehreren singen', `Bei „Meine Stimme“ **Mehrere zusammen …** wählen und bis zu vier Stimmen ankreuzen. Alle singen in dasselbe Mikrofon. Cantoro sucht im Klang nach jedem erwarteten Ton und zeigt am Ende für jede Stimme ein eigenes Ergebnis.
+
+- Cantoro hört, ob ein Ton da ist und stimmt, aber nicht, **wer** ihn singt.
+- Liegt eine Stimme genau in den Obertönen einer anderen, zum Beispiel eine Oktave darüber, ist sie nicht einzeln zu hören. Solche Töne zählen nicht.
+- Stellt euch gleich weit vom Gerät auf. Am besten geht es mit Kopfhörern oder leisem Lautsprecher.`],
     ['Tonspur und Text', 'Über den Noten läuft eine Spur mit: Balken zeigen, was kommt, die Linie zeigt deine Stimme. Darunter steht der **Liedtext**, jede Silbe unter ihrem Ton. Hat das Lied mehrere Strophen, wählst du sie oben rechts in der Spur.'],
     ['Rückmeldung', `Jede Note wird bewertet: getroffen, zu hoch, zu tief, anderer Ton oder nicht gehört. Am Ende siehst du das Ergebnis und kannst die schwerste Stelle gleich üben.
 
