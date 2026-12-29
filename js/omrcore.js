@@ -24,7 +24,7 @@ async function strong(f) {
   try { return await f(); } finally { back.forEach((q) => q()); }
 }
 // The networks: '' reads print, 'hand' handwriting (its file gets a new name when it is trained further, see VENDOR in sw.js)
-export const NETS = { '': ['omr/model.json', 'omr/model.bin'], hand: ['omrhand/hand-1.json', 'omrhand/hand-1.bin'] };
+export const NETS = { '': ['omr/model.json', 'omr/model.bin'], hand: ['omrhand/hand-2.json', 'omrhand/hand-2.bin'] };
 const models = new Map(), loading = new Map(); let engine = null;
 export async function load(cpu, kind = '') { // cpu: without the graphics chip (in a worker)
   if (models.has(kind)) return models.get(kind);

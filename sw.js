@@ -1,6 +1,6 @@
 // Offline support: app shell (one cache per version, never changed afterwards: old and new files must not mix), vendored notation library,
 // and the Android share target (files shared into the app).
-const VERSION = 'webpiano-v215';
+const VERSION = 'webpiano-v216';
 const SHELL = [
   './', 'index.html', 'css/style.css', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
   'js/app.js', 'js/news.js', 'js/installieren.js', 'js/jingle.js', 'js/spende.js', 'js/miniklavier.js', 'js/datenschutz.js', 'js/legal.js', 'js/leicht.js', 'js/toro.js', 'js/coach.js', 'js/stimmanalyse.js', 'js/haltung.js', 'js/vorfuehrung.js', 'js/coachcam.js', 'js/legal-config.js', 'js/audio.js', 'js/sounds.js', 'js/sf2.js', 'js/harmony.js', 'js/osmdfast.js', 'js/satzzeile.js', 'js/handbuch.js', 'js/handbuchtext.js', 'js/pagescan.js', 'js/echo.js', 'js/echoworker.js', 'js/micworklet.js', 'js/mitsing.js', 'js/mehrstimmig.js', 'js/mithoeren.js', 'js/ausschnitt.js', 'js/tempo.js', 'js/xmldoc.js', 'js/nachzeichnen.js', 'js/blattlager.js', 'js/mikro.js', 'js/omrvor.js', 'js/mittext.js', 'js/mitsingui.js', 'js/ueben.js', 'js/heft.js', 'js/hints.js', 'js/data.js', 'js/appdir.js', 'js/schema.js', 'js/navorder.js', 'js/rhythm.js', 'js/singcap.js', 'js/syncore.js', 'js/cloudsync.js', 'js/tour.js', 'js/docview.js', 'js/keyboard.js', 'js/theory.js', 'js/score.js', 'js/musicxml.js', 'js/pitch.js', 'js/transpose.js',
@@ -11,7 +11,7 @@ const SHELL = [
 const VCACHE = 'webpiano-vendor-4';
 const VENDOR = [
   'vendor/qr/qrcode.js', 'vendor/qr/jsqr.js',
-  'vendor/lamejs/lame.min.js', 'vendor/pdflib/pdf-lib.esm.min.js', 'vendor/omr/model.json', 'vendor/omr/model.bin', 'vendor/omr/nach.json', 'vendor/omr/nach.bin', 'vendor/omrhand/hand-1.json', 'vendor/omrhand/hand-1.bin', 'vendor/basicpitch/tf.fesm.min.js', 'vendor/basicpitch/inference.js', 'vendor/basicpitch/toMidi.js', 'vendor/basicpitch/model.json', 'vendor/basicpitch/group1-shard1of1.bin', 'vendor/tfwasm/tf-backend-wasm.min.js', 'vendor/tfwasm/tfjs-backend-wasm-simd.wasm', 'vendor/osmd-schritte.min.js', 'vendor/pdfjs/pdf-15.min.js', 'vendor/pdfjs/pdf-worker-15.min.js', 'vendor/tesseract/tesseract.esm.min.js', 'vendor/tesseract/worker.min.js', 'vendor/tesseract/core.wasm.js', 'vendor/tesseract/deu.traineddata.gz',
+  'vendor/lamejs/lame.min.js', 'vendor/pdflib/pdf-lib.esm.min.js', 'vendor/omr/model.json', 'vendor/omr/model.bin', 'vendor/omr/nach.json', 'vendor/omr/nach.bin', 'vendor/omrhand/hand-2.json', 'vendor/omrhand/hand-2.bin', 'vendor/basicpitch/tf.fesm.min.js', 'vendor/basicpitch/inference.js', 'vendor/basicpitch/toMidi.js', 'vendor/basicpitch/model.json', 'vendor/basicpitch/group1-shard1of1.bin', 'vendor/tfwasm/tf-backend-wasm.min.js', 'vendor/tfwasm/tfjs-backend-wasm-simd.wasm', 'vendor/osmd-schritte.min.js', 'vendor/pdfjs/pdf-15.min.js', 'vendor/pdfjs/pdf-worker-15.min.js', 'vendor/tesseract/tesseract.esm.min.js', 'vendor/tesseract/worker.min.js', 'vendor/tesseract/core.wasm.js', 'vendor/tesseract/deu.traineddata.gz',
   ...['de', 'la', 'en', 'it', 'fr', 'es', 'nl'].map((l) => `vendor/words/${l}.txt.gz`),
 ];
 // ask the server, not the browser's own short-time cache (else old and new files get mixed)
