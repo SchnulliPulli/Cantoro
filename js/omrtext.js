@@ -1,5 +1,6 @@
 // Text on a sheet of music: title, composer, lyricist, names of the voices, tempo words and "cresc." & co.
 // Tesseract (vendor/tesseract, runs on the device) reads the words; where they stand says what they are.
+import { labelOf } from './omrklavier.js';
 import { kindOf } from './omrpartitur.js';
 import { KIND, bare as unquote, partTitle } from './omrteile.js';
 import { handheld, breath, patience } from './omrcore.js';
@@ -143,7 +144,7 @@ function* rowing(full, s, staves, k, d, half, S, z, again = false) {
   const back = (x) => ((x - m) / z + x0) * k;
   // the same letter several times in a row (uuuu, oooh, mmm): the reader makes nonsense of it, the shape of the signs tells it
   for (const q of out) { const L = q.p.filter((o) => o.h > xh * 0.4); q.k = L.length; if (q.p.length === 1 && L.length && L[0].h < xh * 1.3 && L[0].h > xh * 0.7) q.one = shapeOf(lab, W, L[0], C.indexOf(L[0]) + 1); if (L.length < 2) continue;
-    const id = L.map((o) => C.indexOf(o) + 1), T = L.map((o, i) => shapeOf(lab, W, o, id[i])), size = (a, b) => Math.abs(a.h - b.h) <= b.h * 0.18 && Math.abs(a.y0 - b.y0) <= b.h * 0.25;
+    const id = L.map((o) => C.indexOf(o) + 1), T = L.map((o, i) => shapeOf(lab, W, o, id[i])), size = (a, b) => Math.abs(a.h - b.h) <= b.h * 0.18 && Math.abs(a.y0 - b.y0) <= b.h * 0.25; q.sh = T;
     for (let i = 0; i < L.length; i++) {
       if (!T[i] || T[i] === 'n') continue; const like = (j) => (size(L[j], L[i]) && (T[j] === T[i] ? Math.abs(L[j].w - L[i].w) <= L[i].w * 0.25 : !T[j] && twins(lab, W, L[i], id[i], L[j], id[j])) ? 1 : !T[j] && size(L[j], L[i]) && Math.abs(L[j].w / L[i].w - 2.05) < 0.22 ? 2 : 0); // 2: two of them touch
       let a = i, b = i, n = 1, sure = 1; while (a > 0 && like(a - 1)) { a--; n += like(a); } while (b + 1 < L.length && like(b + 1)) { b++; n += like(b); if (T[b]) sure++; }
@@ -304,7 +305,12 @@ async function lyricWords(R) {
   for (let i = 0; i < Math.min(2, n); i++) t[i] = t[i].replace(/^(\W*\d{1,2}\s*[.,)]\s*)?0([,!]?)$/, '$1O$2');
   // the number of the verse in front of the first word
   const no = /^\W*(\d{1,2})\s*[.,):]?\s*(?=$|\p{L})/u.exec(t[0] || ''), one = !no && /^[lIiJ|!]\s*[.,]/.exec(t[0] || ''); if (no || one) { t[0] = t[0].slice((no || one)[0].length); if (!letters(t[0])) t[0] = ''; }
-  const res = R.chunks.map((q, i) => ({ t: bare(t[i]), x: R.back((q.x0 + q.x1) / 2), x0: R.back(q.x0), x1: R.back(q.x1), hy: q.hy, c: cf[i] })).filter((q) => letters(q.t));
+  t.forEach((x, i) => { t[i] = x.replace(/^([oO])0$/, '$1'); if (/\p{Ll}:$/u.test(x) && cf[i] < 60 && /^\p{Ll}/u.test(t[i + 1] || '')) { t[i] = x.slice(0, -1); R.chunks[i].hy = true; } });
+  R.chunks.forEach((q, i) => { if (q.k === 2 && q.sh && q.sh[1] === 'o' && /^[a-z]$/i.test(t[i]) && !/^[aeiouy]$/i.test(t[i])) t[i] += 'o'; }); // "t" where "to" is printed
+  const res = R.chunks.flatMap((q, i) => { // "kommt,las-": two words, the gap after the comma was too narrow
+    const x0 = R.back(q.x0), x1 = R.back(q.x1), m = /^(\p{L}{2,}[,;.!?])(\p{L}{2,}\W*)$/u.exec(bare(t[i])), one = (t, a, b, hy) => ({ t, x: (a + b) / 2, x0: a, x1: b, hy, c: cf[i] }); if (!m) return [one(bare(t[i]), x0, x1, q.hy)];
+    const u = (x1 - x0) / (m[1].length + m[2].length + 0.4), c = x0 + u * m[1].length; return [one(m[1], x0, c, false), one(m[2], c + u * 0.4, x1, q.hy)];
+  }).filter((q) => letters(q.t));
   if (no && +no[1] > 0) res.no = +no[1]; else if (one) res.no = -1; // -1: probably a 1, if the other lines have numbers
   return res;
 }
@@ -414,6 +420,8 @@ export function fits(w, s, S) {
   for (const q of w) { const b = new Float64Array(N.length + 1); b[0] = a[0] + M; for (let j = 1; j <= N.length; j++) b[j] = Math.min(b[j - 1], a[j] + M, a[j - 1] + cost(q, N[j - 1])); a = b; }
   return 1 - a[N.length] / (w.length * M);
 }
+// stems, ledger lines and beams above the notes, read as letters: "NI I KI E NI", "l l al r n"
+export const scraps = (w) => { const L = w.map((q) => q.t.replace(/[^\p{L}]/gu, '')).filter(Boolean); return L.length > 2 && L.filter((t) => t.length > 2).length < L.length * 0.3 && L.filter((t) => t.length < 2 || t === t.toUpperCase()).length > L.length * 0.6; };
 /** rows of sung words above the topmost staff of the systems: [{ i: staff, up: how far above it, xs }]. Only when they stand there
  *  above the first system and above most of the others, and nothing under that staff fits its notes as well */
 export function wordsOver(A, res, S) {
@@ -584,6 +592,12 @@ export async function readTexts(res, { first = true, onProgress = null } = {}) {
       L.forEach((_, i) => { const a = kindOf(at[i]), r = a && a.k ? a : kindOf(two[i]) || a; if (r) rows[sy.staves[i]] = r; });
     })); out.rows = rows;
   }
+  // the names of voices at their lines ("Solo", "Kinderchor", "Sopr." and "Alt" at one staff), in every system
+  for (const q of A) {
+    const t = q.c > 40 && q.y1 - q.y0 < S0 * 3 && labelOf(q.t); if (!t) continue; const x = (q.x0 + q.x1) / 2, y = (q.y0 + q.y1) / 2; let b = null;
+    for (const sy of res.systems) for (const i of sy.staves) { const s = st[i], X = Math.max(s.left, Math.min(s.right, x)), up = s.topAt(X) - y, dn = y - s.botAt(X), d = Math.max(up, dn * 1.4, 0) / S0; if (d < 4.5 && (!b || d < b.d) && (dn <= 0 || x < s.left + S0 * 6)) b = { i, d }; }
+    if (b) { const L = out.labels || (out.labels = {}); (L[b.i] || (L[b.i] = [])).push(t); }
+  }
   try { out.parts = await partHeads(); out.tempi = await tempoWords(out.parts.filter((p) => p.tempo).map((p) => p.tempo)); out.parts.forEach((p) => { delete p.tempo; }); } catch (e) { console.warn('Teile:', e); }
   const used = new Set();
   for (const q of A) { const w = q.c > 20 && known(q.t); if (w) { used.add(q); out.marks.push({ x: q.x0, y: (q.y0 + q.y1) / 2, t: w }); } }
@@ -649,7 +663,10 @@ export async function readTexts(res, { first = true, onProgress = null } = {}) {
       const o = L[n - 1], u = room - c.d, W = c.xs.map(([a, b]) => ({ x: (a + b) / 2, x0: a })); if (u < 0.8 || u > 11 || u > c.d * 1.6 || (sy.staves.length < 3 && !own)) return;
       if (o && !o.up ? c.d - o.d >= (own ? 2.6 : 3.2) : W.length > 2 ? fits(W, st[lo], S0) > fits(W, st[i], S0) + 0.25 : u < c.d * 0.5) { c.up = lo; ups.push(c); }
     });
-  })); for (const c of ups) at.splice(at.indexOf(c), 1);
+  }));
+  // the other systems have the words of this voice below it at the same distance: here as well
+  for (const c of [...ups]) if (!at.some((o) => o.i === c.i && o !== c && o.d < c.d) && at.some((o) => o.j === c.j && o.i !== c.i && !ups.includes(o) && Math.abs(o.d - c.d) < 1)) { delete c.up; ups.splice(ups.indexOf(c), 1); }
+  for (const c of ups) at.splice(at.indexOf(c), 1);
   for (const o of over) ups.push({ i: o.i, j: 0, d: -o.up - (st[o.i].bottom - st[o.i].top) / S0, n: o.xs.length, v: [o.up], xs: o.xs, up: o.i });
   // often only one voice of several has words: compared with the notes of the same place in every system
   const onsets = (s) => { let n = 0, l = -1e9; for (const x of s.H.map((h) => h.x).sort((a, b) => a - b)) if (x - l > S0) { n++; l = x; } return n; };
@@ -690,7 +707,7 @@ export async function readTexts(res, { first = true, onProgress = null } = {}) {
       }
     }
   }
-  ok.push(...ups);
+  ok.push(...ups.filter((c) => !ok.some((o) => o.i === c.i && Math.abs(o.d - c.d) < 0.8)));
   if (ok.length) {
     let done = 0;
     // two rows closer together than lines of text can be: probably one, whose words were seen at different heights. Read once more in the middle
@@ -703,6 +720,9 @@ export async function readTexts(res, { first = true, onProgress = null } = {}) {
       P(0.5 + (0.4 * ++done) / ok.length);
       return { c, w };
     }));
+    // "letus": two words that stand side by side elsewhere on the page
+    { const two = new Map(); for (const { w } of read) w.forEach((q, i) => { const o = w[i + 1]; if (o && !q.hy && /^\p{L}{2,}$/u.test(q.t) && /^\p{L}{2,}$/u.test(o.t)) { const k = (q.t + o.t).toLowerCase(), e = two.get(k) || { n: 0, l: q.t.length }; e.n++; two.set(k, e); } });
+      for (const { w } of read) for (let i = w.length - 1; i >= 0; i--) { const q = w[i], e = two.get(q.t.toLowerCase()); if (!e || e.n < 2) continue; const c = q.x0 + ((q.x1 - q.x0) * e.l) / q.t.length; w.splice(i, 1, { ...q, t: q.t.slice(0, e.l), x1: c, x: (q.x0 + c) / 2, hy: false }, { ...q, t: q.t.slice(e.l), x0: c, x: (c + q.x1) / 2 }); } }
     // the small 8 under a tenor clef is no word
     for (const { c, w } of read) while (w.length > 1 && letters(w[0].t) < 2 && /^[a8g&s§]$/i.test(w[0].t) && w[0].x < st[c.i].left + S0 * 5.5 && !st[c.i].H.some((h) => Math.abs(h.x - w[0].x) < S0 * 1.3)) w.shift();
     const own = new Set(read.filter((q) => good.includes(q.c) && q.w.length >= 3 && fits(q.w, st[q.c.i], S0) >= 0.45).map((q) => q.c.i));
@@ -710,13 +730,13 @@ export async function readTexts(res, { first = true, onProgress = null } = {}) {
     for (const m of read) if (m.c.of) { const two = read.filter((q) => m.c.of.includes(q.c)); if (sure(m.w, m.c.i) > Math.max(...two.map((q) => sure(q.w, q.c.i)))) { two.forEach((q) => lost.add(q)); if (two.some((q) => good.includes(q.c))) good.push(m.c); } else lost.add(m); }
     for (const { c, w } of read.filter((q) => !lost.has(q)).sort((a, b) => a.c.i - b.c.i || a.c.d - b.c.d)) {
       if (w.length && w.filter((q) => isMark(q.t)).length > w.length * 0.6) continue; // "espressivo crescendo", "ppp mp f"
-      if (c.up != null) { const x = (st[c.i].left + st[c.i].right) / 2; const g = w.length && (w.length < 3 ? 0.31 : fits(w, st[c.up], S0)), n = { staff: c.up, up: true, d: c.d - (st[c.up].botAt(x) - st[c.i].botAt(x)) / S0, verse: 1, w, ...(c.up === c.i && w.no ? { lab: Math.abs(w.no) } : {}), q: g * w.reduce((a, q) => a + (letters(q.t) > 1 ? q.c : 0), 0) }; // one line only: expression marks stand there as well
+      if (c.up != null) { if (scraps(w)) continue; const x = (st[c.i].left + st[c.i].right) / 2; const g = w.length && (w.length < 3 ? 0.31 : fits(w, st[c.up], S0)), n = { staff: c.up, up: true, d: c.d - (st[c.up].botAt(x) - st[c.i].botAt(x)) / S0, verse: 1, w, ...(c.up === c.i && w.no ? { lab: Math.abs(w.no) } : {}), q: g * w.reduce((a, q) => a + (letters(q.t) > 1 ? q.c : 0), 0) }; // one line only: expression marks stand there as well
         const o = out.lyr.find((l) => l.up && l.staff === c.up && !(l.w[0].x > w[w.length - 1].x || l.w[l.w.length - 1].x < w[0].x)); if (g > 0.3 && !(o && o.q >= n.q)) { if (o) out.lyr.splice(out.lyr.indexOf(o), 1); out.lyr.push(n); } continue; }
       const sy = res.systems.find((q) => q.staves.includes(c.i)).staves, f = fits(w, st[c.i], S0), lo = sy[sy.indexOf(c.i) + 1], fl = lo != null && !own.has(lo) ? fits(w, st[lo], S0) : 0;
       if ((w.edge && w.length > 3) || w.filter((q) => /^[/|]$/.test(q.t) || /\p{L}[,;.]\/$/u.test(q.t)).length) continue; // begins under the clef and has no divided words: a verse printed as text
       if (!(w.length >= 3 || (w.length && (c.n >= 2 || c.few || good.includes(c))))) continue;
       if (!good.includes(c) && w.filter((q) => letters(q.t) < 2).length > w.length * 0.4) continue; // stray letters
-      const need = good.includes(c) ? (w.length > 2 ? 0.4 : 0.35) : w.length > 3 ? (Math.abs(w.length - onsets(st[c.i])) < 2 && w.reduce((a, q) => a + q.c, 0) > w.length * 70 && new Set(w.map((q) => q.t)).size > w.length * 0.6 ? 0.45 : 0.65) : 2; let i = c.i, d = c.d;
+      const need = good.includes(c) ? (w.length > 2 ? 0.4 : 0.35) : w.length > 3 ? (Math.abs(w.length - onsets(st[c.i])) < 2 && w.reduce((a, q) => a + q.c, 0) > w.length * 70 && new Set(w.map((q) => q.t)).size > w.length * 0.6 ? 0.45 : 0.65) : w.every((q) => q.c > 85 && letters(q.t) > 1 && !labelOf(q.t) && !isMark(q.t)) ? 0.85 : 2; let i = c.i, d = c.d;
       if (fl > Math.max(f + 0.3, 0.7)) { const a = st[i], b = st[lo], x = (a.left + a.right) / 2; d = (a.botAt(x) - b.botAt(x)) / S0 + d; i = lo; } // stands above the notes it belongs to
       else if (f < need) continue;
       // the same line found twice, a little higher and lower

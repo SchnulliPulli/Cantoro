@@ -228,7 +228,7 @@ Was zum Stück passt, steht oben. Im Einsteiger-Modus siehst du nur drei Arten.
 
 Mit Metronom und beim Mitspielen bleibt das Tempo gerade.`],
     ['Begleitung und lange Pausen', '**Rest begleiten** oder die Auto-Begleitung spielt nach Akkordsymbolen oder Generalbass mit. Schweigt deine Stimme lange, erscheint **Pause überspringen**. Auf Wunsch geht das automatisch.'],
-    ['Größe und Seitenformat', 'Unten stellst du Größe, Seitenbreite, Takte je Zeile und Zeilen je Seite ein. Mit zwei Fingern zoomst du jederzeit. Dort gibt es auch Notennamen in den Köpfen und farbige Noten.'],
+    ['Größe und Seitenformat', 'Unten stellst du Größe, Seitenbreite, Takte je Zeile und Zeilen je Seite ein. Mit zwei Fingern zoomst du jederzeit. **Pausierende Stimmen ausblenden** lässt Stimmen weg, die eine ganze Zeile lang Pause haben. Dort gibt es auch Notennamen in den Köpfen und farbige Noten.'],
     ['Vollbild', 'Das Vollbild zeigt nur Noten und Klavier. Die kleine Leiste mit den Knöpfen verschiebst du mit dem Finger. Zurück geht es mit ✕ oder `Esc`.'],
     ['Als Audio mitnehmen', 'Unter Profi → Speichern → **Als Audio speichern** entstehen MP3 oder WAV: das ganze Stück oder je Stimme eine Datei, zum Beispiel „Alt laut, Rest leise“. Gut für den Chor.'],
   ] },
@@ -314,7 +314,7 @@ Steht der Text nur bei einer von zwei Stimmen, die zusammen singen: Rechtsklick 
     ['Takte, Tonart, Wiederholungen', 'Im Reiter **Takt** änderst du Tonart, Taktart und Tempo ab jeder Stelle. Hier stehen auch Auftakt, Wiederholungen, Klammern, D. C. und D. S., Umbrüche und Takte einfügen oder löschen.'],
     ['Oktavklammern (8va, 8vb)', `Stehen Noten auf vielen Hilfslinien, wähle sie aus und tippe im Reiter **Vortrag** auf **8va** (über den Noten) oder **8vb** (darunter). Sie stehen dann eine Oktave tiefer oder höher, klingen aber wie vorher. **15ma** und **15mb** verschieben um zwei Oktaven. Noch einmal antippen entfernt die Klammer.`],
     ['Faulenzer (Takt wiederholen)', `\`%\` oder **Takt → Takte … → Faulenzer** schreibt das Zeichen für „Takt davor wiederholen“. Ohne Auswahl kommt es in den nächsten Takt, mehrmals drücken setzt mehrere. Änderst du den Takt davor, spielt der Faulenzer die neuen Noten mit. Noch einmal auf einen gewählten Faulenzer schreibt die Noten wieder aus.`],
-    ['PDF und Druck', '**Stück → Exportieren und drucken → PDF und Druck** zeigt eine Vorschau: Takte je Zeile, Zeilen je Seite, Größe, Abstände, Ränder, Titel und Fußzeile. Vorlagen gibt es zum Beispiel für Großdruck und Chorheft A5. Was nicht passt, wird von selbst kleiner. **Leere Zeilen ausblenden** druckt Stimmen, die eine ganze Zeile lang pausieren, dort nicht mit. Im Notensatz selbst bleiben immer alle Zeilen sichtbar.'],
+    ['PDF und Druck', '**Stück → Exportieren und drucken → PDF und Druck** zeigt eine Vorschau: Takte je Zeile, Zeilen je Seite, Größe, Abstände, Ränder, Titel und Fußzeile. Vorlagen gibt es zum Beispiel für Großdruck und Chorheft A5. Was nicht passt, wird von selbst kleiner. **Leere Zeilen ausblenden** druckt Stimmen, die eine ganze Zeile lang pausieren, dort nicht mit. Dasselbe gibt es im Notensatz unter **Ansicht → Pausierende Stimmen ausblenden**; die Zeile mit dem Cursor bleibt immer sichtbar.'],
     ['Exportieren', `Alles, was aus der App herausgeht, steht an einer Stelle: **Stück → Exportieren und drucken**. Oben wählst du **PDF und Druck**, **Andere Formate**, **Audio** oder **Einzelstimmen**:
 
 - **PDF**, Partitur oder Einzelstimmen

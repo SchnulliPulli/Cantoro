@@ -30,7 +30,7 @@ function rules(osmd, L, f, s, page) {
   for (const k of ['SheetTitleHeight', 'SheetSubtitleHeight', 'SheetComposerHeight', 'SheetAuthorHeight']) if (B[k]) R[k] = B[k] * L.tsize;
   const tl = ((osmd.Sheet.Title || {}).text || '').length, tw = osmd.container.offsetWidth / osmd.zoom / 10 - R.PageLeftMargin - R.PageRightMargin; if (tl * R.SheetTitleHeight * 0.5 > tw) R.SheetTitleHeight = Math.max(1.5, tw / (tl * 0.5)); // a long title stays on the paper
   if (L.nums === 'none') R.RenderMeasureNumbers = false; else if (L.nums) R.MeasureNumberLabelOffset = L.nums === 'all' ? 1 : 1e6;
-  R.StretchLastSystemLine = !!L.last; R.HideEmptyLines = !!L.hide;
+  R.StretchLastSystemLine = !!L.last; R.HideEmptyLines = !!L.hide; R.HideFromFirst = !!L.hideTop;
   if (L.names === 'none') R.RenderPartNames = R.RenderPartAbbreviations = false; else if (L.names === 'first') R.RenderPartAbbreviations = false;
 }
 // the two halves of OSMD's render(): working out the positions, and drawing them
@@ -155,6 +155,6 @@ export function partLines(osmd, heads) {
 }
 export function layReset(osmd) {
   if (!osmd) return;
-  osmd.EngravingRules.HideEmptyLines = false; if (osmd.layBase) for (const k of KEYS) osmd.EngravingRules[k] = osmd.layBase[k];
+  osmd.EngravingRules.HideEmptyLines = osmd.EngravingRules.HideFromFirst = false; if (osmd.layBase) for (const k of KEYS) osmd.EngravingRules[k] = osmd.layBase[k];
   if (osmd.layBrk && osmd.layBrk.of === osmd.Sheet) osmd.Sheet.SourceMeasures.forEach((m, i) => { const b = osmd.layBrk.b[i]; m.printNewSystemXml = b > 0; m.printNewPageXml = b === 2; });
 }

@@ -7,6 +7,7 @@ import { STEPS, STEP_PC, keyAlter, decompose, evLen, tupGroups } from './editor.
 import { clefOf } from './omrnet.js';
 import { parseChord } from './compose.js';
 import { layout } from './omrpartitur.js';
+import { withPiano } from './omrklavier.js';
 import { shareWords, agreeWords } from './gleichtext.js';
 
 const TOP = { G: 38, G8: 31, G8a: 45, F: 26, C3: 32, C4: 30 };
@@ -315,7 +316,9 @@ function splitWord(w, N, S) {
   let q = 0; return y.map((t, i) => { const a = w.x0 + ((w.x1 - w.x0) * q) / w.t.length; q += t.length; const b = w.x0 + ((w.x1 - w.x0) * q) / w.t.length; return { ...w, t, x: (a + b) / 2, x0: a, x1: b, hy: i < y.length - 1 || w.hy }; });
 }
 // ----- dynamics, hairpins, slurs, articulations, words, lyrics: to the notes they belong to -----
-function attach(all, placed, staves, piano) {
+// notes as large on paper as on the sheet: many lines need the room
+const sizeOf = (r) => { const w = r.img && r.img.w, z = w && r.S ? (79.4 * r.S) / w : 0; return z > 0.3 && z < 0.95 ? { zoom: Math.max(0.5, Math.round(z * 20) / 20) } : {}; };
+function attach(all, placed, staves, piano, keys = null) {
   const by = {}; placed.forEach((p) => { const q = p.sys + ':' + p.k; (by[q] || (by[q] = [])).push(p); });
   Object.values(by).forEach((l) => l.sort((a, b) => a.x - b.x));
   const chain = new Map(), open = {}; // slurs that run on into the next line
@@ -337,6 +340,7 @@ function attach(all, placed, staves, piano) {
       const inn = d.find((o) => o.up <= 0 && o.dn <= 0); if (inn) return { ...inn.q, below: p.y > (top(inn.q, p.x) + bot(inn.q, p.x)) / 2 };
       const a = d.filter((o) => o.dn > 0).pop(), b = d.find((o) => o.up > 0);
       if (!a || !b) return { ...(a || b).q, below: !!a };
+      if (keys != null) return a.q.k < keys && b.q.k >= keys ? (b.up * 1.5 < a.dn ? { ...b.q, below: false } : { ...a.q, below: true }) : (b.q.k < keys ? b.up < a.dn * 1.6 : b.up * 2 < a.dn) ? { ...b.q, below: false } : { ...a.q, below: true };
       return (vocal ? b.up < a.dn * 1.6 : b.up * 2 < a.dn) ? { ...b.q, below: false } : { ...a.q, below: true };
     };
     const near = (l, x, lim, f = (p) => !p.rest) => l.filter(f).reduce((b, p) => (Math.abs(p.x - x) < (b ? Math.abs(b.x - x) : lim * S) ? p : b), null);
@@ -455,7 +459,7 @@ export function toScoreNet(results, { title = 'Erkannte Noten', spans = null } =
   const RS = Array.isArray(results) ? results : [results], res = RS.filter((r) => r.staves.length); // pages without notes (a cover) keep their number
   if (!res.length) return null;
   vowels(res);
-  const all = res.flatMap((r) => r.systems.map((sy) => ({ idx: sy.staves, bars: sy.bars || [], brace: sy.brace, repS0: sy.repS0, S: r.S, r, fix: r.fixFifths, staves: sy.staves.map((i) => r.staves[i]) }))).filter((sy) => sy.staves.some((st) => st.H.length || st.R.length));
+  const all = res.flatMap((r) => r.systems.map((sy) => ({ idx: sy.staves, bars: sy.bars || [], brace: sy.brace, join: sy.join, repS0: sy.repS0, S: r.S, r, fix: r.fixFifths, staves: sy.staves.map((i) => r.staves[i]) }))).filter((sy) => sy.staves.some((st) => st.H.length || st.R.length));
   if (!all.length) return null;
   // ----- parts -----
   const counts = {}; all.forEach((sy) => { counts[sy.staves.length] = (counts[sy.staves.length] || 0) + 1; });
@@ -463,7 +467,7 @@ export function toScoreNet(results, { title = 'Erkannte Noten', spans = null } =
   // single lines (a soloist) between systems of a choir: the choir must not get lost
   if (nSt === 1) { const big = Object.entries(counts).map(([n, c]) => [+n, c]).filter(([n, c]) => n >= 3 || (n === 2 && c * 2 > counts[1])).sort((a, b) => b[1] - a[1] || b[0] - a[0])[0]; if (big) nSt = big[0]; }
   const n0 = all[0].staves.length; if (n0 > nSt && all[0].staves.every((st) => st.clef)) nSt = n0;
-  const big = layout(all); if (big) nSt = big.n; // a full score: every line looks for its part
+  const big = layout(all) || withPiano(all); if (big) nSt = big.n; // a full score: every line looks for its part
   const clefs = big ? big.clefs : [...Array(nSt).keys()].map((k) => { const v = {}; all.forEach((sy, i) => { const c = sy.staves.length === nSt && sy.staves[k].clef; if (c) v[c] = (v[c] || 0) + 1 + (i ? 0 : 0.5); }); return Object.entries(v).sort((a, b) => b[1] - a[1])[0]?.[0] || (nSt === 2 && k === 1 ? 'F' : 'G'); });
   const assign = (sts) => {
     if (big) return big.at(sts);
@@ -853,7 +857,7 @@ export function toScoreNet(results, { title = 'Erkannte Noten', spans = null } =
     return st;
   });
   const piano = nSt === 2 && (all.some((sy) => sy.brace) || (clefs[0][0] === 'G' && clefs[1] === 'F'));
-  attach(all, placed, staves, piano);
+  attach(all, placed, staves, piano, big && big.keys ? nSt - 2 : null);
   staves.forEach((st) => {
     for (const l of [st.ev, st.v2 || []]) l.forEach((e, i) => { if (e._x != null) e.sx = Math.round(e._x); delete e._x; if (e.tie) { const n = l.slice(i + 1).find((q) => !q.gr); if (!n || n.rest || !n.n.some((q) => e.n.some((r) => r.m === q.m))) delete e.tie; } });
   });
@@ -900,11 +904,11 @@ export function toScoreNet(results, { title = 'Erkannte Noten', spans = null } =
   }
   const sung = all.some((sy) => ((sy.r.text && sy.r.text.lyr) || []).some((l) => sy.idx.includes(l.staff)));
   const names = voiceNames(clefs, { sung, solo: nSt > 2 && (all.some((sy) => sy.staves.length === 1) || alone(staves, M.length)) });
-  const P = piano ? [{ name: 'Klavier', staves }] : staves.map((st, k) => ({ name: names[k], staves: [st] }));
+  const P = piano ? [{ name: 'Klavier', staves }] : big && big.keys ? [...staves.slice(0, -2).map((st) => ({ name: '', staves: [st] })), { name: '', staves: staves.slice(-2) }] : staves.map((st, k) => ({ name: names[k], staves: [st] }));
   // after a repeat with two lines of words the text goes on in one, at the height of the second: it is still the first
   { const R = Object.keys(meas).map(Number).filter((i) => meas[i].bar === 'repE' || meas[i].bar === 'repB'), len = (e) => (LEN[e.d] * (e.dots ? 1.5 : 1)) * (e.tup ? (e.tup > 3 ? 4 / e.tup : 2 / 3) : 1), T0 = []; let t = 0; M.forEach((m, i) => { T0[i] = t; t += i || !pickup ? m.L : pickup; });
     for (const i of R) { let j = i + 1; while (j < M.length && M[j].sys === M[i].sys) j++; const a = T0[i + 1], b = T0[j] ?? 1e9; if (a == null) continue; for (const st of staves) { let x = 0; const l = st.ev.filter((e) => { const o = x; if (!e.gr) x += len(e); return !e.gr && o >= a - 1 && o < b - 1 && !e.rest; }); if (l.some((e) => e.ly2) && !l.some((e) => e.lyr)) l.forEach((e) => { if (e.ly2) { e.lyr = e.ly2; delete e.ly2; } }); } } }
-  if (big) P.forEach((p, k) => { p.name = big.names[k]; });
+  if (big) P.forEach((p, k) => { p.name = big.names[k]; if (big.abbr && big.silent) p.abbr = big.abbr[k]; });
   // ----- words of the sheet -----
   const tx = res[0].text || {}, nm = tx.names || {};
   if (all[0].r === res[0] && !big) {
@@ -948,5 +952,5 @@ export function toScoreNet(results, { title = 'Erkannte Noten', spans = null } =
   { const rows = all.map((sy) => { const l = ((sy.r.text && sy.r.text.lyr) || []).filter((q) => !q.up).map((q) => q.staff); return Math.max(0, ...sy.idx.map((i) => l.filter((q) => q === i).length)); }), rep = M.some((m) => m.repE), vs = numbered(RS.flatMap((r) => (r.text && r.text.stanzas) || []), rep ? rows[rows.length - 1] : Math.max(...rows)); if (vs.length) { const t = even(vs.map((q) => q.t), (l) => l.split(/\s+/).reduce((a, w) => a + (/\p{L}/u.test(w) ? syllables(w).length : 0), 0)); head.verses = vs.map((q, i) => (q.no ? q.no + '. ' : '') + t[i]).join('\n\n'); } }
   for (const r of RS) for (const c of (r.text && r.text.credits) || []) { if (c.lyricist && !head.lyricist) head.lyricist = c.lyricist; if (c.composer && !tx.composer) tx.composer = c.composer; if (c.arranger && !/arr\.|satz|bearb/i.test(tx.composer || '') && c.arranger !== c.composer) tx.composer = (tx.composer ? tx.composer + ', ' : '') + 'Arr.: ' + c.arranger; }
   const brk = Object.values(meas).some((a) => a.brk);
-  return { title: tx.title || title, composer: tx.composer || '', ...head, ...(brk || f ? { page: [f.w, f.h] } : {}), ...(brk ? { flow: true } : {}), ...(no0 ? { no0 } : {}), scan: { doubt, bars, ...(res.some((r) => r.hand) ? { hand: res.flatMap((r, i) => (r.hand ? [i] : [])) } : {}), from, heads, alt, ...(big ? { sung: big.sung } : {}), ...(odd.length ? { nums: odd } : {}), id: Math.random().toString(36).slice(2, 9) }, tempo: tx.bpm || 90, beats: t0[0], beatType: t0[1], fifths: M[0].K, mode: 'major', ...(pickup ? { pickup } : {}), ...(Object.keys(meas).length ? { meas } : {}), parts: P };
+  return { ...(big && big.keys ? { layout: { ...(big.silent ? { hide: true, hideTop: true } : {}), ...sizeOf(res[0]) } } : {}), title: tx.title || title, composer: tx.composer || '', ...head, ...(brk || f ? { page: [f.w, f.h] } : {}), ...(brk ? { flow: true } : {}), ...(no0 ? { no0 } : {}), scan: { doubt, bars, ...(res.some((r) => r.hand) ? { hand: res.flatMap((r, i) => (r.hand ? [i] : [])) } : {}), from, heads, alt, ...(big && !big.keys ? { sung: big.sung } : {}), ...(odd.length ? { nums: odd } : {}), id: Math.random().toString(36).slice(2, 9) }, tempo: tx.bpm || 90, beats: t0[0], beatType: t0[1], fifths: M[0].K, mode: 'major', ...(pickup ? { pickup } : {}), ...(Object.keys(meas).length ? { meas } : {}), parts: P };
 }

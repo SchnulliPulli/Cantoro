@@ -112,7 +112,7 @@ export async function redraw({ osmd, second, S, ch, win, zoom, rules, tick }) {
   for (const k of hit) {
     const old = all[k], [a, b] = old.__bars, last = k === all.length - 1;
     const P = piece(S, a, b, lo, hi, k > 0), R = second.EngravingRules;
-    rules(R); R.MinMeasureToDrawIndex = a - P.from; R.MaxMeasureToDrawIndex = b - P.from; R.StretchLastSystemLine = !last || osmd.EngravingRules.StretchLastSystemLine;
+    rules(R, a, P.from); R.MinMeasureToDrawIndex = a - P.from; R.MaxMeasureToDrawIndex = b - P.from; R.StretchLastSystemLine = !last || osmd.EngravingRules.StretchLastSystemLine;
     second.setOptions({ drawPartNames: k === 0 || /<part-abbreviation>/.test(S.head) });
     await second.load(P.xml); second.zoom = zoom; second.render();
     const got = systems(second); if (got.length !== 1 || !got[0].__nodes || !got[0].__nodes.length) return false;

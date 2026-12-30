@@ -330,7 +330,7 @@ function places(osmd, svgs) {
   const G = osmd.GraphicSheet, z = osmd.zoom * 10, out = [], P = G.MusicPages, at = new Map(); P.forEach((q, p) => q.MusicSystems.forEach((s) => at.set(s, p)));
   G.MeasureList.forEach((row, m) => {
     for (const gm of row || []) {
-      if (!gm || !gm.PositionAndShape || !gm.ParentStaff || !gm.ParentMusicSystem) continue; const p = at.get(gm.ParentMusicSystem); if (p == null) continue;
+      if (!gm || !gm.PositionAndShape || !gm.ParentStaff || !gm.ParentMusicSystem || (gm.ParentStaffLine && gm.ParentStaffLine.hiddenLine)) continue; const p = at.get(gm.ParentMusicSystem); if (p == null) continue;
       const a = gm.PositionAndShape.AbsolutePosition, { w, h } = svgs[p], b = out[m] || (out[m] = { p, x: (a.x * z) / w, w: (gm.PositionAndShape.Size.width * z) / w, st: {} }); b.st[gm.ParentStaff.idInMusicSheet] = [(a.y * z) / h, (4 * z) / h];
     }
   });

@@ -792,6 +792,8 @@ async function assemble(R, img, traces, S, net) {
   const systems = sys.map((idx) => ({ staves: idx }));
   systems.forEach((sy, k) => {
     const sts = sy.staves.map((i) => staves[i]); sts.forEach((st) => { st.sys = k; });
+    // how many barlines run through the gap below every line: the two staves of a piano, not those of singers
+    if (sts.length > 1) sy.join = sts.slice(1).map((lo, i) => { const up = sts[i], xs = up.cand.filter((q) => q.v > 0.45 && q.x > up.left + S * 6 && lo.cand.some((o) => Math.abs(o.x - q.x) < S && o.v > 0.3)); return xs.length ? xs.filter((q) => ridge(CH.bar, q.x, up.botAt(q.x) + 3, q.x, lo.topAt(q.x) - 3) > 0.45).length / xs.length : 0; });
     if (sts.length === 2) { const xs = sts[0].cand.filter((q) => q.v > 0.45); const con = xs.filter((q) => ridge(CH.bar, q.x, sts[0].botAt(q.x) + 3, q.x, sts[1].topAt(q.x) - 3) > 0.45); sy.brace = xs.length > 1 && con.length >= xs.length * 0.5; }
     // barlines: seen in enough staves of the system, double lines become one
     const cl = [];

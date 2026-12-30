@@ -1,6 +1,11 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 226, items: [
+    'Noten erkennen: Ein Klavier unter Singstimmen steht jetzt immer als eigenes System ganz unten. Solo, Kinderchor und Chor werden auch dann richtig zugeordnet, wenn sie von Zeile zu Zeile wechseln.',
+    'Stimmen, die eine ganze Zeile lang Pause haben, werden nach dem Erkennen von selbst ausgeblendet. Umschalten: Notensatz → Ansicht, Üben → Größe und Seitenformat, oder Seite und Druck. Die Zeile mit dem Cursor bleibt im Notensatz sichtbar.',
+    'Liedtext wird genauer gelesen: gemeinsamer Text zwischen zwei Chorzeilen, zusammengeklebte Wörter, Wörter ohne Trennstrich.',
+  ] },
   { v: 225, items: [
     'Noten erkennen: Steht der Liedtext nur einmal für zwei Stimmen auf dem Blatt (Sopran und Alt, Tenor und Bass), bekommen jetzt beide den Text. Für schon gelesene Stücke: Note lange drücken, „Text & Verzierung“, „Text in Stimmen ohne Text übernehmen“.',
     'Notensatz: Oktavklammern 8va, 8vb, 15ma und 15mb (Reiter Vortrag). Aus fremden Dateien kommen sie jetzt mit.',

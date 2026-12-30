@@ -179,7 +179,7 @@ export class ScorePlayer {
     const u = 10 * this.osmd.zoom * (this.cz || 1);
     for (const row of gs.MeasureList || []) {
       for (const gm of row || []) {
-        if (!gm || !gm.PositionAndShape) continue;
+        if (!gm || !gm.PositionAndShape || (gm.ParentStaffLine && gm.ParentStaffLine.hiddenLine)) continue;
         const sys = gm.ParentMusicSystem;
         const pi = sys && sys.Parent ? Math.max(0, pages.indexOf(sys.Parent)) : 0;
         const svg = svgs[pi] || svgs[0];
@@ -205,7 +205,7 @@ export class ScorePlayer {
     let best = null;
     for (const row of gs.MeasureList || []) {
       for (const gm of row || []) {
-        if (!gm || !gm.PositionAndShape) continue;
+        if (!gm || !gm.PositionAndShape || (gm.ParentStaffLine && gm.ParentStaffLine.hiddenLine)) continue;
         const sys = gm.ParentMusicSystem;
         const pi = sys && sys.Parent ? Math.max(0, pages.indexOf(sys.Parent)) : 0;
         const r = (svgs[pi] || svgs[0]).getBoundingClientRect();
@@ -300,13 +300,15 @@ export class ScorePlayer {
     this.late = this.late || new Late({ scroller: () => this.scroller, unit: () => 10 * this.osmd.zoom * (this.cz || 1), busy: () => this.playing, done: (rows) => { if (this.onDrawn) this.onDrawn({ GraphicSheet: { MeasureList: rows } }); } });
     const n = this.osmd.Sheet ? this.osmd.Sheet.SourceMeasures.length * this.osmd.Sheet.Staves.length : 0; this.late.collect(n > 40, () => this.renderAll());
   }
+  // hide: { hide, hideTop } of the piece: voices that rest through a whole line are left out there
+  noEmpty() { const R = this.osmd.EngravingRules, h = this.hide || {}; R.HideEmptyLines = !!h.hide; R.HideFromFirst = !!h.hideTop; }
   renderAll() {
     this.layRes = null; clearTimeout(this.zoomT); this.page.style.zoom = ''; this.cz = 1;
-    layReset(this.osmd);
+    layReset(this.osmd); this.noEmpty();
     this.layoutView();
     this.previewZoom(1);
     if (this.view.format === 'Original' && this.breaks && this.breaks.any && !this.ownLay()) this.fitOriginal();
-    else if ((this.osmd.partStarts = (this.breaks && this.breaks.heads) || [], this.ownLay())) this.layRes = layOut(this.osmd, { nums: '', mx: 13, my: 13, spread: false, ...this.lay }, { page: this.view.format === 'Endless' ? null : { k: this.zoom }, own: this.view.format === 'Original', ms: 5000, soft: this.view.format === 'Endless' ? 0.45 : 0.34 });
+    else if ((this.osmd.partStarts = (this.breaks && this.breaks.heads) || [], this.ownLay())) this.layRes = layOut(this.osmd, { nums: '', mx: 13, my: 13, spread: false, ...this.lay, ...this.hide }, { page: this.view.format === 'Endless' ? null : { k: this.zoom }, own: this.view.format === 'Original', ms: 5000, soft: this.view.format === 'Endless' ? 0.45 : 0.34 });
     else { partLines(this.osmd, this.osmd.partStarts); this.osmd.render(); }
     // no staff may be cut off at the bottom of a page
     if (this.view.format !== 'Endless') for (let i = 0; i < 5; i++) { const k = tooTall(this.osmd); if (k >= 1 || this.osmd.zoom < 0.08) break; this.osmd.zoom *= k * 0.985; this.osmd.render(); if (this.view.format === 'Original') this.origF = this.osmd.zoom / this.zoom; }
@@ -386,7 +388,7 @@ export class ScorePlayer {
   // sound go on; the drawing that follows takes over the result. Says no when something else came in between
   async prepare() {
     const O = this.osmd, c = O && O.graphic && O.graphic.calculator, run = this.prep = (this.prep || 0) + 1; if (!c || !c.calculateSteps || !this.long || this.ownLay() || (this.view.format === 'Original' && this.breaks && this.breaks.any)) return true;
-    if (this.late) this.late.drop(); const zoom = this.page.style.zoom; layReset(O); if (this.view.format === 'Endless' || !zoom) this.layoutView(); this.page.style.zoom = ''; const w = this.page.offsetWidth; this.page.style.zoom = zoom; if (!w) return true;
+    if (this.late) this.late.drop(); const zoom = this.page.style.zoom; layReset(O); this.noEmpty(); if (this.view.format === 'Endless' || !zoom) this.layoutView(); this.page.style.zoom = ''; const w = this.page.offsetWidth; this.page.style.zoom = zoom; if (!w) return true;
     partLines(O, (O.partStarts = (this.breaks && this.breaks.heads) || [])); if (O.quick) O.quick();
     const R = O.EngravingRules, vis = () => O.Sheet.Instruments.map((i) => +i.Visible).join(''), key = () => [O.zoom, this.page.offsetWidth, vis(), JSON.stringify(R.PageFormat && R.PageFormat.idString)].join(), g = O.graphic, was = [O.zoom, vis()].join();
     O.sheet.pageWidth = w / O.zoom / 10; R.PageHeight = R.PageFormat && !R.PageFormat.IsUndefined ? O.sheet.pageWidth / R.PageFormat.aspectRatio : 100001;

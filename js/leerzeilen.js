@@ -1,6 +1,6 @@
 // Hides the lines of parts that rest through a whole system (page layout: "Leere Zeilen ausblenden").
 // The engraver first works out every line as usual; just before it stacks them, the empty ones are taken out.
-// As in printed scores: the first system shows all parts, an instrument with two staves goes only as a whole.
+// As in printed scores: the first system shows all parts (hideTop after a scan: there as well), an instrument with two staves goes only as a whole.
 const noNotes = (gm, R) => { const s = gm.parentSourceMeasure, id = gm.ParentStaff.idInMusicSheet; if (R.repBars && R.repBars.has(id + ':' + s.measureListIndex)) return false; return (gm.staffEntries || []).every((q) => q.graphicalVoiceEntries.every((v) => v.notes.every((n) => n.sourceNote.isRest()))); };
 const words = (gm) => ((gm.parentSourceMeasure.StaffLinkedExpressions || [])[gm.ParentStaff.idInMusicSheet] || []).length > 0;
 // the top line also carries tempo, letters and brackets for everybody
@@ -12,11 +12,12 @@ export function emptyLines(sys, R) {
 let known = false;
 export function patchHide(calc) {
   if (known) return; let P = Object.getPrototypeOf(calc); while (P && !Object.prototype.hasOwnProperty.call(P, 'calculateLyricsPosition')) P = Object.getPrototypeOf(P); if (!P) return; known = true;
+  // KeepLine (editor): the line the cursor is in stays, also when it is empty. HideFromFirst: a section that does not begin with the piece
   const f = P.calculateLyricsPosition;
   P.calculateLyricsPosition = function () {
     const r = f.apply(this, arguments), R = this.rules; if (!R.HideEmptyLines) return r;
     this.musicSystems.forEach((sys, i) => {
-      if (!i) return; const gone = emptyLines(sys, R); if (!gone.length) return; const L = sys.StaffLines, top = L[0];
+      if (!i && !R.HideFromFirst) return; const keep = R.KeepLine && R.KeepLine(), gone = emptyLines(sys, R).filter((l, _, all) => !keep || !all.some((o) => o.ParentStaff.ParentInstrument === l.ParentStaff.ParentInstrument && o.ParentStaff.idInMusicSheet === keep.id && o.Measures.some((gm) => gm.parentSourceMeasure.measureListIndex === keep.m))); if (!gone.length) return; const L = sys.StaffLines, top = L[0];
       for (const l of gone) { L.splice(L.indexOf(l), 1); l.hiddenLine = true; const b = l.PositionAndShape; b.RelativePosition.y = 0; b.BorderTop = b.BorderBottom = b.BorderMarginTop = b.BorderMarginBottom = 0; }
       const lines = sys.SystemLines; for (let k = lines.length - 1; k >= 0; k--) { const m = lines[k].topMeasure; if (m && gone.includes(m.ParentStaffLine)) lines.splice(k, 1); }
       const labels = sys.labels; if (labels && labels.remove) for (const l of gone) labels.remove(l.ParentStaff.ParentInstrument);

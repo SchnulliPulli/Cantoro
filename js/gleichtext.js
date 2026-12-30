@@ -22,8 +22,10 @@ const words = (N) => N.some((q) => KEYS.some((k) => q.e[k]));
 export function shareWords(staves, names = [], spans = null) {
   const all = staves.map((s) => notes(s.ev)), S = spans || [[0, Infinity]], cut = (N, [a, b]) => N.filter((q) => q.t >= a - 1 && q.t < b - 1); let got = 0;
   const gone = (k) => PLAYED.test(names[k] || '');
+  // a voice that has words of its own in many lines is silent for a reason where it has none (held "Ooh")
+  const own = all.map((N) => { const l = S.map((s) => cut(N, s)).filter((l) => l.length); return l.filter(words).length / Math.max(1, l.length); });
   for (let k = 1; k < staves.length; k++) {
-    if (gone(k) || gone(k - 1) || SOLO.test(names[k - 1] || '')) continue;
+    if ((spans && own[k] > 0.34) || gone(k) || gone(k - 1) || SOLO.test(names[k - 1] || '')) continue;
     // lines where only the staff above has words, and how well both move together there
     const L = []; let hit = 0, n = 0, back = 0, nb = 0, chords = 0;
     for (const s of S) {

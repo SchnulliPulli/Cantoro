@@ -1189,9 +1189,9 @@ export function fromMusicXML(xml) {
   const rights = txt(doc, 'rights'); if (rights) sc.copyright = rights;
   const inf = {}, wn = txt(doc, 'work > work-number'), arr = txt(doc, 'creator[type=arranger]'); if (wn) inf.opus = wn; if (arr) inf.arranger = arr; doc.querySelectorAll('miscellaneous-field[name^="info-"]').forEach((x) => { const k = x.getAttribute('name').slice(5); if (/^[a-z]+$/.test(k)) inf[k] = x.textContent.trim(); }); if (Object.keys(inf).length) sc.info = inf;
   const vs = doc.querySelector('miscellaneous-field[name=verses]'); if (vs && vs.textContent.trim()) sc.verses = vs.textContent.trim();
-  const names = {};
+  const names = {}, abbrs = {};
   const drumNo = {}; // instrument id -> drum number
-  doc.querySelectorAll('score-part').forEach((sp) => { names[sp.id] = txt(sp, 'part-name'); sp.querySelectorAll('midi-instrument').forEach((mi) => { const u = +txt(mi, 'midi-unpitched'); if (u) drumNo[mi.getAttribute('id')] = u - 1; }); });
+  doc.querySelectorAll('score-part').forEach((sp) => { names[sp.id] = txt(sp, 'part-name'); const ab = txt(sp, 'part-abbreviation'); if (ab) abbrs[sp.id] = ab; sp.querySelectorAll('midi-instrument').forEach((mi) => { const u = +txt(mi, 'midi-unpitched'); if (u) drumNo[mi.getAttribute('id')] = u - 1; }); });
   const typeToDur = { whole: 'w', half: 'h', quarter: 'q', eighth: 'e', '16th': 's', '32nd': 't', '64th': 'x', breve: 'w' };
   const MA = (m) => sc.meas[m] || (sc.meas[m] = {}); let tempo0 = false;
   let first = true, nMeasImported = 0, timeAt0 = false; const own = /^Cantoro$/i.test((txt(doc, 'software') || '').trim());
@@ -1453,7 +1453,7 @@ export function fromMusicXML(xml) {
     });
     [...tabSt].sort((a, b) => b - a).forEach((k) => staves.splice(k - 1, 1));
     const isOssia = names[part.id] === OSSIA || /^ossia$/i.test(names[part.id] || '');
-    sc.parts.push({ name: isOssia ? 'Ossia' : names[part.id] || `Stimme ${sc.parts.length + 1}`, ...(isOssia ? { ossia: true } : {}), staves, ...(ptr ? { trans: ptr } : {}), ...(ptab && staves.length === 1 ? { tab: ptab } : {}) });
+    sc.parts.push({ name: isOssia ? 'Ossia' : names[part.id] || `Stimme ${sc.parts.length + 1}`, ...(isOssia ? { ossia: true } : abbrs[part.id] ? { abbr: abbrs[part.id] } : {}), staves, ...(ptr ? { trans: ptr } : {}), ...(ptab && staves.length === 1 ? { tab: ptab } : {}) });
     if (first) nMeasImported = mi;
     first = false;
   });
@@ -1943,7 +1943,7 @@ export class Editor {
       this.lineHost.style.width = this.el.offsetWidth + 'px';
       if (!this.lineOsmd) { this.lineOsmd = this.engraver(lib, this.lineHost); this.lineOsmd.setOptions({ drawTitle: false, drawSubtitle: false, drawComposer: false, drawLyricist: false, newSystemFromXML: false, newPageFromXML: false }); }
       const L = this.lay;
-      const got = await redraw({ osmd: this.osmd, second: this.lineOsmd, S: bars, ch, win: this.win, zoom: this.zoom, rules: (R) => this.setRules(R), tick: (m) => L.mStart[m] });
+      const got = await redraw({ osmd: this.osmd, second: this.lineOsmd, S: bars, ch, win: this.win, zoom: this.zoom, rules: (R, a, from) => { this.setRules(R); this.setHide(R, a, from); }, tick: (m) => L.mStart[m] });
       if (!got) return false;
       if (Array.isArray(got) && this.hooks.onDrawn) got.forEach((rows) => this.hooks.onDrawn({ GraphicSheet: { MeasureList: rows } }));
       return true;
@@ -1980,8 +1980,8 @@ export class Editor {
         const win0 = JSON.stringify(this.win);
         this.updateWindow();
         const xml = toMusicXML(view.sc, { view: true, sel, marks: view.marks.concat(mm), chordWords: this.hooks.naming ? this.hooks.naming() : 'de', staffMap, win: this.win });
-        this.staffMap = staffMap;
-        const key = (this.sc.flow ? '~' : '') + xml + '|' + this.zoom + '|' + JSON.stringify(this.view) + '|' + JSON.stringify(this.win);
+        this.staffMap = staffMap; this.openLine();
+        const key = (this.sc.flow ? '~' : '') + xml + '|' + this.zoom + '|' + JSON.stringify(this.view) + '|' + JSON.stringify(this.win) + '|' + this.baseKey();
         if (this.drawnKey === key && Math.abs(this.el.offsetWidth - this.drawnW) < 8 && this.osmd.GraphicSheet && this.el.querySelector('svg') && !this.play) {
           // same notes, same section: only the selection moved
           const sv = this.el.querySelector('svg'); if (sv && sv.style.transform) sv.style.transform = '';
@@ -2003,7 +2003,7 @@ export class Editor {
           const R = this.osmd.EngravingRules;
           // section of measures to draw (indices; the "number" fields stay off so a pickup does not shift it);
           // set before reading: the bars are laid out for the first time while the piece is read
-          this.setRules(R);
+          this.setRules(R); this.setHide(R, this.win ? this.win.a : 0);
           R.MinMeasureToDrawIndex = this.win ? this.win.a : 0;
           R.MaxMeasureToDrawIndex = this.win ? this.win.b : Number.MAX_VALUE;
         } catch (e) { /* older OSMD */ }
@@ -2031,7 +2031,13 @@ export class Editor {
     this.rendering = false;
   }
   // everything besides the notes that decides about the picture
-  baseKey() { return JSON.stringify([!!this.sc.flow, this.zoom, this.view, this.win]); }
+  baseKey() { return JSON.stringify([!!this.sc.flow, this.zoom, this.view, this.win, this.hides() && [this.openN || 0]]); }
+  hides() { return !!(this.sc.layout && this.sc.layout.hide) && this.view.mode !== 'line'; }
+  // lines of voices that rest are left out (js/leerzeilen.js), except the one the cursor is in. from: first bar that was given to the engraver
+  setHide(R, a, from = 0) { R.HideEmptyLines = this.hides(); R.HideFromFirst = a > 0 || !!(this.sc.layout && this.sc.layout.hideTop); R.KeepLine = () => { const id = this.staffMap && this.staffMap.length ? this.staffMap.indexOf(this.staff) : this.staff; return { id, m: this.focusMeas() - from }; }; }
+  // the cursor went into a line that is left out: it has to be shown
+  openLine() { if (!this.hides() || this.play) return; const gs = this.osmd && this.osmd.GraphicSheet, row = gs && (gs.MeasureList || [])[this.focusMeas()], gm = row && row.find((g) => g && g.ParentStaff && this.giOf(g.ParentStaff.idInMusicSheet) === this.staff); if (gm && gm.ParentStaffLine && gm.ParentStaffLine.hiddenLine) this.openN = (this.openN || 0) + 1; }
+  setEmpty(on) { this.snapshot(); this.sc.layout = { ...(this.sc.layout || {}), hide: on }; this.changed(); }
   setFlow(on) { this.snapshot(); if (on) this.sc.flow = true; else delete this.sc.flow; this.changed(); }
   // ----- drawn section of a big piece -----
   measDrawn(m) { return !this.win || (m >= this.win.a && m <= this.win.b); }
@@ -2159,7 +2165,7 @@ export class Editor {
     if (this.items && this.items.gs === gs) return this.items.list;
     const rows = gs.MeasureList || [];
     for (let mi = 0; mi < rows.length; mi++) for (const gm of rows[mi] || []) {
-      if (!gm || !gm.staffEntries || !this.measDrawn(mi)) continue;
+      if (!gm || !gm.staffEntries || !this.measDrawn(mi) || (gm.ParentStaffLine && gm.ParentStaffLine.hiddenLine)) continue;
       for (const se of gm.staffEntries) for (const gve of se.graphicalVoiceEntries || []) for (const gn of gve.notes || []) {
         const p = gn.PositionAndShape.AbsolutePosition;
         const sn = gn.sourceNote;
@@ -2490,7 +2496,7 @@ export class Editor {
     let best = null;
     const rows = gs.MeasureList || [];
     for (let mi = 0; mi < rows.length; mi++) for (const gm of rows[mi] || []) {
-      if (!gm || !gm.PositionAndShape || !gm.ParentStaff || !this.measDrawn(mi)) continue;
+      if (!gm || !gm.PositionAndShape || !gm.ParentStaff || !this.measDrawn(mi) || (gm.ParentStaffLine && gm.ParentStaffLine.hiddenLine)) continue;
       const a = gm.PositionAndShape.AbsolutePosition, w = gm.PositionAndShape.Size.width;
       if (p.x < a.x - 0.5 || p.x > a.x + w + 0.5) continue;
       const mid = a.y + 2;
@@ -2935,7 +2941,7 @@ export class Editor {
     const gs = this.osmd && this.osmd.GraphicSheet, svg = el.querySelector('svg');
     const row = gs && m >= 0 && this.measDrawn(m) && gs.MeasureList && gs.MeasureList[m];
     const gm = row && row.find((g) => g && g.ParentStaff && this.giOf(g.ParentStaff.idInMusicSheet) === gi);
-    if (!gm || !svg) { box.remove(); return false; }
+    if (!gm || !svg || (gm.ParentStaffLine && gm.ParentStaffLine.hiddenLine)) { box.remove(); return false; }
     if (box.parentElement !== el) el.appendChild(box);
     const u = 10 * this.osmd.zoom, r = svg.getBoundingClientRect(), c = el.getBoundingClientRect();
     const a = gm.PositionAndShape.AbsolutePosition, w = gm.PositionAndShape.Size.width;

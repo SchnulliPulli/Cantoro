@@ -1011,7 +1011,7 @@ async function openScoreNow(xml, piece) {
     origXml = xml;
     scoreTrans = (piece.settings && piece.settings.transpose) || 0;
     curXml = scoreTrans ? transposeXML(xml, scoreTrans) : xml;
-    analyzeHarmony(); score.tempi = (piece.settings && piece.settings.tempi) || null;
+    analyzeHarmony(); score.tempi = (piece.settings && piece.settings.tempi) || null; hideIn(piece);
     await score.load(displayXml(), piece.name);
     syncScoreKey();
     score.lastWidth = $('osmd').clientWidth; syncVerses();
@@ -1495,6 +1495,9 @@ $('playChips').addEventListener('dblclick', (e) => {
 });
 
 let saveT;
+// voices that rest through a whole line are left out (kept with the piece, the same for Notensatz, PDF and here)
+function hideIn(p) { const l = (p && p.settings && p.settings.layout) || {}; score.hide = { hide: !!l.hide, hideTop: !!l.hideTop }; $('vmHide').checked = !!l.hide; }
+$('vmHide').onchange = () => { const on = $('vmHide').checked, l = { ...((currentPiece && currentPiece.settings && currentPiece.settings.layout) || {}), hide: on }; savePieceSettings({ layout: l }); score.hide = { hide: on, hideTop: !!l.hideTop }; score.redrawSoon(50); };
 function savePieceSettings(patch) {
   if (!currentPiece || currentPiece.kind !== 'file') return;
   currentPiece.settings = { ...(currentPiece.settings || {}), ...patch };
@@ -6581,7 +6584,7 @@ function renderParts() {
 $('edParts').addEventListener('change', (e) => {
   if (e.target.dataset.ptab != null) { editor.snapshot(); const pt = editor.sc.parts[+e.target.dataset.ptab]; if (e.target.value) pt.tab = e.target.value; else delete pt.tab; editor.changed(); return; }
   if (e.target.dataset.ptrans != null) { if (e.target.value === 'x') return; editor.snapshot(); setPartTrans(editor.sc, +e.target.dataset.ptrans, transOf(e.target.value)); editor.changed(); toast(e.target.value ? `Transponierend ${e.target.selectedOptions[0].textContent} – die Noten klingen gleich, nur die Schreibweise ändert sich` : 'Klingend notiert', 2200); return; }
-  const i = e.target.dataset.pname; if (i == null) return; editor.snapshot(); editor.sc.parts[+i].name = e.target.value.trim() || 'Stimme'; editor.changed(); });
+  const i = e.target.dataset.pname; if (i == null) return; editor.snapshot(); { const p = editor.sc.parts[+i], n = e.target.value.trim() || 'Stimme'; if (n !== p.name) delete p.abbr; p.name = n; } editor.changed(); });
 $('edParts').addEventListener('click', (e) => {
   const row = e.target.closest('[data-pi]'); if (!row) return;
   const i = +row.dataset.pi;
@@ -7076,6 +7079,7 @@ $('edUiBtn').onclick = (e) => {
     ['file', 'Seiten', '', () => setView({ mode: 'page' }), editor.view.mode === 'page'],
     ['music', 'Endlos in einer Zeile', '', () => setView({ mode: 'line' }), editor.view.mode === 'line'],
     ...(Object.values(editor.sc.meas || {}).some((a) => a && a.brk) ? [['file', 'Feste Zeilen (wie Original)', '', () => editor.setFlow(!editor.sc.flow), !editor.sc.flow]] : []),
+    ...(editor.sc.parts.length > 1 ? [['file', 'Pausierende Stimmen ausblenden', '', () => { editor.setEmpty(!editor.hides()); toast(editor.hides() ? 'Stimmen, die eine ganze Zeile lang Pause haben, sind ausgeblendet. Die Zeile mit dem Cursor bleibt sichtbar.' : 'Alle Stimmen sind in jeder Zeile sichtbar.', 3200); }, editor.hides()]] : []),
     ['zoomin', 'Größer', '=', () => editor.setZoom(1.15)], ['zoomout', 'Kleiner', '', () => editor.setZoom(1 / 1.15)],
     ['music', 'Notennamen in den Köpfen', '', () => extra.headSet({ headNames: !settings.headNames }), !!settings.headNames], ['spark', 'Notenköpfe färben', '', () => extra.headSet({ headColors: !settings.headColors }), !!settings.headColors],
     ['eye', 'Übersicht …', '', () => edAction('overview')],
