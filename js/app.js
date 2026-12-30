@@ -8832,10 +8832,26 @@ $('omrBin').onclick = async () => {
 // read all pages that are not read yet, one after the other
 const omrAt = (pc, x, word) => { const bar = $('omrBusy'); bar.querySelector('b').textContent = word; bar.querySelector('i').style.width = (x * 100).toFixed(1) + '%'; bar.querySelector('em').textContent = pc + ' %'; };
 // reading goes on while another area is used: how far it is, and a card with "Prüfen" when it is done. Never over notes that are open in Noten
-const omrBg = document.createElement('button'); omrBg.id = 'omrBg'; omrBg.className = 'omr-bg hidden'; omrBg.innerHTML = '<svg class="i"><use href="#i-omr"/></svg><b></b><span class="a2n-bar"><i></i></span><em></em>'; $('app').append(omrBg); omrBg.onclick = () => omrOpen(true, true);
+const omrBg = document.createElement('button'); omrBg.id = 'omrBg'; omrBg.className = 'omr-bg hidden'; omrBg.innerHTML = '<svg class="i"><use href="#i-omr"/></svg><b></b><span class="a2n-bar"><i></i></span><em></em>'; $('app').append(omrBg);
+// held for a moment it can be dragged along all four edges of the screen; the place is kept (settings.omrBg: [edge, 0–1 along it])
+{
+  const B = omrBg; let g = null, eat = false;
+  B.place = (p = settings.omrBg) => {
+    B.classList.toggle('put', !!p); if (!p) { B.removeAttribute('data-e'); B.style.left = B.style.top = ''; return; }
+    const [e, k] = p; B.dataset.e = e; const W = innerWidth, H = innerHeight, w = B.offsetWidth, h = B.offsetHeight, x = k * (W - w), y = k * (H - h);
+    B.style.left = Math.round(e === 'l' ? 0 : e === 'r' ? W - w : x) + 'px'; B.style.top = Math.round(e === 't' ? 0 : e === 'b' ? H - h : y) + 'px';
+  };
+  const at = (x, y) => { const W = innerWidth, H = innerHeight, d = { l: x, r: W - x, t: y, b: H - y }, e = Object.keys(d).reduce((a, b) => (d[b] < d[a] ? b : a)), w = B.offsetWidth, h = B.offsetHeight, k = e === 'l' || e === 'r' ? (y - h / 2) / Math.max(1, H - h) : (x - w / 2) / Math.max(1, W - w); return [e, Math.max(0, Math.min(1, k))]; };
+  const lift = () => { if (!g) return; g.on = true; B.classList.add('drag'); if (navigator.vibrate && g.touch) navigator.vibrate(12); };
+  const end = (e) => { if (!g || e.pointerId !== g.id) return; clearTimeout(g.t); if (g.on) { eat = true; setTimeout(() => { eat = false; }, 350); if (g.p) { settings.omrBg = g.p; saveSettings(); } } B.classList.remove('drag'); g = null; };
+  B.addEventListener('pointerdown', (e) => { if (e.button) return; g = { id: e.pointerId, x: e.clientX, y: e.clientY, touch: e.pointerType !== 'mouse', t: setTimeout(lift, 320) }; try { B.setPointerCapture(e.pointerId); } catch (x) { /* gone already */ } });
+  B.addEventListener('pointermove', (e) => { if (!g || e.pointerId !== g.id) return; if (!g.on) { if (Math.hypot(e.clientX - g.x, e.clientY - g.y) > 10) { if (g.touch) { clearTimeout(g.t); g.x = g.y = 1e9; } else lift(); } if (!g || !g.on) return; } g.p = at(e.clientX, e.clientY); B.place(g.p); B.place(g.p = at(e.clientX, e.clientY)); });
+  B.addEventListener('pointerup', end); B.addEventListener('pointercancel', end); B.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); });
+  B.onclick = () => { if (!eat) omrOpen(true, true); }; addEventListener('resize', () => { if (!B.classList.contains('hidden')) B.place(); });
+}
 function omrBgSync() {
-  const on = omr.busy && !omr.hold && activeTab !== 'scan' && !onStage(); omrBg.classList.toggle('hidden', !on); if (!on) return;
-  const B = $('omrBusy'), t = B.querySelector('b').textContent, p = B.querySelector('em').textContent; omrBg.querySelector('b').textContent = 'Noten werden gelesen'; omrBg.querySelector('i').style.width = B.querySelector('i').style.width; omrBg.querySelector('em').textContent = p; omrBg.title = `${t} – antippen: zur Erkennung`; omrBg.setAttribute('aria-label', `Noten werden gelesen, ${p}`);
+  const on = omr.busy && !omr.hold && activeTab !== 'scan' && !onStage(); { const was = omrBg.classList.contains('hidden'); omrBg.classList.toggle('hidden', !on); if (on && was) omrBg.place(); } if (!on) return;
+  const B = $('omrBusy'), t = B.querySelector('b').textContent, p = B.querySelector('em').textContent; omrBg.querySelector('b').textContent = 'Noten werden gelesen'; omrBg.querySelector('i').style.width = B.querySelector('i').style.width; omrBg.querySelector('em').textContent = p; omrBg.title = `${t} – antippen: zur Erkennung, halten und ziehen: verschieben`; omrBg.setAttribute('aria-label', `Noten werden gelesen, ${p}`);
 }
 let endT = null;
 function omrEnd(head, text, check) {

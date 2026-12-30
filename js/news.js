@@ -1,6 +1,9 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 234, items: [
+    'Anzeige beim Lesen im Hintergrund: kurz festhalten und an jede Stelle am Bildschirmrand ziehen. Der Platz bleibt gemerkt.',
+  ] },
   { v: 233, items: [
     'Noten erkennen läuft im Hintergrund weiter, während du die App benutzt. Du siehst, wie weit es ist, und am Ende erscheint ein Fenster mit „Prüfen“.',
     'Notensatz am PC: Menüband oben wie in Word, alle Werkzeuge ohne Scrollen. Umschalten unter „Ansicht“.',

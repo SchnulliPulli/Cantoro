@@ -3202,3 +3202,11 @@ input[type=range]:focus-visible { outline: 2px solid var(--accent2); outline-off
 @media (min-width: 1240px) and (pointer: fine) { .omr-bg { width: 310px; } .omr-bg .a2n-bar { min-width: 60px; } }
 @media (max-width: 700px) { #omrBusy { flex-wrap: wrap; gap: 8px 10px; } #omrBusy b { flex: 1 1 60%; } #omrBusy em { order: 1; } #omrBusy .a2n-bar { order: 2; flex: 1 1 100%; } #omrBusy .omr-hold { order: 3; flex: 1 1 40%; margin: 0; } }
 #app.band .ed-sys select { color: var(--ink); }
+/* dragged to an edge of the screen: standing at the sides, lying above and below */
+.omr-bg { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; } .omr-bg.drag { cursor: grabbing; border-color: var(--accent); box-shadow: 0 8px 28px #0009; }
+.omr-bg.put { right: auto; bottom: auto; border: 1px solid var(--line); background: var(--panel); box-shadow: 0 4px 16px #0005; } .omr-bg.put.drag { border-color: var(--accent); }
+.omr-bg.put:is([data-e="l"], [data-e="r"]) { display: grid; justify-items: center; gap: 3px; width: 52px; height: auto; padding: 7px 4px; } .omr-bg.put:is([data-e="l"], [data-e="r"]) b { display: none; } .omr-bg.put:is([data-e="l"], [data-e="r"]) .a2n-bar { width: 40px; min-width: 0; }
+.omr-bg.put:is([data-e="t"], [data-e="b"]) { display: flex; align-items: center; gap: 8px; width: 138px; height: 34px; padding: 0 10px; box-sizing: border-box; } .omr-bg.put:is([data-e="t"], [data-e="b"]) b { display: none; } .omr-bg.put:is([data-e="t"], [data-e="b"]) .a2n-bar { flex: 1; width: auto; min-width: 0; }
+.omr-bg.put[data-e="l"] { border-radius: 0 12px 12px 0; border-left: 0; } .omr-bg.put[data-e="r"] { border-radius: 12px 0 0 12px; border-right: 0; } .omr-bg.put[data-e="t"] { border-radius: 0 0 12px 12px; border-top: 0; } .omr-bg.put[data-e="b"] { border-radius: 12px 12px 0 0; border-bottom: 0; }
+.omr-bg.put.hidden { display: none; }
+.omr-bg.put[data-e="t"] { transform: translateY(var(--safe-t)); } .omr-bg.put[data-e="b"] { transform: translateY(calc(0px - var(--safe-b))); } .omr-bg.put[data-e="l"] { transform: translateX(var(--safe-l)); } .omr-bg.put[data-e="r"] { transform: translateX(calc(0px - var(--safe-r))); }

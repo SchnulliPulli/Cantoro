@@ -362,7 +362,7 @@ Alles wird auf deinem Gerät gelesen, ohne Internet.`, ['Noten erkennen öffnen'
 - Ins Bild tippen stellt scharf.
 
 **Handschrift** liest Cantoro mit einem eigenen Netz. Die App merkt von selbst, wenn ein Blatt danach aussieht, und liest es dann ein zweites Mal. Irrt sie sich, stelle **Art der Noten** auf „Gedruckt“ oder „Handschrift“ und tippe noch einmal auf **Noten lesen**. Handschrift ist noch neu und macht viele Fehler, vergleiche die Noten darum mit dem Blatt. Ist ein Blatt gar nicht zu lesen oder das Bild zu klein, sagt die App das. Zum Ansehen und Hineinschreiben legst du es mit **Nur als PDF** in den Dateien ab.`],
-    ['Im Hintergrund lesen', 'Tippe beim Lesen auf **Im Hintergrund** oder wechsle einfach den Bereich: Das Lesen läuft weiter, eine kleine Anzeige zeigt, wie weit es ist. Ist es fertig, erscheint ein Fenster mit **Prüfen**. Solange im Bereich Noten ein Blatt offen ist, stört nichts; Handys und Tablets machen dann mit dem Lesen Pause. Die App muss dabei geöffnet bleiben.'],
+    ['Im Hintergrund lesen', 'Tippe beim Lesen auf **Im Hintergrund** oder wechsle einfach den Bereich: Das Lesen läuft weiter, eine kleine Anzeige zeigt, wie weit es ist. Halte sie kurz fest und ziehe sie dann an eine andere Stelle am Rand, wenn sie stört. Ist es fertig, erscheint ein Fenster mit **Prüfen**. Solange im Bereich Noten ein Blatt offen ist, stört nichts; Handys und Tablets machen dann mit dem Lesen Pause. Die App muss dabei geöffnet bleiben.'],
     ['Rhythmuszeilen', 'Zeilen mit nur einer Linie, etwa zum Klatschen, werden mitgelesen und klingen in Üben als Klatschen.'],
     ['Prüfen', `Die App zeigt den Ausschnitt vom Blatt und darunter, was sie gelesen hat.
 
