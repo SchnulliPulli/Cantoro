@@ -52,16 +52,33 @@ export function shareWords(staves, names = [], spans = null) {
 export function agreeWords(staves, spans) {
   const all = staves.map((s) => notes(s.ev)), often = {}; let fixed = 0; for (const N of all) for (const q of sung(N, 'lyr')) { const t = norm(q.e.lyr); often[t] = (often[t] || 0) + 1; }
   const near = (a, b) => { let i = 0, j = 0; while (i < a.length && i < b.length && a[i] === b[i]) i++; while (j < a.length - i && j < b.length - i && a[a.length - 1 - j] === b[b.length - 1 - j]) j++; return Math.max(a.length, b.length) - i - j === 1; };
-  const plan = []; for (const [a, b] of spans) for (let i = 0; i < all.length; i++) for (let j = 0; j < all.length; j++) {
+  const plan = [], votes = new Map(); for (const [a, b] of spans) for (let i = 0; i < all.length; i++) for (let j = 0; j < all.length; j++) {
     if (i === j) continue; const A = all[i].filter((q) => q.t >= a - 1 && q.t < b - 1), B = all[j].filter((q) => q.t >= a - 1 && q.t < b - 1), P = A.map((q) => [q, at(B, q.t)]).filter((p) => p[1]);
     const both = P.filter(([p, q]) => p.e.lyr && q.e.lyr), same = both.filter(([p, q]) => norm(p.e.lyr) === norm(q.e.lyr)).length; if (same < 4 || same < both.length * 0.75) continue;
     for (const [p, q] of P) {
-      if (!q.e.lyr) continue; const x = B.indexOf(q), y = A.indexOf(p);
+      if (!q.e.lyr) continue; if (p.e.lyr) { const v = votes.get(p.e) || votes.set(p.e, { p, l: [], A }).get(p.e); v.l.push([q, B]); } const x = B.indexOf(q), y = A.indexOf(p);
       // one is missing, and the word before or after is the same in both
       if (!p.e.lyr) { const as = (m, n) => m && n && Math.abs(m.t - n.t) < 1 && m.e.lyr && n.e.lyr && norm(m.e.lyr) === norm(n.e.lyr) && tail(m.e.lyr) === tail(n.e.lyr); if (!p.cont && !p.in && (as(A[y - 1], B[x - 1]) || as(A[y + 1], B[x + 1]))) plan.push([p.e, q.e.lyr]); continue; }
       const u = norm(p.e.lyr), v = norm(q.e.lyr); if (u !== v && often[u] === 1 && often[v] > 2 && near(u, v)) plan.push([p.e, q.e.lyr]);
     }
   }
+  // two other voices or more agree on another syllable, or on whether the word goes on, while the words before or after are the same
+  for (const { p, l, A } of votes.values()) {
+    const c = {}; for (const [q] of l) { const k = norm(q.e.lyr) + tail(q.e.lyr); (c[k] || (c[k] = [])).push(q); } const [k, w] = Object.entries(c).sort((x, y) => y[1].length - x[1].length)[0] || [];
+    if (!k || w.length < 2 || w.length < l.length * 0.6 || !norm(w[0].e.lyr) || k === norm(p.e.lyr) + tail(p.e.lyr)) continue; const u = norm(p.e.lyr), i = A.indexOf(p), B = l.find(([q]) => q === w[0])[1], j = B.indexOf(w[0]);
+    const as = (m, n) => m && n && Math.abs(m.t - n.t) < 1 && m.e.lyr && n.e.lyr && norm(m.e.lyr) === norm(n.e.lyr); if (u === norm(w[0].e.lyr) || (often[u] || 0) <= 1 && (as(A[i - 1], B[j - 1]) || as(A[i + 1], B[j + 1]))) plan.push([p.e, w[0].e.lyr]);
+  }
   for (const [e, t] of plan) if (e.lyr !== t) { e.lyr = t; fixed++; }
   return fixed;
+}
+
+/** Two verses below one voice, and on two short notes that belong together one verse stands at the first, the other at the second:
+ *  they were printed below each other and belong to the same note, the first one. */
+export function levelVerses(staves) {
+  let n = 0; for (const s of staves) for (const ev of [s.ev, s.v2]) {
+    const N = notes(ev || []); for (let i = 0; i + 1 < N.length; i++) {
+      const a = N[i], b = N[i + 1], A = KEYS.filter((k) => a.e[k]), B = KEYS.filter((k) => b.e[k]); if (!A.length || !B.length || a.cont || b.cont || Math.abs(a.z - b.t) > 1 || a.z - a.t > 25 || b.z - b.t > 25 || Math.round(a.t) % 48 || A.some((k) => B.includes(k))) continue;
+      for (const k of B) { a.e[k] = b.e[k]; delete b.e[k]; } n++;
+    }
+  } return n;
 }

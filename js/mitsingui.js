@@ -29,7 +29,7 @@ export function setupMitsing({ box, score, engine, settings, save, toast, esc, i
   function voices() {
     const out = []; for (const s of score.staves || []) { const V = (score.staffVoices && score.staffVoices[s.id]) || []; if (V.length > 1 && s.role !== 'Instrument') V.slice(0, 2).forEach((v, i) => out.push({ k: s.id + ':' + v, staff: s.id, v, label: `${s.label} · ${i ? 'untere' : 'obere'} Stimme` })); else out.push({ k: s.id + ':', staff: s.id, v: null, label: s.label, inst: s.role === 'Instrument' && !hasWords(s.id) }); } return out;
   }
-  const voice = () => { const l = voices(); return l.find((x) => x.k === S.voice) || l.find((x) => !x.inst) || l[0]; };
+  const voice = () => { const l = voices(); return l.find((x) => x.k === S.voice) || l.find((x) => !x.inst && !/^(klatsch|clap)/i.test(x.label)) || l.find((x) => !x.inst) || l[0]; };
   // several people sing together: the voices beside the own one, remembered for pieces with the same voices
   const cast = () => voices().map((x) => x.k + x.label).join('|');
   function group() { const l = voices(), v = voice(), m = v && Array.isArray(S.more) && S.moreOf === cast() ? S.more : []; return v ? [v, ...l.filter((x) => x.k !== v.k && m.includes(x.k))].slice(0, MANY) : []; }

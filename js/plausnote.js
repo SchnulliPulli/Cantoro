@@ -191,10 +191,11 @@ export function notation({ sc, L, E, S, add, lab, name, roles, RG, perc }) {
   }
   if (open && !goesOn && opened < nM && opened >= 0) atBar(opened, { type: 'rep', level: 1, key: 'S' + opened, msg: 'Die Wiederholung beginnt hier, ihr Ende fehlt.', fixes: [{ label: 'Ende im letzten Takt', go: setM(nM - 1, (q) => { q.bar = 'repE'; }) }, { label: 'Zeichen entfernen', go: setM(opened, (q) => { if (q.bar === 'repSE') q.bar = 'repE'; else delete q.bar; }) }] });
   const has = (k) => nav[k] && nav[k].length, say = (k, msg) => atBar(nav[k][0], { type: 'nav', level: 1, key: k, msg, fixes: [] });
-  for (const k of ['ds', 'dsfine', 'dscoda']) if (has(k) && !has('segno')) say(k, 'Dal Segno, aber das Segno-Zeichen 𝄋 fehlt.');
+  const DSS = ['ds', 'dsfine', 'dscoda', 'dscoda2'], leaves = Object.values(M).some((a) => a && (/^tocoda/.test(a.nav || '') || a.toCoda || a.toCoda2));
+  for (const k of DSS) if (has(k) && !has('segno')) say(k, 'Dal Segno, aber das Segno-Zeichen 𝄋 fehlt.');
   for (const k of ['dcfine', 'dsfine']) if (has(k) && !has('fine')) say(k, '„al Fine“, aber „Fine“ steht nirgends.');
-  for (const k of ['dccoda', 'dscoda']) if (has(k)) { if (!has('coda')) say(k, '„al Coda“, aber das Coda-Zeichen 𝄌 fehlt.'); else if (!has('tocoda') && nav.coda.length < 2) say(k, '„al Coda“, aber die Absprungstelle („To Coda“) fehlt.'); }
-  if (has('segno') && !['ds', 'dsfine', 'dscoda'].some(has)) say('segno', 'Ein Segno-Zeichen 𝄋, aber kein Dal Segno (D.S.).');
+  for (const k of ['dccoda', 'dscoda', 'dccoda2', 'dscoda2']) if (has(k)) { if (!has('coda') && !has('coda2')) say(k, '„al Coda“, aber das Coda-Zeichen 𝄌 fehlt.'); else if (!leaves && (nav.coda || []).length < 2) say(k, '„al Coda“, aber die Absprungstelle („To Coda“) fehlt.'); }
+  if (has('segno') && !DSS.some(has)) say('segno', 'Ein Segno-Zeichen 𝄋, aber kein Dal Segno (D.S.).');
 
   // ----- minor: the leading note of the last cadence without its sharp -----
   if (!S.colour) {

@@ -9,6 +9,16 @@ export function emptyLines(sys, R) {
   const L = sys.StaffLines, of = new Map(); for (const l of L) { const i = l.ParentStaff.ParentInstrument; (of.get(i) || of.set(i, []).get(i)).push(l); }
   const gone = [...of.values()].filter((g) => g.every((l) => l.Measures.every((gm) => noNotes(gm, R) && !words(gm) && !(l === L[0] && forAll(gm))))).flat(); return gone.length < L.length ? gone : [];
 }
+/** without a choice of its own a score leaves out voices that rest for a longer time (four bars and more); they come back in the line where they sing again.
+ *  Every part must have notes somewhere: in a piece that is just being written no empty line disappears. */
+export function restHide(sc) {
+  if (!sc || !sc.parts || sc.parts.length < 2) return false; const bar = (sc.time ? sc.time[0] * (192 / sc.time[1]) : 192) || 192; let long = false;
+  for (const p of sc.parts) {
+    const N = []; let end = 0; for (const s of p.staves) for (const k of ['ev', 'v2', 'v3', 'v4']) { let t = 0; for (const e of s[k] || []) { const l = e.gr ? 0 : ({ w: 192, h: 96, q: 48, e: 24, s: 12, t: 6, x: 3 }[e.d] || 0) * (e.dots ? 2 - 1 / 2 ** e.dots : 1); if (!e.rest) N.push([t, t + l]); t += l; } end = Math.max(end, t); }
+    if (!N.length) return false; N.sort((a, b) => a[0] - b[0]); let at = 0; for (const [a, b] of N) { if (a - at >= bar * 4) long = true; at = Math.max(at, b); } if (end - at >= bar * 4) long = true;
+  }
+  return long;
+}
 let known = false;
 export function patchHide(calc) {
   if (known) return; let P = Object.getPrototypeOf(calc); while (P && !Object.prototype.hasOwnProperty.call(P, 'calculateLyricsPosition')) P = Object.getPrototypeOf(P); if (!P) return; known = true;

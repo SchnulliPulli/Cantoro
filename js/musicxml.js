@@ -66,7 +66,7 @@ export function toMusicXML(score) {
   o.push('<!DOCTYPE score-partwise PUBLIC "-//Recordare//DTD MusicXML 3.1 Partwise//EN" "http://www.musicxml.org/dtds/partwise.dtd">');
   o.push('<score-partwise version="3.1">');
   if (score.title) o.push(`<work><work-title>${esc(score.title)}</work-title></work>`);
-  o.push(`<identification>${score.composer ? `<creator type="composer">${esc(score.composer)}</creator>` : ''}<encoding><software>Cantoro</software></encoding></identification>`);
+  o.push(`<identification>${score.composer ? `<creator type="composer">${esc(score.composer)}</creator>` : ''}<encoding><software>Cantoro</software><encoding-description>https://cantoro.de</encoding-description></encoding></identification>`);
   o.push('<part-list>');
   parts.forEach((p, pi) => o.push(`<score-part id="P${pi + 1}"><part-name${p.hideName ? ' print-object="no"' : ''}>${esc(p.name || '')}</part-name>${p.abbr ? `<part-abbreviation>${esc(p.abbr)}</part-abbreviation>` : ''}</score-part>`));
   o.push('</part-list>');

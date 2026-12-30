@@ -2,6 +2,7 @@
 // length, language). Found by itself as far as possible, the rest can be typed in. Used by the files, the search and the save dialog.
 import { fromMusicXML, layout } from './editor.js';
 import { perform } from './express.js';
+import { keyed } from './tempo.js';
 
 // field, label, hint
 export const FIELDS = [
@@ -100,7 +101,7 @@ export const pick = (o) => Object.fromEntries(KEYS.filter((k) => o && o[k]).map(
 function headOf(xml) {
   const un = (t) => t.replace(/<[^>]*>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n)).replace(/&amp;/g, '&').trim(), one = (re, s = xml) => { const m = re.exec(s); return m ? un(m[1]) : ''; };
   const head = xml.slice(0, 200000), f = { bars: 0, words: /<lyric\b/.test(xml) }, a = xml.indexOf('<part '), z = xml.indexOf('</part>', a); if (a < 0) return null; const part = xml.slice(a, z); f.bars = (part.match(/<measure[ >]/g) || []).length - (/<measure[^>]*implicit="yes"/.test(part.slice(0, 600)) ? 1 : 0);
-  const k = +one(/<fifths>([^<]*)/, part) || 0, m = one(/<mode>([^<]*)/, part); if (m) f.key = m === 'minor' ? MIN[k] + '-Moll' : MAJ[k] + '-Dur'; f.fifths = k; const b = one(/<beats>([^<]*)/, part), t = one(/<beat-type>([^<]*)/, part); if (b && t) f.time = `${b}/${t}`;
+  const kp = keyed(xml) || part, k = +one(/<fifths>([^<]*)/, kp) || 0, m = one(/<mode>([^<]*)/, kp); if (m) f.key = m === 'minor' ? MIN[k] + '-Moll' : MAJ[k] + '-Dur'; f.fifths = k; const b = one(/<beats>([^<]*)/, part), t = one(/<beat-type>([^<]*)/, part); if (b && t) f.time = `${b}/${t}`;
   f.parts = [...head.matchAll(/<part-name[^>]*>([\s\S]*?)<\/part-name>/g)].map((x) => un(x[1])).filter(Boolean).slice(0, 24); f.cast = f.parts.length > 1 ? `${f.parts.length} Stimmen` : f.parts[0] || '';
   const who = (t2) => one(new RegExp(`<creator[^>]*type="${t2}"[^>]*>([\\s\\S]*?)</creator>`), head); return { sc: { title: one(/<movement-title>([\s\S]*?)<\/movement-title>/, head) || one(/<work-title>([\s\S]*?)<\/work-title>/, head), composer: who('composer'), lyricist: who('lyricist'), copyright: one(/<rights[^>]*>([\s\S]*?)<\/rights>/, head) }, f };
 }

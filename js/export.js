@@ -12,6 +12,7 @@ import { patchDrawer, linesOf } from './nachzeichnen.js';
 import { FOOT, footNotes, isRead, lowLines, lowRoom, lowSvg } from './fusszeile.js';
 export { PAGE_FORMATS, layoutOf, partLayoutOf };
 import { projectObj, readProjectObj } from './schema.js';
+import { markPng, markSvg, pdfText, FULL } from './herkunft.js';
 
 // ---------- store-only ZIP writer ----------
 const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
@@ -73,7 +74,7 @@ export function capx(sc) {
   const o = [];
   o.push('<?xml version="1.0" encoding="UTF-8"?>');
   o.push('<score xmlns="http://www.capella.de/CapXML/2.0" version="2.0">');
-  o.push(`<info><title>${esc(sc.title)}</title><author>${esc(sc.composer)}</author><comment>Cantoro</comment></info>`);
+  o.push(`<info><title>${esc(sc.title)}</title><author>${esc(sc.composer)}</author><comment>${FULL}</comment></info>`);
   o.push('<layout><pages width="21.0" height="29.7" leftMargin="2.0" rightMargin="1.5" topMargin="1.5" bottomMargin="1.5" staffDistance="0.75"/>');
   o.push('<staves>');
   staves.forEach(({ s, pi }, gi) => {
@@ -157,6 +158,7 @@ export function midi(sc, { chords = false, chordTones = null } = {}) {
   const usPerQ = Math.round(60000000 / sc.tempo);
   const conductor = [
     { t: 0, o: 0, b: [0xff, 0x03, ...vlq(str(sc.title || 'Cantoro').length), ...str(sc.title || 'Cantoro')] },
+    { t: 0, o: 0, b: [0xff, 0x01, ...vlq(FULL.length), ...str(FULL)] }, // made with
     { t: 0, o: 0, b: [0xff, 0x51, 3, (usPerQ >> 16) & 255, (usPerQ >> 8) & 255, usPerQ & 255] },
     { t: 0, o: 0, b: [0xff, 0x58, 4, sc.beats, Math.log2(sc.beatType), 24, 8] },
     { t: 0, o: 0, b: [0xff, 0x59, 2, (sc.fifths + 256) & 255, sc.mode === 'minor' ? 1 : 0] },
@@ -228,7 +230,7 @@ export function abc(sc, naming = 'en') {
   const L = 12; // unit = 1/16
   const keyN = ['Cb', 'Gb', 'Db', 'Ab', 'Eb', 'Bb', 'F', 'C', 'G', 'D', 'A', 'E', 'B', 'F#', 'C#'][sc.fifths + 7];
   const minN = ['Ab', 'Eb', 'Bb', 'F', 'C', 'G', 'D', 'A', 'E', 'B', 'F#', 'C#', 'G#', 'D#', 'A#'][sc.fifths + 7];
-  const o = ['X:1', `T:${sc.title || 'Cantoro'}`];
+  const o = [`%abc-2.1`, `I:abc-creator ${FULL}`, 'X:1', `T:${sc.title || 'Cantoro'}`];
   if (sc.composer) o.push(`C:${sc.composer}`);
   o.push(`M:${sc.beats}/${sc.beatType}`, 'L:1/16', `Q:1/4=${sc.tempo}`, `K:${sc.mode === 'minor' ? minN + 'm' : keyN}`);
   const LY = layout(sc);
@@ -364,12 +366,12 @@ const toBytes = async (canvas, type, q) => new Uint8Array(await (await new Promi
 
 export async function svg(sc) {
   const ps = await pages(sc, { format: 'Endless' });
-  return new Blob([ps[0].svg], { type: 'image/svg+xml' });
+  return new Blob([markSvg(ps[0].svg)], { type: 'image/svg+xml' });
 }
 export async function png(sc) {
   const ps = await pages(sc, { format: 'Endless' });
   const c = await svgToCanvas(ps[0], 2);
-  return new Blob([await toBytes(c, 'image/png')], { type: 'image/png' });
+  return new Blob([markPng(await toBytes(c, 'image/png'))], { type: 'image/png' });
 }
 // Only a few bars on the last page: is there room for them on the page before when its lines stand closer? Then ask says which it is to be
 async function fitted(sc, opt, ask) {
@@ -400,8 +402,7 @@ export function imagesPdf(imgs, { title = '', composer = '', W: W0 = 0, H: H0 = 
   const pageIds = imgs.map((_, i) => 4 + i * 3);
   obj(1, () => put('<< /Type /Catalog /Pages 2 0 R >>'));
   obj(2, () => put(`<< /Type /Pages /Kids [${pageIds.map((i) => `${i} 0 R`).join(' ')}] /Count ${N} >>`));
-  const t = (s) => String(s || '').replace(/[\\()]/g, (c) => '\\' + c).replace(/[^\x20-\x7e]/g, (c) => ({ ä: 'ae', ö: 'oe', ü: 'ue', Ä: 'Ae', Ö: 'Oe', Ü: 'Ue', ß: 'ss' }[c] || '?'));
-  obj(3, () => put(`<< /Title (${t(title)}) /Author (${t(composer)}) /Creator (Cantoro) >>`));
+  obj(3, () => put(`<< /Title ${pdfText(title)} /Author ${pdfText(composer)} /Creator ${pdfText(FULL)} /Producer ${pdfText(FULL)} >>`));
   imgs.forEach((im, i) => {
     const pid = pageIds[i], cid = pid + 1, iid = pid + 2, W = W0 || (im.w > im.h ? 841.89 : 595.28), H = H0 || +((W * im.h) / im.w).toFixed(2);
     obj(pid, () => put(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /XObject << /Im${i} ${iid} 0 R >> >> /Contents ${cid} 0 R >>`));

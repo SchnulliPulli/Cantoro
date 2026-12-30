@@ -77,6 +77,7 @@ function isWord(w, lex, l) {
     for (const [e, r] of [['et', 't'], ['est', 'st'], ['ete', 'te'], ['e', ''], ['en', ''], ['er', ''], ['es', ''], ['em', ''], ['n', ''], ['s', ''], ['', 'e'], ['', 'en'], ['ig', 'ige'], ['ge', 'ige'], ['ger', 'iger'], ['gen', 'igen'], ['ner', 'ener'], ['st', 'en'], ['re', 'ere'], ['ren', 'eren']]) if (w.length > 4 && w.endsWith(e) && lex.has(w.slice(0, w.length - e.length) + r) && (e.length < 2 || w.length - e.length > 3)) return true;
     if (w.length > 6 && /(tag|rat|weg|not|tod|mut|lob|hof|ton|art|tat|los|voll)$/.test(w) && lex.get(w.replace(/s?(\w{3}|voll)$/, '')) < 30000) return true;
     for (let i = 3; i < w.length - 1 && w.length > 5; i++) if (/[^aeiouyäöü][nrl]/.test(w.slice(i - 1, i + 1)) && lex.has(w.slice(0, i) + 'e' + w.slice(i))) return true; // gold(e)nen, Dämm(e)rung
+    { const k = /^(.{3,}?)e?(?:lein|chen)s?$/.exec(w); if (k) { const a = k[1], b = a.replace(/äu/g, 'au').replace(/ä/g, 'a').replace(/ö/g, 'o').replace(/ü/g, 'u'); if ([a, a + 'e', a + 'en', b, b + 'e', b + 'en'].some((x) => lex.has(x))) return true; } } // Knäbelein, Vögelein, Glöckchen
     if (/^all(zu|e)/.test(w) && lex.has(w.slice(3))) return true;
     for (let i = 4; i <= w.length - 4; i++) { const a = w.slice(0, i), b = w.slice(i), A = lex.get(a) ?? (a.endsWith('s') ? lex.get(a.slice(0, -1)) : undefined), B = lex.get(b); if ((A < 30000 && B < 30000) || (i > 5 && w.length - i > 4 && A != null && B != null)) return true; if (/^(all|un|ver|be|ge|zu|her|hin|auf|aus|an|ein|um|vor|nach|ab)$/.test(w.slice(0, i - 1)) && lex.get(w.slice(i - 1)) < 40000) return true; }
   }
@@ -192,6 +193,8 @@ export async function checkText(sc, { max = 40 } = {}) {
     if (fixes.length === 1 && fixes[0].s <= 1 && o.w.length > 4) fixes[0].sure = true;
     // letters that look alike on paper (Gelst – Geist), and only one word fits that way
     const like = fixes.filter((f) => f.w && o.w.length > 3 && looks(o.w, f.w)); if (like.length === 1 && like[0].s < 1.6) { fixes.splice(fixes.indexOf(like[0]), 1); fixes.unshift(like[0]); like[0].sure = true; }
+    // two voices were read alike at the same place: that is what is printed, however strange it looks. Only letters that look alike can fool both
+    if (o.w.length > 3 && (at.get(o.parts[0].t) || []).some((q) => q.gi !== o.gi && q.w === o.w)) { if (!like.length) continue; fixes.length = 1; }
     // unknown, nothing like it: only worth a question if it looks like a slip (no vowel, odd signs)
     const odd = !/[aeiouyäöüàèéìòùœæ]/.test(o.w) || /(.)\1\1/.test(o.w) || /\p{Ll}\p{Lu}/u.test(o.raw);
     if (!fixes.length && !(odd && o.w.length > 1) ) continue;

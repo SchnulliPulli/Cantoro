@@ -28,6 +28,8 @@ Anleitung: `tests/scan/README.md`. Kurz:
 | `js/omrart.js` | Zeichen an Noten, die das Netz nicht kennt, an ihrer Form im Bild: Marcato (^), Staccatissimo; kurze „Gabel“ an einer Note = breiter Akzent (Test: `node tests/zeichen.test.mjs`) |
 | `js/omrkreuz.js` | Kreuzköpfe (gerufene Noten, Schlagzeug), die das Netz nicht kennt: Form im Bild und ein Hals; ein einzelnes schwaches Kreuz auf einer Seite zählt nicht (Test: `node tests/fusszeile.test.mjs`) |
 | `js/omrtrommel.js` | Schlagzeugzeilen: Schlüssel und Kreuzköpfe kennt das Netz nicht, beide werden im Bild gesucht (`st.perc`). Nur auf solchen Zeilen gibt es Trommeln; normale Stücke dürfen nie welche bekommen. Das zweite Netz lässt sie aus (Test: `node tests/trommellesen.test.mjs`) |
+| `js/omrsprung.js` | Segno, Coda und Sprünge finden; Reihenfolge und Sprungziele in `js/navorder.js` (Test: `node tests/ablauf.test.mjs`), Knöpfe im Blatt: `js/sprung.js` |
+| `rhythmLines` in `js/omrtrommel.js` | Zeilen mit nur einer Linie (Klatschen). Im Zweifel keine: Normale Stücke dürfen nie eine bekommen (Test: `node tests/klatschen.test.mjs`) |
 | `js/omrscore.js` | aus Zeichen werden Takte: Rhythmus, Triolen, Stimmen, Bögen |
 | `js/omrblock.js`, `js/strophen.js` | Lieder einer Seite trennen, Textblöcke mit Strophen, Angaben zu Text und Melodie; Strophen unter die Noten oder ausgeschrieben (Test: `node tests/strophen.test.mjs`) |
 | `js/gleichtext.js` | Text, der einmal für zwei Stimmen gedruckt ist, auch der Stimme darunter geben; was eine von zwei gleichen Textzeilen verloren hat, aus der anderen ergänzen (Test: `node tests/gleichtext.test.mjs`) |
@@ -64,6 +66,9 @@ Quintolen, Sextolen, Septolen (`e.tup` = 5, 6, 7): `beamLinks` in `js/omrbalken.
 - Beim ersten Öffnen: erst Willkommen, dann Datenschutz-Hinweis.
 - Noten (Bereich `sing`, hieß früher „Singen“): Noten schließen führt direkt zu den Dateien. Einzeichnen: Werkzeug noch einmal antippen öffnet seine Einstellungen (`js/werkzeug.js`).
 - Handy hochkant: wenige, kleine Knöpfe, möglichst viel Platz für Noten.
+- Notensatz am PC (Maus, ab 1241 Pixel Breite): Menüband über dem Blatt wie in Word (`#app.band`, `applySide` in `js/app.js`, `settings.edBand`), jeder Reiter ohne Scrollen; Handy, Tablet und schmale Fenster wie bisher.
+- Lesen im Hintergrund: `omrBgSync` (Anzeige) und `omrEnd` (Fenster mit „Prüfen“) in `js/app.js`, nie über offenen Noten im Bereich Noten.
+- Pausierende Stimmen sind ohne eigene Wahl ausgeblendet (`hideIn` in `js/app.js`, `restHide` in `js/leerzeilen.js`).
 - Notensatz: Alles, was aus der App herausgeht, steht nur unter „Stück → Exportieren und drucken“ (`exTab` in `js/app.js`). Neu, Öffnen und Speichern nur im Menü „Stück“.
 - Metronom in Noten: Fenster `js/metrofenster.js` (gemerkt in `rec.view.mt`), langes Drücken auf den Knopf, die laufenden Punkte oder „Einstellen …“ unter Mitlaufen.
 - Menüs und Fenster überdecken sich nicht. Einfach und Profi gibt es nur in den Übe-Optionen (Presets oder alle Einstellungen).
@@ -109,6 +114,9 @@ Die Seiteneinstellungen gibt es nur einmal (`#edPg` in `index.html`). `pdfDialog
 Wenige Takte auf der letzten Seite: `squeeze` in `js/pagelay.js` (`layout.fit`) nimmt sie mit auf die Seite davor. Ohne Haken fragt `tailAsk` in `js/app.js` jedes Mal beim Speichern und Drucken, aber nur, wenn es passt.
 
 PDFs immer über `openPdf` in `js/docview.js` öffnen: Safari versucht einen gescheiterten `import` nie noch einmal, darum gibt es dort drei Wege. `vendor/pdfjs/` ist die „legacy“-Fassung von pdf.js, mit esbuild für Safari 15 umgeschrieben; die normale braucht Safari 17.4.
+
+## Herkunft
+`js/herkunft.js` schreibt den Vermerk „Cantoro“ in die Angaben ausgegebener Dateien (Test: `node tests/herkunft.test.mjs`).
 
 ## Sicherheit
 Texte aus Dateien (Titel, Liedtext, Namen, Sammlungen) immer mit `esc` ausgeben. Zweite Mauer: die Content-Security-Policy in `index.html`. Sie erlaubt nur eigene Dateien und die Skripte in `index.html` an ihrer Prüfsumme; keine `onclick="…"` im HTML, nichts von fremden Servern laden. Ändert sich ein Skript in `index.html`: `node tests/start.test.mjs --schreiben`. Entpacken nur mit `limited` in `js/zip.js` (Test: `node tests/zip.test.mjs`). Nachrichten eines verbundenen Geräts (`js/paar.js`) sind fremde Eingaben: nur geben, was gezeigt wurde, nur nehmen, was angefragt ist.

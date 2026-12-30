@@ -1,5 +1,5 @@
 // Score display (OpenSheetMusicDisplay) + practice playback engine.
-import { writtenTempi, bpmAt } from './tempo.js';
+import { writtenTempi, bpmAt, keyed } from './tempo.js';
 import { Late, patchDrawer } from './nachzeichnen.js';
 import { soundFor } from './sounds.js';
 import { colour, needed } from './orchester.js';
@@ -392,7 +392,7 @@ export class ScorePlayer {
 
   // key signature (fifths, mode) at the beginning of the piece, read from the MusicXML
   static keyOf(xml) {
-    const f = /<key[^>]*>[\s\S]*?<fifths>\s*(-?\d+)\s*<\/fifths>(?:[\s\S]*?<mode>\s*(\w+)\s*<\/mode>)?[\s\S]*?<\/key>/.exec(xml);
+    const f = /<key[^>]*>[\s\S]*?<fifths>\s*(-?\d+)\s*<\/fifths>(?:[\s\S]*?<mode>\s*(\w+)\s*<\/mode>)?[\s\S]*?<\/key>/.exec(keyed(xml) || xml);
     return { fifths: f ? +f[1] : 0, mode: f && f[2] ? f[2].toLowerCase() : 'major' };
   }
 
@@ -581,7 +581,7 @@ export class ScorePlayer {
   defaultPractice() {
     // piano scores: both hands; choir: nothing preselected except first staff
     const isChoir = this.staves.some((s) => s.role !== 'Instrument');
-    if (isChoir) return [this.staves[0]?.id ?? 0];
+    if (isChoir) return [(this.staves.find((x) => !/^(klatsch|clap)/i.test(x.label || '')) || this.staves[0])?.id ?? 0];
     if (this.staves.length <= 2) return this.staves.map((s) => s.id);
     return [this.staves[0].id];
   }

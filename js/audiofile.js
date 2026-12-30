@@ -1,5 +1,6 @@
 // Saves a piece as an audio file (WAV or MP3), whole or as practice files per voice. The sound is the one
 // of the app, rendered faster than real time by an offline copy of the audio engine.
+import { markWav, tagMp3 } from './herkunft.js';
 import { perform, voiced, drumVel } from './express.js';
 import { partUnits, zip } from './export.js';
 import { colour } from './orchester.js';
@@ -75,14 +76,14 @@ export async function render(engine, sc, opt = {}, progress = () => {}) {
   return { left: L.subarray(0, end), right: R.subarray(0, end), sampleRate: sr };
 }
 
-export function wav({ left, right, sampleRate }) {
+export function wav({ left, right, sampleRate }, title = '') {
   const n = left.length, b = new DataView(new ArrayBuffer(44 + n * 4));
   const s = (o, t) => [...t].forEach((c, i) => b.setUint8(o + i, c.charCodeAt(0)));
   s(0, 'RIFF'); b.setUint32(4, 36 + n * 4, true); s(8, 'WAVEfmt '); b.setUint32(16, 16, true); b.setUint16(20, 1, true); b.setUint16(22, 2, true);
   b.setUint32(24, sampleRate, true); b.setUint32(28, sampleRate * 4, true); b.setUint16(32, 4, true); b.setUint16(34, 16, true); s(36, 'data'); b.setUint32(40, n * 4, true);
   const o = new Int16Array(b.buffer, 44);
   for (let i = 0; i < n; i++) { o[2 * i] = left[i] * 32767; o[2 * i + 1] = right[i] * 32767; }
-  return new Blob([b], { type: 'audio/wav' });
+  return new Blob([markWav(new Uint8Array(b.buffer), title)], { type: 'audio/wav' });
 }
 
 let lameP = null;
@@ -93,7 +94,7 @@ const lame = () => lameP || (lameP = new Promise((ok, no) => {
   s.onerror = () => { lameP = null; s.remove(); no(new Error('MP3-Umwandler konnte nicht geladen werden.')); };
   document.head.appendChild(s);
 }));
-export async function mp3({ left, right, sampleRate }, kbps = 160, progress = () => {}) {
+export async function mp3({ left, right, sampleRate }, kbps = 160, progress = () => {}, title = '') {
   const { Mp3Encoder } = await lame();
   const enc = new Mp3Encoder(2, sampleRate, kbps), out = [], N = 1152, n = left.length;
   const i16 = (a, from, to) => { const r = new Int16Array(to - from); for (let i = from; i < to; i++) r[i - from] = a[i] * 32767; return r; };
@@ -104,7 +105,7 @@ export async function mp3({ left, right, sampleRate }, kbps = 160, progress = ()
     if (performance.now() - last > 60) { progress(i / n); await nap(); last = performance.now(); } // the page stays usable
   }
   const b = enc.flush(); if (b.length) out.push(new Uint8Array(b));
-  return new Blob(out, { type: 'audio/mpeg' });
+  return new Blob([tagMp3(title), ...out], { type: 'audio/mpeg' });
 }
 
 // what: 'all' | 'practice' (one file per voice) | index of a voice; how: 'loud' (rest quiet) | 'solo' | 'minus' | 'side'
@@ -123,7 +124,7 @@ export async function audioExport(engine, sc, { what = 'all', how = 'loud', form
     pr(0);
     const pcm = await render(engine, sc, { ...opt, ...(u ? { mix: (gi) => MIX[how](u.gis.includes(gi)) } : {}) }, (f) => pr(f * 0.6));
     if (stop()) return null;
-    const blob = format === 'wav' ? wav(pcm) : await mp3(pcm, 160, (f) => pr(0.6 + f * 0.4));
+    const blob = format === 'wav' ? wav(pcm, sc.title) : await mp3(pcm, 160, (f) => pr(0.6 + f * 0.4), sc.title);
     if (stop()) return null;
     files.push({ name: `${title}${u ? ` – ${fileSafe(u.name)} ${HOW[how]}` : ''}.${format}`, blob });
   }

@@ -1,6 +1,7 @@
 // Page layout for paper and screen: bars per line, lines per page, bars per page, margins in millimetres,
 // distances, text sizes. Works on a loaded sheet (OSMD) by setting its rules and its line / page breaks,
 // so the same settings hold for print, PDF, preview and the view for practising.
+import { restHide } from './leerzeilen.js';
 export const PAGE_FORMATS = { A4_P: ['A4 hoch', 595.28, 841.89], A4_L: ['A4 quer', 841.89, 595.28], A5_P: ['A5 hoch', 419.53, 595.28], A5_L: ['A5 quer', 595.28, 419.53], A3_P: ['A3 hoch', 841.89, 1190.55], A3_L: ['A3 quer', 1190.55, 841.89], Letter_P: ['Letter hoch', 612, 792], Letter_L: ['Letter quer', 792, 612], Original: ['wie Original (Zeilen, Seiten)', 595.28, 841.89] };
 // sys / staff: factor of the usual distance; mpl, lps, bpp: 0 = automatic; mx, my: margins in mm
 export const LAY0 = { format: 'A4_P', zoom: 1, margin: 1, sys: 1, staff: 1, multiRest: false, mpl: 0, lps: 0, bpp: 0, spread: true, fit: false, last: false, title: true, tsize: 1, lyr: 1, nums: '', names: 'auto', pageNo: true, foot: '', note: '', noteAt: 'last', copyAt: '', hide: false };
@@ -14,7 +15,7 @@ export function cleanLay(l) {
   if (!PAGE_FORMATS[o.format]) o.format = 'A4_P';
   return o;
 }
-export const layoutOf = (sc) => cleanLay(sc.layout);
+export const layoutOf = (sc) => cleanLay(sc.layout && sc.layout.hide != null ? sc.layout : { ...sc.layout, hide: restHide(sc) });
 // the parts can have their own page layout (sc.layoutP); without one they follow the score, but break their lines freely
 export const partLayoutOf = (sc) => cleanLay({ ...(sc.layout || {}), mpl: 0, lps: 0, bpp: 0, multiRest: true, brk: false, ...(sc.layoutP || {}) });
 

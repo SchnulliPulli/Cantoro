@@ -1,5 +1,6 @@
 // Cantoro notation editor: fast step entry (PC keys, touch piano, MIDI, singing),
 // real-time note recognition (play or sing to a metronome, quantised), MusicXML in/out.
+import { restHide } from './leerzeilen.js';
 import { xmlDoc } from './xmldoc.js';
 import { penButton } from './stiftknopf.js';
 import { soundFor } from './sounds.js';
@@ -8,7 +9,7 @@ import { loadOSMD } from './score.js';
 import { footNotes, supNo, lowBlock } from './fusszeile.js';
 import { split, changes, redraw, patchDrawer, fromBar } from './satzzeile.js';
 import { partLines } from './pagelay.js';
-import { playOrder } from './navorder.js';
+import { playOrder, navOfWords, addNav } from './navorder.js';
 import { tempoIn, ofWords } from './tempo.js';
 import { perform, voiced, drumVel } from './express.js';
 import { quantiseTake, takeLatency } from './rhythm.js';
@@ -549,8 +550,8 @@ export const ARTS = {
   'up-bow': ['t', 'Aufstrich'], 'down-bow': ['t', 'Abstrich'], arpeggiate: ['arp', 'Arpeggio'],
 };
 export const BARS = { single: 'Normal', double: 'Doppelstrich', final: 'Schlussstrich', dashed: 'Gestrichelt', repS: 'Wiederholung Anfang', repE: 'Wiederholung Ende', repSE: 'Wiederholung Ende + Anfang', repB: 'Wiederholung nur dieser Takt' };
-export const NAVS = { segno: 'Segno 𝄋', coda: 'Coda 𝄌', tocoda: 'To Coda', fine: 'Fine', dc: 'D.C.', dcfine: 'D.C. al Fine', dccoda: 'D.C. al Coda', ds: 'D.S.', dsfine: 'D.S. al Fine', dscoda: 'D.S. al Coda' };
-const NAV_START = new Set(['segno', 'coda']);
+export const NAVS = { segno: 'Segno 𝄋', coda: 'Coda 𝄌', tocoda: 'To Coda', fine: 'Fine', dc: 'D.C.', dcfine: 'D.C. al Fine', dccoda: 'D.C. al Coda', ds: 'D.S.', dsfine: 'D.S. al Fine', dscoda: 'D.S. al Coda', coda2: '2. Coda 𝄌𝄌', tocoda2: 'To ⊕⊕', dccoda2: 'D.C. al ⊕⊕', dscoda2: 'D.S. al ⊕⊕' };
+const NAV_START = new Set(['segno', 'coda', 'coda2']);
 export const lyrOf = (e, v = 1) => (v === 1 ? e.lyr : e['ly' + v]);
 // voices of a staff: up to four (1 and 3 stems up, 2 and 4 down)
 export const VKEY = ['ev', 'v2', 'v3', 'v4'];
@@ -679,8 +680,8 @@ const CLEF_XML = {
   G8a: '<sign>G</sign><line>2</line><clef-octave-change>1</clef-octave-change>', perc: '<sign>percussion</sign>',
 };
 const clefXml = (c, n) => `<clef${n}>${CLEF_XML[c] || CLEF_XML.G}</clef>`;
-const NAV_WORDS = { tocoda: 'To Coda', fine: 'Fine', dc: 'D.C.', dcfine: 'D.C. al Fine', dccoda: 'D.C. al Coda', ds: 'D.S.', dsfine: 'D.S. al Fine', dscoda: 'D.S. al Coda' };
-const NAV_SOUND = { fine: ' fine="yes"', dc: ' dacapo="yes"', dcfine: ' dacapo="yes"', dccoda: ' dacapo="yes"', ds: ' dalsegno="1"', dsfine: ' dalsegno="1"', dscoda: ' dalsegno="1"', tocoda: ' tocoda="1"' };
+const NAV_WORDS = { tocoda: 'To Coda', fine: 'Fine', dc: 'D.C.', dcfine: 'D.C. al Fine', dccoda: 'D.C. al Coda', ds: 'D.S.', dsfine: 'D.S. al Fine', dscoda: 'D.S. al Coda', tocoda2: 'To 2. Coda', dccoda2: 'D.C. al 2. Coda', dscoda2: 'D.S. al 2. Coda' };
+const NAV_SOUND = { fine: ' fine="yes"', dc: ' dacapo="yes"', dcfine: ' dacapo="yes"', dccoda: ' dacapo="yes"', ds: ' dalsegno="1"', dsfine: ' dalsegno="1"', dscoda: ' dalsegno="1"', tocoda: ' tocoda="1"', dccoda2: ' dacapo="yes"', dscoda2: ' dalsegno="1"', tocoda2: ' tocoda="2"' };
 const BAR_STYLE = { double: 'light-light', final: 'light-heavy', dashed: 'dashed', repE: 'light-heavy', repSE: 'light-heavy', repB: 'light-heavy' };
 
 // ---------- tablature (drawn as an extra TAB staff under a single-staff part with part.tab) ----------
@@ -844,7 +845,7 @@ export function toMusicXML(sc, opt = {}) {
   const inf = sc.info || {};
   if (sc.title || inf.opus) o.push(`<work>${inf.opus ? `<work-number>${esc(inf.opus)}</work-number>` : ''}<work-title>${esc(sc.title)}</work-title></work>`);
   if (sc.subtitle) o.push(`<movement-title>${esc(sc.subtitle)}</movement-title>`);
-  o.push(`<identification>${sc.composer ? `<creator type="composer">${esc(sc.composer)}</creator>` : ''}${sc.lyricist ? `<creator type="lyricist">${esc(sc.lyricist)}</creator>` : ''}${inf.arranger ? `<creator type="arranger">${esc(inf.arranger)}</creator>` : ''}${sc.copyright ? `<rights>${esc(sc.copyright)}</rights>` : ''}<encoding><software>Cantoro</software></encoding>${sc.verses || sc.info || sc.omr || sc.scan ? `<miscellaneous>${sc.omr || sc.scan ? '<miscellaneous-field name="cantoro-read">1</miscellaneous-field>' : ''}${sc.verses ? `<miscellaneous-field name="verses">${esc(sc.verses)}</miscellaneous-field>` : ''}${Object.keys(sc.info ? inf : {}).filter((k) => !((k === 'opus' || k === 'arranger') && inf[k])).map((k) => `<miscellaneous-field name="info-${esc(k)}">${esc(inf[k])}</miscellaneous-field>`).join('')}</miscellaneous>` : ''}</identification>`);
+  o.push(`<identification>${sc.composer ? `<creator type="composer">${esc(sc.composer)}</creator>` : ''}${sc.lyricist ? `<creator type="lyricist">${esc(sc.lyricist)}</creator>` : ''}${inf.arranger ? `<creator type="arranger">${esc(inf.arranger)}</creator>` : ''}${sc.copyright ? `<rights>${esc(sc.copyright)}</rights>` : ''}<encoding><software>Cantoro</software><encoding-description>https://cantoro.de</encoding-description></encoding>${sc.verses || sc.info || sc.omr || sc.scan ? `<miscellaneous>${sc.omr || sc.scan ? '<miscellaneous-field name="cantoro-read">1</miscellaneous-field>' : ''}${sc.verses ? `<miscellaneous-field name="verses">${esc(sc.verses)}</miscellaneous-field>` : ''}${Object.keys(sc.info ? inf : {}).filter((k) => !((k === 'opus' || k === 'arranger') && inf[k])).map((k) => `<miscellaneous-field name="info-${esc(k)}">${esc(inf[k])}</miscellaneous-field>`).join('')}</miscellaneous>` : ''}</identification>`);
   if (sc.page) o.push(`<defaults><scaling><millimeters>7</millimeters><tenths>40</tenths></scaling><page-layout><page-height>${Math.round((1200 * sc.page[1]) / sc.page[0])}</page-height><page-width>1200</page-width></page-layout></defaults>`);
   if (sc.subtitle) o.push(`<credit page="1"><credit-type>subtitle</credit-type><credit-words justify="center" valign="top">${esc(sc.subtitle)}</credit-words></credit>`);
   o.push('<part-list>');
@@ -910,6 +911,7 @@ export function toMusicXML(sc, opt = {}) {
         if (multi) o.push(`<staves>${myStaves.length}</staves>`);
         myStaves.forEach((x, k) => { if (!x.tab) o.push(clefXml(x.s.clef, multi ? ` number="${k + 1}"` : '')); });
         myStaves.forEach((x, k) => { if (x.tab) o.push(tabDetails(p.tab, x.s.clef, ` number="${k + 1}"`)); });
+        myStaves.forEach((x, k) => { if (x.s.one && !x.tab) o.push(`<staff-details${multi ? ` number="${k + 1}"` : ''}><staff-lines>1</staff-lines></staff-details>`); }); // a rhythm on one line
         if (trx) o.push(`<transpose><diatonic>${trx.dia}</diatonic><chromatic>${trx.chr}</chromatic></transpose>`);
         o.push('</attributes>');
       } else {
@@ -933,6 +935,7 @@ export function toMusicXML(sc, opt = {}) {
         if (a.reh) o.push(`<direction placement="above"><direction-type><rehearsal enclosure="square" font-weight="bold">${esc(a.reh)}</rehearsal></direction-type>${st1}</direction>`);
         if (a.nav === 'segno') o.push(`<direction placement="above"><direction-type><segno/></direction-type>${st1}<sound segno="1"/></direction>`);
         if (a.nav === 'coda') o.push(`<direction placement="above"><direction-type><coda/></direction-type>${st1}<sound coda="1"/></direction>`);
+        if (a.nav === 'coda2') o.push(`<direction placement="above"><direction-type><coda/><coda/></direction-type>${st1}<sound coda="2"/></direction>`);
       }
       myStaves.forEach((x, k) => {
         const staffTag = multi ? `<staff>${k + 1}</staff>` : '';
@@ -1024,7 +1027,7 @@ export function toMusicXML(sc, opt = {}) {
               if (ni > 0) b.push('<chord/>');
               if (!nt) b.push(q.len === ml && !opt.view && !a.cad && !(m === 0 && L.pickup) ? '<rest measure="yes"/>' : '<rest/>');
               else if (x.s.clef === 'perc') {
-                const D = drumOf(nt.m), sp = D || spell(nt.m, 0, 0);
+                const D = drumOf(nt.m), sp = x.s.one ? { step: 'B', oct: 4 } : D || spell(nt.m, 0, 0);
                 b.push(`<unpitched><display-step>${sp.step}</display-step><display-octave>${sp.oct}</display-octave></unpitched>`);
               } else {
                 const sp = spell(nt.m, F, nt.p || 0);
@@ -1047,7 +1050,7 @@ export function toMusicXML(sc, opt = {}) {
               if (e.tup) { const r = tupRatio(e); b.push(`<time-modification><actual-notes>${r[0]}</actual-notes><normal-notes>${r[1]}</normal-notes></time-modification>`); }
               if (nt && e.sl === 'b') b.push('<stem>none</stem>');
               else if (stem && nt) b.push(`<stem>${stem}</stem>`);
-              const hd = nt && x.s.clef === 'perc' && drumOf(nt.m) ? drumOf(nt.m).head : (nt && e.hd) || 'normal';
+              const hd = nt && x.s.one ? (nt.m === 39 ? 'x' : (drumOf(nt.m) || {}).head || 'normal') : nt && x.s.clef === 'perc' && drumOf(nt.m) ? drumOf(nt.m).head : (nt && e.hd) || 'normal';
               if ((nc || e.sl || hd !== 'normal') && nt) b.push(`<notehead${nc ? ` color="${nc}"` : ''}>${e.sl ? 'slash' : hd}</notehead>`);
               b.push(nt && e.xs && multi && myStaves[k + e.xs] && !myStaves[k + e.xs].tab ? `<staff>${k + 1 + e.xs}</staff>` : staffTag);
               if (beams && ni === 0 && beams.has(q)) b.push(beams.get(q));
@@ -1121,7 +1124,10 @@ export function toMusicXML(sc, opt = {}) {
           if (filled < ml) o.push(`<forward><duration>${ml - filled}</duration><voice>${k * 4 + 1 + sv}</voice>${staffTag}</forward>`);
         }
       });
-      if (pi === 0 && a.nav && !NAV_START.has(a.nav)) o.push(`<direction placement="above"><direction-type><words font-style="italic" font-weight="bold">${NAV_WORDS[a.nav]}</words></direction-type>${st1}<sound${NAV_SOUND[a.nav] || ''}/></direction>`);
+      if (pi === 0) for (const nv of [a.toCoda && a.nav !== 'tocoda' && 'tocoda', a.toCoda2 && a.nav !== 'tocoda2' && 'tocoda2', a.nav]) if (nv && !NAV_START.has(nv)) {
+        const two = /2$/.test(nv) ? Math.min(ml, a.toCoda || a.nav === 'tocoda' ? Math.max(48, ml / 2) : 48) : 0; // the second coda: OSMD knows only one, so these are plain words before the last beat
+        o.push(`${two ? `<backup><duration>${two}</duration></backup>` : ''}<direction placement="above"><direction-type><words font-style="italic" font-weight="bold">${NAV_WORDS[nv]}</words></direction-type>${st1}${two ? `</direction><sound${NAV_SOUND[nv] || ''}/><forward><duration>${two}</duration></forward>` : `<sound${NAV_SOUND[nv] || ''}/></direction>`}`);
+      }
       // right barline
       const last = m === nMeas - 1;
       const repE = a.bar === 'repE' || a.bar === 'repSE' || a.bar === 'repB';
@@ -1157,8 +1163,6 @@ export function soundsIn(xml) {
 }
 
 // ---------- MusicXML import (up to two voices per staff) ----------
-const NAV_RX = [[/d\.?\s*s\.?\s*al\s*fine/i, 'dsfine'], [/d\.?\s*s\.?\s*al\s*coda/i, 'dscoda'], [/^\s*(d\.?\s*s\.?|dal\s+segno)\s*$/i, 'ds'],
-  [/d\.?\s*c\.?\s*al\s*fine/i, 'dcfine'], [/d\.?\s*c\.?\s*al\s*coda/i, 'dccoda'], [/^\s*(d\.?\s*c\.?|da\s+capo)\s*$/i, 'dc'], [/^\s*fine\s*$/i, 'fine'], [/to\s+coda/i, 'tocoda']];
 const CLEF_OF = (sign, line, oc) => (sign === 'F' ? 'F' : sign === 'C' ? (line === '4' ? 'C4' : 'C3') : sign === 'percussion' ? 'perc' : oc === '-1' ? 'G8' : oc === '1' ? 'G8a' : 'G');
 // a voice that is silent from t0 to t1: rests, in a further voice (B: the starts of the bars) unseen and bar by bar
 function unseenRests(t0, t1, B) {
@@ -1221,6 +1225,8 @@ export function fromMusicXML(xml) {
   doc.querySelectorAll('score-part').forEach((sp) => { names[sp.id] = txt(sp, 'part-name'); const ab = txt(sp, 'part-abbreviation'); if (ab) abbrs[sp.id] = ab; sp.querySelectorAll('midi-instrument').forEach((mi) => { const u = +txt(mi, 'midi-unpitched'); if (u) drumNo[mi.getAttribute('id')] = u - 1; }); });
   const typeToDur = { whole: 'w', half: 'h', quarter: 'q', eighth: 'e', '16th': 's', '32nd': 't', '64th': 'x', breve: 'w' };
   const MA = (m) => sc.meas[m] || (sc.meas[m] = {}); let tempo0 = false;
+  // drums and clapping have no key: the first voice with one tells it
+  const allParts = [...doc.querySelectorAll('part')], drumOnly = (p) => { const c = [...p.querySelectorAll('clef > sign')]; return c.length > 0 && c.every((q) => q.textContent.trim() === 'percussion'); }, keyPart = allParts.find((p) => !drumOnly(p)) || allParts[0];
   let first = true, nMeasImported = 0, timeAt0 = false; const own = /^Cantoro$/i.test((txt(doc, 'software') || '').trim());
   doc.querySelectorAll('part').forEach((part) => {
     let divisions = 1, nStaves = 1;
@@ -1251,7 +1257,7 @@ export function fromMusicXML(xml) {
           }
           if (txt(el, 'key > fifths')) {
             const f = normKey(+txt(el, 'key > fifths') - (ptr ? transKey(ptr) : 0));
-            if (first) { if (mi === 0) { sc.fifths = f; if (txt(el, 'key > mode')) sc.mode = txt(el, 'key > mode'); } else if (f !== key) MA(mi).key = f; }
+            if (part === keyPart) { if (mi === 0) { sc.fifths = f; if (txt(el, 'key > mode')) sc.mode = txt(el, 'key > mode'); } else if (f !== key) MA(mi).key = f; }
             key = f;
           }
           if (txt(el, 'time > beats')) {
@@ -1276,6 +1282,7 @@ export function fromMusicXML(xml) {
             const cl = CLEF_OF(txt(c, 'sign'), txt(c, 'line'), txt(c, 'clef-octave-change'));
             if (mi === 0 && pos === 0) staves[k - 1].clef = cl;
             else (pend[k] || (pend[k] = {})).clef = cl;
+            if (cl === 'perc' && [...el.querySelectorAll('staff-details')].some((d) => +(d.getAttribute('number') || 1) === k && txt(d, 'staff-lines') === '1')) staves[k - 1].one = true;
           });
           continue;
         }
@@ -1327,13 +1334,13 @@ export function fromMusicXML(xml) {
           if (swg) { const f1 = +swg.textContent, f2 = +txt(el, 'swing > second'); if (f1 > f2 && f2 > 0) sc.swing = Math.round((f1 / (f1 + f2)) * 1000) / 1000; }
           if (first && el.querySelector('rehearsal')) MA(mi).reh = txt(el, 'rehearsal');
           if (first && el.querySelector('segno')) MA(mi).nav = 'segno';
-          if (first && el.querySelector('coda')) MA(mi).nav = 'coda';
+          if (first && el.querySelector('coda')) MA(mi).nav = el.querySelectorAll('coda').length > 1 || el.querySelector('sound')?.getAttribute('coda') === '2' ? 'coda2' : 'coda';
           const words = [...el.querySelectorAll('words')].map((w) => w.textContent.trim()).filter(Boolean).join(' ');
           const big = el.querySelector('words'); // large bold print over the first note: the name of a part
           if (words && first && mi > 0 && pos === 0 && !tempo && big.getAttribute('font-weight') === 'bold' && parseFloat(big.getAttribute('font-size')) >= 15) { MA(mi).head = words; continue; }
           if (words) {
-            const nav = NAV_RX.find(([rx]) => rx.test(words));
-            if (nav && first) MA(mi).nav = nav[1];
+            const nav = navOfWords(words);
+            if (nav && first) addNav(MA(mi), nav);
             else if (first && mi > 0 && tempo && relOf(words)) MA(mi).rel = relOf(words);
             else if (!nav && tempo && first) { if (mi === 0) sc.tempoText = words; else if (pos === 0) MA(mi).tempoText = words; else MA(mi + 1).tempoText = words; }
             else if (/^[⁰¹²³⁴-⁹]+$/.test(words)) { /* the figure of a footnote: its text stands at the note */ }
@@ -1378,7 +1385,7 @@ export function fromMusicXML(xml) {
         if (pitchEl && pitchEl.tagName === 'pitch') { alter = +txt(pitchEl, 'alter') || 0; midi = (+txt(pitchEl, 'octave') + 1) * 12 + STEP_PC[txt(pitchEl, 'step')] + alter; }
         else if (pitchEl) {
           const ins = el.querySelector('instrument'), no = ins && drumNo[ins.getAttribute('id')], ds = txt(pitchEl, 'display-step') || 'B', oc = txt(pitchEl, 'display-octave') || '4';
-          midi = no ? no : drumFrom(ds, +oc, txt(el, 'notehead'));
+          midi = no ? no : staves[st - 1].one ? 39 : drumFrom(ds, +oc, txt(el, 'notehead'));
           staves[st - 1].clef = 'perc';
         }
         const key2 = st + ':' + slot;
@@ -1503,6 +1510,7 @@ export function fromMusicXML(xml) {
     } }
   // lines of a printed edition: kept, but not forced on every screen
   if (Object.values(sc.meas).some((a) => a && a.brk) && !/Cantoro/.test(txt(doc, 'encoding software'))) sc.flow = true;
+  if ((!sc.layout || sc.layout.hide == null) && sc.parts.length > 2 && sc.parts.some((p) => p.staves.some((x) => x.one))) sc.layout = { ...sc.layout, hide: true, hideTop: true }; // lines for clapping stand only where somebody claps
   return sc;
 }
 
@@ -1932,7 +1940,7 @@ export class Editor {
   notify() { this.hooks.onChange && this.hooks.onChange(); }
   // a piece that is opened shows its first bar, not its last
   startSel() { return this.ev.length && !this.ev[0].rest ? 0 : -1; }
-  setScore(sc) { this.snapshot(); this.sc = sc; this.msPerBar = 0; this.staff = 0; this.voice = 0; this.sel = this.startSel(); this.anchor = null; this.msel = []; this.pre = null; this.changed(); this.hooks.onPre && this.hooks.onPre(); }
+  setScore(sc) { this.snapshot(); this.sc = sc; this.msPerBar = 0; this.staff = Math.max(0, sc.parts.flatMap((p) => p.staves).findIndex((s) => !s.one)); this.voice = 0; this.sel = this.startSel(); this.anchor = null; this.msel = []; this.pre = null; this.changed(); this.hooks.onPre && this.hooks.onPre(); }
 
   // ----- rendering -----
   // score shown on screen: the real one plus the grey pre-entry after the selection
@@ -2065,7 +2073,7 @@ export class Editor {
   // footnotes and the sign below the last line
   low() { lowBlock(this.el, this.sc, this.sc.parts.some((p) => p.staves.some((s) => ['ev', 'v2', 'v3', 'v4'].some((k) => (s[k] || []).some((q) => q.fn)))) ? footNotes(this.sc, this.lay) : null); }
   baseKey() { return JSON.stringify([!!this.sc.flow, this.zoom, this.view, this.win, this.hides() && [this.openN || 0]]); }
-  hides() { return !!(this.sc.layout && this.sc.layout.hide) && this.view.mode !== 'line'; }
+  hides() { const l = this.sc.layout; return !!(l && l.hide != null ? l.hide : this.sc.omr && restHide(this.sc)) && this.view.mode !== 'line'; }
   // lines of voices that rest are left out (js/leerzeilen.js), except the one the cursor is in. from: first bar that was given to the engraver
   setHide(R, a, from = 0) { R.HideEmptyLines = this.hides(); R.HideFromFirst = a > 0 || !!(this.sc.layout && this.sc.layout.hideTop); R.KeepLine = () => { const id = this.staffMap && this.staffMap.length ? this.staffMap.indexOf(this.staff) : this.staff; return { id, m: this.focusMeas() - from }; }; }
   // the cursor went into a line that is left out: it has to be shown

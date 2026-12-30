@@ -9,7 +9,10 @@ import { parseChord } from './compose.js';
 import { layout } from './omrpartitur.js';
 import { withPiano } from './omrklavier.js';
 import { drumsOf } from './omrtrommel.js';
-import { shareWords, agreeWords } from './gleichtext.js';
+import { addNav } from './navorder.js';
+import { placeJumps } from './omrsprung.js';
+import { rhythmBar, rhythmSame } from './omrtrommel.js';
+import { shareWords, agreeWords, levelVerses } from './gleichtext.js';
 
 const TOP = { G: 38, G8: 31, G8a: 45, F: 26, C3: 32, C4: 30 };
 const LEN = { w: 192, h: 96, q: 48, e: 24, s: 12, t: 6, x: 3 };
@@ -902,6 +905,10 @@ export function toScoreNet(results, { title = 'Erkannte Noten', spans = null } =
       const j = pg.get(m.sys), nm = m.first && !seen.has(m.sys) && (t.nums || []).find((q) => q.sys === j); if (m.first) seen.add(m.sys); if (nm) O.push([i, nm.n, nm.n - (i + (pickup ? 0 : 1)), !!nm.big]);
       const S = all[m.sys].S, x0 = m.first ? -1e9 : (M[i - 1].x1 ?? 0) - S * 3.2, x1 = m.x1 != null && m.x1 < 1e8 ? m.x1 - S * 3.2 : 1e9;
       for (const q of t.reh || []) if (q.sys === j && q.x0 >= x0 && q.x0 < x1 && !(meas[i] && meas[i].reh)) MA(i).reh = q.t; });
+    // segno, coda, "D.S. al Coda", "Fine"
+    { const L = []; M.forEach((m, i) => { const t = all[m.sys].r.text, j = pg.get(m.sys), N = m.first && t && t.nav && t.nav.filter((q) => q.sys === j); if (!N || !N.length) return; let b = i + 1; while (b < M.length && M[b].sys === m.sys && !M[b].first) b++;
+      const s0 = all[m.sys].staves[0], x = [s0.left]; for (let q = i; q < b; q++) x.push(M[q].x1 != null && M[q].x1 < 1e8 ? M[q].x1 : s0.right); for (const q of N) if (!L.some((e) => e.q === q)) L.push({ q, a: i, b, x }); });
+      placeJumps(L, MA, addNav); }
     // brackets over the endings of a repeat: every bar that lies under one for the most part
     M.forEach((m, i) => { const t = all[m.sys].r.text, V = (t && t.volt) || []; if (!V.length) return; const j = pg.get(m.sys), sy = all[m.sys], a = m.first ? sy.staves[0].left + sy.S * 7 : M[i - 1].x1 ?? sy.staves[0].left, b = m.x1 != null && m.x1 < 1e8 ? m.x1 : sy.staves[0].right;
       const v = V.find((q) => q.sys === j && Math.min(q.x1, b) - Math.max(q.x0, a) > (b - a) * 0.55); if (!v || !(/^1/.test(v.n) || (i && (M[i - 1].repE || (meas[i - 1] && meas[i - 1].volta))))) return; MA(i).volta = v.n; });
@@ -910,6 +917,8 @@ export function toScoreNet(results, { title = 'Erkannte Noten', spans = null } =
     const b = Object.entries(cnt).sort((a, c) => c[1] - a[1] || Math.abs(a[0]) - Math.abs(c[0]))[0];
     if (b && +b[0] > 0 && (b[1] > 1 || (O.length === 1 && !O[0][3])) && O[0][2] === +b[0]) no0 = +b[0];
     // from the place on where the count no longer fits
+    // one digit read wrong ("17" for 11): the numbers before and after it fit
+    { const D = O.filter((q) => !q[3]); for (let k = 0; k + 1 < D.length; k++) { const was = k ? D[k - 1][2] : no0, q = D[k], t = String(q[1]), r = String(q[1] - q[2] + was); if (q[2] !== was && D[k + 1][2] === was && t.length === r.length && [...t].filter((c, i) => c !== r[i]).length === 1) q[2] = was; } }
     let d0 = no0; for (const [i, n, d, big] of O) if (!big && d !== d0 && Math.abs(d - d0) < 12) { odd.push([i, n, d - d0]); d0 = d; }
   }
   // the parts of a large work and the tempo words in the middle of the sheets (js/omrteile.js)
@@ -938,7 +947,24 @@ export function toScoreNet(results, { title = 'Erkannte Noten', spans = null } =
   // words printed once for two voices
   if (!piano && sung) {
     const Z = []; let t = 0; M.forEach((m, i) => { const s = Z[Z.length - 1], l = i || !pickup ? m.L : pickup; if (s && s.sys === m.sys) s[1] = t + l; else Z.push(Object.assign([t, t + l], { sys: m.sys })); t += l; });
-    const on = P.map((p, k) => k).filter((k) => !big || big.sung[k]), st = on.map((k) => P[k].staves[0]); agreeWords(st, Z); shareWords(st, on.map((k) => P[k].name), Z);
+    const on = P.map((p, k) => k).filter((k) => !big || big.sung[k]), st = on.map((k) => P[k].staves[0]); levelVerses(st); agreeWords(st, Z); shareWords(st, on.map((k) => P[k].name), Z);
+  }
+  // lines with a rhythm to clap (js/omrtrommel.js): each a line of its own above the voice it stands over
+  const claps = [];
+  if (RS.some((r) => r.rhythm && r.rhythm.length)) {
+    const pg = all.map((sy) => sy.r.systems.findIndex((q) => q.staves === sy.idx)), K = new Map(), V = ['w', 'h', 'q', 'e', 's', 't'], rest = (l) => { const o = []; let t = l; for (const d of V) { while (t >= LEN[d]) { o.push({ d, dots: 0, rest: true, n: [] }); t -= LEN[d]; } } return o; };
+    M.forEach((m, i) => { const sy = all[m.sys]; for (const q of sy.r.rhythm || []) { if (q.sys !== pg[m.sys]) continue; const j = sy.idx.indexOf(q.above), k = j < 0 ? -1 : piano ? 0 : sy.at[j]; if (k >= 0) (K.get(k) || K.set(k, []).get(k))[i] = q; } });
+    for (const [k, R] of [...K].sort((a, b) => a[0] - b[0])) {
+      const ev = [], lens = []; rhythmSame(M.map((m, i) => {
+        const l = i || !pickup ? m.short || m.cad || m.L : pickup, q = R[i]; let B = null;
+        if (q) { const a = m.first ? q.left : M[i - 1].x1 ?? q.left, b = m.x1 != null && m.x1 < 1e8 ? m.x1 : q.right, T = q.T.filter((t) => t.x > a + q.S * 0.3 && t.x < b - q.S * 0.2), P = parts.flatMap((p) => (p[i] ? p[i].v.flat().filter((e) => !e.whole && e.e).map((e) => [e.e.x, e.t]) : []));
+          const at = (x) => { const o = P.filter((p) => Math.abs(p[0] - x) < q.S * 0.7).sort((g, h) => Math.abs(g[0] - x) - Math.abs(h[0] - x))[0]; return o ? o[1] : null; }; B = rhythmBar(T, l, at); if (!B) B = rhythmBar(T, l); }
+        lens.push(l); return B;
+      })).forEach((B, i) => {
+        const l = lens[i]; if (B && B.length) for (const e of B) ev.push(e.h ? { d: e.d, dots: e.dots, rest: false, n: [{ m: 39, p: 0 }], ...(e.x != null ? { sx: Math.round(e.x) } : {}) } : { d: e.d, dots: e.dots, rest: true, n: [] }); else ev.push(...rest(l));
+      });
+      if (ev.some((e) => !e.rest)) claps.push({ k, part: { name: 'Klatschen', staves: [{ clef: 'perc', one: true, ev }] } });
+    }
   }
   const f = res[0].full || res[0].img;
   // what did not work out while reading (js/plausible.js): [staff, bar, cost, time filled with rests, signs left out, notes that do not stand under each other]
@@ -972,5 +998,13 @@ export function toScoreNet(results, { title = 'Erkannte Noten', spans = null } =
   { const rows = all.map((sy) => { const l = ((sy.r.text && sy.r.text.lyr) || []).filter((q) => !q.up).map((q) => q.staff); return Math.max(0, ...sy.idx.map((i) => l.filter((q) => q === i).length)); }), rep = M.some((m) => m.repE), vs = numbered(RS.flatMap((r) => (r.text && r.text.stanzas) || []), rep ? rows[rows.length - 1] : Math.max(...rows)); if (vs.length) { const t = even(vs.map((q) => q.t), (l) => l.split(/\s+/).reduce((a, w) => a + (/\p{L}/u.test(w) ? syllables(w).length : 0), 0)); head.verses = vs.map((q, i) => (q.no ? q.no + '. ' : '') + t[i]).join('\n\n'); } }
   for (const r of RS) for (const c of (r.text && r.text.credits) || []) { if (c.lyricist && !head.lyricist) head.lyricist = c.lyricist; if (c.composer && !tx.composer) tx.composer = c.composer; if (c.arranger && !/arr\.|satz|bearb/i.test(tx.composer || '') && c.arranger !== c.composer) tx.composer = (tx.composer ? tx.composer + ', ' : '') + 'Arr.: ' + c.arranger; }
   const brk = Object.values(meas).some((a) => a.brk);
-  return { omr: true, ...(big && big.keys ? { layout: { ...(big.silent ? { hide: true, hideTop: true } : {}), ...sizeOf(res[0]) } } : nSt > 3 && sizeOf(res[0]).zoom ? { layout: sizeOf(res[0]) } : {}), title: tx.title || title, composer: tx.composer || '', ...head, ...(brk || f ? { page: [f.w, f.h] } : {}), ...(brk ? { flow: true } : {}), ...(no0 ? { no0 } : {}), scan: { doubt, bars, ...(res.some((r) => r.hand) ? { hand: res.flatMap((r, i) => (r.hand ? [i] : [])) } : {}), from, heads, alt, ...(big && !big.keys ? { sung: big.sung } : {}), ...(odd.length ? { nums: odd } : {}), id: Math.random().toString(36).slice(2, 9) }, tempo: tx.bpm || 90, ...(tx.swing ? { swing: 0.667 } : {}), beats: t0[0], beatType: t0[1], fifths: M[0].K, mode: 'major', ...(pickup ? { pickup } : {}), ...(Object.keys(meas).length ? { meas } : {}), parts: P };
+  const out = { omr: true, ...(big && big.keys ? { layout: { ...(big.silent ? { hide: true, hideTop: true } : {}), ...sizeOf(res[0]) } } : nSt > 3 && sizeOf(res[0]).zoom ? { layout: sizeOf(res[0]) } : {}), title: tx.title || title, composer: tx.composer || '', ...head, ...(brk || f ? { page: [f.w, f.h] } : {}), ...(brk ? { flow: true } : {}), ...(no0 ? { no0 } : {}), scan: { doubt, bars, ...(res.some((r) => r.hand) ? { hand: res.flatMap((r, i) => (r.hand ? [i] : [])) } : {}), from, heads, alt, ...(big && !big.keys ? { sung: big.sung } : {}), ...(odd.length ? { nums: odd } : {}), id: Math.random().toString(36).slice(2, 9) }, tempo: tx.bpm || 90, ...(tx.swing ? { swing: 0.667 } : {}), beats: t0[0], beatType: t0[1], fifths: M[0].K, mode: 'major', ...(pickup ? { pickup } : {}), ...(Object.keys(meas).length ? { meas } : {}), parts: P };
+  if (claps.length && !piano) { // the lines for clapping come between the voices: every number of a staff moves on
+    const to = (k) => k + claps.filter((c) => c.k <= k).length, sc = out.scan, at = new Map(claps.map((c) => [c.k, to(c.k) - 1]));
+    sc.doubt.forEach((d) => { d[0] = to(d[0]); }); sc.heads.forEach((h) => { h[0] = to(h[0]); }); out.scan.alt = Object.fromEntries(Object.entries(alt).map(([q, v]) => { const [k, i] = q.split(':'); return [to(+k) + ':' + i, v]; }));
+    M.forEach((m, i) => { const b = bars[i]; if (!b) return; const sy = all[m.sys], pg = sy.r.systems.findIndex((q) => q.staves === sy.idx); for (let q = 3; q < b.length; q++) b[q][0] = to(b[q][0]); for (const r of sy.r.rhythm || []) if (r.sys === pg && at.has(sy.at[sy.idx.indexOf(r.above)])) b.push([at.get(sy.at[sy.idx.indexOf(r.above)]), Math.round(r.y - r.S * 2), Math.round(r.y + r.S * 2)]); });
+    if (claps.some((c) => c.part.staves[0].ev.filter((e) => !e.rest).length) && M.length > 8) out.layout = { ...(out.layout || {}), hide: true, hideTop: true }; // they are printed only where somebody claps
+    const Q = []; P.forEach((p, k) => { const c = claps.find((o) => o.k === k); if (c) Q.push(c.part); Q.push(p); }); if (claps.length > 1) claps.forEach((c) => { c.part.name = 'Klatschen ' + (P[c.k].abbr || P[c.k].name); }); out.parts = Q;
+  } else if (claps.length) out.parts = [...claps.map((c) => c.part), ...P];
+  return out;
 }

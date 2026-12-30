@@ -26,8 +26,15 @@ export function lowLines(lay, { copy = '', notes = [], i = 0, n = 1, width = 700
 }
 /** millimetres the lines need below the notes; 0: only the lowest line */
 export const lowRoom = (lines) => (lines.length ? 6 + (lines.reduce((a, l) => a + (l.rule ? 0.4 : 1), 0) + 1) * (LH / 3.78) : 0);
-// the sign: a small key with a note, drawn in one colour so that it also prints well
-export const signSvg = (x, y, k) => `<g transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) scale(${k.toFixed(4)})" fill="#777"><path d="M4 0H20a4 4 0 0 1 4 4V20a4 4 0 0 1-4 4H4a4 4 0 0 1-4-4V4a4 4 0 0 1 4-4Z"/><path fill="#fff" d="M5.4 9.6h1.5v5H5.4zM8.2 7.6h1.5v7.4H8.2zM11 9.4h1.5v5H11zM17.4 6h1.3v9.2a2 2 0 1 1-1.3-1.8zM4.6 18h15v2.6h-15z"/></g>`;
+// the sign: like the imprint of a publisher, a small note and the name in spaced capitals, in the light grey of fine print. Every letter
+// stands by itself, so that it looks the same on the screen, on paper and in a PDF. right end at x, on the line y, k: units per px
+const CAP = { C: 0.667, A: 0.722, N: 0.722, T: 0.611, O: 0.722, R: 0.667 }, NAME = 'CANTORO', SG = 6.6, GAP = 1.35;
+export const signWidth = [...NAME].reduce((a, c) => a + CAP[c] * SG + GAP, -GAP) + 8.4;
+export function signSvg(x, y, k, fill = '#8c8c8c') {
+  let q = x - signWidth * k; const n = q, o = [`<g transform="translate(${n.toFixed(1)} ${y.toFixed(1)}) scale(${k.toFixed(4)})"><path fill="${fill}" d="M3.5 -7.6h.55c.1 1.5 2.3 1.9 1.65 4.1c-.2 -1.2 -.9 -1.6 -1.65 -1.75v3.95c0 .85 -.95 1.55 -2 1.55c-.95 0 -1.6 -.45 -1.6 -1.15c0 -.85 .95 -1.55 2 -1.55c.4 0 .8 .08 1.05 .25z"/></g>`]; q += 8.4 * k;
+  for (const c of NAME) { o.push(`<text x="${q.toFixed(2)}" y="${y.toFixed(1)}" font-size="${(SG * k).toFixed(2)}" font-family="'Times New Roman', Times, 'Liberation Serif', serif" fill="${fill}">${c}</text>`); q += (CAP[c] * SG + GAP) * k; }
+  return o.join('');
+}
 const word = (x, y, t, an, fs, fill = '#333') => `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="${an}" font-size="${fs.toFixed(2)}" font-family="'Times New Roman', Times, 'Liberation Serif', serif" fill="${fill}">${esc(t)}</text>`;
 /** everything below the notes of page i as SVG. vb: [x, y, w, h], k: units per px, mx: margin in px */
 export function lowSvg(lay, { vb, k, mx, i, n, copy, notes, sign }) {
@@ -36,7 +43,7 @@ export function lowSvg(lay, { vb, k, mx, i, n, copy, notes, sign }) {
   for (const q of L) { if (q.rule) { o.push(`<path d="M${l.toFixed(1)} ${(y - 9 * k).toFixed(1)}h${(120 * k).toFixed(1)}" stroke="#555" stroke-width="${(0.7 * k).toFixed(2)}" fill="none"/>`); y += 0.4 * LH * k; continue; } o.push(word(q.an === 'middle' ? c : l + (q.in || 0) * k, y, q.t, q.an, FS * k)); y += LH * k; }
   const foot = lay.foot && !L.some((q) => !q.rule && q.t && lay.foot.startsWith(q.t)) ? lay.foot : ''; if (foot) o.push(word(l, y0, foot, 'start', FS * k));
   if (lay.pageNo && n > 1) o.push(word(c, y0, `– ${i + 1} –`, 'middle', FS * k));
-  if (sign) o.push(signSvg(r - 54 * k, y0 - 9.3 * k, (11.5 / 24) * k), word(r, y0, 'Cantoro', 'end', FS * k, '#777'));
+  if (sign) o.push(signSvg(r, y0, k));
   return o.join('');
 }
 /** the same at the end of a sheet on the screen: footnotes, notice, sign */
@@ -44,7 +51,7 @@ export function lowBlock(el, sc, notes) {
   let d = el.querySelector(':scope > .sheet-low'); const lay = (sc && sc.layout) || {}, N = uniq(notes || []), copy = sc && lay.copyAt !== 'none' ? sc.copyright || '' : '', s = isRead(sc) && FOOT.mark;
   if (!N.length && !lay.note && !s && !(copy && (N.length || lay.copyAt))) { if (d) d.remove(); return; }
   if (!d) { d = document.createElement('div'); d.className = 'sheet-low'; } if (d !== el.lastElementChild) el.append(d);
-  d.innerHTML = N.map((f) => `<p>${supNo(f.n)} ${esc(f.t)}</p>`).join('') + (lay.note ? `<p>${esc(lay.note)}</p>` : '') + (copy && lay.copyAt ? `<p class="c">${esc(copy)}</p>` : '') + (s ? `<p class="s"><svg width="13" height="13" viewBox="0 0 24 24" aria-hidden="true">${signSvg(0, 0, 1)}</svg> Cantoro</p>` : '');
+  d.innerHTML = N.map((f) => `<p>${supNo(f.n)} ${esc(f.t)}</p>`).join('') + (lay.note ? `<p>${esc(lay.note)}</p>` : '') + (copy && lay.copyAt ? `<p class="c">${esc(copy)}</p>` : '') + (s ? `<p class="s"><svg width="${Math.ceil(signWidth) + 1}" height="11" viewBox="0 -9 ${Math.ceil(signWidth) + 1} 11" role="img" aria-label="Cantoro">${signSvg(signWidth, 0, 1)}</svg></p>` : '');
 }
 /** the same facts out of a MusicXML file, without reading the notes: { sc: { omr, copyright }, notes } */
 export function lowRead(xml) {

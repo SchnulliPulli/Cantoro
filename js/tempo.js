@@ -71,3 +71,5 @@ export function tempoList(box, H) {
   box.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); } };
   draw(); return draw;
 }
+/** the beginning of the first part that has a key: drums and clapping have none */
+export function keyed(xml) { for (let a = xml.indexOf('<part '), n = 0; a >= 0 && n < 60; a = xml.indexOf('<part ', a + 6), n++) { const s = xml.slice(a, a + 6000); if (!/<sign>percussion</.test(s.slice(0, (s.indexOf('</attributes>') + 1 || s.length)))) return s; } return ''; }

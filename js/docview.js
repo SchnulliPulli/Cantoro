@@ -9,6 +9,7 @@
 // Annotations, marks and links always belong to the page of the file and its uncut, unturned picture.
 
 import { penButton } from './stiftknopf.js';
+import { onPages } from './sprung.js';
 import { TOOLDEF, loadOpts, saveOpts, setHtml, sample, cutLine, scratch } from './werkzeug.js';
 // the "legacy" build of pdf.js 4.10.38: the other one needs Safari 17.4. Rewritten for Safari 15
 const PDFJS = new URL('../vendor/pdfjs/pdf-15.min.js', import.meta.url).href;
@@ -713,6 +714,7 @@ export class DocView {
         b.title = end === 'a' ? `Springt zum Ziel${L.n ? ': ' + L.n : ''}` : L.r ? 'Zurück zum Ausgangspunkt' : `Ziel von Sprung ${k + 1}`; b.onclick = () => (end === 'a' ? this.jump(k) : L.r ? this.jump(k, true) : 0); b.oncontextmenu = (e) => { e.preventDefault(); e.stopPropagation(); if (!this.perf && this.extra && this.extra.linkMenu) this.extra.linkMenu(b, k); }; P.el.appendChild(b);
       }
     }));
+    onPages(this, this.rec && this.rec.S);
   }
   jump(k, back = false) {
     const L = (this.view.links || [])[k], to = L && (back ? L.a : L.b); if (!L) return false; this.goSrc(to[0], to[1], to[2]);

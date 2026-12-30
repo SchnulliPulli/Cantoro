@@ -94,3 +94,66 @@ export function drumsOf(heads) {
     return drumFrom(step, oct, hd);
   };
 }
+
+// ----- rhythm on one single line (clapping, tambourine), above a system or above single staves of it -----
+/** where such a line runs: [{ above (index of the staff below it), st (a staff of five lines around it, only the middle one is there) }] */
+export function rhythmLines(img, staves, systems, S) {
+  const out = [];
+  for (const [k, sy] of systems.entries()) for (const [n, i] of sy.staves.entries()) {
+    const s = staves[i], lv = levels(img, s); if (!lv) continue; const up = n ? staves[sy.staves[n - 1]] : null, x0 = s.left + S * 2, x1 = s.right - S * 1.5, W = x1 - x0; if (W < S * 20) continue;
+    const lim = lv.paper - (lv.paper - lv.dark) * 0.22, on = (x, y) => Math.min(px(img, x, y - 1), px(img, x, y), px(img, x, y + 1)) < lim, off = (x, y) => px(img, x, y) > lim;
+    const most = up ? Math.min(...[0.1, 0.5, 0.9].map((f) => s.topAt(x0 + W * f) - up.botAt(x0 + W * f))) / S - 1.6 : 13; let best = null;
+    const rate = (d, e, step) => { let a = 0, c = 0, m = 0; for (let x = x0; x < x1; x += step) { const y = s.topAt(x) - (d + (e * (x - x0)) / W) * S; m++; if (on(x, y)) { a++; if (off(x, y - S * 0.45) && off(x, y + S * 0.45)) c++; } } return m ? [a / m, c / m] : [0, 0]; };
+    for (let d = 2.3; d < most; d += 0.12) for (const e of [-0.6, -0.4, -0.2, 0, 0.2, 0.4, 0.6]) { let r = rate(d, e, 23); if (r[0] < 0.8) continue; r = rate(d, e, 5); if (r[0] < 0.86 || r[1] < 0.55) continue; const v = r[0] + r[1] * 0.3; if (!best || v > best.v) best = { d, e, v }; }
+    if (!best) continue;
+    // follow it exactly
+    const P = []; let y = null; for (let x = s.left; x <= s.right; x += 8) { const g = s.topAt(x) - (best.d + (best.e * (x - x0)) / W) * S; let m = null; for (let q = -S * 0.4; q <= S * 0.4; q += 0.5) { const v = px(img, x, g + q) + px(img, x + 2, g + q) + px(img, x - 2, g + q) + Math.abs(q) * 3 + (y == null ? 0 : Math.abs(g + q - y) * 12); if (m == null || v < m[0]) m = [v, g + q]; } y = m[1]; P.push({ x, y }); }
+    const Q = P.map((p, i) => { const l = P.slice(Math.max(0, i - 3), i + 4).map((q) => q.y).sort((a, b) => a - b); return { x: p.x, y: l[l.length >> 1] }; }), at = (x) => { const i = Math.max(0, Math.min(Q.length - 2, Math.floor((x - Q[0].x) / 8))), a = Q[i], b = Q[i + 1], f = Math.max(0, Math.min(1, (x - a.x) / 8)); return a.y + (b.y - a.y) * f; };
+    // the barlines of the system cross it
+    const bars = (sy.bars || []).map((b) => b.at[n]).filter((x) => x < s.right - S * 1.5), tick = bars.filter((x) => { for (let q = -S * 0.8; q <= S * 0.8; q++) { let c = 0; for (const v of [-0.55, -0.4, 0.4, 0.55]) if (on(x + q, at(x + q) + v * S)) c++; if (c === 4) return true; } return false; }).length; if (!bars.length || tick < bars.length * 0.75) continue; // no barlines, no line to clap: else it may be a row of words
+    // the line of another staff is none either
+    if (staves.some((o) => [0.2, 0.5, 0.8].filter((f) => { const x = x0 + W * f, y = at(x); return x > o.left && x < o.right && y > o.topAt(x) - S * 0.7 && y < o.botAt(x) + S * 0.7; }).length > 1)) continue;
+    out.push({ sys: k, above: i, st: { left: s.left, right: s.right, s: S, sys: k, topAt: (x) => at(x) - 2 * S, botAt: (x) => at(x) + 2 * S, posAt: (x, y) => ((y - at(x)) / S) * 2 + 4, lineAt: at, bars: (sy.bars || []).map((b) => b.at[n]), H: [], R: [], W: [], lv } });
+  }
+  return out;
+}
+/** what stands on such lines: [{ sys, above, left, right, bars, T: [{ x, h (a stroke) or not (a rest), p (how likely each value is), v }] }] */
+export function rhythmSigns(img, L, heads, rests) {
+  const R = L.map(({ sys, above, st }) => {
+    const s = st.s, near = (q, d) => q.x > st.left + s * 0.5 && q.x < st.right - s * 0.5 && Math.abs(q.y - st.lineAt(q.x)) < s * d, T = [];
+    st.H = heads.filter((h) => near(h, 0.6)).map((h) => ({ x: h.x, y: h.y, v: h.v, k: h.k, p: h.p }));
+    const X = drumHeads(img, st, st.left + s).filter((o) => near(o, 0.5) && (o.v > 0.62 || st.H.some((h) => Math.abs(h.x - o.x) < s * 0.7)));
+    for (const h of st.H) if (h.v > 0.5 && (h.p.q || 0) + (h.p.e || 0) + (h.p.s || 0) + (h.p.h || 0) > 0.5 && !X.some((o) => Math.abs(o.x - h.x) < s * 0.8)) X.push({ x: h.x, y: h.y, v: h.v, hd: 'normal' });
+    for (const o of X) {
+      const E = [-1, 1].map((d) => stemEnd(img, o, s, d)); if (!E[0] && !E[1] && o.v < 0.7) continue; const up = E[0] && E[1] ? E[0].n >= E[1].n : !!E[0], old = st.H.find((h) => Math.abs(h.x - o.x) < s * 0.7 && h.v > 0.5), b = E[0] || E[1] ? beamDepth(img, o, s, up ? -1 : 1).depth : 0, k = b > 1.95 ? 't' : b > 1.15 ? 's' : b > 0.28 ? 'e' : 'q', p = { h: 0.03, q: 0.06, e: 0.06, s: 0.03, t: 0.01 };
+      p[k] = 0.85; if (old && o.hd === 'normal') for (const q of Object.keys(p)) p[q] = (p[q] + (old.p[q] || 0)) / 2; T.push({ x: o.x, h: o.hd === 'normal' ? 'n' : 'x', p, v: o.v, up });
+    }
+    for (const r of rests) if (near(r, 1.4) && !T.some((o) => Math.abs(o.x - r.x) < s * (o.h ? 0.8 : 0.9) && (o.h || o.v >= r.v))) { for (let i = T.length - 1; i >= 0; i--) if (!T[i].h && Math.abs(T[i].x - r.x) < s * 0.9) T.splice(i, 1); T.push({ x: r.x, p: { w: r.p.Rw || 0, h: r.p.Rh || 0, q: r.p.Rq || 0, e: r.p.Re || 0, s: r.p.Rs || 0 }, v: r.v }); }
+    T.sort((a, b) => a.x - b.x); return { sys, above, left: st.left, right: st.right, S: s, y: st.lineAt((st.left + st.right) / 2), bars: st.bars, T };
+  });
+  // somebody claps more than once or twice: else nothing at all on this page
+  return R.reduce((a, r) => a + r.T.filter((t) => t.h && t.v > 0.6).length, 0) < 4 ? [] : R;
+}
+const DV = { w: 192, h: 96, q: 48, e: 24, s: 12, t: 6 };
+/** the values of the signs of one bar, so that they fill it exactly: → [{ d, dots, h, x }] or null. at(x): the time the other lines have at this place (or null) */
+export function rhythmBar(T, len, at = () => null) {
+  if (!T.some((t) => t.h)) return []; // nothing but rests
+  let S = new Map([[0, { c: 0, l: null }]]);
+  // a rest that was overlooked costs more than a doubtful sign
+  const gaps = () => { for (const [k, q] of [...S].sort((a, b) => a[0] - b[0])) for (const d of ['h', 'q', 'e']) { const n = k + DV[d], c = q.c + (d === 'q' ? 2.6 : 3) + 0.6 * (q.g ? 1 : 0); if (!q.g && n <= len && (!S.has(n) || S.get(n).c > c)) S.set(n, { c, l: q, t: { h: null, x: null }, d, dots: 0, g: 1 }); } };
+  for (const t of T) {
+    gaps(); const N = new Map(), put = (k, v) => { if (k <= len && (!N.has(k) || N.get(k).c > v.c)) N.set(k, v); }, a = at(t.x), top = Math.max(...Object.values(t.p), 0.01);
+    for (const [k, q] of S) {
+      put(k, { ...q, c: q.c + (t.h ? 7 : 0.8 + 3 * t.v) }); const miss = a == null ? 0 : Math.min(3, Math.abs(a - k) / 16);
+      for (const [d, v] of Object.entries(DV)) { const p = (t.p[d] || 0) / top, c = q.c + Math.min(5, -Math.log(Math.max(0.006, p))) + miss; if (c > 40) continue; put(k + v, { c, l: q, t, d, dots: 0 }); if (d !== 't') put(k + v * 1.5, { c: c + (t.h ? 2.4 : 3), l: q, t, d, dots: 1 }); }
+    }
+    S = N;
+  }
+  gaps(); const e = S.get(len); if (!e || e.c > 4 + T.length * 1.3) return null; const out = []; out.c = e.c; for (let q = e; q && q.t; q = q.l) out.unshift({ d: q.d, dots: q.dots, h: q.t.h || null, x: q.t.x }); return out;
+}
+/** clapping goes on in the same way: a doubtful bar with as many strokes takes the rhythm that its line has all the time. bars: results of rhythmBar */
+export function rhythmSame(bars) {
+  const key = (b) => b.map((e) => (e.h ? 'x' : 'r') + e.d + '.'.repeat(e.dots)).join(' '), N = new Map(); for (const b of bars) if (b && b.length) { const k = key(b), q = N.get(k) || { n: 0, c: 0, b }; q.n++; q.c += b.c; if (b.c < q.b.c) q.b = b; N.set(k, q); }
+  const len = (b) => b.reduce((a, e) => a + DV[e.d] * (e.dots ? 1.5 : 1), 0), hits = (b) => b.filter((e) => e.h);
+  return bars.map((b) => { if (!b || !b.length || b.c < 0.8 || N.get(key(b)).n > 3) return b; const o = [...N.values()].filter((q) => q.n > Math.max(2, N.get(key(b)).n * 2) && (b.c > 2 || q.n > 5) && len(q.b) === len(b) && (hits(q.b).length === hits(b).length || (q.n > 5 && Math.abs(hits(q.b).length - hits(b).length) === 1))).sort((x, y) => y.n - x.n)[0]; if (!o) return b; const X = hits(b); let i = 0; return o.b.map((e) => ({ ...e, x: e.h ? (X[i++] || { x: null }).x : null })); });
+}

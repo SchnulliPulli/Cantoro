@@ -5,7 +5,7 @@
 import { smallClefs, CLEFS } from './omrclef.js';
 import { fourBeams, beamLinks, beamValues } from './omrbalken.js';
 import { addCrosses } from './omrkreuz.js';
-import { drumStaves } from './omrtrommel.js';
+import { drumStaves, rhythmLines, rhythmSigns } from './omrtrommel.js';
 import { wedges, inRows, shortHairs } from './omrart.js';
 import { imageToGray } from './omr.js';
 import { mend } from './omrbild.js';
@@ -798,9 +798,16 @@ async function assemble(R, img, traces, S, net) {
     if (sts.length > 1) sy.join = sts.slice(1).map((lo, i) => { const up = sts[i], xs = up.cand.filter((q) => q.v > 0.45 && q.x > up.left + S * 6 && lo.cand.some((o) => Math.abs(o.x - q.x) < S && o.v > 0.3)); return xs.length ? xs.filter((q) => ridge(CH.bar, q.x, up.botAt(q.x) + 3, q.x, lo.topAt(q.x) - 3) > 0.45).length / xs.length : 0; });
     if (sts.length === 2) { const xs = sts[0].cand.filter((q) => q.v > 0.45); const con = xs.filter((q) => ridge(CH.bar, q.x, sts[0].botAt(q.x) + 3, q.x, sts[1].topAt(q.x) - 3) > 0.45); sy.brace = xs.length > 1 && con.length >= xs.length * 0.5; }
     // barlines: seen in enough staves of the system, double lines become one
-    const cl = [];
-    for (const q of sts.flatMap((st) => st.cand.map((c) => ({ ...c, st }))).sort((a, b) => b.v - a.v)) { const c = cl.find((k2) => Math.abs(k2.x - q.x) < S * 0.8 && !k2.m.some((m) => m.st === q.st)); if (c) { c.m.push(q); c.x = c.m.reduce((a, m) => a + m.x, 0) / c.m.length; } else cl.push({ x: q.x, m: [q] }); }
-    let bars = cl.map((c) => ({ x: c.x, all: c.m.length >= sts.length * 0.7, v: c.m.reduce((a, m) => a + m.v, 0) / sts.length, at: sts.map((st) => { const m = c.m.find((q) => q.st === st); return m ? m.x : c.x; }) })).filter((c) => c.v > (sts.length > 1 ? 0.4 : 0.45)).sort((a, b) => a.x - b.x);
+    // a page that was copied askew: the barlines of a tall system lean, although every staff lies level. u: the place without this lean
+    const cl = [], ys = sts.map((st) => st.topAt((st.left + st.right) / 2)), y0 = (ys[0] + ys[ys.length - 1]) / 2, all = sts.flatMap((st, i) => st.cand.map((c) => ({ ...c, st, dy: ys[i] - y0, i })));
+    let lean = () => 0; if (sts.length > 2) { // more so at one side than at the other, when the sheet lay in a slope
+      const Q = all.filter((q) => q.v > 0.5), xm = (sts[0].left + sts[0].right) / 2, hw = Math.max(S, (sts[0].right - sts[0].left) / 2), pairs = []; for (const a of Q) for (const b of Q) if (b.i > a.i && Math.abs(a.x - b.x) < S * 4) pairs.push([a.x - b.x, a.dy - b.dy, ((a.x + b.x) / 2 - xm) / hw]);
+      const score = (l, g) => { let n = 0; for (const [d, y, x] of pairs) if (Math.abs(d - (l + g * x) * y) < S * 0.4) n++; return n; }, zero = score(0, 0); let top = zero * 1.12 + 1;
+      for (let g = -4; g <= 4; g++) for (let l = -15; l <= 15; l++) { const n = score(l * 0.004, g * 0.006) - Math.abs(g) * zero * 0.01; if (n > top) { top = n; lean = (x) => l * 0.004 + (g * 0.006 * (x - xm)) / hw; } }
+    }
+    for (const q of all) q.u = q.x - lean(q.x) * q.dy;
+    for (const q of all.sort((a, b) => b.v - a.v)) { const c = cl.find((k2) => Math.abs(k2.x - q.u) < S * 0.8 && !k2.m.some((m) => m.st === q.st)); if (c) { c.m.push(q); c.x = c.m.reduce((a, m) => a + m.u, 0) / c.m.length; } else cl.push({ x: q.u, m: [q] }); }
+    let bars = cl.map((c) => ({ x: c.x, all: c.m.length >= sts.length * 0.7, v: c.m.reduce((a, m) => a + m.v, 0) / sts.length, at: sts.map((st) => { const m = c.m.find((q) => q.st === st); return m ? m.x : c.x + lean(c.x) * (ys[sts.indexOf(st)] - y0); }) })).filter((c) => c.v > (sts.length > 1 ? 0.4 : 0.45)).sort((a, b) => a.x - b.x);
     const left = Math.max(...sts.map((st) => st.left)), merged = [];
     // a second line has to be there in nearly all staves, else it is the same line seen twice
     for (const b of bars) { const L = merged[merged.length - 1]; if (L && b.x - L.x2 < S * 1.35) { if (L.all && b.all) { L.x2 = b.x; L.n++; L.w = b.x - L.x; L.at2 = b.at; } else if (b.v > L.v) Object.assign(L, { ...b, x2: b.x, at2: b.at }); } else merged.push({ ...b, x2: b.x, at2: b.at, n: 1 }); }
@@ -830,6 +837,9 @@ async function assemble(R, img, traces, S, net) {
   // small clefs within the line that the network has missed
   if (net === 'hand') { beamValues(img, staves); await breath(); }
   if (net !== 'hand') { const drums = drumStaves(img, staves); await breath(); addCrosses(img, drums ? staves.filter((st) => !st.perc) : staves); await breath(); }
+  // clapping and the like on one single line: beside the staves, not one of them
+  const one = net === 'hand' ? [] : rhythmLines(img, staves, systems, S), rhythm = one.length ? rhythmSigns(img, one, heads, [...rests, ...weak.filter((q) => q.k[0] === 'R')]) : null; await breath();
+  for (const l of one) { const on = (h) => h.x > l.st.left && h.x < l.st.right && Math.abs(h.y - l.st.lineAt(h.x)) < S * 0.8; for (const st of staves) { st.H = st.H.filter((h) => !on(h)); st.R = st.R.filter((h) => !on(h)); } } // they are no notes far above a staff
   fourBeams(img, staves); await breath(); beamLinks(img, staves);
   await breath(); for (const c of smallClefs(img, staves.filter((st) => !st.perc), S)) if (c.v > CLEFS.on && !c.st.C.some((q) => Math.abs(q.x - c.x) < S * 2)) c.st.C.push({ x: c.x, y: c.st.topAt(c.x) + c.st.s * (c.k === 'G' ? 3 : 1), k: c.k, v: c.v, p: { [c.k]: c.v }, pos: c.k === 'G' ? 6 : 2, small: true });
   staves.forEach((st) => {
@@ -842,6 +852,7 @@ async function assemble(R, img, traces, S, net) {
   const wedge = inRows(wedges(img, staves)).filter((o) => net !== 'hand' || o.k !== 'strong-accent'); // written flags and loops look like a ^
   marks.arts = [...marks.arts.filter((a) => !wedge.some((o) => Math.abs(o.x - a.x) < S * 0.6 && Math.abs(o.y - a.y) < S * 0.45)), ...wedge];
   const res = { marks, staves, systems, S, angle: +((Math.atan(sl) * 180) / Math.PI).toFixed(1), img, net: true, fifths: 0 };
+  if (rhythm && rhythm.length) res.rhythm = rhythm;
   if (side) res.edge = { l: side.l, r: side.r };
   return res;
 }

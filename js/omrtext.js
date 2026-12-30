@@ -6,6 +6,7 @@ import { KIND, bare as unquote, partTitle } from './omrteile.js';
 import { handheld, breath, patience } from './omrcore.js';
 import { gentle } from './omrnet.js';
 import { person, people } from './meta.js';
+import { jumps } from './omrsprung.js';
 import { flatten, songsOf, credit, strokes, verse, alike, paragraphs } from './omrblock.js';
 const BASE = new URL('../vendor/tesseract/', import.meta.url).href;
 // several readers side by side: the rows of a page do not depend on each other
@@ -137,9 +138,13 @@ function* rowing(full, s, staves, k, d, half, S, z, again = false) {
   yield; for (let y = 1; y < h - 1; y++, y % 16 || (yield)) for (let x = 1; x < W - 1; x++) { const i = y * W + x; if (!lab[i] && px[i * 4] < 250) { let near = false; for (let b = -1; b <= 1 && !near; b++) for (let a = -1; a <= 1; a++) if (keep[lab[i + b * W + a]]) { near = true; break; } if (!near) px[i * 4] = px[i * 4 + 1] = px[i * 4 + 2] = 255; } }
   g.putImageData(D, 0, 0); yield;
   const T = C.filter((o) => !o.bad).sort((a, b) => a.x0 - b.x0), out = []; let cur = null;
+  // from which gap on a new word begins: in widely set print (old engraving) the gaps between letters reach the usual limit, then it is the first empty stretch above them
+  let lim = Math.max(U * 0.42, Math.min(U * 0.62, xh * 0.4));
+  { const l = []; let e = -1, hy = false; for (const o of T) { if (o.hy) { hy = true; continue; } if (!hy && e > 0 && o.x0 > e) l.push(o.x0 - e); e = Math.max(e, o.x1); hy = false; }
+    l.sort((p, q) => p - q); if (l.filter((v) => v > lim * 0.78 && v <= lim * 1.06).length > Math.max(4, l.length * 0.12)) { let a = lim * 0.95; for (const v of l) if (v > a) { if (v - a > U * 0.055) break; a = v; } const n = l.find((v) => v > a); if (a < U * 0.62) lim = Math.max(lim, Math.min(a + U * 0.05, n ? (a + n) / 2 : 1e9)); } }
   for (const o of T) {
     if (o.hy) { if (cur) cur.hy = true; else if (out.length) out[out.length - 1].hy = true; cur = null; continue; }
-    if (cur && o.x0 - cur.x1 < Math.max(U * 0.42, Math.min(U * 0.62, xh * 0.4))) { cur.x1 = Math.max(cur.x1, o.x1); cur.n += o.n; cur.p.push(o); } else { cur = { x0: o.x0, x1: o.x1, n: o.n, hy: false, p: [o] }; out.push(cur); }
+    if (cur && o.x0 - cur.x1 < lim) { cur.x1 = Math.max(cur.x1, o.x1); cur.n += o.n; cur.p.push(o); } else { cur = { x0: o.x0, x1: o.x1, n: o.n, hy: false, p: [o] }; out.push(cur); }
   }
   const back = (x) => ((x - m) / z + x0) * k;
   // the same letter several times in a row (uuuu, oooh, mmm): the reader makes nonsense of it, the shape of the signs tells it
@@ -192,15 +197,20 @@ async function shortText(c, x0, y0, x1, y1, h, list, frame = 0) {
   const g = o.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, o.width, o.height); g.imageSmoothingQuality = 'high'; g.drawImage(c, x0, y0, w, H, m, m, w * z, H * z); void frame;
   o.back = (b) => b; const r = await words(o, 7, list); return { t: r.map((q) => q.t).join(''), c: r.length ? Math.min(...r.map((q) => q.c)) : 0 };
 }
+async function wordsIn(c, x0, y0, x1, y1, h) {
+  const z = Math.min(3, 34 / h), m = 16, o = document.createElement('canvas'), w = x1 - x0 + 1, H = y1 - y0 + 1; o.width = Math.ceil(w * z) + 2 * m; o.height = Math.ceil(H * z) + 2 * m;
+  const g = o.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, o.width, o.height); g.imageSmoothingQuality = 'high'; g.drawImage(c, x0, y0, w, H, m, m, w * z, H * z); o.back = (b) => b;
+  const r = await words(o, 7); return r.length ? { t: r.map((q) => q.t).join(' ').trim(), c: r.reduce((a, q) => a + q.c, 0) / r.length } : null;
+}
 async function signsAbove(full, res, k, S, z0) {
   const out = { nums: [], reh: [], volt: [] }, st = res.staves, z = Math.max(0.8, Math.min(2.6, 20 / S));
   await Promise.all(res.systems.map(async (sy, si) => {
     for (let i = 0; i <= si; i++) await breath();
-    const s = st[sy.staves[0]], x0 = Math.max(0, Math.round(s.left / k - S * 4.5)), x1 = Math.min(full.w, Math.round(s.right / k + S * 3)), w = x1 - x0, H = Math.ceil(S * 9.5);
+    const s = st[sy.staves[0]], x0 = Math.max(0, Math.round(s.left / k - S * 4.5)), x1 = Math.min(full.w, Math.round(s.right / k + S * 3)), w = x1 - x0, Rl = (res.rhythm || []).find((q) => q.sys === si && q.above === sy.staves[0]), lift = Rl ? Math.max(0, s.topAt((Rl.left + Rl.right) / 2) - Rl.y) / k + S * 0.4 : 0, H = Math.ceil(S * 9.5); // above a line for clapping
     if (w < 40) return;
     const strip = new Uint8ClampedArray(w * H).fill(255), others = st.filter((t) => t !== s);
     for (let x = 0; x < w; x++) {
-      const X = (x + x0) * k, c = s.topAt(X) / k, up = Math.max(0, ...others.filter((t) => t.botAt(X) / k < c).map((t) => t.botAt(X) / k + S * 0.4)); let mx = 0;
+      const X = (x + x0) * k, c = s.topAt(X) / k - lift, up = Math.max(0, ...others.filter((t) => t.botAt(X) / k < c).map((t) => t.botAt(X) / k + S * 0.4)); let mx = 0;
       for (let y = 0; y < H; y++) { const Y = c - S * 0.3 - H + y, j = Math.floor(Y), f = Y - j; if (j < up || j < 0 || j >= full.h - 1) continue; const v = full.gray[j * full.w + x + x0] * (1 - f) + full.gray[(j + 1) * full.w + x + x0] * f; strip[y * w + x] = v; if (v > mx) mx = v; }
       if (mx) for (let y = 0; y < H; y++) { const Y = c - S * 0.3 - H + y; if (Math.floor(Y) < up || Y < 0) strip[y * w + x] = mx; }
     }
@@ -228,14 +238,16 @@ async function signsAbove(full, res, k, S, z0) {
     // boxes, then big single letters standing alone
     for (const o of free) {
       if (o.x0 < L0 - U * 3) continue;
-      const box = o.w > U * 1.5 && o.w < U * 8 && o.h > U * 1.6 && o.h < U * 4.6 && o.w > o.h * 0.6; let r = null;
+      const box = o.w > U * 1.5 && o.w < U * 18 && o.h > U * 1.6 && o.h < U * 4.6 && o.w > o.h * 0.6; let r = null;
       if (box) {
         let top = 0, bt = 0, le = 0, ri = 0; const e = Math.max(2, Math.round(U * 0.22));
         for (let x = o.x0; x <= o.x1; x++) { let a = 0, b = 0; for (let y = 0; y < e; y++) { if (dark(x, o.y0 + y)) a = 1; if (dark(x, o.y1 - y)) b = 1; } top += a; bt += b; }
         for (let y = o.y0; y <= o.y1; y++) { let a = 0, b = 0; for (let x = 0; x < e; x++) { if (dark(o.x0 + x, y)) a = 1; if (dark(o.x1 - x, y)) b = 1; } le += a; ri += b; }
-        if (Math.min(top, bt) > o.w * 0.86 && Math.min(le, ri) > o.h * 0.86) { const q = C.filter((p) => p !== o && p.x0 > o.x0 && p.x1 < o.x1 && p.y0 > o.y0 && p.y1 < o.y1 && p.h > o.h * 0.25); if (q.length && q.length < 4) r = await shortText(c, Math.min(...q.map((p) => p.x0)) - 2, Math.min(...q.map((p) => p.y0)) - 2, Math.max(...q.map((p) => p.x1)) + 2, Math.max(...q.map((p) => p.y1)) + 2, Math.max(...q.map((p) => p.h)), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'); if (r) r.box = true; }
+        if (Math.min(top, bt) > o.w * 0.86 && Math.min(le, ri) > o.h * 0.86) { const q = C.filter((p) => p !== o && p.x0 > o.x0 && p.x1 < o.x1 && p.y0 > o.y0 && p.y1 < o.y1 && p.h > o.h * 0.25); if (q.length && q.length < 4) r = await shortText(c, Math.min(...q.map((p) => p.x0)) - 2, Math.min(...q.map((p) => p.y0)) - 2, Math.max(...q.map((p) => p.x1)) + 2, Math.max(...q.map((p) => p.y1)) + 2, Math.max(...q.map((p) => p.h)), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'); if (r) r.box = true;
+          // a word in the box: "Chorus 1/2", "Bridge", "Coda"
+          if ((!r || !/^([A-Z]{1,2}\d?|\d{1,3})$/.test(r.t) || r.c < 60) && q.length > 2) { const i = Math.round(U * 0.28), x0 = o.x0 + i, x1 = o.x1 - i, y0 = o.y0 + i, y1 = o.y1 - i; const w = await wordsIn(c, x0, y0, x1, y1, o.h * 0.6); if (w) r = { ...w, box: true, name: true }; } }
       } else if (o.h > U * 1.5 && o.h < U * 3.6 && o.w > U * 0.7 && o.w < U * 3.4 && o.y1 < h - m - U * 0.6 && !C.some((p) => p !== o && p.h > U * 0.4 && p.x0 < o.x1 + U * 1.3 && p.x1 > o.x0 - U * 1.3 && p.y0 < o.y1 && p.y1 > o.y0)) r = await shortText(c, o.x0 - 2, o.y0 - 2, o.x1 + 2, o.y1 + 2, o.h, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ');
-      if (r && (r.box ? /^([A-Z]{1,2}\d?|\d{1,3})$/.test(r.t) && r.c > 40 : /^[A-Z]$/.test(r.t) && r.c > 80)) out.reh.push({ sys: si, x: X((o.x0 + o.x1) / 2), x0: X(o.x0), t: r.t, box: !!r.box });
+      if (r && (r.name ? r.c > 45 && /^\p{L}[\p{L}’' .-]{2,}[\d /,.&+-]*$/u.test(r.t) && r.t.length < 24 : r.box ? /^([A-Z]{1,2}\d?|\d{1,3})$/.test(r.t) && r.c > 40 : /^[A-Z]$/.test(r.t) && r.c > 80)) out.reh.push({ sys: si, x: X((o.x0 + o.x1) / 2), x0: X(o.x0), t: r.t, box: !!r.box });
     }
   }));
   out.reh.sort((a, b) => a.sys - b.sys || a.x - b.x);
@@ -316,6 +328,10 @@ async function lyricWords(R) {
   const no = /^\W*(\d{1,2})\s*[.,):]?\s*(?=$|\p{L})/u.exec(t[0] || ''), one = !no && /^[lIiJ|!]\s*[.,]/.exec(t[0] || ''); if (no || one) { t[0] = t[0].slice((no || one)[0].length); if (!letters(t[0])) t[0] = ''; }
   t.forEach((x, i) => { t[i] = x.replace(/^([oO])0$/, '$1'); if (/\p{Ll}:$/u.test(x) && cf[i] < 60 && /^\p{Ll}/u.test(t[i + 1] || '')) { t[i] = x.slice(0, -1); R.chunks[i].hy = true; } });
   R.chunks.forEach((q, i) => { if (q.k === 2 && q.sh && q.sh[1] === 'o' && /^[a-z]$/i.test(t[i]) && !/^[aeiouy]$/i.test(t[i])) t[i] += 'o'; }); // "t" where "to" is printed
+  // a figure 1 inside a word is an l ("1ie-ge", "Fü1-1e")
+  t.forEach((x, i) => { t[i] = x.replace(/^1(?=\p{Ll})/u, 'l').replace(/(\p{Ll})1(?=\p{Ll}|\W*$)/gu, '$1l'); });
+  // "hat !" with some space before the sign, in a German line: no word I there
+  if (/[äöüß]|\b(und|der|die|das|ich)\b/.test(t.join(' '))) for (let i = 1; i < n; i++) if (/^[I|]$/.test(t[i]) && !R.chunks[i - 1].hy && letters(t[i - 1]) && R.chunks[i].x0 - R.chunks[i - 1].x1 < R.U) { t[i] = ''; t[i - 1] = t[i - 1].replace(/[.,;:!]*$/, '!'); }
   const res = R.chunks.flatMap((q, i) => { // "kommt,las-": two words, the gap after the comma was too narrow
     const x0 = R.back(q.x0), x1 = R.back(q.x1), m = /^(\p{L}{2,}[,;.!?])(\p{L}{2,}\W*)$/u.exec(bare(t[i])), one = (t, a, b, hy) => ({ t, x: (a + b) / 2, x0: a, x1: b, hy, c: cf[i] }); if (!m) return [one(bare(t[i]), x0, x1, q.hy)];
     const u = (x1 - x0) / (m[1].length + m[2].length + 0.4), c = x0 + u * m[1].length; return [one(m[1], x0, c, false), one(m[2], c + u * 0.4, x1, q.hy)];
@@ -615,7 +631,7 @@ export async function readTexts(res, { first = true, onProgress = null } = {}) {
   }
   try { out.parts = await partHeads(); out.tempi = await tempoWords(out.parts.filter((p) => p.tempo).map((p) => p.tempo)); out.parts.forEach((p) => { delete p.tempo; }); } catch (e) { console.warn('Teile:', e); }
   const used = new Set();
-  for (const q of A) { const w = q.c > 20 && known(q.t); if (w) { used.add(q); out.marks.push({ x: q.x0, y: (q.y0 + q.y1) / 2, t: w }); } }
+  for (const q of A) { const w = q.c > 20 && known(q.t); if (w && !/^fine\b/i.test(w)) { used.add(q); out.marks.push({ x: q.x0, y: (q.y0 + q.y1) / 2, t: w }); } }
   // where a new part of a large work begins (js/omrteile.js): print above a system that has more room than the others
   async function partHeads() {
     const l0 = Math.min(...st.map((s) => s.left)), r0 = Math.max(...st.map((s) => s.right)), O = [], small = A.filter((q) => q.c > 60 && letters(q.t) > 2).map((q) => q.y1 - q.y0).sort((a, b) => a - b), h = small[small.length >> 1] || S0 * 1.2;
@@ -764,6 +780,8 @@ export async function readTexts(res, { first = true, onProgress = null } = {}) {
     { const two = new Map(); for (const { w } of read) w.forEach((q, i) => { const o = w[i + 1]; if (o && !q.hy && /^\p{L}{2,}$/u.test(q.t) && /^\p{L}{2,}$/u.test(o.t)) { const k = (q.t + o.t).toLowerCase(), e = two.get(k) || { n: 0, l: q.t.length }; e.n++; two.set(k, e); } });
       for (const { w } of read) for (let i = w.length - 1; i >= 0; i--) { const q = w[i], e = two.get(q.t.toLowerCase()); if (!e || e.n < 2) continue; const c = q.x0 + ((q.x1 - q.x0) * e.l) / q.t.length; w.splice(i, 1, { ...q, t: q.t.slice(0, e.l), x1: c, x: (q.x0 + c) / 2, hy: false }, { ...q, t: q.t.slice(e.l), x0: c, x: (c + q.x1) / 2 }); } }
     // the small 8 under a tenor clef is no word
+    // the f or p of the voice below, no syllable
+    for (const { w } of read) for (let i = w.length - 1; i >= 0; i--) if (/^[^\p{L}]*[pf][^\p{L}]*$/iu.test(w[i].t) && !w[i].hy && !(i && w[i - 1].hy)) w.splice(i, 1);
     for (const { c, w } of read) while (w.length > 1 && letters(w[0].t) < 2 && /^[a8g&s§]$/i.test(w[0].t) && w[0].x < st[c.i].left + S0 * 5.5 && !st[c.i].H.some((h) => Math.abs(h.x - w[0].x) < S0 * 1.3)) w.shift();
     const own = new Set(read.filter((q) => good.includes(q.c) && q.w.length >= 3 && fits(q.w, st[q.c.i], S0) >= 0.45).map((q) => q.c.i));
     const sure = (w, i) => (w.length ? (w.reduce((a, q) => a + q.c, 0) / w.length) * fits(w, st[i], S0) : 0), lost = new Set();
@@ -787,6 +805,7 @@ export async function readTexts(res, { first = true, onProgress = null } = {}) {
       const near = !twin && out.lyr.find((l) => l.staff === i && Math.abs(l.d - d) < 1.7 && w.filter((q) => l.w.some((o) => Math.abs(o.x - q.x) < S0)).length > w.length * 0.5);
       if (near) { const a = sure(near.w, i), b = sure(w, i); if (b < a * 0.8) continue; if (a < b * 0.8) { Object.assign(near, { d, w }); continue; } }
       if (twin) { if (sure(w, i) > sure(twin.w, i)) Object.assign(twin, { d, w }); continue; }
+      if (w.reduce((x, q) => x + q.c, 0) < w.length * 38 && w.filter((q) => letters(q.t) < 3).length > w.length * 0.55) continue; // crumbs of slurs and smears, nothing legible
       out.lyr.push({ staff: i, d, verse: 1, w });
     }
     // two verses go on as one common line, printed between them: it belongs to the first
@@ -834,6 +853,8 @@ export async function readTexts(res, { first = true, onProgress = null } = {}) {
       if (t && !out.marks.some((o) => o.t === t && Math.abs(o.x - x) < S0 * 4 && Math.abs(o.y - y) < S0 * 3)) out.marks.push({ x, y, t });
     }
   }));
+  // segno, coda, D.S., Fine (js/omrsprung.js)
+  try { out.nav = await jumps(full, res, k, S, A, async (x0, y0, x1, y1) => { const X = Math.max(0, Math.round(x0)), Yy = Math.max(0, Math.round(y0)); return (await words(cut(full, X, Yy, Math.min(full.w, Math.round(x1)), Math.min(full.h, Math.round(y1)), Math.max(1, Math.min(4, 30 / S))), 7)).map((q) => q.t).join(' '); }); if (!out.nav.length) delete out.nav; } catch (e) { console.warn('Sprungzeichen:', e); }
   P(1);
   return out;
 }

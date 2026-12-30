@@ -234,7 +234,8 @@ Mit Metronom und beim Mitspielen bleibt das Tempo gerade.`],
 - „pizz.“, „arco“, „con sord.“ und „senza sord.“ in den Noten klingen von selbst so.
 - Im Notensatz heißt es **Stück → Klang der Stimmen**. Dort gehört die Wahl zum Stück und wird mitgespeichert.
 - Eigene SoundFonts (Einstellungen → Klang) stehen auch in der Auswahl.`],
-    ['Größe und Seitenformat', 'Unten stellst du Größe, Seitenbreite, Takte je Zeile und Zeilen je Seite ein. Mit zwei Fingern zoomst du jederzeit. **Pausierende Stimmen ausblenden** lässt Stimmen weg, die eine ganze Zeile lang Pause haben. Dort gibt es auch Notennamen in den Köpfen und farbige Noten.'],
+    ['Größe und Seitenformat', 'Unten stellst du Größe, Seitenbreite, Takte je Zeile und Zeilen je Seite ein. Mit zwei Fingern zoomst du jederzeit. **Pausierende Stimmen ausblenden** lässt Stimmen weg, die eine ganze Zeile lang Pause haben; sobald sie wieder singen, sind sie da. Das ist von Anfang an eingeschaltet. Dort gibt es auch Notennamen in den Köpfen und farbige Noten.'],
+    ['Sprungknöpfe', 'Bei D. C., D. S., Coda, Fine und Segno steht ein kleiner Knopf im Blatt, der zum richtigen Takt springt und wieder zurück. Das geht in Üben und im Bereich Noten. Abschalten: Einstellungen → **Sprungknöpfe in den Noten**.'],
     ['Vollbild', 'Das Vollbild zeigt nur Noten und Klavier. Die kleine Leiste mit den Knöpfen verschiebst du mit dem Finger. Zurück geht es mit ✕ oder `Esc`.'],
     ['Als Audio mitnehmen', 'Unter Profi → Speichern → **Als Audio speichern** entstehen MP3 oder WAV: das ganze Stück oder je Stimme eine Datei, zum Beispiel „Alt laut, Rest leise“. Gut für den Chor.'],
   ] },
@@ -313,6 +314,8 @@ Die Leiste zur Auswahl verschiebt, verdoppelt, halbiert, spiegelt und löscht al
 - **Takt**: Tonart, Taktart, Tempo, Schlüssel, Wiederholungen, Sprünge, Takte
 - **Auswahl**: auswählen, kopieren, umformen, Werkzeuge
 
+Am PC liegen alle Werkzeuge in einem **Menüband** über dem Blatt, wie in Word: oben die Reiter, darunter alles auf einen Blick. Umschalten unter **Ansicht**.
+
 Der **Pfeil** neben den Reitern zeigt alle Werkzeuge auf einmal, mit Überschriften. Am Handy und Tablet zeigt langes Drücken, was ein Knopf tut.`, ['Notensatz öffnen', 'edit']],
     ['Liedtext', `Note wählen, \`L\` drücken oder **Text → Liedtext**. Silben mit Bindestrich trennen, \`Enter\` geht zur nächsten Note. Mehrere Strophen wählst du daneben. Ein ganzer Text lässt sich auch auf einmal einfügen.
 
@@ -334,6 +337,7 @@ Steht der Text nur bei einer von zwei Stimmen, die zusammen singen: Rechtsklick 
 - **Anmerkung unter den Noten** (am selben Ort): zum Beispiel Quelle oder Übersetzung, auf der ersten, der letzten oder jeder Seite.
 
 Unter Noten, die aus einem Bild oder PDF erkannt wurden, steht klein das Cantoro-Zeichen.`],
+    ['Herkunft in den Dateien', 'PDF, MusicXML, MIDI, MP3 und andere Dateien tragen in ihren Angaben den Vermerk, dass sie mit Cantoro erstellt wurden. Andere Programme können ihn entfernen.'],
     ['Exportieren', `Alles, was aus der App herausgeht, steht an einer Stelle: **Stück → Exportieren und drucken**. Oben wählst du **PDF und Druck**, **Andere Formate**, **Audio** oder **Einzelstimmen**:
 
 - **PDF**, Partitur oder Einzelstimmen
@@ -358,6 +362,8 @@ Alles wird auf deinem Gerät gelesen, ohne Internet.`, ['Noten erkennen öffnen'
 - Ins Bild tippen stellt scharf.
 
 **Handschrift** liest Cantoro mit einem eigenen Netz. Die App merkt von selbst, wenn ein Blatt danach aussieht, und liest es dann ein zweites Mal. Irrt sie sich, stelle **Art der Noten** auf „Gedruckt“ oder „Handschrift“ und tippe noch einmal auf **Noten lesen**. Handschrift ist noch neu und macht viele Fehler, vergleiche die Noten darum mit dem Blatt. Ist ein Blatt gar nicht zu lesen oder das Bild zu klein, sagt die App das. Zum Ansehen und Hineinschreiben legst du es mit **Nur als PDF** in den Dateien ab.`],
+    ['Im Hintergrund lesen', 'Tippe beim Lesen auf **Im Hintergrund** oder wechsle einfach den Bereich: Das Lesen läuft weiter, eine kleine Anzeige zeigt, wie weit es ist. Ist es fertig, erscheint ein Fenster mit **Prüfen**. Solange im Bereich Noten ein Blatt offen ist, stört nichts; Handys und Tablets machen dann mit dem Lesen Pause. Die App muss dabei geöffnet bleiben.'],
+    ['Rhythmuszeilen', 'Zeilen mit nur einer Linie, etwa zum Klatschen, werden mitgelesen und klingen in Üben als Klatschen.'],
     ['Prüfen', `Die App zeigt den Ausschnitt vom Blatt und darunter, was sie gelesen hat.
 
 - Stimmt beides überein? **Passt so**.

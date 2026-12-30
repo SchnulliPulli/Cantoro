@@ -12,7 +12,7 @@ const sc = { title: 'T', copyright: '© 2026 A & B', omr: true, tempo: 90, beats
   assert.equal(r.sc.omr, true); assert.equal(r.sc.copyright, '© 2026 A & B'); assert.deepEqual(r.notes.map((f) => [f.n, f.t]).sort(), [[1, 'früh <b>'], [2, 'später'], [2, 'später']]);
   const lay = { my: 13, foot: 'Chor', note: 'Quelle', noteAt: 'last', copyAt: 'first', pageNo: true }, z = (i) => lowLines(lay, { copy: sc.copyright, notes: i ? [] : F, i, n: 2 }).filter((l) => l.t).map((l) => l.t);
   assert.deepEqual(z(0), ['¹ früh <b>', '² später', '© 2026 A & B']); assert.deepEqual(z(1), ['Quelle']); assert.equal(lowRoom([]), 0);
-  const svg = lowSvg(lay, { vb: [0, 0, 794, 1123], k: 1, mx: 49, i: 0, n: 2, copy: sc.copyright, notes: F, sign: true }); assert.ok(svg.includes('früh &lt;b&gt;') && svg.includes('– 1 –') && svg.includes('>Cantoro<')); assert.ok(!lowSvg(lay, { vb: [0, 0, 794, 1123], k: 1, mx: 49, i: 0, n: 2, copy: '', notes: [], sign: false }).includes('Cantoro')); }
+  const svg = lowSvg(lay, { vb: [0, 0, 794, 1123], k: 1, mx: 49, i: 0, n: 2, copy: sc.copyright, notes: F, sign: true }); assert.ok(svg.includes('früh &lt;b&gt;') && svg.includes('– 1 –') && />C<.*>A<.*>N<.*>T<.*>O<.*>R<.*>O</s.test(svg)); assert.ok(!lowSvg(lay, { vb: [0, 0, 794, 1123], k: 1, mx: 49, i: 0, n: 2, copy: '', notes: [], sign: false }).includes('Cantoro')); }
 { const plain = { ...sc, omr: false, parts: [{ name: 'S', staves: [{ clef: 'G', ev: four() }] }] }, xml = toMusicXML(plain); assert.ok(!/footnote|cantoro-read/.test(xml)); }
 for (const [t, w] of [['FI/A', 'F7/A'], ['Bdim', 'Bdim'], ['Santa', null]]) { const c = chordOf(t); assert.equal(c ? (c.t || c) : null, w, t); }
 { // Kreuz mit Hals wird ein Kopf, ohne Hals (Buchstabe x) nicht; ein Kopf der Note daneben bleibt

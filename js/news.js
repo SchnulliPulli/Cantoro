@@ -1,6 +1,15 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 233, items: [
+    'Noten erkennen läuft im Hintergrund weiter, während du die App benutzt. Du siehst, wie weit es ist, und am Ende erscheint ein Fenster mit „Prüfen“.',
+    'Notensatz am PC: Menüband oben wie in Word, alle Werkzeuge ohne Scrollen. Umschalten unter „Ansicht“.',
+    'Stimmen, die eine ganze Zeile lang Pause haben, werden jetzt von selbst ausgeblendet und kommen rechtzeitig wieder.',
+    'Knöpfe in den Noten bei D. C., D. S., Coda und Segno springen zum richtigen Takt und zurück, in Üben und im Bereich Noten.',
+    'Noten erkennen: Segno, Coda (auch zwei), Sprünge und Klatschzeilen mit nur einer Linie werden gelesen, Liedtext deutlich besser.',
+    'Exportierte Dateien tragen den Vermerk „Cantoro“ in ihren Angaben, und das Zeichen unter erkannten Noten steht ruhiger im Blatt.',
+    'Das App-Zeichen sitzt jetzt genau in der Mitte.',
+  ] },
   { v: 232, items: [
     'Metronom: hängt nicht mehr, wenn das Gerät die Tonausgabe anhält. Es läuft dann sichtbar weiter und weckt den Ton von selbst wieder.',
     'Noten erkennen: Schlagzeugzeilen werden gelesen (Schlagzeugschlüssel, Kreuzköpfe, offene Hi-Hat, Triolen). In Üben klingen sie wie ein Schlagzeug, und du kannst mitspielen.',

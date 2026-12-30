@@ -105,7 +105,7 @@ export function migrateRecording(r) {
 }
 
 // ----- project file (.cantoro.json) -----
-export function projectObj(sc, app = '') { return { format: FORMATS.project, v: SCHEMA, app, saved: new Date().toISOString(), cantoro: 1, score: migrateScore(sc) }; }
+export function projectObj(sc, app = '') { return { format: FORMATS.project, v: SCHEMA, app, saved: new Date().toISOString(), cantoro: 1, made: 'Cantoro (https://cantoro.de)', score: migrateScore(sc) }; }
 // reads every project format there ever was: { format, v, score }, { cantoro: 1, score } and a bare score
 export function readProjectObj(o) {
   if (!isObj(o)) throw new Error('Keine Cantoro-Projektdatei');

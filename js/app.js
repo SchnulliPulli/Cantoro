@@ -43,6 +43,7 @@ import { DRUMS, GROOVES, drumOf, DRUM } from './drums.js';
 import { barHits, writeBar, grooveHits } from './drumgrid.js';
 import { analyse, labels as anaLabels, degrees, chordText, keyName as anaKey } from './analysis.js';
 import { shareWords } from './gleichtext.js';
+import { onScore as jumpsOn, JUMP } from './sprung.js';
 import { FOOT, lowBlock, lowRead } from './fusszeile.js';
 import { LEVELS, choirCheck, addBreaths, reduction, sungLines, isKeys } from './choir.js';
 import * as takt from './takt.js';
@@ -734,7 +735,7 @@ function showTab(t) {
   if (t === 'drums') setTimeout(() => { if (activeTab === 'drums') openDrums(); }, 0); else if (was === 'drums' && trommel) trommel.halt();
   if (t === 'audio') setTimeout(() => { if (activeTab === 'audio') openTon(); }, 0); else if (was === 'audio' && ton) ton.halt();
   if (t === 'scan') omrEnter(was); else if (was === 'scan') omrLeave();
-  $('app').dataset.tab = t;
+  $('app').dataset.tab = t; if (typeof bandReady !== 'undefined' && bandReady) applySide();
   if (t === 'play') setTimeout(() => { if (activeTab === 'play') reader.show(); }, 0); else reader.halt();
   plog.area = t === 'trainer' ? trainerMode : t;
   if (t === 'trainer' && trainerMode === 'dash') renderDash();
@@ -1526,7 +1527,9 @@ $('playChips').addEventListener('dblclick', (e) => {
 
 let saveT;
 // voices that rest through a whole line are left out (kept with the piece, the same for Notensatz, PDF and here)
-function hideIn(p) { const l = (p && p.settings && p.settings.layout) || {}; score.hide = { hide: !!l.hide, hideTop: !!l.hideTop }; $('vmHide').checked = !!l.hide; }
+function hideIn(p) { // without a choice: voices that rest through a whole line are left out there (lines for clapping also in the first)
+  const l = (p && p.settings && p.settings.layout) || {}, clap = l.hide == null && /<staff-lines>1<\/staff-lines>/.test(curXml || '') && (curXml.match(/<score-part /g) || []).length > 2; score.hide = { hide: l.hide ?? true, hideTop: clap || !!l.hideTop }; $('vmHide').checked = !!score.hide.hide;
+}
 $('vmHide').onchange = () => { const on = $('vmHide').checked, l = { ...((currentPiece && currentPiece.settings && currentPiece.settings.layout) || {}), hide: on }; savePieceSettings({ layout: l }); score.hide = { hide: on, hideTop: !!l.hideTop }; score.redrawSoon(50); };
 function savePieceSettings(patch) {
   if (!currentPiece || currentPiece.kind !== 'file') return;
@@ -5258,6 +5261,9 @@ function syncEditorUI() {
   $('edAssistBtn').classList.toggle('on', !$('edAssist').classList.contains('hidden'));
   if (!$('edAssist').classList.contains('hidden')) renderChordSugg();
   $('edVoiceTxt').textContent = `${editor.staves.length > 1 ? editor.staff + 1 + '·' : ''}${editor.voice + 1}`;
+  { // ribbon: the systems in one field to choose from
+    const S = $('edStaffSel'), h = editor.staves.map((st, gi) => `<option value="${gi}">${esc(editor.staffLabel(gi))}${editor.isMuted(gi, '*') ? ' 🔇' : ''}</option>`).join(''); if (S.dataset.h !== h) { S.innerHTML = h; S.dataset.h = h; } S.value = editor.staff; const m = editor.isMuted(editor.staff, '*'); $('edStaffMute').textContent = m ? '🔇' : '🔊'; $('edStaffMute').title = m ? 'System wieder hörbar' : 'System beim Abspielen stummschalten';
+  }
   $('edStaves').innerHTML = '';
   editor.staves.forEach((st, gi) => {
     const b = document.createElement('button');
@@ -6424,14 +6430,17 @@ const sideOk = () => innerWidth >= 760 && innerHeight >= 500;
 const sideNow = () => { const w = settings.side || 'auto'; return !sideOk() ? 'top' : w === 'auto' ? (innerWidth >= 1000 && innerWidth > innerHeight * 1.15 ? 'right' : 'top') : w === 'both' && innerWidth < 1000 ? 'right' : w; };
 const edTabsHome = document.createComment('edTabs'); $('edTabs').before(edTabsHome);
 const edAllMq = matchMedia('(max-width: 1240px) and (min-height: 501px)'); edAllMq.addEventListener('change', () => edRaster()); // the same as for .et-all in style.css
+// PC: a ribbon as in Word above the sheet, all tools of a tab at a glance (settings.edBand: true / false, else by itself)
+const bandMq = matchMedia('(pointer: fine) and (min-width: 1241px) and (min-height: 600px)'), bandWant = () => settings.edBand ?? (settings.side || 'auto') === 'auto', bandNow = () => activeTab === 'edit' && bandMq.matches && bandWant();
 function applySide() {
-  const w = sideNow(), A = $('app').classList, on = w !== 'top'; A.toggle('side', on); for (const k of ['right', 'left', 'both']) A.toggle('side-' + k, w === k);
+  const band = bandNow(), was = $('app').classList.contains('band'); $('app').classList.toggle('band', band); if (band !== was && $('edPal').innerHTML) setEdTab();
+  const w = band ? 'top' : sideNow(), A = $('app').classList, on = w !== 'top'; A.toggle('side', on); for (const k of ['right', 'left', 'both']) A.toggle('side-' + k, w === k);
   if (on !== ($('edTabs').parentElement !== edTabsHome.parentElement)) { if (on) $('edTools').prepend($('edTabs')); else edTabsHome.after($('edTabs')); }
   $('dtSide').classList.toggle('hidden', !sideOk()); edRaster();
 }
-function setSide(w) { settings.side = w; saveSettings(); applySide(); closePop(); }
-$('dtSide').onclick = (e) => popMenu(e.currentTarget, ['Bedienung', ...SIDES.map(([k, t]) => [{ auto: 'reload', top: 'up', right: 'right', left: 'left', both: 'cols' }[k], t, '', () => setSide(k), (settings.side || 'auto') === k])]);
-addEventListener('resize', applySide); applySide();
+function setSide(w) { if (w === 'band') settings.edBand = true; else { settings.side = w; if (activeTab === 'edit') { if (w === 'auto') delete settings.edBand; else settings.edBand = false; } } saveSettings(); applySide(); closePop(); }
+$('dtSide').onclick = (e) => popMenu(e.currentTarget, ['Bedienung', ...(activeTab === 'edit' && bandMq.matches ? [['cols', 'Menüband oben (wie in Word)', '', () => setSide('band'), settings.edBand === true]] : []), ...SIDES.map(([k, t]) => [{ auto: 'reload', top: 'up', right: 'right', left: 'left', both: 'cols' }[k], t, '', () => setSide(k), !(activeTab === 'edit' && settings.edBand === true && bandMq.matches) && (settings.side || 'auto') === k])]);
+addEventListener('resize', applySide); var bandReady = true; applySide();
 // what opens further down in the column beside the sheet is brought into view
 for (const [b, t] of [['edPalBtn', 'edPal']]) $(b).addEventListener('click', () => { if ($('app').classList.contains('side')) setTimeout(() => { if ($(t).offsetHeight) $(t).scrollIntoView({ block: 'start', behavior: 'smooth' }); }, 60); });
 $('dtMore').onclick = (e) => { const r = $('dtMore').getBoundingClientRect(); openDtMenu(r.right - 250, r.bottom + 4); e.stopPropagation(); };
@@ -6891,7 +6900,7 @@ function drawHeads(osmd) {
   const o = { names: !!settings.headNames, colors: !!settings.headColors }; if (!o.names && !o.colors) return;
   if (headsMod) headsMod.heads(osmd, o, (m) => noteName(m, settings.naming, false)); else import('./extra.js').then((M) => { headsMod = M; drawHeads(osmd); });
 }
-score.onDrawn = (o) => { drawHeads(o); mit.repaint(); scoreLow(o); };
+score.onDrawn = (o) => { drawHeads(o); mit.repaint(); scoreLow(o); if (o && o.Sheet) jumpsOn(score, score.page); };
 // below the last line in Üben: footnotes, notice, sign (js/fusszeile.js)
 let lowOf = null;
 function scoreLow(o) {
@@ -6952,7 +6961,7 @@ function setEdTab(t = edTab(), more = false) {
   const was = edTab();
   settings.edTab = t; if (t !== 'notes') settings.edTabLast = t;
   if (t !== was) saveSettings();
-  edMoreNotes = t === 'notes' && more;
+  edMoreNotes = t === 'notes' && (more || $('app').classList.contains('band')); // the ribbon has room for all of them
   const T = $('edTools'); T.dataset.et = t; T.scrollLeft = 0;
   $('edTabs').querySelectorAll('[data-et]').forEach((b) => { const on = b.dataset.et === t; b.classList.toggle('cur', on); b.setAttribute('aria-selected', on); });
   T.querySelector('.ed-row.pal').classList.toggle('hidden', t !== 'notes');
@@ -6962,6 +6971,7 @@ function setEdTab(t = edTab(), more = false) {
   $('edPalBtn').classList.toggle('on', edMoreNotes);
   syncPal();
 }
+$('edStaffSel').onchange = (e) => { editor.setStaff(+e.target.value); e.target.blur(); }; $('edStaffMute').onclick = () => { const on = editor.toggleMute(editor.staff, 0, true); toast(`${editor.staffLabel(editor.staff)} ${on ? 'stumm' : 'wieder hörbar'}`, 1200); };
 $('edTabs').addEventListener('click', (e) => { const b = e.target.closest('[data-et]'); if (b) setEdTab(b.dataset.et); });
 // where the tools are a strip to push along, one tap shows all of them in rows with their names
 function edAll(on) { settings.edAll = !!on; saveSettings(); edRaster(); }
@@ -7898,7 +7908,7 @@ function syncDrums() {
   const div = +$('drDiv').value;
   $('drMeas').textContent = `Takt ${measNo(L, drumMeas)}`;
   const used = new Set(hits.map((h) => (drumOf(h.m) || h).m));
-  const all = $('drSet').value === 'all', rows = DRUMS.filter((d) => all || KIT.includes(d.m) || used.has(d.m));
+  const all = $('drSet').value === 'all', one = (edLayout(editor.sc).staves[editor.staff].s || {}).one, rows = DRUMS.filter((d) => all || (one ? d.m === 39 : KIT.includes(d.m)) || used.has(d.m)); // a line for clapping: only that
   const n = Math.round(len / div), beat = L.mTime[Math.min(drumMeas, L.nMeas - 1)][1] === 8 ? 72 : 48;
   const has = new Set(hits.map((h) => `${(drumOf(h.m) || h).m}:${Math.round(h.t / div)}`)), off = new Set(hits.filter((h) => h.t % div).map((h) => `${(drumOf(h.m) || h).m}:${Math.round(h.t / div)}`));
   const html = rows.map((d) => `<button class="dr-pad${d.foot ? ' foot' : ''}" data-m="${d.m}" title="${d.name}">${d.short}</button>` + Array.from({ length: n }, (_, k) => `<i data-m="${d.m}" data-k="${k}" class="${has.has(d.m + ':' + k) ? 'on' : ''}${off.has(d.m + ':' + k) ? ' off' : ''}${(k * div) % beat === 0 ? ' b' : ''}"></i>`).join('')).join('');
@@ -8089,6 +8099,7 @@ function omrReset() {
   $('omrCanvas').classList.add('hidden'); $('omrEmpty').classList.remove('hidden'); omrMark('');
 }
 function omrEnter(was) {
+  document.querySelectorAll('.omr-end').forEach((x) => x.remove()); omrBg.classList.add('hidden');
   if (was && was !== 'scan') omr.from = was;
   $('omr').classList.remove('hidden');
   // the back key of the phone leaves the scan, not the app
@@ -8820,6 +8831,21 @@ $('omrBin').onclick = async () => {
 };
 // read all pages that are not read yet, one after the other
 const omrAt = (pc, x, word) => { const bar = $('omrBusy'); bar.querySelector('b').textContent = word; bar.querySelector('i').style.width = (x * 100).toFixed(1) + '%'; bar.querySelector('em').textContent = pc + ' %'; };
+// reading goes on while another area is used: how far it is, and a card with "Prüfen" when it is done. Never over notes that are open in Noten
+const omrBg = document.createElement('button'); omrBg.id = 'omrBg'; omrBg.className = 'omr-bg hidden'; omrBg.innerHTML = '<svg class="i"><use href="#i-omr"/></svg><b></b><span class="a2n-bar"><i></i></span><em></em>'; $('app').append(omrBg); omrBg.onclick = () => omrOpen(true, true);
+function omrBgSync() {
+  const on = omr.busy && !omr.hold && activeTab !== 'scan' && !onStage(); omrBg.classList.toggle('hidden', !on); if (!on) return;
+  const B = $('omrBusy'), t = B.querySelector('b').textContent, p = B.querySelector('em').textContent; omrBg.querySelector('b').textContent = 'Noten werden gelesen'; omrBg.querySelector('i').style.width = B.querySelector('i').style.width; omrBg.querySelector('em').textContent = p; omrBg.title = `${t} – antippen: zur Erkennung`; omrBg.setAttribute('aria-label', `Noten werden gelesen, ${p}`);
+}
+let endT = null;
+function omrEnd(head, text, check) {
+  clearTimeout(endT); document.querySelectorAll('.omr-end').forEach((x) => x.remove()); const run = omr.run; if (activeTab === 'scan') return;
+  if (onStage() || document.querySelector('.modal:not(.hidden), dialog[open]')) { endT = setTimeout(() => { if (omr.run === run) omrEnd(head, text, check); }, 3000); return; }
+  const d = document.createElement('div'); d.className = 'omr-end'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', head); d.innerHTML = `<b>${esc(head)}</b>${text ? `<span>${esc(text)}</span>` : ''}<div><button class="btn" data-no>Später</button><button class="btn primary" data-ok>${check ? 'Prüfen' : 'Ansehen'}</button></div>`; $('app').append(d);
+  d.querySelector('[data-no]').onclick = () => { d.remove(); toast('Du findest sie unter „Editor → Noten erkennen“.', 2600); };
+  d.querySelector('[data-ok]').onclick = async () => { d.remove(); omrOpen(true, true); if (check) await omrTake(); };
+}
+$('omrBack').onclick = () => { const to = omr.from && omr.from !== 'scan' ? omr.from : 'edit', lib = omr.lib; showTab(to); if (lib) $('library').classList.remove('hidden'); toast('Das Lesen läuft weiter. Du bekommst Bescheid, wenn es fertig ist.', 3200); };
 async function omrRead() {
   if (omr.busy) return;
   const todo = omrTodo(); if (!todo.length) { if (omr.pages.some((p) => p.skip)) toast('Wähle mindestens eine Seite aus.', 2500); omrChanged(); return; }
@@ -8845,7 +8871,7 @@ async function omrRead() {
   };
   if (calm) await Promise.all(omr.pages.map((p) => p.pend));
   for (let i = 0; i < n; i++) {
-    while (onStage() && !omr.hold && omr.run === run) { word = 'Wartet, solange Noten offen sind'; F.hold(true); await new Promise((r) => setTimeout(r, 1500)); } F.hold(false);
+    while (isTouchDev && onStage() && !omr.hold && omr.run === run) { word = 'Wartet, solange Noten offen sind'; F.hold(true); await new Promise((r) => setTimeout(r, 1500)); } F.hold(false);
     if (omr.hold || omr.run !== run) break;
     const pg = todo[i], no = omr.pages.indexOf(pg);
     try {
@@ -8887,7 +8913,7 @@ async function omrRead() {
   omr.busy = false; job.busy = null; scanOn = false; applyWakeLock(); bar.classList.add('hidden'); omr.ms = Math.round(performance.now() - t0); omr.msN = Math.round(tNotes); omr.how = net.how();
   if (omr.hold) { const k = omr.pages.findIndex((p) => !p.res && !p.pend); if (k > 0) omr.cur = k - 1; }
   omrMark(''); liveBar(); await omrChanged();
-  if (activeTab !== 'scan' && omr.run === run) { omrMark('ready'); const w = omrHint(omr.results); toast(w && !err ? w.t + '. Mehr unter „Editor → Noten erkennen“.' : err ? 'Beim Erkennen gab es ein Problem. Mehr unter „Editor → Noten erkennen“.' : 'Die Noten sind gelesen. Öffne sie unter „Editor → Noten erkennen“.', 4500); }
+  if (activeTab !== 'scan' && omr.run === run) { omrMark('ready'); const w = omrHint(omr.results); if (!omr.hold) omrEnd(err ? 'Beim Erkennen gab es ein Problem' : 'Die Noten sind gelesen', err ? 'Was schon gelesen ist, bleibt erhalten.' : w ? w.t : omr.title || (omr.sc && omr.sc.title) || (N > 1 ? `${N} Seiten` : ''), !err && !(w && w.all) && !!(omr.sc || omr.live)); }
   if (err) $('omrInfo').textContent = (omr.results.length ? 'Nicht jede Seite ließ sich lesen: ' : 'Erkennung fehlgeschlagen: ') + err.message;
 }
 // ----- a document that is still being read: its finished pages are a piece already, beside the reading it can be checked and
@@ -8967,6 +8993,7 @@ async function liveSave(id, sc, imgs) {
 const liveMore = () => !!(omr.live && omr.live.id && editor.sc.scan && omr.live.id === editor.sc.scan.id && !omr.hold && (!omr.busy ? omr.results.length > omr.live.res.length : omr.live.at || omr.pages.some((p) => !p.res && !p.skip) || omr.live.res.length < liveHead().length));
 const liveHalf = () => !!(omr.live && omr.live.id && editor.sc.scan && omr.live.id === editor.sc.scan.id && omr.pages.some((p) => !p.res && !p.skip));
 function liveBar() {
+  omrBgSync();
   const b = $('scanRun'), todo = omr.pages.filter((p) => !p.res && !p.skip).length, on = !!(scanCmp && omr.live && omr.live.id === scanCmp.id && omr.pages.length && (omr.busy || todo)), go = omr.busy && !omr.hold;
   b.classList.toggle('hidden', !on); $('tab-scan').classList.toggle('run', on);
   if (on) { b.querySelector('b').textContent = liveWait && liveHead().length > omr.live.res.length ? 'Neue Seite wartet, bis du hier fertig bist' : go ? $('omrBusy').querySelector('b').textContent : `${omr.pages.length - todo} von ${omr.pages.length} Seiten gelesen`; b.querySelector('i').style.width = go ? $('omrBusy').querySelector('i').style.width : Math.round((1 - todo / omr.pages.length) * 100) + '%'; b.querySelector('em').textContent = go ? $('omrBusy').querySelector('em').textContent : Math.round((1 - todo / omr.pages.length) * 100) + ' %'; const w = go ? 'Anhalten' : 'Weiterlesen', q = b.querySelector('[data-go]'); if (q.textContent !== w) q.textContent = w; $('runChk').classList.toggle('hidden', !!scanChk); }
@@ -9272,6 +9299,7 @@ function toroHint(t) {
   guide(t === 'score' && !$('library').classList.contains('hidden') ? 'files' : t, settings.toroSeen || (settings.toroSeen = {}), { save: saveSettings, onOff: () => { settings.toro = false; $('sToro').checked = false; saveSettings(); },
     can: (a) => activeTab === (a === 'files' ? 'score' : a) && easy() && !score.playing && !pianoMode && !tourRunning() && !openLayers().some((l) => l[0] !== '#library') && !document.querySelector('.modal:not(.hidden), .news-card, .to-peek') && !docView.pages.length });
 }
+JUMP.on = settings.jumps !== false; $('sJumps').checked = JUMP.on; $('sJumps').onchange = () => { JUMP.on = settings.jumps = $('sJumps').checked; saveSettings(); if (score.osmd) jumpsOn(score, score.page); if (docView.open_) docView.placePins(); };
 FOOT.mark = settings.sign !== false; $('sSign').checked = FOOT.mark; $('sSign').onchange = () => { FOOT.mark = settings.sign = $('sSign').checked; saveSettings(); if (score.osmd) scoreLow(score.osmd); if (editor.osmd) editor.render(); };
 $('sToro').checked = settings.toro !== false; $('sToro').onchange = () => { settings.toro = $('sToro').checked; settings.toroSeen = {}; saveSettings(); };
 onEasy((on) => { if (ueben) ueben.draw();
