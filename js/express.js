@@ -20,6 +20,8 @@ export function voiced(q, base = 0.65, rate = 1) {
   return [v, x];
 }
 // the same for drums, which know only one loudness
+// in a chord of drums a roll belongs to the skins, hi-hat and bass drum go on in time
+const rolls = (m) => ![42, 44, 46, 36, 35].includes(m);
 export const drumVel = (q, base = 0.65) => Math.min(1.15, base * Math.pow(10, dbOf(q.vel) / 20));
 export const VEL = { ppp: 0.22, pp: 0.32, p: 0.43, mp: 0.55, mf: 0.65, f: 0.8, ff: 0.92, fff: 1 };
 export const SWINGS = [[0, 'Gerade'], [0.56, 'Leicht'], [0.6, 'Mittel'], [0.667, 'Triolisch (2:1)'], [0.72, 'Stark']];
@@ -457,8 +459,8 @@ export function perform(sc, opt = {}) {
         let lead = 0;
         if (graces.length && ms.length) {
           const long = graces[graces.length - 1].gr === 'app';
-          const each = long ? Math.min(0.5, (sec * 0.5) / graces.length) : Math.min(0.08, sec / 4 / graces.length);
-          graces.forEach((ge, k) => ge.n.forEach((n) => { const st0 = long ? t0 + k * each : t0 - (graces.length - k) * each; push(n.m + sh, st0, each * 1.05, vel * (long ? 0.95 : 0.8), ms[0].m + sh, { grace: true }); }));
+          const each = long ? Math.min(0.5, (sec * 0.5) / graces.length) : Math.min(perc ? 0.035 : 0.08, sec / 4 / graces.length);
+          graces.forEach((ge, k) => ge.n.forEach((n) => { const st0 = long ? t0 + k * each : t0 - (graces.length - k) * each; push(n.m + sh, st0, each * 1.05, vel * (long ? 0.95 : perc ? 0.55 : 0.8), ms[0].m + sh, { grace: true }); }));
           if (long) lead = graces.length * each;
         }
         const last = ev[j], la = last.art || [], way = how, nx0 = ev[j + 1], end = (feel.get(last) || {}).end;
@@ -479,11 +481,11 @@ export function perform(sc, opt = {}) {
           const mm = n.m + sh, w = t0 + lead + roll(k) + (H && !perc && !arp ? 0.009 * H * (1 + rnd(gi * 4 + v, i * 7 + k, si)) * (n.m === tops ? 0 : 1) : 0), [jn, ln] = until(n), sn = jn === j ? sec : T(t + ln) - T(t);
           let d = (sn - lead - roll(k)) * (jn === j ? f : 0.96) + over;
           const pe = pedal(st.pi, t, t + ln); if (pe) d = Math.max(d, Math.min(T(t) + 6, T(Math.min(pe, runEnd))) - w);
-          const vel1 = under2 || n.m !== tops ? lift(vel, under2 + (H && n.m !== tops && !perc ? -1.6 * H : 0)) : vel, x = { ...(leg ? { leg } : {}), ...(ex.on && !perc ? swell(gi, t, ln, vel1, sn, e, T, nx0) : {}) };
+          const vel1 = n.gh ? vel * (perc ? 0.42 : 0.6) : under2 || n.m !== tops ? lift(vel, under2 + (H && n.m !== tops && !perc ? -1.6 * H : 0)) : vel, x = { ...(leg ? { leg } : {}), ...(ex.on && !perc ? swell(gi, t, ln, vel1, sn, e, T, nx0) : {}) };
           const orn = ex.on && !perc && k === ms.length - 1 ? ornament(art, n.m, sec - lead, F) : null;
-          if (e.trem && !orn) { // measured tremolo in practice: eighths, 16ths, 32nds – fast ones simply as fast as it sounds good
+          if (e.trem && !orn && (!perc || rolls(n.m) || !ms.some((o) => rolls(o.m)))) { // measured tremolo in practice: eighths, 16ths, 32nds – fast ones simply as fast as it sounds good
             const step = Math.max(0.055, (T(t + 24 / 2 ** (e.trem - 1)) - T(t)) || 0.06), cnt = Math.max(2, Math.round((sec - lead) / step)), each = (sec - lead) / cnt;
-            for (let q = 0; q < cnt; q++) push(mm, w + q * each, each * 0.95, vel * (q ? 0.86 : 1), mm);
+            for (let q = 0; q < cnt; q++) push(mm, w + q * each, each * 0.95, vel1 * (q ? perc ? 0.62 : 0.86 : 1), mm);
             return;
           }
           if (orn) { orn.forEach(([p, dt, dd], q) => push(p + sh, w + dt, dd * 0.98, vel * (q ? 0.88 : 1), mm)); return; }

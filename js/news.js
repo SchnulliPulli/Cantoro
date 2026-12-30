@@ -1,6 +1,12 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 236, items: [
+    'Notensatz, Schlagzeug: 23 fertige Rhythmen von Rock bis Samba, dazu Fills fürs Taktende. Eigene Takte lassen sich als Rhythmus merken.',
+    'Neue Schlagarten: betont, leise (Ghost Note), Wirbel, Flam und Drag. Sie werden gezeichnet und gespielt.',
+    '„Takt weiter kopieren“ setzt auf Wunsch jeden 2., 4. oder 8. Takt ein Fill ein. Noten lassen sich auch am Schlagzeug-Bild eintippen.',
+    'Handsatz (R und L) über den Schlagzeugnoten, auch von selbst verteilt. Neue Vorlage: Rhythmus auf einer Linie, zum Beispiel zum Klatschen.',
+  ] },
   { v: 235, items: [
     'Das Schlagzeug sieht jetzt aus wie ein echtes: ein 3D-Bild mit Becken, die beim Anschlagen schwingen. Auch im Fenster beim Üben.',
     'Neu unter „Mehr“: das Pad-Pult. Zwei mal sechzehn Pads, die du selbst belegst: Trommeln, Töne, Akkorde oder eigene Klangdateien.',

@@ -688,11 +688,14 @@ window.bootNav = (q) => { const t = document.documentElement.dataset.boot; if (t
           <div class="dr-nav"><button class="btn ghost" id="drPrev" title="Takt davor" aria-label="Takt davor"><svg class="i"><use href="#i-left"/></svg></button><b id="drMeas">Takt 1</b><button class="btn ghost" id="drNext" title="Nächster Takt" aria-label="Nächster Takt"><svg class="i"><use href="#i-right"/></svg></button></div>
           <div class="sel-wrap"><select id="drDiv" aria-label="Raster"><option value="24">Achtel</option><option value="12">Sechzehntel</option><option value="16">Triolen</option></select></div>
           <div class="sel-wrap"><select id="drGroove" aria-label="Muster einsetzen"></select></div>
-          <button class="btn" id="drCopy" title="Diesen Takt in die folgenden Takte kopieren">Takt weiter kopieren</button>
-          <div class="sel-wrap"><select id="drSet" aria-label="Trommeln"><option value="kit">Schlagzeug</option><option value="all">alle Klänge</option></select></div>
+          <div class="sel-wrap"><select id="drFill" aria-label="Fill ans Ende des Takts setzen"></select></div>
+          <div class="sel-wrap"><select id="drHow" aria-label="Wie geschlagen wird"><option value="">Normal</option><option value="acc">Betont &gt;</option><option value="gh">Leise (Ghost Note)</option><option value="roll">Wirbel</option><option value="fl1">Flam (ein Vorschlag)</option><option value="fl2">Drag (zwei Vorschläge)</option></select></div>
+          <div class="sel-wrap"><select id="drSet" aria-label="Ansicht"><option value="kit">Raster</option><option value="all">Raster, alle Klänge</option><option value="pic">Schlagzeug-Bild</option></select></div>
+          <button class="btn" id="drMore" aria-haspopup="menu">Mehr <svg class="i"><use href="#i-down"/></svg></button>
           <button class="help-x" id="drX" title="Raster schließen, Klaviatur zeigen" aria-label="Raster schließen"><svg class="i"><use href="#i-x"/></svg></button>
         </div>
         <div id="drGrid" class="dr-grid"></div>
+        <div id="drKit" class="dr-kit hidden"></div>
       </div>
       <div id="edProps" class="ed-props hidden">
         <div class="ed-props-box">

@@ -120,12 +120,18 @@ export async function readIn(O, x, title) {
   try { await O.load(doc, title); } finally { delete O.updateGraphic; }
   O.__cols = /<score-partwise/.test(x.slice(0, 2000)) ? x : null; if (due) { await rest(); O.updateGraphic(); } await rest();
 }
+const GHOST = '#000001';
+const ghosts = (x) => {
+  if (typeof x === 'string') return x.includes('parentheses="yes"') ? x.replace(/<notehead [^>]*parentheses="yes"[^>]*>/g, `<notehead color="${GHOST}">`) : x;
+  if (x && x.querySelectorAll) x.querySelectorAll('notehead[parentheses=yes]').forEach((h) => { h.removeAttribute('parentheses'); h.setAttribute('color', GHOST); });
+  return x;
+};
 export function patchSkyline(lib) {
   const O = lib && lib.OpenSheetMusicDisplay;
   if (!O || O.__sky) return;
   O.__sky = true;
   const load = O.prototype.load, render = O.prototype.render;
-  O.prototype.load = function (xml, ...a) { this.EngravingRules.RepetitionEndInstructionXShiftAsPercentOfStaveWidth = 0; /* D.C., D.S. and Fine end at their barline, not in the next bar */ this.__cols = typeof xml === 'string' && /<score-partwise/.test(xml.slice(0, 2000)) ? xml : null; if (this.EngravingRules) this.EngravingRules.repBars = repeated(xml); const T = this.EngravingRules && this.EngravingRules.ChordSymbolLabelTexts; if (T && T.forEach) { const l = []; T.forEach((k, v) => { if (v === 'maj6') l.push(k); }); l.forEach((k) => T.setValue(k, '6')); } for (const q of (this.EngravingRules && this.EngravingRules.CustomChords) || []) if (q.alternateName === '69') q.alternateName = '6/9'; // F6, not Fmaj6
+  O.prototype.load = function (xml, ...a) { xml = ghosts(xml); this.EngravingRules.RepetitionEndInstructionXShiftAsPercentOfStaveWidth = 0; /* D.C., D.S. and Fine end at their barline, not in the next bar */ this.__cols = typeof xml === 'string' && /<score-partwise/.test(xml.slice(0, 2000)) ? xml : null; if (this.EngravingRules) this.EngravingRules.repBars = repeated(xml); const T = this.EngravingRules && this.EngravingRules.ChordSymbolLabelTexts; if (T && T.forEach) { const l = []; T.forEach((k, v) => { if (v === 'maj6') l.push(k); }); l.forEach((k) => T.setValue(k, '6')); } for (const q of (this.EngravingRules && this.EngravingRules.CustomChords) || []) if (q.alternateName === '69') q.alternateName = '6/9'; // F6, not Fmaj6
     return load.call(this, xml, ...a); };
   // also for laying out in several steps (js/pagelay.js), which does not go through render()
   O.prototype.quick = function () {
@@ -152,6 +158,21 @@ export function patchSkyline(lib) {
         let per = memo.get(outline); if (!per) memo.set(outline, per = new Map());
         let b = per.get(scale); if (!b) per.set(scale, b = f.call(this, outline, scale, x, y));
         return new b.constructor(b.x, b.y, b.w, b.h);
+      };
+      return;
+    }
+  }
+  // ghost notes: OSMD does not know heads in brackets. The colour passes the sign on (see ghosts), the head draws its brackets itself
+  function patchHeads(lines) {
+    if (O.__heads) return;
+    for (const l of lines) for (const gm of l.Measures) for (const e of gm.staffEntries || []) for (const v of e.graphicalVoiceEntries) for (const g of v.notes) {
+      const h = g.vfnote && g.vfnote[0] && (g.vfnote[0].note_heads || [])[0]; if (!h) continue;
+      O.__heads = true; const P = Object.getPrototypeOf(h), draw = P.draw;
+      P.draw = function () {
+        const r = draw.call(this), st = this.style || {}; if (st.fillStyle !== GHOST) return r;
+        const c = this.context, x = this.getAbsoluteX(), w = this.width || 11, y = this.y; c.save(); c.setFillStyle(GHOST);
+        for (const s of [-1, 1]) { const a = s < 0 ? x - 2 : x + w + 2; c.beginPath(); c.moveTo(a, y - 7); c.quadraticCurveTo(a + s * 6, y, a, y + 7); c.quadraticCurveTo(a + s * 4, y, a, y - 7); c.closePath(); c.fill(); }
+        c.restore(); return r;
       };
       return;
     }
@@ -215,7 +236,7 @@ export function patchSkyline(lib) {
     if (typeof osmd.__cols === 'string') osmd.__cols = columns(osmd.__cols);
     const lines = calc.musicSystems.flatMap((s) => s.StaffLines), R = calc.rules;
     if (!lines.length) return false;
-    patchGlyph(lines); patchNotes(lines);
+    patchGlyph(lines); patchNotes(lines); patchHeads(lines);
     const vis = osmd.Sheet.Instruments.map((i) => (i.Visible ? 1 : 0)).join('');
     const want = lines.map((l) => l.Measures.map((gm, i) => ({ gm, key: keyOf(gm, osmd.__cols, vis, l.Measures[i - 1]) })));
     const miss = want.flat().filter((w) => !w.key || !cache.has(w.key));

@@ -39,8 +39,8 @@ import { setupEasy, setEasy, easy, onEasy, thin } from './leicht.js';
 import { setupPaar } from './paar.js';
 import { sheet as singSheet, tie as singTie, untie as singUntie, tones as singTones, times as singTimes } from './sing.js';
 import { _render, FORMATS, exportAs, readProject, PAGE_FORMATS, layoutOf, partLayoutOf, partUnits, partScore, choirScore, zip as zipScores } from './export.js';
-import { DRUMS, GROOVES, drumOf, DRUM } from './drums.js';
-import { barHits, writeBar, grooveHits } from './drumgrid.js';
+import { DRUMS, GROOVES, FILLS, drumOf, DRUM } from './drums.js';
+import { barHits, writeBar, grooveHits, fillHits, crashIn, rollable } from './drumgrid.js';
 import { analyse, labels as anaLabels, degrees, chordText, keyName as anaKey } from './analysis.js';
 import { shareWords } from './gleichtext.js';
 import { onScore as jumpsOn, JUMP } from './sprung.js';
@@ -6675,7 +6675,7 @@ $('edAddPart').onclick = () => {
   const [name, clefs, tid, extra] = ED_INSTR[+$('edAddInst').value];
   editor.snapshot();
   const tr = transOf(tid);
-  editor.sc.parts.push({ name: name.replace(/ mit Tabulatur$/, ''), staves: clefs.map((c) => ({ clef: c, ev: [] })), ...(tr ? { trans: tr } : {}), ...(extra || {}) });
+  editor.sc.parts.push({ name: name.replace(/ mit Tabulatur$| \(eine Linie\)$/, ''), staves: clefs.map((c) => ({ clef: c, ev: [], ...(extra && extra.one ? { one: true } : {}) })), ...(tr ? { trans: tr } : {}), ...(extra && !extra.one ? extra : {}) });
   editor.changed(); renderParts();
   toast(`${name} hinzugefügt`, 1500);
 };
@@ -6743,6 +6743,9 @@ cmd('beamBreak', 'Noten', 'Balken hier trennen (neuer Balken ab dieser Note)', (
 cmd('beamJoin', 'Noten', 'Balken verbinden (ausgewählte Noten / mit der vorigen Note)', () => { if (!editor.setBeam('join')) toast('Erst Achtel oder kürzere Noten auswählen', 1500); }, { pro: 1, pal: 'notes', glyph: '<b style="font-size:12px">♫</b>', on: (e) => e && e.bm === 'join' });
 cmd('beamAuto', 'Noten', 'Balken wieder automatisch', () => editor.setBeam('auto'), { pro: 1, pal: 'notes', glyph: '<b style="font-size:11px">♫ A</b>' });
 const trg = (n) => `<svg viewBox="0 0 20 26" width="15" height="19"><ellipse cx="6" cy="21" rx="4.6" ry="3.2" fill="currentColor" transform="rotate(-20 6 21)"/><path d="M10 20V3" stroke="currentColor" stroke-width="1.4"/>${[...Array(n)].map((_, i) => `<path d="M5.5 ${10 + i * 3.6}l9-2.6" stroke="currentColor" stroke-width="2"/>`).join('')}</svg>`;
+cmd('ghost', 'Artikulation', 'Ghost Note (leise, Kopf in Klammern)', () => { if (editor.toggleGhost() === null) toast('Erst eine Note auswählen', 1400); }, { pal: 'art', pro: 1, glyph: '<b style="font-family:inherit">(●)</b>', on: (e) => e && !e.rest && e.n.some((n) => n.gh) });
+for (const [n, nm, g] of [[1, 'Flam: ein kurzer Vorschlag auf derselben Trommel', '♪●'], [2, 'Drag: zwei kurze Vorschläge auf derselben Trommel', '♫●']]) cmd('flam' + n, 'Artikulation', nm, () => { if (!editor.isPerc()) { toast('Das gibt es nur im Schlagzeug.', 1600); return; } if (editor.toggleFlam(n) === null) toast('Erst eine Note auswählen', 1400); }, { pal: 'art', pro: 1, glyph: `<b style="font-size:13px">${g}</b>` });
+for (const [h, nm] of [['auto', 'R und L verteilen'], ['R', 'rechte Hand (R)'], ['L', 'linke Hand (L)']]) cmd('hand' + h, 'Text & Ausdruck', 'Handsatz: ' + nm, () => { if (editor.setSticking(h) === null) toast('Erst Noten auswählen', 1400); }, { pal: 'art', pro: 1, glyph: `<b style="font-family:inherit;font-size:12px">${h === 'auto' ? 'R L' : h}</b>`, on: (e) => e && h !== 'auto' && e.fing === h });
 cmd('trempair', 'Artikulation', 'Tremolo mit der nächsten Note', () => { if (editor.tremoloPair() === null) toast('Geht mit zwei gleich langen Noten hintereinander', 2200); }, { pal: 'art', pro: 1, glyph: '<b>≋≋</b>', on: (e) => e && (e.trS || e.trE) });
 for (const [n, nm] of [[1, 'Achtel'], [2, 'Sechzehntel'], [3, 'schnell']]) cmd('trem' + n, 'Artikulation', `Tremolo ${n} Strich${n > 1 ? 'e' : ''} (${nm})`, () => { if (editor.setTremolo(n) === null) toast('Erst eine Note auswählen', 1400); }, { pal: 'art', pro: 1, glyph: trg(n), on: (e) => e && e.trem === n });
 cmd('cue', 'Noten', 'Stichnoten (klein, stumm) an/aus', () => { const r = editor.toggleCue(); toast(r === null ? 'Erst Noten auswählen' : r ? 'Stichnoten: klein und beim Abspielen stumm' : 'Wieder normale Noten', 1600); }, { pal: 'notes', pro: 1, glyph: '<b style="font-size:10px">♪<small>klein</small></b>', on: (e) => e && !!e.cue });
@@ -7899,9 +7902,14 @@ $('eaCheck').onclick = () => {
   showIssues($('eaIssues'), is, /range|space/);
 };
 // ----- percussion: one bar as a grid, the row names are pads -----
-$('drGroove').innerHTML = '<option value="">Muster …</option>' + Object.entries(GROOVES).map(([k, g]) => `<option value="${k}">${g.name}</option>`).join('');
+const drumPats = () => (Array.isArray(settings.drumPat) ? settings.drumPat : []);
+const drumLists = () => {
+  $('drGroove').innerHTML = '<option value="">Rhythmus …</option>' + Object.entries(GROOVES).map(([k, g]) => `<option value="${k}">${g.name}</option>`).join('') + (drumPats().length ? `<optgroup label="Eigene">${drumPats().map((p, i) => `<option value="own:${i}">${esc(p.name)}</option>`).join('')}</optgroup>` : '');
+};
+drumLists();
+$('drFill').innerHTML = '<option value="">Fill …</option>' + Object.entries(FILLS).map(([k, f]) => `<option value="${k}">${f.name}</option>`).join('');
 var drumReady = true; // syncEditorUI may run before this line
-let drumOff = false, drumMeas = 0, drumSig = '', drumPaint = null;
+let drumKit = null, drumOff = false, drumMeas = 0, drumSig = '', drumPaint = null;
 const KIT = [49, 51, 42, 46, 50, 47, 43, 38, 37, 36, 44];
 function drumMeasNow() {
   const L = editor.lay || edLayout(editor.sc), e = editor.selEv();
@@ -7919,21 +7927,25 @@ function syncDrums() {
     const sel = `${editor.staff}:${editor.voice}:${editor.sel}`;
     if (syncDrums.sel !== sel) { syncDrums.sel = sel; if (!syncDrums.own) drumMeas = drumMeasNow(); syncDrums.own = false; }
   }
+  const pic = $('drSet').value === 'pic'; $('drKit').classList.toggle('hidden', !pic); $('drGrid').classList.toggle('hidden', pic);
+  if (pic && !drumKit) { drumKit = { flash() {} }; import('./trommel.js').then(({ makeKit }) => { drumKit = makeKit($('drKit'), { hit: (m, v) => { engine.init(); engine.playDrum(m, v, engine.now); drumKit.flash(m); if (editor.play) return; editor.lastDrum = m; editor.noteOn(m); setTimeout(() => editor.noteOff(m), 90); } }); }); }
   const { hits, len, L } = barHits(editor.sc, editor.staff, drumMeas);
   // another bar: the raster its hits need
   if (syncDrums.m !== drumMeas) { syncDrums.m = drumMeas; const fits = (d) => hits.every((h) => h.t % d === 0); if (hits.length && !fits(+$('drDiv').value)) $('drDiv').value = String([12, 16].find(fits) || $('drDiv').value); }
   const div = +$('drDiv').value;
   $('drMeas').textContent = `Takt ${measNo(L, drumMeas)}`;
   const used = new Set(hits.map((h) => (drumOf(h.m) || h).m));
-  const all = $('drSet').value === 'all', one = (edLayout(editor.sc).staves[editor.staff].s || {}).one, rows = DRUMS.filter((d) => all || (one ? d.m === 39 : KIT.includes(d.m)) || used.has(d.m)); // a line for clapping: only that
+  const all = $('drSet').value === 'all', one = (edLayout(editor.sc).staves[editor.staff].s || {}).one, rows = DRUMS.filter((d) => all || (one ? d.m === 39 || d.m === 36 : KIT.includes(d.m)) || used.has(d.m)); // a line for clapping: only that
   const n = Math.round(len / div), beat = L.mTime[Math.min(drumMeas, L.nMeas - 1)][1] === 8 ? 72 : 48;
-  const has = new Set(hits.map((h) => `${(drumOf(h.m) || h).m}:${Math.round(h.t / div)}`)), off = new Set(hits.filter((h) => h.t % div).map((h) => `${(drumOf(h.m) || h).m}:${Math.round(h.t / div)}`));
-  const html = rows.map((d) => `<button class="dr-pad${d.foot ? ' foot' : ''}" data-m="${d.m}" title="${d.name}">${d.short}</button>` + Array.from({ length: n }, (_, k) => `<i data-m="${d.m}" data-k="${k}" class="${has.has(d.m + ':' + k) ? 'on' : ''}${off.has(d.m + ':' + k) ? ' off' : ''}${(k * div) % beat === 0 ? ' b' : ''}"></i>`).join('')).join('');
+  const has = new Map(hits.map((h) => [`${(drumOf(h.m) || h).m}:${Math.round(h.t / div)}`, h])), off = new Set(hits.filter((h) => h.t % div).map((h) => `${(drumOf(h.m) || h).m}:${Math.round(h.t / div)}`));
+  const html = rows.map((d) => `<button class="dr-pad${d.foot ? ' foot' : ''}" data-m="${d.m}" title="${d.name}">${d.short}</button>` + Array.from({ length: n }, (_, k) => `<i data-m="${d.m}" data-k="${k}" class="${has.has(d.m + ':' + k) ? 'on' : ''}${off.has(d.m + ':' + k) ? ' off' : ''}${(k * div) % beat === 0 ? ' b' : ''}${drumSign(has.get(d.m + ':' + k))}"></i>`).join('')).join('');
   if (html === drumSig) return;
   drumSig = html;
   $('drGrid').style.gridTemplateColumns = `minmax(84px, max-content) repeat(${n}, minmax(24px, 1fr))`;
   $('drGrid').innerHTML = html;
 }
+const drumSign = (h) => (!h ? '' : `${h.gh ? ' gh' : ''}${h.acc ? ' acc' : ''}${h.roll ? ' roll' : ''}${h.fl ? ' fl' + h.fl : ''}`);
+const drumWay = () => { const w = $('drHow').value; return w === 'acc' ? { acc: 1 } : w === 'gh' ? { gh: 1 } : w === 'roll' ? { roll: 3 } : w ? { fl: +w[2] } : {}; };
 function setHits(hits, m = drumMeas) {
   writeBar(editor.sc, editor.staff, m, hits);
   // the cursor stays in this bar
@@ -7946,12 +7958,18 @@ const cellHit = (el, on) => {
   const div = +$('drDiv').value, m = +el.dataset.m, k = +el.dataset.k;
   const same = (h) => (drumOf(h.m) || h).m === m && Math.round(h.t / div) === k;
   const hits = barHits(editor.sc, editor.staff, drumMeas).hits;
-  if (hits.some(same) === on) return false;
-  setHits(on ? [...hits, { t: k * div, m }] : hits.filter((h) => !same(h)));
-  el.classList.toggle('on', on);
-  if (on) engine.playDrum(m, 0.7, engine.now);
+  const w = drumWay(), foot = (x) => !!(drumOf(x) || {}).foot;
+  if (w.roll && !rollable(m)) delete w.roll;
+  if (hits.some(same) === on && !(on && hits.some((h) => same(h) && drumSign(h) !== drumSign(w)))) return false;
+  // an accent counts for all that is struck at the same time by the hands
+  const rest = hits.filter((h) => !same(h)).map((h) => { if (h.t === k * div && foot(h.m) === foot(m) && h.acc) { h = { ...h }; delete h.acc; } return h; });
+  setHits(on ? [...rest, { t: k * div, m, ...w }] : rest);
+  el.className = el.className.replace(/ (on|gh|acc|roll|fl\d)\b/g, '') + (on ? ' on' + drumSign(w) : '');
+  if (on) engine.playDrum(m, w.gh ? 0.3 : w.acc ? 0.95 : 0.7, engine.now);
   return true;
 };
+// another way of striking on a cell that is set changes it, the same way again takes it away
+const cellOn = (c) => { if (!c.classList.contains('on')) return true; const w = drumWay(); if (w.roll && !rollable(+c.dataset.m)) delete w.roll; return (c.className.match(/ (gh|acc|roll|fl\d)\b/g) || []).join('') !== drumSign(w); };
 $('drGrid').addEventListener('pointerdown', (e) => {
   const pad = e.target.closest('.dr-pad');
   engine.init();
@@ -7972,37 +7990,74 @@ $('drGrid').addEventListener('pointerdown', (e) => {
   if (e.pointerType === 'touch') { c.dataset.tap = '1'; return; } // a touch may become scrolling
   e.preventDefault();
   editor.snapshot();
-  drumPaint = { on: !c.classList.contains('on') };
+  drumPaint = { on: cellOn(c) };
   cellHit(c, drumPaint.on);
 });
 $('drGrid').addEventListener('pointerover', (e) => { if (drumPaint && e.pointerType === 'mouse' && !e.buttons) { drumPaint = null; editor.changed(); } const c = drumPaint && e.target.closest('i[data-k]'); if (c) cellHit(c, drumPaint.on); });
-$('drGrid').addEventListener('click', (e) => { const c = e.target.closest('i[data-tap]'); if (!c) return; delete c.dataset.tap; if (editor.play) return; editor.snapshot(); cellHit(c, !c.classList.contains('on')); editor.changed(); });
+$('drGrid').addEventListener('click', (e) => { const c = e.target.closest('i[data-tap]'); if (!c) return; delete c.dataset.tap; if (editor.play) return; editor.snapshot(); cellHit(c, cellOn(c)); editor.changed(); });
 addEventListener('pointerup', () => { if (drumPaint) { drumPaint = null; editor.changed(); } });
 const drumGo = (d) => { drumMeas = Math.max(0, Math.min(drumMeas + d, edLayout(editor.sc).nMeas)); syncDrums.own = true; syncDrums(); syncDrums.own = false; };
 $('drPrev').onclick = () => drumGo(-1);
 $('drNext').onclick = () => drumGo(1);
 $('drDiv').value = '12';
 $('drDiv').onchange = $('drSet').onchange = () => syncDrums();
+// raster that shows the hits of a pattern
+const drumRaster = (hits) => { const d = [12, 16].find((x) => hits.every((h) => h.t % x === 0)); if (d && !hits.every((h) => h.t % +$('drDiv').value === 0)) $('drDiv').value = String(d); };
+const patHits = (g, len) => { if (!g.startsWith('own:')) return grooveHits(g, len); const p = drumPats()[+g.slice(4)]; if (!p) return []; const out = []; for (let k = 0; k * p.len < len; k++) p.hits.forEach((h) => { const t = h.t + k * p.len; if (t < len) out.push({ ...h, t }); }); return out; };
 $('drGroove').onchange = () => {
   const g = $('drGroove').value; $('drGroove').value = '';
-  if (!g) return;
+  if (!g || editor.play) return;
   syncDrums.m = drumMeas;
-  editor.snapshot();
-  $('drDiv').value = GROOVES[g].div === 16 ? '16' : '12';
-  setHits(grooveHits(g, barHits(editor.sc, editor.staff, drumMeas).len)); editor.changed();
+  const hits = patHits(g, barHits(editor.sc, editor.staff, drumMeas).len);
+  editor.snapshot(); drumRaster(hits); setHits(hits); editor.changed();
 };
-$('drCopy').onclick = () => {
-  const { hits, L } = barHits(editor.sc, editor.staff, drumMeas);
-  if (!hits.length) { toast('Dieser Takt ist leer.', 1500); return; }
-  const rest = L.nMeas - drumMeas - 1;
-  libDialog('Takt weiter kopieren', `<label>In wie viele folgende Takte? <input id="drN" type="number" min="1" max="200" value="${rest > 0 ? rest : 3}"></label><p class="muted small">Was dort im Schlagzeug steht, wird ersetzt.</p>`, (d) => {
-    const v = Math.min(200, Math.round(+d.querySelector('#drN').value || 0));
-    if (v < 1) return false;
-    editor.snapshot();
-    for (let k = 1; k <= v; k++) writeBar(editor.sc, editor.staff, drumMeas + k, hits.map((h) => ({ ...h })));
-    editor.changed(); toast(`In ${v} ${v === 1 ? 'Takt' : 'Takte'} kopiert`, 1500); return true;
-  });
+$('drFill').onchange = () => {
+  const f = $('drFill').value; $('drFill').value = '';
+  if (!f || editor.play) return;
+  syncDrums.m = drumMeas;
+  const { hits, len, L } = barHits(editor.sc, editor.staff, drumMeas), H = fillHits(hits, f, len);
+  editor.snapshot(); drumRaster(H);
+  if (drumMeas + 1 < L.nMeas) { const nx = barHits(editor.sc, editor.staff, drumMeas + 1).hits; if (nx.length) writeBar(editor.sc, editor.staff, drumMeas + 1, crashIn(nx)); }
+  setHits(H); editor.changed();
 };
+const drumMore = {
+  copy() {
+    const { hits, len, L } = barHits(editor.sc, editor.staff, drumMeas);
+    if (!hits.length) { toast('Dieser Takt ist leer.', 1500); return; }
+    const rest = L.nMeas - drumMeas - 1;
+    libDialog('Takt weiter kopieren', `<label>In wie viele folgende Takte? <input id="drN" type="number" min="1" max="200" value="${rest > 0 ? rest : 7}"></label>
+      <label>Dazwischen ein Fill <select id="drEv"><option value="0">keins</option><option value="2">jeden 2. Takt</option><option value="4">jeden 4. Takt</option><option value="8">jeden 8. Takt</option></select></label>
+      <label>Welches Fill <select id="drFi">${Object.entries(FILLS).map(([k, f]) => `<option value="${k}"${k === 'halb' ? ' selected' : ''}>${f.name}</option>`).join('')}</select></label>
+      <p class="muted small">Was dort im Schlagzeug steht, wird ersetzt. Nach einem Fill beginnt der nächste Takt mit einem Becken.</p>`, (d) => {
+      const v = Math.min(200, Math.round(+d.querySelector('#drN').value || 0)), ev = +d.querySelector('#drEv').value, fi = d.querySelector('#drFi').value;
+      if (v < 1) return false;
+      const m0 = drumMeas, isFill = (k) => ev && k % ev === ev - 1; // counted from the bar that is copied
+      editor.snapshot();
+      for (let k = 1; k <= v; k++) { const H = isFill(k - 1) ? crashIn(hits.map((h) => ({ ...h }))) : hits.map((h) => ({ ...h })); writeBar(editor.sc, editor.staff, m0 + k, isFill(k) ? fillHits(H, fi, len) : H); }
+      editor.changed(); toast(`In ${v} ${v === 1 ? 'Takt' : 'Takte'} kopiert`, 1500); return true;
+    });
+  },
+  clear() { editor.snapshot(); setHits([]); editor.changed(); },
+  hands(h) {
+    const ev = editor.selEv(), n = editor.setSticking && editor.selEv() ? editor.setSticking(h) : null;
+    if (!ev || n === null) toast('Erst Noten oder Takte im Blatt auswählen', 1800);
+  },
+  keep() {
+    const { hits, len } = barHits(editor.sc, editor.staff, drumMeas);
+    if (!hits.length) { toast('Dieser Takt ist leer.', 1500); return; }
+    libDialog('Takt als eigenen Rhythmus merken', `<label>Name <input id="drNm" maxlength="40" value="Rhythmus ${drumPats().length + 1}"></label>`, (d) => {
+      const name = d.querySelector('#drNm').value.trim(); if (!name) return false;
+      settings.drumPat = [...drumPats(), { name, len, hits: hits.map(({ v, ...h }) => h) }].slice(-60); saveSettings(); drumLists(); toast(`„${name}“ steht jetzt unter „Rhythmus“ ganz unten.`, 2200); return true;
+    });
+  },
+  drop() {
+    libDialog('Eigene Rhythmen löschen', drumPats().map((p, i) => `<label class="sw"><input type="checkbox" value="${i}"> ${esc(p.name)}</label>`).join(''), (d) => {
+      const out = new Set([...d.querySelectorAll('input:checked')].map((x) => +x.value)); settings.drumPat = drumPats().filter((_, i) => !out.has(i)); saveSettings(); drumLists(); return true;
+    });
+  },
+};
+$('drMore').onclick = (e) => { if (editor.play) return; popMenu(e.currentTarget, ['Takt', ['copy', 'Takt weiter kopieren …', '', () => drumMore.copy()], ['trash', 'Takt leeren', '', () => drumMore.clear()], ['pin', 'Als eigenen Rhythmus merken …', '', () => drumMore.keep()], ...(drumPats().length ? [['trash', 'Eigene Rhythmen löschen …', '', () => drumMore.drop()]] : []),
+  'Hände (ausgewählte Noten)', ['pen', 'R und L verteilen', '', () => drumMore.hands('auto')], ['pen', 'R (rechts)', '', () => drumMore.hands('R')], ['pen', 'L (links)', '', () => drumMore.hands('L')], ['x', 'R und L entfernen', '', () => drumMore.hands('')]]); };
 $('drX').onclick = () => { drumOff = true; syncDrums(); toast('Klaviatur statt Raster. Zurück über Suchen → „Schlagzeug-Raster“', 2600); };
 syncDrums();
 // ----- harmonic analysis -----

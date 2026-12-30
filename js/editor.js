@@ -15,7 +15,7 @@ import { perform, voiced, drumVel } from './express.js';
 import { quantiseTake, takeLatency } from './rhythm.js';
 import { segmentSung } from './singcap.js';
 import { drumOf, drumName, drumHeight, drumAt, drumFrom, drumShift, DRUM_LETTER } from './drums.js';
-import { writeBar } from './drumgrid.js';
+import { writeBar, flams } from './drumgrid.js';
 import { repBars, setRep, clearRep, syncReps, anyRep, fillRepeats } from './faulenzer.js';
 import { dropVoice, beside, joined, blank, padded, keepPlace } from './takt.js';
 export const VOICES = 2;
@@ -49,6 +49,7 @@ export const PRESETS = {
   ttbb: { name: 'Männerchor TTBB', parts: [{ name: 'Tenor I', staves: ['G8'] }, { name: 'Tenor II', staves: ['G8'] }, { name: 'Bariton', staves: ['F'] }, { name: 'Bass', staves: ['F'] }] },
   strings: { name: 'Streichquartett', parts: [{ name: 'Violine I', staves: ['G'] }, { name: 'Violine II', staves: ['G'] }, { name: 'Viola', staves: ['C3'] }, { name: 'Violoncello', staves: ['F'] }] },
   drums: { name: 'Schlagzeug', parts: [{ name: 'Schlagzeug', staves: ['perc'] }] },
+  clap: { name: 'Rhythmus auf einer Linie (Klatschen, Sprechen)', parts: [{ name: 'Klatschen', staves: ['perc'], one: true }] },
   band: { name: 'Band (Gesang, Klavier, Bass, Schlagzeug)', parts: [{ name: 'Gesang', staves: ['G'] }, { name: 'Klavier', staves: ['G', 'F'] }, { name: 'E-Bass', staves: ['F'] }, { name: 'Schlagzeug', staves: ['perc'] }] },
   fluteP: { name: 'Flöte + Klavier', parts: [{ name: 'Flöte', staves: ['G'] }, { name: 'Klavier', staves: ['G', 'F'] }] },
   violinP: { name: 'Violine + Klavier', parts: [{ name: 'Violine', staves: ['G'] }, { name: 'Klavier', staves: ['G', 'F'] }] },
@@ -63,7 +64,7 @@ export const INSTRUMENTS = [
   ['Klarinette in B', ['G'], 'B'], ['Klarinette in A', ['G'], 'A'], ['Es-Klarinette', ['G'], 'Es'], ['Bassklarinette in B', ['G'], 'BT'], ['Fagott', ['F']],
   ['Sopransaxophon in B', ['G'], 'B'], ['Altsaxophon in Es', ['G'], 'EsA'], ['Tenorsaxophon in B', ['G'], 'BT'], ['Baritonsaxophon in Es', ['G'], 'EsB'],
   ['Horn in F', ['G'], 'F'], ['Trompete in B', ['G'], 'B'], ['Trompete in C', ['G']], ['Flügelhorn in B', ['G'], 'B'], ['Posaune', ['F']], ['Tenorhorn in B', ['G'], 'BT'], ['Tuba', ['F']],
-  ['Gitarre', ['G8']], ['Gitarre mit Tabulatur', ['G8'], null, { tab: 'guitar' }], ['E-Bass', ['F']], ['E-Bass mit Tabulatur', ['F'], null, { tab: 'bass' }], ['Ukulele', ['G']], ['Ukulele mit Tabulatur', ['G'], null, { tab: 'ukulele' }], ['Melodie', ['G']], ['Schlagzeug', ['perc']],
+  ['Gitarre', ['G8']], ['Gitarre mit Tabulatur', ['G8'], null, { tab: 'guitar' }], ['E-Bass', ['F']], ['E-Bass mit Tabulatur', ['F'], null, { tab: 'bass' }], ['Ukulele', ['G']], ['Ukulele mit Tabulatur', ['G'], null, { tab: 'ukulele' }], ['Melodie', ['G']], ['Schlagzeug', ['perc']], ['Klatschen (eine Linie)', ['perc'], null, { one: true }],
 ];
 // transposing instruments: sounding = written + chr semitones (dia = diatonic steps), as MusicXML <transpose>
 export const TRANSP = [
@@ -535,7 +536,7 @@ export function newScore(preset = 'piano') {
   const p = PRESETS[preset] || PRESETS.piano;
   return {
     title: 'Neues Stück', composer: '', tempo: 90, beats: 4, beatType: 4, fifths: 0, mode: 'major',
-    parts: p.parts.map((pt) => ({ name: pt.name, staves: pt.staves.map((c) => ({ clef: c, ev: [] })), ...(pt.tab ? { tab: pt.tab } : {}) })),
+    parts: p.parts.map((pt) => ({ name: pt.name, staves: pt.staves.map((c) => ({ clef: c, ev: [], ...(pt.one ? { one: true } : {}) })), ...(pt.tab ? { tab: pt.tab } : {}) })),
   };
 }
 
@@ -1051,7 +1052,7 @@ export function toMusicXML(sc, opt = {}) {
               if (nt && e.sl === 'b') b.push('<stem>none</stem>');
               else if (stem && nt) b.push(`<stem>${stem}</stem>`);
               const hd = nt && x.s.one ? (nt.m === 39 ? 'x' : (drumOf(nt.m) || {}).head || 'normal') : nt && x.s.clef === 'perc' && drumOf(nt.m) ? drumOf(nt.m).head : (nt && e.hd) || 'normal';
-              if ((nc || e.sl || hd !== 'normal') && nt) b.push(`<notehead${nc ? ` color="${nc}"` : ''}>${e.sl ? 'slash' : hd}</notehead>`);
+              if ((nc || e.sl || nt && nt.gh || hd !== 'normal') && nt) b.push(`<notehead${nc ? ` color="${nc}"` : ''}${nt.gh ? ' parentheses="yes"' : ''}>${e.sl ? 'slash' : hd}</notehead>`);
               b.push(nt && e.xs && multi && myStaves[k + e.xs] && !myStaves[k + e.xs].tab ? `<staff>${k + 1 + e.xs}</staff>` : staffTag);
               if (beams && ni === 0 && beams.has(q)) b.push(beams.get(q));
               const nots = [];
@@ -1367,7 +1368,7 @@ export function fromMusicXML(xml) {
         if (tag === 'figured-bass') { const f = figOf(el); if (f) figPend = figPend ? figPend + '-' + f : f; continue; }
         if (tag !== 'note') continue;
         const isChord = !!el.querySelector('chord');
-        const cau = () => { const ac = el.querySelector('accidental'); return ac && (ac.getAttribute('cautionary') === 'yes' || ac.getAttribute('parentheses') === 'yes') ? { ca: ac.getAttribute('parentheses') === 'yes' ? 'p' : 'c' } : {}; };
+        const gh = el.querySelector('notehead[parentheses=yes]') ? { gh: 1 } : {}, cau = () => { const ac = el.querySelector('accidental'); return ac && (ac.getAttribute('cautionary') === 'yes' || ac.getAttribute('parentheses') === 'yes') ? { ca: ac.getAttribute('parentheses') === 'yes' ? 'p' : 'c', ...gh } : gh; };
         const isGrace = !!el.querySelector('grace');
         const dur = isGrace ? 0 : +txt(el, 'duration') || 0;
         const st0 = +(txt(el, 'staff') || 1);
@@ -3221,6 +3222,27 @@ export class Editor {
     const ts = this.targets().filter((e) => !e.rest && !e.gr); if (!ts.length) return null;
     this.snapshot(); const on = ts[0].trem !== n;
     ts.forEach((e) => { if (on && n) e.trem = n; else delete e.trem; }); this.changed(); return on ? n : 0;
+  }
+  // ghost note: head in brackets, played softly. One chosen note of a chord alone, otherwise all of them
+  toggleGhost() {
+    const ts = this.targets().filter((e) => !e.rest); if (!ts.length) return null;
+    this.snapshot(); const on = !ts.every((e) => e.n.every((n) => n.gh));
+    ts.forEach((e) => e.n.forEach((n) => { if (on) n.gh = 1; else delete n.gh; })); this.changed(); return on;
+  }
+  // flam (1) or drag (2): short grace notes on the same drum before the selected notes, again = off
+  toggleFlam(k = 1) {
+    const ts = this.targets().filter((e) => !e.rest && !e.gr); if (!ts.length) return null;
+    this.snapshot(); const l = this.ev, sel = l[this.sel], before = (e) => { const i = l.indexOf(e); let a = i; while (a > 0 && l[a - 1].gr) a--; return [a, i - a]; }, on = !ts.every((e) => before(e)[1] === k);
+    ts.forEach((e) => { const [a, c] = before(e); l.splice(a, c, ...(on ? flams(e.n.map((n) => n.m), k) : [])); });
+    if (sel) this.sel = l.indexOf(sel); this.anchor = null; this.msel = []; this.changed(); return on;
+  }
+  // sticking: right and left hand, chosen by the place in the bar (r on the beat), or the given hand; '' = none
+  setSticking(h = 'auto') {
+    const ts = this.targets().filter((e) => !e.rest && !e.gr); if (!ts.length) return null;
+    this.snapshot(); const at = new Map(), L = layout(this.sc); let t = 0; this.ev.forEach((e) => { at.set(e, t); t += evLen(e); });
+    const need = ts.map((e) => at.get(e)), grid = need.every((x) => x % 24 === 0) ? 24 : need.every((x) => x % 12 === 0) ? 12 : need.every((x) => x % 8 === 0) ? 8 : 6;
+    ts.forEach((e, i) => { if (!h) delete e.fing; else e.fing = h !== 'auto' ? h : (grid === 8 ? i : Math.round((at.get(e) - L.mStart[L.measAt(at.get(e))]) / grid)) % 2 ? 'L' : 'R'; });
+    this.changed(); return h;
   }
   // tremolo between the selected note and the next one, again = off
   tremoloPair(n = 3) {

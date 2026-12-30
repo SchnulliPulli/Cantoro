@@ -21,7 +21,7 @@ function cut(list, a, b) {
 // what sounds in the bar and how it is written
 function sign(st, a, b) {
   const out = [];
-  for (const k of VKEY) { const c = cut(st[k], a, b); if (!c) return null; let t = 0; c.ev.forEach((e, i) => { if (!e.rest) out.push([k, Math.round(t), e.d, e.dots || 0, e.tup || 0, e.gr || 0, e.n.map((n) => n.m).sort((x, y) => x - y), (e.art || []).slice().sort(), e.trem || 0, e.hd || e.sl || 0, i < c.ev.length - 1 && !!e.tie]); t += evLen(e); }); }
+  for (const k of VKEY) { const c = cut(st[k], a, b); if (!c) return null; let t = 0; c.ev.forEach((e, i) => { if (!e.rest) out.push([k, Math.round(t), e.d, e.dots || 0, e.tup || 0, e.gr || 0, e.n.map((n) => n.m + (n.gh ? 0.5 : 0)).sort((x, y) => x - y), (e.art || []).slice().sort(), e.trem || 0, e.hd || e.sl || 0, i < c.ev.length - 1 && !!e.tie]); t += evLen(e); }); }
   return out.length ? JSON.stringify(out) : '';
 }
 const len = (MS, m) => MS.starts[m] + MS.lens[m];

@@ -68,13 +68,38 @@ export const drumPitch = (m) => { const d = drumOf(m); return d ? (d.oct + 1) * 
 // patterns for the grid: [drum, steps …] in 1/16 (or triplet eighths) of one bar
 export const GROOVES = {
   rock: { name: 'Rock', div: 12, len: 192, h: { 42: [0, 2, 4, 6, 8, 10, 12, 14], 38: [4, 12], 36: [0, 8, 10] } },
+  rock2: { name: 'Rock mit Ride', div: 12, len: 192, h: { 51: [0, 2, 4, 6, 8, 10, 12, 14], 38: [4, 12], 36: [0, 2, 8, 10] } },
+  half: { name: 'Rock, halbes Tempo', div: 12, len: 192, h: { 42: [0, 2, 4, 6, 8, 10, 12, 14], 38: [8], 36: [0, 6, 14] } },
   pop: { name: 'Pop-Ballade', div: 12, len: 192, h: { 42: [0, 2, 4, 6, 8, 10, 12, 14], 37: [4, 12], 36: [0, 7, 8] } },
   dance: { name: 'Disco', div: 12, len: 192, h: { 46: [2, 6, 10, 14], 38: [4, 12], 36: [0, 4, 8, 12] } },
   funk: { name: 'Funk', div: 12, len: 192, h: { 42: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], 38: [4, 12, 15], 36: [0, 3, 6, 10] } },
-  bossa: { name: 'Bossa nova', div: 12, len: 192, h: { 42: [0, 2, 4, 6, 8, 10, 12, 14], 37: [0, 3, 6, 10, 13], 36: [0, 6, 8, 14] } },
+  funk2: { name: 'Funk mit Ghost Notes', div: 12, len: 192, h: { 42: [0, 2, 4, 6, 8, 10, 12, 14], 38: [4, 12], 36: [0, 3, 10] }, gh: { 38: [7, 9, 15] }, acc: { 38: [4, 12] } },
+  hip: { name: 'Hip-Hop', div: 12, len: 192, h: { 42: [0, 2, 4, 6, 8, 10, 12, 14], 38: [4, 12], 36: [0, 7, 9, 10] } },
   shuffle: { name: 'Shuffle', div: 16, len: 192, h: { 42: [0, 2, 3, 5, 6, 8, 9, 11], 38: [3, 9], 36: [0, 6] } },
   swing: { name: 'Swing', div: 16, len: 192, h: { 51: [0, 3, 5, 6, 9, 11], 44: [3, 9] } },
+  blues: { name: 'Blues (Zwölfachtel-Gefühl)', div: 16, len: 192, h: { 42: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], 38: [3, 9], 36: [0, 5, 6] } },
+  country: { name: 'Country (Train Beat)', div: 12, len: 192, h: { 38: [2, 6, 10, 14], 36: [0, 4, 8, 12] }, gh: { 38: [0, 1, 3, 4, 5, 7, 8, 9, 11, 12, 13, 15] }, acc: { 38: [2, 6, 10, 14] } },
+  reggae: { name: 'Reggae (One Drop)', div: 12, len: 192, h: { 42: [0, 2, 4, 6, 8, 10, 12, 14], 37: [8], 36: [8] } },
+  bossa: { name: 'Bossa nova', div: 12, len: 192, h: { 42: [0, 2, 4, 6, 8, 10, 12, 14], 37: [0, 3, 6, 10, 13], 36: [0, 6, 8, 14] } },
+  samba: { name: 'Samba', div: 12, len: 192, h: { 51: [0, 2, 3, 4, 6, 7, 8, 10, 11, 12, 14, 15], 37: [0, 3, 5, 8, 10, 13], 44: [4, 12], 36: [0, 3, 4, 7, 8, 11, 12, 15] } },
+  chacha: { name: 'Cha-Cha-Cha', div: 12, len: 192, h: { 56: [0, 4, 8, 12], 37: [4], 47: [12, 14], 36: [0, 6, 8] } },
   walzer: { name: 'Walzer', div: 12, len: 144, h: { 42: [0, 4, 8], 38: [4, 8], 36: [0] } },
+  jazzw: { name: 'Jazzwalzer', div: 16, len: 144, h: { 51: [0, 3, 5, 6], 44: [3], 36: [0] } },
   sechs: { name: '6/8-Takt', div: 12, len: 144, h: { 42: [0, 2, 4, 6, 8, 10], 38: [6], 36: [0, 10] } },
   marsch: { name: 'Marsch', div: 12, len: 96, h: { 38: [0, 2, 3, 4, 6], 36: [0, 4] } },
+  polka: { name: 'Polka', div: 12, len: 96, h: { 42: [2, 6], 38: [2, 6], 36: [0, 4] } },
+  fuenf: { name: '5/4-Takt', div: 12, len: 240, h: { 51: [0, 2, 4, 6, 8, 10, 12, 14, 16, 18], 38: [4, 16], 36: [0, 10, 12] } },
+  sieben: { name: '7/8-Takt', div: 12, len: 168, h: { 42: [0, 2, 4, 6, 8, 10, 12], 38: [4, 10], 36: [0, 8] } },
+};
+// fills for the end of a bar: [step, drum, way of striking] in steps of div
+const A = { acc: 1 }, G = { gh: 1 };
+export const FILLS = {
+  kurz: { name: 'Kurz: Snare und Tom (1 Schlag)', div: 12, len: 48, h: [[0, 38], [1, 38], [2, 47], [3, 43]] },
+  halb: { name: 'Toms abwärts (2 Schläge)', div: 12, len: 96, h: [[0, 38], [1, 38], [2, 50], [3, 50], [4, 47], [5, 47], [6, 43], [7, 43]] },
+  ganz: { name: 'Toms abwärts (4 Schläge)', div: 12, len: 192, h: [[0, 38, A], [1, 38], [2, 38], [3, 38], [4, 50, A], [5, 50], [6, 50], [7, 50], [8, 47, A], [9, 47], [10, 47], [11, 47], [12, 43, A], [13, 43], [14, 43], [15, 43]] },
+  triolen: { name: 'Triolen (2 Schläge)', div: 16, len: 96, h: [[0, 38], [1, 50], [2, 47], [3, 38], [4, 47], [5, 43]] },
+  wirbel: { name: 'Snare-Wirbel (2 Schläge)', div: 48, len: 96, h: [[0, 38, { roll: 3 }], [1, 38, { roll: 3 }]] },
+  flams: { name: 'Flams (2 Schläge)', div: 24, len: 96, h: [[0, 38, { fl: 1 }], [1, 38, { fl: 1 }], [2, 47, { fl: 1 }], [3, 43, { fl: 1 }]] },
+  fuss: { name: 'Hände und Fuß (2 Schläge)', div: 12, len: 96, h: [[0, 38, A], [1, 43], [2, 36], [3, 36], [4, 50, A], [5, 43], [6, 36], [7, 36]] },
+  ghost: { name: 'Snare mit Ghost Notes (2 Schläge)', div: 12, len: 96, h: [[0, 38, A], [1, 38, G], [2, 38, G], [3, 38, A], [4, 38, G], [5, 38, G], [6, 38, A], [7, 38]] },
 };
