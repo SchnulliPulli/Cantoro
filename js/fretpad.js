@@ -331,6 +331,7 @@ export class FretPad {
   move(e) {
     const t = this.touches.get(e.pointerId);
     if (!t) return;
+    if (e.pointerType === 'mouse' && !e.buttons) { this.up(e); return; } // let go somewhere else
     const r = this.cv.getBoundingClientRect();
     const x = e.clientX - r.left, y = e.clientY - r.top;
     if (t.zone === 'strum') {

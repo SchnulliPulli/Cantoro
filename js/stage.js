@@ -1,6 +1,7 @@
 // Playing from PDFs and pictures: pages in any order, turned and cut · places and jumps · running along by time,
 // with a recording or the metronome · pedal and key assignment. The viewer itself is docview.js.
-import { Metronome, canVibrate } from './tools.js';
+import { Metronome } from './tools.js';
+import { setupMetro } from './metrofenster.js';
 import { setupMore, MORE_ACTIONS, ranges } from './stagemore.js';
 import { turned } from './docview.js';
 import { readToc } from './register.js';
@@ -197,13 +198,14 @@ export function setupStage({ view: V, engine, store, pieces, settings, save, pop
   // ---------- running along ----------
   const box = document.createElement('div'); box.className = 'dv-run hidden'; root.appendChild(box); const beat = document.createElement('div'); beat.className = 'dv-beat hidden'; root.appendChild(beat);
   const R = { on: false, t: 0, audio: null, url: '', learn: null, last: 0, a: null, b: null, wait: false }; let raf = 0;
-  const metro = new Metronome(engine, (b, bar) => { const end = V.view.mstop; if (end && !R.wait && !R.on && bar >= end) { hush(); return; } beat.className = 'dv-beat' + (b ? '' : ' one') + (V.view.mshow === 'edge' ? ' edge' : ''); beat.innerHTML = Array.from({ length: metro.beats }, (_, i) => `<i class="${i === b ? 'on' : ''}"></i>`).join(''); if (R.wait && bar >= 1) { R.wait = false; begin(); if (R.audio) hush(); } });
-  const quiet = () => { metro.mode(V.view.mshow || ''); };
-  const hush = () => { metro.stop(); beat.classList.add('hidden'); };
+  const metro = new Metronome(engine, (b, bar) => { const end = V.view.mstop; if (end && !R.wait && !R.on && bar >= end) { hush(); return; } beat.className = 'dv-beat' + (b ? '' : ' one') + (V.view.mshow === 'edge' ? ' edge' : ''); beat.innerHTML = Array.from({ length: metro.beats }, (_, i) => `<i class="${i === b ? 'on' : ''}${metro.accents[i] ? '' : ' mute'}"></i>`).join('') + (metro.trainer.on ? `<b>${metro.bpm}</b>` : ''); mt.sync(); if (R.wait && bar >= 1) { R.wait = false; begin(); if (R.audio) hush(); } });
+  const hush = () => { metro.stop(); beat.classList.add('hidden'); mt.sync(); };
   const played = () => { const S = sheet(); return S && (S.T || (S.T = sing.times(S.sc))); }; // notes know how long they take
   const dur = () => (R.audio && isFinite(R.audio.duration) ? R.audio.duration : V.view.dur || (played() ? Math.max(5, played().total) : 180)), now = () => (R.audio ? R.audio.currentTime : R.t);
   const q = (s) => box.querySelector(s);
-  const bpm = () => V.view.bpm || (sheet() && Math.round(sheet().sc.tempo)) || 90, beats = () => { const S = sheet(), t = S && layoutTime(S.sc); return V.view.beats || (t && t <= 7 ? t : 4); };
+  const bpm = () => V.view.bpm || (sheet() && Math.round(sheet().sc.tempo)) || 90, beats = () => { const S = sheet(), t = S && layoutTime(S.sc); return V.view.beats || (t && t <= 12 ? t : 4); };
+  const mt = setupMetro({ root, V, metro, bpm, beats, hush, settings, save, ico, toast, start: () => { metro.bpm = bpm(); mt.apply(); metro.start(); }, changed: () => { const x = q('[data-r=bpm]'); if (x) x.value = bpm(); const c = q('[data-r=click]'); if (c) c.value = V.view.click || ''; } });
+  beat.addEventListener('click', (e) => { e.stopPropagation(); mt.open(); });
   function draw() {
     const v = V.view, has = !!v.audio || !!R.made, h = has && R.audio;
     box.classList.toggle('ear', !!R.ear); // while listening only what is needed then: the notes stay in sight
@@ -212,8 +214,7 @@ export function setupStage({ view: V, engine, store, pieces, settings, save, pop
       ${h ? `<div class="dr-r"><span>Tempo</span><input type="range" data-r="rate" min="50" max="125" step="1" value="${Math.round((v.rate || 1) * 100)}" aria-label="Tempo"><output>${Math.round((v.rate || 1) * 100)} %</output><button class="mini${R.a != null ? ' active' : ''}" data-r="a" title="Anfang der Schleife">A</button><button class="mini${R.b != null ? ' active' : ''}" data-r="b" title="Ende der Schleife">B</button></div>` : `<label class="dr-r"><span>Dauer</span><input type="text" inputmode="numeric" data-r="dur" value="${mmss(dur())}" aria-label="Dauer in Minuten und Sekunden"><small class="muted">Min:Sek</small></label>`}
       ${canEar() && !has ? `<div class="dr-r"><span>Mikrofon</span><label class="sw"><input type="checkbox" data-r="ear"${v.ear ? ' checked' : ''}> <span>hört mit</span></label>${v.ear ? `<span class="dr-ear"${R.ear ? ' data-ear="wait"' : ''}><i></i><b>${R.ear ? '' : 'Start mit ▶'}</b></span>` : '<small class="muted">folgt deinem Tempo</small>'}</div>` : ''}
       <div class="dr-r"><span>Blättern</span><label class="sw"><input type="checkbox" data-r="follow"${v.follow === false ? '' : ' checked'}> <span>von selbst</span></label>${v.turns ? '<button class="mini" data-r="forget">Zeiten vergessen</button>' : ''}<button class="mini${R.learn ? ' active' : ''}" data-r="learn" title="Einmal mitlaufen lassen und selbst blättern. Cantoro merkt sich die Zeiten.">${R.learn ? 'Fertig gelernt' : 'Zeiten lernen'}</button></div>
-      <div class="dr-r"><span>Metronom</span><input type="number" data-r="bpm" min="20" max="300" value="${bpm()}" aria-label="Schläge pro Minute"><select data-r="beats" aria-label="Schläge je Takt">${[1, 2, 3, 4, 5, 6, 7].map((n) => `<option${n === beats() ? ' selected' : ''}>${n}</option>`).join('')}</select><select data-r="click" aria-label="Metronom">${[['', 'aus'], ['in', 'nur einzählen'], ['on', 'ganz durch']].map(([k, t]) => `<option value="${k}"${(v.click || '') === k ? ' selected' : ''}>${t}</option>`).join('')}</select></div>
-      <div class="dr-r"><span>Schlag</span><select data-r="mshow" aria-label="Metronom hören, fühlen oder sehen">${[['', 'hören'], ...(canVibrate() ? [['both', 'hören und vibrieren'], ['vib', 'nur vibrieren']] : []), ['see', 'nur sehen'], ['edge', 'Rand leuchtet']].map(([k, t]) => `<option value="${k}"${(v.mshow || '') === k ? ' selected' : ''}>${t}</option>`).join('')}</select><select data-r="mstop" aria-label="Metronom hört auf">${[['', 'endlos'], [1, '1 Takt'], [2, '2 Takte'], [4, '4 Takte'], [8, '8 Takte']].map(([k, t]) => `<option value="${k}"${String(v.mstop || '') === String(k) ? ' selected' : ''}>${t}</option>`).join('')}</select></div>`;
+      <div class="dr-r"><span>Metronom</span><input type="number" data-r="bpm" min="20" max="300" value="${bpm()}" aria-label="Schläge pro Minute"><select data-r="click" aria-label="Metronom">${[['', 'aus'], ['in', 'nur einzählen'], ['on', 'ganz durch']].map(([k, t]) => `<option value="${k}"${(v.click || '') === k ? ' selected' : ''}>${t}</option>`).join('')}</select><button class="mini" data-r="mset">Einstellen …</button></div>`;
     tickUi();
   }
   const tickUi = () => { playUi(); if (box.classList.contains('hidden')) return; const d = dur(), t = now(); q('.dr-t').textContent = `${mmss(t)} / ${mmss(d)}`; if (document.activeElement !== q('[data-r=pos]')) q('[data-r=pos]').value = d ? (t / d) * 1000 : 0; };
@@ -283,14 +284,14 @@ export function setupStage({ view: V, engine, store, pieces, settings, save, pop
   }
   const seek = (t) => { R.pg = null; if (R.audio) R.audio.currentTime = t; else R.t = t; if (ear.F && R.ear) { ear.F.start((t / dur()) * ear.way.total); cueAt = null; } };
   function begin() { cueAt = null; if (now() < 0.05 && !R.learn && V.view.follow !== false) V.goTo(0, 0, true); R.on = true; R.ear = earOn() && !R.learn; if (R.ear) listenIn(); R.pg = null; R.last = performance.now(); if (R.audio) R.audio.play().catch((e) => { stop(); toast('Tonspur: ' + e.message, 3000); }); cancelAnimationFrame(raf); raf = requestAnimationFrame(loop); draw(); }
-  function start() { const c = R.made || earOn() ? '' : V.view.click; if (c && !metro.running) { metro.bpm = bpm(); metro.setBeats(beats()); quiet(); metro.accents[0] = 2; R.wait = true; metro.start(); return; } begin(); }
+  function start() { const c = R.made || earOn() ? '' : V.view.click; if (c && !metro.running) { metro.bpm = bpm(); mt.apply(); R.wait = true; metro.start(); return; } begin(); }
   function stop(end = false) { const was = R.on || R.wait; R.on = R.wait = false; R.ear = false; deaf(); cancelAnimationFrame(raf); if (R.audio) R.audio.pause(); hush(); if (end) { seek(part().a || 0); markBar(null); if (R.learn) learnt(); } if (was && V.rec) draw(); }
   function setEar(on) { const was = R.on; stop(); V.saveView({ ear: on ? 1 : null }); if (on && !settings.earSaid) { settings.earSaid = true; save(); toast('Cantoro hört zu und blättert mit. Der Ton bleibt auf diesem Gerät und wird nicht gespeichert.', 5000); } if (on && was) start(); draw(); }
   const toggle = () => { if (R.on || R.wait) stop(); else start(); playUi(); };
   function learnt() { const l = R.learn; R.learn = null; if (l && l.length > 1) { V.saveView({ turns: l }); toast(`${l.length - 1} Umblätter-Stellen gemerkt.`, 2400); } }
   box.addEventListener('click', (e) => {
     const b = e.target.closest('button[data-r]'), a = b && b.dataset.r; if (!a) return;
-    if (a === 'play') toggle(); else if (a === 'x') { box.classList.add('hidden'); if (!R.on) markBar(null); } else if (a === 'file') q('input[type=file]').click(); else if (a === 'rec') pickRec(b); else if (a === 'made') makeDialog(); else if (a === 'edit') { stop(); sing.audio(V.view.audio); }
+    if (a === 'mset') mt.open(); else if (a === 'play') toggle(); else if (a === 'x') { box.classList.add('hidden'); if (!R.on) markBar(null); } else if (a === 'file') q('input[type=file]').click(); else if (a === 'rec') pickRec(b); else if (a === 'made') makeDialog(); else if (a === 'edit') { stop(); sing.audio(V.view.audio); }
     else if (a === 'aoff') { stop(); dropAudio(); const l = (V.view.tracks || []).filter((x) => x.id !== V.view.audio), n = l[0]; V.saveView({ audio: n ? n.id : null, audioName: n ? n.name : null, rate: null, tracks: l.length ? l : null }); loadAudio().then(draw); }
     else if (a === 'a' || a === 'b') { R[a] = R[a] != null ? null : now(); if (R.a != null && R.b != null && R.b <= R.a) R[a === 'a' ? 'b' : 'a'] = null; draw(); }
     else if (a === 'forget') { V.saveView({ turns: null }); draw(); }
@@ -299,7 +300,7 @@ export function setupStage({ view: V, engine, store, pieces, settings, save, pop
   box.addEventListener('input', (e) => { const a = e.target.dataset.r; if (a === 'pos') { seek((e.target.value / 1000) * dur()); q('.dr-t').textContent = `${mmss(now())} / ${mmss(dur())}`; } if (a === 'rate') { const v = e.target.value / 100; if (R.audio) R.audio.playbackRate = v; e.target.nextElementSibling.textContent = e.target.value + ' %'; V.saveView({ rate: v }); } });
   box.addEventListener('change', (e) => {
     const x = e.target, a = x.dataset.r; if (x.type === 'file') { const f = x.files[0]; if (f) addAudio(f); return; }
-    if (a === 'dur') { const s = secs(x.value); if (s >= 5) V.saveView({ dur: s }); draw(); } if (a === 'track') { const t = (V.view.tracks || []).find((q) => q.id === x.value); if (t) setTrack(t.id, t.name); } if (a === 'ear') setEar(x.checked); if (a === 'follow') V.saveView({ follow: x.checked ? null : false }); if (a === 'bpm') { V.saveView({ bpm: Math.max(20, Math.min(300, +x.value || 90)) }); metro.setBpm(V.view.bpm); } if (a === 'beats') { V.saveView({ beats: +x.value }); metro.setBeats(+x.value); } if (a === 'mshow') { V.saveView({ mshow: x.value || null }); quiet(); } if (a === 'mstop') V.saveView({ mstop: +x.value || null }); if (a === 'click') { V.saveView({ click: x.value || null }); if (x.value !== 'on' && !R.wait) hush(); }
+    if (a === 'dur') { const s = secs(x.value); if (s >= 5) V.saveView({ dur: s }); draw(); } if (a === 'track') { const t = (V.view.tracks || []).find((q) => q.id === x.value); if (t) setTrack(t.id, t.name); } if (a === 'ear') setEar(x.checked); if (a === 'follow') V.saveView({ follow: x.checked ? null : false }); if (a === 'bpm') { V.saveView({ bpm: Math.max(20, Math.min(300, +x.value || 90)) }); metro.setBpm(V.view.bpm); } if (a === 'click') { V.saveView({ click: x.value || null }); if (x.value !== 'on' && !R.wait) hush(); }
   });
   async function addAudio(f) { const id = 'a' + Date.now(), name = f.name.replace(/\.[^.]+$/, ''), rec = V.rec; try { await store.put('recordings', { id, kind: 'audio', name, blob: f, mime: f.type || 'audio/mpeg', created: Date.now() }); } catch (e) { toast('Speichern fehlgeschlagen: ' + e.message, 4000); return; } if (V.rec !== rec) return; await setTrack(id, name); }
   async function setTrack(id, name) { const l = (V.view.tracks || (V.view.audio ? [{ id: V.view.audio, name: V.view.audioName || 'Aufnahme' }] : [])).slice(); if (!l.some((x) => x.id === id)) l.push({ id, name }); stop(); V.saveView({ audio: id, audioName: name, tracks: l }); R.t = 0; await loadAudio(); draw(); }
@@ -370,7 +371,7 @@ export function setupStage({ view: V, engine, store, pieces, settings, save, pop
   // ---------- clock ----------
   const clockOn = () => settings.singClock === true, clock2 = document.createElement('div'); clock2.className = 'dv-time'; root.appendChild(clock2);
   const tick = () => { if (!clockOn()) { clock2.classList.add('hidden'); return; } const t = new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }); clock2.textContent = t; clock2.classList.remove('hidden'); }; tick(); setInterval(tick, 5000);
-  const more = setupMore({ pieces, V, R, act, small, metro, bpm, beats, hush, tonesNow: () => { const S = sheet(); return S ? sing.tones(S.sc, tb.classList.contains('hidden') ? 0 : tm) : (V.view.tones || []).map(([name, midi]) => ({ name, midi })); }, nameOf, ring, store, settings, save, pop, dialog, toast, esc, ico, look, song, sing: { ...sing, actions: () => ACTIONS }, playTrack, pedalDialog });
+  const more = setupMore({ pieces, V, R, act, small, metro, mt, bpm, beats, hush, tonesNow: () => { const S = sheet(); return S ? sing.tones(S.sc, tb.classList.contains('hidden') ? 0 : tm) : (V.view.tones || []).map(([name, midi]) => ({ name, midi })); }, nameOf, ring, store, settings, save, pop, dialog, toast, esc, ico, look, song, sing: { ...sing, actions: () => ACTIONS }, playTrack, pedalDialog });
   more.order = () => pagesDialog(); more.pickAt = pickAt; more.setJump = setJump; more.linkMenu = linkMenu;
   V.extra = {
     linkMenu, press: (on) => { settings.penPress = on; save(); },

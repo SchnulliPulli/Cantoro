@@ -1,6 +1,14 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 223, items: [
+    'PC: Während Noten erkannt werden, bleibt die App deutlich flüssiger. Die schwere Arbeit läuft im Hintergrund und macht Platz, sobald du etwas tust.',
+    'Noten erkennen: Taktzahlen auch aus Notenprogrammen mit großen Ziffern, Liedtext mit weniger Fehlern und in mehreren Sprachen, doppelt gelesene Zeilen fallen weg. Stimmen heißen jetzt Sopran, Alt, Tenor, Bass, Solo oder Melodie statt Stimme 1 bis 6.',
+    'Noten erkennen: Marcato (^) und Staccatissimo kommen jetzt wirklich in den Noten an. In Version 219 war das angekündigt, wirkte aber wegen eines Fehlers nicht. Steht ein Staccatissimo-Zeichen ganz allein, lässt die App es weg: Es sieht einem Buchstaben zu ähnlich.',
+    'Notensatz: Es erklingt kein Ton mehr, wenn du nur mit der Maus über das Blatt fährst. Dabei konnten sich sogar Noten verschieben. Zwei weitere Fehler beim Ziehen und beim Schreiben nach einem Schritt zurück sind behoben.',
+    'Notensatz: Datei, Export, Seite und Druck sind jetzt ein Menüpunkt: Stück → Exportieren und drucken.',
+    'Noten: Das Metronom hat ein eigenes Fenster mit Tempo, Takt, Betonungen, Klang, Lautstärke, Schneller werden und stummen Takten. Metronom-Knopf lange drücken oder die laufenden Punkte antippen.',
+  ] },
   { v: 222, items: [
     'Einzeichnen: Mit drei Fingern kurz tippen wechselt zwischen Stift und Radierer. Was 2, 3 oder 4 Finger dabei tun, wählst du in Noten unter Mehr → Fingertipps, Stift und Ecken.',
     'Der Marker liegt jetzt hinter den Noten: Schwarz bleibt schwarz, auch bei kräftiger Farbe. Das gilt auch für alles, was du schon markiert hast.',

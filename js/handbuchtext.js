@@ -127,6 +127,15 @@ Nach dem Öffnen bereitet die App alle Seiten im Hintergrund vor. Öffne ein lan
 **Mitlaufen** markiert den klingenden Takt und blättert von selbst. Die Begleitung kommt aus den Noten, auch ohne deine Stimme.
 
 Bei PDFs blättert die App nach Zeit, zu einer Tonspur oder so, wie du es ihr einmal vorgemacht hast (Zeiten lernen).`],
+    ['Metronom einstellen', `Das Metronom in Noten hat ein eigenes Fenster: Knopf **Metronom** lange drücken (am PC rechte Maustaste), die laufenden Punkte antippen oder unter **Mitlaufen** auf **Einstellen …**.
+
+- **Tempo** mit Regler, Zahl oder durch Tippen, **Takt** mit 1 bis 12 Schlägen und Unterteilung
+- **Betonung**: jeder Schlag betont, normal oder stumm
+- **Schlag**: hören, vibrieren oder nur sehen, dazu vier Klänge und die Lautstärke
+- **Hört auf** nach einigen Takten oder läuft durch
+- **Schneller werden** und **Stumme Takte** zum Üben
+
+Alles bleibt beim Stück gespeichert. **Für alle Stücke so** übernimmt es überall, nur Tempo und Takt nicht.`],
     ['Mikrofon hört mit', `Cantoro hört zu und findet die Stelle, an der ihr gerade seid. Der Takt wird markiert und die Seite blättert kurz vor dem Ende um, ganz ohne festes Tempo.
 
 1. Stück mit spielbaren Noten öffnen. Ein PDF schickst du vorher an **Noten erkennen**.
@@ -301,8 +310,8 @@ Die Leiste zur Auswahl verschiebt, verdoppelt, halbiert, spiegelt und löscht al
 Der **Pfeil** neben den Reitern zeigt alle Werkzeuge auf einmal, mit Überschriften. Am Handy und Tablet zeigt langes Drücken, was ein Knopf tut.`, ['Notensatz öffnen', 'edit']],
     ['Liedtext', `Note wählen, \`L\` drücken oder **Text → Liedtext**. Silben mit Bindestrich trennen, \`Enter\` geht zur nächsten Note. Mehrere Strophen wählst du daneben. Ein ganzer Text lässt sich auch auf einmal einfügen.`],
     ['Takte, Tonart, Wiederholungen', 'Im Reiter **Takt** änderst du Tonart, Taktart und Tempo ab jeder Stelle. Hier stehen auch Auftakt, Wiederholungen, Klammern, D. C. und D. S., Umbrüche und Takte einfügen oder löschen.'],
-    ['Seite & Druck', '**Stück → Seite & Druck** zeigt eine Vorschau: Takte je Zeile, Zeilen je Seite, Größe, Abstände, Ränder, Titel und Fußzeile. Vorlagen gibt es zum Beispiel für Großdruck und Chorheft A5. Was nicht passt, wird von selbst kleiner.'],
-    ['Exportieren', `**Stück → Datei & Export**:
+    ['PDF und Druck', '**Stück → Exportieren und drucken → PDF und Druck** zeigt eine Vorschau: Takte je Zeile, Zeilen je Seite, Größe, Abstände, Ränder, Titel und Fußzeile. Vorlagen gibt es zum Beispiel für Großdruck und Chorheft A5. Was nicht passt, wird von selbst kleiner.'],
+    ['Exportieren', `Alles, was aus der App herausgeht, steht an einer Stelle: **Stück → Exportieren und drucken**. Oben wählst du **PDF und Druck**, **Andere Formate**, **Audio** oder **Einzelstimmen**:
 
 - **PDF**, Partitur oder Einzelstimmen
 - **MusicXML** für MuseScore, Sibelius, Dorico und andere

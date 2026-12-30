@@ -15,7 +15,7 @@ export function midiRows(ico) {
   const bind = (L) => { L.addEventListener('click', (e) => { if (e.target.closest('[data-del]')) e.target.closest('.mi-r').remove(); }); L.addEventListener('change', (e) => { if (e.target.dataset.k === 't') e.target.closest('.mi-r').outerHTML = row(e.target.value === 'pc' ? { t: 'pc', ch: 1, v: 1 } : { t: 'cc', ch: 1, no: 7, v: 100 }); }); };
   return { row, read, bind };
 }
-export function setupMore({ pieces, V, R, act, small, metro, bpm, beats, hush, tonesNow, nameOf, ring, store, settings, save, pop, dialog, toast, esc, ico, look, song, sing, playTrack, pedalDialog }) {
+export function setupMore({ pieces, V, R, act, small, metro, mt, bpm, beats, hush, tonesNow, nameOf, ring, store, settings, save, pop, dialog, toast, esc, ico, look, song, sing, playTrack, pedalDialog }) {
   const root = V.root, el = (cls, html = '') => { const d = document.createElement('div'); d.className = cls; d.innerHTML = html; root.appendChild(d); return d; }, q = (s) => root.querySelector(s);
   // ---------- overview: slider with a look ahead ----------
   const foot = q('.dv-foot');
@@ -150,7 +150,7 @@ const E = { three: 'rub', ...(settings.tapsEdit || {}) }, edRows = TAPS.map(([k,
   // ---------- actions ----------
   function doAct(a) {
     const marks = (d) => { const M = (V.view.marks || []).map((m) => ({ m, i: (V.pages.find((P) => P.src === m.p) || {}).i })).filter((x) => x.i != null).sort((x, y) => x.i - y.i || (x.m.y || 0) - (y.m.y || 0)); const c = V.cur || 0, t = d > 0 ? M.find((x) => x.i > c) : M.reverse().find((x) => x.i < c); if (t) { V.goSrc(t.m.p, t.m.x ?? 0.5, t.m.y || 0); toast(t.m.n, 1200); } else toast('Kein weiteres Lesezeichen.', 1200); };
-    if (a === 'metro') { if (metro.running) hush(); else { metro.bpm = bpm(); metro.mode(V.view.mshow || ''); metro.setBeats(beats()); metro.accents[0] = 2; metro.start(); } } else if (a === 'tones') { const l = tonesNow(); if (l.length) { ring(l.map((x) => x.midi).sort((x, y) => x - y), 0.6); say(l.map((x) => `${x.name}: ${nameOf(x.midi)}`).join('\n'), 5); } else toast('Noch keine Anfangstöne eingetragen.'); }
+    if (a === 'metro') { if (metro.running) hush(); else { metro.bpm = bpm(); mt.apply(); metro.start(); } } else if (a === 'tones') { const l = tonesNow(); if (l.length) { ring(l.map((x) => x.midi).sort((x, y) => x - y), 0.6); say(l.map((x) => `${x.name}: ${nameOf(x.midi)}`).join('\n'), 5); } else toast('Noch keine Anfangstöne eingetragen.'); }
     else if (a === 'note') { const n = V.view.note; if (!card.classList.contains('hidden')) say(''); else if (n) say(n.t, 0); else if (V.perf) toast('Keine Notiz.', 1200); else noteDialog(); } else if (a === 'night') look(settings.paper === 'night' ? '' : 'night'); else if (a === 'first') V.goTo(0, 0, true); else if (a === 'last') V.goTo(V.pages.length - 1, 0, true);
     else if (a === 'markn') marks(1); else if (a === 'markp') marks(-1); else if (a === 'draw') V.setEdit(!V.edit); else if (a === 'klav') sing.mini(); else if (a === 'perf') { if (V.perf) V.setPerf(false); else V.action('perf'); } else if (a === 'over') V.setOver(!V.over); else if (a === 'fit') V.action('fit'); else if (a === 'find') find(); else if (a === 'files') sing.files(); else return false;
     return true;

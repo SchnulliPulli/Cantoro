@@ -44,7 +44,7 @@ export function arrMap(box, H) {
   function cursor(t, go) { at = t; if (!D) return; const x = (pc(Math.min(t, D.end)) / 100) * inn.clientWidth; cur.style.transform = `translateX(${x}px)`; if (go && !drag && box.scrollWidth > box.clientWidth + 4 && (x < box.scrollLeft + 10 || x > box.scrollLeft + box.clientWidth - 40)) box.scrollTo({ left: Math.max(0, x - 40), behavior: 'smooth' }); }
   const tick = (e) => { const r = inn.getBoundingClientRect(); return Math.max(0, Math.min(D.end - 1, ((e.clientX - r.left) / r.width) * D.end)); };
   roll.addEventListener('pointerdown', (e) => { if (!D || e.button) return; if (e.pointerType === 'mouse') { drag = true; roll.setPointerCapture(e.pointerId); cursor(tick(e)); } }); // a finger scrolls sideways, a tap sets the cursor
-  roll.addEventListener('pointermove', (e) => { if (drag) cursor(tick(e)); });
+  roll.addEventListener('pointermove', (e) => { if (drag && !e.buttons) drag = false; if (drag) cursor(tick(e)); });
   roll.addEventListener('pointerup', (e) => { if (drag) { drag = false; H.seek(tick(e)); roll.eaten = Date.now(); } }); roll.addEventListener('pointercancel', () => { drag = false; });
   roll.addEventListener('click', (e) => { if (D && Date.now() - (roll.eaten || 0) > 300) H.seek(tick(e)); });
   q('.am-secs').onclick = (e) => { const b = e.target.closest('button'); if (b && D) H.section(D.secs[+b.dataset.k]); };

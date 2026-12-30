@@ -5176,7 +5176,6 @@ $('pbRedo').onclick = () => editor.redo();
 $('pbFinger').onclick = () => { editor.pen.fingerScroll = !editor.pen.fingerScroll; syncPenBar(); toast(editor.pen.fingerScroll ? 'Finger: nur scrollen & zoomen' : 'Finger bearbeiten auch', 1400); };
 $('pbClose').onclick = () => editor.setPenActive(false);
 new ResizeObserver(() => { if (editor.pen.active) syncPenBar(); }).observe($('edSheet'));
-$('edPreset').innerHTML = Object.entries(PRESETS).map(([k, p]) => `<option value="${k}">${p.name}</option>`).join('');
 $('edKey').innerHTML = Array.from({ length: 15 }, (_, i) => i - 7).map((f) => `<option value="${f}">${keyName(f, settings.naming === 'en' ? 'en' : 'de')}-Dur / ${keyName(f + 3, settings.naming === 'en' ? 'en' : 'de').toLowerCase()}-Moll (${f === 0 ? 'keine' : Math.abs(f) + (f > 0 ? '♯' : '♭')})</option>`).join('');
 const DUR_NAME = Object.fromEntries(DURS.map((d) => [d.id, d.name]));
 function syncEditorUI() {
@@ -5449,7 +5448,7 @@ $('edFileBtn').onclick = (e) => popMenu(e.currentTarget, [
   ['sliders', 'Instrumente &amp; Systeme …', '', () => openProps(true, 'parts')],
   '-', ['plus', 'Neues Stück …', 'Alt+N', () => openNewDlg()], ['folder', 'Datei öffnen …', '', () => $('edOpen').click()], ['book', 'In Dateien speichern', 'Strg+S', () => $('edSave').click()], ['clock', 'Versionen …', '', () => openVersions()],
   ['volume', 'Wiedergabe (Swing, Ausdruck) …', '', () => openProps(true, 'play')],
-  '-', ['download', 'Exportieren (PDF, MusicXML, MIDI …)', '', () => openProps(true, 'file')], ['headphones', 'Als Audio speichern …', '', () => audioDialog(editor.sc, staffLabels())], ['pdf', 'Seite &amp; Druck …', '', () => openProps(true, 'page')],
+  '-', ['download', 'Exportieren und drucken …', '', () => openProps(true, 'pdf')],
   '-', ['target', 'Dieses Stück üben', 'Alt+2', () => edPractise()],
 ]);
 $('edInBtn').onclick = (e) => popMenu(e.currentTarget, [
@@ -5463,12 +5462,17 @@ $('edInBtn').onclick = (e) => popMenu(e.currentTarget, [
   ['headphones', 'Aufnahme oder Audiodatei in Noten', '', () => $('edA2N').click()],
   '-', ['gear', 'Raster und Einzählen …', '', () => openProps(true, 'rec')],
 ]);
-const PROP_TITLES = { piece: 'Stück', parts: 'Instrumente &amp; Systeme', file: 'Datei &amp; Export', page: 'Seite &amp; Druck', play: 'Wiedergabe', rec: 'Noten-Erkennung' };
+const PROP_TITLES = { piece: 'Stück', parts: 'Instrumente &amp; Systeme', file: 'Exportieren &amp; Drucken', play: 'Wiedergabe', rec: 'Noten-Erkennung' };
+// one place for everything that leaves the app: PDF and printing, other formats, sound, parts
+const EX = ['pdf', 'fmt', 'snd', 'part']; let exNow = 'pdf';
+function exTab(k) { exNow = k; $('edExTabs').querySelectorAll('button').forEach((b) => { b.classList.toggle('active', b.dataset.ex === k); b.setAttribute('aria-pressed', b.dataset.ex === k); }); $('edProps').querySelectorAll('[data-exp-p]').forEach((x) => x.classList.toggle('hidden', x.dataset.expP !== k)); if (k === 'pdf') pgView(); }
+$('edExTabs').onclick = (e) => { const b = e.target.closest('[data-ex]'); if (b) exTab(b.dataset.ex); };
 function propTab(t) {
+  const ex = EX.includes(t) ? t : t === 'file' ? exNow : null; if (ex) t = 'file';
   $('edPropTabs').querySelectorAll('[data-pt]').forEach((b) => { b.classList.toggle('on', b.dataset.pt === t); b.setAttribute('aria-selected', b.dataset.pt === t); if (b.dataset.pt === t) b.scrollIntoView({ block: 'nearest', inline: 'nearest' }); });
   $('edProps').querySelectorAll('[data-pp]').forEach((p) => p.classList.toggle('hidden', p.dataset.pp !== t));
   $('edProps').querySelector('h2').innerHTML = PROP_TITLES[t];
-  $('edProps').querySelector('.ed-props-box').scrollTop = 0; if (t === 'page') pgView();
+  $('edProps').querySelector('.ed-props-box').scrollTop = 0; if (ex) exTab(ex);
 }
 $('edPropTabs').onclick = (e) => { const b = e.target.closest('[data-pt]'); if (b) propTab(b.dataset.pt); };
 $('edProps').addEventListener('click', (e) => { if (e.target === $('edProps') || e.target.closest('[data-close-props]')) openProps(false); });
@@ -5503,7 +5507,6 @@ $('edPickup').onchange = () => editor.setProps({ pickup: +$('edPickup').value ||
 $('edKey').onchange = () => editor.setProps({ fifths: +$('edKey').value });
 $('edTime').onchange = () => { const [b, t] = $('edTime').value.split('/').map(Number); editor.setProps({ beats: b, beatType: t }); };
 $('edTempo').onchange = () => editor.setProps({ tempo: Math.max(20, Math.min(300, +$('edTempo').value || 90)) });
-$('edNew').onclick = () => { openProps(false); openNewDlg($('edPreset').value); };
 async function editFromXml(xml, name, tempi) {
   try {
     const sc = fromMusicXML(xml); if (tempi) tempiInto(sc, tempi);
@@ -5514,7 +5517,7 @@ async function editFromXml(xml, name, tempi) {
     toast('Zum Bearbeiten in neuem Tab geöffnet.', 2500);
   } catch (e) { toast('Konnte nicht geladen werden: ' + e.message, 4000); }
 }
-$('edFromScore').onclick = () => { if (!curXml) { toast('In „Ansehen & Üben“ ist kein Stück geöffnet.'); return; } editFromXml(curXml, currentPiece && currentPiece.name, score.tempi); };
+const edFromUeben = () => { if (!curXml) { toast('In „Ansehen & Üben“ ist kein Stück geöffnet.'); return; } editFromXml(curXml, currentPiece && currentPiece.name, score.tempi); };
 $('edOpen').onchange = async (e) => {
   const f = e.target.files[0]; e.target.value = '';
   if (!f) return;
@@ -5580,7 +5583,7 @@ async function deliver(blob, name, many = null, to = expTo(), from = null) {
   renderLibrary(); return `${many ? many.length + ' Stimmen liegen' : 'Liegt'} jetzt in den Dateien${folder && folderPath(folder) ? ` in „${folderPath(folder)}“` : ''}.`;
 }
 // export in all formats
-$('edExports').innerHTML = FORMATS.map((f) => `<button class="exp" data-exp="${f.id}"><b>${f.name}</b><small>${f.desc}</small></button>`).join('');
+$('edExports').innerHTML = FORMATS.map((f) => `<button class="exp${f.id === 'pdf' || f.id === 'print' ? ' hidden' : ''}" data-exp="${f.id}"><b>${f.name}</b><small>${f.desc}</small></button>`).join('');
 $('edExports').onclick = async (e) => {
   const b = e.target.closest('[data-exp]');
   if (!b) return;
@@ -5759,7 +5762,6 @@ function pgPres() { const B = $('edPgPre'); B.querySelectorAll('.pg-own').forEac
 pgPres();
 $('edPgFor').onchange = () => { pgPage = 0; pgSync(); pgView(); };
 $('edPgPrev').onclick = () => { pgPage--; pgPaint(); }; $('edPgNext').onclick = () => { pgPage++; pgPaint(); };
-$('edPgGo').onclick = () => openProps(true, 'page');
 let pgInfo = null;
 const pgPart = () => { if (pgX) { const w = pgX.what; return w === 'choir' ? choirScore(pgX.sc, choirStaves(pgX.sc)) : partScore(pgX.sc, partUnits(pgX.sc)[w === 'each' ? 0 : +w]); } const u = partUnits(editor.sc, staffLabels()); return partScore(editor.sc, u[Math.min(u.length - 1, +$('edPartSel').value || 0)]); };
 function pgPaint() { pgPage = Math.max(0, Math.min(pgShown.length - 1, pgPage)); $('edPgView').innerHTML = pgShown[pgPage] || '<span>Noch keine Noten</span>'; $('edPgPage').textContent = pgShown.length ? `Seite ${pgPage + 1} von ${pgShown.length}` : ''; $('edPgPrev').disabled = pgPage <= 0; $('edPgNext').disabled = pgPage >= pgShown.length - 1; }
@@ -5790,7 +5792,7 @@ async function pdfDialog({ id = null, tab = null, sc = null, name = '', show = f
     if (rec && rec.settings && rec.settings.tempi && !own) tempiInto(sc, rec.settings.tempi); if (name && (!sc.title || sc.title === 'Importiert')) sc.title = name; if (!pgHas(sc)) { toast('In diesem Stück stehen noch keine Noten.'); return; }
     if (pgX) return; let t = 0, neu = {}; // the settings stay with the piece
     const keepNow = async () => { clearTimeout(t); const P = neu; neu = {}; if (!Object.keys(P).length) return; if (doc) { const d = doc === docs.active ? editor.sc : readDoc(doc); if (d) { Object.assign(d, clone(P)); if (doc === docs.active) editor.save(); else docPut(doc, d); } return; } if (!rec) return; if (currentPiece && currentPiece.kind === 'file' && currentPiece.id === id) currentPiece.settings = { ...currentPiece.settings, ...P }; const r = await store.get('scores', id); if (r) { r.settings = { ...r.settings, ...P }; await store.put('scores', r); } };
-    const units = partUnits(sc), choir = choirStaves(sc), P = document.querySelector('.pp[data-pp="page"] > .pg') || $('edPg').parentElement, spot = document.createComment('pg'), d = document.createElement('div'); d.className = 'modal pgx-dlg'; d.tabIndex = -1; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true'); d.setAttribute('aria-label', 'Als PDF speichern');
+    const units = partUnits(sc), choir = choirStaves(sc), P = document.querySelector('[data-exp-p="pdf"] > .pg') || $('edPg').parentElement, spot = document.createComment('pg'), d = document.createElement('div'); d.className = 'modal pgx-dlg'; d.tabIndex = -1; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true'); d.setAttribute('aria-label', 'Als PDF speichern');
     d.innerHTML = `<div class="modal-card"><header><h3>${esc(sc.title || 'Stück')} als PDF</h3><button class="tbtn" data-x title="Schließen (Esc)" aria-label="Schließen">${ico('x')}</button></header><div class="pgx-in">${units.length > 1 ? `<label class="srow">Inhalt <select data-w><option value="all">Ganze Partitur</option>${choir ? '<option value="choir">Nur die Singstimmen</option>' : ''}${units.map((u, i) => `<option value="${i}">Nur ${esc(u.name)}</option>`).join('')}<option value="each">Alle Stimmen einzeln</option></select></label>` : ''}</div></div>`;
     pgX = { sc, what: 'all', from: { folder: (rec && rec.folder) || '' }, keep: (k, L) => { neu[k] = clone(L); clearTimeout(t); t = setTimeout(keepNow, 500); } }; pgPage = 0; pgShown = []; pgInfo = null; P.before(spot); d.querySelector('.pgx-in').append(P); document.body.append(d);
     let set = false; if (show) { d.classList.add('pgx-show'); d.setAttribute('aria-label', 'Seite einrichten'); d.querySelector('h3').textContent = 'Seite einrichten'; d.querySelector('.modal-card').insertAdjacentHTML('beforeend', '<div class="row-inline end pgx-f"><small class="muted">Gilt nur für dieses Stück. Eingezeichnetes wandert mit.</small><button class="btn primary" data-x>Übernehmen</button></div>'); const k0 = pgX.keep; pgX.keep = (k, L) => { set = true; k0(k, L); }; }
@@ -6389,7 +6391,7 @@ $('dtMenu').addEventListener('click', (e) => {
   else if (m === 'dup') dupDoc();
   else if (m === 'rename') renameDoc();
   else if (m === 'save') $('dtSave').onclick();
-  else if (m === 'pdf') { if (activeTab === 'edit') openProps(true, 'page'); else scorePdf(); }
+  else if (m === 'pdf') { if (activeTab === 'edit') openProps(true, 'pdf'); else scorePdf(); }
   else if (m === 'close') closeDoc();
   else if (m === 'others') { if (confirm('Alle anderen Tabs schließen?')) docs.order.filter((id) => id !== docs.active).forEach((id) => closeDoc(id, true)); }
   else if (m === 'reopen') reopenDoc();
@@ -6789,7 +6791,8 @@ cmd('save', 'Datei', 'In Dateien speichern', () => $('edSave').click(), { k: 'St
 cmd('versions', 'Datei', 'Versionen: frühere Stände ansehen, vergleichen, zurückholen', () => openVersions());
 cmd('versionSave', 'Datei', 'Jetzigen Stand als Version sichern', () => nameVersion());
 cmd('practice', 'Datei', 'Im Noten-Bereich üben', () => edPractise());
-FORMATS.forEach((f) => cmd('exp:' + f.id, 'Datei', `Exportieren: ${f.name} – ${f.desc}`, () => { openProps(true, 'file'); const b = document.querySelector(`[data-exp="${f.id}"]`); if (b) b.click(); }));
+FORMATS.forEach((f) => cmd('exp:' + f.id, 'Datei', `Exportieren: ${f.name} – ${f.desc}`, () => { openProps(true, f.id === 'pdf' || f.id === 'print' ? 'pdf' : 'fmt'); const b = document.querySelector(`[data-exp="${f.id}"]`); if (b) b.click(); }));
+cmd('fromScore', 'Datei', 'Stück aus „Üben“ im Notensatz bearbeiten', () => edFromUeben());
 cmd('open', 'Datei', 'Datei öffnen (MuseScore, MusicXML, capella, Projekt)', () => $('edOpen').click(), { k: 'Strg+O' });
 // tabs
 cmd('tabNew', 'Tabs', 'Neues Stück in neuem Tab', () => openNewDlg(), { k: 'Alt+N' });
@@ -7837,7 +7840,7 @@ $('drGrid').addEventListener('pointerdown', (e) => {
   drumPaint = { on: !c.classList.contains('on') };
   cellHit(c, drumPaint.on);
 });
-$('drGrid').addEventListener('pointerover', (e) => { const c = drumPaint && e.target.closest('i[data-k]'); if (c) cellHit(c, drumPaint.on); });
+$('drGrid').addEventListener('pointerover', (e) => { if (drumPaint && e.pointerType === 'mouse' && !e.buttons) { drumPaint = null; editor.changed(); } const c = drumPaint && e.target.closest('i[data-k]'); if (c) cellHit(c, drumPaint.on); });
 $('drGrid').addEventListener('click', (e) => { const c = e.target.closest('i[data-tap]'); if (!c) return; delete c.dataset.tap; if (editor.play) return; editor.snapshot(); cellHit(c, !c.classList.contains('on')); editor.changed(); });
 addEventListener('pointerup', () => { if (drumPaint) { drumPaint = null; editor.changed(); } });
 const drumGo = (d) => { drumMeas = Math.max(0, Math.min(drumMeas + d, edLayout(editor.sc).nMeas)); syncDrums.own = true; syncDrums(); syncDrums.own = false; };

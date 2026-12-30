@@ -4,7 +4,7 @@
 // below follows the – possibly bent – staves and puts the symbols on them. Everything stays on the device.
 import { smallClefs, CLEFS } from './omrclef.js';
 import { fourBeams, beamLinks, beamValues } from './omrbalken.js';
-import { wedges, shortHairs } from './omrart.js';
+import { wedges, inRows, shortHairs } from './omrart.js';
 import { imageToGray } from './omr.js';
 import { mend } from './omrbild.js';
 import { load, runTile, M, handheld, breath, patience, gpuName } from './omrcore.js';
@@ -131,6 +131,9 @@ export function cover(a, b, fixed, most = 704) {
   for (let i = 0; i < n; i++) at.push(x0 + i * step);
   return { at, size };
 }
+// whoever is using the page comes first: while the mouse or the keys move, half of the cores and the second tile of the graphics chip wait
+let touched = -1e9; if (typeof document !== 'undefined') for (const k of ['pointermove', 'pointerdown', 'wheel', 'keydown']) addEventListener(k, () => { touched = performance.now(); }, { passive: true, capture: true });
+const inUse = () => performance.now() - touched < 1200, frame = () => new Promise((ok) => { const t = setTimeout(ok, 60); requestAnimationFrame(() => { clearTimeout(t); setTimeout(ok); }); });
 async function infer(img, progress, live, kind) {
   if (warming) await warming;
   const G = await calculator(), { cores: W, gpu } = G, m = W.length ? null : await load(false, kind);
@@ -144,9 +147,11 @@ async function infer(img, progress, live, kind) {
   const most = handheld ? 512 : 704, even = (v) => Math.max(0, v) & ~1, X = cover(even(l - 12), Math.min(w, r + 13), gpu && T, most), Y = cover(even(t - 12), Math.min(h, b + 13), gpu && T, most), tw = X.size, th = Y.size;
   const tiles = Y.at.flatMap((y) => X.at.map((x) => [x, y]));
   let done = 0, next = 0;
-  const work = async (core) => {
+  const share = W.length ? Math.max(1, W.length >> 1) : 1;
+  const work = async (core, no = 0) => {
     while (next < tiles.length) {
-      live(); const [tx, ty] = tiles[next++], f = new Float32Array(tw * th); let ink = 0;
+      while (no >= share && inUse()) { await new Promise((ok) => setTimeout(ok, 120)); live(); if (next >= tiles.length) return; }
+      live(); if (gpu && inUse()) await frame(); if (next >= tiles.length) return; const [tx, ty] = tiles[next++], f = new Float32Array(tw * th); let ink = 0;
       for (let y = Math.max(0, -ty); y < th && ty + y < h; y++) for (let x = Math.max(0, -tx); x < tw && tx + x < w; x++) { const v = n[(ty + y) * w + tx + x]; f[y * tw + x] = v; if (v > 0.5) ink++; }
       if (ink >= 60) {
         const o = core ? (await core.ask({ f, tw, th, kind }, [f.buffer])).o : await runTile(m, f, tw, th);
@@ -161,7 +166,7 @@ async function infer(img, progress, live, kind) {
   };
   try {
     // the graphics chip gets its next tile while the last one is read back
-    await Promise.all(W.length ? W.map((c) => work(c)) : gpu && !handheld ? [work(), work()] : [work()]);
+    await Promise.all(W.length ? W.map((c, i) => work(c, i)) : gpu && !handheld ? [work(null, 0), work(null, 1)] : [work()]);
   } catch (e) {
     try { live(); } catch (h) { await G.end(); throw h; }
     if (!W.length) throw e;
@@ -403,7 +408,9 @@ export async function readPage(src, progress, hand, kind = '') {
     if (o && clefsAt(o.r, o.t) > c0 + 0.2) { best = o; bestLen = o.len; turn += 2; } else full = keep;
   }
   ({ im: img, r: R, t: st, s: S } = best);
-  await breath(); const res = await assemble(R, img, st, S, kind);
+  // putting the signs together takes a second or more for a dense page: away from the page itself, otherwise clicks hang
+  await breath(); let res = handheld && (navigator.deviceMemory || 4) < 8 ? null : await vor('assemble', { R: { hm: R.hm, w: R.w, h: R.h }, img: { gray: img.gray, w: img.w, h: img.h }, st, S, kind }); live();
+  if (res) { res.staves.forEach(staveAt); res.img = img; } else res = await assemble(R, img, st, S, kind);
   res.turn = turn;
   // turned by itself, and hardly a staff with a clef: a photo with little music, where other lines (a table, a wall) misled. Upright once more
   if (hand == null && turn === 1 && src.w !== 0) {
@@ -536,6 +543,9 @@ function sidePage(staves, img, S) {
   }
   return out.drop.size ? out : null;
 }
+// what a worker can hand over: without functions, the picture stays where it is
+const bare = (x, seen = new Map()) => { if (!x || typeof x !== 'object' || ArrayBuffer.isView(x)) return x; const o = seen.get(x); if (o) return o; const n = Array.isArray(x) ? new Array(x.length) : {}; seen.set(x, n); for (const k of Object.keys(x)) if (typeof x[k] !== 'function') n[k] = bare(x[k], seen); return n; };
+export async function assembled({ R, img, st, S, kind }) { const r = await assemble(R, img, st, S, kind); r.img = null; return bare(r); }
 async function assemble(R, img, traces, S, net) {
   const { hm, w } = R, c2 = S / 2;
   const heat = (c, x, y) => { x = Math.round(x); y = Math.round(y); return x < 0 || y < 0 || x >= w || y >= R.h ? 0 : hm[c][y * w + x] / 255; };
@@ -823,7 +833,8 @@ async function assemble(R, img, traces, S, net) {
   });
   const sl = staves.map((st) => st.slope).sort((a, b) => a - b)[staves.length >> 1] || 0;
   await breath(); const marks = marksOf(R, S); marks.slurs = moreBows({ w: R.w, h: R.h, slur: R.hm[CH.slur] }, staves, marks.slurs, S); shortHairs(marks, staves, S); await breath();
-  const wedge = wedges(img, staves).filter((o) => net !== 'hand' || o.k !== 'strong-accent'); // written flags and loops look like a ^ marks.arts = [...marks.arts.filter((a) => !wedge.some((o) => Math.abs(o.x - a.x) < S * 0.6 && Math.abs(o.y - a.y) < S * 0.45)), ...wedge];
+  const wedge = inRows(wedges(img, staves)).filter((o) => net !== 'hand' || o.k !== 'strong-accent'); // written flags and loops look like a ^
+  marks.arts = [...marks.arts.filter((a) => !wedge.some((o) => Math.abs(o.x - a.x) < S * 0.6 && Math.abs(o.y - a.y) < S * 0.45)), ...wedge];
   const res = { marks, staves, systems, S, angle: +((Math.atan(sl) * 180) / Math.PI).toFixed(1), img, net: true, fifths: 0 };
   if (side) res.edge = { l: side.l, r: side.r };
   return res;

@@ -41,6 +41,8 @@ export function shapeOf(c, W, s, up, v = null, deep = 0) {
   if (w < 0.75 && h > 0.55 && h / w > 1.12 && h < 1.45 && fill > 0.4 && fill < 0.86 && share(0.08, 0.92, (r) => r.runs === 1 && Math.abs((r.a + r.b) / 2 - mid) < Math.max(full * 0.17, s * 0.09)) > 0.9) { const o = mean(0.06, 0.36), m = mean(0.36, 0.64), d = mean(0.72, 0.96); if (o > d * 1.4 && m > d * 1.1 && o > m) return 'staccatissimo'; }
   return null;
 }
+/** a drop above one single note is a letter (the f of a chord, the l of a word): the real ones come in rows, all of one size */
+export const inRows = (L) => L.filter((o) => o.k !== 'staccatissimo' || L.some((q) => q !== o && q.k === o.k && q.st === o.st && Math.abs(q.h - o.h) < Math.max(q.h, o.h) * 0.3)).map(({ x, y, k, v }) => ({ x, y, k, v }));
 /** all such signs of a page: [{ x, y, k, v }], in the way of the other articulations */
 export function wedges(img, staves) {
   const out = []; if (!ART.on) return out;
@@ -56,7 +58,7 @@ export function wedges(img, staves) {
         const x = c.x - r + (q.x0 + q.x1) / 2 / Z, y = y0 + (q.y0 + q.y1) / 2 / Z; if (Math.abs(x - c.x) > s * 0.8) continue;
         // letters stand side by side, these signs do not
         const h = q.y1 - q.y0; if (L.some((o) => o !== q && Math.min(o.y1, q.y1) - Math.max(o.y0, q.y0) > h * 0.4 && o.y1 - o.y0 > z * 0.4 && o.y1 - o.y0 < z * 2.6 && Math.max(o.x0 - q.x1, q.x0 - o.x1) < z * 0.75)) continue;
-        if (!out.some((o) => Math.abs(o.x - x) < s * 0.4 && Math.abs(o.y - y) < s * 0.4)) out.push({ x, y, k, v: 1 });
+        if (!out.some((o) => Math.abs(o.x - x) < s * 0.4 && Math.abs(o.y - y) < s * 0.4)) out.push({ x, y, k, v: 1, st, h: h / z });
       }
     }
   }

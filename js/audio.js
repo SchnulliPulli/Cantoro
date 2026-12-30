@@ -655,19 +655,21 @@ export class AudioEngine {
   }
 
   // channel 'auto': clicks of a running playback (count-in, metronome) – stopAll('auto') silences them
-  click(when, accent, vol = 1, channel = null) {
+  click(when, accent, vol = 1, channel = null, kind = '') {
     if (!this.ctx) return;
     const ctx = this.ctx;
     const o = ctx.createOscillator();
     const g = ctx.createGain();
-    o.type = 'square';
-    o.frequency.value = accent ? 1760 : 1175;
+    const [type, hi, lo, len] = { wood: ['triangle', 1050, 720, 0.045], soft: ['sine', 880, 587, 0.11], high: ['square', 3136, 2349, 0.03] }[kind] || ['square', 1760, 1175, 0.05];
+    o.type = type;
+    o.frequency.value = accent ? hi : lo;
+    if (kind) vol *= { wood: 2, soft: 2, high: 0.8 }[kind] || 1; vol = Math.max(0.001, vol);
     g.gain.setValueAtTime(0.0001, when);
     g.gain.exponentialRampToValueAtTime((accent ? 0.5 : 0.3) * vol, when + 0.001);
-    g.gain.exponentialRampToValueAtTime(0.0001, when + 0.05);
+    g.gain.exponentialRampToValueAtTime(0.0001, when + len);
     o.connect(g).connect(this.clickBus);
     o.start(when);
-    o.stop(when + 0.06);
+    o.stop(when + len + 0.01);
     if (channel) {
       const c = { o, g, channel };
       (this.clicks || (this.clicks = new Set())).add(c);

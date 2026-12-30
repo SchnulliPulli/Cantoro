@@ -14,6 +14,7 @@ export class Metronome {
     this.accents = [2, 1, 1, 1];
     this.running = false;
     this.silent = false; // beats are only shown
+    this.vol = 1; this.sound = ''; // loudness and kind of the click
     this.vib = false; // beats are felt: long for the accent, short for the others
     this.taps = [];
     this.trainer = { on: false, step: 2, every: 4, target: 140 };
@@ -64,9 +65,9 @@ export class Metronome {
       const { beat, sub, bar, bpm } = this;
       const muted = this.gap.on && (bar % (this.gap.play + this.gap.mute)) >= this.gap.play;
       const acc = this.accents[beat] ?? 1;
-      if (!muted && acc > 0 && !this.silent) {
-        if (sub === 0) this.engine.click(this.next, acc === 2 && this.beats > 1);
-        else this.engine.click(this.next, false, 0.35);
+      if (!muted && acc > 0 && !this.silent && this.vol > 0) {
+        if (sub === 0) this.engine.click(this.next, acc === 2 && this.beats > 1, this.vol, null, this.sound);
+        else this.engine.click(this.next, false, 0.35 * this.vol, null, this.sound);
       }
       if (sub === 0 && this.vib && !muted && acc > 0) { const run = this.run, ms = acc === 2 && this.beats > 1 ? 70 : 30; setTimeout(() => { if (this.running && run === this.run && this.vib) try { navigator.vibrate(ms); } catch (e) { /* ignore */ } }, Math.max(0, (this.next - now) * 1000)); }
       if (sub === 0) {

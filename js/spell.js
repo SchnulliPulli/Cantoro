@@ -126,7 +126,7 @@ function suggest(w, lexs, own) {
 // the new word over the same syllables: cuts are carried over letter by letter
 export function spread(parts, neu) {
   const old = parts.join(''), core = old.replace(/^[^\p{L}]+|[^\p{L}'’]+$/gu, ''), pre = old.slice(0, old.indexOf(core)), post = old.slice(pre.length + core.length);
-  if (/^\p{Lu}/u.test(core)) neu = neu[0].toUpperCase() + neu.slice(1); if (core.length > 2 && core === core.toUpperCase()) neu = neu.toUpperCase();
+  if (/^\p{Lu}/u.test(core) && !(/^[JI]/.test(core) && neu[0] === 'l')) neu = neu[0].toUpperCase() + neu.slice(1); if (core.length > 2 && core === core.toUpperCase()) neu = neu.toUpperCase();
   const a = old, b = pre + neu + post, A = a.toLowerCase(), B = b.toLowerCase(), D = [...Array(a.length + 1)].map((_, i) => [...Array(b.length + 1)].map((_, j) => (i ? 0 : j) + (j ? 0 : i)));
   const sub = (i, j) => (A[i - 1] === B[j - 1] ? 0 : LIKE[A[i - 1] + B[j - 1]] ? 0.7 : 1);
   for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) D[i][j] = Math.min(D[i - 1][j] + 1, D[i][j - 1] + 1, D[i - 1][j - 1] + sub(i, j));
@@ -145,6 +145,9 @@ export async function checkText(sc, { max = 40 } = {}) {
   for (const l of langs) { try { lx.push([l, await load(l)]); } catch (e) { /* offline without the list, or an old browser */ } }
   if (!lx.length) return out;
   const lexs = lx.map((q) => q[1]), good = new Map(), known = (w) => { if (!w) return true; if (!good.has(w)) good.set(w, lx.some(([l, x]) => isWord(w, x, l))); return good.get(w); };
+  // every line in its own language: "fur" is English, under a German line it is a "für" whose dots got lost
+  const plain = (w) => w.normalize('NFD').replace(/[\u0300-\u036f]/g, ''), rowLang = new Map(); { const G = new Map(); words.forEach((o) => { const k = o.gi + ':' + o.v + ':' + o.key; (G.get(k) || G.set(k, []).get(k)).push(o); }); for (const [k, l] of G) if (l.length > 14) { const q = languages(l); if (q.length === 1) rowLang.set(k, q[0]); } }
+  const dots = (o) => { const l = rowLang.get(o.gi + ':' + o.v + ':' + o.key), x = l && lx.find((q) => q[0] === l); if (!x || o.w.length < 3 || /[^a-z]/.test(o.w)) return null; const mine = isWord(o.w, x[1], l) ? x[1].get(o.w) ?? 0 : 1e9; let b = null; /* the lists hold a few slips themselves: a rare word whose dotted twin is very common */ for (const [i, c] of [...o.w].entries()) { const u = { a: 'ä', o: 'ö', u: 'ü' }[c], w = u && o.w.slice(0, i) + u + o.w.slice(i + 1), r = w && x[1].get(w); if (r < 20000 && r * 50 < mine && plain(w) === o.w && (!b || r < b.r)) b = { w, r }; } return b && b.w; };
   // far too many unknown words: another language, then only the other voices can tell
   const cnt = {}; words.forEach((o) => { cnt[o.w] = (cnt[o.w] || 0) + 1; }); const hum = (w) => !!w && !known(w) && sung(w, cnt[w]);
   const long = words.filter((o) => o.w.length > 2 && !hum(o.w)), miss = long.filter((o) => !known(o.w)).length, sure = miss <= Math.max(3, long.length * 0.55);
@@ -167,6 +170,7 @@ export async function checkText(sc, { max = 40 } = {}) {
   let nW = 0, tW = performance.now();
   for (const o of words) {
     if (++nW % 25 === 0 && performance.now() - tW > 30) { await new Promise((r) => setTimeout(r)); tW = performance.now(); } // stays responsive
+    const um = sure && !used.has(o) && dots(o); if (um && !ok.has('word:' + o.w)) { if (!seen.has(o.w)) { seen.set(o.w, { also: [], say() {} }); const t = spread(o.parts.map((p) => p.s), um); add(o, { id: `text:${o.gi}:${o.v}:${o.parts[0].ei}:${o.key}`, key: o.key, edit: { gi: o.gi, v: o.v, key: o.key, parts: o.parts, text: o.raw }, msg: `Text „${o.raw}“: fehlen die Punkte?`, fixes: [{ label: cap(t.join('')), go: put(o, t), sure: true }] }); seen.delete(o.w); } continue; }
     if (used.has(o) || known(o.w) || hum(o.w) || (o.w.length < 2 && !/[^aeoiy]/.test(o.w))) continue;
     const id = 'word:' + o.w; if (ok.has(id)) continue;
     const fixes = [], n = nextOf.get(o);
@@ -216,7 +220,9 @@ export async function checkText(sc, { max = 40 } = {}) {
     for (const q of N) {
       const free = !q.e.lyr && !slur && !(prev && prev.e.tie); if (q.e.slE) slur = false; if (q.e.slS) slur = true; const pr = prev; prev = q;
       if (!free || !pr || !pr.e.lyr || /-$/.test(pr.e.lyr) || pr.t + evLen(pr.e) !== q.t) continue;
-      const cand = {}; words.forEach((o) => { if (o.key === 'lyr' && (o.gi !== gi || o.v !== v)) o.parts.forEach((p, i) => { if (p.t === q.t) { const t = p.s + (i < o.parts.length - 1 ? '-' : ''); cand[t] = (cand[t] || 0) + 1; } }); });
+      const cand = {}; const here = norm(pr.e.lyr); // only a voice that has just sung the same syllable has the same words
+      const with_ = new Set(words.filter((o) => o.parts.some((p) => p.t === pr.t && norm(p.s) === here)).map((o) => o.gi + ':' + o.v));
+      words.forEach((o) => { if (o.key === 'lyr' && (o.gi !== gi || o.v !== v) && with_.has(o.gi + ':' + o.v)) o.parts.forEach((p, i) => { if (p.t === q.t) { const t = p.s + (i < o.parts.length - 1 ? '-' : ''); cand[t] = (cand[t] || 0) + 1; } }); });
       const b = Object.entries(cand).sort((x, y) => y[1] - x[1])[0]; if (!b || b[1] < 2) continue;
       const m = L.measAt(q.t), ei = q.ei; add({ gi, v }, { p: { m, ei }, id: `text:${gi}:${v}:${m}:${ei}`, key: ei, msg: `Unter dieser Note fehlt eine Silbe. ${b[1]} andere Stimmen singen hier „${b[0].replace(/-$/, '')}“.`, fixes: [{ sure: Object.keys(cand).length === 1, label: `„${b[0]}“ einsetzen`, go: (s) => { list(s, gi, v)[ei].lyr = b[0]; } }] });
     }

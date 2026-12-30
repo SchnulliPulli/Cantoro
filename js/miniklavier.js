@@ -24,7 +24,7 @@ export function setupMini({ settings, save, down, up, nameOf, ico, where, onChan
   keys.addEventListener('pointerdown', (e) => { e.preventDefault(); if (e.button) return; try { keys.setPointerCapture(e.pointerId); } catch (x) { /* gone already */ } const q = at(e); if (keep) { if (!q) return; if (stay.delete(q[0])) off(q[0]); else { stay.add(q[0]); on(...q); } return; } held.set(e.pointerId, q ? q[0] : null); if (q) on(...q); });
   // without this some devices take several fingers for a gesture of their own and end all of them
   for (const n of ['touchstart', 'touchmove']) keys.addEventListener(n, (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
-  keys.addEventListener('pointermove', (e) => { if (!held.has(e.pointerId)) return; const was = held.get(e.pointerId), q = at(e), m = q ? q[0] : null; if (m === was) return; held.set(e.pointerId, m); if (was != null && ![...held.values()].includes(was)) off(was); if (q) on(...q); });
+  keys.addEventListener('pointermove', (e) => { if (!held.has(e.pointerId)) return; if (e.pointerType === 'mouse' && !e.buttons) { end(e); return; } const was = held.get(e.pointerId), q = at(e), m = q ? q[0] : null; if (m === was) return; held.set(e.pointerId, m); if (was != null && ![...held.values()].includes(was)) off(was); if (q) on(...q); });
   const end = (e) => { if (!held.has(e.pointerId)) return; const m = held.get(e.pointerId); held.delete(e.pointerId); if (m != null && ![...held.values()].includes(m)) off(m); };
   keys.addEventListener('pointerup', end); keys.addEventListener('pointercancel', end); el.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); });
   // moving by the bar, sizing at the corner: any width and height

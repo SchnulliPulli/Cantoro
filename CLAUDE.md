@@ -22,7 +22,7 @@ Anleitung: `tests/scan/README.md`. Kurz:
 |---|---|
 | `js/omr.js` | Einstieg (`recogniseSmart`, `toScore`), altes Verfahren als Ersatz |
 | `js/omrcore.js`, `js/omrnet.js`, `js/omrworker.js` | neuronales Netz: Notenlinien, Zeichen, Bögen |
-| `js/omrvor.js` | Bild vor dem Lesen gerade drehen, Größe schätzen und reparieren, in einem eigenen Worker (`ready`, `sized` in `js/omrnet.js`) |
+| `js/omrvor.js` | Bild vor dem Lesen gerade drehen, Größe schätzen und reparieren und nach dem Netz das Zusammensetzen der Seite (`assembled`), in einem eigenen Worker (`ready`, `sized` in `js/omrnet.js`). Solange jemand die App bedient (`inUse`), macht das Netz Platz |
 | `js/omrbild.js` | Bild vor dem Lesen reparieren (ausgebleichte Köpfe und Balken) |
 | `js/omrclef.js`, `js/omrbalken.js` | im Bild nachsehen: kleine Schlüsselwechsel, vier Balken (Vierundsechzigstel), wo ein Balken anfängt und endet |
 | `js/omrart.js` | Zeichen an Noten, die das Netz nicht kennt, an ihrer Form im Bild: Marcato (^), Staccatissimo; kurze „Gabel“ an einer Note = breiter Akzent (Test: `node tests/zeichen.test.mjs`) |
@@ -59,6 +59,8 @@ Quintolen, Sextolen, Septolen (`e.tup` = 5, 6, 7): `beamLinks` in `js/omrbalken.
 - Beim ersten Öffnen: erst Willkommen, dann Datenschutz-Hinweis.
 - Noten (Bereich `sing`, hieß früher „Singen“): Noten schließen führt direkt zu den Dateien. Einzeichnen: Werkzeug noch einmal antippen öffnet seine Einstellungen (`js/werkzeug.js`).
 - Handy hochkant: wenige, kleine Knöpfe, möglichst viel Platz für Noten.
+- Notensatz: Alles, was aus der App herausgeht, steht nur unter „Stück → Exportieren und drucken“ (`exTab` in `js/app.js`). Neu, Öffnen und Speichern nur im Menü „Stück“.
+- Metronom in Noten: Fenster `js/metrofenster.js` (gemerkt in `rec.view.mt`), langes Drücken auf den Knopf, die laufenden Punkte oder „Einstellen …“ unter Mitlaufen.
 - Menüs und Fenster überdecken sich nicht. Einfach und Profi gibt es nur in den Übe-Optionen (Presets oder alle Einstellungen).
 - Einsteiger-Modus für die ganze App (`js/leicht.js`): blendet nur aus, umschaltbar unter „Mehr“ und in den Einstellungen. Neue Knöpfe, die kein Anfänger braucht, dort in `OUT` eintragen.
 - Nach dem Scan so wenige Fragen wie möglich. Der Prüfdialog zeigt immer Blatt und gelesenen Takt zusammen.

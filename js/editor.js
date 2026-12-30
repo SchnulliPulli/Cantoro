@@ -2341,6 +2341,8 @@ export class Editor {
     el.addEventListener('pointermove', (e) => {
       if (dn && dn.erase && dn.id === e.pointerId) { this.penHover({ x: e.clientX, y: e.clientY, erase: true }); this.penErase(e.clientX, e.clientY, true); return; }
       if (!dn || dn.id !== e.pointerId || pinch) return;
+      // the button was let go where the sheet did not hear of it (a window over it, outside the browser): no more dragging, no tones
+      if (e.pointerType === 'mouse' && !e.buttons) { const d = dn; dn = null; clearTimeout(this.holdT); hideTip(); box.classList.add('hidden'); if (d.drag) this.endDrag(d); return; }
       const dx = e.clientX - dn.x, dy = e.clientY - dn.y;
       if (dn.lasso || (dn.canLasso && !dn.drag && Math.hypot(dx, dy) >= 8)) {
         if (!dn.lasso) { dn.lasso = true; try { el.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ } this.penHover(null); }
@@ -2353,6 +2355,7 @@ export class Editor {
         clearTimeout(this.holdT);
         try { el.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
         this.startDrag(dn, Math.abs(dx) > Math.abs(dy) ? 'x' : 'y');
+        if (!dn.drag) { dn = null; hideTip(); return; } // nothing there that could be moved
       }
       e.preventDefault();
       const txt = this.dragTo(dn, e.clientX, e.clientY);
@@ -2670,7 +2673,7 @@ export class Editor {
     return { d: this.cur.d, dots: this.cur.dots, ...(this.cur.tup ? { tup: this.cur.tup } : {}), rest, n: rest ? [] : ms.map((m) => ({ m, p: 0 })) };
   }
   insert(ms, { rest = false, chord = false, live = false } = {}) {
-    const now = performance.now();
+    const now = performance.now(); this.sel = Math.min(this.sel, this.ev.length - 1); // after undoing the voice can be shorter
     if (this.repitch && !rest) return this.newPitch(ms, chord);
     const cur = this.selEv();
     const toChord = !rest && cur && !cur.rest && (chord || this.chordMode || (live && this.lastLive && now - this.lastInsert < 70));

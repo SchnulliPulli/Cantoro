@@ -1,6 +1,6 @@
 // Zeichen an Noten nach ihrer Form (js/omrart.js): gezeichnet in ein leeres Bild, S = 10 Punkte
 import assert from 'node:assert/strict';
-import { wedges, shortHairs } from '../js/omrart.js';
+import { wedges, inRows, shortHairs } from '../js/omrart.js';
 const w = 200, h = 200, S = 10;
 const paint = (...lines) => { // jede Linie: x0 y0 x1 y1 halbe Breite am Anfang, am Ende
   const gray = new Uint8Array(w * h).fill(255);
@@ -24,4 +24,8 @@ assert.deepEqual(mk([{ x0: 90, x1: 112, y: 85, type: 'dim', s: 1 }]), [0, 1], 'k
 assert.deepEqual(mk([{ x0: 60, x1: 140, y: 85, type: 'dim', s: 1 }]), [1, 0], 'lang: Gabel');
 assert.deepEqual(mk([{ x0: 90, x1: 112, y: 85, type: 'cresc', s: 1 }]), [1, 0], 'öffnet sich: Gabel');
 assert.deepEqual(mk([{ x0: 90, x1: 112, y: 85, type: 'dim', s: 1 }], [{ k: 'accent', x: 100, y: 85 }]), [0, 1], 'nicht doppelt');
+const keil = (st, h) => ({ x: 1, y: 1, k: 'staccatissimo', v: 1, st, h }), a = {}, b = {};
+assert.equal(inRows([keil(a, 1)]).length, 0, 'ein einzelner Keil ist ein Buchstabe');
+assert.equal(inRows([keil(a, 1), keil(b, 1)]).length, 0, 'zwei in verschiedenen Zeilen');
+assert.equal(inRows([keil(a, 1), keil(a, 1.1)]).length, 2, 'eine Reihe');
 console.log('Zeichen: ok');

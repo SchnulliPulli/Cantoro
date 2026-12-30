@@ -285,10 +285,30 @@ export function syllables(t) {
   }
   out.push(t.slice(p)); return out;
 }
+// slips of the reader inside a word: "heu.-te", "eX-cel-sis", "ten,- las"; hyphens and commas without a gap ("Glo-ri-", "come,let") divide it
+export function tidyWords(L) {
+  const out = []; for (const w of L) {
+    const part = []; let a = 0; const re = /[-–—]+|[,;:!?.](?=\p{L}{2})/gu; let m;
+    while ((m = re.exec(w.t))) { const hy = /[-–—]/.test(m[0]), e = m.index + (hy ? 0 : 1); if (/\p{L}/u.test(w.t.slice(a, e)) && /\p{L}/u.test(w.t.slice(m.index + m[0].length))) { part.push([a, e, hy]); a = m.index + m[0].length; } }
+    part.push([a, w.t.length, w.hy]); const n = w.t.length, f = w.x0 == null ? null : (w.x1 - w.x0) / n;
+    for (const [p, e, hy] of part) { const t = w.t.slice(p, e).replace(/^[^\p{L}\p{N}(„"“‚'’]+/u, ''); if (t) out.push(part.length < 2 ? { ...w, t } : { ...w, t, hy, cut: part.length > 1, ...(f == null ? {} : { x0: w.x0 + p * f, x1: w.x0 + e * f, x: w.x0 + ((p + e) / 2) * f }) }); }
+  }
+  out.forEach((w, i) => {
+    const nx = out[i + 1]; w.t = w.t.replace(/^(\p{Ll}{1,2})([COSUVWXZKP])(?=\p{Ll}?$)/u, (q, a, b) => a + b.toLowerCase()).replace(/(\p{L})[‘`´]$/u, '$1');
+    if (w.hy && /[,;:!?]$/.test(w.t)) w.hy = false; else if (w.hy && /\p{L}\.$/u.test(w.t)) { if (nx && /^\p{Lu}/u.test(nx.t)) w.hy = false; else w.t = w.t.slice(0, -1); }
+  });
+  return out;
+}
+// held vowels: "Ooh" and "o" with the line behind them are read as "Och", "Oo", "O0"; the other places of the sheet tell
+function vowels(RS) {
+  const W = RS.flatMap((r) => ((r.text && r.text.lyr) || []).flatMap((l) => l.w)), is = (w, re) => re.test(w.t.replace(/[^\p{L}\p{N}]/gu, '')), n = (re) => W.filter((w) => is(w, re)).length;
+  const ooh = n(/^o+h+$/i), oo = W.filter((w) => is(w, /^[Oo]o$/) && w.c > 75).length;
+  for (const w of W) { if (ooh > 1 && !w.hy && is(w, /^och$/i)) w.t = w.t.replace(/c(?=h)/, 'o'); if (is(w, /^[Oo]0$/) || (is(w, /^[Oo][oO]$/) && !oo && w.c < 75)) w.t = w.t.replace(/([Oo])[0oO]/, '$1'); }
+}
 // tightly set text leaves out the hyphen: one word over several notes
 function splitWord(w, N, S) {
   if (w.x0 == null) return [w];
-  const k = N.filter((p) => p.x > w.x0 - S * 0.5 && p.x < w.x1 + S * 0.5).length; if (k < 2) return [w];
+  const k = N.filter((p, i) => p.x > w.x0 - S * 0.5 && p.x < w.x1 + S * 0.5 && !(i && N[i - 1].e.tie)).length; if (k < 2) return [w];
   const y = syllables(w.t); if (y.length < 2) return [w];
   while (y.length > k) { let b = 0; for (let i = 1; i < y.length - 1; i++) if (y[i].length + y[i + 1].length < y[b].length + y[b + 1].length) b = i; y.splice(b, 2, y[b] + y[b + 1]); }
   let q = 0; return y.map((t, i) => { const a = w.x0 + ((w.x1 - w.x0) * q) / w.t.length; q += t.length; const b = w.x0 + ((w.x1 - w.x0) * q) / w.t.length; return { ...w, t, x: (a + b) / 2, x0: a, x1: b, hy: i < y.length - 1 || w.hy }; });
@@ -377,7 +397,7 @@ function attach(all, placed, staves, piano) {
       const q = sts.find((o) => sy.idx[o.i] === row.staff); if (!q) continue;
       // divided voices with words of their own above the staff: what stands below it belongs to the lower voice, as far as the upper line goes
       const E = ev(q).filter((p) => !p.rest && !p.e.gr), hi = row.up ? null : tx.lyr.filter((l) => l.up && l.staff === row.staff).flatMap((l) => l.w.map((w) => w.x));
-      const two = hi && hi.length ? new Set(E.filter((p) => p.v === 1).map((p) => p.bar)) : null, N = E.filter((p) => (two && two.has(p.bar) ? p.v === 1 : p.v === 0)).sort((a, b) => a.x - b.x), W = row.w.flatMap((w) => splitWord(w, N, S)), n = N.length, m = W.length; if (!n || !m) continue;
+      const two = hi && hi.length ? new Set(E.filter((p) => p.v === 1).map((p) => p.bar)) : null, N = E.filter((p) => (two && two.has(p.bar) ? p.v === 1 : p.v === 0)).sort((a, b) => a.x - b.x), W = tidyWords(row.w).flatMap((w) => splitWord(w, N, S)), n = N.length, m = W.length; if (!n || !m) continue;
       // a note tied to the one before never gets a syllable of its own; one inside a slur seldom does
       const pen = N.map((p, i) => (i && N[i - 1].e.tie ? 4 : 0)); { let on = false; N.forEach((p, i) => { if (on) pen[i] += 0.7; if (p.e.slE) on = false; if (p.e.slS) on = true; }); }
       // under the middle of a syllable; long syllables on several notes begin at their first note
@@ -387,7 +407,9 @@ function attach(all, placed, staves, piano) {
       for (let i = 1; i <= m; i++) for (let j = 1; j <= n; j++) { const d = far(W[i - 1], N[j - 1].x) + pen[j - 1]; const o = [C[i - 1][j - 1] + (d > 5 ? 9 : d), C[i - 1][j] + 3, C[i][j - 1]]; const k = o.indexOf(Math.min(...o)); C[i][j] = o[k]; B[i][j] = k; }
       const key = row.verse === 1 ? 'lyr' : 'ly' + row.verse;
       if (row.lab) W[0] = { ...W[0], t: row.lab + '.\u00a0' + W[0].t }; // the number of the verse, once at the beginning
-      for (let i = m, j = n; i > 0 && j >= 0;) { if (j === 0) { i--; continue; } const k = B[i][j]; if (k === 0) { N[j - 1].e[key] = W[i - 1].t + (W[i - 1].hy ? '-' : ''); i--; j--; } else if (k === 1) i--; else j--; }
+      // no note left for a syllable: it stays with the one before, no part of a word gets lost
+      const keep = (i) => { const a = W[i - 2], b = W[i - 1]; if (a && (a.hy || (b.cut && a.cut))) W[i - 2] = { ...a, t: a.t + (a.hy ? '' : '\u00a0') + b.t, hy: b.hy }; };
+      for (let i = m, j = n; i > 0 && j >= 0;) { if (j === 0) { keep(i); i--; continue; } const k = B[i][j]; if (k === 0) { N[j - 1].e[key] = W[i - 1].t + (W[i - 1].hy ? '-' : ''); i--; j--; } else if (k === 1) { keep(i); i--; } else j--; }
     }
   });
 }
@@ -408,9 +430,30 @@ function handLen(M, seen) {
   }
   return best.l;
 }
+/** Names for voices that have none on the sheet, from their clefs. solo: the first line stands apart from the choir */
+export function voiceNames(clefs, { sung = false, solo = false } = {}) {
+  const n = clefs.length; if (n === 1) return ['Melodie'];
+  const kind = clefs.map((c) => (/^(G8|C4)$/.test(c) ? 'T' : /^F/.test(c) ? 'B' : 'G')), many = (k) => kind.filter((q) => q === k).length, out = Array(n).fill('');
+  const order = kind.every((k, i) => !i || 'GTB'.indexOf(k) >= 'GTB'.indexOf(kind[i - 1])), choir = n === 4 && kind[3] === 'B' && clefs[2] !== 'C3';
+  if (order && n > 2 && n < 9 && (sung || choir)) {
+    const from = solo && many('G') > 1 && n > 4 ? 1 : 0; if (from) { out[0] = 'Solo'; kind[0] = ''; }
+    const g = many('G'), low = many('T') + many('B'), G = !g ? [] : g === 1 ? ['Sopran'] : g === 2 ? ['Sopran', 'Alt'] : g === 3 ? (low === 1 && n === 4 ? ['Sopran', 'Alt', 'Tenor'] : ['Sopran 1', 'Sopran 2', 'Alt']) : g === 4 ? ['Sopran 1', 'Sopran 2', 'Alt 1', 'Alt 2'] : null, B = many('B'), T = many('T');
+    const L = T || B !== 2 || g !== 2 ? null : ['Tenor', 'Bass'], num = (w, k) => Array.from({ length: k }, (_, i) => (k > 1 ? `${w} ${i + 1}` : w)); // two bass clefs under two treble clefs: tenor and bass
+    if (G) { const all = [...G, ...num('Tenor', T), ...(L || num('Bass', B))]; for (let i = from, j = 0; i < n; i++) out[i] = all[j++]; return out; }
+  }
+  if (n === 2) return sung && kind.join('') === 'GG' ? ['Sopran', 'Alt'] : ['Oberstimme', 'Unterstimme'];
+  if (n === 3 && order) return ['Oberstimme', 'Mittelstimme', 'Unterstimme'];
+  return clefs.map((_, i) => `Stimme ${i + 1}`);
+}
+// the first line sings for long stretches while all the others rest
+function alone(staves, n) {
+  const T = staves.map((st) => { let t = 0; const on = []; for (const e of st.ev) { if (e.gr) continue; const l = (LEN[e.d] || 0) * (e.dots === 2 ? 1.75 : e.dots ? 1.5 : 1); if (!e.rest) on.push([t, t + l]); t += l; } return { on, end: t }; }), sum = (l) => l.reduce((a, [x, y]) => a + y - x, 0);
+  const rest = T.slice(1), only = T[0].on.filter(([a, b]) => !rest.some((q) => q.on.some(([x, y]) => x < b && y > a))); return n > 5 && sum(only) > sum(T[0].on) * 0.2 && !rest.some((q) => sum(q.on.filter(([a, b]) => !T.some((o) => o !== q && o.on.some(([x, y]) => x < b && y > a)))) > sum(only) * 0.5);
+}
 export function toScoreNet(results, { title = 'Erkannte Noten', spans = null } = {}) {
   const RS = Array.isArray(results) ? results : [results], res = RS.filter((r) => r.staves.length); // pages without notes (a cover) keep their number
   if (!res.length) return null;
+  vowels(res);
   const all = res.flatMap((r) => r.systems.map((sy) => ({ idx: sy.staves, bars: sy.bars || [], brace: sy.brace, repS0: sy.repS0, S: r.S, r, fix: r.fixFifths, staves: sy.staves.map((i) => r.staves[i]) }))).filter((sy) => sy.staves.some((st) => st.H.length || st.R.length));
   if (!all.length) return null;
   // ----- parts -----
@@ -834,15 +877,15 @@ export function toScoreNet(results, { title = 'Erkannte Noten', spans = null } =
     // many editions count a repeated part twice: "5 (11)", and after the repeat it goes on with 13
     let from = pickup ? 1 : 0, rep = 0; const twice = M.map((m, i) => { if (m.repS) from = i; const r = rep; if (m.repE) { rep += i + 1 - from; from = i + 1; } return r; });
     M.forEach((m, i) => { const t = all[m.sys].r.text; if (!t) return;
-      const j = pg.get(m.sys), nm = m.first && !seen.has(m.sys) && (t.nums || []).find((q) => q.sys === j); if (m.first) seen.add(m.sys); if (nm) O.push([i, nm.n, nm.n - (i + (pickup ? 0 : 1))]);
+      const j = pg.get(m.sys), nm = m.first && !seen.has(m.sys) && (t.nums || []).find((q) => q.sys === j); if (m.first) seen.add(m.sys); if (nm) O.push([i, nm.n, nm.n - (i + (pickup ? 0 : 1)), !!nm.big]);
       const S = all[m.sys].S, x0 = m.first ? -1e9 : (M[i - 1].x1 ?? 0) - S * 3.2, x1 = m.x1 != null && m.x1 < 1e8 ? m.x1 - S * 3.2 : 1e9;
       for (const q of t.reh || []) if (q.sys === j && q.x0 >= x0 && q.x0 < x1 && !(meas[i] && meas[i].reh)) MA(i).reh = q.t; });
     const cnt = {}; O.forEach(([, , d]) => { cnt[d] = (cnt[d] || 0) + 1; });
     for (const q of O) if (twice[q[0]] && q[2] === twice[q[0]]) { if (!--cnt[q[2]]) delete cnt[q[2]]; q[2] = 0; cnt[0] = (cnt[0] || 0) + 1; }
     const b = Object.entries(cnt).sort((a, c) => c[1] - a[1] || Math.abs(a[0]) - Math.abs(c[0]))[0];
-    if (b && +b[0] > 0 && (b[1] > 1 || O.length === 1) && O[0][2] === +b[0]) no0 = +b[0];
+    if (b && +b[0] > 0 && (b[1] > 1 || (O.length === 1 && !O[0][3])) && O[0][2] === +b[0]) no0 = +b[0];
     // from the place on where the count no longer fits
-    let d0 = no0; for (const [i, n, d] of O) if (d !== d0 && Math.abs(d - d0) < 12) { odd.push([i, n, d - d0]); d0 = d; }
+    let d0 = no0; for (const [i, n, d, big] of O) if (!big && d !== d0 && Math.abs(d - d0) < 12) { odd.push([i, n, d - d0]); d0 = d; }
   }
   // the parts of a large work and the tempo words in the middle of the sheets (js/omrteile.js)
   {
@@ -854,8 +897,9 @@ export function toScoreNet(results, { title = 'Erkannte Noten', spans = null } =
       if (i > 0 && !MA(i).tempo) { MA(i).tempo = t.bpm; MA(i).tempoText = t.t; }
     }
   }
-  const men = nSt === 4 && clefs[0] === 'G8' && clefs[1] === 'G8', NAMES = men ? ['Tenor 1', 'Tenor 2', 'Bass 1', 'Bass 2'] : ['Sopran', 'Alt', 'Tenor', 'Bass'], choir = nSt === 4 && clefs[3] === 'F' && clefs[2] !== 'C3';
-  const P = piano ? [{ name: 'Klavier', staves }] : staves.map((st, k) => ({ name: choir ? NAMES[k] : nSt === 1 ? 'Melodie' : `Stimme ${k + 1}`, staves: [st] }));
+  const sung = all.some((sy) => ((sy.r.text && sy.r.text.lyr) || []).some((l) => sy.idx.includes(l.staff)));
+  const names = voiceNames(clefs, { sung, solo: nSt > 2 && (all.some((sy) => sy.staves.length === 1) || alone(staves, M.length)) });
+  const P = piano ? [{ name: 'Klavier', staves }] : staves.map((st, k) => ({ name: names[k], staves: [st] }));
   // after a repeat with two lines of words the text goes on in one, at the height of the second: it is still the first
   { const R = Object.keys(meas).map(Number).filter((i) => meas[i].bar === 'repE' || meas[i].bar === 'repB'), len = (e) => (LEN[e.d] * (e.dots ? 1.5 : 1)) * (e.tup ? (e.tup > 3 ? 4 / e.tup : 2 / 3) : 1), T0 = []; let t = 0; M.forEach((m, i) => { T0[i] = t; t += i || !pickup ? m.L : pickup; });
     for (const i of R) { let j = i + 1; while (j < M.length && M[j].sys === M[i].sys) j++; const a = T0[i + 1], b = T0[j] ?? 1e9; if (a == null) continue; for (const st of staves) { let x = 0; const l = st.ev.filter((e) => { const o = x; if (!e.gr) x += len(e); return !e.gr && o >= a - 1 && o < b - 1 && !e.rest; }); if (l.some((e) => e.ly2) && !l.some((e) => e.lyr)) l.forEach((e) => { if (e.ly2) { e.lyr = e.ly2; delete e.ly2; } }); } } }

@@ -309,6 +309,7 @@ export class Keyboard {
     };
     const down = (e) => {
       e.preventDefault();
+      if (e.pointerType === 'mouse' && e.button) return;
       try { vp.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
       if (e.pointerType === 'touch') touches.set(e.pointerId, { x0: e.clientX, x: e.clientX, t: e.timeStamp });
       // a third finger: this is playing, not zooming – never swallow keys
@@ -350,6 +351,7 @@ export class Keyboard {
       const d = drags.get(e.pointerId);
       if (d) { e.preventDefault(); this.setScroll(d.s - (e.clientX - d.x)); return; }
       if (!this.pointers.has(e.pointerId)) return;
+      if (e.pointerType === 'mouse' && !e.buttons) { up(e); return; } // let go somewhere else: the key does not follow the mouse
       e.preventDefault();
       const cur = this.pointers.get(e.pointerId);
       // a resting finger jitters and its contact point wanders: only glide to another key
