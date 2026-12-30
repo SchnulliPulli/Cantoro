@@ -61,7 +61,7 @@ export function openKi(H) {
       <div class="ki-b"><button class="btn primary hidden" data-k="send" data-need data-s>${ico('share')} An eine App senden</button><button class="btn" data-k="pic" data-need>${ico('image')} Bild kopieren</button><button class="btn" data-k="text" data-need>${ico('copy')} Anweisung kopieren</button><button class="btn" data-k="save" data-need title="Falls sich das Bild nicht einfügen lässt">${ico('download')} Bild speichern</button></div>
       <p class="ki-n"><b>2</b> Die Antwort der KI kopieren und hier einfügen</p>
       <textarea rows="3" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Antwort der KI" placeholder="Antwort hier einfügen"></textarea><p class="ki-err hidden" role="alert"></p>
-      <p class="muted small">Cantoro schickt selbst nichts ab. Was du weitergibst, sieht der Anbieter der KI. Auch eine KI verliest sich, darum siehst du vor dem Übernehmen jeden Takt neben dem Blatt.</p>
+      <p class="muted small">Cantoro schickt selbst nichts ab. Was du weitergibst, sieht der Anbieter der KI. Auch eine KI verliest sich, darum siehst du vor dem Übernehmen jeden Takt neben dem Blatt.</p>${H.whole ? `<p class="small"><button class="btn sm ghost" data-k="whole">${ico('spark')} Das ganze Stück von der KI lesen lassen …</button></p>` : ''}
       <div class="row-inline end"><button class="btn" data-k="x">Schließen</button>${navigator.clipboard && navigator.clipboard.readText ? `<button class="btn primary" data-k="paste">${ico('paste')} Antwort einfügen</button>` : ''}</div></div>`;
     $('textarea').oninput = (e) => { if (e.target.value.trim().length > 20) read(e.target.value); };
     make().catch((e) => { console.warn('KI:', e); toast('Das Bild der Takte geht gerade nicht: ' + e.message, 4000); });
@@ -83,7 +83,7 @@ export function openKi(H) {
   }
   d.addEventListener('click', async (e) => {
     const b = e.target.closest('button[data-k]'); if (!b) return; const k = b.dataset.k;
-    if (k === 'x') end(); else if (k === 'back') ask(); else if (k === 'one' || k === 'many') { many = k === 'many'; d.querySelectorAll('.ki-seg button').forEach((q) => q.classList.toggle('on', q === b)); make().catch((q) => console.warn('KI:', q)); }
+    if (k === 'x') end(); else if (k === 'whole') { end(); H.whole(); } else if (k === 'back') ask(); else if (k === 'one' || k === 'many') { many = k === 'many'; d.querySelectorAll('.ki-seg button').forEach((q) => q.classList.toggle('on', q === b)); make().catch((q) => console.warn('KI:', q)); }
     else if (k === 'paste') { let t = ''; try { t = await navigator.clipboard.readText(); } catch (q) { fail('Der Browser gibt die Zwischenablage nicht frei. Tippe lange in das Feld und wähle „Einfügen“.'); return; } if (!t.trim()) { fail('In der Zwischenablage ist kein Text.'); return; } $('textarea').value = t.slice(0, 200000); read(t); }
     else if (round && k === 'send') { const f = file(), t = text; sent(); copy('text'); try { await navigator.share({ files: [f], text: t }); toast('Fehlt die Anweisung im Chat? Sie liegt auch in der Zwischenablage.', 4000); } catch (q) { if (q.name !== 'AbortError') toast('Senden geht hier nicht. Kopiere Bild und Anweisung einzeln.', 3500); } }
     else if (round && k === 'text') { sent(); if (await copy('text')) toast('Anweisung kopiert.', 1500); else { $('textarea').value = text; $('textarea').select(); toast('Bitte von Hand kopieren, sie steht jetzt im Feld.', 3500); } }

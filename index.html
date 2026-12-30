@@ -1291,6 +1291,7 @@ window.bootNav = (q) => { const t = document.documentElement.dataset.boot; if (t
         <button class="btn" id="omrPaste" title="Bild oder PDF aus der Zwischenablage (Strg+V)"><svg class="i"><use href="#i-paste"/></svg> <span>Einfügen<small>Zwischenablage</small></span></button>
         <button class="btn" id="omrPdf" title="Die Seiten nur als sauberes PDF in den Dateien ablegen, ohne die Noten zu erkennen"><svg class="i"><use href="#i-pdf"/></svg> <span class="lg">Nur als PDF …</span><span class="sm">PDF</span></button>
         <button class="btn" id="omrReco" title="Aus diesen Seiten ein spielbares Stück machen"><svg class="i"><use href="#i-omr"/></svg> Noten erkennen</button>
+        <button class="btn pro" id="omrAi" title="Das ganze Blatt einer KI wie Claude oder ChatGPT geben und ihre Antwort einfügen"><svg class="i"><use href="#i-spark"/></svg> <span class="lg">Mit KI lesen …</span><span class="sm">Mit KI</span></button>
         <input type="file" id="omrNative" accept="image/*" capture="environment" hidden>
       </div>
       <label class="omr-art" id="omrArtL"><span>Art der Noten</span><select id="omrArt" autocomplete="off"><option value="">Automatisch</option><option value="print">Gedruckt</option><option value="hand">Handschrift</option></select></label>
@@ -1315,6 +1316,7 @@ window.bootNav = (q) => { const t = document.documentElement.dataset.boot; if (t
         <button class="btn primary" id="omrNew" disabled><svg class="i"><use href="#i-check"/></svg> Als neues Stück öffnen</button>
         <button class="btn" id="omrAdj" aria-expanded="false" title="Schlüssel, Tonart und Liedtext festlegen"><svg class="i"><use href="#i-sliders"/></svg> Anpassen</button>
         <details class="omr-more"><summary>Weitere Möglichkeiten</summary><div class="row-inline">
+          <button class="btn pro" data-ai title="Das ganze Blatt auch von einer KI lesen lassen und beide Lesungen Takt für Takt vergleichen"><svg class="i"><use href="#i-spark"/></svg> Mit KI vergleichen …</button>
           <button class="btn" id="omrUse" disabled title="Erste Notenzeile in das offene Stück übernehmen">In das offene Stück einfügen</button>
           <button class="btn" id="omrSave" disabled title="Bereinigtes Bild, zum Beispiel für das Programm Audiveris"><svg class="i"><use href="#i-download"/></svg> Bereinigtes Bild speichern</button>
         </div></details>

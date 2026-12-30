@@ -385,6 +385,15 @@ Taktart und Auftakt änderst du auch dort, für einen Takt oder ab hier. Fertige
     ['Schlagzeug und Rhythmus', `Zeilen mit Schlagzeugschlüssel (zwei dicke Striche) liest Cantoro als Schlagzeug: Kreuze sind Becken und Hi-Hat, runde Köpfe Trommeln. Welche Trommel gemeint ist, ergibt sich aus dem Platz in der Zeile. In **Üben** klingen sie wie ein Schlagzeug, und du kannst mitspielen.
 
 Steht kein solcher Schlüssel da, entstehen keine Trommeln. Einzelne Kreuzköpfe in einer Singstimme bleiben gerufene Noten.`],
+    ['Mit KI lesen: das ganze Blatt', `Schwierige Blätter kann auch eine KI abschreiben, die Bilder lesen kann, zum Beispiel Claude, ChatGPT oder Gemini.
+
+- Seiten öffnen, am besten zuerst **Noten lesen**, dann auf **Mit KI lesen** (nach dem Lesen unter **Weitere Möglichkeiten → Mit KI vergleichen**).
+- Das Blatt speichern oder an die App der KI senden und die **Anweisung** dazu in den Chat einfügen. Sie enthält alle Regeln zum Abschreiben.
+- Die Antwort (MusicXML) hier einfügen oder als Datei öffnen. Kommt sie in mehreren Teilen, alle untereinander.
+- Cantoro zählt jeden Takt nach. **Rückfrage kopieren** nennt der KI die Stellen, die nicht aufgehen.
+- **Übernehmen und prüfen**: Takte, die KI und Cantoro verschieden gelesen haben, siehst du neben dem Blatt und wählst aus.
+
+Cantoro schickt selbst nichts ab. Was du weitergibst, sieht der Anbieter der KI.`],
     ['KI fragen', `Unklare Takte kannst du einer KI zeigen, die Bilder lesen kann, zum Beispiel Claude, ChatGPT oder Gemini. In der Prüfung auf **KI fragen** tippen:
 
 1. **Bild** und **Anweisung** in den Chat mit der KI geben. Am Handy geht beides zusammen mit **An eine App senden**. Bis zu zwölf Stellen passen in eine Anfrage: zuerst die unklaren Takte, dann die Kleinigkeiten, also einzelne Noten und Wörter im Liedtext.

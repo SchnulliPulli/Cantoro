@@ -48,6 +48,7 @@ let line = Promise.resolve();
 // list: [{ gi, m }]; how: 'fix' put right, 'ok' confirmed, 'back' undone: only takes away what is as it was read. by: 'ki' a language model
 // read it and the user compared it with the sheet (js/kiui.js), so that training can leave it out. bitmap(im, x, y, w, h) gives a piece of a page
 export function keepBars(sc, imgs, list, how, bitmap, by = null) {
+  if (sc.scan && sc.scan.whole) by = by || sc.scan.whole; // the whole sheet was read by a language model
   const S = sc.scan; if (!S || !S.id || !S.bars || S.lines || !imgs || !list.length) return line;
   const now = JSON.parse(JSON.stringify(sc));
   return (line = line.then(async () => {

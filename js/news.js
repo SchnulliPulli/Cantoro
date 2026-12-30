@@ -1,6 +1,11 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 239, items: [
+    'Neu bei „Noten erkennen“: „Mit KI lesen“. Du gibst das ganze Blatt und eine fertige, ausführliche Anweisung an Claude, ChatGPT oder Gemini und fügst die Antwort (MusicXML) hier ein. Cantoro zählt jeden Takt nach.',
+    'Hat Cantoro das Blatt auch selbst gelesen, vergleicht es beide Lesungen: Nur Takte, die verschieden sind, siehst du danach neben dem Blatt und wählst aus.',
+    'Geht etwas nicht auf, gibt es eine fertige Rückfrage an die KI zum Kopieren. Auch in der Prüfung unter „KI fragen“ zu finden.',
+  ] },
   { v: 238, items: [
     'Pad-Pult neu geordnet: Es passt jetzt auf jedes Handy, hochkant und quer, ohne Scrollen, und hat einen Knopf für Vollbild. Tempo und Länge der Schleife liegen am Handy hinter dem Regler-Knopf.',
     'Pads umstellen: lange halten und auf ein anderes Pad ziehen, auch in eine andere Bank. Halten ohne Ziehen öffnet „Belegen“.',

@@ -1,6 +1,7 @@
 // Plausibility check of a score (after a scan, or for any piece): does the rhythm work out, do the voices
 // stand under each other, are there odd leaps, notes out of range, sounds that fit no harmony, wrong keys?
 // Every finding says where and why, most of them come with a correction to accept. Pure module (no DOM).
+import { putVoices } from './ki.js';
 import { layout, measNo, evLen, decompose, keyAlter, STEPS, STEP_PC, VKEY, soundShift, partKeyShift } from './editor.js';
 import { sungLines, LEVELS } from './choir.js';
 import { readings } from './lesart.js';
@@ -17,7 +18,7 @@ const NAME_DE = (n) => { const pc = mod(n.m - (n.p || 0), 12), s = STEPS.find((q
 
 // After a scan: one question per bar, whatever is doubtful in it and in however many staves. What is most likely right anyway
 // (single words, a head between two places, a speck in an empty bar) is set aside as a trifle. Of the bars asked about on 84 test pages 8 of 10 were wrong
-const BIG = /^(short|left|align|unsure|harm|number|metre|octave|tuplet)$/;
+const BIG = /^(short|left|align|unsure|harm|number|metre|octave|tuplet|two)$/;
 export function cards(list) {
   const big = [], small = [], at = new Map();
   for (const x of list) {
@@ -43,7 +44,7 @@ export function plausible(sc, { name = NAME_DE, max = 60 } = {}) {
   const lab = (q) => ({ gi: q.gi, v: q.v, ei: q.ei, m: q.m });
 
   // ----- 1 rhythm: what did not work out while reading -----
-  const done = new Set([...ok].map((k) => k.split(':')).filter((k) => /^(short|left|align|unsure)$/.test(k[0])).map((k) => k[1] + ':' + k[3]));
+  const done = new Set([...ok].map((k) => k.split(':')).filter((k) => /^(short|left|align|unsure|two)$/.test(k[0])).map((k) => k[1] + ':' + k[3]));
   // a scan: the network reads the place of a note very well (checked on 84 pages with known notes: of 260 questions about
   // single notes 19 were justified). So it is only asked where the picture and the music both speak for something else
   const scan = !!(sc.scan && sc.scan.bars), weak = new Set(((sc.scan && sc.scan.heads) || []).map((h) => h.slice(0, 4).join(':'))), isWeak = (q, n) => !scan || weak.has([q.gi, q.v, q.ei, n.m].join(':'));
@@ -81,6 +82,12 @@ export function plausible(sc, { name = NAME_DE, max = 60 } = {}) {
     else if (off > 0) add({ type: 'align', level: 1, ...lab(evs[0]), key: off, msg: 'Auf dem Blatt stehen Töne genau unter denen einer anderen Stimme, klingen hier aber früher oder später.', fixes: other });
     else if (c > 2.2) add({ type: 'unsure', level: 1, ...lab(evs[0]), key: 'c', msg: 'Die Notenwerte waren hier schwer zu lesen.', fixes: other });
     if (out.length > n0) out[out.length - 1].c = gap2 ? 9 : c;
+  }
+
+  // a sheet that a language model has read as a whole: bars that Cantoro has read in another way (js/ganzki.js)
+  for (const { gi, m, v } of (sc.scan && sc.scan.two) || []) {
+    const q = L.staves[gi] && (E[0][gi] || []).find((z) => z.m === m); if (!q || done.has(gi + ':' + m)) continue;
+    add({ type: 'two', level: 2, ...lab(q), key: 'k', msg: 'Die KI hat diesen Takt anders gelesen als Cantoro. Was steht auf dem Blatt?', fixes: [{ label: 'So hat Cantoro gelesen', pic: true, go: (s) => putVoices(s, gi, m, v) }] });
   }
 
   // printed bar numbers that do not match the count
@@ -192,6 +199,7 @@ const lenText = (l) => { const d = decompose(l); return d.length === 1 ? (d[0].d
 // what the question is about in a few words, and what to look at on the sheet (shown in the check)
 const VAL = ['Notenwert unklar', 'Vergleiche Köpfe (hohl oder gefüllt), Fähnchen, Balken und Punkte.'], TON = ['Ton unklar', 'Sitzt der Kopf auf einer Linie oder dazwischen? Steht ein ♯, ♭ oder ♮ davor?'];
 const HELP = {
+  two: ['Zwei Lesungen', 'Vergleiche beide Fassungen Note für Note mit dem Blatt.'],
   short: ['Takt zu kurz', 'Schau, ob eine Note hohl ist, einen Punkt hat oder ob wirklich eine Pause dasteht.'], left: ['Zeichen weggelassen', 'Zähle die Noten und Pausen oben und unten. Was fehlt, ergänzt du mit „+ Note“, „+ Ton“ oder „+ Pause“.'],
   align: ['Einsatz unklar', 'Was auf dem Blatt genau untereinander steht, erklingt zusammen. Oft ist die Note davor länger.'], unsure: VAL, tuplet: ['Triole unvollständig', 'Steht eine 3 über oder unter der Gruppe? Gehört noch eine Note oder Pause dazu?'],
   number: ['Taktzahl passt nicht', 'Sieh dir die Takte davor an: Fehlt ein Taktstrich oder ist einer zu viel?'], metre: ['Taktart', 'Sieh am Anfang der ersten Zeile nach.'], free: ['Freie Taktlängen', ''],

@@ -2649,7 +2649,7 @@ body.tm-on :is(#plausCard, #nq) { display: none !important; }
 @media (max-width: 420px) { .lib-tabs button { padding: 0 3px; font-size: 13px; letter-spacing: -.01em; } }
 /* scan with the camera only: the pages become a clean PDF */
 .omr-fine { display: none; } .omr.omr-plain.omr-pages:not(.omr-cam):not(.omr-crop) .omr-fine { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 10px; }
-.omr-plain :is(#omrPdf, .omr-res, #omrInfo, .omr-docs, #scanKeep, #omrLive), .omr:not(.omr-plain) #omrReco, .omr:not(.omr-pages) #omrReco, .omr.omr-cam #omrReco { display: none !important; }
+.omr-plain :is(#omrPdf, .omr-res, #omrInfo, .omr-docs, #scanKeep, #omrLive), .omr:not(.omr-plain) #omrReco, .omr:not(.omr-pages) #omrReco, .omr.omr-cam #omrReco, .omr:not(.omr-pages) #omrAi, .omr.omr-cam #omrAi, .omr-plain #omrAi, .omr.omr-has #omrAi { display: none !important; }
 .omr-fine.off { opacity: .5; pointer-events: none; } .of-look { flex: 1 1 300px; display: flex; } .of-look .segb { flex: 1 1 auto; justify-content: center; padding: 9px 8px; font-size: 13.5px; }
 .omr-fine label { display: flex; align-items: center; gap: 8px; font-size: 13.5px; } .of-pow { flex: 1 1 180px; } .of-pow input { flex: 1; min-width: 80px; } .of-pow.off { opacity: .35; pointer-events: none; }
 .of-name { flex: 1 1 220px; } .of-name.hidden { display: none; } .of-name input { flex: 1; min-width: 0; font: inherit; font-size: 16px; padding: 9px 11px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel2); color: var(--ink); } #ofSave { flex: 1 1 200px; justify-content: center; }
@@ -3076,7 +3076,7 @@ input[type=range]:focus-visible { outline: 2px solid var(--accent2); outline-off
 @media (min-width: 700px) and (max-width: 960px) { .ar-set .ar-row { grid-template-columns: minmax(0, 1fr); gap: 3px; } }
 
 /* "Noten erkennen" on a phone: the sheet as large as possible, below it one row of pages, one row of tools and the main button */
-.omr-plus, #omrAdj, #omrPdf .sm { display: none; }
+.omr-plus, #omrAdj, :is(#omrPdf, #omrAi) .sm { display: none; }
 @media (max-width: 600px) and (orientation: portrait) {
   #omr.omr-pages:not(.omr-cam):not(.omr-crop) .omr-box { display: flex; flex-direction: column; min-height: 100%; padding: 6px 10px 10px; }
   #omr.omr-pages:not(.omr-cam):not(.omr-crop):not(.omr-plain) .omr-stage { flex: none; height: 62dvh; margin: 0 0 4px; padding-top: 42px; box-sizing: border-box; grid-template-rows: minmax(0, 1fr); }
@@ -3085,7 +3085,7 @@ input[type=range]:focus-visible { outline: 2px solid var(--accent2); outline-off
   .omr-pick.few, #omr.omr-pages > .omr-box > .scan-keep, .oi-more { display: none; }
   #omr.omr-pages .omr-main :is(#omrCamBtn, #omrPaste, label.btn) { display: none; } .omr-plus { flex: 0 0 auto; display: grid; place-items: center; align-content: center; gap: 2px; width: 62px; height: 78px; border: 1.5px dashed var(--line); border-radius: 8px; background: none; color: var(--accent); font: inherit; font-size: 12px; }
   .omr-tray { padding-bottom: 2px; } .omr-pgact { margin: 0; } .omr-pgact .tbtn { height: 40px; }
-  #omr.omr-pages .omr-main { flex-wrap: nowrap; margin: 4px 0 0; } #omr.omr-pages .omr-main .btn { flex: 1 1 auto; min-height: 46px; font-size: 15px; } #omr.omr-pages .omr-main #omrPdf { flex: 0 0 auto; padding: 0 14px; } #omrPdf .lg { display: none; } #omrPdf .sm { display: inline; } #omr.omr-has .omr-main #omrPdf { display: none; }
+  #omr.omr-pages .omr-main { flex-wrap: nowrap; margin: 4px 0 0; } #omr.omr-pages .omr-main .btn { flex: 1 1 auto; min-height: 46px; font-size: 15px; } #omr.omr-pages .omr-main :is(#omrPdf, #omrAi) { flex: 0 0 auto; padding: 0 14px; } :is(#omrPdf, #omrAi) .lg { display: none; } :is(#omrPdf, #omrAi) .sm { display: inline; } #omr.omr-has .omr-main #omrPdf { display: none; }
   #omrInfo { margin: 6px 2px 0; } #omrAdj { display: inline-flex; } #omr .omr-go { margin-top: auto; padding: 8px 0 0; flex-wrap: wrap; gap: 6px; bottom: 0; } .omr-go > #omrNew { flex: 1 1 58%; min-height: 46px; } .omr-go > #omrAdj { flex: 0 1 auto; min-height: 46px; }
   #omr:not(.omr-adj) .omr-res.form-grid > label:not(.omr-wide), #omr.omr-has:not(.omr-adj) .omr-art { display: none; }
 }
@@ -3257,3 +3257,6 @@ input[type=range]:focus-visible { outline: 2px solid var(--accent2); outline-off
 
 /* tools put into an order of one's own, js/umstellen.js */
 :is(.tools-bar, .menu-tools) button { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; } .om-up { opacity: 1; transform: scale(1.05); box-shadow: 0 0 0 2px var(--accent), 0 10px 24px #0007; z-index: 2; position: relative; } .om button { transition: none; }
+
+/* a whole sheet read by a language model, js/ganzkiui.js */
+.gk-dlg textarea { min-height: 96px; font-family: ui-monospace, monospace; font-size: 13px; } .gk-l { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 8px; } .gk-l li { display: flex; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; } .gk-l li > .i { flex: none; width: 20px; height: 20px; margin-top: 1px; color: #ffb454; } .gk-l li.ok > .i { color: #4cd08a; } .gk-l small { display: block; margin-top: 3px; color: var(--muted); font-size: 13px; line-height: 1.45; }

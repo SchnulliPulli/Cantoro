@@ -7597,8 +7597,32 @@ async function kiOpen() {
       const k = M.kOf(it); if (seen.has(k) || (!w && !K.linesOf(editor.sc, q.gi, q.m, L))) continue; seen.add(k); out.push(it); if (x === shown) here++; }
     return { out, here }; };
   const G = gather(); if (!G.out.length) { toast('Diese Stelle kann die App nicht einzeln ersetzen. Ändere sie über „Note ändern“.', 3500); return; }
-  M.openKi({ sc: () => editor.sc, items: () => gather().out, here: G.here, about, pics: () => omrPages[S.id], bitmap: scanBitmap, esc, ico, toast, save: () => editor.save(), take: (l) => { if (editor.sc.scan && editor.sc.scan.id === S.id && plaus) kiTake(l, K); else if (sc0) toast('Inzwischen ist ein anderes Stück offen.', 2500); } });
+  M.openKi({ whole: () => wholeKi(true), sc: () => editor.sc, items: () => gather().out, here: G.here, about, pics: () => omrPages[S.id], bitmap: scanBitmap, esc, ico, toast, save: () => editor.save(), take: (l) => { if (editor.sc.scan && editor.sc.scan.id === S.id && plaus) kiTake(l, K); else if (sc0) toast('Inzwischen ist ein anderes Stück offen.', 2500); } });
 }
+// ----- the whole sheet read by a language model (js/ganzkiui.js): from the page "Noten erkennen", or in the check of a piece -----
+const bigPage = async (src, turn, name, max = 2400) => { // a page as a JPEG that a model can read well
+  const w = src.naturalWidth || src.width, h = src.naturalHeight || src.height, k = Math.min(1, max / Math.max(w, h)), c = document.createElement('canvas'); c.width = Math.round((turn % 2 ? h : w) * k); c.height = Math.round((turn % 2 ? w : h) * k);
+  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.translate(c.width / 2, c.height / 2); g.rotate((turn * Math.PI) / 2); g.drawImage(src, (-w * k) / 2, (-h * k) / 2, w * k, h * k); const b = await new Promise((ok) => c.toBlob(ok, 'image/jpeg', 0.9)); letGo(c); return new File([b], name, { type: 'image/jpeg' });
+};
+async function wholeKi(check = false) {
+  if (omr.busy) { toast('Es werden gerade noch Noten gelesen.', 2500); return; }
+  const [{ openWhole }, { fromMusicXML }] = await Promise.all([import('./ganzkiui.js'), import('./editor.js')]), S = check ? editor.sc.scan : null, P = check ? [] : omr.pages.filter((p) => !p.skip || p.res); if (check ? !S : !P.length) return;
+  const title = (check ? editor.sc.title : (omr.sc && omr.sc.title) || omr.title) || '', base = (title || 'Noten').replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 60), rec = check ? await getScan(S.id).catch(() => null) : null, imgs = check ? omrPages[S.id] || (await loadPics(S.id).catch(() => null)) || [] : [];
+  const files = async () => {
+    if (check) { const l = (rec && rec.files) || []; if (l.length && l.every((f) => /pdf|jpe?g|png|webp/.test(f.type))) return l.map((f, i) => new File([f], f.name || `${base}-${i + 1}${/pdf/.test(f.type) ? '.pdf' : '.jpg'}`, { type: f.type })); const out = []; for (const [i, im] of imgs.entries()) { const b = await scanBitmap(im); out.push(await bigPage(b, 0, `${base}-${i + 1}.jpg`)); if (b.close) b.close(); } if (!out.length) throw new Error('Es ist kein Blatt gespeichert.'); return out; }
+    const f = P[0].from; if (f && /pdf/.test(f.blob.type) && P.every((p, i) => p.from && p.from.blob === f.blob && p.from.page === i && !p.turn) && (await omrPdf(f.blob)).length === P.length) return [new File([f.blob], f.blob.name || base + '.pdf', { type: 'application/pdf' })];
+    const out = []; for (const [i, p] of P.entries()) { const src = await p.get(); out.push(await bigPage(src, omrTurn(p), P.length > 1 ? `${base}-${String(i + 1).padStart(2, '0')}.jpg` : base + '.jpg')); letGo(src); } return out;
+  };
+  const sc0 = check ? editor.sc : omr.sc;
+  openWhole({ title, pages: check ? imgs.length || 1 : P.length, files, own: () => (check ? sc0 : omr.sc && omr.sc.scan ? omr.sc : null), textOf: async (f) => (/\.mxl$/i.test(f.name) ? fileToMusicXML(await f.arrayBuffer(), f.name) : f.text()), parse: (xml) => fromMusicXML(xml), esc, ico, toast,
+    take: async (sc, r) => {
+      if (check && r.fits) { if (editor.sc !== sc0) throw new Error('Inzwischen ist ein anderes Stück offen.'); await versions.save(verRef(), editor.sc, 'before').catch(() => {}); editor.setScore(sc); editor.changed(); await plausOpen({ from: 0 }); toast('Die Lesung der KI ist übernommen. Rückgängig geht mit dem Pfeil.', 3500); return; }
+      if (!check && r.fits && omr.sc) { omr.sc = sc; omr.scOf.fix = Promise.resolve({ sc, auto: [] }); await omrTake(); return; }
+      if (scanChk) scanShut(); if (!sc.title || sc.title === 'Importiert') sc.title = title || 'Von KI gelesen'; if (r.bad.length) sc.scan = { doubt: r.bad.filter((b) => !b.all && !b.kept).map((b) => [b.gi, b.m, 3, b.have < b.want ? Math.round((b.want - b.have) * 48) : 0, b.have > b.want ? 1 : 0, 0, 0]) };
+      openInTab(sc, { dirty: true, src: check ? '' : omr.src || '' }); $('library').classList.add('hidden'); showTab('edit'); setTimeout(async () => { editorAtBar(0); if (!(await plausOpen({ quiet: true }))) toast(`„${editor.sc.title}“ ist geöffnet. Die Prüfung hat nichts Auffälliges gefunden.`, 3500); }, 80);
+    } });
+}
+$('omrAi').onclick = () => wholeKi(); document.querySelector('.omr-more [data-ai]').onclick = () => wholeKi();
 // taken over like a correction by hand. For training these bars are kept with a mark: read by a model, compared by the user
 function kiTake(l, K) {
   const before = JSON.parse(JSON.stringify(editor.sc)), good = [], mine = []; editor.snapshot(); const S = editor.sc.scan, at = plaus.i, done = [], ask = []; let n = 0, first = null;
