@@ -1,8 +1,8 @@
 // Hides the lines of parts that rest through a whole system (page layout: "Leere Zeilen ausblenden").
 // The engraver first works out every line as usual; just before it stacks them, the empty ones are taken out.
 // As in printed scores: the first system shows all parts (hideTop after a scan: there as well), an instrument with two staves goes only as a whole.
-const noNotes = (gm, R) => { const s = gm.parentSourceMeasure, id = gm.ParentStaff.idInMusicSheet; if (R.repBars && R.repBars.has(id + ':' + s.measureListIndex)) return false; return (gm.staffEntries || []).every((q) => q.graphicalVoiceEntries.every((v) => v.notes.every((n) => n.sourceNote.isRest()))); };
-const words = (gm) => ((gm.parentSourceMeasure.StaffLinkedExpressions || [])[gm.ParentStaff.idInMusicSheet] || []).length > 0;
+const noNotes = (gm, R) => { const s = gm.parentSourceMeasure; if (!s) return true; /* only the new key or metre at the end of a line */ const id = gm.ParentStaff.idInMusicSheet; if (R.repBars && R.repBars.has(id + ':' + s.measureListIndex)) return false; return (gm.staffEntries || []).every((q) => q.graphicalVoiceEntries.every((v) => v.notes.every((n) => n.sourceNote.isRest()))); };
+const words = (gm) => (((gm.parentSourceMeasure || {}).StaffLinkedExpressions || [])[gm.ParentStaff.idInMusicSheet] || []).length > 0;
 // the top line also carries tempo, letters, jumps and brackets for everybody: when it goes, the line that is on top then takes them over
 const SHARED = ['stavetempo', 'stavesection', 'repetitions', 'voltas'];
 function handOver(from, to, u) {
@@ -46,7 +46,7 @@ export function patchHide(calc) {
   P.calculateMeasureNumberSkyline = function (sys) {
     const l = sys.StaffLines[0], u = this.rules.SamplingUnit;
     // a rehearsal mark that is the bar number already says it
-    for (const m of l.Measures) { const h = m.parentSourceMeasure.rehearsalExpression, k = h && String(h.label) === String(m.MeasureNumber) ? (sys.MeasureNumberLabels || []).findIndex((q) => q.Label && String(q.Label.text) === String(h.label)) : -1; if (h && k >= 0) { const [q] = sys.MeasureNumberLabels.splice(k, 1), c = q.PositionAndShape.Parent && q.PositionAndShape.Parent.ChildElements; if (c && c.includes(q.PositionAndShape)) c.splice(c.indexOf(q.PositionAndShape), 1); } }
+    for (const m of l.Measures) { const h = m.parentSourceMeasure && m.parentSourceMeasure.rehearsalExpression, k = h && String(h.label) === String(m.MeasureNumber) ? (sys.MeasureNumberLabels || []).findIndex((q) => q.Label && String(q.Label.text) === String(h.label)) : -1; if (h && k >= 0) { const [q] = sys.MeasureNumberLabels.splice(k, 1), c = q.PositionAndShape.Parent && q.PositionAndShape.Parent.ChildElements; if (c && c.includes(q.PositionAndShape)) c.splice(c.indexOf(q.PositionAndShape), 1); } }
     for (const q of sys.MeasureNumberLabels || []) { const b = q.PositionAndShape, x = b.RelativePosition.x - l.PositionAndShape.RelativePosition.x, sky = l.SkyLine.slice(Math.max(0, Math.floor((x + b.BorderLeft - 0.3) * u)), Math.ceil((x + b.BorderRight + 0.3) * u) + 1); b.RelativePosition.y = Math.min(b.RelativePosition.y, 0, ...sky) - 0.7; }
     return nums.apply(this, arguments);
   };
@@ -54,7 +54,7 @@ export function patchHide(calc) {
   P.calculateLyricsPosition = function () {
     const r = f.apply(this, arguments), R = this.rules; R.RestSeen = 0; if (!R.HideEmptyLines) return r;
     this.musicSystems.forEach((sys, i) => {
-      const keep = R.KeepLine && R.KeepLine(), gone = emptyLines(sys, R, !i && !R.HideFromFirst).filter((l, _, all) => !keep || !all.some((o) => o.ParentStaff.ParentInstrument === l.ParentStaff.ParentInstrument && o.ParentStaff.idInMusicSheet === keep.id && o.Measures.some((gm) => gm.parentSourceMeasure.measureListIndex === keep.m))); if (!gone.length) return; const L = sys.StaffLines, top = L[0];
+      const keep = R.KeepLine && R.KeepLine(), gone = emptyLines(sys, R, !i && !R.HideFromFirst).filter((l, _, all) => !keep || !all.some((o) => o.ParentStaff.ParentInstrument === l.ParentStaff.ParentInstrument && o.ParentStaff.idInMusicSheet === keep.id && o.Measures.some((gm) => gm.parentSourceMeasure && gm.parentSourceMeasure.measureListIndex === keep.m))); if (!gone.length) return; const L = sys.StaffLines, top = L[0];
       for (const l of gone) { L.splice(L.indexOf(l), 1); l.hiddenLine = true; const b = l.PositionAndShape; b.RelativePosition.y = 0; b.BorderTop = b.BorderBottom = b.BorderMarginTop = b.BorderMarginBottom = 0; }
       if (L[0] !== top) handOver(top, L[0], R.SamplingUnit);
       const lines = sys.SystemLines; for (let k = lines.length - 1; k >= 0; k--) { const m = lines[k].topMeasure; if (m && gone.includes(m.ParentStaffLine)) lines.splice(k, 1); }

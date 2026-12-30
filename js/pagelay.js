@@ -55,6 +55,7 @@ export async function preLay(osmd, lay, { page = null, own = true, keep = false 
   c.calculate = function () { delete this.calculate; };
 }
 const systems = (P) => P.reduce((n, p) => n + p.MusicSystems.length, 0);
+const lastBar = (s) => { const g = s.GraphicalMeasures; let k = g.length - 1; while (k && !g[k][0].parentSourceMeasure) k--; return g[k][0].parentSourceMeasure.measureListIndex; }; // a line may end with the new key or metre alone
 const firstBar = (s) => s.GraphicalMeasures[0][0].parentSourceMeasure.measureListIndex;
 
 // lays the loaded sheet out and draws it. page: { k } paper (null: endless view); own: the breaks of the piece count,
@@ -128,7 +129,7 @@ export function layOut(osmd, lay, { page = null, own = true, keep = false, ms = 
   if (page && L.fit && !keep && !L.lps && !L.bpp && P.length > 1) { const f0 = f, s0 = s, b1 = b0; tight = squeeze(osmd, P, b1, N, real, { go, P: () => P, set: (a, b, c) => { f = f0 * a; s = Math.min(s0, b); x = c; } }); if (!tight) { f = f0; s = s0; x = 1; go(b1); } }
   if (page && L.spread) spread(osmd, P, keep || L.lps || L.bpp);
   draw(osmd);
-  const res = { f, fits, want, tight, got: { mpl: L.mpl, lps: Math.min(want.lps, Math.max(L.lps, ...P.map((p) => p.MusicSystems.length))) }, zoom: osmd.zoom, pages: P.map((p) => p.MusicSystems.map((q) => { const a = firstBar(q), z = q.GraphicalMeasures[q.GraphicalMeasures.length - 1][0].parentSourceMeasure.measureListIndex; let n = 0; for (let i = a; i <= z; i++) if (!(i === 0 && up)) n++; return n; })) };
+  const res = { f, fits, want, tight, got: { mpl: L.mpl, lps: Math.min(want.lps, Math.max(L.lps, ...P.map((p) => p.MusicSystems.length))) }, zoom: osmd.zoom, pages: P.map((p) => p.MusicSystems.map((q) => { const a = firstBar(q), z = lastBar(q); let n = 0; for (let i = a; i <= z; i++) if (!(i === 0 && up)) n++; return n; })) };
   return res;
 }
 /** only a few bars on the last page: how many and from which page on they could go, otherwise null. pages: bars per line of every page */
@@ -139,7 +140,7 @@ export function tailOf(pages) {
 // The last few bars go to the page before: its lines take a bar more each by standing closer. All pages before stay as they are.
 // Tried from what is hardly seen to what is seen a little; if nothing helps, everything stays (false)
 function squeeze(osmd, P0, own, N, real, { go, P, set }) {
-  const t = tailOf(P0.map((p) => p.MusicSystems.map((q) => { const a = firstBar(q), z = q.GraphicalMeasures[q.GraphicalMeasures.length - 1][0].parentSourceMeasure.measureListIndex; let n = 0; for (let i = a; i <= z; i++) if (real(i)) n++; return n; }))); if (!t) return false;
+  const t = tailOf(P0.map((p) => p.MusicSystems.map((q) => { const a = firstBar(q), z = lastBar(q); let n = 0; for (let i = a; i <= z; i++) if (real(i)) n++; return n; }))); if (!t) return false;
   const T = P0.length, starts = P0.map((p) => p.MusicSystems.map(firstBar)), from = starts[T - 2][0]; if (own[starts[T - 1][0]] === 2) return false; // a page break set by hand
   const head = own.map(() => 0); starts.slice(0, T - 1).forEach((p, k) => p.forEach((i, j) => { if (i) head[i] = j || !k ? 1 : 2; }));
   const n0 = starts[T - 2].length, t0 = performance.now(), keep = [...starts[T - 2], ...starts[T - 1]].filter((i) => i > from && own[i]), M = osmd.graphic.MeasureList, R = osmd.EngravingRules, room = osmd.sheet.pageWidth - R.PageLeftMargin - R.PageRightMargin - 7;

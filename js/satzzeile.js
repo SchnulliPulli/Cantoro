@@ -74,7 +74,7 @@ export function patchDrawer(osmd) {
   if (!P) return;
   known = true; const f = P.drawMusicSystem;
   P.drawMusicSystem = function (s) {
-    let svg = null; try { svg = this.Backends[0].getContext().svg; } catch (e) { /* no svg */ }
+    let svg = null; try { svg = (this.backend || this.Backends[0]).getContext().svg; } catch (e) { /* no svg */ }
     const n = svg ? svg.childNodes.length : 0, r = f.apply(this, arguments);
     s.__nodes = svg ? [...svg.childNodes].slice(n) : null; s.__svg = svg;
     return r;
@@ -101,9 +101,9 @@ const firstX = (s) => s.StaffLines[0].Measures[0].PositionAndShape.AbsolutePosit
 // osmd: the drawn sheet, second: an engraver of its own for single lines, S: the bars as they are now, ch: the changed ones,
 // win: drawn section, rules: settings of the layout, tick: beginning of a bar. Gives the exchanged bars or false
 export async function redraw({ osmd, second, S, ch, win, zoom, rules, tick }) {
-  const G = osmd.GraphicSheet; if (!G || G.MusicPages.length !== 1) return false;
+  const G = osmd.GraphicSheet; if (!G || !G.MusicPages.length) return false;
   const all = systems(osmd); if (!all.length || all.some((s) => !s.__nodes || !s.__nodes.length)) return false;
-  if (!all[0].__bars) all.forEach((s) => { const m = s.StaffLines[0].Measures.map(idx); s.__bars = [m[0], m[m.length - 1]]; });
+  if (!all[0].__bars) all.forEach((s) => { const m = s.StaffLines[0].Measures.filter((gm) => gm.parentSourceMeasure).map(idx); s.__bars = [m[0], m[m.length - 1]]; });
   const hit = [...new Set(ch.map((m) => all.findIndex((s) => m >= s.__bars[0] && m <= s.__bars[1])).filter((k) => k >= 0))];
   const total = all.reduce((n, s) => n + s.__bars[1] - s.__bars[0] + 1, 0), mine = hit.reduce((n, k) => n + all[k].__bars[1] - all[k].__bars[0] + 1, 0);
   if (!hit.length) return true; // only bars outside the drawn part
@@ -116,25 +116,25 @@ export async function redraw({ osmd, second, S, ch, win, zoom, rules, tick }) {
     second.setOptions({ drawPartNames: k === 0 || /<part-abbreviation>/.test(S.head) });
     await second.load(P.xml); second.zoom = zoom; second.render();
     const got = systems(second); if (got.length !== 1 || !got[0].__nodes || !got[0].__nodes.length) return false;
-    const s = got[0], ms = s.StaffLines[0].Measures.map(idx);
+    const s = got[0], ms = s.StaffLines[0].Measures.filter((gm) => gm.parentSourceMeasure).map(idx);
     if (ms[0] !== a - P.from || ms[ms.length - 1] !== b - P.from || s.StaffLines.length !== old.StaffLines.length || Math.abs(firstX(s) - firstX(old)) > 0.3) return false;
     done.push({ k, s, a, from: P.from, list: second.GraphicSheet.MeasureList, nodes: s.__nodes });
     s.__nodes.forEach((n) => n.remove());
   }
   // all lines fit: exchange them
-  const svg = all[0].__svg;
+  const pageOf = (s) => G.MusicPages.find((q) => q.MusicSystems.includes(s)); // every page is a picture of its own
   for (const d of done) {
-    const old = all[d.k], s = d.s, o = box(old), g = wrap(s); s.__svg = svg; s.__bars = old.__bars;
+    const old = all[d.k], s = d.s, o = box(old), g = wrap(s), svg = old.__svg, pg = pageOf(old), mate = (i) => all[i] && pg.MusicSystems.includes(all[i]) ? all[i] : null; s.__svg = svg; s.__bars = old.__bars;
     g.append(...d.nodes); (old.__g || old.__nodes[0]).before(g); if (old.__g) old.__g.remove(); else old.__nodes.forEach((n) => n.remove());
     s.StaffLines.forEach((l) => l.Measures.forEach((gm) => { gm.__t = tick(d.from); }));
     shift(s, o.y - box(s).y);
     // room to the neighbours: only when it gets tight the lines below move
-    const pg = G.MusicPages[0]; pg.MusicSystems[pg.MusicSystems.indexOf(old)] = s; all[d.k] = s;
-    const prev = d.k ? box(all[d.k - 1]) : null, n0 = box(s), gap = prev ? Math.min(o.a - prev.b, 2.5) : Math.min(0, o.a - 1);
+    pg.MusicSystems[pg.MusicSystems.indexOf(old)] = s; all[d.k] = s;
+    const prev = mate(d.k - 1) ? box(mate(d.k - 1)) : null, n0 = box(s), gap = prev ? Math.min(o.a - prev.b, 2.5) : Math.min(0, o.a - 1);
     const up = prev ? Math.max(0, prev.b + gap - n0.a) : Math.max(0, Math.min(o.a, 1) - n0.a);
-    let grow = 0; const next = all[d.k + 1] && box(all[d.k + 1]);
+    let grow = 0; const next = mate(d.k + 1) && box(mate(d.k + 1));
     if (next) grow = Math.max(0, n0.b + up + Math.min(next.a - o.b, 2.5) - next.a); else grow = Math.max(0, n0.b + up - o.b);
-    shift(s, up); for (let i = d.k + 1; i < all.length; i++) shift(all[i], grow);
+    shift(s, up); for (let i = d.k + 1; mate(i); i++) shift(all[i], grow);
     if (grow) { const v = svg.viewBox.baseVal, f = svg.height.baseVal.value / v.height, h = v.height + grow * U; svg.setAttribute('viewBox', `${v.x} ${v.y} ${v.width} ${h}`); svg.setAttribute('height', h * f); }
     for (let m = s.__bars[0]; m <= s.__bars[1]; m++) G.MeasureList[m] = d.list[m - d.from];
   }

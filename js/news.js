@@ -1,6 +1,10 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 241, items: [
+    'Behoben: Manche Stücke mit Taktwechsel am Zeilenende blieben im Notensatz und in Üben weiß.',
+    'Notensatz: Änderungen in langen Stücken erscheinen etwa siebenmal so schnell, weil nur die geänderte Zeile neu gezeichnet wird.',
+  ] },
   { v: 240, items: [
     'Noten erkennen: neue Ansicht für PDF und Fotos. Eine eigene Leiste über dem Blatt mit Seiten, Größe, ganzer Breite und Vollbild; sie liegt nicht mehr auf den Noten.',
     'Blättern mit Mausrad, Pfeiltasten oder Wischen, größer mit zwei Fingern, Doppeltippen oder Strg und Mausrad. Vergrößerte Seiten werden scharf nachgezeichnet. Am PC sind die kleinen Seitenbilder größer und die Knöpfe beschriftet.',
