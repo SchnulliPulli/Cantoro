@@ -1,6 +1,12 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 238, items: [
+    'Pad-Pult neu geordnet: Es passt jetzt auf jedes Handy, hochkant und quer, ohne Scrollen, und hat einen Knopf für Vollbild. Tempo und Länge der Schleife liegen am Handy hinter dem Regler-Knopf.',
+    'Pads umstellen: lange halten und auf ein anderes Pad ziehen, auch in eine andere Bank. Halten ohne Ziehen öffnet „Belegen“.',
+    'Pad-Pult: Filter, Echo und Hall wirken jetzt auch auf Töne und Akkorde, „Scheiben“ und „Tonleiter“ gehen sofort los.',
+    'Die Tools unter „Mehr“ kannst du in eine eigene Reihenfolge bringen: lange halten und ziehen.',
+  ] },
   { v: 237, items: [
     'Viele Stimmen auf einmal: Der Player rechnet alle Töne jetzt in einem Zug zusammen und braucht dafür deutlich weniger Leistung. Stücke mit acht und mehr Stimmen sollen damit auch am Handy ohne Aussetzer laufen.',
     'Stimmen mit Pause werden nicht mehr von selbst ausgeblendet: Cantoro fragt einmal je Stück und merkt sich die Antwort. Zeilen zum Klatschen stehen nur noch dort, wo wirklich geklatscht wird, auch am Anfang des Stücks.',

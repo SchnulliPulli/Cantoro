@@ -499,16 +499,20 @@ Die vier Balken zeigen den Schnitt deiner letzten fünf Übungstage. Alles wird 
 - **Rhythmus**: Unten wählst du einen fertigen Rhythmus oder tippst eigene Schläge ins Raster. Mit **Mitschreiben** kommt alles dazu, was du beim Abspielen spielst.
 - **In den Notensatz** macht daraus Noten.
 - **In Üben**: Hat ein Stück eine Schlagzeugzeile, steht bei den Abspielknöpfen eine Trommel. Sie öffnet das Schlagzeug über den Noten: Es leuchtet mit, und du kannst mitspielen. „Ton für Ton“ wartet auf deinen Schlag.`, ['Schlagzeug öffnen', 'drums']],
-    ['Pad-Pult', `Zwei Felder mit je sechzehn Pads, die du selbst belegst: mit Trommeln, Tönen, Akkorden oder eigenen Klangdateien. Acht Bänke (A bis H) merken sich je sechzehn Belegungen. Am Handy ist ein Feld zu sehen.
+    ['Pad-Pult', `Zwei Felder mit je sechzehn Pads, die du selbst belegst: mit Trommeln, Tönen, Akkorden oder eigenen Klangdateien. Acht Bänke (A bis H) merken sich je sechzehn Belegungen. Am Handy hochkant ist ein Feld zu sehen, quer beide. Der Knopf oben rechts füllt den ganzen Bildschirm.
 
 - **Belegen** antippen, dann ein Pad: Klang, Name, Farbe, Lautstärke, Tonhöhe, Anfang und Ende. Pads mit derselben **Gruppe** beenden sich gegenseitig. Am PC ziehst du Klangdateien einfach auf ein Pad.
+- **Umstellen**: Ein Pad lange halten und auf ein anderes ziehen, dann tauschen beide ihren Platz. Über einem Buchstaben oben kurz warten, um in eine andere Bank zu kommen. Halten ohne Ziehen öffnet **Belegen**.
+- **Regler-Knopf oben**: Tempo, Länge, Raster und Klick der Schleife (am PC immer zu sehen).
 - **Abspielen**: einmal ganz, solange gehalten oder als Schleife, die ein Antippen startet und das nächste beendet. Läuft der Takt, beginnt sie mit dem nächsten Takt.
-- Unter den Pads: **Wirbel** wiederholt den Klang im Takt, solange du hältst. **Scheiben** teilt die zuletzt gespielte Klangdatei in sechzehn Stücke. **Tonleiter** spielt den zuletzt gespielten Klang in sechzehn Tonhöhen.
+- Unter den Pads: **Wirbel** wiederholt den Klang im Takt, solange du hältst. **Scheiben** teilt die zuletzt gespielte Klangdatei in sechzehn Stücke. **Tonleiter** spielt den zuletzt gespielten Klang in sechzehn Tonhöhen. Wurde noch nichts gespielt, gilt das erste passende Pad der Bank.
 - **Filter, Echo und Hall** wirken auf alles. Doppelklick stellt einen Regler zurück.
 - **Aufnehmen** schreibt in einer Schleife von 1 bis 8 Takten mit, was du spielst, jede Runde kommt dazu. Der Pfeil nimmt die letzte Aufnahme weg.
 - Spielen kannst du auch mit der PC-Tastatur (die Zeichen stehen auf den Pads) oder einem Pad-Gerät über MIDI. **Taste zuweisen** legt eine andere Taste fest.
 
-Belegung und Klänge liegen auf diesem Gerät. Sie sind noch nicht Teil der Sicherung.`, ['Pad-Pult öffnen', 'pads']],
+Belegung und Klänge liegen auf diesem Gerät. Sie sind noch nicht Teil der Sicherung.
+
+Die Reihenfolge der Tools änderst du genauso: unter „Mehr“ oder in der Leiste oben eines lange halten und ziehen.`, ['Pad-Pult öffnen', 'pads']],
   ] },
   { id: 'data', ico: 'lock', name: 'Sichern & mehrere Geräte', sub: 'Wo deine Noten liegen und wie sie sicher sind', items: [
     ['Wo alles liegt', `Deine Noten liegen auf deinem Gerät, im Speicher des Browsers oder der App. Es gibt kein Konto. **Löschst du die Browserdaten, sind sie weg.** Richte deshalb eine Sicherung ein.`, ['Einstellungen', 'settings']],

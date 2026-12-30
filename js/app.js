@@ -3158,6 +3158,7 @@ function reloadApp() {
   const d = libDialog('Seite neu laden?', `<p>${esc(why)}</p><p class="muted small">Danach geht es an derselben Stelle weiter.</p>`, go); d.classList.add('rl-dlg'); d.querySelector('[data-ok]').textContent = 'Neu laden'; d.querySelector('[data-x]').focus();
 }
 addEventListener('beforeunload', (e) => { if (leaving) return; let why = ''; try { why = openNow(); } catch (err) { /* still starting */ } if (why) { saveSession(); e.preventDefault(); e.returnValue = ''; } });
+import('./umstellen.js').then((U) => U.setupOrder({ boxes: [$('toolsBar'), document.querySelector('#menu .menu-tools')], get: () => settings.toolOrder, set: (l) => { settings.toolOrder = l; saveSettings(); } })).catch(() => {});
 $('tabMore').onclick = () => openMenu($('menu').classList.contains('hidden'));
 $('bnMore').onclick = () => openMenu(true);
 $('reloadBtn').onclick = () => reloadApp();
@@ -7346,10 +7347,11 @@ let pult = null;
 function openPads() {
   return import('./padpult.js').then((P) => {
     if (!pult) pult = window.__pult = P.setupPult({
-      box: $('tab-pads'), engine, settings, save: saveSettings, ico, esc, toast, keyName: pcKeyName, instruments: INSTRUMENTS,
+      box: $('tab-pads'), engine, settings, full: (on) => { $('app').classList.toggle('pp-full', on); if (on || document.fullscreenElement) toggleFullscreen(on, false); }, save: saveSettings, ico, esc, toast, keyName: pcKeyName, instruments: INSTRUMENTS,
       kv: { get: (k) => store.get('kv', k).then((r) => r && r.val), put: (k, val) => store.put('kv', { k, val }), del: (k) => store.del('kv', k), keys: async (p) => (await store.keys('kv')).filter((k) => String(k).startsWith(p)) },
       sounds: async () => { const l = (await store.all('recordings')).filter((r) => r.blob).sort((a, b) => (b.created || 0) - (a.created || 0)); if (!l.length) { toast('Es gibt noch keine Tonspuren an deinen Stücken und keine Aufnahmen.', 2800); return null; } return new Promise((ok) => { const d = libDialog('Welcher Klang?', `<div class="pc-l">${l.slice(0, 200).map((r, i) => `<button class="btn" data-i="${i}">${esc(r.name || 'Aufnahme')}</button>`).join('')}</div>`, () => false); d.querySelector('[data-ok]').remove(); d.addEventListener('click', (e) => { const b = e.target.closest('[data-i]'); if (b) { const r = l[+b.dataset.i]; d.remove(); ok(new File([r.blob], r.name || 'Aufnahme')); } else if (e.target === d || e.target.closest('[data-x]')) { d.remove(); ok(null); } }); }); },
     });
+    document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) pult.small(); });
     if (activeTab === 'pads') return pult.show();
   }).catch((e) => toast('Das Pad-Pult lädt gerade nicht: ' + e.message, 4000));
 }
