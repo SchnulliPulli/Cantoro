@@ -1,6 +1,7 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 228, items: ['Notensatz: Zwei Stimmen, die in einer Zeile stehen (zum Beispiel Sopran und Alt), bekommen auf Wunsch eigene Zeilen: Stück → Stimmen auf Zeilen verteilen. Du wählst für jede Zeile einzeln, und zurück geht es genauso.'] },
   { v: 227, items: ['Noten erkennen: „Berichtigte Takte zum Trainieren“ steht nur noch einmal unter der Liste.'] },
   { v: 226, items: [
     'Noten erkennen: Ein Klavier unter Singstimmen steht jetzt immer als eigenes System ganz unten. Solo, Kinderchor und Chor werden auch dann richtig zugeordnet, wenn sie von Zeile zu Zeile wechseln.',

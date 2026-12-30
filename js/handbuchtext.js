@@ -311,6 +311,12 @@ Der **Pfeil** neben den Reitern zeigt alle Werkzeuge auf einmal, mit Überschrif
     ['Liedtext', `Note wählen, \`L\` drücken oder **Text → Liedtext**. Silben mit Bindestrich trennen, \`Enter\` geht zur nächsten Note. Mehrere Strophen wählst du daneben. Ein ganzer Text lässt sich auch auf einmal einfügen.
 
 Steht der Text nur bei einer von zwei Stimmen, die zusammen singen: Rechtsklick oder langes Drücken auf eine Note, dann **Text & Verzierung → Text in Stimmen ohne Text übernehmen**.`],
+    ['Zwei Stimmen einer Zeile trennen', `In Chornoten stehen Sopran und Alt oft in einer Zeile. **Stück → Stimmen auf Zeilen verteilen** gibt jeder Stimme eine eigene. Du entscheidest für jede Zeile einzeln und kannst die Namen gleich ändern.
+
+- Steht im Blatt nur eine Stimme, singen beide dasselbe. Der Schalter im Fenster macht daraus Pausen für die untere Stimme. Gedruckte Pausen bleiben Pausen.
+- Liedtext und Dynamik, die nur einmal gedruckt sind, bekommen beide.
+- **Mit der Zeile darunter zusammen** macht aus zwei Zeilen wieder eine.
+- Das Klavier bleibt immer zusammen. Danach kannst du in **Üben** jede Stimme einzeln hören, stummschalten und mitsingen.`],
     ['Takte, Tonart, Wiederholungen', 'Im Reiter **Takt** änderst du Tonart, Taktart und Tempo ab jeder Stelle. Hier stehen auch Auftakt, Wiederholungen, Klammern, D. C. und D. S., Umbrüche und Takte einfügen oder löschen.'],
     ['Oktavklammern (8va, 8vb)', `Stehen Noten auf vielen Hilfslinien, wähle sie aus und tippe im Reiter **Vortrag** auf **8va** (über den Noten) oder **8vb** (darunter). Sie stehen dann eine Oktave tiefer oder höher, klingen aber wie vorher. **15ma** und **15mb** verschieben um zwei Oktaven. Noch einmal antippen entfernt die Klammer.`],
     ['Faulenzer (Takt wiederholen)', `\`%\` oder **Takt → Takte … → Faulenzer** schreibt das Zeichen für „Takt davor wiederholen“. Ohne Auswahl kommt es in den nächsten Takt, mehrmals drücken setzt mehrere. Änderst du den Takt davor, spielt der Faulenzer die neuen Noten mit. Noch einmal auf einen gewählten Faulenzer schreibt die Noten wieder aus.`],

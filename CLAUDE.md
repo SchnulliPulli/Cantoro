@@ -29,6 +29,7 @@ Anleitung: `tests/scan/README.md`. Kurz:
 | `js/omrscore.js` | aus Zeichen werden Takte: Rhythmus, Triolen, Stimmen, Bögen |
 | `js/omrblock.js`, `js/strophen.js` | Lieder einer Seite trennen, Textblöcke mit Strophen, Angaben zu Text und Melodie; Strophen unter die Noten oder ausgeschrieben (Test: `node tests/strophen.test.mjs`) |
 | `js/gleichtext.js` | Text, der einmal für zwei Stimmen gedruckt ist, auch der Stimme darunter geben; was eine von zwei gleichen Textzeilen verloren hat, aus der anderen ergänzen (Test: `node tests/gleichtext.test.mjs`) |
+| `js/aufteilen.js` | „Stimmen auf Zeilen verteilen“ im Notensatz: eine Zeile mit mehreren Stimmen wird zu eigenen Zeilen und zurück, nur auf Wunsch. Nicht gedruckte Pause (`e.hid`) = beide singen dasselbe. Danach `sc.scan.lines`: keine Trainingspaare mehr aus diesem Stück (Test: `node tests/aufteilen.test.mjs`) |
 | `js/omrpartitur.js` | Orchesterpartituren: Namen am Rand jeder Zeile (`text.rows`) und feste Reihenfolge der Partitur ordnen die Zeilen den Stimmen zu; „Nur die Singstimmen“ |
 | `js/omrklavier.js` | Singstimmen mit Klavier: die zwei untersten Zeilen sind immer das Klavier, die übrigen finden ihre Stimme an Schlüssel und Namen am Rand (Test: `node tests/klavier.test.mjs`) |
 | `js/omrteile.js` | Werke aus mehreren Teilen: Titel über einer Zeile (`meas[m].head`), Lesezeichen (Test: `node tests/teile.test.mjs`) |

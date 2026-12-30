@@ -2896,7 +2896,7 @@ const LAYERS = [
   ['#demoDlg', () => document.querySelector('#demoDlg [data-x]').click()], ['#coRun', () => coach.close()], ['#handbuch', () => hb.back()], ['#popMenu', () => closePop()], ['#dtMenu', hideEl('dtMenu')], ['#edCtx', () => closeEdCtx()], ['#cmdPal', () => closeCmd()],
   ['.lib-dlg', () => { const d = [...document.querySelectorAll('.lib-dlg')].pop(), x = d.querySelector('[data-x]'); if (x) x.click(); else d.remove(); }],
   ['#menu', () => openMenu(false)], ['#help', () => toggleHelp(false)], ['#verDlg', () => closeVersions()], ['#a2n', () => $('a2nX').click()], ['#edNewDlg', hideEl('edNewDlg')],
-  ['#edKeyDlg', () => closeKeyDlg()], ['.pgx-dlg', () => document.querySelector('.pgx-dlg [data-x]').click()], ['#edProps', () => openProps(false)], ['#docView.edit', () => docView.setEdit(false)], ['#docView.stage', () => (docView.over ? docView.setOver(false) : docView.perf ? docView.setPerf(false) : singHome())], ['#viewMenu', () => viewMenu(false)], ['#moreRow', () => showOpts(false)],
+  ['#edKeyDlg', () => closeKeyDlg()], ['.ln-dlg', () => document.querySelector('.ln-dlg [data-x]').click()], ['.pgx-dlg', () => document.querySelector('.pgx-dlg [data-x]').click()], ['#edProps', () => openProps(false)], ['#docView.edit', () => docView.setEdit(false)], ['#docView.stage', () => (docView.over ? docView.setOver(false) : docView.perf ? docView.setPerf(false) : singHome())], ['#viewMenu', () => viewMenu(false)], ['#moreRow', () => showOpts(false)],
   ['#library', hideEl('library'), () => activeTab !== 'sing' && score.steps.length > 0],
 ];
 const openLayers = () => LAYERS.filter(([q, , on]) => { const e = document.querySelector(q); return e && !e.classList.contains('hidden') && e.getClientRects().length && (!on || on()); });
@@ -5450,6 +5450,7 @@ addEventListener('resize', closePop);
 $('edFileBtn').onclick = (e) => popMenu(e.currentTarget, [
   ['text', 'Titel, Tonart, Taktart …', '', () => openProps(true, 'piece')],
   ['sliders', 'Instrumente &amp; Systeme …', '', () => openProps(true, 'parts')],
+  ['split', 'Stimmen auf Zeilen verteilen …', '', () => linesDialog()],
   '-', ['plus', 'Neues Stück …', 'Alt+N', () => openNewDlg()], ['folder', 'Datei öffnen …', '', () => $('edOpen').click()], ['book', 'In Dateien speichern', 'Strg+S', () => $('edSave').click()], ['clock', 'Versionen …', '', () => openVersions()],
   ['volume', 'Wiedergabe (Swing, Ausdruck) …', '', () => openProps(true, 'play')],
   '-', ['download', 'Exportieren und drucken …', '', () => openProps(true, 'pdf')],
@@ -6575,6 +6576,17 @@ function toggleConcert() {
   toast(isWritten(editor.sc) ? 'Notiert: transponierende Instrumente wie in ihrer Stimme' : 'Klingend: alle Instrumente in tatsächlicher Tonhöhe', 1800);
 }
 $('edConcert').onclick = toggleConcert;
+// two voices of one line on lines of their own, or back into one (js/aufteilen.js)
+async function linesDialog(at = null) {
+  if (document.querySelector('.ln-dlg')) return; const id = editor.sc.scan && editor.sc.scan.id;
+  if (id && omr.live && omr.live.id === id) { toast('Dieses Stück wird noch gelesen. Danach kannst du die Stimmen verteilen.', 3000); return; }
+  const M = await import('./aufteilen.js'), sc = editor.sc;
+  M.openLines({ sc, esc, ico, at, done: (plan, both) => {
+    if (editor.sc !== sc) { toast('Inzwischen ist ein anderes Stück offen.', 2500); return; }
+    editor.stopPlay(); editor.snapshot(); const n = M.arrangeLines(sc, plan, both); if (!n) { editor.undoStack.pop(); return; }
+    editor.staff = editor.voice = 0; editor.sel = -1; editor.anchor = null; editor.msel = []; editor.solo = null; editor.changed(); toast('Die Zeilen sind neu verteilt. Rückgängig geht jederzeit.', 2600);
+  } });
+}
 function renderParts() {
   const ps = editor.sc.parts;
   $('edParts').innerHTML = ps.map((p, i) => `<div class="ed-part" data-pi="${i}"><input type="text" value="${esc(p.name)}" data-pname="${i}" aria-label="Name" placeholder="Name"><span class="muted">${p.staves.map((s) => CLEFS[s.clef] || s.clef).join(' + ')}</span><select data-ptrans="${i}" title="Transposition: in welcher Stimmung das Instrument notiert wird" aria-label="Transposition">${transOpts(p.trans)}</select>${p.staves.length === 1 ? `<select data-ptab="${i}" title="Tabulatur unter den Noten (Bünde und Saiten werden automatisch gewählt)" aria-label="Tabulatur"><option value="">ohne Tabulatur</option>${Object.entries(TAB_TUNINGS).map(([k, t]) => `<option value="${k}"${p.tab === k ? ' selected' : ''}>TAB ${esc(t.name)}</option>`).join('')}</select>` : ''}
@@ -6597,6 +6609,7 @@ $('edParts').addEventListener('click', (e) => {
     editor.snapshot(); ps.splice(i, 1); editor.staff = 0; editor.voice = 0; editor.sel = editor.ev.length - 1; editor.changed(); renderParts();
   }
 });
+$('edLines').onclick = () => { openProps(false); linesDialog(); };
 $('edAddPart').onclick = () => {
   const [name, clefs, tid, extra] = ED_INSTR[+$('edAddInst').value];
   editor.snapshot();
@@ -6784,6 +6797,7 @@ cmd('audio', 'Datei', 'Als Audio speichern: MP3, WAV, Übe-Dateien je Stimme', (
 cmd('metroPlay', 'Wiedergabe', 'Metronom bei Wiedergabe an/aus', () => { editor.metro = !editor.metro; toast('Metronom bei Wiedergabe: ' + (editor.metro ? 'an' : 'aus'), 1200); });
 cmd('solo', 'Wiedergabe', 'Nur aktuelles System abspielen (Solo) an/aus', () => { editor.solo = editor.solo == null ? editor.staff : null; toast(editor.solo == null ? 'Solo aus – alle Systeme' : 'Solo: nur System ' + (editor.solo + 1), 1400); });
 cmd('props', 'Stück', 'Titel, Tonart, Taktart, Instrumente …', () => openProps(true));
+cmd('lines', 'Stück', 'Stimmen auf Zeilen verteilen: zwei Stimmen einer Zeile trennen oder zusammenlegen', () => linesDialog(editor.staff));
 cmd('satb', 'Stück', 'Chorsatz (SATB) aus der Melodie erstellen', () => openArrange('satb'));
 cmd('tonstudio', 'Stück', 'Audio bearbeiten: aufnehmen, schneiden, Spuren mischen …', () => showTab('audio'));
 cmd('arrange', 'Stück', 'Arrangieren: für Chor, Klavier oder Ensemble setzen …', () => showTab('arrange'));
@@ -9385,7 +9399,7 @@ function edCtxItems(kind) {
     sub('Dynamik', [...DYNS.map((d) => it('dyn:' + d, d)), '-', it('cresc', 'Crescendo'), it('dim', 'Diminuendo'), it('pedal', 'Pedal')]),
     sub('Auswahl', [it('similar', 'Ähnliche Noten …'), it('selSame', 'Gleiche Tonhöhe'), it('selSamePc', 'Gleicher Tonname'), it('selMeas', 'Ganzer Takt'), it('selAll', 'Alles'), '-', it('durDouble', 'Notenwerte verdoppeln'), it('durHalf', 'Notenwerte halbieren'), it('invert', 'Umkehren'), it('retro', 'Krebs')]),
     sub('Werkzeuge', EXTRA_MENU.filter((q) => CMDS.some((c) => c.id === q)).map((q) => it(q))),
-    sub('Text & Verzierung', [it('lyric', 'Liedtext …'), it('lyrShare', 'Text in Stimmen ohne Text übernehmen'), it('chordsym', 'Akkordsymbol …'), it('grace', 'Vorschlagsnote'), it('grace2', 'Langer Vorschlag')]),
+    sub('Text & Verzierung', [it('lyric', 'Liedtext …'), it('lyrShare', 'Text in Stimmen ohne Text übernehmen'), it('lines', 'Stimmen auf Zeilen verteilen …'), it('chordsym', 'Akkordsymbol …'), it('grace', 'Vorschlagsnote'), it('grace2', 'Langer Vorschlag')]),
     '-', ...clip,
     '-', meas, bars, jumps,
     '-', it('rest', 'In Pause umwandeln'), it('del', 'Löschen'), it('props', 'Eigenschaften …'),

@@ -32,7 +32,7 @@ function oldBars(a, A, b, B) {
 }
 /** bars that are different from what was read and not collected yet, wherever they were changed: { list: [{ gi, m, k, sig }], of: number of all bars } */
 export async function laterBars(sc) {
-  await line; const S = sc.scan, r = S && S.id && (await getScan(S.id)); if (!r || !r.first) return null; const first = JSON.parse(r.first); if (!first.scan || !first.scan.bars) return null;
+  await line; const S = sc.scan, r = S && S.id && !S.lines && (await getScan(S.id)); if (!r || !r.first) return null; const first = JSON.parse(r.first); if (!first.scan || !first.scan.bars) return null;
   const A = layout(first), B = layout(sc), list = []; if (A.staves.length !== B.staves.length || A.nMeas !== first.scan.bars.length) return { list, of: 0 };
   let c = null, C = null; try { c = fromMusicXML(toMusicXML(first)); C = layout(c); if (C.nMeas !== A.nMeas || C.staves.length !== A.staves.length) C = null; } catch (e) { /* only compared with the reading itself */ } // a piece from the files has been through a file
   const at = oldBars(first, A, sc, B), kept = new Map((await allLern()).map((q) => [q.id, q])), no = r.no || {};
@@ -48,7 +48,7 @@ let line = Promise.resolve();
 // list: [{ gi, m }]; how: 'fix' put right, 'ok' confirmed, 'back' undone: only takes away what is as it was read. by: 'ki' a language model
 // read it and the user compared it with the sheet (js/kiui.js), so that training can leave it out. bitmap(im, x, y, w, h) gives a piece of a page
 export function keepBars(sc, imgs, list, how, bitmap, by = null) {
-  const S = sc.scan; if (!S || !S.id || !S.bars || !imgs || !list.length) return line;
+  const S = sc.scan; if (!S || !S.id || !S.bars || S.lines || !imgs || !list.length) return line;
   const now = JSON.parse(JSON.stringify(sc));
   return (line = line.then(async () => {
     const L = layout(now), late = list.every((q) => q.k != null); if (!late && L.nMeas !== S.bars.length) return; // bars were put in or taken out: the places do not fit any more
