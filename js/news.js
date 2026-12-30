@@ -1,6 +1,11 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 224, items: [
+    'Notensatz: Ein geöffnetes Stück zeigt jetzt den Anfang, nicht mehr die letzten Takte.',
+    'Notensatz: Selbst getrennte oder verbundene Balken, leere Takte am Ende und die Taktart eines geteilten ersten Takts bleiben nach dem Speichern und Öffnen erhalten.',
+    'Notensatz: „Takt am Ende anhängen“ legt immer einen neuen Takt an. Wird eine Note zur Pause, verschwindet auch ihre Silbe. Geht ein Haltebogen oder Arpeggio nicht, steht jetzt da, warum.',
+  ] },
   { v: 223, items: [
     'PC: Während Noten erkannt werden, bleibt die App deutlich flüssiger. Die schwere Arbeit läuft im Hintergrund und macht Platz, sobald du etwas tust.',
     'Noten erkennen: Taktzahlen auch aus Notenprogrammen mit großen Ziffern, Liedtext mit weniger Fehlern und in mehreren Sprachen, doppelt gelesene Zeilen fallen weg. Stimmen heißen jetzt Sopran, Alt, Tenor, Bass, Solo oder Melodie statt Stimme 1 bis 6.',

@@ -778,6 +778,16 @@ function beamPlan(ps, tgs, t0, ts) {
   });
   return out;
 }
+// a file of ours: beams that were cut or joined by hand are found again where they differ from the usual ones
+function ownBeams(sc) {
+  const L = layout(sc), M = sc.meas || {}; let ts = [sc.beats, sc.beatType]; const times = L.mStart.map((_, m) => (ts = (M[m] && M[m].time) || ts)), on = (x) => /continue|end/.test(x || '');
+  L.staves.forEach(({ s }, gi) => VKEY.forEach((k, v) => {
+    const list = s[k], ps = list && L.pv[v] && L.pv[v][gi]; if (!ps || !ps.some((q) => q.e._b != null)) return;
+    const tgs = tupGroups(list), bars = new Map(); for (const q of ps) { const m = L.measAt(q.t); (bars.get(m) || bars.set(m, []).get(m)).push(q); }
+    for (const [m, l] of bars) { const plan = beamPlan(l, tgs, L.mStart[m], times[m]); for (const q of l) { if (q.e._b == null || !q.first) continue; const want = on(q.e._b), have = on((/number="1">(\w+)/.exec(plan.get(q) || '') || [])[1]); if (want !== have) q.e.bm = want ? 'join' : 'break'; } }
+    for (const e of list) delete e._b;
+  }));
+}
 // where the labels of the analysis go: under the note that begins there (or sounds there) in their staff
 function anaPlaces(sc, L) {
   const at = new Map(), verse = {};
@@ -1165,7 +1175,7 @@ export function fromMusicXML(xml) {
   doc.querySelectorAll('score-part').forEach((sp) => { names[sp.id] = txt(sp, 'part-name'); sp.querySelectorAll('midi-instrument').forEach((mi) => { const u = +txt(mi, 'midi-unpitched'); if (u) drumNo[mi.getAttribute('id')] = u - 1; }); });
   const typeToDur = { whole: 'w', half: 'h', quarter: 'q', eighth: 'e', '16th': 's', '32nd': 't', '64th': 'x', breve: 'w' };
   const MA = (m) => sc.meas[m] || (sc.meas[m] = {}); let tempo0 = false;
-  let first = true, nMeasImported = 0;
+  let first = true, nMeasImported = 0, timeAt0 = false; const own = /^Cantoro$/i.test((txt(doc, 'software') || '').trim());
   doc.querySelectorAll('part').forEach((part) => {
     let divisions = 1, nStaves = 1;
     const staves = [];
@@ -1201,7 +1211,7 @@ export function fromMusicXML(xml) {
           if (txt(el, 'time > beats')) {
             const t = [parseInt(txt(el, 'time > beats'), 10) || 4, +txt(el, 'time > beat-type') || 4];
             if (el.querySelector('time').getAttribute('print-object') === 'no') { if (t[0] !== time[0] || t[1] !== time[1]) { cadHere = measLenOf(t[0], t[1]); if (first) MA(mi).cad = cadHere; } } else {
-            if (first) { if (mi === 0) { sc.beats = t[0]; sc.beatType = t[1]; } else if (t[0] !== time[0] || t[1] !== time[1]) MA(mi).time = t; }
+            if (first) { if (mi === 0) { sc.beats = t[0]; sc.beatType = t[1]; timeAt0 = true; } else if (t[0] !== time[0] || t[1] !== time[1]) MA(mi).time = t; }
             time = t; }
           }
           el.querySelectorAll('clef').forEach((c) => {
@@ -1364,6 +1374,7 @@ export function fromMusicXML(xml) {
         }
         const ev = { d: d || 'e', dots, rest: isRest, n: isRest ? [] : [{ m: midi, p: Math.max(-2, Math.min(2, Math.round(alter) || 0)), ...cau(), ...nt }], ...unseen };
         if (el.querySelector('cue')) ev.cue = true;
+        if (own && !isRest && !isGrace) { const bm = el.querySelector('beam[number="1"]'); ev._b = bm ? bm.textContent.trim() : ''; }
         if (two) { if (trm.getAttribute('type') === 'start') ev.trS = Math.max(1, Math.min(4, +trm.textContent || 3)); else ev.trE = true; }
         if (trm && !isRest && (trm.getAttribute('type') || 'single') === 'single' && +trm.textContent > 0) ev.trem = Math.min(4, +trm.textContent);
         if (st !== st0 && !isRest) ev.xs = st0 - st;
@@ -1422,6 +1433,16 @@ export function fromMusicXML(xml) {
   if (lastM >= 0 && sc.meas[lastM].bar === 'final' && lastM === nMeasImported - 1) delete sc.meas[lastM].bar;
   Object.keys(sc.meas).forEach((k) => { if (!Object.keys(sc.meas[k]).length) delete sc.meas[k]; });
   if (!sc.parts.length) throw new Error('Keine Stimmen gefunden');
+  // a free first bar (split, cadenza): the metre stands at the bar after it
+  if (sc.meas[0] && sc.meas[0].cad && !timeAt0) { const k = Object.keys(sc.meas).map(Number).sort((a, b) => a - b).find((i) => sc.meas[i].time); if (k) { [sc.beats, sc.beatType] = sc.meas[k].time; delete sc.meas[k].time; if (!Object.keys(sc.meas[k]).length) delete sc.meas[k]; } }
+  if (own) ownBeams(sc);
+  // empty bars at the end belong to the piece
+  { const L = layout(sc), st = sc.parts[0].staves[0];
+    if (L.nMeas < nMeasImported) {
+      let T = 1, MS = measures(sc, 1); while (MS.n < nMeasImported) MS = measures(sc, T *= 2);
+      let t = st.ev.reduce((a, e) => a + evLen(e), 0);
+      for (let m = 0; m < nMeasImported; m++) { const end = MS.starts[m] + MS.lens[m]; if (end > t) { st.ev.push(...decompose(end - t).map((p) => ({ d: p.d, dots: p.dots, rest: true, n: [] }))); t = end; } }
+    } }
   // lines of a printed edition: kept, but not forced on every screen
   if (Object.values(sc.meas).some((a) => a && a.brk) && !/Cantoro/.test(txt(doc, 'encoding software'))) sc.flow = true;
   return sc;
@@ -1747,7 +1768,7 @@ export class Editor {
     this.staff = Math.min(st.staff || 0, this.staves.length - 1);
     this.voice = st.voice || 0;
     this.verse = st.verse || 1;
-    this.sel = st.sel != null ? Math.min(st.sel, this.ev.length - 1) : this.ev.length - 1;
+    this.sel = st.sel != null ? Math.min(st.sel, this.ev.length - 1) : this.startSel();
     this.undoStack = st.undo || []; this.redoStack = st.redo || [];
     if (st.zoom) this.zoom = st.zoom;
     this.anchor = null; this.pre = null; this.marks = []; this.msel = [];
@@ -1827,7 +1848,9 @@ export class Editor {
   }
   changed(noRender) { this.splitAtBars(); this.validateMulti(); this.marks = []; this.save(); if (!noRender) this.render(); this.hooks.onEdit && this.hooks.onEdit(); this.hooks.onChange && this.hooks.onChange(); }
   notify() { this.hooks.onChange && this.hooks.onChange(); }
-  setScore(sc) { this.snapshot(); this.sc = sc; this.msPerBar = 0; this.staff = 0; this.voice = 0; this.sel = this.ev.length - 1; this.anchor = null; this.msel = []; this.pre = null; this.changed(); this.hooks.onPre && this.hooks.onPre(); }
+  // a piece that is opened shows its first bar, not its last
+  startSel() { return this.ev.length && !this.ev[0].rest ? 0 : -1; }
+  setScore(sc) { this.snapshot(); this.sc = sc; this.msPerBar = 0; this.staff = 0; this.voice = 0; this.sel = this.startSel(); this.anchor = null; this.msel = []; this.pre = null; this.changed(); this.hooks.onPre && this.hooks.onPre(); }
 
   // ----- rendering -----
   // score shown on screen: the real one plus the grey pre-entry after the selection
@@ -3059,6 +3082,7 @@ export class Editor {
     const nx = this.ev[this.sel + 1];
     const same = nx && !nx.rest && nx.n.length && e.n.every((n) => nx.n.some((q) => q.m === n.m));
     if (e.tie || same) { this.snapshot(); e.n.forEach((n) => { delete n.nt; }); if (e.tie) delete e.tie; else e.tie = true; this.changed(); return; }
+    if (nx && !nx.rest) { this.hooks.toast && this.hooks.toast('Ein Haltebogen verbindet zwei gleiche Töne. Die nächste Note ist eine andere. Für verschiedene Töne: Bindebogen (S).', 3600); return; }
     const i = this.sel;
     const keepSel = this.selByUser;
     this.selByUser = false; // the new note goes after the selected one
@@ -3068,6 +3092,7 @@ export class Editor {
   toggleArt(a) {
     const ts = this.targets();
     if (!ts.length) return;
+    if (a === 'arpeggiate' && !ts.some((e) => e.n.length > 1 || (e.art || []).includes(a))) { this.hooks.toast && this.hooks.toast('Ein Arpeggio braucht einen Akkord. Weitere Töne: Umschalt + Buchstabe oder „Akkord“.', 3200); return; }
     this.snapshot();
     const down = a === 'arpeggiate' && (ts[0].art || []).includes(a) && !ts[0].arD; // upwards, again = downwards, again = off
     const on = down || !(ts[0].art || []).includes(a);
@@ -3318,7 +3343,12 @@ export class Editor {
     const r = svg.getBoundingClientRect(), u = 10 * this.osmd.zoom, ys = it.map((x) => x.y);
     return { x: r.left + it[0].x * u, top: r.top + Math.min(...ys) * u, bottom: r.top + Math.max(...ys) * u };
   }
-  toRest() { const ts = this.targets(); if (!ts.length) return; this.snapshot(); const toR = !ts[0].rest; ts.forEach((e) => { e.rest = toR; if (toR) { e.n = []; delete e.tie; } else e.n = [{ m: this.refPitch(), p: 0 }]; }); this.changed(); }
+  toRest() {
+    const ts = this.targets().filter((e) => !e.gr); if (!ts.length) return; this.snapshot(); const toR = !ts[0].rest;
+    ts.forEach((e) => { e.rest = toR; if (toR) { e.n = []; Object.keys(e).forEach((k) => { if (/^ly/.test(k) || ['tie', 'art', 'arD', 'fing', 'gl', 'sl', 'bm', 'trem', 'cue'].includes(k)) delete e[k]; }); } else e.n = [{ m: this.refPitch(), p: 0 }]; });
+    if (toR) this.staves.forEach((s) => VKEY.forEach((k) => (s[k] || []).forEach((e, i, l) => { if (e.tie && l[i + 1] && l[i + 1].rest) delete e.tie; }))); // no tie into the silence
+    this.changed();
+  }
   // notes become rests, so everything behind them stays in its measure; at the very end of the
   // staff they are really removed (typing back). Strg+Entf removes whole measures.
   del() {
@@ -3438,14 +3468,14 @@ export class Editor {
     Object.assign(this.sc, p);
     this.changed();
   }
+  // a bar more at the end of the piece (not of this staff: another one may be longer, or its last rests are not written)
   addMeasureRests(n = 1) {
     this.snapshot();
-    const t = this.timeOf(this.staff, this.ev.length - 1, this.voice);
-    const MS = measures(this.sc, t + (n + 2) * 16 * DIV);
-    const m = measIdx(MS, t);
-    const fill = MS.starts[m + n] - t;
-    decompose(fill).forEach((p) => this.ev.push({ d: p.d, dots: p.dots, rest: true, n: [] }));
-    this.sel = this.ev.length - 1;
+    const len = (l) => (l || []).reduce((a, e) => a + evLen(e), 0), total = Math.max(0, ...this.staves.map((s) => Math.max(...VKEY.map((k) => len(s[k])))));
+    const ev = this.staves[this.staff].ev, t = len(ev), have = total ? measures(this.sc, total).n : 0;
+    const MS = measures(this.sc, total + (n + 2) * 16 * DIV), end = MS.starts[have + n];
+    for (let m = 0; m < have + n; m++) { const a = Math.max(t, MS.starts[m]), b = MS.starts[m + 1]; if (b > a) decompose(b - a).forEach((p) => ev.push({ d: p.d, dots: p.dots, rest: true, n: [] })); }
+    this.sel = this.voice ? this.indexAt(this.staff, end, this.voice) : ev.length - 1;
     this.anchor = null;
     this.changed();
   }

@@ -1,0 +1,29 @@
+// Notensatz: Was im Editor gesetzt ist, steht nach dem Speichern (MusicXML) und Öffnen noch da.
+// Läuft im Browser (MusicXML lesen geht nur dort); ohne Playwright wird der Test ausgelassen.
+import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+let pw; for (const at of [import.meta.url, new URL('./scan/x.js', import.meta.url)]) for (const n of ['playwright', 'playwright-core']) try { pw = pw || createRequire(at)(n); } catch { /* nächster */ }
+if (!pw) { console.log('satz: ausgelassen, Playwright fehlt (npm install in tests/scan)'); process.exit(0); }
+const root = new URL('../', import.meta.url), type = { js: 'text/javascript', html: 'text/html' };
+const srv = createServer(async (q, r) => { const f = q.url.slice(1).split('?')[0]; if (f === 'leer.html') { r.writeHead(200, { 'content-type': 'text/html' }); r.end('<!doctype html>'); return; } try { const d = await readFile(new URL(f, root)); r.writeHead(200, { 'content-type': type[f.split('.').pop()] || 'application/octet-stream' }); r.end(d); } catch { r.writeHead(404); r.end(); } });
+await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+const run = async () => {
+  const { newScore, toMusicXML, fromMusicXML, layout } = await import('/js/editor.js');
+  const assert = { ok: (x, m) => { if (!x) throw new Error(m); }, equal: (a, b, m = '') => { if (a !== b) throw new Error(`${m}: ${a} statt ${b}`); }, deepEqual: (a, b) => assert.equal(JSON.stringify(a), JSON.stringify(b)) };
+  const N = (d, x = {}) => ({ d, dots: 0, rest: false, n: [{ m: 71, p: 0 }], ...x });
+  const piece = (ev, [b, bt] = [4, 4], meas) => { const s = newScore('voice'); s.parts = [{ name: 'A', staves: [{ clef: 'G', ev }] }]; s.beats = b; s.beatType = bt; if (meas) s.meas = meas; return s; };
+  const again = (s) => fromMusicXML(toMusicXML(s)), beams = (s) => [...toMusicXML(s).matchAll(/<beam number="1">(\w)/g)].map((m) => m[1]).join('');
+  // Balken, die von Hand getrennt oder verbunden wurden
+  for (const [time, d, n] of [[[6, 8], 'e', 12], [[4, 4], 'e', 16], [[4, 4], 's', 32]]) {
+    assert.ok(!again(piece(Array.from({ length: n }, () => N(d)), time)).parts[0].staves[0].ev.some((e) => e.bm || '_b' in e), 'übliche Balken bleiben ohne Angabe');
+    for (const at of [1, 2, 3, 4, 5]) for (const bm of ['break', 'join']) { const ev = Array.from({ length: n }, () => N(d)); ev[at].bm = bm; const s = piece(ev, time); assert.equal(beams(again(s)), beams(s), `${time} ${d} ${bm} ${at}`); }
+  }
+  // geteilter erster Takt: Die Taktart bleibt
+  { const r = again(piece(Array.from({ length: 18 }, () => N('e')), [6, 8], { 0: { cad: 72 } })); assert.deepEqual([r.beats, r.beatType, r.meas], [6, 8, { 0: { cad: 72 } }]); }
+  // leere Takte am Ende gehören zum Stück
+  { const s = piece([...Array.from({ length: 4 }, () => N('q')), { d: 'w', dots: 0, rest: true, n: [] }, { d: 'w', dots: 0, rest: true, n: [] }]); assert.equal(layout(again(s)).nMeas, 3); }
+  { const s = piece([1, 2, 3].map(() => ({ d: 'w', dots: 0, rest: true, n: [] }))); assert.equal(layout(again(s)).nMeas, 3); }
+};
+const b = await pw.chromium.launch(process.env.CANTORO_BROWSER ? { executablePath: process.env.CANTORO_BROWSER } : {});
+try { const p = await b.newPage(); await p.goto(`http://127.0.0.1:${srv.address().port}/leer.html`); await p.evaluate(run); console.log('satz ok'); } finally { await b.close(); srv.close(); }
