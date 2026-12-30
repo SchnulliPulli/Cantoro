@@ -321,7 +321,14 @@ Die Leiste **Auswahl** hat alles, was du mit ausgewählten Noten tun kannst: ver
 Am PC liegen alle Werkzeuge in einem **Menüband** über dem Blatt, wie in Word: oben die Reiter, darunter alles auf einen Blick. Umschalten mit dem Knopf ganz rechts neben **Speichern**.
 
 Der **Pfeil** neben den Reitern zeigt alle Werkzeuge auf einmal, mit Überschriften. Am Handy und Tablet zeigt langes Drücken, was ein Knopf tut.`, ['Notensatz öffnen', 'edit']],
-    ['Liedtext', `Note wählen, \`L\` drücken oder **Text → Liedtext**. Silben mit Bindestrich trennen, \`Enter\` geht zur nächsten Note. Mehrere Strophen wählst du daneben. Ein ganzer Text lässt sich auch auf einmal einfügen.
+    ['Im Blatt ändern: Doppelklick', `Doppelklick (am Tablet und Handy zweimal kurz tippen) auf das, was du ändern willst:
+- **Titel, Untertitel, Komponist, Textdichter, Name der Stimme, Tempo, Studierzeichen**: ein Feld geht an Ort und Stelle auf. Steht oben noch nichts, legt der Doppelklick es an.
+- **Silbe** oder die Stelle unter einer Note: Liedtext schreiben.
+- **Note**: das kleine Fenster „Note ändern“.
+- **Dynamik, Schlüssel, Tonart, Taktart**: Auswahl.
+- **Über dem System**: Akkord, Text, Tempo oder Studierzeichen einfügen.
+- **Leere Stelle im Takt**: ganzer Takt dieser Zeile, noch einmal: in allen Zeilen.`],
+    ['Liedtext', `Doppelklick unter eine Note, \`L\` oder **Text → Im Blatt schreiben**. Dann tippst du Silbe für Silbe: \`Tab\` oder Leertaste geht zur nächsten Note, der Bindestrich trennt Silben, Pfeil auf und ab wechselt die Strophe, \`Enter\` beendet. Ein ganzer Text lässt sich auch auf einmal einfügen.
 
 Steht der Text nur bei einer von zwei Stimmen, die zusammen singen: Rechtsklick oder langes Drücken auf eine Note, dann **Text & Verzierung → Text in Stimmen ohne Text übernehmen**.`],
     ['Zwei Stimmen einer Zeile trennen', `In Chornoten stehen Sopran und Alt oft in einer Zeile. **Stück → Stimmen auf Zeilen verteilen** gibt jeder Stimme eine eigene. Du entscheidest für jede Zeile einzeln und kannst die Namen gleich ändern.
@@ -340,7 +347,7 @@ Steht der Text nur bei einer von zwei Stimmen, die zusammen singen: Rechtsklick 
 - **Mehr → Als eigenen Rhythmus merken** legt den Takt in die Liste der Rhythmen.
 - **Mehr → R und L verteilen** schreibt über die ausgewählten Noten, welche Hand schlägt.`, ['Notensatz öffnen', 'edit']],
     ['Oktavklammern (8va, 8vb)', `Stehen Noten auf vielen Hilfslinien, wähle sie aus und tippe im Reiter **Vortrag** auf **8va** (über den Noten) oder **8vb** (darunter). Sie stehen dann eine Oktave tiefer oder höher, klingen aber wie vorher. **15ma** und **15mb** verschieben um zwei Oktaven. Noch einmal antippen entfernt die Klammer.`],
-    ['Faulenzer (Takt wiederholen)', `\`%\` oder **Takt → Takte … → Faulenzer** schreibt das Zeichen für „Takt davor wiederholen“. Ohne Auswahl kommt es in den nächsten Takt, mehrmals drücken setzt mehrere. Änderst du den Takt davor, spielt der Faulenzer die neuen Noten mit. Noch einmal auf einen gewählten Faulenzer schreibt die Noten wieder aus.`],
+    ['Faulenzer (Takt wiederholen)', `\`%\` oder **Takt → Takte → Faulenzer** schreibt das Zeichen für „Takt davor wiederholen“. Ohne Auswahl kommt es in den nächsten Takt, mehrmals drücken setzt mehrere. Änderst du den Takt davor, spielt der Faulenzer die neuen Noten mit. Noch einmal auf einen gewählten Faulenzer schreibt die Noten wieder aus.`],
     ['PDF und Druck', '**Stück → Exportieren und drucken → PDF und Druck** zeigt eine Vorschau: Takte je Zeile, Zeilen je Seite, Größe, Abstände, Ränder, Titel und Fußzeile. Stehen auf der letzten Seite nur wenige Takte, zeigt Cantoro beim Speichern und Drucken, wie sie noch auf die Seite davor passen: **Zusammenrücken** oder **So lassen**. Der Haken **Wenige Takte der letzten Seite …** macht es bei diesem Stück immer. Vorlagen gibt es zum Beispiel für Großdruck und Chorheft A5. Was nicht passt, wird von selbst kleiner. **Leere Zeilen ausblenden** druckt Stimmen, die eine ganze Zeile lang pausieren, dort nicht mit. Dasselbe gibt es im Notensatz unter **Ansicht → Pausierende Stimmen ausblenden**; die Zeile mit dem Cursor bleibt immer sichtbar.'],
     ['Fußnoten, Copyright, Anmerkung', `Drei Dinge können unter den Noten stehen:
 

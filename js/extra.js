@@ -96,7 +96,7 @@ export function blankLike(sc) {
 }
 
 // ----- words as plain text -----
-const sung = (ev) => { const o = []; let tie = false, bow = false; ev.forEach((e) => { if (e.gr) return; if (e.rest) { tie = false; return; } const go = tie || (bow && !lyrOf(e)); if (e.slE) bow = false; if (!go) o.push(e); tie = !!e.tie; if (e.slS) bow = true; }); return o; };
+export const sung = (ev) => { const o = []; let tie = false, bow = false; ev.forEach((e) => { if (e.gr) return; if (e.rest) { tie = false; return; } const go = tie || (bow && !lyrOf(e)); if (e.slE) bow = false; if (!go) o.push(e); tie = !!e.tie; if (e.slS) bow = true; }); return o; };
 export function wordsOf(ev, verse = 1) { let t = ''; for (const e of ev) { const s = !e.rest && lyrOf(e, verse); if (s) t += /-$/.test(s) ? s.slice(0, -1) : s + ' '; } return t.replace(/\u00a0/g, ' ').trim(); }
 /** the text onto the notes from place `from` on: one syllable for every note that begins anew (tied notes and the inside of a bow are passed over) */
 export function wordsTo(ev, text, verse = 1, from = 0, whole = true) {

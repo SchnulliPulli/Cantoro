@@ -578,6 +578,19 @@ async function assemble(R, img, traces, S, net) {
     if (!b.k) return;
     st.pts.forEach((p) => { p.t += b.o; p.b = p.t + (st.s + b.k) * 4; }); st.s += b.k; tc = { st: null };
   });
+  // the trace jumped to the next line, or half of the way, within a few letters' width (a bow lies along the top line): of the two sides the one is moved
+  // that then has five dark lines and not only four
+  const unjump = (st) => {
+    const P = st.pts, n = P.length, w = Math.max(3, Math.round((S * 3) / Math.max(1, (st.right - st.left) / n))), m = (a, b) => { const v = P.slice(Math.max(0, a), Math.min(n, b)).map((p) => p.t).sort((x, y) => x - y); return v.length > 1 ? v[v.length >> 1] : null; };
+    for (let i = w, last = -1e9; i < n - w; i++) {
+      const g = w >> 1, a = m(i - g - w, i - g), b = m(i + g, i + g + w); if (a == null || b == null || i - last < w * 2) continue; const d = b - a - st.slope * (P[Math.min(n - 1, i + g + (w >> 1))].x - P[Math.max(0, i - g - (w >> 1))].x); if (Math.abs(d) < S * 0.33 || Math.abs(d) > S * 1.35) continue;
+      // how well five lines fit on a side when it is moved: towards the other side, or nearly not at all
+      const xl = P[i].x, side = (x0, x1, sg) => { let far = [0, 0], near = 0; if (x1 - x0 < S * 3) return { g: 0 }; for (let o = -0.3; o < 1.3; o += 0.1) { let e = 0, k = 0; for (let x = x0; x < x1 - S; x += S * 3) { e += five(st, x, Math.min(x1, x + S * 3), sg * o * S, 0, 0); k++; } e /= k || 1; if (o < 0.29) near = Math.max(near, e); else if (e > far[0]) far = [e, sg * o * S]; } return { g: far[0] / Math.max(4, near), o: far[1] }; };
+      const L = side(st.left, xl - S * 2, Math.sign(d)), R1 = side(xl + S * 2, st.right, -Math.sign(d)); last = i;
+      if (Math.max(L.g, R1.g) < 1.06) continue; P.forEach((p) => { const f = Math.max(0, Math.min(1, (p.x - xl) / (S * 2) + 0.5)); const q = L.g >= R1.g ? L.o * (1 - f) : R1.o * f; p.t += q; p.b += q; }); tc = { st: null };
+    }
+  };
+  staves.forEach(unjump);
   // the traced lines may run a quarter of a space beside the printed ones: move them where the five lines
   // are really dark
   for (const st of staves) {
@@ -642,7 +655,7 @@ async function assemble(R, img, traces, S, net) {
     const add = []; for (let x = end + side * 8; side < 0 ? x > to : x < to; x += side * 8) add.push(at(x));
     add.push(at(to));
     if (side < 0) st.pts.unshift(...add.reverse()); else st.pts.push(...add);
-    if (side < 0) st.left = to; else st.right = to;
+    if (side < 0) st.left = to; else st.right = to; tc = { st: null }; unjump(st);
   }
   const accs = peaks(R, ['sharp', 'flat', 'nat', 'dsharp', 'ksharp', 'kflat'], 0.12, c2 * 0.6, c2 * 0.6)
     .filter((q) => q.v > 0.3 || heads.some((h) => h.v > 0.3 && h.x - q.x > S * 0.8 && h.x - q.x < S * 2.3 && Math.abs(h.y - q.y) < S * 0.45)); // faint ones only right before a note of the same height

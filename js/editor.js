@@ -2214,14 +2214,25 @@ export class Editor {
   // ----- picking -----
   // drawn staff (OSMD) -> staff of the score; -1 for a tablature staff
   giOf(id) { const m = this.staffMap; return m && m.length ? (m[id] ?? -1) : id; }
+  // every page is a picture of its own and counts from its own corner: where it lies below the first one, in units of the sheet
+  pageOffs() {
+    const S = [...this.el.querySelectorAll('svg')].filter((q) => !q.closest('.sheet-low')), u = 10 * this.osmd.zoom, r0 = S[0] && S[0].getBoundingClientRect();
+    return S.map((q, i) => { if (!i) return { x: 0, y: 0 }; const r = q.getBoundingClientRect(); return { x: (r.left - r0.left) / u, y: (r.top - r0.top) / u }; });
+  }
+  placeOf(gm, O = this.pageOffs()) {
+    const a = gm.PositionAndShape.AbsolutePosition; if (O.length < 2) return a; const P = this.osmd.GraphicSheet.MusicPages, s = gm.ParentStaffLine && gm.ParentStaffLine.ParentMusicSystem, k = s ? P.findIndex((q) => q.MusicSystems.includes(s)) : 0, o = O[k];
+    return o ? { x: a.x + o.x, y: a.y + o.y } : a;
+  }
   noteItems() {
     const gs = this.osmd && this.osmd.GraphicSheet;
     const out = [];
     if (!gs) return out;
-    if (this.items && this.items.gs === gs) return this.items.list;
+    const O = this.pageOffs(), ok = O.map((o) => Math.round(o.x * 5) + ',' + Math.round(o.y * 5)).join(';');
+    if (this.items && this.items.gs === gs && this.items.ok === ok) return this.items.list;
     const rows = gs.MeasureList || [];
     for (let mi = 0; mi < rows.length; mi++) for (const gm of rows[mi] || []) {
       if (!gm || !gm.staffEntries || !this.measDrawn(mi) || (gm.ParentStaffLine && gm.ParentStaffLine.hiddenLine)) continue;
+      const at = this.placeOf(gm, O), dx = at.x - gm.PositionAndShape.AbsolutePosition.x, dy = at.y - gm.PositionAndShape.AbsolutePosition.y;
       for (const se of gm.staffEntries) for (const gve of se.graphicalVoiceEntries || []) for (const gn of gve.notes || []) {
         const p = gn.PositionAndShape.AbsolutePosition;
         const sn = gn.sourceNote;
@@ -2231,11 +2242,11 @@ export class Editor {
         if (gi < 0) continue; // tablature staff
         const own = this.lay && this.lay.staves[gi]; // a note on the other staff of the piano belongs to its voice
         if (own) { const g2 = gi - own.si + ((vid - 1) >> 2); if (this.lay.staves[g2] && this.lay.staves[g2].pi === own.pi) gi = g2; }
-        let y = p.y; try { const b = gn.vfnote[0].getYs()[gn.vfnoteIndex || 0] / 10 + (gm.__dy || 0); if (isFinite(b)) y = b; } catch (e) { /* not drawn */ } // where the head really is
-        out.push({ x: p.x, y, gi, v: (vid - 1) % 4, g: !!(ve && ve.IsGrace), t: Math.round(sn.getAbsoluteTimestamp().RealValue * 4 * DIV) + (gm.__t || 0), gn });
+        let y = p.y; try { const b = gn.vfnote[0].getYs()[gn.vfnoteIndex || 0] / 10 + (gm.__dy || 0); if (isFinite(b) && Math.abs(b - y) < 9) y = b; } catch (e) { /* not drawn */ } // where the head really is
+        out.push({ x: p.x + dx, y: y + dy, gi, v: (vid - 1) % 4, g: !!(ve && ve.IsGrace), t: Math.round(sn.getAbsoluteTimestamp().RealValue * 4 * DIV) + (gm.__t || 0), gn });
       }
     }
-    this.items = { gs, list: out };
+    this.items = { gs, ok, list: out };
     return out;
   }
   toUnits(cx, cy) {
@@ -2257,8 +2268,8 @@ export class Editor {
     let best = null;
     const all = this.noteItems();
     // empty places cannot be seen and are not meant; heads on the same spot (two voices): every tap takes the next one
-    const D = []; for (const it of all) { const d = Math.abs(it.x - p.x) + Math.abs(it.y - p.y) * 0.6; if (d <= maxD) D.push({ d, it }); } D.sort((a, b) => a.d - b.d); best = D.find((z) => { const q = this.evOf(z.it); return q && !q.e.hid; }) || D[0];
-    if (!best) return null; const same = D.filter((z) => z !== best && z.it.v !== best.it.v && Math.hypot(z.it.x - best.it.x, z.it.y - best.it.y) < 0.6 && (this.evOf(z.it) || { e: { hid: 1 } }).e.hid !== true);
+    const D = []; for (const it of all) { const d = Math.abs(it.x - p.x) + Math.abs(it.y - p.y) * 0.6; if (d <= maxD) D.push({ d, it }); } D.sort((a, b) => a.d - b.d); const gone = (it) => { const q = this.evOf(it), e = q && (this.list(it.gi, it.v)[q.ei] || q.e); return !e || !!e.hid || !!q.e.hid; }; best = D.find((z) => !gone(z.it)) || (maxD > 3 ? D[0] : null);
+    if (!best) return null; const same = D.filter((z) => z !== best && z.it.v !== best.it.v && Math.hypot(z.it.x - best.it.x, z.it.y - best.it.y) < 0.6 && !gone(z.it));
     if (same.length && best.it.gi === this.staff && best.it.v === this.voice && (this.evOf(best.it) || {}).ei === this.sel && !this.msel.length) best = same[0];
     const { gi, t, v } = best.it;
     const pc = this.lay.pv[v || 0][gi];
@@ -2516,6 +2527,9 @@ export class Editor {
       }
       if (d.drag) { if (e.type === 'pointercancel') this.cancelDrag(d); else this.endDrag(d); return; }
       if (e.type === 'pointerup' && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 10) {
+        // the second tap on the same place: change what stands there (js/direkt.js)
+        const now = performance.now(), L2 = this.tapL; this.tapL = { t: now, x: e.clientX, y: e.clientY }; if (L2 && !d.add && now - L2.t < 420 && Math.hypot(e.clientX - L2.x, e.clientY - L2.y) < 14 && this.hooks.onDouble) { this.tapL = null; if (this.hooks.onDouble(e.clientX, e.clientY, { pen: d.pen })) return; }
+        if (d.pen && this.pen.tool !== 'erase' && this.hooks.isText && this.hooks.isText(e.clientX, e.clientY)) return; // the pen on a word: wait for the second tap, no note
         if (d.pen && this.pen.tool === 'select') { this.onClick(e, { add: true }); return; }
         if (d.pen && !(d.hit && d.hit.pre)) {
           // pen: empty place, a rest or the rest tool -> set something there; on a note -> chord note or select
@@ -2550,10 +2564,10 @@ export class Editor {
     const gs = this.osmd && this.osmd.GraphicSheet;
     if (!p || !gs) return null;
     let best = null;
-    const rows = gs.MeasureList || [];
+    const rows = gs.MeasureList || [], O = this.pageOffs();
     for (let mi = 0; mi < rows.length; mi++) for (const gm of rows[mi] || []) {
       if (!gm || !gm.PositionAndShape || !gm.ParentStaff || !this.measDrawn(mi) || (gm.ParentStaffLine && gm.ParentStaffLine.hiddenLine)) continue;
-      const a = gm.PositionAndShape.AbsolutePosition, w = gm.PositionAndShape.Size.width;
+      const a = this.placeOf(gm, O), w = gm.PositionAndShape.Size.width;
       if (p.x < a.x - 0.5 || p.x > a.x + w + 0.5) continue;
       const mid = a.y + 2;
       const d = Math.abs(p.y - mid);
@@ -3000,7 +3014,7 @@ export class Editor {
     if (!gm || !svg || (gm.ParentStaffLine && gm.ParentStaffLine.hiddenLine)) { box.remove(); return false; }
     if (box.parentElement !== el) el.appendChild(box);
     const u = 10 * this.osmd.zoom, r = svg.getBoundingClientRect(), c = el.getBoundingClientRect();
-    const a = gm.PositionAndShape.AbsolutePosition, w = gm.PositionAndShape.Size.width;
+    const a = this.placeOf(gm), w = gm.PositionAndShape.Size.width;
     Object.assign(box.style, { left: r.left - c.left + el.scrollLeft + a.x * u + 'px', top: r.top - c.top + el.scrollTop + (a.y - 2) * u + 'px', width: w * u + 'px', height: 8 * u + 'px' });
     return true;
   }

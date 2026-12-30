@@ -402,7 +402,7 @@ function attach(all, placed, staves, piano, keys = null) {
       sp.push([i, j]); a.e.slS = true; z.e.slE = true;
     }
     if (sts.length) for (const c of tx.chords || []) { const q = c.staff == null ? sts[0] : sts.find((o) => sy.idx[o.i] === c.staff); if (!q || !(c.y < top(q, c.x) && c.y > top(q, c.x) - S * 8) || (c.staff == null && !reach(c, 9))) continue; const p = near(ev(q), c.x + S * 0.6, 6, (e) => e.v === 0); const ch = p && !p.e.ch && parseChord(c.t, all.naming || 'de'); if (ch) p.e.ch = ch; }
-    for (const t of tx.marks || []) { const o = own({ x: t.x, y: t.y }); if (!o) continue; const p = near(ev(o), t.x + S * 0.5, 9, (q) => q.v === 0); if (p) { const f = o.below ? 'txtBelow' : 'txt'; if (!p.e[f]) p.e[f] = t.t; } }
+    for (const t of tx.marks || []) { const o = own({ x: t.x, y: t.y }); if (!o) continue; const p = near(ev(o), t.x + S * 0.5, 9, (q) => q.v === 0); if (p) { const f = o.below ? 'txtBelow' : 'txt'; if (!p.e[f]) p.e[f] = t.t; else if (p.e[f].length < 14 && p.e[f] !== t.t && /tempo/.test(p.e[f] + t.t)) p.e[f] = /tempo/.test(t.t) ? `${t.t} ${p.e[f]}` : `${p.e[f]} ${t.t}`; } }
     // lyrics: every syllable to a note, in order (dynamic programming over notes and syllables)
     for (const row of tx.lyr || []) {
       const q = sts.find((o) => sy.idx[o.i] === row.staff); if (!q) continue;
@@ -914,6 +914,8 @@ export function toScoreNet(results, { title = 'Erkannte Noten', spans = null } =
     // brackets over the endings of a repeat: every bar that lies under one for the most part
     M.forEach((m, i) => { const t = all[m.sys].r.text, V = (t && t.volt) || []; if (!V.length) return; const j = pg.get(m.sys), sy = all[m.sys], a = m.first ? sy.staves[0].left + sy.S * 7 : M[i - 1].x1 ?? sy.staves[0].left, b = m.x1 != null && m.x1 < 1e8 ? m.x1 : sy.staves[0].right;
       const v = V.find((q) => q.sys === j && Math.min(q.x1, b) - Math.max(q.x0, a) > (b - a) * 0.55); if (!v || !(/^1/.test(v.n) || (i && (M[i - 1].repE || (meas[i - 1] && meas[i - 1].volta))))) return; MA(i).volta = v.n; });
+    // the first figure of a number in a box touches its frame and is lost ("4" for 24): the end of the number fits the count
+    if (O.some((q) => !q[2])) for (const q of O) { const w = String(q[1] - q[2]), n = String(q[1]); if (q[2] && w.length > n.length && (w.endsWith(n) || w.startsWith(n))) { q[1] -= q[2]; q[2] = 0; } }
     const cnt = {}; O.forEach(([, , d]) => { cnt[d] = (cnt[d] || 0) + 1; });
     for (const q of O) if (twice[q[0]] && q[2] === twice[q[0]]) { if (!--cnt[q[2]]) delete cnt[q[2]]; q[2] = 0; cnt[0] = (cnt[0] || 0) + 1; }
     const b = Object.entries(cnt).sort((a, c) => c[1] - a[1] || Math.abs(a[0]) - Math.abs(c[0]))[0];

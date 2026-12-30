@@ -4,6 +4,7 @@ import { labelOf } from './omrklavier.js';
 import { kindOf } from './omrpartitur.js';
 import { KIND, bare as unquote, partTitle } from './omrteile.js';
 import { handheld, breath, patience } from './omrcore.js';
+import { syllables } from './omrsilben.js';
 import { gentle } from './omrnet.js';
 import { person, people } from './meta.js';
 import { jumps } from './omrsprung.js';
@@ -227,7 +228,7 @@ async function signsAbove(full, res, k, S, z0) {
     // the number at the beginning of a line
     const dg = free.filter((o) => o.h > U * 0.75 && o.h < U * 3.3 && o.w < Math.max(U * 1.7, o.h * 1.7) && o.x0 > L0 - U * 4.2 && o.x1 < L0 + U * 8 && o.y1 > h - m - U * 5.5).sort((a, b) => a.x0 - b.x0), G = [];
     for (const o of dg) { const g = G.find((q) => Math.abs(q.y1 - o.y1) < U * 0.35 && Math.abs(q.h - o.h) < U * 0.4 && o.x0 - q.x1 < U * 0.7); if (g) { g.x1 = o.x1; g.y0 = Math.min(g.y0, o.y0); g.y1 = Math.max(g.y1, o.y1); g.k += o.w > o.h * 1.1 ? 2 : 1; } else if (o.x1 < L0 + U * (o.w > o.h * 1.1 ? 6.5 : 5)) G.push({ x0: o.x0, x1: o.x1, y0: o.y0, y1: o.y1, h: o.h, k: o.w > o.h * 1.1 ? 2 : 1 }); } // two figures may touch, the second one may stand further in
-    for (const g of G.filter((q) => q.k <= 3).sort((a, b) => b.y1 - a.y1).slice(0, 2)) { const r = await shortText(c, g.x0 - 2, g.y0 - 2, g.x1 + 2, g.y1 + 2, g.h, '0123456789'); if (/^\d{1,3}$/.test(r.t) && r.t.length === g.k && r.c > 45) { out.nums.push({ sys: si, n: +r.t, ...(g.h > U * 2.3 ? { big: true } : {}) }); break; } }
+    for (const g of G.filter((q) => q.k <= 3).sort((a, b) => b.y1 - a.y1).slice(0, 2)) { const r = await shortText(c, g.x0 - 2, g.y0 - 2, g.x1 + 2, g.y1 + 2, g.h, '0123456789'); if (/^\d{1,3}$/.test(r.t) && +r.t && r.t.length === g.k && r.c > 45) { out.nums.push({ sys: si, n: +r.t, ...(g.h > U * 2.3 ? { big: true } : {}) }); break; } }
     // brackets over the endings of a repeat: a long level line with a hook at its beginning and a figure under it
     { const flat = C.filter((o) => o.w > U * 5 && o.h < U * 4.5 && o.y0 > m + 2 && o.y1 < h - m).filter((o) => { let n = 0; for (let x = o.x0; x <= o.x1; x++) for (let y = o.y0; y < o.y0 + U * 0.55; y++) if (dark(x, y)) { n++; break; } return n > o.w * 0.93; }), hook = (o, x) => { let y = o.y0, gap = 0, end = y; for (; y < Math.min(h - m, o.y0 + U * 4) && gap < U * 0.3; y++) { let on = 0; for (let q = -2; q <= Math.round(U * 0.3); q++) if (dark(x + (x === o.x0 ? q : -q), y)) on = 1; if (on) { end = y; gap = 0; } else gap++; } return (end - o.y0) / U; };
       for (const o of flat.sort((a, b) => a.x0 - b.x0)) {
@@ -243,7 +244,10 @@ async function signsAbove(full, res, k, S, z0) {
         let top = 0, bt = 0, le = 0, ri = 0; const e = Math.max(2, Math.round(U * 0.22));
         for (let x = o.x0; x <= o.x1; x++) { let a = 0, b = 0; for (let y = 0; y < e; y++) { if (dark(x, o.y0 + y)) a = 1; if (dark(x, o.y1 - y)) b = 1; } top += a; bt += b; }
         for (let y = o.y0; y <= o.y1; y++) { let a = 0, b = 0; for (let x = 0; x < e; x++) { if (dark(o.x0 + x, y)) a = 1; if (dark(o.x1 - x, y)) b = 1; } le += a; ri += b; }
-        if (Math.min(top, bt) > o.w * 0.86 && Math.min(le, ri) > o.h * 0.86) { const q = C.filter((p) => p !== o && p.x0 > o.x0 && p.x1 < o.x1 && p.y0 > o.y0 && p.y1 < o.y1 && p.h > o.h * 0.25); if (q.length && q.length < 4) r = await shortText(c, Math.min(...q.map((p) => p.x0)) - 2, Math.min(...q.map((p) => p.y0)) - 2, Math.max(...q.map((p) => p.x1)) + 2, Math.max(...q.map((p) => p.y1)) + 2, Math.max(...q.map((p) => p.h)), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'); if (r) r.box = true;
+        if (Math.min(top, bt) > o.w * 0.86 && Math.min(le, ri) > o.h * 0.86) { const q = C.filter((p) => p !== o && p.x0 > o.x0 && p.x1 < o.x1 && p.y0 > o.y0 && p.y1 < o.y1 && p.h > o.h * 0.25); if (q.length && q.length < 4) r = await shortText(c, Math.min(...q.map((p) => p.x0)) - 2, Math.min(...q.map((p) => p.y0)) - 2, Math.max(...q.map((p) => p.x1)) + 2, Math.max(...q.map((p) => p.y1)) + 2, Math.max(...q.map((p) => p.h)), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'); 
+          // "11" read as "1": every sign for itself, a 1 is only a stroke
+          if (r && q.length > 1 && /^\d{0,3}$/.test(r.t) && r.t.length !== q.length) { let t = ''; for (const p of q.sort((a, b) => a.x0 - b.x0)) { const u = p.w < p.h * 0.48 ? { t: '1', c: 80 } : await shortText(c, p.x0 - 2, p.y0 - 2, p.x1 + 2, p.y1 + 2, p.h, '0123456789'); if (!/^\d$/.test(u.t) || u.c < 40) { t = ''; break; } t += u.t; } if (t) r = { t, c: 75 }; }
+          if (r) r.box = true;
           // a word in the box: "Chorus 1/2", "Bridge", "Coda"
           if ((!r || !/^([A-Z]{1,2}\d?|\d{1,3})$/.test(r.t) || r.c < 60) && q.length > 2) { const i = Math.round(U * 0.28), x0 = o.x0 + i, x1 = o.x1 - i, y0 = o.y0 + i, y1 = o.y1 - i; const w = await wordsIn(c, x0, y0, x1, y1, o.h * 0.6); if (w) r = { ...w, box: true, name: true }; } }
       } else if (o.h > U * 1.5 && o.h < U * 3.6 && o.w > U * 0.7 && o.w < U * 3.4 && o.y1 < h - m - U * 0.6 && !C.some((p) => p !== o && p.h > U * 0.4 && p.x0 < o.x1 + U * 1.3 && p.x1 > o.x0 - U * 1.3 && p.y0 < o.y1 && p.y1 > o.y0)) r = await shortText(c, o.x0 - 2, o.y0 - 2, o.x1 + 2, o.y1 + 2, o.h, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ');
@@ -593,6 +597,8 @@ export async function readTexts(res, { first = true, onProgress = null } = {}) {
     for (const q of [...A, ...B]) if (q.c > 70 && q.y1 < yT * k && !T.some((o) => o.c > 40 && o.x0 < q.x1 && o.x1 > q.x0 && o.y0 < q.y1 && o.y1 > q.y0)) T.push(q);
     // numbers after "=": the metronome mark
     const near = T.filter((q) => q.y1 > (yT - S * 7) * k), eq = near.map((q) => q.t).join(' ').match(/=\s*(?:ca\.?\s*)?(\d{2,3})\b/);
+    // a capital I without serifs is read as a stroke ("All | Ask of You")
+    for (const q of T) if (/^[|lI!]$/.test(q.t) && q.c > 50 && T.some((o) => o !== q && letters(o.t) > 1 && Math.abs(o.x0 - q.x1) < S0 * 2.5 && Math.abs((o.y0 + o.y1) / 2 - (q.y0 + q.y1) / 2) < S0 && q.y1 - q.y0 > (o.y1 - o.y0) * 0.8 && q.y1 - q.y0 < (o.y1 - o.y0) * 1.25) && T.some((o) => o.x1 < q.x0 && q.x0 - o.x1 < S0 * 2.5 && letters(o.t) > 1 && Math.abs((o.y0 + o.y1) / 2 - (q.y0 + q.y1) / 2) < S0)) q.t = 'I';
     heads = rows(T.filter((q) => q.c > 40 && !/^[^\p{L}\p{N}©/&–-]+$/u.test(q.t)), S0);
     // the end of another song stands above: its verses and names are no heading
     const poem = heads.filter((l) => strokes(l.t)), low = poem.length > 1 ? Math.max(...poem.map((l) => l.y)) : -1e9; heading(heads.filter((l) => l.y > low && !(low > 0 && (credit(l.t) || /\b1[4-9]\d\d\b/.test(l.t)))), res, S0, out, T.filter((q) => q.c > 40 && /^\d{1,3}[a-z]?\.?$/.test(q.t)));
@@ -603,7 +609,7 @@ export async function readTexts(res, { first = true, onProgress = null } = {}) {
     const L = []; for (const q of N) { const y = (q.y0 + q.y1) / 2; const idx = res.systems[0].staves; let b = null, bd = S0 * 3.2; idx.forEach((i) => { const m = (st[i].pts[0].t + st[i].pts[0].b) / 2, d = Math.abs(m - y); if (d < bd) { bd = d; b = i; } }); if (b == null) b = 'brace'; (L[b] || (L[b] = [])).push(q); }
     for (const i of Object.keys(L)) {
       const g = L[i].sort((p, q) => (Math.abs(p.y0 - q.y0) < S0 ? p.x0 - q.x0 : p.y0 - q.y0)).map((q) => q.t);
-      let t = g.join(' ').replace(/[|l1!](?=\s|$)/gu, afterWord('I')).replace(/(?:ll|Il|lI|\|\||1l|l1|I1|1I|N|H|U)(?=\s|$)/gu, afterWord('II')).replace(/[|\[\]{}_~“”"]/g, '').replace(/\s{2,}/g, ' ').trim();
+      let t = g.join(' ').replace(/ı/g, 'i').replace(/[|l1!](?=\s|$)/gu, afterWord('I')).replace(/(?:ll|Il|lI|\|\||1l|l1|I1|1I|N|H|U)(?=\s|$)/gu, afterWord('II')).replace(/[|\[\]{}_~“”"]/g, '').replace(/\s{2,}/g, ' ').trim();
       if (letters(t) >= 1 && t.length <= 28 && (letters(t) >= 2 || /^[SATB]\.?$/.test(t))) out.names[i] = t;
     }
     // "SopranII" printed without a gap; the number of its neighbour was not read
@@ -634,7 +640,9 @@ export async function readTexts(res, { first = true, onProgress = null } = {}) {
   }
   try { out.parts = await partHeads(); out.tempi = await tempoWords(out.parts.filter((p) => p.tempo).map((p) => p.tempo)); out.parts.forEach((p) => { delete p.tempo; }); } catch (e) { console.warn('Teile:', e); }
   const used = new Set();
-  for (const q of A) { const w = q.c > 20 && known(q.t); if (w && !/^fine\b/i.test(w)) { used.add(q); out.marks.push({ x: q.x0, y: (q.y0 + q.y1) / 2, t: w }); } }
+  for (const q of A) { const w = q.c > 20 && known(q.t); if (w && !/^fine\b/i.test(w)) { used.add(q); const y = (q.y0 + q.y1) / 2, b = A.find((o) => o !== q && /^(poco|molto|sempre|un)$/i.test(pure(o.t)) && q.x0 - o.x1 < S0 * 1.6 && q.x0 > o.x1 - S0 * 0.3 && Math.abs((o.y0 + o.y1) / 2 - y) < S0 * 0.8); if (b) used.add(b); out.marks.push({ x: b ? b.x0 : q.x0, y, t: b && /^(rit|rall|accel|cresc|dim|decresc)/.test(w) ? pure(b.t).toLowerCase() + ' ' + w : w }); }
+    // "a tempo"
+    if (q.c > 30 && /^a?\s?tempo$/i.test(pure(q.t))) { const y = (q.y0 + q.y1) / 2, b = /^a/i.test(q.t) ? q : A.find((o) => /^[a@]$/i.test(o.t) && q.x0 - o.x1 < S0 * 1.6 && q.x0 > o.x1 - S0 * 0.3 && Math.abs((o.y0 + o.y1) / 2 - y) < S0); if (b) { used.add(q); used.add(b); out.marks.push({ x: b.x0, y, t: 'a tempo' }); } } }
   // where a new part of a large work begins (js/omrteile.js): print above a system that has more room than the others
   async function partHeads() {
     const l0 = Math.min(...st.map((s) => s.left)), r0 = Math.max(...st.map((s) => s.right)), O = [], small = A.filter((q) => q.c > 60 && letters(q.t) > 2).map((q) => q.y1 - q.y0).sort((a, b) => a - b), h = small[small.length >> 1] || S0 * 1.2;
@@ -783,6 +791,10 @@ export async function readTexts(res, { first = true, onProgress = null } = {}) {
     { const two = new Map(); for (const { w } of read) w.forEach((q, i) => { const o = w[i + 1]; if (o && !q.hy && /^\p{L}{2,}$/u.test(q.t) && /^\p{L}{2,}$/u.test(o.t)) { const k = (q.t + o.t).toLowerCase(), e = two.get(k) || { n: 0, l: q.t.length }; e.n++; two.set(k, e); } });
       for (const { w } of read) for (let i = w.length - 1; i >= 0; i--) { const q = w[i], e = two.get(q.t.toLowerCase()); if (!e || e.n < 2) continue; const c = q.x0 + ((q.x1 - q.x0) * e.l) / q.t.length; w.splice(i, 1, { ...q, t: q.t.slice(0, e.l), x1: c, x: (q.x0 + c) / 2, hy: false }, { ...q, t: q.t.slice(e.l), x0: c, x: (c + q.x1) / 2 }); } }
     // the small 8 under a tenor clef is no word
+    // "(poco)" and "poco rit." of the voice below, at the end of a row of syllables or alone
+    for (const { c, w } of read) for (let i = w.length - 1; i >= 0; i--) { const t = w[i].t.toLowerCase(), p = /[()]/.test(t) && /^\(?\W*(p?[o0]?[co0]{1,2}o|poco|long)\)?$/.test(t), l = pure(t); if (!p && !(l === 'poco' && (!w[i + 1] || /^(ri|ra|cr|di|ac|de)/i.test(w[i + 1].t)) && w.length < 4)) continue; const n = p ? 1 : w[i + 1] ? 2 : 1; if (n > 1) { const x = w[i].x0; if (!out.marks.some((m) => Math.abs(m.x - x) < S0 * 9 && Math.abs(m.y - st[c.i].botAt(x) - c.d * S0) < S0 * 1.5)) out.marks.push({ x, y: st[c.i].botAt(x) + c.d * S0, t: 'poco rit.' }); } w.splice(i, n); }
+    // YOU. beside you. in the other voices: the size of the letters tells nothing when they are all alike
+    { const low = new Set(read.flatMap(({ w }) => w.map((q) => q.t.replace(/[^\p{L}]/gu, '')).filter((t) => t.length > 1 && t === t.toLowerCase()))); for (const { w } of read) for (const q of w) { const t = q.t.replace(/[^\p{L}]/gu, ''); if (t.length > 1 && t.length < 4 && /\p{L}\p{Lu}/u.test(t) && w.length < 3 && low.has(t.toLowerCase())) q.t = q.t.toLowerCase(); } }
     // the f or p of the voice below, no syllable
     for (const { w } of read) for (let i = w.length - 1; i >= 0; i--) if (/^[^\p{L}]*[pf][^\p{L}]*$/iu.test(w[i].t) && !w[i].hy && !(i && w[i - 1].hy)) w.splice(i, 1);
     for (const { c, w } of read) while (w.length > 1 && letters(w[0].t) < 2 && /^[a8g&s§]$/i.test(w[0].t) && w[0].x < st[c.i].left + S0 * 5.5 && !st[c.i].H.some((h) => Math.abs(h.x - w[0].x) < S0 * 1.3)) w.shift();
@@ -824,6 +836,7 @@ export async function readTexts(res, { first = true, onProgress = null } = {}) {
     }
     verses(out, res, st, first);
   }
+  try { await syllables(res, full, k, out, breath); } catch (e) { console.warn('Silben:', e); } // "Oo" alone in a wide gap
   // far below the other lines and without a divided word: the first line of a verse that is printed as text
   for (const l of [...out.lyr]) { const o = !l.up && out.lyr.filter((q) => q.staff === l.staff && !q.up && q.d < l.d).sort((p, q) => q.d - p.d)[0]; const far = o && l.d - o.d;
     if (o && ((far > 5.5 && l.w.length > 5 && !l.w.slice(0, -1).some((q) => q.hy) && o.w.some((q) => q.hy)) || (far > 8 && l.w.length > 3)

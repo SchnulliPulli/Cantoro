@@ -2,6 +2,8 @@ import { openMic } from './mikro.js';
 import { metaOf, putMeta, fromXml as metaXml, facts as metaFacts, factLine, lenText, shown, metaText, stale, fresh, ofFileName, pick as pickMeta } from './meta.js';
 import { setupTabs } from './edreiter.js';
 import { setupExtra, MENU as EXTRA_MENU } from './extraui.js';
+import { setupDirect } from './direkt.js';
+import { sign } from './notenzeichen.js';
 import { form as metaForm, read as readMeta } from './metaui.js';
 import { AudioEngine, INSTRUMENTS, TEMPERAMENTS } from './audio.js';
 import { NEWS } from './news.js';
@@ -5183,8 +5185,9 @@ const editor = new Editor({
     chordTones: (ch) => chordTones(ch),
     figured: (text, bass, fifths, prev) => figuredTones(text, bass, fifths, prev),
     expr: () => ({ on: settings.expr.on, human: settings.expr.human, beat: settings.expr.beat }),
-    focusChord: () => { setEdTab('text'); $('edChordIn').focus(); $('edChordIn').select(); },
-    focusLyric: () => { setEdTab('text'); $('edLyric').focus(); },
+    focusChord: () => { direct.chords(); },
+    focusLyric: () => { direct.lyrics(); },
+    onDouble: (x, y, o) => direct.open(x, y, o), isText: (x, y) => direct.isText(x, y),
     focusText: () => { setEdTab('text'); setTimeout(() => { const t = $('palText'); if (t) { t.focus(); t.select(); } }, 30); },
     onEdit: () => { docEdited(); anaFollow(); },
     onPen: () => syncPenBar(), onDrawn: (o) => drawHeads(o),
@@ -5260,9 +5263,7 @@ function syncEditorUI() {
   document.querySelectorAll('[data-art]').forEach((b) => b.classList.toggle('on', !!(e && e.art && e.art.includes(b.dataset.art))));
   $('edTie').classList.toggle('on', !!(e && e.tie));
   $('edDyn').value = (e && e.dyn) || '';
-  if (document.activeElement !== $('edLyric')) $('edLyric').value = editor.getLyric();
-  $('edVerse').value = editor.verse;
-  $('edLyric').placeholder = `Liedtext ${editor.verse}. Strophe … (L · Enter = nächste, Silbe-)`;
+  $('edVerse').querySelectorAll('[data-v]').forEach((b) => b.classList.toggle('on', +b.dataset.v === (editor.verse || 1)));
   ['edV1', 'edV2', 'edV3', 'edV4'].forEach((id, v) => {
     const b = $(id);
     b.classList.toggle('on', editor.voice === v);
@@ -5277,7 +5278,6 @@ function syncEditorUI() {
   { const L = edLayout(sc); const m = editor.measHere().m; $('edKeyTxt').textContent = keyTxt(L.mKey[m], sc.mode); $('edTimeTxt').textContent = L.mTime[m].join('/'); }
   renderChordBar();
   syncPal();
-  if (document.activeElement !== $('edChordIn')) $('edChordIn').value = e && e.fb ? e.fb : e && e.ch ? chordLabel(e.ch, sc.fifths, settings.naming === 'en' ? 'en' : 'de') : '';
   $('edRange').classList.toggle('on', !!editor.rangeMode || editor.isRange);
   $('edMulti').classList.toggle('on', !!editor.multiMode);
   renderHints();
@@ -5464,14 +5464,6 @@ $('edRetake').onclick = (e) => {
   if (+b.dataset.f) { if (!editor.retakeFree(+b.dataset.f)) { toast('Die Noten wurden inzwischen geändert – Notenwerte über „×2 / ÷2“ in der Auswahl anpassen.', 3000); $('edRetake').classList.add('hidden'); } }
   else $('edRetake').classList.add('hidden');
 };
-$('edLyric').addEventListener('keydown', (e) => {
-  if (e.key === 'Enter' || (e.key === ' ' && $('edLyric').value.trim())) {
-    e.preventDefault();
-    const v = $('edLyric').value.trim();
-    if (editor.setLyric(v) && editor.nextNote()) { $('edLyric').value = (editor.selEv() && editor.selEv().lyr) || ''; }
-    else $('edLyric').value = '';
-  } else if (e.key === 'Escape') $('edLyric').blur();
-});
 // properties / file dialog
 const openProps = (on, tab = 'piece') => { $('edProps').classList.toggle('hidden', !on); if (on) { propTab(tab); syncEditorUI(); renderPartsUi(); syncPlayUi(); } };
 // drop-down menu below a button: [icon, text, shortcut, action, on?] · '-' = line · string = heading
@@ -5907,26 +5899,17 @@ async function edPractise() {
 
 // ----- chord symbol input -----
 const chordNaming = () => (settings.naming === 'en' ? 'en' : 'de');
-$('edChordIn').addEventListener('keydown', (e) => {
-  if (e.key === 'Enter' || e.key === 'Tab') {
-    e.preventDefault();
-    const v = $('edChordIn').value.trim();
-    const fig = /^[\d#♯♭♮(]|^b\d/.test(v) && parseFigures(v.split('|'));
-    if (fig && !fig.hold) { // thorough bass: "6", "6/5", "4-3", "#"
-      editor.setFig(fig.seq.map((c) => c.map((f) => (f.acc === 1 ? '#' : f.acc === -1 ? 'b' : f.acc === 0 ? 'n' : '') + (f.acc != null && f.n === 3 ? '' : f.n)).join('/')).join('-'));
-      const e = editor.selEv(), t = e && !e.rest ? editor.figTones(e) : [];
-      if (t.length && editor.playChords !== false) editor.audition([e.n[0].m, ...t[0]], 0.8);
-      editor.nextNote(); $('edChordIn').value = ''; return;
-    }
-    const ch = v ? parseChord(v, chordNaming()) : null;
-    if (v && !ch) { toast('Nicht erkannt – Akkord z. B. C, Am, G7, Fmaj7, D/F#, H7 oder Generalbass 6, 6/5, 4-3, #', 3000); return; }
-    editor.setChord(ch);
-    if (ch && editor.playChords !== false) editor.audition(chordTones(ch), 0.8);
-    // jump to the next note for fast entry
-    editor.nextNote();
-    $('edChordIn').value = '';
-  } else if (e.key === 'Escape') $('edChordIn').blur();
-});
+const chordSaid = (e) => (e && e.fb ? e.fb : e && e.ch ? chordLabel(e.ch, editor.sc.fifths, chordNaming()) : '');
+// chord symbol or thorough bass ("6", "6/5", "4-3", "#") for the chosen note; '' takes it away. false: not understood
+function writeChord(v) {
+  const fig = /^[\d#♯♭♮(]|^b\d/.test(v) && parseFigures(v.split('|'));
+  if (fig && !fig.hold) {
+    editor.setFig(fig.seq.map((c) => c.map((f) => (f.acc === 1 ? '#' : f.acc === -1 ? 'b' : f.acc === 0 ? 'n' : '') + (f.acc != null && f.n === 3 ? '' : f.n)).join('/')).join('-'));
+    const e = editor.selEv(), t = e && !e.rest ? editor.figTones(e) : []; if (t.length && editor.playChords !== false) editor.audition([e.n[0].m, ...t[0]], 0.8); return true;
+  }
+  const ch = v ? parseChord(v, chordNaming()) : null; if (v && !ch) { toast('Nicht erkannt – Akkord z. B. C, Am, G7, Fmaj7, D/F#, H7 oder Generalbass 6, 6/5, 4-3, #', 3000); return false; }
+  editor.setChord(ch); if (ch && editor.playChords !== false) editor.audition(chordTones(ch), 0.8); return true;
+}
 // ================= key / time / transpose dialog =================
 const keyTxt = (f, mode = 'major') => {
   const en = settings.naming === 'en';
@@ -6808,11 +6791,11 @@ cmd('lyrShare', 'Text', 'Liedtext in Stimmen ohne Text übernehmen', () => {
   if (n) { editor.changed(); toast(n === 1 ? 'Eine Stimme hat den Text der Stimme darüber bekommen' : `${n} Stimmen haben den Text der Stimme darüber bekommen`, 2600); } else { editor.undoStack.pop(); toast('Keine Stimme ohne Text gefunden, die mit der Stimme darüber zusammen singt', 3000); }
 });
 cmd('chordsym', 'Text', 'Akkordsymbol eingeben', () => editor.hooks.focusChord(), { k: 'K' });
-for (let v = 1; v <= 5; v++) cmd('verse' + v, 'Text', `Liedtext: ${v}. Strophe bearbeiten`, () => { editor.verse = v; syncEditorUI(); setEdTab('text'); $('edLyric').focus(); });
+for (let v = 1; v <= 5; v++) cmd('verse' + v, 'Text', `Liedtext: ${v}. Strophe bearbeiten`, () => { editor.verse = v; syncEditorUI(); direct.lyrics(); });
 // measures & structure
 Object.entries(BARS).forEach(([id, name]) => cmd('bar:' + id, 'Takt & Struktur', 'Taktstrich: ' + name, () => editor.setMeas({ bar: id === 'single' ? null : id }), { pal: 'bars', glyph: `<b style="font-family:inherit;font-size:13px">${BAR_GLYPH[id]}</b>`, on: () => (measAttr().bar || 'single') === id }));
 ['1', '2', '3', '1,2'].forEach((v) => cmd('volta:' + v, 'Takt & Struktur', `Volta / ${v}. Klammer`, () => editor.setMeas({ volta: measAttr().volta === v ? null : v }), { pal: 'bars', glyph: `<b style="font-family:inherit;font-size:12px">⌐${v}.</b>`, on: () => measAttr().volta === v }));
-Object.entries(NAVS).forEach(([id, name]) => cmd('nav:' + id, 'Takt & Struktur', 'Sprungzeichen: ' + name, () => editor.setMeas({ nav: measAttr().nav === id ? null : id }), { pal: 'jumps', glyph: `<i>${name.replace(/ [𝄋𝄌]$/, '') === name ? name : name.split(' ')[1]}</i>`, txt: true, on: () => measAttr().nav === id }));
+Object.entries(NAVS).forEach(([id, name]) => cmd('nav:' + id, 'Takt & Struktur', 'Sprungzeichen: ' + name, () => editor.setMeas({ nav: measAttr().nav === id ? null : id }), { pal: 'jumps', glyph: id === 'segno' || id === 'coda' ? sign(id, 20) : `<i>${name.replace(' 𝄌𝄌', '')}</i>`, txt: true, on: () => measAttr().nav === id }));
 cmd('barNo', 'Takt & Struktur', 'Taktzählung beginnt bei …', () => { const L = edLayout(editor.sc), v = prompt('Nummer des ersten vollen Taktes', String((editor.sc.no0 || 0) + 1)), n = parseInt(v, 10); if (!(n > 0)) return; editor.snapshot(); if (n > 1) editor.sc.no0 = n - 1; else delete editor.sc.no0; editor.changed(); void L; });
 cmd('reh', 'Takt & Struktur', 'Studierzeichen (A, B, C …)', () => editor.setMeas({ reh: measAttr().reh ? null : nextReh() }), { pal: 'jumps', glyph: '<b style="font-family:inherit;font-size:12px;border:1.5px solid;padding:1px 4px">A</b>', on: () => !!measAttr().reh });
 cmd('head', 'Takt & Struktur', 'Neuer Teil mit eigenem Titel …', () => { const { m } = measHere(); if (!m) { toast('Am Anfang steht der Titel des Stücks. Wähle einen späteren Takt.', 2800); return; } const v = prompt('Titel des Teils ab diesem Takt (leer = entfernen)', measAttr().head || ''); if (v == null) return; const t = v.trim().slice(0, 90); editor.setMeas({ head: t || null, ...(t && !measAttr().brk ? { brk: 'line' } : {}) }); editor.drawnKey = editor.drawnBase = ''; editor.render(); /* the lines are laid out anew */ }, { pal: 'layout', glyph: '<b style="font-size:12px">Nr.</b>', on: () => !!measAttr().head });
@@ -6942,13 +6925,13 @@ try { Object.assign(editor.view, JSON.parse(localStorage.getItem('cantoro-ed-vie
 function setView(p) { Object.assign(editor.view, p); localStorage.setItem('cantoro-ed-view', JSON.stringify(editor.view)); editor.render(); syncPal(); if (edTabs) edTabs.sync(); }
 
 // tools of the editor in six tabs: only what belongs together is on the screen at a time.
-// [caption, which commands, word on the button when they sit in a menu]
+// [caption, which commands, how many are always there (the others where the window is wide, else behind „…“)]
 const by = (g, rx = /./) => (c) => c.pal === g && rx.test(c.id);
 const ED_TOOLS = { piece: [], // „Stück“ and „Ansicht“: js/edreiter.js
   notes: [['Punkt & Gruppe', by('notes', /^(dot2|tup)/)], ['Balken', by('notes', /^beam/)], ['Vorschlag', by('notes', /^grace/)], ['Besonderes', by('notes', /^(slashes|trem|cue|xstaff|ossia|caution|gliss|gl)/)], ['Ton dazu (Intervall)', by('notes', /^(int|iv)/)]],
   lines: [['Dynamik', by('lines', /^dyn:/)], ['Gabeln & Bögen', by('lines', /^(?!dyn:)/)], ['Artikulation & Verzierung', by('art')]],
-  text: [['Ausdruck', by('text'), 'dolce, rit. …']],
-  bars: [['Taktstrich', by('bars', /^bar:/)], ['Klammern', by('bars', /^volta:/)], ['Sprünge', by('jumps'), 'D.C. …'], ['Einfügen', (c) => c.pal === 'layout' && !/Dlg$/.test(c.id), 'Takte …']],
+  text: [['Ausdruck', by('text'), 10]],
+  bars: [['Taktstrich', by('bars', /^bar:/)], ['Klammern', by('bars', /^volta:/)], ['Sprünge', by('jumps'), 8], ['Takte', (c) => c.pal === 'layout' && !/Dlg$/.test(c.id), 6]],
   view: [],
 };
 // short words beside signs that do not explain themselves
@@ -6973,13 +6956,13 @@ function renderPal() {
   const known = new Set();
   const btn = (c) => { known.add(c.id); const w = ED_WORD[c.id]; return `<button class="pbtn${c.txt || w ? ' txt' : ''}" data-cmd="${c.id}" title="${esc(c.label)}${c.k ? ' (' + c.k + ')' : ''}">${w ? `<span class="w">${w}</span>` : c.glyph}</button>`; };
   $('edPal').innerHTML = Object.entries(ED_TOOLS).map(([t, secs]) => {
-    let h = secs.map(([name, f, menu], k) => { const its = CMDS.filter(f); if (menu) return `<div class="pal-sec" data-l="${esc(name)}"><button class="pbtn txt" data-palmenu="${t}:${k}" aria-haspopup="menu" title="${esc(name)}"><span class="w">${menu}</span> <svg class="i car"><use href="#i-down"/></svg></button></div>`; return its.length ? `<div class="pal-sec" data-l="${esc(name)}">${its.map(btn).join('')}</div>` : ''; }).join('');
+    let h = secs.map(([name, f, menu], k) => { const its = CMDS.filter(f); if (menu) return `<div class="pal-sec" data-l="${esc(name)}">${its.map((c, i) => (i < menu ? btn(c) : btn(c).replace('class="pbtn', 'class="pbtn xl'))).join('')}${its.length > menu ? `<button class="pbtn less" data-palmenu="${t}:${k}" aria-haspopup="menu" title="${esc(name)}: alle"><b>…</b></button>` : ''}</div>`; return its.length ? `<div class="pal-sec" data-l="${esc(name)}">${its.map(btn).join('')}</div>` : ''; }).join('');
     const rest = t === 'notes' ? CMDS.filter((c) => c.pal === 'notes' && !known.has(c.id) && !['dot', 'tup', 'enh'].includes(c.id)) : [];
     if (rest.length) h += `<div class="pal-sec" data-l="Weitere">${rest.map(btn).join('')}</div>`;
     if (t === 'text') h += '<div class="pal-sec pad" data-l="Eigener Text"><input id="palText" type="text" placeholder="z. B. dolce (X)"><button class="btn small" id="palTextOk">Setzen</button></div>';
     return `<div class="pal-card" data-pg="${t}">${h}</div>`;
   }).join('');
-  $('palClef').innerHTML = Object.entries(CLEFS).map(([k, n]) => `<option value="${k}">${n}</option>`).join('');
+  $('palClef').innerHTML = Object.entries(CLEFS).map(([k, n]) => `<button class="pbtn" data-clef="${k}" title="${n}" aria-label="${n}">${sign(k, 27)}</button>`).join('');
   $('palTempoTxt').innerHTML = `<option value="">Bezeichnung</option>${TEMPI.map(([n, b]) => `<option value="${n}|${b}">${n} (${b})</option>`).join('')}<option value="a tempo|0">a tempo</option>`;
 }
 function setEdTab(t = edTab(), more = false) {
@@ -7024,7 +7007,7 @@ function syncPal() {
   if ($('palMpl')) $('palMpl').value = editor.view.mpl || 0;
   const { L, m } = measHere();
   const fe = document.activeElement;
-  if (fe !== $('palClef')) $('palClef').value = editor.clefAt(editor.staff, Math.max(0, editor.sel));
+  { const c = editor.clefAt(editor.staff, Math.max(0, editor.sel)); $('palClef').querySelectorAll('[data-clef]').forEach((b) => b.classList.toggle('on', b.dataset.clef === c)); }
   if (fe !== $('palTempo')) { let t = editor.sc.tempo; for (let k = 0; k <= m; k++) { const a = (editor.sc.meas || {})[k]; if (a && a.tempo) t = a.tempo; } $('palTempo').value = t; }
 }
 // P: between the notes and the tab used last
@@ -7040,19 +7023,18 @@ $('edPal').addEventListener('click', (e) => {
   const pm = e.target.closest('[data-palmenu]');
   if (pm) {
     const [t, k] = pm.dataset.palmenu.split(':'), ev = editor.selEv();
-    popMenu(pm, CMDS.filter(ED_TOOLS[t][k][1]).map((c) => [t === 'text' ? 'text' : 'music', c.label.replace(/^(Text|Sprungzeichen): /, ''), c.k || '', () => edAction(c.id), !!(c.on && c.on(ev))]).concat(ED_TOOLS[t][k][0] === 'Einfügen' ? ['Takte je Zeile', ...[0, 2, 3, 4, 5, 6].map((n) => ['music', n ? n + ' Takte' : 'Automatisch', '', () => setView({ mpl: n }), (editor.view.mpl || 0) === n])] : []));
+    popMenu(pm, CMDS.filter(ED_TOOLS[t][k][1]).map((c) => [t === 'text' ? 'text' : 'music', c.label.replace(/^(Text|Sprungzeichen): /, ''), c.k || '', () => edAction(c.id), !!(c.on && c.on(ev))]));
     return;
   }
   if (e.target.id === 'palTextOk') applyPalText();
 });
 function applyPalText() { const t = $('palText').value.trim(); if (!editor.setText(t)) toast('Zuerst eine Note auswählen.'); $('palText').value = ''; $('palText').blur(); }
 $('edPal').addEventListener('keydown', (e) => { if (e.target.id === 'palText') { if (e.key === 'Enter') { e.preventDefault(); applyPalText(); } if (e.key === 'Escape') e.target.blur(); } });
-$('palTempi').onclick = () => tempoDialog();
+$('palTempi').onclick = () => tempoDialog(); $('palClef').onclick = (e) => { const b = e.target.closest('[data-clef]'); if (b) editor.setClef(b.dataset.clef); };
 $('palTempo').addEventListener('keydown', (e) => { if (e.key === 'Enter') e.target.blur(); });
 $('edTools').addEventListener('change', (e) => {
   const id = e.target.id;
   if (id === 'palMpl') setView({ mpl: +e.target.value });
-  if (id === 'palClef') editor.setClef(e.target.value);
   if (id === 'palTempo') setTempoHere(Math.max(20, Math.min(300, +e.target.value || 90)));
   if (id === 'palTempoTxt' && e.target.value) {
     const [n, b] = e.target.value.split('|');
@@ -7066,7 +7048,7 @@ $('edV2').onclick = () => editor.setVoice(1);
 $('edV3').onclick = () => editor.setVoice(2);
 $('edV4').onclick = () => editor.setVoice(3);
 $('edVMute').onclick = () => { const on = editor.toggleMute(); toast(`Stimme ${editor.voice + 1} von ${editor.staffLabel(editor.staff)} ${on ? 'stumm' : 'wieder hörbar'}`, 1300); };
-$('edVerse').onchange = () => { editor.verse = +$('edVerse').value; syncEditorUI(); };
+$('edVerse').onclick = (e) => { const b = e.target.closest('[data-v]'); if (!b) return; editor.verse = +b.dataset.v; syncEditorUI(); direct.lyrics(); };
 $('edSlur').onclick = () => editor.toggleSlur();
 $('edGrace').onclick = () => editor.addGrace(true);
 
@@ -7152,7 +7134,6 @@ $('cmdIn').addEventListener('keydown', (e) => {
 });
 $('cmdList').addEventListener('click', (e) => { const r = e.target.closest('[data-i]'); if (r) runCmd(+r.dataset.i); });
 $('cmdPal').addEventListener('click', (e) => { if (e.target === $('cmdPal')) closeCmd(); });
-$('edCmdBtn').onclick = () => openCmd();
 $('findBtn').onclick = () => openCmd();
 document.addEventListener('keydown', (e) => {
   if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.code !== 'KeyK' || activeTab === 'edit') return;
@@ -7199,10 +7180,13 @@ edTabs = setupTabs({ $, esc, editor, menu: popMenu,
         `<div class="sel-wrap mini"><select id="palMpl" title="Takte je Zeile">${[0, 2, 3, 4, 5, 6, 8].map((n) => `<option value="${n}">${n ? n + ' Takte je Zeile' : 'Takte je Zeile: auto'}</option>`).join('')}</select></div>`]],
       ['Anzeigen', [['layers', 'Pausen ausblenden', 'Stimmen ausblenden, die eine ganze Zeile lang Pause haben (die Zeile mit dem Cursor bleibt)', () => editor.setEmpty(!editor.hides()), () => editor.hides(), () => editor.sc.parts.length > 1], ['music', 'Notennamen', 'Notennamen in den Köpfen', () => extra.headSet({ headNames: !settings.headNames }), () => !!settings.headNames], ['marker', 'Köpfe färben', 'Jeder Ton hat seine Farbe', () => extra.headSet({ headColors: !settings.headColors }), () => !!settings.headColors],
         ['spark', 'Vorschläge', 'Vorschläge beim Eingeben', () => { settings.edHints = settings.edHints === false; saveSettings(); $('sEdHints').checked = settings.edHints; renderHints(); }, () => settings.edHints !== false], ['cols', 'Ausschnitt', 'Nur einige Takte zeichnen, mit einer kleinen Leiste zum Weiterblättern. Hilft bei sehr langen Stücken.', () => setView({ part: !editor.view.part }), () => !!editor.view.part]]],
-      ['Hilfe', [['grid', 'Übersicht', 'Alle Takte und Stimmen auf einen Blick', () => edAction('overview')], ['search', 'Suchen', 'Jede Funktion finden (Strg+K)', () => openCmd()], ['help', 'Tour', 'Notensatz erklären', () => runTour('edit')]]],
+      ['Hilfe', [['grid', 'Übersicht', 'Alle Takte und Stimmen auf einen Blick', () => edAction('overview')], ['help', 'Tour', 'Notensatz erklären', () => runTour('edit')]]],
     ],
   } });
 $('edPal').innerHTML && setEdTab();
+// double click on the sheet: change title, words, signs … in place (js/direkt.js)
+const direct = setupDirect({ editor, toast, esc, menu: popMenu, cmds: CMDS, run: edAction, done: syncEditorUI, chordText: chordSaid, putChord: writeChord, noteStart: () => editor.selByUser && editor.selEv(), quick: (h) => { const cur = editor.selEv() && editor.staff === h.gi && (editor.voice || 0) === (h.v || 0) && editor.sel === h.ei; if (!cur) { editor.msel = []; editor.anchor = null; editor.staff = h.gi; editor.voice = h.v || 0; editor.sel = h.ei; editor.selByUser = true; editor.render(); editor.notify(); } nqOpen(); } });
+$('edWrite').onclick = () => direct.lyrics(); $('edChords').onclick = () => direct.chords(); $('edWords').onclick = () => edAction('lyrText'); $('edShare').onclick = () => edAction('lyrShare');
 
 // ----- pre-entry ("Vor-Eingabe") -----
 const PRE_TITLES = { sing: 'Vor-Eingabe · Singen', free: 'Vor-Eingabe · frei gesungen', rec: 'Vor-Eingabe · Aufnahme', idea: 'Vor-Eingabe · Vorschlag', scan: 'Vor-Eingabe · Scan' };
@@ -9480,9 +9464,9 @@ function tourSteps(which) {
   if (which === 'edit') return [
     { el: shownEl('#edTabs'), title: 'Sechs Reiter, mehr nicht', text: 'Alles liegt in <b>Stück · Noten · Vortrag · Text · Takt · Ansicht</b>. Darunter siehst du nur, was gerade dazugehört.', before: reg('notes') },
     { el: shownEl('#edTools'), demo: 'schreiben', title: 'Noten', text: `Erst den <b>Notenwert</b> wählen, dann ins Blatt tippen oder unten das <b>Klavier</b> aufklappen und spielen. <b>Mehr</b> am Ende der Reihe zeigt seltene Zeichen. ${touch ? 'Die Reihe lässt sich wischen; <b>lange drücken</b> zeigt den Namen eines Knopfs.' : 'Buchstaben <b>C–H</b> schreiben Töne, <b>1–7</b> wählt den Wert.'}`, before: reg('notes') },
-    { el: shownEl('#edSheet'), title: 'Im Blatt', text: `Antippen wählt eine Note, Ziehen verschiebt sie. Mehrere wählst du mit dem gestrichelten Rahmen${touch ? '' : ' oder Strg+Klick; Rechtsklick öffnet ein Menü'}. Dann zeigt die Leiste <b>Auswahl</b>, was du damit tun kannst.`, before: reg('notes') },
+    { el: shownEl('#edSheet'), title: 'Im Blatt', text: `Antippen wählt eine Note, Ziehen verschiebt sie. ${touch ? 'Zweimal tippen' : 'Doppelklick'} ändert, was dort steht: Titel, Text, Tempo, Schlüssel. Mehrere wählst du mit dem gestrichelten Rahmen${touch ? '' : ' oder Strg+Klick; Rechtsklick öffnet ein Menü'}. Dann zeigt die Leiste <b>Auswahl</b>, was du damit tun kannst.`, before: reg('notes') },
     { el: shownEl('#edTools'), title: 'Vortrag', text: 'Lautstärke von <b>ppp</b> bis <b>fff</b>, Gabeln, Bögen, Artikulation. Alles ist beim Abspielen <b>zu hören</b>.', before: reg('lines') },
-    { el: shownEl('#edTools'), title: 'Text', text: 'Liedtext Silbe für Silbe (<b>Enter</b> = nächste Note, <b>-</b> = Silbentrennung), Akkordsymbole und Angaben wie <i>rit.</i> oder <i>dolce</i>.', before: reg('text') },
+    { el: shownEl('#edTools'), title: 'Text', text: 'Liedtext und Akkorde schreibst du direkt im Blatt: <b>Tab</b> geht zur nächsten Note, <b>-</b> trennt Silben. Dazu Angaben wie <i>rit.</i> oder <i>dolce</i>.', before: reg('text') },
     { el: shownEl('#edTools'), title: 'Takt', text: 'Tonart, Taktart, Schlüssel und Tempo gelten <b>ab der gewählten Note</b>. Dazu Wiederholungen, Klammern, Sprünge und neue Takte.', before: reg('bars') },
     { el: shownEl('#edInBtn'), title: 'Eingabe', text: 'Hier spielst, singst oder nimmst du auf – Cantoro schreibt mit.', before: reg('notes') },
     { el: shownEl('#edPlay'), title: 'Anhören', text: 'Spielt ab der gewählten Note. Tasten, die du dabei drückst, schreiben <b>keine</b> Noten.' },

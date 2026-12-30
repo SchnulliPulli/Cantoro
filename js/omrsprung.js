@@ -77,7 +77,7 @@ export async function jumps(full, res, k, S, words, read) {
     r.w.sort((a, b) => a.x0 - b.x0); const seg = []; for (const q of r.w) { const l = seg[seg.length - 1]; if (l && q.x0 - l.x1 < S0 * 1.8) { l.t += ' ' + q.t; l.x1 = q.x1; l.h = Math.max(l.h, q.y1 - q.y0); } else seg.push({ t: q.t, x0: q.x0, x1: q.x1, h: q.y1 - q.y0 }); }
     for (const q of seg) {
       const t = q.t.replace(/[()[\]|]/g, '').trim(); if (t.length > 34) continue; const kind = /^coda$/i.test(t) ? 'word' : /^[fF]ine[.,]?$/.test(t) ? 'fine' : /^fine\b.{4,}|\bfine\b.*\bfine\b/i.test(t) ? null : navOfWords(t.replace(/\bD\s*[.,]?\s*S\s*[.,]?(?=\s|$)/, 'D.S.').replace(/\bD\s*[.,]?\s*C\s*[.,]?(?=\s|$)/, 'D.C.')); if (!kind || (kind === 'fine' && !/^F/.test(t))) continue;
-      let b = null; for (const [si, sy] of Y.entries()) { const x = Math.max(sy.t.left, Math.min(sy.t.right, q.x1)), up = sy.t.topAt(x) - r.y, dn = r.y - sy.b.botAt(x), d = up > 0 ? up : dn > 0 ? dn * 1.2 : 0; if (d > 0 && d < S0 * 12 + up(si) * k && q.x0 > sy.t.left - S0 * 6 && (!b || d < b.d)) b = { si, d }; }
+      let b = null; for (const [si, sy] of Y.entries()) { const x = Math.max(sy.t.left, Math.min(sy.t.right, q.x1)), hi = sy.t.topAt(x) - r.y, dn = r.y - sy.b.botAt(x), d = hi > 0 ? hi : dn > 0 ? dn * 1.2 : 0; if (d > 0 && d < S0 * 12 + up(si) * k && q.x0 > sy.t.left - S0 * 6 && (!b || d < b.d)) b = { si, d }; }
       if (!b) continue; if (out.some((o) => o.sys === b.si && Math.abs(o.x - q.x1) < S0 * 7 && (o.k.replace('2', '') === kind.replace('2', '') || /^(ds|dc|tocoda)/.test(o.k) && !/^coda/.test(o.k)))) continue;
       if (/^(ds|dc)$/.test(kind) && !/\./.test(t)) continue; // "DC" could be anything
       out.push({ sys: b.si, x: q.x1, x0: q.x0, k: kind, v: 0.8 });

@@ -3304,3 +3304,16 @@ html.omr-fs #omr.omr-pages:not(.omr-cam):not(.omr-crop) .omr-stage canvas { heig
 .dv-form { max-height: calc(100% - 24px - var(--dv-top, 0px) - var(--dv-foot, 0px)); overflow: auto; width: min(620px, calc(100% - var(--sl) - var(--sr) - 16px)); } .dv-form .df-tt { flex: 1; font-size: 15px; } .dv-form .df-g { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 6px 22px; }
 .dv-form .dr-r > span:first-child { flex: 1 1 auto; } .dv-form output { min-width: 52px; text-align: center; font-variant-numeric: tabular-nums; font-weight: 650; } .dv-form .mini { min-width: 40px; height: 36px; font-size: 17px; } .dv-form select { flex: 0 1 150px; min-width: 0; } .dv-form .df-p { display: flex; } .dv-form .df-p { margin: 0; } .dv-form .df-p button { flex: 1; min-height: 36px; border: 0; border-radius: 10px; background: none; color: var(--muted); font: inherit; font-size: 13.5px; font-weight: 650; cursor: pointer; } .dv-form .df-p button.on { background: var(--accent); color: #fff; }
 @media (max-width: 520px) { .dv-form { padding: 9px 11px; gap: 6px; } .dv-form .df-g { gap: 3px; } .dv-form .mini { height: 33px; } }
+
+/* Notensatz: a field right on the sheet (js/direkt.js) */
+.dk { position: fixed; z-index: 60; } .dk > input { box-sizing: border-box; height: auto; padding: 2px 6px; border: 2px solid var(--accent); border-radius: 7px; background: #fff; color: #111; font-family: "Times New Roman", Times, serif; line-height: 1.25; box-shadow: 0 4px 16px rgba(0, 0, 0, .28); outline: none; }
+.dk-ly > input { text-align: center; }
+.dk-bar { position: absolute; top: calc(100% + 6px); left: 50%; transform: translateX(-50%); display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px; width: max-content; max-width: min(430px, 94vw); padding: 5px 7px; border-radius: 11px; background: var(--panel2); color: var(--ink); border: 1px solid var(--line); box-shadow: 0 8px 24px rgba(0, 0, 0, .35); font-size: 13px; }
+.dk-bar button { min-width: 32px; height: 32px; padding: 0 8px; border: 0; border-radius: 8px; background: var(--panel3); color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; } .dk-bar button.on, .dk-bar button.ok { background: var(--accent); color: #fff; }
+.dk-vs { display: inline-flex; gap: 2px; } .dk-vs button { min-width: 28px; padding: 0 4px; } .dk-n { color: var(--muted); min-width: 44px; text-align: center; } .dk-bar p { flex: 1 0 100%; margin: 1px 0 0; font-size: 11px; line-height: 1.35; color: var(--muted); text-align: center; }
+@media (hover: hover) and (pointer: fine) { #edSheet svg text { cursor: text; } #edSheet svg text:hover { fill: var(--accent); } }
+@media (max-width: 700px) { .dk-bar p { display: none; } }
+.ed-tools .pbtn svg { pointer-events: none; }
+.ed-tools .pbtn.less { display: none; } @media (max-width: 1620px) { #app.band .ed-tools .pbtn.xl { display: none; } #app.band .ed-tools .pbtn.less { display: inline-flex; } }
+#app.band .ed-row.main #edAssistBtn { margin-left: auto; }
+@media (max-width: 1339px) { #app.band .ed-tools .pal-sec[data-l="Sprünge"] > .pbtn:nth-child(n+7):not(.less) { display: none; } }

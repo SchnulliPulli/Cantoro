@@ -1,6 +1,12 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 244, items: [
+    'Notensatz: Doppelklick ändert alles direkt im Blatt: Titel, Komponist, Stimmennamen, Tempo, Dynamik, Schlüssel, Akkorde und Liedtext.',
+    'Notensatz: Liedtext einer ganzen Strophe im Blatt schreiben. Doppelklick unter eine Note, Tab geht zur nächsten, der Bindestrich trennt Silben.',
+    'Notensatz: Schlüssel, Sprünge, Takte und Ausdruck haben eigene Knöpfe statt Klappmenüs. In der Seitenansicht lassen sich jetzt auch Noten ab Seite 2 richtig anklicken.',
+    'Noten erkennen: „Oo“, „a tempo“ und „poco rit.“ werden besser gelesen, schiefe Notenlinien am Zeilenanfang führen nicht mehr zu falschen Tönen, D.C. und D.S. werden zuverlässiger gefunden.',
+  ] },
   { v: 243, items: [
     'Noten: Bei MusicXML, MuseScore, capella und erkannten Noten gibt es oben „Format“. Größe, Takte je Zeile, Abstände, Taktzahlen und Stimmennamen änderst du direkt am Blatt.',
   ] },
