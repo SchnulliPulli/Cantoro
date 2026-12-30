@@ -125,7 +125,8 @@ export function patchSkyline(lib) {
   if (!O || O.__sky) return;
   O.__sky = true;
   const load = O.prototype.load, render = O.prototype.render;
-  O.prototype.load = function (xml, ...a) { this.__cols = typeof xml === 'string' && /<score-partwise/.test(xml.slice(0, 2000)) ? xml : null; if (this.EngravingRules) this.EngravingRules.repBars = repeated(xml); return load.call(this, xml, ...a); };
+  O.prototype.load = function (xml, ...a) { this.__cols = typeof xml === 'string' && /<score-partwise/.test(xml.slice(0, 2000)) ? xml : null; if (this.EngravingRules) this.EngravingRules.repBars = repeated(xml); const T = this.EngravingRules && this.EngravingRules.ChordSymbolLabelTexts; if (T && T.forEach) { const l = []; T.forEach((k, v) => { if (v === 'maj6') l.push(k); }); l.forEach((k) => T.setValue(k, '6')); } for (const q of (this.EngravingRules && this.EngravingRules.CustomChords) || []) if (q.alternateName === '69') q.alternateName = '6/9'; // F6, not Fmaj6
+    return load.call(this, xml, ...a); };
   // also for laying out in several steps (js/pagelay.js), which does not go through render()
   O.prototype.quick = function () {
     // from 80 bars on OSMD would use WebGL: reading back from the graphics card takes far longer than the canvas

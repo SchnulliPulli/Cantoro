@@ -4,6 +4,7 @@
 // below follows the – possibly bent – staves and puts the symbols on them. Everything stays on the device.
 import { smallClefs, CLEFS } from './omrclef.js';
 import { fourBeams, beamLinks, beamValues } from './omrbalken.js';
+import { addCrosses } from './omrkreuz.js';
 import { wedges, inRows, shortHairs } from './omrart.js';
 import { imageToGray } from './omr.js';
 import { mend } from './omrbild.js';
@@ -809,7 +810,8 @@ async function assemble(R, img, traces, S, net) {
     sts.forEach((st, i) => { st.bars = bars.map((b) => b.at[i]); st.bars2 = bars.map((b) => b.at2[i]); });
     // repeat dots
     const rp = sts.flatMap((st) => st.P);
-    bars.forEach((b) => { const f = (k2) => rp.filter((p) => p.k === k2 && Math.abs(p.x - (b.x + b.x2) / 2) < S * 2.2).length >= Math.max(1, sts.length * 0.4); b.repE = f('repE'); b.repS = f('repS'); });
+    bars.forEach((b) => { const f = (k2) => { const n = rp.filter((p) => p.k === k2 && Math.abs(p.x - (b.x + b.x2) / 2) < S * 2.2).length; return n >= Math.max(1, sts.length * 0.4) && (b.n > 1 || sts.length < 2 || n >= sts.length * 0.75); }; // dots at a single line, in one staff only: dirt of the copy
+      b.repE = f('repE'); b.repS = f('repS'); });
     sy.repS0 = rp.filter((p) => p.k === 'repS' && p.x < left + S * 16 && (!bars[0] || p.x < bars[0].x - S * 3)).length >= Math.max(1, sts.length * 0.4);
   });
   // old editions print the old clef before the bracket (a C clef), the valid one follows without a note between them
@@ -826,6 +828,7 @@ async function assemble(R, img, traces, S, net) {
   });
   // small clefs within the line that the network has missed
   if (net === 'hand') { beamValues(img, staves); await breath(); }
+  if (net !== 'hand') { addCrosses(img, staves); await breath(); }
   fourBeams(img, staves); await breath(); beamLinks(img, staves);
   await breath(); for (const c of smallClefs(img, staves, S)) if (c.v > CLEFS.on && !c.st.C.some((q) => Math.abs(q.x - c.x) < S * 2)) c.st.C.push({ x: c.x, y: c.st.topAt(c.x) + c.st.s * (c.k === 'G' ? 3 : 1), k: c.k, v: c.v, p: { [c.k]: c.v }, pos: c.k === 'G' ? 6 : 2, small: true });
   staves.forEach((st) => {

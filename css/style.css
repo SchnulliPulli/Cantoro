@@ -3112,3 +3112,7 @@ input[type=range]:focus-visible { outline: 2px solid var(--accent2); outline-off
 .or-row [data-play] svg { width: 14px; height: 14px; } .or-v { display: flex; align-items: center; gap: 6px; min-width: 0; } .or-v svg { width: 16px; height: 16px; flex: none; color: var(--muted); } .or-v input { flex: 1; min-width: 0; } .or-v output { min-width: 44px; text-align: right; font-size: 12px; font-variant-numeric: tabular-nums; }
 .or-row.few { grid-template-columns: minmax(0, 1fr) auto minmax(0, 240px); }
 @media (max-width: 600px) { .or-row, .or-row.few { grid-template-columns: minmax(0, 1fr) auto minmax(0, 52%); } .or-v { grid-column: 1 / -1; } .or-v input { min-height: 32px; } }
+.pg-c { display: flex; gap: 6px; } .pg-c input { flex: 1; min-width: 0; } .pg-c .btn { white-space: nowrap; } .pg-f textarea { width: 100%; resize: vertical; }
+.sheet-low { padding: 6px 26px 22px; color: #333; font: 13px/1.4 'Times New Roman', Times, serif; background: transparent; text-align: left; } .sheet-low p { margin: 2px 0; } .sheet-low .c { text-align: center; } .sheet-low .s { display: flex; gap: 5px; align-items: center; justify-content: flex-end; color: #777; }
+.set-fine summary { cursor: pointer; font-size: 12px; color: var(--muted); padding: 6px 0; }
+.pg-f input, .pg-f textarea { box-sizing: border-box; } .pg-f input, .pg-f textarea { width: 100%; padding: 9px 11px; border: 1px solid var(--line); border-radius: 10px; background: var(--card2, rgba(127, 127, 140, .12)); color: var(--text); font: 14px/1.4 inherit; font-family: inherit; }

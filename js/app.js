@@ -43,6 +43,7 @@ import { DRUMS, GROOVES, drumOf } from './drums.js';
 import { barHits, writeBar, grooveHits } from './drumgrid.js';
 import { analyse, labels as anaLabels, degrees, chordText, keyName as anaKey } from './analysis.js';
 import { shareWords } from './gleichtext.js';
+import { FOOT, lowBlock, lowRead } from './fusszeile.js';
 import { LEVELS, choirCheck, addBreaths, reduction, sungLines, isKeys } from './choir.js';
 import * as takt from './takt.js';
 import { showBar } from './ausschnitt.js';
@@ -1608,7 +1609,7 @@ async function syncSing(force = false) {
     const doc = rec && docKind(rec) !== 'score';
     if (rec && !doc && rec.view && rec.view.sheet && rec.view.sheet.tr) { const { tr, ...rest } = rec.view.sheet; rec.view.sheet = rest; rec.settings = { ...rec.settings, transpose: (rec.settings || {}).transpose || tr }; store.put('scores', rec); } // until v177 Noten had a key of its own
     if (!doc) {
-      if (!r) sc = id === docs.active ? editor.sc : readDoc(id); else sc = fromMusicXML(r.kind === 'demo' ? simpleToMusicXML(DEMOS.find((x) => x.id === r.id)) : r.kind === 'gen' ? r.xml : await fileToMusicXML(rec.data, rec.file)); if (late()) return; if (r && rec && rec.settings) { if (rec.settings.tempi) tempiInto(sc, rec.settings.tempi); layInto(sc, rec.settings); } // the page as it was set up
+      if (!r) sc = id === docs.active ? editor.sc : readDoc(id); else sc = fromMusicXML(r.kind === 'demo' ? simpleToMusicXML(DEMOS.find((x) => x.id === r.id)) : r.kind === 'gen' ? r.xml : await fileToMusicXML(rec.data, rec.file)); if (rec && rec.scan) sc.omr = true; if (late()) return; if (r && rec && rec.settings) { if (rec.settings.tempi) tempiInto(sc, rec.settings.tempi); layInto(sc, rec.settings); } // the page as it was set up
       if (!sc.parts.some((p) => p.staves.some((s) => ['ev', 'v2', 'v3', 'v4'].some((k) => s[k] && s[k].length)))) { if (docView.open_) docView.close(true); docView.root.classList.add('hidden'); singKey = ''; $('library').classList.remove('hidden'); renderLibrary(); return; }
       if (r && m.name && (!sc.title || sc.title === 'Importiert')) sc.title = m.name;
     }
@@ -1733,7 +1734,7 @@ async function warmNear() {
     const now = sets.piece(); await new Promise((r) => (window.requestIdleCallback ? requestIdleCallback(r, { timeout: 1500 }) : setTimeout(r, 50))); const rec = await store.get('scores', id).catch(() => null); if (!rec || sets.piece() !== now) return;
     try {
       const kind = docKind(rec); if (kind === 'text') continue; if (kind !== 'score') { await docView.preload(rec); continue; }
-      const sc = fromMusicXML(await fileToMusicXML(rec.data, rec.file)); if (rec.name && (!sc.title || sc.title === 'Importiert')) sc.title = rec.name; layInto(sc, rec.settings);
+      const sc = fromMusicXML(await fileToMusicXML(rec.data, rec.file)); if (rec.name && (!sc.title || sc.title === 'Importiert')) sc.title = rec.name; if (rec.scan) sc.omr = true; layInto(sc, rec.settings);
       const s = await singSheet(sc, { ...sheetOpts(rec, (rec.view || {}).sheet), size: singSize(), screen: singFit() ? [innerWidth, innerHeight] : null }); await docView.prime(rec, s.src);
     } catch (e) { console.warn('Vorladen:', e); }
   }
@@ -1854,7 +1855,7 @@ async function openStored(id, extra = {}) {
     const xml = await fileToMusicXML(rec.data, rec.file);
     rec.opened = Date.now(); verlauf.add({ t: 'p', id });
     store.put('scores', rec);
-    await openScore(xml, { id, kind: 'file', name: rec.name, settings: rec.settings || {}, ...extra });
+    await openScore(xml, { id, kind: 'file', name: rec.name, scan: rec.scan, settings: rec.settings || {}, ...extra });
   } catch (e) { scoreBusy(false); $('library').classList.remove('hidden'); toast('Fehler: ' + e.message, 5000); }
 }
 
@@ -2003,7 +2004,7 @@ async function bookDialog(items, name) {
 async function sheetRec(rec) {
   rec = await store.full(rec); if (!rec) throw new Error('Ein Stück gibt es nicht mehr.');
   const k = docKind(rec), R = { ...rec, dvPage: 0 }, o = { ...(k === 'score' ? sheetOpts(rec, (rec.view || {}).sheet) : (rec.view || {}).sheet), size: 1, screen: null }; if (k === 'text') { R.words = true; R.sheet = async () => (await songPages(new TextDecoder().decode(rec.data), o)).src; return R; } if (k !== 'score') return R;
-  const sc = fromMusicXML(await fileToMusicXML(rec.data, rec.file)); if (!sc.title || sc.title === 'Importiert') sc.title = rec.name; R.sheet = async () => { R.S = await singSheet(sc, o); return R.S.src; }; R.placed = (V) => singUntie(V, R.S); return R;
+  const sc = fromMusicXML(await fileToMusicXML(rec.data, rec.file)); if (!sc.title || sc.title === 'Importiert') sc.title = rec.name; if (rec.scan) sc.omr = true; R.sheet = async () => { R.S = await singSheet(sc, o); return R.S.src; }; R.placed = (V) => singUntie(V, R.S); return R;
 }
 /** programs and controllers for a MIDI instrument, sent when a piece opens */
 async function midiSend(l) {
@@ -5746,7 +5747,7 @@ $('edPartPdf').onclick = (e) => partExport('pdf', e.currentTarget);
 $('edPartXml').onclick = (e) => partExport('xml', e.currentTarget);
 // ----- page layout: every setting is kept with the piece; the preview shows the real page -----
 const PG_R = { edPgZoom: ['zoom', 100, ' %'], edPgSys: ['sys', 100, ' %'], edPgStaff: ['staff', 100, ' %'], edPgMx: ['mx', 1, ' mm'], edPgMy: ['my', 1, ' mm'], edPgTs: ['tsize', 100, ' %'], edPgLyr: ['lyr', 100, ' %'] };
-const PG_C = { edPgSpread: 'spread', edPgLast: 'last', edPgTitle: 'title', edPgNo: 'pageNo', edPgMulti: 'multiRest', edPgHide: 'hide', edPgBrk: 'brk' }, PG_N = { edPgMpl: ['mpl', 16], edPgLps: ['lps', 20], edPgBpp: ['bpp', 200] }, PG_S = { edPgFmt: 'format', edPgNums: 'nums', edPgNames: 'names' };
+const PG_C = { edPgSpread: 'spread', edPgLast: 'last', edPgTitle: 'title', edPgNo: 'pageNo', edPgMulti: 'multiRest', edPgHide: 'hide', edPgBrk: 'brk' }, PG_N = { edPgMpl: ['mpl', 16], edPgLps: ['lps', 20], edPgBpp: ['bpp', 200] }, PG_S = { edPgCopyAt: 'copyAt', edPgNoteAt: 'noteAt', edPgFmt: 'format', edPgNums: 'nums', edPgNames: 'names' };
 const PG_PRE = { normal: {}, big: { zoom: 1.4, sys: 1.2, lyr: 1.15, mx: 10, my: 10 }, dense: { zoom: 0.8, sys: 0.6, staff: 0.8, mx: 8, my: 8 }, a5: { format: 'A5_P', zoom: 0.75, sys: 0.8, mx: 9, my: 9 } };
 let pgX = null; // the same panel for a piece of Üben, Noten or the files: { sc, what, from, keep(k, L) }
 const pgSc = () => (pgX ? pgX.sc : editor.sc), layInto = (sc, s) => { for (const k of ['layout', 'layoutP']) if (s && s[k]) sc[k] = { ...s[k] }; return sc; };
@@ -5761,6 +5762,8 @@ function pgSync() {
   // both lines and pages given: the bars of a page follow from them
   const both = L.mpl && L.lps; for (const [id, [k]] of Object.entries(PG_N)) { const e = $(id); e.value = L[k] || ''; e.placeholder = k === 'bpp' && both ? String(L.mpl * L.lps) : 'auto'; } $('edPgBpp').closest('.pg-n').classList.toggle('off', !!(L.lps && !L.bpp));
   if (document.activeElement !== $('edPgFoot')) $('edPgFoot').value = L.foot;
+  if (document.activeElement !== $('edPgNote')) $('edPgNote').value = L.note;
+  if (document.activeElement !== $('edPgCopy')) $('edPgCopy').value = L.copy ?? pgSc().copyright ?? '';
 }
 // a drag or quick taps count as one step for "Rückgängig"
 let pgUndo = 0, pgT = 0, pgGen = 0, pgPage = 0, pgShown = [], pgBusy = false;
@@ -5769,12 +5772,17 @@ function pgSet(p) {
   const k = pgParts() ? 'layoutP' : 'layout', L = { ...pgLay(), ...p }; delete L.margin; if (!pgParts()) delete L.brk; pgSc()[k] = L;
   if (pgX) pgX.keep(k, L); else editor.changed(true); pgSync(); pgView(350);
 }
+// in Notensatz the notice belongs to the piece itself, elsewhere the file stays as it is
+function pgCopy(t) { if (pgX) { pgSet({ copy: t }); return; } const L = { ...pgLay() }; pgSc().copyright = t || undefined; if (!t) delete pgSc().copyright; $('edCopyright').value = t; if (L.copy != null) pgSet({ copy: undefined }); else pgSet({}); }
+$('edPgCr').onclick = () => { const f = $('edPgCopy'), t = f.value.trim(), y = new Date().getFullYear(); if (!/©/.test(t)) { f.value = `© ${y} ${t}`; pgCopy(f.value); } f.focus(); f.setSelectionRange(f.value.length, f.value.length); };
 $('edPg').addEventListener('input', (e) => {
   const id = e.target.id;
   if (PG_R[id]) pgSet({ [PG_R[id][0]]: +e.target.value / PG_R[id][1] });
   else if (PG_C[id]) pgSet({ [PG_C[id]]: e.target.checked });
   else if (PG_S[id]) pgSet({ [PG_S[id]]: e.target.value });
   else if (id === 'edPgFoot') pgSet({ foot: e.target.value });
+  else if (id === 'edPgNote') pgSet({ note: e.target.value });
+  else if (id === 'edPgCopy') pgCopy(e.target.value);
 });
 const pgNum = (id, v) => { const [k, max] = PG_N[id], n = Math.max(0, Math.min(max, Math.round(+v) || 0)); pgSet({ [k]: n, ...(k === 'bpp' && n ? { lps: 0 } : k === 'lps' && n ? { bpp: 0 } : {}) }); };
 $('edPg').addEventListener('change', (e) => { if (PG_N[e.target.id]) pgNum(e.target.id, e.target.value); });
@@ -5784,7 +5792,7 @@ $('edPg').addEventListener('click', (e) => {
   if (del) { settings.pgPre = own.filter((_, i) => i !== +del.dataset.pd); saveSettings(); pgPres(); return; }
   if (l && l.dataset.l === '+') { const d = libDialog('Einstellungen als Vorlage', '<label class="srow">Name <input data-n maxlength="30" placeholder="z. B. Chor groß"></label><p class="muted small">Papier, Größe, Abstände und Aufteilung. Die Vorlage gibt es danach bei jedem Stück.</p>', () => { const n = d.querySelector('[data-n]').value.trim(); if (!n) { toast('Bitte einen Namen eingeben.'); return false; } const { brk, ...L } = pgLay(); settings.pgPre = [...own.filter((x) => x.n !== n), { n, l: L }]; saveSettings(); pgPres(); toast(`Vorlage „${n}“ gespeichert.`, 1800); return true; }); d.querySelector('[data-ok]').textContent = 'Speichern'; return; }
   if (l && l.dataset.l.startsWith('own')) { const x = own[+l.dataset.l.slice(3)]; if (x) pgSet(cleanLay({ ...x.l, brk: pgLay().brk })); return; }
-  if (l) { const { mpl, lps, bpp, foot, brk, hide } = pgLay(); const L = cleanLay({ ...LAY0, ...PG_PRE[l.dataset.l], ...(l.dataset.l === 'normal' ? {} : { mpl, lps, bpp }), foot, brk, hide, multiRest: pgParts() }); pgSet(L); }
+  if (l) { const { mpl, lps, bpp, foot, note, noteAt, copyAt, copy, brk, hide } = pgLay(); const L = cleanLay({ ...LAY0, ...PG_PRE[l.dataset.l], ...(l.dataset.l === 'normal' ? {} : { mpl, lps, bpp }), foot, note, noteAt, copyAt, ...(copy != null ? { copy } : {}), brk, hide, multiRest: pgParts() }); pgSet(L); }
   // from "auto" the first step takes the number the page has now
   if (n) { const id = n.dataset.n, now = +$(id).value || 0, d = +n.dataset.d, k = PG_N[id][0], q = pgInfo && pgInfo.pages, has = !q ? 4 : k === 'mpl' ? Math.max(...q.flat()) : k === 'lps' ? Math.max(...q.map((p) => p.length)) : Math.max(...q.map((p) => p.reduce((a, b) => a + b, 0))); pgNum(id, now ? now + d : Math.max(1, has + (d > 0 ? 0 : -1))); }
 });
@@ -5819,7 +5827,7 @@ async function pdfDialog({ id = null, tab = null, sc = null, name = '', show = f
   if (pgX) return; const m = (tab && docs.meta[tab]) || null, doc = m && !m.ref ? tab : null, clone = (x) => JSON.parse(JSON.stringify(x));
   try {
     let rec = id ? await store.get('scores', id).catch(() => null) : null; const own = doc ? (doc === docs.active ? editor.sc : readDoc(doc)) : null;
-    if (!sc && !own && rec) { sc = fromMusicXML(await fileToMusicXML(rec.data, rec.file)); if (rec.settings && rec.settings.transpose) transposeScore(sc, rec.settings.transpose); } if (!sc) sc = own; if (!sc) throw new Error('Das Stück wurde nicht gefunden.'); sc = clone(sc); layInto(sc, own || (rec && rec.settings));
+    if (!sc && !own && rec) { sc = fromMusicXML(await fileToMusicXML(rec.data, rec.file)); if (rec.settings && rec.settings.transpose) transposeScore(sc, rec.settings.transpose); } if (!sc) sc = own; if (!sc) throw new Error('Das Stück wurde nicht gefunden.'); sc = clone(sc); if (rec && rec.scan) sc.omr = true; layInto(sc, own || (rec && rec.settings));
     if (rec && rec.settings && rec.settings.tempi && !own) tempiInto(sc, rec.settings.tempi); if (name && (!sc.title || sc.title === 'Importiert')) sc.title = name; if (!pgHas(sc)) { toast('In diesem Stück stehen noch keine Noten.'); return; }
     if (pgX) return; let t = 0, neu = {}; // the settings stay with the piece
     const keepNow = async () => { clearTimeout(t); const P = neu; neu = {}; if (!Object.keys(P).length) return; if (doc) { const d = doc === docs.active ? editor.sc : readDoc(doc); if (d) { Object.assign(d, clone(P)); if (doc === docs.active) editor.save(); else docPut(doc, d); } return; } if (!rec) return; if (currentPiece && currentPiece.kind === 'file' && currentPiece.id === id) currentPiece.settings = { ...currentPiece.settings, ...P }; const r = await store.get('scores', id); if (r) { r.settings = { ...r.settings, ...P }; await store.put('scores', r); } };
@@ -6740,6 +6748,11 @@ cmd('dim', 'Bögen & Dynamik', 'Decrescendo-Gabel', () => editor.setHairpin('dim
 DYNS.forEach((d) => cmd('dyn:' + d, 'Bögen & Dynamik', 'Dynamik ' + d, () => editor.setDyn(editor.selEv() && editor.selEv().dyn === d ? '' : d), { pal: 'lines', glyph: `<i>${d}</i>`, txt: true, on: (e) => e && e.dyn === d }));
 // text
 TEXTS.forEach((t) => cmd('txt:' + t, 'Text', 'Text: ' + t, () => editor.setText(editor.selEv() && editor.selEv().txt === t ? '' : t, /^(cresc|dim)/.test(t)), { pal: 'text', glyph: `<i>${t}</i>`, txt: true, on: (e) => e && e.txt === t }));
+cmd('footnote', 'Text', 'Fußnote …', () => {
+  const e = editor.selEv(); if (!e) { toast('Wähle zuerst eine Note.'); return; }
+  const d = libDialog('Fußnote', '<label class="pg-f">Text zu dieser Stelle<textarea data-n rows="3" maxlength="600" placeholder="z. B. Im Erstdruck steht hier ein b."></textarea></label><p class="muted small">An der Note steht eine kleine Zahl, der Text unten auf derselben Seite. Feld leeren = Fußnote entfernen.</p>', () => { const t = d.querySelector('[data-n]').value.trim(); if (t !== (e.fn || '')) editor.setFootnote(t); });
+  const t = d.querySelector('[data-n]'); t.value = e.fn || ''; setTimeout(() => t.focus(), 50);
+}, { pal: 'text', glyph: '<b>¹</b>', on: (e) => e && !!e.fn });
 cmd('txtFocus', 'Text', 'Eigenen Text / Ausdruck eingeben', () => editor.hooks.focusText(), { k: 'X' });
 cmd('lyric', 'Text', 'Liedtext eingeben', () => editor.hooks.focusLyric(), { k: 'L' });
 cmd('lyrShare', 'Text', 'Liedtext in Stimmen ohne Text übernehmen', () => {
@@ -6865,7 +6878,13 @@ function drawHeads(osmd) {
   const o = { names: !!settings.headNames, colors: !!settings.headColors }; if (!o.names && !o.colors) return;
   if (headsMod) headsMod.heads(osmd, o, (m) => noteName(m, settings.naming, false)); else import('./extra.js').then((M) => { headsMod = M; drawHeads(osmd); });
 }
-score.onDrawn = (o) => { drawHeads(o); mit.repaint(); };
+score.onDrawn = (o) => { drawHeads(o); mit.repaint(); scoreLow(o); };
+// below the last line in Üben: footnotes, notice, sign (js/fusszeile.js)
+let lowOf = null;
+function scoreLow(o) {
+  if (!o || !o.Sheet || !curXml) return; if (!lowOf || lowOf.xml !== curXml) lowOf = { xml: curXml, ...lowRead(curXml) };
+  const l = ((currentPiece && currentPiece.settings) || {}).layout; lowBlock($('osmd'), { ...lowOf.sc, omr: lowOf.sc.omr || !!(currentPiece && currentPiece.scan), ...(l ? { layout: l } : {}) }, lowOf.notes);
+}
 const syncHeads = () => { $('vmNames').checked = !!settings.headNames; $('vmColors').checked = !!settings.headColors; };
 const extra = setupExtra({ fresh: (sc) => { newDoc(sc); toast('Neues Stück mit gleicher Besetzung.', 1800); }, editor, dialog: libDialog, toast, esc, cmd, settings, download, save: saveSettings, redraw: () => { syncHeads(); editor.drawnKey = ''; if (editor.sc) editor.render(); if (score.steps.length) score.rerender(true); } });
 $('vmNames').onchange = () => extra.headSet({ headNames: $('vmNames').checked }); $('vmColors').onchange = () => extra.headSet({ headColors: $('vmColors').checked }); syncHeads();
@@ -9216,6 +9235,7 @@ function toroHint(t) {
   guide(t === 'score' && !$('library').classList.contains('hidden') ? 'files' : t, settings.toroSeen || (settings.toroSeen = {}), { save: saveSettings, onOff: () => { settings.toro = false; $('sToro').checked = false; saveSettings(); },
     can: (a) => activeTab === (a === 'files' ? 'score' : a) && easy() && !score.playing && !pianoMode && !tourRunning() && !openLayers().some((l) => l[0] !== '#library') && !document.querySelector('.modal:not(.hidden), .news-card, .to-peek') && !docView.pages.length });
 }
+FOOT.mark = settings.sign !== false; $('sSign').checked = FOOT.mark; $('sSign').onchange = () => { FOOT.mark = settings.sign = $('sSign').checked; saveSettings(); if (score.osmd) scoreLow(score.osmd); if (editor.osmd) editor.render(); };
 $('sToro').checked = settings.toro !== false; $('sToro').onchange = () => { settings.toro = $('sToro').checked; settings.toroSeen = {}; saveSettings(); };
 onEasy((on) => { if (ueben) ueben.draw();
   $('sEasy').checked = on; document.querySelector('.easy-sw span').textContent = on ? 'Alle Funktionen zeigen' : 'Einsteiger-Modus: nur das Wichtigste';

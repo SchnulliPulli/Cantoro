@@ -13,7 +13,7 @@ function notes(ev) {
   return out;
 }
 const at = (N, t) => N.find((q) => Math.abs(q.t - t) < 1), sung = (N, k) => N.filter((q) => q.e[k]);
-const words = (N) => N.some((q) => KEYS.some((k) => q.e[k]));
+const words = (N) => N.some((q) => !q.e.hd && KEYS.some((k) => q.e[k])); // a shout at a cross-shaped head ("go!") is no line of words
 
 /**
  * staves: [{ ev, v2 }], names: their names, spans: [[from, to], …] the lines of the sheet (null: the whole piece at once).

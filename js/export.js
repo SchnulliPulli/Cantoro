@@ -9,6 +9,7 @@ import { loadOSMD } from './score.js';
 import { PAGE_FORMATS, layoutOf, partLayoutOf, layOut, preLay } from './pagelay.js';
 import { readIn } from './osmdfast.js';
 import { patchDrawer, linesOf } from './nachzeichnen.js';
+import { FOOT, footNotes, isRead, lowLines, lowRoom, lowSvg } from './fusszeile.js';
 export { PAGE_FORMATS, layoutOf, partLayoutOf };
 import { projectObj, readProjectObj } from './schema.js';
 
@@ -300,26 +301,26 @@ async function pages(sc, { format = null, zoom = null, multiRest = null, marks =
     let t0 = performance.now(); const rest = async () => { if (performance.now() - t0 > 40) { await new Promise((r) => setTimeout(r)); t0 = performance.now(); } }; // taps in between are answered
     const osmd = new lib.OpenSheetMusicDisplay(host, { percussionOneLineCutoff: 0, autoResize: false, backend: 'svg', drawTitle: title, drawSubtitle: title, drawComposer: title, drawLyricist: title, drawPartNames: true, autoBeam: false, pageFormat: endless ? 'Endless' : 'A4_P', drawCredits: title, pageBackgroundColor: '#ffffff', autoGenerateMultipleRestMeasuresFromRestMeasures: multiRest != null ? multiRest : lay.multiRest });
     await readIn(osmd, marks ? toMusicXML(sc, { view: true, marks }) : xmlOf(sc, { view: true })); // as shown: written or concert view
-    const copy = title && !endless ? String((osmd.Sheet.Copyright || {}).text || '').replace(/\s+/g, ' ').trim() : ''; if (!endless) osmd.EngravingRules.RenderCopyright = false; // stands in the foot line
+    const copy = title && !endless ? String(lay.copy ?? sc.copyright ?? '').replace(/\s+/g, ' ').trim() : '', sign = isRead(sc) && FOOT.mark, notes = endless ? [] : footNotes(sc, layout(sc)); if (!endless) osmd.EngravingRules.RenderCopyright = false; // stands in the foot line
     if (!endless) osmd.setCustomPageFormat(Math.round((1000 * W) / H), 1000);
     osmd.zoom = zoom != null ? zoom : lay.zoom;
     // a scan keeps the lines of the sheet, but they are only used when wanted ("wie Original")
     osmd.partStarts = Object.keys(sc.meas || {}).filter((m) => sc.meas[m].head).map(Number);
     const how = { page: endless ? null : {}, own: orig || !sc.flow, keep: orig && !lay.mpl && !lay.lps && !lay.bpp && osmd.Sheet.SourceMeasures.some((m) => m.printNewSystemXml || m.printNewPageXml) }; let res; if (patchDrawer(lib), osmd.Sheet.SourceMeasures.length * osmd.Sheet.Staves.length > 60) await preLay(osmd, lay, how);
-    const lines = linesOf(() => { res = layOut(osmd, lay, how); }); for (const x of lines) { x.show(); await rest(); }
+    // copyright, footnotes: they need room below the notes. Which page a footnote belongs to is known only once the bars have their places
+    const pageOf = () => { const at = new Map(); osmd.GraphicSheet.MusicPages.forEach((q, p) => q.MusicSystems.forEach((y) => y.StaffLines.forEach((l) => l.Measures.forEach((g) => at.set(g.parentSourceMeasure.measureListIndex, p))))); return at; }, wide = (794 * W) / 595.28 - 2 * Math.max(lay.mx * 3.78, 20);
+    const need = () => { const n = osmd.GraphicSheet.MusicPages.length, at = notes.length ? pageOf() : null; let r = 0; for (let i = 0; i < n; i++) r = Math.max(r, lowRoom(lowLines(lay, { copy, notes: notes.filter((f) => at.get(f.m) === i), i, n, width: wide }))); return r; };
+    lay.low = endless ? 0 : Math.max(sign ? 9 : 0, lowRoom(lowLines(lay, { copy: lay.copyAt === 'last' ? '' : copy, notes: [], n: 1, width: wide })));
+    const lines = linesOf(() => { res = layOut(osmd, lay, how); if (endless) return; for (let k = 0; k < 3; k++) { const r = need(); if (r <= lay.low + 0.1) break; lay.low = r; res = layOut(osmd, lay, how); } }), at = notes.length ? pageOf() : null; for (const x of lines) { x.show(); await rest(); }
     const all = [...host.querySelectorAll('svg')], svgs = []; for (const [i, s] of all.entries()) { await rest();
       const c = s.cloneNode(true), w = s.width.baseVal.value, h = s.height.baseVal.value;
       c.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
       c.setAttribute('xmlns:xlink', 'http://www.w3.org/1999/xlink');
       if (!c.getAttribute('viewBox')) c.setAttribute('viewBox', `0 0 ${w} ${h}`);
-      if (!endless) { // page number and foot line stand in the lower margin
-        const vb = c.getAttribute('viewBox').split(/[\s,]+/).map(Number), k = vb[2] / w, y = vb[1] + vb[3] - Math.max(10, Math.min(lay.my, 13) * 0.45 * 3.78) * k;
-        const put = (t, x, an) => { const e = document.createElementNS('http://www.w3.org/2000/svg', 'text'); e.setAttribute('x', x); e.setAttribute('y', y); e.setAttribute('text-anchor', an); e.setAttribute('font-size', 11 * k); e.setAttribute('font-family', 'Times New Roman, Times, serif'); e.setAttribute('fill', '#333'); e.textContent = t; c.append(e); }, mx = lay.mx * 3.78 * k;
-        const l = vb[0] + Math.max(mx, 20 * k), z = vb[0] + vb[2] - Math.max(mx, 20 * k), foot = lay.foot || copy;
-        if (foot) put(foot.slice(0, 110), l, 'start');
-        if (lay.pageNo && all.length > 1) { if (foot || lay.foot) put(`${i + 1} / ${all.length}`, z, 'end'); else put(`– ${i + 1} –`, vb[0] + vb[2] / 2, 'middle'); }
-      }
-      svgs.push({ svg: only != null && only !== i ? '' : new XMLSerializer().serializeToString(c), w, h });
+      let H1 = h; const vb = c.getAttribute('viewBox').split(/[\s,]+/).map(Number), k = vb[2] / w; let low = '';
+      if (!endless) low = lowSvg(lay, { vb, k, mx: lay.mx * 3.78, i, n: all.length, copy, notes: notes.filter((f) => at.get(f.m) === i), sign }); // page number, foot line, notice, footnotes
+      else if (sign && i === all.length - 1) { H1 = h + 22; vb[3] += 22 * k; c.setAttribute('viewBox', vb.join(' ')); c.setAttribute('height', H1); low = lowSvg({ my: 6 }, { vb, k, mx: 24, i: 0, n: 1, copy: '', notes: [], sign }); }
+      svgs.push({ svg: only != null && only !== i ? '' : new XMLSerializer().serializeToString(c).replace(/<\/svg>\s*$/, low + '</svg>'), w, h: H1 });
     }
     if (sc.verses && title && only == null) { const V = await import('./verses.js'); versePage(V, sc.verses, svgs, host, all, lay, endless); }
     svgs.info = res; if (geo) svgs.geo = places(osmd, svgs); return svgs;

@@ -54,7 +54,7 @@ export function fourBeams(img, staves) {
   }
 }
 // the end of a stem, also of a thin and pale one (small or blurred pictures): it has to be darker than the paper on both sides
-function stemEnd(img, h, s, d) {
+export function stemEnd(img, h, s, d) {
   const l = []; for (let v = -3; v <= 3; v += 0.5) for (let u = -1.6; u <= 1.6; u += 0.4) l.push(dark(img, h.x + u * s, h.y + v * s)); l.sort((a, b) => a - b);
   const paper = l[Math.floor(l.length * 0.15)], ink = l[Math.floor(l.length * 0.95)] - paper, step = 0.5, on = (x, y) => { const c = dark(img, x, y); return c > paper + ink * 0.5 || (c > paper + ink * 0.18 && c - Math.min(dark(img, x - s * 0.35, y), dark(img, x + s * 0.35, y)) > ink * 0.12); };
   let best = null; for (let u = 0.3; u <= 0.95; u += 0.05) {

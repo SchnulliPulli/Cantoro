@@ -13,6 +13,13 @@ let known = false;
 export function patchHide(calc) {
   if (known) return; let P = Object.getPrototypeOf(calc); while (P && !Object.prototype.hasOwnProperty.call(P, 'calculateLyricsPosition')) P = Object.getPrototypeOf(P); if (!P) return; known = true;
   // KeepLine (editor): the line the cursor is in stays, also when it is empty. HideFromFirst: a section that does not begin with the piece
+  // bar numbers: a little air above the staff, and above slurs and ties, which are worked out after them
+  const nums = P.calculateMeasureNumberSkyline;
+  P.calculateMeasureNumberSkyline = function (sys) {
+    const l = sys.StaffLines[0], u = this.rules.SamplingUnit;
+    for (const q of sys.MeasureNumberLabels || []) { const b = q.PositionAndShape, x = b.RelativePosition.x - l.PositionAndShape.RelativePosition.x, sky = l.SkyLine.slice(Math.max(0, Math.floor((x + b.BorderLeft - 0.3) * u)), Math.ceil((x + b.BorderRight + 0.3) * u) + 1); b.RelativePosition.y = Math.min(b.RelativePosition.y, 0, ...sky) - 0.7; }
+    return nums.apply(this, arguments);
+  };
   const f = P.calculateLyricsPosition;
   P.calculateLyricsPosition = function () {
     const r = f.apply(this, arguments), R = this.rules; if (!R.HideEmptyLines) return r;

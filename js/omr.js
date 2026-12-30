@@ -920,7 +920,7 @@ export function toScore(results, { title = 'Erkannte Noten' } = {}) {
     const choir = nSt === 4 && clefs[3] === 'F';
     staves.forEach((st, k) => parts.push({ name: choir ? NAMES4[k] : nSt === 1 ? 'Melodie' : `Stimme ${k + 1}`, staves: [st] }));
   }
-  return { title, composer: '', tempo: 90, beats: metre[0], beatType: metre[1], fifths, mode: 'major', ...(pickup ? { pickup } : {}), ...(Object.keys(changes).length ? { meas: Object.fromEntries(Object.entries(changes).map(([i, l]) => [i, { time: METRES[l] || [4, 4] }])) } : {}), parts };
+  return { omr: true, title, composer: '', tempo: 90, beats: metre[0], beatType: metre[1], fifths, mode: 'major', ...(pickup ? { pickup } : {}), ...(Object.keys(changes).length ? { meas: Object.fromEntries(Object.entries(changes).map(([i, l]) => [i, { time: METRES[l] || [4, 4] }])) } : {}), parts };
 }
 // manual choices of the dialog: one clef for every staff ('pairs' = piano G/F) and / or a fixed key
 export function withOptions(res, { clef = 'auto', fifths = 'auto' } = {}) {

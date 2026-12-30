@@ -327,6 +327,13 @@ Steht der Text nur bei einer von zwei Stimmen, die zusammen singen: Rechtsklick 
     ['Oktavklammern (8va, 8vb)', `Stehen Noten auf vielen Hilfslinien, wähle sie aus und tippe im Reiter **Vortrag** auf **8va** (über den Noten) oder **8vb** (darunter). Sie stehen dann eine Oktave tiefer oder höher, klingen aber wie vorher. **15ma** und **15mb** verschieben um zwei Oktaven. Noch einmal antippen entfernt die Klammer.`],
     ['Faulenzer (Takt wiederholen)', `\`%\` oder **Takt → Takte … → Faulenzer** schreibt das Zeichen für „Takt davor wiederholen“. Ohne Auswahl kommt es in den nächsten Takt, mehrmals drücken setzt mehrere. Änderst du den Takt davor, spielt der Faulenzer die neuen Noten mit. Noch einmal auf einen gewählten Faulenzer schreibt die Noten wieder aus.`],
     ['PDF und Druck', '**Stück → Exportieren und drucken → PDF und Druck** zeigt eine Vorschau: Takte je Zeile, Zeilen je Seite, Größe, Abstände, Ränder, Titel und Fußzeile. Vorlagen gibt es zum Beispiel für Großdruck und Chorheft A5. Was nicht passt, wird von selbst kleiner. **Leere Zeilen ausblenden** druckt Stimmen, die eine ganze Zeile lang pausieren, dort nicht mit. Dasselbe gibt es im Notensatz unter **Ansicht → Pausierende Stimmen ausblenden**; die Zeile mit dem Cursor bleibt immer sichtbar.'],
+    ['Fußnoten, Copyright, Anmerkung', `Drei Dinge können unter den Noten stehen:
+
+- **Fußnote** zu einer Stelle: im Notensatz die Note wählen, dann **Text → Fußnote …**. An der Note steht eine kleine Zahl, der Text unten auf derselben Seite. Gleicher Text bekommt dieselbe Zahl. Feld leeren entfernt sie.
+- **Copyright**: unter **PDF und Druck → Titel, Text und Zahlen**. **© Jahr** setzt Zeichen und Jahr davor. Du wählst: jede Seite, nur die erste, nur die letzte oder gar nicht.
+- **Anmerkung unter den Noten** (am selben Ort): zum Beispiel Quelle oder Übersetzung, auf der ersten, der letzten oder jeder Seite.
+
+Unter Noten, die aus einem Bild oder PDF erkannt wurden, steht klein das Cantoro-Zeichen.`],
     ['Exportieren', `Alles, was aus der App herausgeht, steht an einer Stelle: **Stück → Exportieren und drucken**. Oben wählst du **PDF und Druck**, **Andere Formate**, **Audio** oder **Einzelstimmen**:
 
 - **PDF**, Partitur oder Einzelstimmen

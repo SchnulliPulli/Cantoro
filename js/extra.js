@@ -4,7 +4,7 @@ import { VKEY, layout, evLen, putAt, openAt, restsFrom, asRests, decompose, deco
 import { syl } from './verses.js';
 
 const copy = (o) => JSON.parse(JSON.stringify(o)), LYR = ['lyr', 'ly2', 'ly3', 'ly4', 'ly5', 'ly6'];
-const MARKS = [...LYR, 'dyn', 'hp', 'hpE', 'ch', 'fb', 'txt', 'txtBelow', 'ped', 'pedE', 'ott', 'ottE', 'rp'];
+const MARKS = [...LYR, 'dyn', 'hp', 'hpE', 'ch', 'fb', 'txt', 'txtBelow', 'fn', 'ped', 'pedE', 'ott', 'ottE', 'rp'];
 export const lists = (sc) => { const o = []; let gi = 0; for (const p of sc.parts) for (const s of p.staves) { VKEY.forEach((k, v) => { if (v === 0 || s[k]) o.push({ gi, v, s, ev: s[k] }); }); gi++; } return o; };
 const staves = (sc) => sc.parts.flatMap((p) => p.staves);
 /** what stands between two times in one voice (copies); a voice that is too short counts as rests */

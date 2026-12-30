@@ -5,6 +5,7 @@ import { penButton } from './stiftknopf.js';
 import { soundFor } from './sounds.js';
 import { colour, needed } from './orchester.js';
 import { loadOSMD } from './score.js';
+import { footNotes, supNo, lowBlock } from './fusszeile.js';
 import { split, changes, redraw, patchDrawer, fromBar } from './satzzeile.js';
 import { partLines } from './pagelay.js';
 import { playOrder } from './navorder.js';
@@ -130,6 +131,8 @@ export const KINDS = {
   d7s4: { iv: [0, 5, 7, 10], xml: 'suspended-fourth', txt: '7sus4' },
   d7b9: { iv: [0, 4, 7, 10, 13], xml: 'dominant', txt: '7b9' },
   dom13: { iv: [0, 4, 7, 10, 21], xml: 'dominant-13th', txt: '13' },
+  d13b9: { iv: [0, 4, 7, 10, 13, 21], xml: 'dominant-13th', txt: '13(b9)' },
+  six9: { iv: [0, 4, 7, 9, 14], xml: 'major-sixth', txt: '6/9' },
   mmaj7: { iv: [0, 3, 7, 11], xml: 'major-minor', txt: 'm(maj7)' },
   power: { iv: [0, 7], xml: 'power', txt: '5' },
 };
@@ -834,14 +837,14 @@ export function toMusicXML(sc, opt = {}) {
     if (s && s.gi === gi && (s.v || 0) === v && ei >= (s.a ?? s.ei) && ei <= (s.b ?? s.ei)) return color;
     return null;
   };
-  const o = [];
+  const o = [], fnNo = new Map(sc.parts.some((p) => p.staves.some((s) => VKEY.some((k) => (s[k] || []).some((e) => e.fn)))) ? footNotes(sc, L).map((f) => [f.e, f.n]) : []);
   o.push('<?xml version="1.0" encoding="UTF-8"?>');
   o.push('<!DOCTYPE score-partwise PUBLIC "-//Recordare//DTD MusicXML 3.1 Partwise//EN" "http://www.musicxml.org/dtds/partwise.dtd">');
   o.push('<score-partwise version="3.1">');
   const inf = sc.info || {};
   if (sc.title || inf.opus) o.push(`<work>${inf.opus ? `<work-number>${esc(inf.opus)}</work-number>` : ''}<work-title>${esc(sc.title)}</work-title></work>`);
   if (sc.subtitle) o.push(`<movement-title>${esc(sc.subtitle)}</movement-title>`);
-  o.push(`<identification>${sc.composer ? `<creator type="composer">${esc(sc.composer)}</creator>` : ''}${sc.lyricist ? `<creator type="lyricist">${esc(sc.lyricist)}</creator>` : ''}${inf.arranger ? `<creator type="arranger">${esc(inf.arranger)}</creator>` : ''}${sc.copyright ? `<rights>${esc(sc.copyright)}</rights>` : ''}<encoding><software>Cantoro</software></encoding>${sc.verses || sc.info ? `<miscellaneous>${sc.verses ? `<miscellaneous-field name="verses">${esc(sc.verses)}</miscellaneous-field>` : ''}${Object.keys(inf).filter((k) => !((k === 'opus' || k === 'arranger') && inf[k])).map((k) => `<miscellaneous-field name="info-${esc(k)}">${esc(inf[k])}</miscellaneous-field>`).join('')}</miscellaneous>` : ''}</identification>`);
+  o.push(`<identification>${sc.composer ? `<creator type="composer">${esc(sc.composer)}</creator>` : ''}${sc.lyricist ? `<creator type="lyricist">${esc(sc.lyricist)}</creator>` : ''}${inf.arranger ? `<creator type="arranger">${esc(inf.arranger)}</creator>` : ''}${sc.copyright ? `<rights>${esc(sc.copyright)}</rights>` : ''}<encoding><software>Cantoro</software></encoding>${sc.verses || sc.info || sc.omr || sc.scan ? `<miscellaneous>${sc.omr || sc.scan ? '<miscellaneous-field name="cantoro-read">1</miscellaneous-field>' : ''}${sc.verses ? `<miscellaneous-field name="verses">${esc(sc.verses)}</miscellaneous-field>` : ''}${Object.keys(sc.info ? inf : {}).filter((k) => !((k === 'opus' || k === 'arranger') && inf[k])).map((k) => `<miscellaneous-field name="info-${esc(k)}">${esc(inf[k])}</miscellaneous-field>`).join('')}</miscellaneous>` : ''}</identification>`);
   if (sc.page) o.push(`<defaults><scaling><millimeters>7</millimeters><tenths>40</tenths></scaling><page-layout><page-height>${Math.round((1200 * sc.page[1]) / sc.page[0])}</page-height><page-width>1200</page-width></page-layout></defaults>`);
   if (sc.subtitle) o.push(`<credit page="1"><credit-type>subtitle</credit-type><credit-words justify="center" valign="top">${esc(sc.subtitle)}</credit-words></credit>`);
   o.push('<part-list>');
@@ -996,11 +999,12 @@ export function toMusicXML(sc, opt = {}) {
                 const K = KINDS[e.ch.k];
                 let h = `<harmony print-frame="no"><root><root-step>${r.step}</root-step>${r.alter ? `<root-alter>${r.alter}</root-alter>` : ''}</root><kind text="${esc(K.txt)}">${K.xml}</kind>`;
                 if (e.ch.b != null && e.ch.b !== e.ch.r) { const b = bassSpell(e.ch, F); h += `<bass><bass-step>${b.step}</bass-step>${b.alter ? `<bass-alter>${b.alter}</bass-alter>` : ''}</bass>`; }
-                if (e.ch.k === 'add9') h += '<degree><degree-value>9</degree-value><degree-alter>0</degree-alter><degree-type>add</degree-type></degree>';
+                if (e.ch.k === 'add9' || e.ch.k === 'six9') h += '<degree><degree-value>9</degree-value><degree-alter>0</degree-alter><degree-type>add</degree-type></degree>';
                 o.push(h + staffTag + '</harmony>');
               }
             }
             if (q.first && e.fb && !opt.chordWords) o.push(figXml(e.fb, evLen(e)));
+            if (q.first && e.fn && fnNo.has(e)) o.push(`<direction placement="above"><direction-type><words>${supNo(fnNo.get(e))}</words></direction-type>${staffTag}</direction>`);
             if (q.first && e.txt) o.push(`<direction placement="${e.txtBelow ? 'below' : 'above'}"><direction-type><words font-style="italic">${esc(e.txt)}</words></direction-type>${staffTag}</direction>`);
             if (q.first && e.dyn) o.push(`<direction placement="${dynAt}"><direction-type><dynamics><${e.dyn}/></dynamics></direction-type>${staffTag}</direction>`);
             if (q.first && otts.has(e) && otts.get(e).on) o.push(ottXml(otts.get(e).on, true, staffTag));
@@ -1033,6 +1037,7 @@ export function toMusicXML(sc, opt = {}) {
               if (tStop) b.push('<tie type="stop"/>');
               if (tStart) b.push('<tie type="start"/>');
               if (nt && x.s.clef === 'perc') b.push(`<instrument id="P${pi + 1}-I${nt.m}"/>`);
+              if (q.first && ni === 0 && e.fn) b.push(`<footnote>${esc(e.fn)}</footnote>`);
               b.push(`<voice>${voiceNo}</voice>`);
               const t2 = nt && !opt.view && !e.tup && !e.gr && q.first && q.last && pairOf(list, q.ei); // tremolo between two notes: each is written with the length of both
               b.push(`<type${e.cue ? ' size="cue"' : ''}>${t2 ? { 384: 'breve', ...TYPE_BY_DIV }[2 * (DUR[q.d] ? DUR[q.d].div : 48)] || 'half' : e.tup || e.gr ? DUR[e.d].type : TYPE_BY_DIV[DUR[q.d] ? DUR[q.d].div : 48] || 'quarter'}</type>`);
@@ -1209,6 +1214,7 @@ export function fromMusicXML(xml) {
   const pw = +txt(doc, 'page-layout > page-width'), ph = +txt(doc, 'page-layout > page-height'); if (pw && ph) sc.page = [pw, ph];
   const rights = txt(doc, 'rights'); if (rights) sc.copyright = rights;
   const inf = {}, wn = txt(doc, 'work > work-number'), arr = txt(doc, 'creator[type=arranger]'); if (wn) inf.opus = wn; if (arr) inf.arranger = arr; doc.querySelectorAll('miscellaneous-field[name^="info-"]').forEach((x) => { const k = x.getAttribute('name').slice(5); if (/^[a-z]+$/.test(k)) inf[k] = x.textContent.trim(); }); if (Object.keys(inf).length) sc.info = inf;
+  if (doc.querySelector('miscellaneous-field[name=cantoro-read]')) sc.omr = true;
   const vs = doc.querySelector('miscellaneous-field[name=verses]'); if (vs && vs.textContent.trim()) sc.verses = vs.textContent.trim();
   const names = {}, abbrs = {};
   const drumNo = {}; // instrument id -> drum number
@@ -1330,6 +1336,7 @@ export function fromMusicXML(xml) {
             if (nav && first) MA(mi).nav = nav[1];
             else if (first && mi > 0 && tempo && relOf(words)) MA(mi).rel = relOf(words);
             else if (!nav && tempo && first) { if (mi === 0) sc.tempoText = words; else if (pos === 0) MA(mi).tempoText = words; else MA(mi + 1).tempoText = words; }
+            else if (/^[⁰¹²³⁴-⁹]+$/.test(words)) { /* the figure of a footnote: its text stands at the note */ }
             else if (!nav) { if (first && mi === 0 && pos === 0 && !tempo0 && ofWords(words)) sc.tempo = ofWords(words); P.txt = words; if (el.getAttribute('placement') === 'below') P.txtBelow = true; }
           }
           continue;
@@ -1380,6 +1387,7 @@ export function fromMusicXML(xml) {
         const notations = (ev) => {
           if (el.querySelector('slur[type=start]')) ev.slS = true;
           if (el.querySelector('slur[type=stop]')) ev.slE = true;
+          const fn = [...el.children].find((c) => c.tagName === 'footnote'); if (fn && fn.textContent.trim()) ev.fn = fn.textContent.trim();
           if (el.querySelector('arpeggiate[direction=down]')) ev.arD = true;
           if (el.querySelector('arpeggiate') && !(ev.art || []).includes('arpeggiate')) (ev.art || (ev.art = [])).push('arpeggiate');
           const gl = el.querySelector('glissando[type=start], slide[type=start]');
@@ -1967,6 +1975,7 @@ export class Editor {
       const L = this.lay;
       const got = await redraw({ osmd: this.osmd, second: this.lineOsmd, S: bars, ch, win: this.win, zoom: this.zoom, rules: (R, a, from) => { this.setRules(R); this.setHide(R, a, from); }, tick: (m) => L.mStart[m] });
       if (!got) return false;
+      this.low();
       if (Array.isArray(got) && this.hooks.onDrawn) got.forEach((rows) => this.hooks.onDrawn({ GraphicSheet: { MeasureList: rows } }));
       return true;
     } catch (e) { console.warn('Zeile', e); this.lineOsmd = null; if (this.lineHost) { this.lineHost.remove(); this.lineHost = null; } return false; }
@@ -2043,7 +2052,7 @@ export class Editor {
         if (this.hooks.onDrawn) this.hooks.onDrawn(this.osmd);
         this.painted = [];
         this.paintSel(domSel);
-        this.drawWinBar();
+        this.drawWinBar(); this.low();
         if (this.play) this.cursorTo(this.play.cursorT || 0); else this.osmd.cursor.hide();
         this.el.scrollTop = y;
         if (!this.play) this.scrollToSel();
@@ -2053,6 +2062,8 @@ export class Editor {
     this.rendering = false;
   }
   // everything besides the notes that decides about the picture
+  // footnotes and the sign below the last line
+  low() { lowBlock(this.el, this.sc, this.sc.parts.some((p) => p.staves.some((s) => ['ev', 'v2', 'v3', 'v4'].some((k) => (s[k] || []).some((q) => q.fn)))) ? footNotes(this.sc, this.lay) : null); }
   baseKey() { return JSON.stringify([!!this.sc.flow, this.zoom, this.view, this.win, this.hides() && [this.openN || 0]]); }
   hides() { return !!(this.sc.layout && this.sc.layout.hide) && this.view.mode !== 'line'; }
   // lines of voices that rest are left out (js/leerzeilen.js), except the one the cursor is in. from: first bar that was given to the engraver
@@ -3598,6 +3609,8 @@ export class Editor {
     this.changed();
     return true;
   }
+  /** footnote at the chosen note or rest: '' takes it away */
+  setFootnote(t) { const e = this.selEv(); if (!e) return false; this.snapshot(); if (t) e.fn = t; else delete e.fn; this.changed(); return true; }
   addGrace(slash = true) {
     const e = this.selEv();
     if (!e || e.rest) { this.hooks.toast && this.hooks.toast('Vorschlag: zuerst die Hauptnote auswählen'); return; }
