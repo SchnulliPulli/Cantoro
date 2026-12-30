@@ -1,6 +1,9 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 221, items: [
+    'Notensatz: Radieren mit dem Stift löscht jetzt alle Noten, über die du fährst, nicht nur die erste. Sie werden sofort blass und verschwinden beim Loslassen. Ein Schritt zurück holt sie alle wieder.',
+  ] },
   { v: 220, items: [
     'Noten, S Pen: Beim Radieren mit der Taste erscheint keine blaue Markierung mehr auf dem Blatt.',
     'Noten: Die Leiste mit den Werkzeugen ist jetzt sofort da, sobald der Stift schreibt oder radiert.',

@@ -40,6 +40,7 @@ export function glassGrid(el, on) {
 }
 
 /** H = { on(): may it work now, rub(e): the pen is here with the button held, start(), end(), click(e) } → { held(), busy() }
+ *  in(node): does it begin there? el may be more than the sheet; the grid is laid into el, so nothing may empty it.
  *  Optional, for an eraser that is there at once: aim(e) shows it with the first event, and with did() (was anything rubbed
  *  out?) and back() (take it back) it rubs from the first bit of way; a short click over a line still counts as a click. */
 export function penButton(el, H) {
@@ -66,7 +67,7 @@ export function penButton(el, H) {
     // Set down with the button held, the pen still sends nothing but such moves, only now with a pressure. Where a device
     // tells the two apart, the pen rubs on the glass and only shows the ring above it.
     const on = e.pressure > 0; if (on && !tells) { tells = true; try { localStorage.setItem(KEYP, '1'); } catch (err) { /* ignore */ } }
-    if (!air) { if (!H.on()) return; air = { t: performance.now(), x: e.clientX, y: e.clientY, way: [], far: 0, rubs: false, menu: false }; if (quick && !tells) wait = setTimeout(() => { if (air && !air.rubs) begin(); }, REST); grid.arm(); if (!btnSeen()) try { localStorage.setItem(KEY, '1'); } catch (err) { /* ignore */ } }
+    if (!air) { if (!H.on() || (H.in && !H.in(e.target))) return; air = { t: performance.now(), x: e.clientX, y: e.clientY, way: [], far: 0, rubs: false, menu: false }; if (quick && !tells) wait = setTimeout(() => { if (air && !air.rubs) begin(); }, REST); grid.arm(); if (!btnSeen()) try { localStorage.setItem(KEY, '1'); } catch (err) { /* ignore */ } }
     alive(); const all = e.getCoalescedEvents ? e.getCoalescedEvents() : [], pts = (all.length ? all : [e]).map((q) => ({ clientX: q.clientX, clientY: q.clientY }));
     air.far = Math.max(air.far, Math.hypot(e.clientX - air.x, e.clientY - air.y)); if (H.aim) H.aim(pts[pts.length - 1]); // the points themselves: they are what rubs, the event around them may lag behind
     if (tells) { if (on) { air.used = true; air.way.push(...pts); if (air.rubs) { air.way = []; pts.forEach((p) => H.rub(p)); } else begin(); } else if (air.rubs) { air.rubs = false; air.way = []; clearTimeout(wait); if (H.end) H.end(); if (H.aim) H.aim(pts[pts.length - 1]); } else air.way = []; return; }

@@ -2031,25 +2031,29 @@ export class Editor {
     if (r && !this.msel.length) for (let ei = r[0]; ei <= r[1]; ei++) want.push({ gi: this.staff, v: this.voice, ei });
     for (const q of this.msel) want.push(q);
     if (!want.length) return;
-    const pre = this.pre && this.pre.ev.length ? this.pre.ev.length : 0;
+    for (const w of want) for (const g of this.elsOf(w)) if (!g.classList.contains('ed-selp')) { g.classList.add('ed-selp'); this.painted.push(g); }
+  }
+  // what is drawn for an event { gi, v, ei }
+  elsOf(w) {
+    const L = this.lay, out = [], pre = this.pre && this.pre.ev.length ? this.pre.ev.length : 0;
     const items = this.noteItems();
-    for (const w of want) {
+    if (L) {
       // indices of the shown score: the grey pre-entry sits right after the selection
       const ei = pre && w.gi === this.staff && (w.v || 0) === this.voice && w.ei > this.sel ? w.ei + pre : w.ei;
       const pc = L.pv[w.v || 0][w.gi];
-      if (!pc) continue;
-      for (const q of pc) {
+      for (const q of pc || []) {
         if (q.ei !== ei) continue;
         for (const it of items) {
           if (it.gi !== w.gi || it.v !== (w.v || 0)) continue;
           if (q.len ? (it.t >= q.t && it.t < q.t + q.len && !it.g) : (it.g && it.t === q.t)) {
             let g = null;
             try { g = it.gn.getSVGGElement && it.gn.getSVGGElement(); } catch (e) { g = null; }
-            if (g && g.classList && !g.classList.contains('ed-selp')) { g.classList.add('ed-selp'); this.painted.push(g); }
+            if (g && g.classList) out.push(g);
           }
         }
       }
     }
+    return out;
   }
   scrollToSel() {
     const els = this.el.querySelectorAll('.ed-selp, [fill="#7468ff"], [fill="#7468FF"], [fill="#9aa0b8"]');
@@ -2270,18 +2274,19 @@ export class Editor {
     const penErase = (e) => isPen(e) && ((e.buttons & 2) || (e.buttons & 32) || e.button === 2 || e.button === 5 || air.held() || this.pen.tool === 'erase');
     let hoverRaf = 0;
     // the S Pen's button in Chrome on Android: held = wipe over notes, a click in the air = eraser on / off
-    const air = penButton(el, {
+    const air = penButton(el.parentElement || el, { // around the sheet: drawing it anew empties the sheet, and the grid must stay
+      in: (t) => el.contains(t),
       on: () => !this.play && !dn,
-      start: () => { this.penSeen(); this.lastErase = null; },
+      start: () => { this.penSeen(); this.wipeAt = null; },
       aim: (e) => this.penHover({ x: e.clientX, y: e.clientY, erase: true }),
-      rub: (e) => this.penErase(e.clientX, e.clientY, true),
-      hide: () => this.penHover(null), lift: () => { this.lastErase = null; },
-      end: () => this.penHover(null),
+      rub: (e) => { this.penHover({ x: e.clientX, y: e.clientY, erase: true }); this.penErase(e.clientX, e.clientY, true); },
+      hide: () => { this.penHover(null); this.penWipe(); }, lift: () => { this.wipeAt = null; },
+      end: () => { this.penHover(null); this.penWipe(); },
       click: () => { this.penSeen(); this.setPenTool('erase'); },
     });
     const penNear = (e) => { if (isPen(e)) this.penNearT = performance.now(); };
     // no browser text selection / callout on the sheet (a long press would select the part name "Klavier")
-    el.addEventListener('selectstart', (e) => { const n = e.target.nodeType === 3 ? e.target.parentNode : e.target; if (!n.closest || !n.closest('.pen-glass')) e.preventDefault(); });
+    el.addEventListener('selectstart', (e) => e.preventDefault());
     const noSel = () => { const s = window.getSelection && window.getSelection(); if (s && s.rangeCount && !s.isCollapsed) s.removeAllRanges(); };
     el.addEventListener('pointerdown', (e) => {
       if (isPen(e)) { this.penSeen(); this.penContact = true; penNear(e); }
@@ -2289,7 +2294,7 @@ export class Editor {
       if (e.pointerType === 'touch' && this.pen.active && (this.pen.fingerScroll || this.penContact || (e.width || 0) > 44 || (e.height || 0) > 44 || performance.now() - (this.penNearT || 0) < 700)) return;
       if (pinch || (e.pointerType === 'mouse' && e.button !== 0 && !isPen(e)) || this.play) return;
       this.penHover(null);
-      if (penErase(e)) { e.preventDefault(); this.penErase(e.clientX, e.clientY); dn = { id: e.pointerId, x: e.clientX, y: e.clientY, erase: true }; return; }
+      if (penErase(e)) { e.preventDefault(); this.wipeAt = null; try { el.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ } this.penErase(e.clientX, e.clientY); dn = { id: e.pointerId, x: e.clientX, y: e.clientY, erase: true }; return; }
       noSel();
       let hit0 = this.pick(e.clientX, e.clientY, isPen(e) ? 1 : 5);
       // selected notes can be grabbed a little more generously with the pen
@@ -2334,7 +2339,7 @@ export class Editor {
     el.addEventListener('pointerup', penOff, true);
     el.addEventListener('pointercancel', penOff, true);
     el.addEventListener('pointermove', (e) => {
-      if (dn && dn.erase && dn.id === e.pointerId) { this.penErase(e.clientX, e.clientY, true); return; }
+      if (dn && dn.erase && dn.id === e.pointerId) { this.penHover({ x: e.clientX, y: e.clientY, erase: true }); this.penErase(e.clientX, e.clientY, true); return; }
       if (!dn || dn.id !== e.pointerId || pinch) return;
       const dx = e.clientX - dn.x, dy = e.clientY - dn.y;
       if (dn.lasso || (dn.canLasso && !dn.drag && Math.hypot(dx, dy) >= 8)) {
@@ -2360,7 +2365,7 @@ export class Editor {
       hideTip();
       noSel();
       if (d.held && !d.drag) return; // long press without moving: the note just stays grabbed / selected
-      if (d.erase) return;
+      if (d.erase) { this.penHover(null); this.penWipe(); return; }
       if (d.lasso) {
         box.classList.add('hidden');
         if (e.type === 'pointerup') this.lassoSelect(d.x, d.y, e.clientX, e.clientY, d.add);
@@ -2487,12 +2492,20 @@ export class Editor {
     return true;
   }
   penErase(cx, cy, stroke = false) {
-    const h = this.pick(cx, cy, stroke ? 1.2 : 2);
-    if (!h || h.pre) return;
-    const key = h.gi + ':' + h.v + ':' + h.ei;
-    if (stroke && this.lastErase === key) return;
-    this.lastErase = key;
-    this.staff = h.gi; this.voice = h.v; this.sel = h.ei; this.anchor = null; this.msel = [];
+    const W = this.wipe && this.wipe.sc === this.sc && this.wipe.undo === this.undoStack.length ? this.wipe : (this.wipe = { sc: this.sc, undo: this.undoStack.length, l: new Map(), els: [] });
+    const a = (stroke && this.wipeAt) || [cx, cy], u = 10 * ((this.osmd && this.osmd.zoom) || 1), n = Math.min(60, Math.max(1, Math.ceil(Math.hypot(cx - a[0], cy - a[1]) / u))); this.wipeAt = [cx, cy]; // a fast pen reports only few places: the way between them counts
+    for (let i = 1; i <= n; i++) {
+      const h = this.pick(a[0] + ((cx - a[0]) * i) / n, a[1] + ((cy - a[1]) * i) / n, stroke ? 1.2 : 2); if (!h || h.pre) continue;
+      const key = h.gi + ':' + h.v + ':' + h.ei, e = this.list(h.gi, h.v)[h.ei]; if (W.l.has(key) || (stroke && (!e || plainRest(e)))) continue;
+      W.l.set(key, { gi: h.gi, v: h.v, ei: h.ei }); for (const g of this.elsOf(h)) { g.classList.add('ed-wipe'); W.els.push(g); }
+    }
+  }
+  /** the pen is away: what it rubbed over goes, all in one step. Until then the notes are only pale and the sheet stands still */
+  penWipe() {
+    const W = this.wipe; this.wipe = null; this.wipeAt = null; if (!W || !W.l.size) return; W.els.forEach((g) => g.classList.remove('ed-wipe'));
+    if (W.sc !== this.sc || W.undo !== this.undoStack.length) return; // changed meanwhile
+    const l = [...W.l.values()]; this.anchor = null; this.msel = [];
+    if (l.length === 1) { this.staff = l[0].gi; this.voice = l[0].v; this.sel = l[0].ei; } else this.msel = l;
     this.del();
   }
   // hover preview: a small label with the pitch a tap would set (or "Radieren")

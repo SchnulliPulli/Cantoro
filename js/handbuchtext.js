@@ -270,6 +270,7 @@ Das geht mit:
 - **Klaviatur** am Bildschirm oder MIDI-Klavier,
 - **PC-Tastatur**: \`C\` \`D\` \`E\` \`F\` \`G\` \`A\` \`H\`, Werte mit \`1\` bis \`7\`, Pause mit \`0\`. Ist das Klavier unten aufgeklappt, liegt die Tastatur wie ein Klavier,
 - **Stift**: Der Tipp auf die Linie setzt die Note, langes Drücken greift sie,
+- **Radieren**: Radierer in der Stiftleiste, die Taste am S Pen halten oder den Stift umdrehen und über die Noten fahren. Sie werden blass und verschwinden, wenn du loslässt,
 - **Einsingen, Einspielen, Audiodatei** unter **Eingabe**.
 
 Neue Noten füllen nur die Pausen im aktiven Takt. Ist er voll, blinkt er, und nichts wird verschoben.`],

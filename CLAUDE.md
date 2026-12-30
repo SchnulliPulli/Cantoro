@@ -99,7 +99,7 @@ Ziel: Chrome und Edge ab 109, Firefox ab 128, Safari (iPhone, iPad, Mac) ab 15. 
 iPhone und iPad: `js/apfel.js` (nur dort geladen). Langes Drücken wird zum `contextmenu`, die Dateiauswahl bekommt keine unbekannten Endungen, `download` geht in der installierten App ans Teilen-Fenster (`saving` in `js/tools.js`), gedruckt wird über die ganze Seite statt aus einem Rahmen.
 
 ## Lange Stücke, Geschwindigkeit
-S Pen mit gedrückter Taste **auf dem Glas**: Chrome meldet dann gar keine Zeiger-Ereignisse, sondern wählt Text aus. Darum liegt solange ein unsichtbares Textraster über dem Blatt (`glassGrid` in `js/stiftknopf.js`), aus der Auswahl ergibt sich die Stelle des Stifts. Nicht entfernen.
+S Pen mit gedrückter Taste **auf dem Glas**: Chrome meldet dann gar keine Zeiger-Ereignisse, sondern wählt Text aus. Darum liegt solange ein unsichtbares Textraster über dem Blatt (`glassGrid` in `js/stiftknopf.js`), aus der Auswahl ergibt sich die Stelle des Stifts. Nicht entfernen. Das Raster darf nie in einem Element liegen, das beim Radieren neu gezeichnet wird: Im Notensatz liegt es um das Blatt herum, und gelöscht wird erst am Ende des Strichs (`penErase`, `penWipe` in `js/editor.js`).
 
 Solange der Stift schreibt oder radiert (`penBusy` in `js/docview.js`, auch mit gedrückter S-Pen-Taste, die Chrome nur als Schweben meldet), startet nichts Aufwendiges: kein Speichern, Vorladen oder Ausmessen. Nur Anmerkungen speichern: `store.patch`, nicht `store.put`.
 
