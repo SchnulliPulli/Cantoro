@@ -24,10 +24,10 @@ export function excerpt(sc, m0, m1) {
     VKEY.forEach((k, v) => {
       if (!s[k]) return; const ev = L.pv[v][gi].filter((q) => q.t > t0 - 0.5 && q.t < t1 - 0.5).map((q) => {
         const e = JSON.parse(JSON.stringify(q.e)); if (!e.tup && !e.gr) { e.d = q.d; e.dots = q.dots; } delete e.gliss;
-        if (!q.last && !e.rest) e.tie = true; if (!q.first) ['ch', 'chord', 'lyr', 'ly2', 'ly3', 'ly4', 'ly5', 'ly6', 'dyn', 'txt', 'reh', 'clef', 'slS', 'hp', 'ped'].forEach((x) => delete e[x]); if (!q.last) ['slE', 'hpE', 'pedE'].forEach((x) => delete e[x]); return e;
+        if (!q.last && !e.rest) e.tie = true; if (!q.first) ['ch', 'chord', 'lyr', 'ly2', 'ly3', 'ly4', 'ly5', 'ly6', 'dyn', 'txt', 'reh', 'clef', 'slS', 'hp', 'ped', 'ott', 'rp'].forEach((x) => delete e[x]); if (!q.last) ['slE', 'hpE', 'pedE', 'ottE'].forEach((x) => delete e[x]); return e;
       });
       // what begins or ends in another system is left open
-      for (const [a, b] of [['slS', 'slE'], ['hp', 'hpE'], ['ped', 'pedE']]) { let on = null; for (const e of ev) { if (e[b]) { if (on) on = null; else delete e[b]; } if (e[a]) { if (on) delete on[a]; on = e; } } if (on) delete on[a]; }
+      for (const [a, b] of [['slS', 'slE'], ['hp', 'hpE'], ['ped', 'pedE'], ['ott', 'ottE']]) { let on = null; for (const e of ev) { if (e[b]) { if (on) on = null; else delete e[b]; } if (e[a]) { if (on) delete on[a]; on = e; } } if (on) delete on[a]; }
       const z = ev[ev.length - 1]; if (z && z.tie) delete z.tie;
       if (v && !ev.some((e) => !e.rest)) delete n[k]; else n[k] = ev;
     });

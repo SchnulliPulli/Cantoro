@@ -5,6 +5,8 @@
 // They are also computed from the drawing commands themselves instead of from pixels (Outline below).
 import { xmlDoc } from './xmldoc.js';
 import { patchSlurs } from './boegen.js';
+import { patchRep, repeated } from './faulenzer.js';
+import { patchHide } from './leerzeilen.js';
 const cache = new Map();
 const MAX = 4000;
 export const skyStats = { hit: 0, miss: 0, off: false, reset: () => cache.clear() }; // for tests
@@ -123,13 +125,13 @@ export function patchSkyline(lib) {
   if (!O || O.__sky) return;
   O.__sky = true;
   const load = O.prototype.load, render = O.prototype.render;
-  O.prototype.load = function (xml, ...a) { this.__cols = typeof xml === 'string' && /<score-partwise/.test(xml.slice(0, 2000)) ? xml : null; return load.call(this, xml, ...a); };
+  O.prototype.load = function (xml, ...a) { this.__cols = typeof xml === 'string' && /<score-partwise/.test(xml.slice(0, 2000)) ? xml : null; if (this.EngravingRules) this.EngravingRules.repBars = repeated(xml); return load.call(this, xml, ...a); };
   // also for laying out in several steps (js/pagelay.js), which does not go through render()
   O.prototype.quick = function () {
     // from 80 bars on OSMD would use WebGL: reading back from the graphics card takes far longer than the canvas
     if (this.rules) this.rules.SkyBottomLineWebGLMinMeasures = Infinity;
     const calc = this.graphic && this.graphic.calculator;
-    if (calc) { patchCalc(calc); patchSlurs(calc); }
+    if (calc) { patchCalc(calc); patchSlurs(calc); patchRep(calc); patchHide(calc); }
     patchText(this); if (calc) calc.__osmd = this;
   };
   O.prototype.render = function (...a) {

@@ -51,7 +51,7 @@ export function fromBar(xml, a) {
   return S.head + S.parts.map((p) => p.open + cut(p.bars, 0, p.bars.length - 1, a).join('') + '</part>').join('') + '</score-partwise>';
 }
 const count = (s, r) => (s.match(r) || []).length;
-const open = (s) => count(s, /<(slur|slide|tuplet) type="start"|<wedge type="(cresc|dim)|<pedal type="start"|<ending [^>]*type="start"/g) - count(s, /<(slur|slide|tuplet) type="stop"|<wedge type="stop"|<pedal type="stop"|<ending [^>]*type="(stop|discontinue)"/g);
+const open = (s) => count(s, /<(slur|slide|tuplet) type="start"|<wedge type="(cresc|dim)|<pedal type="start"|<octave-shift type="(up|down)|<ending [^>]*type="start"/g) - count(s, /<(slur|slide|tuplet) type="stop"|<wedge type="stop"|<pedal type="stop"|<octave-shift type="stop"|<ending [^>]*type="(stop|discontinue)"/g);
 // the bars a…b as a piece of their own, with everything that reaches into them
 function piece(S, a, b, lo, hi, abbr) {
   const n = S.parts[0].bars.length; let from = Math.max(0, a - 1), to = Math.min(n - 1, b + 2);

@@ -1,6 +1,12 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 225, items: [
+    'Noten erkennen: Steht der Liedtext nur einmal für zwei Stimmen auf dem Blatt (Sopran und Alt, Tenor und Bass), bekommen jetzt beide den Text. Für schon gelesene Stücke: Note lange drücken, „Text & Verzierung“, „Text in Stimmen ohne Text übernehmen“.',
+    'Notensatz: Oktavklammern 8va, 8vb, 15ma und 15mb (Reiter Vortrag). Aus fremden Dateien kommen sie jetzt mit.',
+    'Notensatz: Faulenzer, das Zeichen für „Takt davor wiederholen“ (Taste %). Er spielt die Noten mit und folgt, wenn du den Takt davor änderst.',
+    'PDF und Druck: „Leere Zeilen ausblenden“ lässt Stimmen weg, die eine ganze Zeile lang pausieren.',
+  ] },
   { v: 224, items: [
     'Notensatz: Ein geöffnetes Stück zeigt jetzt den Anfang, nicht mehr die letzten Takte.',
     'Notensatz: Selbst getrennte oder verbundene Balken, leere Takte am Ende und die Taktart eines geteilten ersten Takts bleiben nach dem Speichern und Öffnen erhalten.',

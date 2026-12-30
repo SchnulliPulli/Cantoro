@@ -41,6 +41,7 @@ import { _render, FORMATS, exportAs, readProject, PAGE_FORMATS, layoutOf, partLa
 import { DRUMS, GROOVES, drumOf } from './drums.js';
 import { barHits, writeBar, grooveHits } from './drumgrid.js';
 import { analyse, labels as anaLabels, degrees, chordText, keyName as anaKey } from './analysis.js';
+import { shareWords } from './gleichtext.js';
 import { LEVELS, choirCheck, addBreaths, reduction, sungLines, isKeys } from './choir.js';
 import * as takt from './takt.js';
 import { showBar } from './ausschnitt.js';
@@ -5715,7 +5716,7 @@ $('edPartPdf').onclick = (e) => partExport('pdf', e.currentTarget);
 $('edPartXml').onclick = (e) => partExport('xml', e.currentTarget);
 // ----- page layout: every setting is kept with the piece; the preview shows the real page -----
 const PG_R = { edPgZoom: ['zoom', 100, ' %'], edPgSys: ['sys', 100, ' %'], edPgStaff: ['staff', 100, ' %'], edPgMx: ['mx', 1, ' mm'], edPgMy: ['my', 1, ' mm'], edPgTs: ['tsize', 100, ' %'], edPgLyr: ['lyr', 100, ' %'] };
-const PG_C = { edPgSpread: 'spread', edPgLast: 'last', edPgTitle: 'title', edPgNo: 'pageNo', edPgMulti: 'multiRest', edPgBrk: 'brk' }, PG_N = { edPgMpl: ['mpl', 16], edPgLps: ['lps', 20], edPgBpp: ['bpp', 200] }, PG_S = { edPgFmt: 'format', edPgNums: 'nums', edPgNames: 'names' };
+const PG_C = { edPgSpread: 'spread', edPgLast: 'last', edPgTitle: 'title', edPgNo: 'pageNo', edPgMulti: 'multiRest', edPgHide: 'hide', edPgBrk: 'brk' }, PG_N = { edPgMpl: ['mpl', 16], edPgLps: ['lps', 20], edPgBpp: ['bpp', 200] }, PG_S = { edPgFmt: 'format', edPgNums: 'nums', edPgNames: 'names' };
 const PG_PRE = { normal: {}, big: { zoom: 1.4, sys: 1.2, lyr: 1.15, mx: 10, my: 10 }, dense: { zoom: 0.8, sys: 0.6, staff: 0.8, mx: 8, my: 8 }, a5: { format: 'A5_P', zoom: 0.75, sys: 0.8, mx: 9, my: 9 } };
 let pgX = null; // the same panel for a piece of Üben, Noten or the files: { sc, what, from, keep(k, L) }
 const pgSc = () => (pgX ? pgX.sc : editor.sc), layInto = (sc, s) => { for (const k of ['layout', 'layoutP']) if (s && s[k]) sc[k] = { ...s[k] }; return sc; };
@@ -5753,7 +5754,7 @@ $('edPg').addEventListener('click', (e) => {
   if (del) { settings.pgPre = own.filter((_, i) => i !== +del.dataset.pd); saveSettings(); pgPres(); return; }
   if (l && l.dataset.l === '+') { const d = libDialog('Einstellungen als Vorlage', '<label class="srow">Name <input data-n maxlength="30" placeholder="z. B. Chor groß"></label><p class="muted small">Papier, Größe, Abstände und Aufteilung. Die Vorlage gibt es danach bei jedem Stück.</p>', () => { const n = d.querySelector('[data-n]').value.trim(); if (!n) { toast('Bitte einen Namen eingeben.'); return false; } const { brk, ...L } = pgLay(); settings.pgPre = [...own.filter((x) => x.n !== n), { n, l: L }]; saveSettings(); pgPres(); toast(`Vorlage „${n}“ gespeichert.`, 1800); return true; }); d.querySelector('[data-ok]').textContent = 'Speichern'; return; }
   if (l && l.dataset.l.startsWith('own')) { const x = own[+l.dataset.l.slice(3)]; if (x) pgSet(cleanLay({ ...x.l, brk: pgLay().brk })); return; }
-  if (l) { const { mpl, lps, bpp, foot, brk } = pgLay(); const L = cleanLay({ ...LAY0, ...PG_PRE[l.dataset.l], ...(l.dataset.l === 'normal' ? {} : { mpl, lps, bpp }), foot, brk, multiRest: pgParts() }); pgSet(L); }
+  if (l) { const { mpl, lps, bpp, foot, brk, hide } = pgLay(); const L = cleanLay({ ...LAY0, ...PG_PRE[l.dataset.l], ...(l.dataset.l === 'normal' ? {} : { mpl, lps, bpp }), foot, brk, hide, multiRest: pgParts() }); pgSet(L); }
   // from "auto" the first step takes the number the page has now
   if (n) { const id = n.dataset.n, now = +$(id).value || 0, d = +n.dataset.d, k = PG_N[id][0], q = pgInfo && pgInfo.pages, has = !q ? 4 : k === 'mpl' ? Math.max(...q.flat()) : k === 'lps' ? Math.max(...q.map((p) => p.length)) : Math.max(...q.map((p) => p.reduce((a, b) => a + b, 0))); pgNum(id, now ? now + d : Math.max(1, has + (d > 0 ? 0 : -1))); }
 });
@@ -6699,6 +6700,10 @@ DYNS.forEach((d) => cmd('dyn:' + d, 'Bögen & Dynamik', 'Dynamik ' + d, () => ed
 TEXTS.forEach((t) => cmd('txt:' + t, 'Text', 'Text: ' + t, () => editor.setText(editor.selEv() && editor.selEv().txt === t ? '' : t, /^(cresc|dim)/.test(t)), { pal: 'text', glyph: `<i>${t}</i>`, txt: true, on: (e) => e && e.txt === t }));
 cmd('txtFocus', 'Text', 'Eigenen Text / Ausdruck eingeben', () => editor.hooks.focusText(), { k: 'X' });
 cmd('lyric', 'Text', 'Liedtext eingeben', () => editor.hooks.focusLyric(), { k: 'L' });
+cmd('lyrShare', 'Text', 'Liedtext in Stimmen ohne Text übernehmen', () => {
+  const s = editor.sc; editor.snapshot(); const P = s.parts.flatMap((p) => p.staves.map(() => (isKeys(p) ? 'Klavier' : p.name || ''))), n = shareWords(editor.staves, P);
+  if (n) { editor.changed(); toast(n === 1 ? 'Eine Stimme hat den Text der Stimme darüber bekommen' : `${n} Stimmen haben den Text der Stimme darüber bekommen`, 2600); } else { editor.undoStack.pop(); toast('Keine Stimme ohne Text gefunden, die mit der Stimme darüber zusammen singt', 3000); }
+});
 cmd('chordsym', 'Text', 'Akkordsymbol eingeben', () => editor.hooks.focusChord(), { k: 'K' });
 for (let v = 1; v <= 5; v++) cmd('verse' + v, 'Text', `Liedtext: ${v}. Strophe bearbeiten`, () => { editor.verse = v; syncEditorUI(); setEdTab('text'); $('edLyric').focus(); });
 // measures & structure
@@ -6766,6 +6771,8 @@ cmd('trDlg', 'Stück', 'Transponieren (Intervall oder Zieltonart) …', () => op
 cmd('pianoIn', 'Eingabe', 'Klavier-Eingabe (PC-Tastatur als Klaviatur)', () => setEdPiano(), { k: 'F2' });
 cmd('chordBar', 'Eingabe', 'Akkord-Eingabe (Stufen / Akkordnamen als Noten)', () => setChordBar(), { k: 'F3' });
 for (let f = 1; f <= 5; f++) cmd('fing' + f, 'Text & Ausdruck', 'Fingersatz ' + f, () => editor.setFinger(f), { pal: 'art', glyph: `<b style="font-family:inherit;font-size:13px">${f}</b>`, on: (e) => e && e.fing === f });
+for (const [k, what] of [['8va', 'eine Oktave höher klingend'], ['8vb', 'eine Oktave tiefer klingend'], ['15ma', 'zwei Oktaven höher klingend'], ['15mb', 'zwei Oktaven tiefer klingend']]) cmd('ott:' + k, 'Bögen & Dynamik', `Oktavklammer ${k} (${what})`, () => editor.setOttava(k), { pal: 'lines', glyph: `<b style="font-size:12px">${k}</b>`, on: (e) => e && e.ott === k });
+cmd('barRep', 'Takt & Struktur', 'Faulenzer: Takt davor wiederholen', () => editor.toggleRep(), { k: '%', pal: 'layout', glyph: '<svg viewBox="0 0 24 24" class="nt"><path d="M5 19 16 5h3L8 19z" fill="currentColor"/><circle cx="7" cy="8" r="2" fill="currentColor"/><circle cx="17" cy="16" r="2" fill="currentColor"/></svg>', on: (e) => e && e.rp });
 cmd('pedal', 'Bögen & Dynamik', 'Pedal (Ped. … *) über den Bereich', () => editor.setPedal(), { pal: 'lines', glyph: '<b style="font-size:12px">Ped.</b>', on: (e) => e && (e.ped || e.pedE) });
 cmd('playOpts', 'Wiedergabe', 'Swing, Ausdruck und Lebendigkeit …', () => openProps(true, 'play'));
 cmd('scoreTr', 'Stück', 'Transponieren in Üben: andere Tonart wählen …', () => $('scoreTransBtn').click());
@@ -9353,7 +9360,7 @@ function edCtxItems(kind) {
   const sub = (label, arr) => ({ sub: label, items: arr.filter(Boolean) });
   const tups = sub('Andere X-tolen', [it('tup2', 'Duole'), it('tup4', 'Quartole'), it('tup5', 'Quintole'), it('tup6', 'Sextole'), it('tup7', 'Septole'), it('tup9', 'Nonole')]);
   const clip = [it('copy', 'Kopieren'), it('cut', 'Ausschneiden'), it('paste', 'Einfügen'), it('dupl', 'Duplizieren')];
-  const meas = sub('Takt', [it('mSel', 'Takt auswählen'), ...(editor.sc.scan && editor.sc.scan.id ? [it('scanCmp', 'Mit dem Blatt vergleichen'), it('lateKeep', 'Als Lesefehler ablegen …')] : []), it('mIns', 'Takt davor einfügen'), it('mAdd', 'Takt anhängen'), it('mDel', 'Takt löschen'), '-', it('keyDlg', 'Tonart ändern …'), it('timeDlg', 'Taktart ändern …'), it('cadenza', 'Kadenz (freie Länge) …'), it('relTempo', 'Tempobeziehung ♪ = ♩ …'), '-', it('brk', 'Zeilenumbruch'), it('pbrk', 'Seitenumbruch')]);
+  const meas = sub('Takt', [it('mSel', 'Takt auswählen'), ...(editor.sc.scan && editor.sc.scan.id ? [it('scanCmp', 'Mit dem Blatt vergleichen'), it('lateKeep', 'Als Lesefehler ablegen …')] : []), it('mIns', 'Takt davor einfügen'), it('mAdd', 'Takt anhängen'), it('mDel', 'Takt löschen'), it('barRep', editor.selEv() && editor.selEv().rp ? 'Faulenzer ausschreiben' : 'Faulenzer (Takt davor wiederholen)'), '-', it('keyDlg', 'Tonart ändern …'), it('timeDlg', 'Taktart ändern …'), it('cadenza', 'Kadenz (freie Länge) …'), it('relTempo', 'Tempobeziehung ♪ = ♩ …'), '-', it('brk', 'Zeilenumbruch'), it('pbrk', 'Seitenumbruch')]);
   const bars = sub('Wiederholung & Taktstrich', Object.keys(BARS).map((id) => it('bar:' + id, BARS[id])));
   const jumps = sub('Sprungzeichen (D.C., D.S., Coda …)', Object.keys(NAVS).map((id) => it('nav:' + id, NAVS[id])));
   if (kind === 'none') return [it('paste', 'Einfügen'), it('selAll', 'Alles auswählen'), '-', meas, bars, jumps, '-', it('undo', 'Rückgängig'), it('redo', 'Wiederholen'), it('play', 'Abspielen')];
@@ -9371,7 +9378,7 @@ function edCtxItems(kind) {
     sub('Dynamik', [...DYNS.map((d) => it('dyn:' + d, d)), '-', it('cresc', 'Crescendo'), it('dim', 'Diminuendo'), it('pedal', 'Pedal')]),
     sub('Auswahl', [it('similar', 'Ähnliche Noten …'), it('selSame', 'Gleiche Tonhöhe'), it('selSamePc', 'Gleicher Tonname'), it('selMeas', 'Ganzer Takt'), it('selAll', 'Alles'), '-', it('durDouble', 'Notenwerte verdoppeln'), it('durHalf', 'Notenwerte halbieren'), it('invert', 'Umkehren'), it('retro', 'Krebs')]),
     sub('Werkzeuge', EXTRA_MENU.filter((q) => CMDS.some((c) => c.id === q)).map((q) => it(q))),
-    sub('Text & Verzierung', [it('lyric', 'Liedtext …'), it('chordsym', 'Akkordsymbol …'), it('grace', 'Vorschlagsnote'), it('grace2', 'Langer Vorschlag')]),
+    sub('Text & Verzierung', [it('lyric', 'Liedtext …'), it('lyrShare', 'Text in Stimmen ohne Text übernehmen'), it('chordsym', 'Akkordsymbol …'), it('grace', 'Vorschlagsnote'), it('grace2', 'Langer Vorschlag')]),
     '-', ...clip,
     '-', meas, bars, jumps,
     '-', it('rest', 'In Pause umwandeln'), it('del', 'Löschen'), it('props', 'Eigenschaften …'),

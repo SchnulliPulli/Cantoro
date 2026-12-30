@@ -308,9 +308,13 @@ Die Leiste zur Auswahl verschiebt, verdoppelt, halbiert, spiegelt und löscht al
 - **Auswahl**: auswählen, kopieren, umformen, Werkzeuge
 
 Der **Pfeil** neben den Reitern zeigt alle Werkzeuge auf einmal, mit Überschriften. Am Handy und Tablet zeigt langes Drücken, was ein Knopf tut.`, ['Notensatz öffnen', 'edit']],
-    ['Liedtext', `Note wählen, \`L\` drücken oder **Text → Liedtext**. Silben mit Bindestrich trennen, \`Enter\` geht zur nächsten Note. Mehrere Strophen wählst du daneben. Ein ganzer Text lässt sich auch auf einmal einfügen.`],
+    ['Liedtext', `Note wählen, \`L\` drücken oder **Text → Liedtext**. Silben mit Bindestrich trennen, \`Enter\` geht zur nächsten Note. Mehrere Strophen wählst du daneben. Ein ganzer Text lässt sich auch auf einmal einfügen.
+
+Steht der Text nur bei einer von zwei Stimmen, die zusammen singen: Rechtsklick oder langes Drücken auf eine Note, dann **Text & Verzierung → Text in Stimmen ohne Text übernehmen**.`],
     ['Takte, Tonart, Wiederholungen', 'Im Reiter **Takt** änderst du Tonart, Taktart und Tempo ab jeder Stelle. Hier stehen auch Auftakt, Wiederholungen, Klammern, D. C. und D. S., Umbrüche und Takte einfügen oder löschen.'],
-    ['PDF und Druck', '**Stück → Exportieren und drucken → PDF und Druck** zeigt eine Vorschau: Takte je Zeile, Zeilen je Seite, Größe, Abstände, Ränder, Titel und Fußzeile. Vorlagen gibt es zum Beispiel für Großdruck und Chorheft A5. Was nicht passt, wird von selbst kleiner.'],
+    ['Oktavklammern (8va, 8vb)', `Stehen Noten auf vielen Hilfslinien, wähle sie aus und tippe im Reiter **Vortrag** auf **8va** (über den Noten) oder **8vb** (darunter). Sie stehen dann eine Oktave tiefer oder höher, klingen aber wie vorher. **15ma** und **15mb** verschieben um zwei Oktaven. Noch einmal antippen entfernt die Klammer.`],
+    ['Faulenzer (Takt wiederholen)', `\`%\` oder **Takt → Takte … → Faulenzer** schreibt das Zeichen für „Takt davor wiederholen“. Ohne Auswahl kommt es in den nächsten Takt, mehrmals drücken setzt mehrere. Änderst du den Takt davor, spielt der Faulenzer die neuen Noten mit. Noch einmal auf einen gewählten Faulenzer schreibt die Noten wieder aus.`],
+    ['PDF und Druck', '**Stück → Exportieren und drucken → PDF und Druck** zeigt eine Vorschau: Takte je Zeile, Zeilen je Seite, Größe, Abstände, Ränder, Titel und Fußzeile. Vorlagen gibt es zum Beispiel für Großdruck und Chorheft A5. Was nicht passt, wird von selbst kleiner. **Leere Zeilen ausblenden** druckt Stimmen, die eine ganze Zeile lang pausieren, dort nicht mit. Im Notensatz selbst bleiben immer alle Zeilen sichtbar.'],
     ['Exportieren', `Alles, was aus der App herausgeht, steht an einer Stelle: **Stück → Exportieren und drucken**. Oben wählst du **PDF und Druck**, **Andere Formate**, **Audio** oder **Einzelstimmen**:
 
 - **PDF**, Partitur oder Einzelstimmen

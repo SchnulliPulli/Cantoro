@@ -7,6 +7,7 @@ import { STEPS, STEP_PC, keyAlter, decompose, evLen, tupGroups } from './editor.
 import { clefOf } from './omrnet.js';
 import { parseChord } from './compose.js';
 import { layout } from './omrpartitur.js';
+import { shareWords, agreeWords } from './gleichtext.js';
 
 const TOP = { G: 38, G8: 31, G8a: 45, F: 26, C3: 32, C4: 30 };
 const LEN = { w: 192, h: 96, q: 48, e: 24, s: 12, t: 6, x: 3 };
@@ -909,6 +910,11 @@ export function toScoreNet(results, { title = 'Erkannte Noten', spans = null } =
   if (all[0].r === res[0] && !big) {
     const at0 = all[0].at, byK = {}; all[0].idx.forEach((i, j) => { if (nm[i] && at0[j] >= 0) byK[at0[j]] = nm[i]; });
     if (piano) { const n = byK[0] || byK[1] || nm.brace; if (n) P[0].name = n; } else P.forEach((p, k) => { if (byK[k]) p.name = byK[k]; });
+  }
+  // words printed once for two voices
+  if (!piano && sung) {
+    const Z = []; let t = 0; M.forEach((m, i) => { const s = Z[Z.length - 1], l = i || !pickup ? m.L : pickup; if (s && s.sys === m.sys) s[1] = t + l; else Z.push(Object.assign([t, t + l], { sys: m.sys })); t += l; });
+    const on = P.map((p, k) => k).filter((k) => !big || big.sung[k]), st = on.map((k) => P[k].staves[0]); agreeWords(st, Z); shareWords(st, on.map((k) => P[k].name), Z);
   }
   const f = res[0].full || res[0].img;
   // what did not work out while reading (js/plausible.js): [staff, bar, cost, time filled with rests, signs left out, notes that do not stand under each other]

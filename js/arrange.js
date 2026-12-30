@@ -54,7 +54,7 @@ function single(sc, gi, v, low = false) {
   const l = lines(sc).find((x) => x.gi === gi && x.v === v); if (!l) return [];
   let sh = 0, g = 0; sc.parts.forEach((p) => p.staves.forEach(() => { if (g++ === gi && l.ns.length) { const e = l.ev[l.ns[0].ei]; sh = l.ns[0].m - e.n[0].m; } }));
   const ev = copy(l.ev).filter((e) => !e.gr);
-  ev.forEach((e) => { for (const k of ['ch', 'clef', 'fing', 'stem', 'beam', 'chord', 'ped', 'pedE', 'sx', 'fb', 'gliss', 'x', 'cue']) delete e[k]; if (!e.rest) { const n = e.n.reduce((a, x) => (low ? x.m < a.m : x.m > a.m) ? x : a); e.n = [{ m: n.m + sh, p: sh ? 0 : n.p || 0 }]; } });
+  ev.forEach((e) => { for (const k of ['ch', 'clef', 'fing', 'stem', 'beam', 'chord', 'ped', 'pedE', 'ott', 'ottE', 'rp', 'sx', 'fb', 'gliss', 'x', 'cue']) delete e[k]; if (!e.rest) { const n = e.n.reduce((a, x) => (low ? x.m < a.m : x.m > a.m) ? x : a); e.n = [{ m: n.m + sh, p: sh ? 0 : n.p || 0 }]; } });
   ev.forEach((e, i) => { if (e.tie && (!ev[i + 1] || ev[i + 1].rest || ev[i + 1].n[0].m !== e.n[0].m)) delete e.tie; });
   return ev;
 }

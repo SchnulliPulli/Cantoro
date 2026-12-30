@@ -9,6 +9,7 @@ import { expressionOf, voiced, drumVel } from './express.js';
 import { patchOssia } from './editor.js';
 import { patchSkyline, readIn } from './osmdfast.js';
 import { tenorClef } from './musicxml.js';
+import { fillRepeats } from './faulenzer.js';
 import { layOut, layReset, partLines, tooTall } from './pagelay.js';
 
 const OSMD_URL = new URL('../vendor/osmd-schritte.min.js', import.meta.url).href;
@@ -29,7 +30,7 @@ export function loadOSMD() {
 
 // Convert any supported file to MusicXML text
 // without <?xml at the beginning OSMD would take the notes for an address
-export async function fileToMusicXML(buf, name) { const t = String(await fileText(buf, name)).replace(/^[\uFEFF\s]+/, ''), xml = /^<(!DOCTYPE|!--|score-)/i.test(t) ? '<?xml version="1.0" encoding="UTF-8"?>\n' + t : t; return tenorClef(xml, /\.capx?$/i.test(name)); }
+export async function fileToMusicXML(buf, name) { const t = String(await fileText(buf, name)).replace(/^[\uFEFF\s]+/, ''), xml = /^<(!DOCTYPE|!--|score-)/i.test(t) ? '<?xml version="1.0" encoding="UTF-8"?>\n' + t : t; return tenorClef(fillRepeats(xml), /\.capx?$/i.test(name)); }
 async function fileText(buf, name) {
   const lower = name.toLowerCase();
   if (/\.midi?$/.test(lower) || (buf.byteLength > 14 && new Uint8Array(buf, 0, 4).every((b, i) => b === [0x4d, 0x54, 0x68, 0x64][i]))) {

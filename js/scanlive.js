@@ -14,7 +14,7 @@ function barRests(L, t0, t1, hid) {
 }
 const total = (ev) => ev.reduce((a, e) => a + evLen(e), 0);
 const form = (sc) => sc.parts.map((p) => p.staves.length).join();
-const OPEN = [['slS', 'slE'], ['hp', 'hpE'], ['ped', 'pedE']];
+const OPEN = [['slS', 'slE'], ['hp', 'hpE'], ['ped', 'pedE'], ['ott', 'ottE']];
 export const pagesOf = (sc) => ((sc && sc.scan && sc.scan.from) || []).length;
 
 // what stands in every bar, as text

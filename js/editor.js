@@ -13,6 +13,7 @@ import { quantiseTake, takeLatency } from './rhythm.js';
 import { segmentSung } from './singcap.js';
 import { drumOf, drumName, drumHeight, drumAt, drumFrom, drumShift, DRUM_LETTER } from './drums.js';
 import { writeBar } from './drumgrid.js';
+import { repBars, setRep, clearRep, syncReps, anyRep, fillRepeats } from './faulenzer.js';
 import { dropVoice, beside, joined, blank, padded, keepPlace } from './takt.js';
 export const VOICES = 2;
 
@@ -778,6 +779,12 @@ function beamPlan(ps, tgs, t0, ts) {
   });
   return out;
 }
+// octave signs (e.ott = 8va, 8vb, 15ma, 15mb at the first note, e.ottE at the last): [first, last, kind]. The notes keep their real pitch
+export const OTT = { '8va': 12, '8vb': -12, '15ma': 24, '15mb': -24 };
+export function ottPairs(list) { const out = []; let a = -1; (list || []).forEach((e, i) => { if (OTT[e.ott]) a = i; if (e.ottE && a >= 0) { out.push([a, i, list[a].ott]); a = -1; } }); return out; }
+/** how much higher (halftones) the notes of a staff sound at that time than they are written */
+export function ottAt(st, t) { for (const k of VKEY) { const l = st[k], P = ottPairs(l); if (!P.length) continue; const T = []; let x = 0; for (const e of l) { T.push(x); x += evLen(e); } for (const [a, b, kind] of P) if (t > T[a] - 0.5 && t < T[b] + evLen(l[b]) - 0.5) return OTT[kind]; } return 0; }
+const ottXml = (k, on, staff) => `<direction placement="${k.endsWith('a') ? 'above' : 'below'}"><direction-type><octave-shift type="${on ? (k.endsWith('a') ? 'down' : 'up') : 'stop'}" size="${k.startsWith('15') ? 15 : 8}"/></direction-type>${staff}</direction>`;
 // a file of ours: beams that were cut or joined by hand are found again where they differ from the usual ones
 function ownBeams(sc) {
   const L = layout(sc), M = sc.meas || {}; let ts = [sc.beats, sc.beatType]; const times = L.mStart.map((_, m) => (ts = (M[m] && M[m].time) || ts)), on = (x) => /continue|end/.test(x || '');
@@ -866,6 +873,14 @@ export function toMusicXML(sc, opt = {}) {
       t += evLen(e);
     });
   }));
+  const otts = new Map(); // octave signs: only complete pairs are written, one that is open would shift the rest of the piece
+  staves.forEach((x) => VKEY.forEach((k) => {
+    const list = x.s[k]; for (const [i, j, kind] of ottPairs(list)) {
+      let a = i, b = j; if (opt.win) { let t = 0; a = b = -1; for (let n = 0; n <= j; n++) { if (n >= i && inWin(L.measAt(t))) { if (a < 0) a = n; b = n; } t += evLen(list[n]); } if (a < 0) continue; }
+      otts.set(list[a], { ...(otts.get(list[a]) || {}), on: kind }); otts.set(list[b], { ...(otts.get(list[b]) || {}), off: kind });
+    }
+  }));
+  const reps = repBars(sc); // bars drawn as "repeat the bar before"
   const has = (e, f) => e[f] || (force.size && force.has(e) && force.get(e)[f]);
   const freeTime = (len) => { const u = len % 48 === 0 ? 4 : len % 24 === 0 ? 8 : len % 12 === 0 ? 16 : len % 6 === 0 ? 32 : 64; return `<time print-object="no"><beats>${Math.max(1, Math.round((len * u) / 192))}</beats><beat-type>${u}</beat-type></time>`; };
   const timeXml = (t) => `<time><beats>${t[0]}</beats><beat-type>${t[1]}</beat-type></time>`;
@@ -928,6 +943,7 @@ export function toMusicXML(sc, opt = {}) {
           o.push(`<note><rest measure="yes"/><duration>${ml}</duration><voice>${k * 4 + 1}</voice>${staffTag}</note>`);
           return;
         }
+        if (reps.size) { const now = reps.has(x.gi + ':' + m), was = reps.has(x.gi + ':' + (m - 1)); if (now || was) o.push(`<attributes><measure-style${multi ? ` number="${k + 1}"` : ''}><measure-repeat type="${now ? 'start' : 'stop'}">${now ? 1 : ''}</measure-repeat></measure-style></attributes>`); }
         if (x.tab) {
           // tablature: the same notes with string and fret; tied-over notes and rests stay empty
           let firstV = true;
@@ -986,6 +1002,7 @@ export function toMusicXML(sc, opt = {}) {
             if (q.first && e.fb && !opt.chordWords) o.push(figXml(e.fb, evLen(e)));
             if (q.first && e.txt) o.push(`<direction placement="${e.txtBelow ? 'below' : 'above'}"><direction-type><words font-style="italic">${esc(e.txt)}</words></direction-type>${staffTag}</direction>`);
             if (q.first && e.dyn) o.push(`<direction placement="${dynAt}"><direction-type><dynamics><${e.dyn}/></dynamics></direction-type>${staffTag}</direction>`);
+            if (q.first && otts.has(e) && otts.get(e).on) o.push(ottXml(otts.get(e).on, true, staffTag));
             if (q.first && has(e, 'ped')) o.push(`<direction placement="below"><direction-type><pedal type="start" line="no"/></direction-type>${staffTag}</direction>`);
             if (q.first && has(e, 'hp')) o.push(`<direction placement="${dynAt}"><direction-type><wedge type="${has(e, 'hp') === 'dim' ? 'diminuendo' : 'crescendo'}" number="1"/></direction-type>${staffTag}</direction>`);
             const prev = list[q.ei - 1];
@@ -1074,6 +1091,7 @@ export function toMusicXML(sc, opt = {}) {
               b.push('</note>');
               o.push(b.join(''));
             });
+            if (q.last && otts.has(e) && otts.get(e).off) o.push(ottXml(otts.get(e).off, false, staffTag));
             if (q.last && has(e, 'pedE')) o.push(`<direction placement="below"><direction-type><pedal type="stop" line="no"/></direction-type>${staffTag}</direction>`);
             if (q.last && has(e, 'hpE')) o.push(`<direction placement="${dynAt}"><direction-type><wedge type="stop" number="1"/></direction-type>${staffTag}</direction>`);
             filled = q.t + q.len - t0;
@@ -1155,6 +1173,7 @@ function crossVoices(part) {
 // rarer signs are read as the nearest one the editor writes
 const dynOf = (s) => ({ pppp: 'ppp', ppppp: 'ppp', ffff: 'fff', fffff: 'fff', fz: 'sfz', sffz: 'sfz', rf: 'sf', rfz: 'sf', sfp: 'fp', sfpp: 'fp', pf: 'mf' }[s] || (/^(ppp|pp|p|mp|mf|f|ff|fff|sf|sfz|fp)$/.test(s) ? s : ''));
 export function fromMusicXML(xml) {
+  xml = fillRepeats(xml);
   const doc = xmlDoc(xml);
   if (doc.querySelector('parsererror')) throw new Error('MusicXML konnte nicht gelesen werden');
   const txt = (el, sel) => { const x = el && el.querySelector(sel); return x ? x.textContent.trim() : ''; };
@@ -1184,7 +1203,7 @@ export function fromMusicXML(xml) {
     const slotOf = {}, slotN = {}, tl = {}, lastEv = {}, lastAny = {}, pend = {};
     const track = (st, slot) => { const k = VKEY[slot] || 'v2'; return staves[st - 1][k] || (staves[st - 1][k] = []); };
     const starts = []; let mStart = 0, mi = 0, time = [4, 4], key = 0, volta = null, ptr = null, ptab = null;
-    const tabSt = new Set();
+    const tabSt = new Set(), otts = [], repOn = {}, repIn = [];
     part.querySelectorAll(':scope > measure').forEach((meas) => {
       let pos = 0, maxPos = 0;
       const toDiv = (d) => Math.round((d * DIV) / divisions);
@@ -1214,6 +1233,7 @@ export function fromMusicXML(xml) {
             if (first) { if (mi === 0) { sc.beats = t[0]; sc.beatType = t[1]; timeAt0 = true; } else if (t[0] !== time[0] || t[1] !== time[1]) MA(mi).time = t; }
             time = t; }
           }
+          el.querySelectorAll('measure-style > measure-repeat').forEach((r) => { const k = +(r.parentNode.getAttribute('number') || 0); for (let s = k || 1; s <= (k || nStaves); s++) repOn[s] = r.getAttribute('type') !== 'stop' && (+r.textContent || 1) === 1; });
           el.querySelectorAll('clef').forEach((c) => {
             const k = +(c.getAttribute('number') || 1);
             if (txt(c, 'sign') === 'TAB') {
@@ -1270,6 +1290,8 @@ export function fromMusicXML(xml) {
             else if (ty === 'stop' && shift) late[st].push({ at: mStart + toDiv(pos) + off, stop: true });
             else if (ty === 'stop' && lastAny[st]) lastAny[st].hpE = true;
           }
+          const os = el.querySelector('octave-shift'), oat = mStart + toDiv(pos) + off;
+          if (os) { const ty = os.getAttribute('type'), kind = (os.getAttribute('size') === '15' ? '15m' : '8v') + (ty === 'up' ? 'b' : 'a'); if (ty === 'stop') { const o = otts.find((q) => q.st === st && q.b == null); if (o) o.b = oat; } else if (/^(up|down)$/.test(ty) && !/^2/.test(os.getAttribute('size'))) otts.push({ st, kind, a: oat, b: null }); }
           const pd = el.querySelector('pedal');
           if (pd) { const ty = pd.getAttribute('type'); if (ty === 'start') P.ped = true; else if (ty === 'stop' && lastAny[st]) lastAny[st].pedE = true; }
           const tempo = Math.round(tempoIn(el, sc.tempo));
@@ -1406,6 +1428,7 @@ export function fromMusicXML(xml) {
         if (!isGrace) { lastAny[st] = ev; tl[key2] = isTrip ? absStart + len : (tl[key2] || 0) + evLen(ev); }
       }
       Object.keys(late).forEach((k) => arrive(+k, Infinity));
+      for (const s in repOn) if (repOn[s]) repIn.push([+s, mStart]);
       // pickup: a short first measure
       const actual = toDiv(maxPos);
       const nominal = cadHere || measLenOf(time[0], time[1]); cadHere = 0;
@@ -1417,6 +1440,11 @@ export function fromMusicXML(xml) {
     });
     // older files of ours show rests of a second voice in bars where it does not sing at all
     if (/^Cantoro$/i.test((txt(doc, 'software') || '').trim())) staves.forEach((s) => VKEY.slice(1).forEach((k) => { const B = [0, ...starts]; let t = 0, m = 0; const bars = []; (s[k] || []).forEach((e) => { while (B[m + 1] <= t + 0.5) m++; (bars[m] || (bars[m] = [])).push(e); t += evLen(e); }); bars.forEach((l) => { if (l.every((e) => e.rest)) l.forEach((e) => { e.hid = true; }); }); }));
+    for (const o of otts) if (staves[o.st - 1]) for (const k of VKEY) { // the octave sign goes to the first and last note under it
+      let t = 0, a = null, b = null; for (const e of staves[o.st - 1][k] || []) { if (!e.rest && !e.gr && t > o.a - 1 && (o.b == null || t < o.b - 1)) { if (!a) a = e; b = e; } t += evLen(e); }
+      if (a) { a.ott = o.kind; b.ottE = true; break; }
+    }
+    for (const [st, at] of repIn) { let t = 0; for (const e of (staves[st - 1] || {}).ev || []) { if (Math.abs(t - at) < 1) { e.rp = true; break; } t += evLen(e); } }
     // drop trailing rests, empty second voices
     staves.forEach((s) => {
       for (const k of VKEY) (s[k] || []).forEach((e, i, a) => { let j = i + 1; while (a[j] && a[j].gr) j++; const nx = e.tie && a[j]; e.n.forEach((n) => { if (n.nt && !(nx && nx.n.some((q) => q.m === n.m))) delete n.nt; }); });
@@ -1799,7 +1827,7 @@ export class Editor {
   // measure selection, copying or deleting a measure never reaches into the neighbouring one
   splitAtBars() {
     const L = layout(this.sc);
-    const LAST_ONLY = ['slE', 'pedE', 'hpE', 'tie'];
+    const LAST_ONLY = ['slE', 'pedE', 'hpE', 'ottE', 'tie'];
     let any = false;
     this.staves.forEach((st, gi) => [0, 1, 2, 3].forEach((v) => {
       const list = st[VKEY[v]];
@@ -1846,7 +1874,31 @@ export class Editor {
     }));
     return any;
   }
-  changed(noRender) { this.splitAtBars(); this.validateMulti(); this.marks = []; this.save(); if (!noRender) this.render(); this.hooks.onEdit && this.hooks.onEdit(); this.hooks.onChange && this.hooks.onChange(); }
+  changed(noRender) { this.splitAtBars(); this.keepReps(); this.validateMulti(); this.marks = []; this.save(); if (!noRender) this.render(); this.hooks.onEdit && this.hooks.onEdit(); this.hooks.onChange && this.hooks.onChange(); }
+  // bars with the repeat sign take over what was changed in the bar before
+  keepReps() {
+    if (!anyRep(this.sc)) return; const e = this.ev[this.sel], t = this.sel >= 0 ? this.timeOf(this.staff, this.sel, this.voice) : 0, L = layout(this.sc);
+    if (syncReps(this.sc, { gi: this.staff, m: this.sel >= 0 && e ? L.measAt(Math.max(0, t - evLen(e))) : -1 })) { this.anchor = null; this.msel = []; if (this.sel >= 0) this.sel = this.indexAt(this.staff, t - 0.5, this.voice); }
+  }
+  /** "repeat the bar before" for the chosen bars, or for the bar at the cursor (also a new one at the end); again = written out */
+  toggleRep() {
+    if (this.play) return; const say = (t) => this.hooks.toast && this.hooks.toast(t, 3000), L = layout(this.sc), gi = this.staff, r = this.anchor != null || this.selByUser ? this.range() : null, had = this.undoStack.length;
+    const at = (i) => L.measAt(Math.max(0, this.timeOf(gi, i, this.voice) - Math.max(1, evLen(this.ev[i])))), end = this.sel >= 0 ? this.timeOf(gi, this.sel, this.voice) : 0, total = L.nMeas ? L.mStart[L.nMeas - 1] + L.mLen[L.nMeas - 1] : 0;
+    const a = r ? at(r[0]) : end >= total ? L.nMeas : L.measAt(end), b = r ? at(r[1]) : a;
+    this.snapshot(); if (repBars(this.sc).has(gi + ':' + a)) { for (let m = a; m <= b; m++) clearRep(this.sc, gi, m); this.changed(); say('Die Noten sind wieder ausgeschrieben.'); return; }
+    let why = '', n = 0, z = a; for (let m = Math.max(a, r && b > a ? 1 : 0); m <= b; m++) { const w = setRep(this.sc, gi, m); if (w) { why = why || w; } else { n++; z = m; } }
+    if (!n) { while (this.undoStack.length > had) this.undoStack.pop(); say(why); return; }
+    const M = layout(this.sc); this.sel = this.indexAt(gi, M.mStart[z] + M.mLen[z] - 0.5, this.voice); this.anchor = null; this.msel = []; if (!r) this.selByUser = false; this.changed();
+  }
+  /** octave sign over the chosen notes: they sound as before and stand an octave (two) lower or higher; again = off */
+  setOttava(kind) {
+    const r = this.range(), say = (t) => this.hooks.toast && this.hooks.toast(t, 3600); let i = r ? r[0] : 0, j = r ? r[1] : -1; const l = this.ev; while (i <= j && (l[i].rest || l[i].gr)) i++; while (j >= i && (l[j].rest || l[j].gr)) j--;
+    if (j < i) { say('Oktavklammer: erst eine Note oder einen Bereich mit Noten wählen.'); return; } if (this.isPerc(this.staff)) { say('Das Schlagzeug braucht keine Oktavklammer.'); return; }
+    this.snapshot(); const same = ottPairs(l).some(([a, b, k]) => a === i && b === j && k === kind), t0 = this.timeOf(this.staff, i, this.voice) - evLen(l[i]), t1 = this.timeOf(this.staff, j, this.voice), st = this.staves[this.staff];
+    for (const k of VKEY) { const x = st[k] || [], T = []; let t = 0; for (const e of x) { T.push(t); t += evLen(e); } for (const [a, b] of ottPairs(x)) if (T[a] < t1 - 0.5 && T[b] + evLen(x[b]) > t0 + 0.5) { delete x[a].ott; delete x[b].ottE; } }
+    if (!same) { l[i].ott = kind; l[j].ottE = true; } this.changed();
+    if (!same) say(`${kind}: Die Noten klingen wie vorher und stehen ${kind.startsWith('15') ? 'zwei Oktaven' : 'eine Oktave'} ${kind.endsWith('a') ? 'tiefer' : 'höher'}.`);
+  }
   notify() { this.hooks.onChange && this.hooks.onChange(); }
   // a piece that is opened shows its first bar, not its last
   startSel() { return this.ev.length && !this.ev[0].rest ? 0 : -1; }
@@ -2072,12 +2124,15 @@ export class Editor {
             let g = null;
             try { g = it.gn.getSVGGElement && it.gn.getSVGGElement(); } catch (e) { g = null; }
             if (g && g.classList) out.push(g);
+            else { const r = this.repSign(w.gi, q.t); if (r && !out.includes(r)) out.push(r); }
           }
         }
       }
     }
     return out;
   }
+  // the drawn repeat sign of a bar
+  repSign(gi, t) { const l = this.osmd.GraphicSheet.MeasureList[this.lay.measAt(t)] || [], gm = l.find((x) => x && x.ParentStaff && this.giOf(x.ParentStaff.idInMusicSheet) === gi); return (gm && gm.__rep) || null; }
   scrollToSel() {
     const els = this.el.querySelectorAll('.ed-selp, [fill="#7468ff"], [fill="#7468FF"], [fill="#9aa0b8"]');
     if (!els.length) return;
@@ -2484,8 +2539,8 @@ export class Editor {
     const steps = Math.round((st.mid - p.y) / 0.5);
     const idx = oct * 7 + STEPS.indexOf(step) + steps;
     if (clef === 'perc') { const m = drumAt(idx, this.lastDrum); return { gi, v, after, chordOf, m, x: p.x, y: st.mid - steps * 0.5, mid: st.mid, steps }; }
-    const ns = STEPS[((idx % 7) + 7) % 7];
-    const m = (Math.floor(idx / 7) + 1) * 12 + STEP_PC[ns] + keyAlter(fifths)[ns];
+    const ns = STEPS[((idx % 7) + 7) % 7], here = after >= 0 && chordOf == null ? this.timeOf(gi, after, v) : t;
+    const m = (Math.floor(idx / 7) + 1) * 12 + STEP_PC[ns] + keyAlter(fifths)[ns] + ottAt(this.staves[gi], here);
     return { gi, v, after, chordOf, m, x: p.x, y: st.mid - steps * 0.5, mid: st.mid, steps };
   }
   // pen tap: a note (or rest) at that place; on an existing note's column: add a chord note
@@ -3134,7 +3189,7 @@ export class Editor {
     if (this.sc.parts[me.pi].ossia) return 'is';
     const mA = L.measAt(this.timeOf(this.staff, r[0] - 1, this.voice)), mB = L.measAt(this.timeOf(this.staff, r[1] - 1, this.voice)), t0 = L.mStart[mA], t1 = L.mStart[mB] + L.mLen[mB];
     this.snapshot();
-    const copy = L.pv[0][this.staff].filter((q) => q.t >= t0 && q.t < t1 && q.first).map((q) => { const e = JSON.parse(JSON.stringify(q.e)); ['ch', 'lyr', 'ly2', 'ly3', 'ly4', 'ly5', 'ly6', 'dyn', 'hp', 'hpE', 'ped', 'pedE', 'txt', 'xs'].forEach((k) => delete e[k]); if (!e.gr) e.cue = true; return e; });
+    const copy = L.pv[0][this.staff].filter((q) => q.t >= t0 && q.t < t1 && q.first).map((q) => { const e = JSON.parse(JSON.stringify(q.e)); ['ch', 'lyr', 'ly2', 'ly3', 'ly4', 'ly5', 'ly6', 'dyn', 'ott', 'ottE', 'rp', 'hp', 'hpE', 'ped', 'pedE', 'txt', 'xs'].forEach((k) => delete e[k]); if (!e.gr) e.cue = true; return e; });
     const first = copy.find((e) => !e.rest) || copy[0]; if (first) first.txt = 'ossia';
     const old = this.sc.parts[me.pi - 1];
     const rests = (d) => (d > 0 ? decompose(d).map((p) => ({ d: p.d, dots: p.dots, rest: true, n: [] })) : []);
@@ -4235,6 +4290,7 @@ export class Editor {
     if (c === 'KeyO') { this.toggleSlur(); return true; }
     if (c === 'KeyQ') { this.addGrace(!e.shiftKey); return true; }
     if (c === 'KeyX') { this.hooks.focusText && this.hooks.focusText(); return true; }
+    if (k === '%') { this.toggleRep(); return true; }
     if (k === '<') { this.setHairpin('cresc'); return true; }
     if (k === '>') { this.setHairpin('dim'); return true; }
     if (c === 'ArrowUp') { this.transposeSel(1); return true; }

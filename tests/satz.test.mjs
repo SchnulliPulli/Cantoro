@@ -24,6 +24,11 @@ const run = async () => {
   // leere Takte am Ende gehören zum Stück
   { const s = piece([...Array.from({ length: 4 }, () => N('q')), { d: 'w', dots: 0, rest: true, n: [] }, { d: 'w', dots: 0, rest: true, n: [] }]); assert.equal(layout(again(s)).nMeas, 3); }
   { const s = piece([1, 2, 3].map(() => ({ d: 'w', dots: 0, rest: true, n: [] }))); assert.equal(layout(again(s)).nMeas, 3); }
+  // Oktavklammer: Paar und klingender Ton bleiben, offene Klammern werden nicht geschrieben
+  { const ev = Array.from({ length: 8 }, (_, i) => N('q', { n: [{ m: 84 + i, p: 0 }] })); ev[1].ott = '8va'; ev[5].ottE = true; const r = again(piece(ev)).parts[0].staves[0].ev; assert.deepEqual([r[1].ott, r[5].ottE, r[4].n[0].m], ['8va', true, 88]); delete ev[5].ottE; assert.ok(!toMusicXML(piece(ev)).includes('octave-shift'), 'offene Klammer'); }
+  // Faulenzer: Zeichen bleibt, folgt dem Takt davor, fremde leere Takte bekommen Noten
+  { const F = await import('/js/faulenzer.js'); const s = piece([60, 62, 64, 65].map((m) => N('q', { n: [{ m, p: 0 }] }))); assert.equal(F.setRep(s, 0, 1), ''); assert.equal(F.setRep(s, 0, 2), ''); const ev = s.parts[0].staves[0].ev; assert.deepEqual(again(s).parts[0].staves[0].ev.map((e) => !!e.rp), ev.map((e) => !!e.rp)); ev[1].n[0].m = 67; F.syncReps(s, { gi: 0, m: 0 }); assert.equal(ev[9].n[0].m, 67); assert.equal(F.repBars(s).size, 2); ev[5].n[0].m = 50; F.syncReps(s, { gi: 0, m: 1 }); assert.deepEqual([...F.repBars(s)], ['0:2']);
+    const x = toMusicXML(s).replace(/<attributes><measure-style>[\s\S]*?<\/attributes>/g, ''), i = x.lastIndexOf('<measure '), j = x.indexOf('<note', i); const leer = x.slice(0, j) + '<attributes><measure-style><measure-repeat type="start">1</measure-repeat></measure-style></attributes><note><rest measure="yes"/><duration>192</duration><voice>1</voice></note></measure></part></score-partwise>'; assert.equal((F.fillRepeats(leer).match(/<pitch>/g) || []).length, 12); }
 };
 const b = await pw.chromium.launch(process.env.CANTORO_BROWSER ? { executablePath: process.env.CANTORO_BROWSER } : {});
 try { const p = await b.newPage(); await p.goto(`http://127.0.0.1:${srv.address().port}/leer.html`); await p.evaluate(run); console.log('satz ok'); } finally { await b.close(); srv.close(); }

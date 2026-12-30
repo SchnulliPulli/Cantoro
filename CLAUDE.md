@@ -28,6 +28,7 @@ Anleitung: `tests/scan/README.md`. Kurz:
 | `js/omrart.js` | Zeichen an Noten, die das Netz nicht kennt, an ihrer Form im Bild: Marcato (^), Staccatissimo; kurze „Gabel“ an einer Note = breiter Akzent (Test: `node tests/zeichen.test.mjs`) |
 | `js/omrscore.js` | aus Zeichen werden Takte: Rhythmus, Triolen, Stimmen, Bögen |
 | `js/omrblock.js`, `js/strophen.js` | Lieder einer Seite trennen, Textblöcke mit Strophen, Angaben zu Text und Melodie; Strophen unter die Noten oder ausgeschrieben (Test: `node tests/strophen.test.mjs`) |
+| `js/gleichtext.js` | Text, der einmal für zwei Stimmen gedruckt ist, auch der Stimme darunter geben; was eine von zwei gleichen Textzeilen verloren hat, aus der anderen ergänzen (Test: `node tests/gleichtext.test.mjs`) |
 | `js/omrpartitur.js` | Orchesterpartituren: Namen am Rand jeder Zeile (`text.rows`) und feste Reihenfolge der Partitur ordnen die Zeilen den Stimmen zu; „Nur die Singstimmen“ |
 | `js/omrteile.js` | Werke aus mehreren Teilen: Titel über einer Zeile (`meas[m].head`), Lesezeichen (Test: `node tests/teile.test.mjs`) |
 | `js/omrnach.js`, `js/omrnachnet.js` | zweites kleines Netz für zweifelhafte Takte |
@@ -74,6 +75,9 @@ Quintolen, Sextolen, Septolen (`e.tup` = 5, 6, 7): `beamLinks` in `js/omrbalken.
 
 ## Handbuch in der App
 Text: `js/handbuchtext.js` (ein Kapitel je Bereich), Anzeige: `js/handbuch.js`. Ändert sich eine Funktion oder heißt ein Knopf anders, den Text dort mit anpassen.
+
+## Oktavklammern, Faulenzer, leere Zeilen
+Oktavklammer: `e.ott` an der ersten, `e.ottE` an der letzten Note; `n.m` bleibt der klingende Ton, nur vollständige Paare werden geschrieben (`ottPairs`, `ottAt` in `js/editor.js`). Faulenzer (`js/faulenzer.js`): Der Takt enthält echte Noten, `e.rp` an der ersten heißt nur „als Zeichen zeichnen“; `syncReps` zieht sie nach jeder Änderung nach. Die Notenzeichnung lässt die Noten weg, Player und Mitlaufen kennen sie. Leere Zeilen (`js/leerzeilen.js`, `layout.hide`): nur auf Seiten, nie im Notensatz; die erste Zeile zeigt immer alle Stimmen.
 
 ## Audio-Editor
 Editor → Audio (`#tab-audio`). `js/tonkern.js` (Spuren und Ausschnitte, ohne Bildschirm), `js/tonfx.js` (Effekte, reine Funktionen, gerechnet in `js/tonworker.js`), `js/tonmix.js` (Klang: Klangregler, Kompressor, Hall; gleich beim Hören und Ausgeben), `js/tonrec.js` (Aufnahme), `js/tonstudio.js` (Seite), `js/tonmehr.js` (Mischpult, Klangregler, Marken, Pausen, Tempo), `js/tonstimme.js` (Tonhöhe einer einzelnen Stimme hören und ändern), `js/tonnoten.js` (Notenspuren: Noten in `t.mid.list`, der Klang daraus ist eine gewöhnliche Quelle `t.mid.src`). Test: `node tests/ton.test.mjs`. Der Ton selbst wird nie verändert: Ein Ausschnitt zeigt nur auf eine Quelle, ein Effekt macht eine neue. Projekte liegen in `kv` unter `ton:p:`, Quellen unter `ton:s:`. Aufnehmen gibt es nur hier, nicht in Noten oder Tools.

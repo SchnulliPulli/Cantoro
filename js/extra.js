@@ -4,7 +4,7 @@ import { VKEY, layout, evLen, putAt, openAt, restsFrom, asRests, decompose, deco
 import { syl } from './verses.js';
 
 const copy = (o) => JSON.parse(JSON.stringify(o)), LYR = ['lyr', 'ly2', 'ly3', 'ly4', 'ly5', 'ly6'];
-const MARKS = [...LYR, 'dyn', 'hp', 'hpE', 'ch', 'fb', 'txt', 'txtBelow', 'ped', 'pedE'];
+const MARKS = [...LYR, 'dyn', 'hp', 'hpE', 'ch', 'fb', 'txt', 'txtBelow', 'ped', 'pedE', 'ott', 'ottE', 'rp'];
 export const lists = (sc) => { const o = []; let gi = 0; for (const p of sc.parts) for (const s of p.staves) { VKEY.forEach((k, v) => { if (v === 0 || s[k]) o.push({ gi, v, s, ev: s[k] }); }); gi++; } return o; };
 const staves = (sc) => sc.parts.flatMap((p) => p.staves);
 /** what stands between two times in one voice (copies); a voice that is too short counts as rests */
@@ -63,7 +63,7 @@ export function similar(sc, e0, n0, how, where = () => true) {
     }); } return out;
 }
 
-export const STRIP = [['lyr', 'Liedtext', LYR], ['ch', 'Akkordsymbole und Generalbass', ['ch', 'fb']], ['dyn', 'Lautstärke und Gabeln', ['dyn', 'hp', 'hpE']], ['art', 'Artikulation und Verzierungen', ['art', 'trem']], ['sl', 'Bindebögen', ['slS', 'slE']], ['fing', 'Fingersätze', ['fing']], ['txt', 'Texte und Angaben', ['txt', 'txtBelow']], ['ped', 'Pedalzeichen', ['ped', 'pedE']], ['look', 'Notenköpfe und Farben', ['hd', 'col']]];
+export const STRIP = [['lyr', 'Liedtext', LYR], ['ch', 'Akkordsymbole und Generalbass', ['ch', 'fb']], ['dyn', 'Lautstärke und Gabeln', ['dyn', 'hp', 'hpE']], ['art', 'Artikulation und Verzierungen', ['art', 'trem']], ['sl', 'Bindebögen', ['slS', 'slE']], ['fing', 'Fingersätze', ['fing']], ['txt', 'Texte und Angaben', ['txt', 'txtBelow']], ['ped', 'Pedalzeichen', ['ped', 'pedE']], ['ott', 'Oktavklammern', ['ott', 'ottE']], ['look', 'Notenköpfe und Farben', ['hd', 'col']]];
 export function strip(sc, what, where = () => true) {
   const keys = STRIP.filter((q) => what.includes(q[0])).flatMap((q) => q[2]), L = layout(sc); let n = 0;
   for (const { gi, v, ev } of lists(sc)) { let t = 0; ev.forEach((e) => { const m = L.measAt(t); t += evLen(e); if (where(gi, v, m)) for (const k of keys) if (k in e) { delete e[k]; n++; } }); fixSlurs(ev); } return n;
@@ -71,14 +71,14 @@ export function strip(sc, what, where = () => true) {
 
 /** tied notes of one pitch and rests next to each other become as few note values as the beats allow. Returns how many signs are gone */
 export function regroup(sc, where = () => true) {
-  const L = layout(sc), total = L.mStart[L.nMeas - 1] + L.mLen[L.nMeas - 1], MS = measures(sc, total + 1), own = [...MARKS, 'hpE', 'pedE', 'art', 'slS', 'slE', 'gl', 'trem', 'fing'], tone = (e) => e.n.map((n) => n.m).sort().join(); let gone = 0;
+  const L = layout(sc), total = L.mStart[L.nMeas - 1] + L.mLen[L.nMeas - 1], MS = measures(sc, total + 1), own = [...MARKS, 'art', 'slS', 'slE', 'gl', 'trem', 'fing'], tone = (e) => e.n.map((n) => n.m).sort().join(); let gone = 0;
   for (const { gi, v, ev } of lists(sc)) {
     let t = 0; for (let i = 0; i < ev.length;) {
       const e = ev[i], m = L.measAt(t); let j = i, len = evLen(e); const plain = (x) => x && !x.tup && !x.gr && !x.trS && !x.trE && !x.sl;
-      if (plain(e) && where(gi, v, m)) while (plain(ev[j + 1]) && L.measAt(t + len) === m && !!ev[j + 1].rest === !!e.rest && !!ev[j + 1].hid === !!e.hid && (e.rest ? !own.some((k) => ev[j + 1][k]) : ev[j].tie && tone(ev[j + 1]) === tone(e) && !own.some((k) => k !== 'slE' && k !== 'hpE' && k !== 'pedE' && ev[j + 1][k]) && !own.some((k) => /E$/.test(k) && ev[j][k]))) { j++; len += evLen(ev[j]); }
+      if (plain(e) && where(gi, v, m)) while (plain(ev[j + 1]) && L.measAt(t + len) === m && !!ev[j + 1].rest === !!e.rest && !!ev[j + 1].hid === !!e.hid && (e.rest ? !own.some((k) => ev[j + 1][k]) : ev[j].tie && tone(ev[j + 1]) === tone(e) && !own.some((k) => k !== 'slE' && k !== 'hpE' && k !== 'pedE' && k !== 'ottE' && ev[j + 1][k]) && !own.some((k) => /E$/.test(k) && ev[j][k]))) { j++; len += evLen(ev[j]); }
       if (j > i) {
         const parts = decomposeAt(t, len, MS, !!e.rest); if (parts.length < j - i + 1) {
-          const last = ev[j]; ev.splice(i, j - i + 1, ...parts.map((p, k) => { const q = k ? { ...copy({ rest: e.rest, n: e.n, ...(e.hid ? { hid: true } : {}), ...(e.hd ? { hd: e.hd } : {}), ...(e.col ? { col: e.col } : {}) }) } : copy(e); q.d = p.d; q.dots = p.dots; delete q.tie; for (const z of ['slE', 'hpE', 'pedE']) { delete q[z]; if (k === parts.length - 1 && (last[z] || (e[z] && last === e))) q[z] = last[z]; } if (!e.rest && (k < parts.length - 1 || last.tie)) q.tie = true; return q; })); gone += j - i + 1 - parts.length; j = i + parts.length - 1;
+          const last = ev[j]; ev.splice(i, j - i + 1, ...parts.map((p, k) => { const q = k ? { ...copy({ rest: e.rest, n: e.n, ...(e.hid ? { hid: true } : {}), ...(e.hd ? { hd: e.hd } : {}), ...(e.col ? { col: e.col } : {}) }) } : copy(e); q.d = p.d; q.dots = p.dots; delete q.tie; for (const z of ['slE', 'hpE', 'pedE', 'ottE']) { delete q[z]; if (k === parts.length - 1 && (last[z] || (e[z] && last === e))) q[z] = last[z]; } if (!e.rest && (k < parts.length - 1 || last.tie)) q.tie = true; return q; })); gone += j - i + 1 - parts.length; j = i + parts.length - 1;
         }
       }
       for (let k = i; k <= j; k++) t += evLen(ev[k]); i = j + 1;

@@ -52,7 +52,7 @@ export function voicesOf(sc, gi, m, lines, L = layout(sc)) {
   });
 }
 
-const OWN = new Set(['d', 'dots', 'tup', 'tl', 'rest', 'n', 'gr', 'tie', 'hid']), MARK = /^(clef|reh|txt|dyn|ch|chord|lyr|ly\d|hp|hpE|ped|pedE)$/;
+const OWN = new Set(['d', 'dots', 'tup', 'tl', 'rest', 'n', 'gr', 'tie', 'hid']), MARK = /^(clef|reh|txt|dyn|ch|chord|lyr|ly\d|hp|hpE|ped|pedE|ott|ottE|rp)$/;
 // words, dynamics, slurs and the place on the sheet stay with the note they belong to
 function keep(old, neu) {
   const at = (l) => { let t = 0; return l.map((e) => { const q = { e, t }; t += e.gr ? 0 : evLen(e); return q; }); }, A = at(old), Z = at(neu), give = (o, e, only) => { for (const k of Object.keys(o)) if (!OWN.has(k) && e[k] === undefined && (!only || MARK.test(k))) e[k] = cp(o[k]); };
