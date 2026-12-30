@@ -1527,6 +1527,7 @@ const PRE_COLOR = '#9aa0b8';
 const SING_LAT = 0.09; // pitch tracker latency (s)
 
 // ---------- editor controller ----------
+const WHOLE_MS = 2200; // longest drawing of a whole piece
 export class Editor {
   constructor({ container, engine, hooks }) {
     this.el = container;
@@ -2060,10 +2061,10 @@ export class Editor {
         if (this.hooks.onDrawn) this.hooks.onDrawn(this.osmd);
         this.painted = [];
         this.paintSel(domSel);
-        this.drawWinBar(); this.low();
+        this.low(); this.drawWinBar(); this.tryWhole();
         if (this.play) this.cursorTo(this.play.cursorT || 0); else this.osmd.cursor.hide();
-        this.el.scrollTop = y;
-        if (!this.play) this.scrollToSel();
+        this.el.scrollTop = this.toEnd ? this.el.scrollHeight : y; const paged = this.toEnd != null; this.toEnd = null;
+        if (!this.play && !paged) this.scrollToSel();
         this.drawFocus();
       }
     } catch (e) { console.error(e); this.hooks.toast && this.hooks.toast('Notensatz-Fehler: ' + e.message); }
@@ -2099,7 +2100,7 @@ export class Editor {
   // whole piece for small ones (or on request); otherwise the section follows the measure being worked on
   updateWindow() {
     const L = this.lay;
-    if (!L || this.winAll || L.nMeas <= this.winSize() * 1.5 + 4) { this.win = null; return; }
+    if (!L || L.nMeas <= this.winSize() * 1.5 + 4 || (this.view.part ? this.winAll : this.wholeOk())) { this.win = null; return; }
     let m = this.focusMeas();
     if (m < 0) m = L.nMeas - 1;
     if (this.play) m = L.measAt(this.play.cursorT || 0);
@@ -2114,10 +2115,23 @@ export class Editor {
     if (!this.win || !L) return;
     const w = this.winSize(), step = Math.max(1, w - 2);
     this.setWindowAt(Math.max(0, Math.min(L.nMeas - 1, this.win.a + dir * step)), 0);
-    this.render();
+    this.toEnd = dir < 0; this.render();
     this.el.scrollTop = 0;
   }
   showAll(on) { this.winAll = on; this.win = null; this.render(); }
+  // the whole piece is shown when this device draws it quickly; it is measured on the first bars, which are on the screen at once.
+  // Otherwise a section stays, without a bar of its own: „Weiter“ below it and „Davor“ above it (or scrolling on) show the next bars
+  wholeOk() { const id = this.sc.title + '|' + this.staves.length; if (this.wholeOf !== id) { this.whole = false; this.wholeOf = id; } return this.whole; }
+  tryWhole() {
+    if (!this.win || this.view.part || this.whole || !this.msPerBar || this.msPerBar * this.lay.nMeas > WHOLE_MS) return;
+    clearTimeout(this.wholeT); this.wholeT = setTimeout(() => { if (!this.win || this.play || this.rendering) return; this.whole = true; this.render(); }, 250);
+  }
+  drawEnds() {
+    this.el.querySelectorAll('.ed-next').forEach((b) => b.remove()); const L = this.lay; if (!this.win || this.view.part || !L) return;
+    const add = (dir, t) => { const b = document.createElement('button'); b.className = 'ed-next'; b.textContent = t; b.onclick = (e) => { e.stopPropagation(); this.shiftWindow(dir); }; if (dir < 0) this.el.prepend(b); else this.el.append(b); };
+    if (this.win.a > 0) add(-1, `▲ Davor: Takt ${measNo(L, 0)} bis ${measNo(L, this.win.a - 1)}`);
+    if (this.win.b < L.nMeas - 1) add(1, `▼ Weiter: Takt ${measNo(L, this.win.b + 1)} bis ${measNo(L, L.nMeas - 1)}`);
+  }
   drawWinBar() {
     const L = this.lay;
     if (!this.winBar) {
@@ -2129,20 +2143,19 @@ export class Editor {
         e.stopPropagation();
         const w = b.dataset.w;
         if (w === 'prev') this.shiftWindow(-1); else if (w === 'next') this.shiftWindow(1);
-        else if (w === 'all') this.showAll(true); else if (w === 'part') this.showAll(false);
-        else this.setZoom(w === 'in' ? 1.15 : 1 / 1.15);
+        else this.showAll(w === 'all');
       });
       this.winBar.addEventListener('pointerdown', (e) => e.stopPropagation());
     }
     const bar = this.winBar, host = this.el.parentElement;
     const big = L && L.nMeas > this.winSize() * 1.5 + 4;
     if (bar.parentElement !== host) host.append(bar);
-    const zoom = '<button data-w="out" title="Noten kleiner">−</button><button data-w="in" title="Noten größer (=)">+</button>';
+    bar.classList.toggle('hidden', !big || !this.view.part); this.drawEnds(); if (!big || !this.view.part) return;
     if (big && this.win) {
-      bar.innerHTML = `<button data-w="prev" ${this.win.a <= 0 ? 'disabled' : ''} title="Vorherige Takte">‹</button><span title="Gezeichneter Ausschnitt"><i>Takte </i><b>${measNo(L, this.win.a)}–${measNo(L, this.win.b)}</b> / ${measNo(L, L.nMeas - 1)}</span><button data-w="next" ${this.win.b >= L.nMeas - 1 ? 'disabled' : ''} title="Nächste Takte">›</button><button data-w="all" class="wb-all" title="Ganzes Stück zeichnen (bei langen Stücken langsamer)">Alle</button>${zoom}`;
+      bar.innerHTML = `<button data-w="prev" ${this.win.a <= 0 ? 'disabled' : ''} title="Vorherige Takte">‹</button><span title="Gezeichneter Ausschnitt"><i>Takte </i><b>${measNo(L, this.win.a)}–${measNo(L, this.win.b)}</b> / ${measNo(L, L.nMeas - 1)}</span><button data-w="next" ${this.win.b >= L.nMeas - 1 ? 'disabled' : ''} title="Nächste Takte">›</button><button data-w="all" class="wb-all" title="Ganzes Stück zeichnen (bei langen Stücken langsamer)">Alle</button>`;
     } else if (big) {
-      bar.innerHTML = `<span>${measNo(L, L.nMeas - 1)} Takte</span><button data-w="part" class="wb-all" title="Nur einen Ausschnitt um die Auswahl zeichnen – deutlich flüssiger">Ausschnitt</button>${zoom}`;
-    } else bar.innerHTML = zoom;
+      bar.innerHTML = `<span>${measNo(L, L.nMeas - 1)} Takte</span><button data-w="part" class="wb-all" title="Nur einen Ausschnitt um die Auswahl zeichnen – deutlich flüssiger">Ausschnitt</button>`;
+    }
   }
   // colour the selected notes in the drawn sheet
   paintSel(on = true) {
@@ -2191,7 +2204,7 @@ export class Editor {
   // enlarged at once as a picture, drawn anew when the fingers rest
   setZoom(f) {
     const z0 = this.drawnZoom || this.zoom;
-    this.zoom = Math.max(0.35, Math.min(3, this.zoom * f));
+    this.zoom = Math.max(0.35, Math.min(3, this.zoom * f)); if (this.onZoom) this.onZoom();
     const svg = this.el.querySelector('svg');
     if (svg) { svg.style.transformOrigin = '0 0'; svg.style.transform = `scale(${this.zoom / z0})`; }
     clearTimeout(this.zoomT);

@@ -1,6 +1,12 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 242, items: [
+    'Notensatz: „Stück“ und „Ansicht“ sind jetzt Reiter statt Menüs. „Stück“ steht links von „Noten“.',
+    'Notensatz: Alles zum Auswählen, Verschieben, Kopieren und Umformen liegt in einer eigenen Leiste.',
+    'Notensatz: Die Größe stellst du unten rechts ein, wie in Üben. Die Takte-Leiste ist weg; du bekommst sie auf Wunsch unter Ansicht → Ausschnitt.',
+    'Die Frage nach pausierenden Stimmen verdeckt keine Reiter mehr.',
+  ] },
   { v: 241, items: [
     'Behoben: Manche Stücke mit Taktwechsel am Zeilenende blieben im Notensatz und in Üben weiß.',
     'Notensatz: Änderungen in langen Stücken erscheinen etwa siebenmal so schnell, weil nur die geänderte Zeile neu gezeichnet wird.',

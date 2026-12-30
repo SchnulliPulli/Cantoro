@@ -1,5 +1,6 @@
 import { openMic } from './mikro.js';
 import { metaOf, putMeta, fromXml as metaXml, facts as metaFacts, factLine, lenText, shown, metaText, stale, fresh, ofFileName, pick as pickMeta } from './meta.js';
+import { setupTabs } from './edreiter.js';
 import { setupExtra, MENU as EXTRA_MENU } from './extraui.js';
 import { form as metaForm, read as readMeta } from './metaui.js';
 import { AudioEngine, INSTRUMENTS, TEMPERAMENTS } from './audio.js';
@@ -1546,6 +1547,7 @@ function askHide() {
   if (!want || document.querySelector('.modal:not(.hidden)')) { if (old && !want) old.remove(); return; } if (old) return;
   const d = document.createElement('div'); d.className = 'rest-ask'; d.setAttribute('role', 'group'); d.innerHTML = '<span>Stimmen ausblenden, solange sie Pause haben?</span><button class="btn primary" data-r="1">Ausblenden</button><button class="btn" data-r="0">Alle zeigen</button>';
   d.addEventListener('click', (e) => { const b = e.target.closest('[data-r]'); if (!b) return; restNo = id; d.remove(); const on = b.dataset.r === '1'; if (ed) editor.setEmpty(on); else setHideIn(on); }); document.body.append(d);
+  if (ed) { const r = $('edSheet').getBoundingClientRect(); d.style.top = 'auto'; d.style.bottom = innerHeight - r.bottom + 66 + 'px'; d.style.left = r.left + r.width / 2 + 'px'; } // over the empty part of the sheet, never over the tabs
 }
 setInterval(() => { if (!document.hidden) askHide(); }, 1500);
 function savePieceSettings(patch) {
@@ -5272,9 +5274,10 @@ function syncEditorUI() {
   $('edMulti').classList.toggle('on', !!editor.multiMode);
   renderHints();
   {
-    const show = editor.msel.length > 0 || editor.isRange || editor.multiMode;
-    $('edSelBar').classList.toggle('hidden', !show);
-    if (show) $('edSelTxt').textContent = editor.selCount ? selSummary() : 'Noten antippen …';
+    const show = editor.msel.length > 0 || editor.isRange || editor.multiMode || editor.rangeMode;
+    $('edSelBar').classList.toggle('idle', !show); $('edMulti2').classList.toggle('on', !!editor.multiMode);
+    $('edSelTxt').textContent = !show ? 'Auswahl' : editor.selCount ? selSummary() : 'Noten antippen …';
+    $('edSelBar').querySelector('[data-sb=range]').classList.toggle('on', !!editor.rangeMode);
   }
   $('edAssistBtn').classList.toggle('on', !$('edAssist').classList.contains('hidden'));
   if (!$('edAssist').classList.contains('hidden')) renderChordSugg();
@@ -5411,10 +5414,13 @@ const SEL_OPS = {
   top: () => editor.filterSel('top'), bottom: () => editor.filterSel('bottom'),
   same: () => editor.selectSamePitch(), meas: () => editor.selectMeasureAll(),
   copy: () => editor.copy(), cut: () => editor.cut(), paste: () => editor.paste(), dup: () => editor.duplicate(),
+  range: () => $('edRange').click(), all: () => editor.selectAll(),
+  tools: (b) => popMenu(b, EXTRA_MENU.map((q) => { const c = CMDS.find((x) => x.id === q); return c ? ['music', c.label, c.k || '', () => edAction(c.id), !!(c.on && c.on(editor.selEv()))] : q; })),
   del: () => editor.del(),
-  clear: () => { editor.multiMode = false; if (editor.msel.length) editor.clearMulti(true); else editor.clearRange(); syncEditorUI(); },
+  clear: () => { editor.multiMode = false; editor.rangeMode = false; if (editor.msel.length) editor.clearMulti(true); else editor.clearRange(); syncEditorUI(); },
 };
-$('edSelBar').addEventListener('click', (e) => { const b = e.target.closest('[data-sb]'); if (b && SEL_OPS[b.dataset.sb]) SEL_OPS[b.dataset.sb](); });
+$('edSelBar').addEventListener('click', (e) => { const b = e.target.closest('[data-sb]'); if (b && SEL_OPS[b.dataset.sb]) SEL_OPS[b.dataset.sb](b); });
+$('edMulti2').onclick = () => $('edMulti').click();
 // what the selection bar says: "5 Noten · 2 Systeme" / "Einzelton e'' im Akkord"
 function selSummary() {
   const items = editor.selItems();
@@ -5501,15 +5507,6 @@ document.addEventListener('keydown', (e) => {
 }, true);
 addEventListener('resize', closePop);
 
-$('edFileBtn').onclick = (e) => popMenu(e.currentTarget, [
-  ['text', 'Titel, Tonart, Taktart …', '', () => openProps(true, 'piece')],
-  ['sliders', 'Instrumente &amp; Systeme …', '', () => openProps(true, 'parts')],
-  ['split', 'Stimmen auf Zeilen verteilen …', '', () => linesDialog()],
-  '-', ['plus', 'Neues Stück …', 'Alt+N', () => openNewDlg()], ['folder', 'Datei öffnen …', '', () => $('edOpen').click()], ['book', 'In Dateien speichern', 'Strg+S', () => $('edSave').click()], ['clock', 'Versionen …', '', () => openVersions()],
-  ['sliders', 'Klang der Stimmen (Orchester) …', '', () => orchEdit()], ['volume', 'Wiedergabe (Swing, Ausdruck) …', '', () => openProps(true, 'play')],
-  '-', ['download', 'Exportieren und drucken …', '', () => openProps(true, 'pdf')],
-  '-', ['target', 'Dieses Stück üben', 'Alt+2', () => edPractise()],
-]);
 $('edInBtn').onclick = (e) => popMenu(e.currentTarget, [
   'Spielen und singen',
   ['rec', 'Zum Metronom spielen oder singen', '', () => $('edRec').click(), $('edRec').classList.contains('rec')],
@@ -6934,21 +6931,21 @@ $('vmNames').onchange = () => extra.headSet({ headNames: $('vmNames').checked })
 cmd('palettes', 'Ansicht', 'Werkzeuge: Noten / zuletzt benutzter Reiter', () => setPal(), { k: 'P' });
 function cycleDoc(d) { const i = docs.order.indexOf(docs.active); activateDoc(docs.order[(i + d + docs.order.length) % docs.order.length]); }
 try { Object.assign(editor.view, JSON.parse(localStorage.getItem('cantoro-ed-view') || '{}')); } catch (e) { /* ignore */ }
-function setView(p) { Object.assign(editor.view, p); localStorage.setItem('cantoro-ed-view', JSON.stringify(editor.view)); editor.render(); syncPal(); }
+function setView(p) { Object.assign(editor.view, p); localStorage.setItem('cantoro-ed-view', JSON.stringify(editor.view)); editor.render(); syncPal(); if (edTabs) edTabs.sync(); }
 
-// tools of the editor in five tabs: only what belongs together is on the screen at a time.
+// tools of the editor in six tabs: only what belongs together is on the screen at a time.
 // [caption, which commands, word on the button when they sit in a menu]
 const by = (g, rx = /./) => (c) => c.pal === g && rx.test(c.id);
-const ED_TOOLS = {
+const ED_TOOLS = { piece: [], // „Stück“ and „Ansicht“: js/edreiter.js
   notes: [['Punkt & Gruppe', by('notes', /^(dot2|tup)/)], ['Balken', by('notes', /^beam/)], ['Vorschlag', by('notes', /^grace/)], ['Besonderes', by('notes', /^(slashes|trem|cue|xstaff|ossia|caution|gliss|gl)/)], ['Ton dazu (Intervall)', by('notes', /^(int|iv)/)]],
   lines: [['Dynamik', by('lines', /^dyn:/)], ['Gabeln & Bögen', by('lines', /^(?!dyn:)/)], ['Artikulation & Verzierung', by('art')]],
   text: [['Ausdruck', by('text'), 'dolce, rit. …']],
   bars: [['Taktstrich', by('bars', /^bar:/)], ['Klammern', by('bars', /^volta:/)], ['Sprünge', by('jumps'), 'D.C. …'], ['Einfügen', (c) => c.pal === 'layout' && !/Dlg$/.test(c.id), 'Takte …']],
-  edit: [['Auswählen', by('edit', /^(range|multi|sel)/)], ['Ablage', by('edit', /^(copy|cut|paste|dupl)/)], ['Umformen', by('edit', /^(dur|retro|invert|enh)/)], ['Werkzeuge', (c) => c.g === 'Werkzeuge', 'Werkzeuge …']],
+  view: [],
 };
 // short words beside signs that do not explain themselves
 const ED_WORD = { range: 'Bereich', multi: 'Mehrere', selTop: 'Oberste', selBottom: 'Unterste', selSame: 'Gleicher Ton', selMeas: 'Takt', selAll: 'Alles', copy: 'Kopieren', cut: 'Ausschneiden', paste: 'Einfügen', dupl: 'Doppeln', durDouble: 'Doppelt so lang', durHalf: 'Halb so lang', retro: 'Rückwärts', invert: 'Spiegeln', brk: 'Zeile', pbrk: 'Seite', mIns: 'Takt davor', mAdd: 'Takt ans Ende', mDel: 'Takt löschen', mSel: 'Takt wählen' };
-let edMoreNotes = false;
+let edMoreNotes = false, edTabs = null;
 // touch screens have no tooltips: holding a button shows its name, without using it
 {
   let t = 0, held = null;
@@ -6978,6 +6975,7 @@ function renderPal() {
   $('palTempoTxt').innerHTML = `<option value="">Bezeichnung</option>${TEMPI.map(([n, b]) => `<option value="${n}|${b}">${n} (${b})</option>`).join('')}<option value="a tempo|0">a tempo</option>`;
 }
 function setEdTab(t = edTab(), more = false) {
+  if (t === 'edit') t = 'notes';
   if (!$('edPal').innerHTML) renderPal();
   const was = edTab();
   settings.edTab = t; if (t !== 'notes') settings.edTabLast = t;
@@ -6987,7 +6985,7 @@ function setEdTab(t = edTab(), more = false) {
   $('edTabs').querySelectorAll('[data-et]').forEach((b) => { const on = b.dataset.et === t; b.classList.toggle('cur', on); b.setAttribute('aria-selected', on); });
   T.querySelector('.ed-row.pal').classList.toggle('hidden', t !== 'notes');
   T.querySelectorAll('.ed-row.et').forEach((x) => x.classList.toggle('hidden', x.dataset.for !== t));
-  $('edPal').classList.toggle('hidden', t === 'notes' && !edMoreNotes);
+  $('edPal').classList.toggle('hidden', t === 'notes' ? !edMoreNotes : !ED_TOOLS[t].length); if (edTabs) edTabs.sync();
   $('edPal').querySelectorAll('.pal-card').forEach((x) => { x.classList.toggle('cur', x.dataset.pg === t); x.scrollLeft = 0; });
   $('edPalBtn').classList.toggle('on', edMoreNotes);
   syncPal();
@@ -7010,6 +7008,7 @@ const showVoices = (on) => { $('tab-edit').classList.toggle('show-voices', on); 
 $('edVoiceBtn').onclick = () => { settings.edVoices = !settings.edVoices; saveSettings(); showVoices(settings.edVoices); };
 showVoices(!!settings.edVoices);
 function syncPal() {
+  if (edTabs) edTabs.sync();
   if ($('edPal').classList.contains('hidden')) return;
   const e = editor.selEv();
   $('edPal').querySelectorAll('[data-cmd]').forEach((b) => { const c = CMDS.find((x) => x.id === b.dataset.cmd); b.classList.toggle('on', !!(c && c.on && c.on(e))); });
@@ -7033,7 +7032,6 @@ $('edPal').addEventListener('click', (e) => {
   const pm = e.target.closest('[data-palmenu]');
   if (pm) {
     const [t, k] = pm.dataset.palmenu.split(':'), ev = editor.selEv();
-    if (ED_TOOLS[t][k][0] === 'Werkzeuge') { popMenu(pm, EXTRA_MENU.map((q) => { const c = CMDS.find((x) => x.id === q); return c ? ['music', c.label, c.k || '', () => edAction(c.id), !!(c.on && c.on(ev))] : q; })); return; }
     popMenu(pm, CMDS.filter(ED_TOOLS[t][k][1]).map((c) => [t === 'text' ? 'text' : 'music', c.label.replace(/^(Text|Sprungzeichen): /, ''), c.k || '', () => edAction(c.id), !!(c.on && c.on(ev))]).concat(ED_TOOLS[t][k][0] === 'Einfügen' ? ['Takte je Zeile', ...[0, 2, 3, 4, 5, 6].map((n) => ['music', n ? n + ' Takte' : 'Automatisch', '', () => setView({ mpl: n }), (editor.view.mpl || 0) === n])] : []));
     return;
   }
@@ -7177,21 +7175,26 @@ function edGlobalKey(e) {
 }
 
 // ================= operating view: one for all, every function is always there =================
-$('edUiBtn').onclick = (e) => {
-  popMenu(e.currentTarget, [
-    'Notenblatt',
-    ['file', 'Seiten', '', () => setView({ mode: 'page' }), editor.view.mode === 'page'],
-    ['music', 'Endlos in einer Zeile', '', () => setView({ mode: 'line' }), editor.view.mode === 'line'],
-    ...(Object.values(editor.sc.meas || {}).some((a) => a && a.brk) ? [['file', 'Feste Zeilen (wie Original)', '', () => editor.setFlow(!editor.sc.flow), !editor.sc.flow]] : []),
-    ...(editor.sc.parts.length > 1 ? [['file', 'Pausierende Stimmen ausblenden', '', () => { editor.setEmpty(!editor.hides()); toast(editor.hides() ? 'Stimmen, die eine ganze Zeile lang Pause haben, sind ausgeblendet. Die Zeile mit dem Cursor bleibt sichtbar.' : 'Alle Stimmen sind in jeder Zeile sichtbar.', 3200); }, editor.hides()]] : []),
-    ['zoomin', 'Größer', '=', () => editor.setZoom(1.15)], ['zoomout', 'Kleiner', '', () => editor.setZoom(1 / 1.15)],
-    ['music', 'Notennamen in den Köpfen', '', () => extra.headSet({ headNames: !settings.headNames }), !!settings.headNames], ['spark', 'Notenköpfe färben', '', () => extra.headSet({ headColors: !settings.headColors }), !!settings.headColors],
-    ['eye', 'Übersicht …', '', () => edAction('overview')],
-    '-', ['spark', 'Vorschläge beim Eingeben', '', () => { settings.edHints = settings.edHints === false; saveSettings(); $('sEdHints').checked = settings.edHints; renderHints(); }, settings.edHints !== false],
-    ['search', 'Funktion suchen …', 'Strg+K', () => openCmd()],
-    ['spark', 'Notensatz erklären (Tour)', '', () => runTour('edit')],
-  ]);
-};
+// the tabs „Stück“ and „Ansicht“
+const hasBreaks = () => Object.values(editor.sc.meas || {}).some((a) => a && a.brk);
+edTabs = setupTabs({ $, esc, editor, menu: popMenu,
+  sheet: () => [['file', 'Seiten', '', () => setView({ mode: 'page' }), editor.view.mode === 'page'], ['music', 'Endlos in einer Zeile', '', () => setView({ mode: 'line' }), editor.view.mode === 'line']],
+  tabs: {
+    piece: [
+      ['Datei', [['plus', 'Neu', 'Neues Stück … (Alt+N)', () => openNewDlg()], ['folder', 'Öffnen', 'Datei öffnen …', () => $('edOpen').click()], ['book', 'Speichern', 'In Dateien speichern (Strg+S)', () => $('edSave').click()], ['clock', 'Versionen', 'Frühere Stände ansehen und zurückholen', () => openVersions()], ['download', 'Exportieren', 'Exportieren und drucken: PDF, Papier, andere Formate, Audio, Einzelstimmen', () => openProps(true, 'pdf')]]],
+      ['Aufbau', [['text', 'Titel & Takt', 'Titel, Komponist, Tonart, Taktart …', () => openProps(true, 'piece')], ['layers', 'Instrumente', 'Instrumente und Systeme …', () => openProps(true, 'parts')], ['split', 'Stimmen teilen', 'Stimmen auf Zeilen verteilen …', () => linesDialog()]]],
+      ['Klang', [['sliders', 'Klang', 'Klang der Stimmen (Orchester) …', () => orchEdit()], ['volume', 'Wiedergabe', 'Swing, Ausdruck, Lebendigkeit …', () => openProps(true, 'play')]]],
+      ['Weiter', [['target', 'Üben', 'Dieses Stück üben (Alt+2)', () => edPractise()]]],
+    ],
+    view: [
+      ['Notenblatt', [['file', 'Seiten', 'Seitenansicht', () => setView({ mode: 'page' }), () => editor.view.mode === 'page'], ['rows', 'Endlos', 'Alles in einer Zeile', () => setView({ mode: 'line' }), () => editor.view.mode === 'line'], ['pin', 'Feste Zeilen', 'Zeilen und Seiten wie im Original', () => editor.setFlow(!editor.sc.flow), () => !editor.sc.flow, hasBreaks],
+        `<div class="sel-wrap mini"><select id="palMpl" title="Takte je Zeile">${[0, 2, 3, 4, 5, 6, 8].map((n) => `<option value="${n}">${n ? n + ' Takte je Zeile' : 'Takte je Zeile: auto'}</option>`).join('')}</select></div>`]],
+      ['Anzeigen', [['layers', 'Pausen ausblenden', 'Stimmen ausblenden, die eine ganze Zeile lang Pause haben (die Zeile mit dem Cursor bleibt)', () => editor.setEmpty(!editor.hides()), () => editor.hides(), () => editor.sc.parts.length > 1], ['music', 'Notennamen', 'Notennamen in den Köpfen', () => extra.headSet({ headNames: !settings.headNames }), () => !!settings.headNames], ['marker', 'Köpfe färben', 'Jeder Ton hat seine Farbe', () => extra.headSet({ headColors: !settings.headColors }), () => !!settings.headColors],
+        ['spark', 'Vorschläge', 'Vorschläge beim Eingeben', () => { settings.edHints = settings.edHints === false; saveSettings(); $('sEdHints').checked = settings.edHints; renderHints(); }, () => settings.edHints !== false], ['cols', 'Ausschnitt', 'Nur einige Takte zeichnen, mit einer kleinen Leiste zum Weiterblättern. Hilft bei sehr langen Stücken.', () => setView({ part: !editor.view.part }), () => !!editor.view.part]]],
+      ['Hilfe', [['grid', 'Übersicht', 'Alle Takte und Stimmen auf einen Blick', () => edAction('overview')], ['search', 'Suchen', 'Jede Funktion finden (Strg+K)', () => openCmd()], ['help', 'Tour', 'Notensatz erklären', () => runTour('edit')]]],
+    ],
+  } });
+$('edPal').innerHTML && setEdTab();
 
 // ----- pre-entry ("Vor-Eingabe") -----
 const PRE_TITLES = { sing: 'Vor-Eingabe · Singen', free: 'Vor-Eingabe · frei gesungen', rec: 'Vor-Eingabe · Aufnahme', idea: 'Vor-Eingabe · Vorschlag', scan: 'Vor-Eingabe · Scan' };
@@ -9467,9 +9470,9 @@ function tourSteps(which) {
     { el: shownEl('#tabMore', '#bnMore'), toro: 'happy', title: 'Mehr', text: 'Stimmgerät, Metronom, Handbuch. Hier schaltest du auch <b>alle Funktionen</b> ein.', before: tab('play') },
   ];
   if (which === 'edit') return [
-    { el: shownEl('#edTabs'), title: 'Fünf Reiter, mehr nicht', text: 'Alle Werkzeuge liegen in <b>Noten · Vortrag · Text · Takt · Auswahl</b>. Darunter siehst du nur, was gerade dazugehört.', before: reg('notes') },
+    { el: shownEl('#edTabs'), title: 'Sechs Reiter, mehr nicht', text: 'Alles liegt in <b>Stück · Noten · Vortrag · Text · Takt · Ansicht</b>. Darunter siehst du nur, was gerade dazugehört.', before: reg('notes') },
     { el: shownEl('#edTools'), demo: 'schreiben', title: 'Noten', text: `Erst den <b>Notenwert</b> wählen, dann ins Blatt tippen oder unten das <b>Klavier</b> aufklappen und spielen. <b>Mehr</b> am Ende der Reihe zeigt seltene Zeichen. ${touch ? 'Die Reihe lässt sich wischen; <b>lange drücken</b> zeigt den Namen eines Knopfs.' : 'Buchstaben <b>C–H</b> schreiben Töne, <b>1–7</b> wählt den Wert.'}`, before: reg('notes') },
-    { el: shownEl('#edSheet'), title: 'Im Blatt', text: `Antippen wählt eine Note, Ziehen verschiebt sie. Mehrere wählst du mit „Mehrfachauswahl“${touch ? '' : ' oder Strg+Klick; Rechtsklick öffnet ein Menü'}.`, before: reg('notes') },
+    { el: shownEl('#edSheet'), title: 'Im Blatt', text: `Antippen wählt eine Note, Ziehen verschiebt sie. Mehrere wählst du mit dem gestrichelten Rahmen${touch ? '' : ' oder Strg+Klick; Rechtsklick öffnet ein Menü'}. Dann zeigt die Leiste <b>Auswahl</b>, was du damit tun kannst.`, before: reg('notes') },
     { el: shownEl('#edTools'), title: 'Vortrag', text: 'Lautstärke von <b>ppp</b> bis <b>fff</b>, Gabeln, Bögen, Artikulation. Alles ist beim Abspielen <b>zu hören</b>.', before: reg('lines') },
     { el: shownEl('#edTools'), title: 'Text', text: 'Liedtext Silbe für Silbe (<b>Enter</b> = nächste Note, <b>-</b> = Silbentrennung), Akkordsymbole und Angaben wie <i>rit.</i> oder <i>dolce</i>.', before: reg('text') },
     { el: shownEl('#edTools'), title: 'Takt', text: 'Tonart, Taktart, Schlüssel und Tempo gelten <b>ab der gewählten Note</b>. Dazu Wiederholungen, Klammern, Sprünge und neue Takte.', before: reg('bars') },
@@ -9499,7 +9502,7 @@ function tourSteps(which) {
     { el: navEl('score'), demo: 'hoeren', title: 'Üben', text: 'Ein Stück <b>anhören, mitsingen und üben</b>, langsamer, in Schleifen oder nur mit deiner Stimme.', before: files(true) },
     { el: shownEl('#library', '#libList'), demo: 'datei', title: 'Deine Dateien', text: 'MuseScore, capella, MusicXML, MIDI, PDF und Fotos – in Sammlungen sortiert, für Auftritte in Setlisten. Unter <b>Neu</b> findest du auch freie Noten (IMSLP).', before: files(true) },
     { el: navEl('edit'), demo: 'erkennen', title: 'Editor', text: 'Ein Menü mit drei Teilen: im <b>Notensatz</b> schreibst du Noten, <b>Noten erkennen</b> macht aus Foto oder PDF spielbare Noten, <b>Arrangieren</b> setzt ein Stück für andere Stimmen. Das offene Stück kommt beim Wechsel mit.', before: files(false) },
-    { el: shownEl('#edTabs'), demo: 'schreiben', title: 'Notensatz', text: 'Fünf Reiter führen zu allen Zeichen. Eine eigene Tour dazu findest du dort unter <b>Ansicht</b> (Auge).', before: reg('notes') },
+    { el: shownEl('#edTabs'), demo: 'schreiben', title: 'Notensatz', text: 'Sechs Reiter führen zu allen Zeichen. Eine eigene Tour dazu findest du dort im Reiter <b>Ansicht</b>.', before: reg('notes') },
     { el: shownEl('#tabMore', '#bnMore'), demo: 'mitsingen', toro: 'happy', title: 'Mehr', text: 'Einstellungen und Tools: der <b>Gesangscoach</b> Toro, <b>Training</b> (Gehör, Noten lesen), <b>Stimmgerät</b>, <b>Metronom</b>, <b>Gitarre</b>.', before: tab('play') },
     { el: shownEl('#findBtn', '.top [data-act="find"]'), title: 'Suchen', text: `Findet Stücke, Funktionen und Einstellungen${touch ? '' : ' – auch mit <b>Strg+K</b>'}. Schneller als jedes Menü.`, before: tab('play') },
     { el: shownEl('#dataCard'), title: 'Deine Daten', text: 'Alles bleibt auf deinem Gerät. Hier sicherst du als ZIP und gleichst mehrere Geräte ab.', before: () => { showTab('settings'); const c = $('dataCard'); if (c) c.scrollIntoView({ block: 'start' }); } },

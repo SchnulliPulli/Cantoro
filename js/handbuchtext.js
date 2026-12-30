@@ -305,16 +305,19 @@ Die Leiste zur Auswahl verschiebt, verdoppelt, halbiert, spiegelt und löscht al
 - **Stimmen**: bis zu vier je Zeile, unten wählbar. Das Lautsprecher-Zeichen schaltet stumm.
 - **Triole**: Knopf **3** oder \`Strg\` + \`3\`. Quintolen und andere: \`Strg\` + \`5\`, \`6\`, \`7\` oder unter **Mehr**.`],
     ['Vorschläge und Assistent', 'Die Zeile bei den Stimmen schlägt passende Töne und Akkorde vor. Antippen übernimmt. Der **Assistent** erstellt Akkorde, eine zweite Stimme, Begleitung, Chorsatz oder Klavierauszug und prüft das Stück. Du hörst alles erst an.'],
-    ['Lange Stücke', 'Bei langen Stücken zeichnet der Notensatz einen Ausschnitt um die Stelle, an der du arbeitest. So bleibt er schnell. Mit ‹ und › unten gehst du weiter, **Alle** zeigt das ganze Stück.'],
+    ['Lange Stücke', 'Der Notensatz zeigt das ganze Stück. Ist es für dein Gerät zu lang, zeichnet er einen Teil; **Weiter** am Ende des Blatts zeigt die nächsten Takte. Mit **Ansicht → Ausschnitt** zeichnet er immer nur einige Takte, mit einer kleinen Leiste zum Weitergehen.'],
   ] },
   { id: 'edit2', ico: 'text', name: 'Notensatz: Zeichen, Text, Ausgabe', sub: 'Vortrag, Liedtext, Takte, Drucken', tab: 'edit', items: [
-    ['Fünf Reiter', `- **Noten**: Werte, Pausen, Vorzeichen, Bögen
+    ['Sechs Reiter', `- **Stück**: neu, öffnen, speichern, Versionen, exportieren, Titel, Instrumente, Klang
+- **Noten**: Werte, Pausen, Vorzeichen, Bögen
 - **Vortrag**: Dynamik, Gabeln, Artikulation, Verzierungen, Pedal
 - **Text**: Liedtext, Akkordsymbole, Ausdruck
 - **Takt**: Tonart, Taktart, Tempo, Schlüssel, Wiederholungen, Sprünge, Takte
-- **Auswahl**: auswählen, kopieren, umformen, Werkzeuge
+- **Ansicht**: Seiten oder endlos, Takte je Zeile, Notennamen, Farben, Übersicht, Tour
 
-Am PC liegen alle Werkzeuge in einem **Menüband** über dem Blatt, wie in Word: oben die Reiter, darunter alles auf einen Blick. Umschalten unter **Ansicht**.
+Die Leiste **Auswahl** hat alles, was du mit ausgewählten Noten tun kannst: verschieben, höher und tiefer, kopieren, umformen. Am Handy erscheint sie, sobald etwas ausgewählt ist. Die **Größe** stellst du unten rechts ein, wie in Üben.
+
+Am PC liegen alle Werkzeuge in einem **Menüband** über dem Blatt, wie in Word: oben die Reiter, darunter alles auf einen Blick. Umschalten mit dem Knopf ganz rechts neben **Speichern**.
 
 Der **Pfeil** neben den Reitern zeigt alle Werkzeuge auf einmal, mit Überschriften. Am Handy und Tablet zeigt langes Drücken, was ein Knopf tut.`, ['Notensatz öffnen', 'edit']],
     ['Liedtext', `Note wählen, \`L\` drücken oder **Text → Liedtext**. Silben mit Bindestrich trennen, \`Enter\` geht zur nächsten Note. Mehrere Strophen wählst du daneben. Ein ganzer Text lässt sich auch auf einmal einfügen.
