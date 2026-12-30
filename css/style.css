@@ -1923,7 +1923,6 @@ html[data-boot] #pageTitle { visibility: hidden; }
 
 /* the page picture can be enlarged */
 .omr.omr-pages:not(.omr-cam):not(.omr-crop) #omrCanvas { touch-action: pan-y; } .omr-stage.zoomed #omrCanvas { touch-action: none !important; cursor: grab; }
-#omrBin { right: 10px; top: 10px; z-index: 3; } .omr-crop #omrBin { display: none; } #omrBig { display: none; right: 62px; top: 10px; z-index: 2; } .omr.omr-pages:not(.omr-cam):not(.omr-crop) #omrBig { display: grid; } .omr-stage.zoomed #omrBig { background: var(--accent); } .omr-stage.zoomed .omr-hint { display: none; }
 /* one window at a time: the note tools instead of the list, not over it */
 body.nq-on .plaus { display: none; }
 .ver-line { display: block; width: 100%; padding: 12px; border: 0; background: none; color: var(--muted); font: inherit; font-size: 12.5px; text-align: center; cursor: pointer; }
@@ -2239,8 +2238,6 @@ body.tm-on :is(#plausCard, #nq) { display: none !important; }
 .scan-run { position: absolute; z-index: 8; left: 0; right: 0; top: 0; height: 44px; box-sizing: border-box; display: flex; align-items: center; gap: 12px; padding: 0 calc(12px + var(--safe-r)) 0 calc(12px + var(--safe-l)); background: var(--panel); border-bottom: 1px solid var(--line); font-size: 13px; } .scan-run.hidden { display: none; }
 .scan-run b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .scan-run .a2n-bar { flex: 1; min-width: 40px; } .scan-run .omr-hold { flex: none; color: var(--ink); min-height: 34px; }
 #tab-scan.run .scan-cmp, #tab-scan.run .scan-chk { top: 44px !important; } #tab-scan.run.chk .scan-cmp { box-sizing: border-box; }
-.omr-pager { position: absolute; z-index: 3; left: 10px; top: 10px; height: 44px; display: flex; align-items: center; background: #0009; color: #fff; border-radius: 22px; font-size: 13.5px; font-weight: 700; } .omr-pager.hidden, .omr-crop .omr-pager { display: none; }
-.omr-pager button { width: 44px; height: 44px; display: grid; place-items: center; border: 0; background: none; color: inherit; cursor: pointer; } .omr-pager button:disabled { opacity: .35; } .omr-pager span { white-space: nowrap; }
 /* scan page: offer to keep everything in a folder */
 .scan-keep { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 10px; margin: 12px 0 0; padding: 10px 12px; border-radius: 14px; background: var(--panel); border: 1px solid var(--line, #0002); } .scan-keep.hidden { display: none; }
 .scan-keep .i { color: var(--accent); flex: none; } .scan-keep > span { flex: 1 1 200px; min-width: 0; line-height: 1.3; } .scan-keep b, .scan-keep small { display: block; } .scan-keep small { opacity: .7; }
@@ -2274,7 +2271,7 @@ body.tm-on :is(#plausCard, #nq) { display: none !important; }
 .dt-save.hidden { display: none; } .dt-save svg.i { width: 16px; height: 16px; }
 /* controls beside the sheet (tablet and PC), see applySide in js/app.js */
 /* the open pieces take the room, everything from "Speichern" on stays at the right edge */
-.dt-list { flex: 1 1 0 !important; } @media (min-width: 640px) { .dt { max-width: 340px; } }
+.dt-list { flex: 0 1 auto !important; } .dt-gap2 { flex: 1 1 0; min-width: 0; } @media (min-width: 640px) { .dt { max-width: 340px; } }
 .dt-side { margin-left: 4px; } .dt-side.hidden { display: none; }
 #app.side:not(.scorefocus) #tab-score.active, #app.side:not(.scorefocus) #tab-edit.active { display: grid; grid-template-columns: minmax(0, 1fr) var(--sw); grid-template-rows: minmax(0, 1fr) auto; --sw: clamp(272px, 24vw, 340px); }
 #app.side:not(.scorefocus) :is(.score-area, .ed-main) { grid-column: 1; grid-row: 1; min-width: 0; min-height: 0; }
@@ -2409,7 +2406,7 @@ body.tm-on :is(#plausCard, #nq) { display: none !important; }
   .omr-act { gap: 6px; } .omr-act .btn { flex-basis: 28%; min-height: 40px; padding: 6px 8px; font-size: 13.5px; gap: 6px; } .omr-act .btn .i { width: 17px; height: 17px; }
   .omr-pick { flex-wrap: nowrap; gap: 5px; font-size: 13px; } .omr-pick input { height: 34px; flex: 1 1 60px; } .omr-pick .chip { height: 34px; padding: 0 9px; font-size: 13px; white-space: nowrap; }
   .omr-th { width: 62px; height: 78px; } .omr-th canvas { max-height: 74px; } .omr-del { width: 24px; height: 24px; top: -6px; right: -6px; } .omr-tick { width: 22px; height: 22px; }
-  .omr-pgact .tbtn { height: 36px; } .omr-chip { min-width: 36px; height: 34px; } .omr-pager, .omr-pager button { height: 34px; } .omr-pager button { width: 34px; }
+  .omr-pgact .tbtn { height: 36px; } .omr-chip { min-width: 36px; height: 34px; }
   .omr.omr-pages .omr-stage :is(video, canvas) { max-height: 38vh; }
   .omr.omr-pages #omrRead:not(.hidden) { position: sticky; bottom: 6px; z-index: 6; flex: 1 1 100%; order: -1; }
 }
@@ -3079,7 +3076,7 @@ input[type=range]:focus-visible { outline: 2px solid var(--accent2); outline-off
 .omr-plus, #omrAdj, :is(#omrPdf, #omrAi) .sm { display: none; }
 @media (max-width: 600px) and (orientation: portrait) {
   #omr.omr-pages:not(.omr-cam):not(.omr-crop) .omr-box { display: flex; flex-direction: column; min-height: 100%; padding: 6px 10px 10px; }
-  #omr.omr-pages:not(.omr-cam):not(.omr-crop):not(.omr-plain) .omr-stage { flex: none; height: 62dvh; margin: 0 0 4px; padding-top: 42px; box-sizing: border-box; grid-template-rows: minmax(0, 1fr); }
+  #omr.omr-pages:not(.omr-cam):not(.omr-crop):not(.omr-plain) .omr-stage { flex: none; height: 62dvh; margin: 0 0 4px; box-sizing: border-box; grid-template-rows: minmax(0, 1fr); }
   #omr.omr-pages:not(.omr-cam):not(.omr-crop):not(.omr-plain) .omr-stage :is(video, canvas):not(.omr-loupe) { height: 100%; max-height: 100%; }
   #omr.omr-has:not(.omr-cam):not(.omr-crop) .omr-stage { height: 54dvh; }
   .omr-pick.few, #omr.omr-pages > .omr-box > .scan-keep, .oi-more { display: none; }
@@ -3260,3 +3257,22 @@ input[type=range]:focus-visible { outline: 2px solid var(--accent2); outline-off
 
 /* a whole sheet read by a language model, js/ganzkiui.js */
 .gk-dlg textarea { min-height: 96px; font-family: ui-monospace, monospace; font-size: 13px; } .gk-l { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 8px; } .gk-l li { display: flex; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; } .gk-l li > .i { flex: none; width: 20px; height: 20px; margin-top: 1px; color: #ffb454; } .gk-l li.ok > .i { color: #4cd08a; } .gk-l small { display: block; margin-top: 3px; color: var(--muted); font-size: 13px; line-height: 1.45; }
+
+/* "Noten erkennen": a bar over the sheet, never on it (js/omrblatt.js) */
+.omr-bar { display: none; } .omr.omr-pages:not(.omr-cam):not(.omr-crop) .omr-bar { display: flex; position: absolute; inset: 0 0 auto; z-index: 3; height: 44px; align-items: center; gap: 4px; padding: 0 4px; background: #14151f; color: #fff; border-bottom: 1px solid #ffffff14; }
+.omr-bar button { min-width: 40px; height: 40px; padding: 0 8px; display: grid; place-items: center; border: 0; border-radius: 10px; background: none; color: inherit; font: inherit; font-size: 13px; cursor: pointer; } .omr-bar button:disabled { opacity: .35; cursor: default; } .omr-bar button.on { background: var(--accent); } .omr-bar button.hidden { display: none; }
+@media (hover: hover) { .omr-bar button:not(:disabled):not(.on):hover { background: #ffffff1c; } }
+.omr-pager { display: flex; align-items: center; font-size: 13.5px; font-weight: 700; } .omr-pager.hidden { display: none; } .omr-pager span { white-space: nowrap; min-width: 40px; text-align: center; } .omr-zo { display: flex; align-items: center; margin-left: auto; } .omr-bar .ob-pct { min-width: 58px; font-variant-numeric: tabular-nums; }
+.omr.omr-pages:not(.omr-cam):not(.omr-crop) .omr-stage { padding-top: 45px; box-sizing: border-box; } .omr-stage.zoomed .omr-hint { display: none; }
+@media (max-width: 600px) { .omr-bar .ob-big { display: none; } }
+/* whole screen */
+html.omr-fs #omr.omr-pages:not(.omr-cam):not(.omr-crop) .omr-stage { position: fixed !important; inset: 0; z-index: 70; width: auto !important; height: auto !important; max-height: none; margin: 0 !important; border-radius: 0; padding: calc(45px + var(--safe-t, 0px)) 0 0; grid-template-rows: minmax(0, 1fr); }
+html.omr-fs #omr.omr-pages:not(.omr-cam):not(.omr-crop) .omr-stage canvas { height: 100%; max-height: 100%; } html.omr-fs .omr-bar { padding-top: var(--safe-t, 0px) !important; box-sizing: content-box; } html.omr-fs #omrBin { display: none; } html.omr-fs :is(.topbar, #tabbar, .tabbar) { visibility: hidden; }
+.oa-t { display: none; }
+/* tablet upright: the sheet as large as possible */
+@media (min-width: 601px) and (max-aspect-ratio: 1/1) { #omr.omr-pages:not(.omr-cam):not(.omr-crop):not(.omr-plain) .omr-stage { height: 60dvh; grid-template-rows: minmax(0, 1fr); } #omr.omr-pages:not(.omr-cam):not(.omr-crop):not(.omr-plain) .omr-stage :is(video, canvas) { height: 100%; max-height: 100%; } }
+/* large screen: the sheet gets more room, on the right the pages are large enough to be told apart */
+@media (min-width: 1000px) and (min-aspect-ratio: 1/1) and (min-height: 600px) {
+  #omr.omr-pages:not(.omr-cam) .omr-box { grid-template-columns: minmax(0, 1.5fr) minmax(380px, 1fr); max-width: 1800px; } #omr.omr-pages:not(.omr-cam) .omr-tray { flex-wrap: wrap; flex: none; max-height: 46vh; overflow: hidden auto; align-content: flex-start; } #omr.omr-pages:not(.omr-cam) .omr-th { width: 96px; height: 128px; } #omr.omr-pages:not(.omr-cam) .omr-th canvas { max-height: 124px; }
+  #omr .omr-pgact { flex-wrap: wrap; } #omr .omr-pgact .tbtn { width: auto; padding: 0 10px; gap: 6px; display: inline-flex; align-items: center; } #omr .omr-pgact .oa-t { display: inline; font-size: 13px; }
+}

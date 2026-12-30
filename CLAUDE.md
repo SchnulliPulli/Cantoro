@@ -40,6 +40,7 @@ Anleitung: `tests/scan/README.md`. Kurz:
 | `js/omrnach.js`, `js/omrnachnet.js` | zweites kleines Netz für zweifelhafte Takte |
 | `js/scanstore.js`, `js/scanwork.js` | Seiten zwischenspeichern, Weiterlesen, Zusammensetzen im Hintergrund |
 | `js/fortschritt.js` | Balken beim Lesen: Anteil an der Zeit, lernt das Tempo des Geräts (Test: `node tests/fortschritt.test.mjs`) |
+| `js/omrblatt.js` | das Blatt auf „Noten erkennen“ ansehen: Größe, Blättern, Vollbild. Die Leiste liegt über dem Blatt, nie darauf |
 | `js/lesbar.js` | Hinweis nach dem Lesen: Handschrift, Bild zu klein. Sieht eine Seite nach Handschrift aus, liest `recogniseSmart` sie mit dem Handschrift-Netz noch einmal (`r.hand`); „Art der Noten“ (`#omrArt`) legt es fest. Gedruckte Seiten bleiben davon unberührt (Test: `node tests/lesbar.test.mjs`) |
 | `handKey`, `handLine`, `handLen` in `js/omrscore.js`, `beamValues` in `js/omrbalken.js` | nur bei Handschrift (`r.hand`): Schlüssel und Tonart aus allen Zeilen einer Seite zusammen, Taktart aus der Länge, mit der die meisten Takte aufgehen, Notenwerte vom Balken (Test: `node tests/handschrift.test.mjs`) |
 | `js/scancmp.js` | Vergleich: Blatt und gelesene Noten untereinander |

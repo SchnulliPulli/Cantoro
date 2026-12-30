@@ -385,6 +385,11 @@ Taktart und Auftakt änderst du auch dort, für einen Takt oder ab hier. Fertige
     ['Schlagzeug und Rhythmus', `Zeilen mit Schlagzeugschlüssel (zwei dicke Striche) liest Cantoro als Schlagzeug: Kreuze sind Becken und Hi-Hat, runde Köpfe Trommeln. Welche Trommel gemeint ist, ergibt sich aus dem Platz in der Zeile. In **Üben** klingen sie wie ein Schlagzeug, und du kannst mitspielen.
 
 Steht kein solcher Schlüssel da, entstehen keine Trommeln. Einzelne Kreuzköpfe in einer Singstimme bleiben gerufene Noten.`],
+    ['Blatt ansehen und vergrößern', `Über dem Blatt liegt eine Leiste: links die Seiten, rechts Größe, ganze Breite und Vollbild.
+
+- Blättern: wischen, Mausrad oder Pfeiltasten.
+- Größer: zwei Finger, doppelt tippen, die Lupe, **+** und **−** oder Strg und Mausrad. **Esc** zeigt wieder die ganze Seite.
+- Reihenfolge ändern: kleine Seite halten und ziehen.`],
     ['Mit KI lesen: das ganze Blatt', `Schwierige Blätter kann auch eine KI abschreiben, die Bilder lesen kann, zum Beispiel Claude, ChatGPT oder Gemini.
 
 - Seiten öffnen, am besten zuerst **Noten lesen**, dann auf **Mit KI lesen** (nach dem Lesen unter **Weitere Möglichkeiten → Mit KI vergleichen**).

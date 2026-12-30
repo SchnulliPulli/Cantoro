@@ -45,6 +45,8 @@ export function patchHide(calc) {
   const nums = P.calculateMeasureNumberSkyline;
   P.calculateMeasureNumberSkyline = function (sys) {
     const l = sys.StaffLines[0], u = this.rules.SamplingUnit;
+    // a rehearsal mark that is the bar number already says it
+    for (const m of l.Measures) { const h = m.parentSourceMeasure.rehearsalExpression, k = h && String(h.label) === String(m.MeasureNumber) ? (sys.MeasureNumberLabels || []).findIndex((q) => q.Label && String(q.Label.text) === String(h.label)) : -1; if (h && k >= 0) { const [q] = sys.MeasureNumberLabels.splice(k, 1), c = q.PositionAndShape.Parent && q.PositionAndShape.Parent.ChildElements; if (c && c.includes(q.PositionAndShape)) c.splice(c.indexOf(q.PositionAndShape), 1); } }
     for (const q of sys.MeasureNumberLabels || []) { const b = q.PositionAndShape, x = b.RelativePosition.x - l.PositionAndShape.RelativePosition.x, sky = l.SkyLine.slice(Math.max(0, Math.floor((x + b.BorderLeft - 0.3) * u)), Math.ceil((x + b.BorderRight + 0.3) * u) + 1); b.RelativePosition.y = Math.min(b.RelativePosition.y, 0, ...sky) - 0.7; }
     return nums.apply(this, arguments);
   };

@@ -1,6 +1,13 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 240, items: [
+    'Noten erkennen: neue Ansicht für PDF und Fotos. Eine eigene Leiste über dem Blatt mit Seiten, Größe, ganzer Breite und Vollbild; sie liegt nicht mehr auf den Noten.',
+    'Blättern mit Mausrad, Pfeiltasten oder Wischen, größer mit zwei Fingern, Doppeltippen oder Strg und Mausrad. Vergrößerte Seiten werden scharf nachgezeichnet. Am PC sind die kleinen Seitenbilder größer und die Knöpfe beschriftet.',
+    'Der Plus-Knopf für ein neues Stück steht direkt rechts neben dem letzten Tab.',
+    'Lange Bindebögen liegen jetzt flach an den Noten statt hoch darüber.',
+    'Taktzahlen erscheinen nicht mehr doppelt, wenn auf dem Blatt eine Zahl im Kasten steht. Kästen stehen über den Bögen statt darin.',
+  ] },
   { v: 239, items: [
     'Neu bei „Noten erkennen“: „Mit KI lesen“. Du gibst das ganze Blatt und eine fertige, ausführliche Anweisung an Claude, ChatGPT oder Gemini und fügst die Antwort (MusicXML) hier ein. Cantoro zählt jeden Takt nach.',
     'Hat Cantoro das Blatt auch selbst gelesen, vergleicht es beide Lesungen: Nur Takte, die verschieden sind, siehst du danach neben dem Blatt und wählst aus.',

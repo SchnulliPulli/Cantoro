@@ -31,11 +31,14 @@ function curve(slur, rules, own, place) {
   // what is in between: need(t) = distance from the straight line between the ends
   const arr = up ? line.SkyLine : line.BottomLine, U = C.SamplingUnit, N = [];
   for (let i = Math.max(0, Math.ceil((x0 + 1.1) * U)); i < Math.min(arr.length, (x1 - 1.1) * U); i++) {
-    const t = ((i + 0.5) / U - x0) / L, d = (arr[i] - (y0 + (y1 - y0) * t)) * s; if (Number.isFinite(d) && Math.abs(d) < 60) N.push([t, d + 0.2]);
+    const t = ((i + 0.5) / U - x0) / L, d = (arr[i] - (y0 + (y1 - y0) * t)) * s; if ((up ? arr[i] > -0.12 : arr[i] < 4.12)) continue; // the lines of the staff themselves are no obstacle, the notes between them are looked at below
+    if (Number.isFinite(d) && Math.abs(d) < 60) N.push([t, d + 0.2]);
   }
+  for (const e of S.slice(1, -1)) for (const v of e.graphicalVoiceEntries) for (const g of v.notes) if (!g.sourceNote.isRest()) {
+    const t = (e.parentMeasure.PositionAndShape.RelativePosition.x + e.PositionAndShape.RelativePosition.x - x0) / L; if (t < 0.02 || t > 0.98) continue; const st = (stemOf(g) > 0) === up && g.sourceNote.Length.RealValue < 1 ? 3 : 0.6, y = e.parentMeasure.PositionAndShape.RelativePosition.y + v.PositionAndShape.RelativePosition.y + g.PositionAndShape.RelativePosition.y + s * st; N.push([t, (y - (y0 + (y1 - y0) * t)) * s + 0.25]); }
   // a tie on the same side lies between the heads and the slur
   for (const e of S) for (const v of e.graphicalVoiceEntries) for (const g of v.notes) if (g.sourceNote.NoteTie && (stemOf(g) > 0) !== up) { const x = e.parentMeasure.PositionAndShape.RelativePosition.x + e.PositionAndShape.RelativePosition.x + 1.2; const t = (x - x0) / L; if (t > 0.05 && t < 0.95) { const y = e.parentMeasure.PositionAndShape.RelativePosition.y + v.PositionAndShape.RelativePosition.y + (up ? v.PositionAndShape.BorderTop : v.PositionAndShape.BorderBottom); N.push([t, (y - (y0 + (y1 - y0) * t)) * s + 1.2]); } }
-  const flat = Math.min(2.2, 0.65 + 0.06 * L), most = flat + Math.min(1.5, 0.3 + 0.06 * L), k = L < 6 ? 0.25 : L < 18 ? 0.22 : Math.max(0.07, 3.96 / L);
+  const flat = Math.min(1.9, 0.65 + 0.06 * L), most = flat + Math.min(1.5, 0.3 + 0.06 * L), k = L < 6 ? 0.25 : L < 18 ? 0.22 : Math.max(0.07, 3.96 / L);
   // a long slur rises at once and then runs flat: where along the curve a place lies
   const along = (x) => { if (L < 18) return x; let a = 0, b = 1; for (let i = 0; i < 12; i++) { const t = (a + b) / 2; if (3 * k * t * (1 - t) ** 2 + 3 * (1 - k) * t * t * (1 - t) + t ** 3 < x) a = t; else b = t; } return (a + b) / 2; }, rise = (x) => { const t = along(x); return 3 * t * (1 - t); };
   // height of the control points; what a nice curve cannot clear, the whole slur moves away
@@ -54,7 +57,16 @@ function curve(slur, rules, own, place) {
 export function patchSlurs(calc) {
   let P = Object.getPrototypeOf(calc); while (P && !Object.prototype.hasOwnProperty.call(P, 'calculateSlurs')) P = Object.getPrototypeOf(P);
   if (!P || P.__slurs) return; P.__slurs = true;
-  const all = P.calculateSlurs;
+  const all = P.calculateSlurs, mark = P.calculateRehearsalMark;
+  // letters and numbers in boxes stand over the slurs, not in them
+  if (mark) P.calculateRehearsalMark = function (m) {
+    mark.apply(this, arguments); if (!m.rehearsalExpression) return; const T = 10;
+    for (const g of (this.graphicalMusicSheet.MeasureList[Math.max(0, m.MeasureNumber - this.graphicalMusicSheet.MeasureList[0][0].MeasureNumber)] || [])) {
+      const v = g && g.getVFStave && g.getVFStave(), q = v && (v.modifiers || []).find((o) => o.getCategory && o.getCategory() === 'stavesection' && !o.lifted); if (!q) continue; q.lifted = true; const l = g.ParentStaffLine, u = this.rules.SamplingUnit; if (!l) return;
+      const h = q.font.size * 1.5, x0 = g.PositionAndShape.RelativePosition.x + (q.x - v.x) / T, w = Math.max(18, String(q.section).length * q.font.size * 0.62 + 6) / T, a = Math.max(0, Math.floor((x0 - 0.3) * u)), b = Math.ceil((x0 + w + 0.3) * u), foot = (v.getYForTopText(3) + 19 + q.shift_y + 3 - v.getYForLine(0)) / T; // lower edge of the box
+      const free = Math.min(0, ...l.SkyLine.slice(a, b)) - 0.4, up = Math.max(0, foot - free); q.shift_y -= up * T; for (let i = a; i < Math.min(b, l.SkyLine.length); i++) l.SkyLine[i] = Math.min(l.SkyLine[i], foot - up - h / T); return;
+    }
+  };
   P.calculateSlurs = function () {
     const line = this.musicSystems && this.musicSystems[0] && this.musicSystems[0].StaffLines[0]; let T = line && Object.getPrototypeOf(line);
     while (T && !Object.prototype.hasOwnProperty.call(T, 'addSlurToStaffline')) T = Object.getPrototypeOf(T);

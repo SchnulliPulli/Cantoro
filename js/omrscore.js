@@ -895,7 +895,7 @@ export function toScoreNet(results, { title = 'Erkannte Noten', spans = null } =
     else if (m.dbl && i < M.length - 1 && !(M[i + 1] || {}).repS) MA(i).bar = m.repS ? 'repS' : 'double';
   });
   // section letters, printed bar numbers (they also show whether a bar was missed)
-  const seen = new Set(), odd = []; let no0 = 0;
+  const seen = new Set(), odd = [], boxed = []; let no0 = 0;
   {
     const pg = new Map(); all.forEach((sy, i) => { const j = sy.r.systems.findIndex((q) => q.staves === sy.idx); pg.set(i, j); });
     const O = [];
@@ -904,7 +904,9 @@ export function toScoreNet(results, { title = 'Erkannte Noten', spans = null } =
     M.forEach((m, i) => { const t = all[m.sys].r.text; if (!t) return;
       const j = pg.get(m.sys), nm = m.first && !seen.has(m.sys) && (t.nums || []).find((q) => q.sys === j); if (m.first) seen.add(m.sys); if (nm) O.push([i, nm.n, nm.n - (i + (pickup ? 0 : 1)), !!nm.big]);
       const S = all[m.sys].S, x0 = m.first ? -1e9 : (M[i - 1].x1 ?? 0) - S * 3.2, x1 = m.x1 != null && m.x1 < 1e8 ? m.x1 - S * 3.2 : 1e9;
-      for (const q of t.reh || []) if (q.sys === j && q.x0 >= x0 && q.x0 < x1 && !(meas[i] && meas[i].reh)) MA(i).reh = q.t; });
+      for (const q of t.reh || []) if (q.sys === j && q.x0 >= x0 && q.x0 < x1 && !(meas[i] && meas[i].reh)) { if (/^\d+$/.test(q.t)) boxed.push([i, +q.t, +q.t - (i + (pickup ? 0 : 1)), false]); else MA(i).reh = q.t; } });
+    // numbers in boxes: they count the bars, or the sections (1, 2, 3 …)
+    if (boxed.length && boxed.filter((q) => Math.abs(q[2] - (boxed[0][0] ? 0 : boxed[0][2])) <= 3).length >= boxed.length * 0.6 && (boxed.length > 1 || boxed[0][1] > 9 || !boxed[0][2])) { for (const q of boxed) if (!O.some((o) => o[0] === q[0])) O.push(q); O.sort((a, b) => a[0] - b[0]); } else for (const [i, n] of boxed) MA(i).reh = String(n);
     // segno, coda, "D.S. al Coda", "Fine"
     { const L = []; M.forEach((m, i) => { const t = all[m.sys].r.text, j = pg.get(m.sys), N = m.first && t && t.nav && t.nav.filter((q) => q.sys === j); if (!N || !N.length) return; let b = i + 1; while (b < M.length && M[b].sys === m.sys && !M[b].first) b++;
       const s0 = all[m.sys].staves[0], x = [s0.left]; for (let q = i; q < b; q++) x.push(M[q].x1 != null && M[q].x1 < 1e8 ? M[q].x1 : s0.right); for (const q of N) if (!L.some((e) => e.q === q)) L.push({ q, a: i, b, x }); });

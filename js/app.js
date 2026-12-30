@@ -12,6 +12,7 @@ import { Keyboard } from './keyboard.js';
 import { noteName, chordName, isBlack, INTERVALS } from './theory.js';
 import { installGuide, isApple, mySystem, myBrowser } from './installieren.js';
 import { ScorePlayer, fileToMusicXML } from './score.js';
+import { sheetView } from './omrblatt.js';
 import { simpleToMusicXML, scaleExercise, SCALE_KEYS } from './musicxml.js';
 import { DEMOS } from './demos.js';
 import { NoteTrainer, EarTrainer } from './trainer.js';
@@ -504,7 +505,7 @@ function shortcut(e) {
 }
 window.addEventListener('keydown', (e) => {
   if (inField(e) || rollTest) return;
-  if (activeTab === 'scan' && !(e.altKey && /^Digit/.test(e.code))) { if (e.code === 'Escape') { if (scanCmp) scanShut(); else if (omr.crop) omrCropEnd(); else if (omr.stream) $('omrCamEnd').onclick(); e.preventDefault(); } else if (e.code === 'Space' && omr.stream) { e.preventDefault(); if (document.activeElement) document.activeElement.blur(); if (!e.repeat) omrShoot(); } return; } // Ctrl+V belongs to the dialog
+  if (activeTab === 'scan' && !(e.altKey && /^Digit/.test(e.code))) { if (!scanCmp && !scanChk && $('omr').classList.contains('omr-pages') && !document.querySelector('.modal:not(.hidden)') && omr.viewKey(e)) { e.preventDefault(); return; } if (e.code === 'Escape') { if (scanCmp) scanShut(); else if (omr.crop) omrCropEnd(); else if (omr.stream) $('omrCamEnd').onclick(); e.preventDefault(); } else if (e.code === 'Space' && omr.stream) { e.preventDefault(); if (document.activeElement) document.activeElement.blur(); if (!e.repeat) omrShoot(); } return; } // Ctrl+V belongs to the dialog
   if (activeTab === 'arrange' && arr && arr.key(e)) { e.preventDefault(); return; }
   if (activeTab === 'audio' && ton) { if (ton.key(e)) { e.preventDefault(); return; } if (!e.altKey) return; }
   if (activeTab === 'edit' && edGlobalKey(e)) { e.preventDefault(); return; }
@@ -8544,9 +8545,18 @@ function omrChanged() {
 }
 // look at another page; while pages are being read the picture then stays on it
 function omrGo(i) { if (!omr.pages[i] || omr.stream || omr.crop) return; omr.look = true; omr.cur = i; omrTray(); omrPeek(); }
-$('omrPager').onclick = (e) => { const b = e.target.closest('button'); if (b) omrGo(omr.cur + +b.dataset.d); };
+$('omrPager').onclick = (e) => { const b = e.target.closest('button'); if (b) { omr.keepZoom(); omrGo(omr.cur + +b.dataset.d); } };
 function omrMove(a, b) { if (omr.busy) { toast('Einen Moment, die Seiten werden noch gelesen …', 2000); return; } if (b < 0 || b >= omr.pages.length || a === b) return; const [p] = omr.pages.splice(a, 1); omr.pages.splice(b, 0, p); omr.cur = b; omrChanged(); }
 function omrDelete(i) { if (omr.busy) { toast('Einen Moment, die Seiten werden noch gelesen …', 2000); return; } omr.pages.splice(i, 1); if (omr.cur > i || omr.cur >= omr.pages.length) omr.cur--; omrChanged(); }
+function omrPut(src, t, max) {
+  const w = src.naturalWidth || src.width, h = src.naturalHeight || src.height, k = Math.min(1, max / Math.max(w, h)), c = $('omrCanvas'); c.width = Math.round((t % 2 ? h : w) * k); c.height = Math.round((t % 2 ? w : h) * k);
+  const g = c.getContext('2d'); g.translate(c.width / 2, c.height / 2); g.rotate((t * Math.PI) / 2); g.drawImage(src, (-w * k) / 2, (-h * k) / 2, w * k, h * k);
+}
+// enlarged: the page once more with as many dots as the screen shows
+async function omrFiner(px) {
+  const p = omr.pages[omr.cur], c = $('omrCanvas'), have = Math.max(c.width, c.height); px = Math.min(px, matchMedia('(pointer: coarse)').matches ? 2600 : 3600); if (!p || p.res || omr.plain || omr.crop || omr.stream || omr.busy || px < have * 1.05) return;
+  const no = (omr.drawn = (omr.drawn || 0) + 1), src = await p.get(px).catch(() => null); if (!src) return; if (omr.pages[omr.cur] === p && omr.drawn === no && !omr.crop && !omr.stream && !p.res && Math.max(src.naturalWidth || src.width, src.naturalHeight || src.height) > have) omrPut(src, omrTurn(p), px); letGo(src);
+}
 // one page large, as photographed
 async function omrPeek(have = null) {
   if (omr.zoom0) omr.zoom0();
@@ -8554,10 +8564,8 @@ async function omrPeek(have = null) {
   if (omr.plain && !omr.crop) { const no = (omr.drawn = (omr.drawn || 0) + 1), cv = $('omrCanvas'), r = await finePage(p, 1700); if (omr.pages[omr.cur] !== p || omr.stream || omr.crop || omr.drawn !== no) { letGo(r.c); return; } const [q] = (await scanFine()).cuts([{ w: r.c.width, h: r.c.height, box: r.box }]); cv.width = q.w; cv.height = q.h; cv.getContext('2d').drawImage(r.c, -q.x, -q.y); letGo(r.c); cv.classList.remove('hidden'); $('omrEmpty').classList.add('hidden'); return; }
   if (p.res) { omrDraw(p.res); return; }
   const no = (omr.drawn = (omr.drawn || 0) + 1), src = have || await p.get(); if (omr.pages[omr.cur] !== p || omr.stream || omr.drawn !== no) { if (!have) letGo(src); return; }
-  const w = src.naturalWidth || src.width, h = src.naturalHeight || src.height, k = Math.min(1, 1600 / Math.max(w, h)), t = omrTurn(p), c = $('omrCanvas');
-  c.width = Math.round((t % 2 ? h : w) * k); c.height = Math.round((t % 2 ? w : h) * k);
-  const g = c.getContext('2d'); g.translate(c.width / 2, c.height / 2); g.rotate((t * Math.PI) / 2); g.drawImage(src, (-w * k) / 2, (-h * k) / 2, w * k, h * k); if (!have) letGo(src);
-  c.classList.remove('hidden'); $('omrEmpty').classList.add('hidden');
+  omrPut(src, omrTurn(p), 1600); if (!have) letGo(src);
+  $('omrCanvas').classList.remove('hidden'); $('omrEmpty').classList.add('hidden');
 }
 $('omrTray').addEventListener('click', (e) => {
   const d = e.target.closest('.omr-pg'); if (!d || omr.dragged) return;
@@ -9218,35 +9226,10 @@ async function omrTake(at = null) {
     if (!n) toast(`„${editor.sc.title}“ geöffnet.${auto.length ? ` ${auto.length} Kleinigkeit${auto.length > 1 ? 'en' : ''} selbst berichtigt.` : ''} ${plaus && plaus.rest && plaus.rest.length ? 'Alle Takte passen, nur Kleinigkeiten sind noch unsicher.' : 'Die Prüfung hat nichts Auffälliges gefunden.'}`, 4000);
   }, 80);
 }
-// the page picture larger: two fingers, double tap or the mouse wheel; one finger moves it then
+// looking at the page: size, sliding, leafing, whole screen (js/omrblatt.js)
 {
-  const c = $('omrCanvas'), stage = c.closest('.omr-stage'), P = new Map(); let k = 1, x = 0, y = 0, g = null, moved = false;
-  const can = () => !omr.stream && !omr.crop && !c.classList.contains('hidden');
-  const put = () => {
-    const w = c.offsetWidth, h = c.offsetHeight; x = Math.min(0, Math.max(w * (1 - k), x)); y = Math.min(0, Math.max(h * (1 - k), y));
-    c.style.transformOrigin = '0 0'; c.style.transform = k > 1 ? `translate(${x}px, ${y}px) scale(${k})` : ''; stage.classList.toggle('zoomed', k > 1);
-  };
-  const to = (n, px, py) => { n = Math.max(1, Math.min(6, n)); x = px - ((px - x) * n) / k; y = py - ((py - y) * n) / k; k = n; put(); };
-  const at = (e) => { const r = c.getBoundingClientRect(); return [e.clientX - r.left + x, e.clientY - r.top + y]; }; // in the box without zoom
-  const mid = () => { const [a, b] = [...P.values()]; return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, Math.hypot(a[0] - b[0], a[1] - b[1])]; };
-  omr.zoom0 = () => { k = 1; x = y = 0; put(); };
-  let sx = null; const slide = (px, soft) => { c.style.transition = soft ? 'transform .16s ease-out' : ''; c.style.transform = px ? `translateX(${px}px)` : ''; };
-  c.addEventListener('pointerdown', (e) => { if (!can()) return; if (!P.size) moved = false; P.set(e.pointerId, at(e)); g = P.size === 2 ? mid() : null; if (g) moved = true; });
-  c.addEventListener('pointermove', (e) => {
-    const o = P.get(e.pointerId); if (!o || !can()) return; const n = at(e);
-    if (P.size === 2 && g) { P.set(e.pointerId, n); const m = mid(); x += m[0] - g[0]; y += m[1] - g[1]; to((k * m[2]) / Math.max(1, g[2]), m[0], m[1]); g = m; return; }
-    // not enlarged: the page follows the finger sideways and gives way to the next one
-    if (k === 1 && P.size === 1 && omr.pages.length > 1) { const dx = n[0] - o[0]; if (sx == null && Math.abs(dx) > 9 && Math.abs(dx) > Math.abs(n[1] - o[1])) { sx = dx; moved = true; try { c.setPointerCapture(e.pointerId); } catch (er) { /* gone */ } } if (sx != null) { sx = dx; slide((dx < 0 ? omr.cur < omr.pages.length - 1 : omr.cur > 0) ? dx : dx / 4); } return; }
-    if (k > 1 && (moved || Math.hypot(n[0] - o[0], n[1] - o[1]) > 8)) { if (!moved) { moved = true; try { c.setPointerCapture(e.pointerId); } catch (er) { /* gone */ } } x += n[0] - o[0]; y += n[1] - o[1]; P.set(e.pointerId, n); put(); }
-  });
-  const up = (e) => {
-    P.delete(e.pointerId); g = null; if (sx == null) return; const d = sx, i = omr.cur + (d < 0 ? 1 : -1), w = c.offsetWidth; sx = null;
-    if (e.type === 'pointerup' && Math.abs(d) > Math.min(70, w * 0.18) && omr.pages[i]) { slide(d < 0 ? -w : w, true); setTimeout(() => { slide(0); omrGo(i); }, 150); } else { slide(0, true); setTimeout(() => slide(0), 170); }
-  }; ['pointerup', 'pointercancel'].forEach((t) => window.addEventListener(t, up));
-  // the click after a move is none
-  c.addEventListener('click', (e) => { if (moved) { e.stopImmediatePropagation(); moved = false; } });
-  c.addEventListener('wheel', (e) => { if (can() && (e.ctrlKey || k > 1)) { e.preventDefault(); const [a, b] = at(e); to(k * Math.exp(-e.deltaY / 300), a, b); } }, { passive: false });
-  $('omrBig').onclick = () => { if (k > 1) omr.zoom0(); else to(2.5, c.offsetWidth / 2, 0); };
+  const c = $('omrCanvas'), V = sheetView({ stage: c.closest('.omr-stage'), canvas: c, can: () => !omr.stream && !omr.crop && !c.classList.contains('hidden'), pages: () => omr.pages.length, cur: () => omr.cur, go: (i) => omrGo(i), fine: (px) => omrFiner(px) });
+  omr.zoom0 = V.zoom0; omr.keepZoom = V.keep; omr.viewKey = V.key; omr.full = V.full; omr.isFull = V.isFull;
 }
 // a tap on a note in the scanned picture: the piece opens with exactly this note ready to change
 $('omrCanvas').addEventListener('click', (e) => {
