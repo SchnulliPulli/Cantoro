@@ -104,6 +104,7 @@ function room(a) {
   rooms.set(a, { p, n, x: p[0], y: p[1], u: p[n - 2], v: p[n - 1], b }); return b;
 }
 const isLine = (a) => a.t === 'pen' || a.t === 'hl';
+const isMark = (a) => a.t === 'hl' || (a.t === 'shape' && a.s === 'fill'), isLid = (a) => a.t === 'shape' && (a.s === 'cover' || (a.s === 'clip' && !!a.r)); // colour that lies behind the print; paper that hides it
 export class DocView {
   constructor(root, { onSave, toast, onClose, onOmr, onEnd, onEsc } = {}) {
     this.root = root;
@@ -231,7 +232,7 @@ export class DocView {
     this.scroller.addEventListener('scroll', () => { this.updatePageNo(); this.lazyRender(); }, { passive: true });
     new ResizeObserver(() => { const s = this.scroller; if (this.penDown || (this.air && this.air.busy())) { this.wait = true; return; } if (this.rec && s.clientWidth && (Math.abs(s.clientWidth - (this.lastW || 0)) > 20 || (this.fit === 'page' && Math.abs(s.clientHeight - (this.lastH || 0)) > 20))) { const at = this.cur || 0, was = this.now; this.layout(); if (this.fit === 'page' || this.paged || was !== this.now) this.goTo(at, 0, true); } }).observe(this.scroller);
     this.keyH = (e) => this.onKey(e); const awake = () => { if (document.hidden || !this.rec) return; for (const t of [60, 900]) setTimeout(() => this.look2(), t); }; document.addEventListener('visibilitychange', awake); addEventListener('pageshow', awake);
-    this.bindPen(); this.bindTaps(); this.bindPinch();
+    this.bindPen(); this.bindTaps(); this.bindPinch(); this.bindFingers();
   }
 
   async open(rec) {
@@ -311,7 +312,7 @@ export class DocView {
     for (const P of this.pages) {
       if (!P.cv.width || P.el.classList.contains('dv-off') || !this.onScreen(P)) continue; const r = P.el.getBoundingClientRect(), cut = parseFloat(P.el.style.getPropertyValue('--cut')) / 100 || 0.5, C = P.el.classList; g.save(); g.beginPath();
       g.rect(r.left - R.left, r.top - R.top + (C.contains('dv-low') ? cut * r.height : 0), r.width, r.height * (C.contains('dv-low') ? 1 - cut : C.contains('dv-next2') ? cut : C.contains('dv-over') ? 0.5 : 1)); g.clip();
-      g.fillStyle = '#fff'; g.fillRect(r.left - R.left, r.top - R.top, r.width, r.height); g.drawImage(P.cv, r.left - R.left, r.top - R.top, r.width, r.height); if (P.an.width) g.drawImage(P.an, r.left - R.left, r.top - R.top, r.width, r.height); g.restore(); n++;
+      g.fillStyle = '#fff'; g.fillRect(r.left - R.left, r.top - R.top, r.width, r.height); g.drawImage(P.cv, r.left - R.left, r.top - R.top, r.width, r.height); if (P.mk.width) { g.globalCompositeOperation = 'multiply'; g.drawImage(P.mk, r.left - R.left, r.top - R.top, r.width, r.height); g.globalCompositeOperation = 'source-over'; } if (P.an.width) g.drawImage(P.an, r.left - R.left, r.top - R.top, r.width, r.height); g.restore(); n++;
     }
     if (!n) return; this.held = cv; this.root.appendChild(cv); this.heldT = setTimeout(() => this.unhold(), 8000);
   }
@@ -362,10 +363,11 @@ export class DocView {
     el.className = 'dv-page-el dv-wait';
     const cv = document.createElement('canvas'); cv.className = 'dv-cv';
     const an = document.createElement('canvas'); an.className = 'dv-an';
-    el.append(cv, an); cv.addEventListener('contextrestored', () => this.look2()); el.addEventListener('click', () => { if (el.classList.contains('dv-bad')) this.look2(); });
+    const mk = document.createElement('canvas'); mk.className = 'dv-mk'; mk.width = mk.height = 0; // the marker: only tints the page below, black stays black
+    el.append(cv, mk, an); cv.addEventListener('contextrestored', () => this.look2()); el.addEventListener('click', () => { if (el.classList.contains('dv-bad')) this.look2(); });
     this.pagesEl.appendChild(el);
     const cw = Math.max(0.05, c[2] - c[0]), ch = Math.max(0.05, c[3] - c[1]);
-    const P = { i, q, auto: !q.c && c.join() !== '0,0,1,1', src: q.p, rot, c, cw, ch, el, cv, an, own: S.ratio, ratio: ((rot % 180 ? 1 / S.ratio : S.ratio) * cw) / ch, S, rendered: 0 };
+    const P = { i, q, auto: !q.c && c.join() !== '0,0,1,1', src: q.p, rot, c, cw, ch, el, cv, an, mk, own: S.ratio, ratio: ((rot % 180 ? 1 / S.ratio : S.ratio) * cw) / ch, S, rendered: 0 };
     this.pages.push(P);
     this.bindDraw(P);
   }
@@ -428,10 +430,10 @@ export class DocView {
     const top = vis.find((P) => P.rendered !== P.w && this.onScreen(P)); if (this.painting && top && this.painting !== top && (this.painting.spare || this.painting.el && !this.onScreen(this.painting)) && this.painting.task) { try { this.painting.task.cancel(); } catch (e) { /* done */ } }
     this.pump();
     // pages far away give their memory back
-    let left = TOUCH ? 45e6 : 120e6; const px = (P) => P.cv.width * P.cv.height + P.an.width * P.an.height; for (const P of vis) left -= px(P);
+    let left = TOUCH ? 45e6 : 120e6; const px = (P) => P.cv.width * P.cv.height + P.an.width * P.an.height + P.mk.width * P.mk.height; for (const P of vis) left -= px(P);
     for (const P of this.pages.filter((P) => P.cv.width && P.w && !vis.includes(P)).sort((a, b) => Math.abs(a.i - this.cur) - Math.abs(b.i - this.cur))) { left -= px(P); if (left < 0 || Math.abs(P.i - this.cur) > 6) this.drop(P); }
   }
-  drop(P) { P.rendered = 0; P.rough = false; if (!P.task) this.tidy(P.S); P.el.classList.add('dv-wait'); P.cv.width = P.cv.height = P.an.width = P.an.height = 0; }
+  drop(P) { P.rendered = 0; P.rough = false; if (!P.task) this.tidy(P.S); P.el.classList.add('dv-wait'); P.cv.width = P.cv.height = P.an.width = P.an.height = P.mk.width = P.mk.height = 0; }
   onScreen(P) { if (this.paged) return P.i >= this.pos && P.i < this.pos + Math.max(this.cols, this.half ? 2 : 1); const a = this.scroller.scrollTop; return P.el.offsetTop + P.h > a && P.el.offsetTop < a + this.scroller.clientHeight; }
   async pump() {
     if (this.pumping) return; this.pumping = true; try { await this.pumpAll(); } finally { this.pumping = false; }
@@ -510,7 +512,7 @@ export class DocView {
       P.cv.width = pw; P.cv.height = ph;
       P.cv.getContext('2d').drawImage(tmp, 0, 0); P.el.classList.remove('dv-wait'); P.rough = false; if ((P.S.pg || P.S.load) && !P.S.hi && !P.S.pic && !P.rot && P.c.join() === '0,0,1,1' && pw >= 700) this.small(P.S, tmp); if (this.mode === 'split' && this.half && (P.i === this.pos || P.i === this.pos + 1)) this.cutSplit();
     } catch (e) { if (P.rendered === w) P.rendered = 0; if (e && e.name !== 'RenderingCancelledException') { console.warn(e); P.err = true; } return; }
-    P.fail = 0; P.an.width = P.an.height = 0; // room for marks only where there are some
+    P.fail = 0; P.an.width = P.an.height = P.mk.width = P.mk.height = 0; // room for marks only where there are some
     this.drawAnn(P); if (this.held && this.pages.includes(P) && this.onScreen(P)) this.unhold();
   }
   // the current page as a sharp picture for the note recognition (about 1800 px wide, white background)
@@ -637,7 +639,7 @@ export class DocView {
     const rb = this.root.querySelector('.dv-t[data-t=erase]'); let held = 0, was = '';
     rb.addEventListener('pointerdown', () => { held = performance.now(); was = this.tool === 'erase' ? '' : this.tool; if (was) { this.setTool('erase'); this.rubDown = held; } });
     for (const n of ['pointerup', 'pointercancel']) rb.addEventListener(n, () => { if (was && was !== 'none' && performance.now() - held > 450) { const t = was; setTimeout(() => this.setTool(t), 0); this.rubbed = performance.now(); } });
-    for (const n of ['pointerup', 'pointercancel']) addEventListener(n, (e) => { if (e.pointerType === 'pen') this.penDown = false; }, true);
+    for (const n of ['pointerup', 'pointercancel']) addEventListener(n, (e) => { if (e.pointerType === 'pen') { this.penDown = false; this.penUp = performance.now(); } }, true);
     // while the pen writes the browser must not start to move the sheet: that would end the stroke
     sc.addEventListener('touchstart', (e) => { if ((this.penOnly || this.penNear() || (e.touches[0] && e.touches[0].touchType === 'stylus')) && !e.target.closest('.dv-pin, .dv-sb') && e.cancelable) e.preventDefault(); }, { passive: false, capture: true });
     sc.addEventListener('contextmenu', (e) => { if (this.penOnly || this.penNear()) { e.preventDefault(); e.stopPropagation(); } }, true);
@@ -677,6 +679,28 @@ export class DocView {
     }, { passive: false });
     const end = (e) => { if (!e.touches.length && fin) { const n = fin, z = !g || Math.abs(this.zoom - g.z) < 0.02; fin = 0; if (z && performance.now() - t0 < (n > 2 ? 450 : 300) && this.tool === 'none' && !this.penOnly && !this.penNear()) { this.pinched = performance.now(); if (this.extra && this.extra.fingers) this.extra.fingers(n); } } if (!g || e.touches.length > 1) return; g = null; cancelAnimationFrame(raf); raf = 0; this.live = false; this.pinched = performance.now(); this.layout(); };
     sc.addEventListener('touchend', end); sc.addEventListener('touchcancel', end);
+  }
+  /** from the pen (or marker) to the eraser and back; by = 'hl': from the pen to the marker and back */
+  swapTool(by = 'erase') {
+    const to = this.tool !== by ? by : by === 'erase' && /^(pen|hl)$/.test(this.lastTool) ? this.lastTool : 'pen'; this.setTool(to); this.toast(to === 'erase' ? 'Radierer' : to === 'hl' ? 'Marker' : 'Stift', 900);
+  }
+  /** Two to four fingers tapped while the drawing tools are open. The resting hand is told apart: its places come one after the other,
+      lie close together or are large, it stays longer, and the pen is on the glass meanwhile. A hand that already lies there does not count. */
+  bindFingers() {
+    const sc = this.scroller; let T = null, n0 = null; const stop = () => { T = n0 = null; };
+    sc.addEventListener('pointerdown', (e) => { if (!T && e.pointerType === 'touch' && e.isPrimary) n0 = this.undo.length; }, true); // before the first finger draws anything
+    sc.addEventListener('touchstart', (e) => {
+      if (!this.edit || this.perf) { stop(); return; } const now = e.timeStamp; if (!T) T = { t: now, on: new Map(), all: [] };
+      for (const q of e.changedTouches) { if (q.touchType === 'stylus' || Math.max(q.radiusX || 0, q.radiusY || 0) > 45) T.bad = true; T.on.set(q.identifier, [q.clientX, q.clientY]); T.all.push([q.clientX, q.clientY]); }
+      if (now - T.t > 180 || this.penDown || now - (this.penUp || -1e4) < 250) T.bad = true;
+      if (T.all.length > 1 && !T.bad) { if (this.palm) this.palm(); if (n0 != null && this.undo.length > n0) { while (this.undo.length > n0) this.doUndo(); this.redo = []; } } // what the first finger has just drawn goes again
+    }, { passive: true });
+    sc.addEventListener('touchmove', (e) => { if (T) for (const q of e.changedTouches) { const o = T.on.get(q.identifier); if (o && Math.hypot(q.clientX - o[0], q.clientY - o[1]) > 16) T.bad = true; } }, { passive: true });
+    sc.addEventListener('touchend', (e) => {
+      if (!T) return; for (const q of e.changedTouches) T.on.delete(q.identifier); if (T.on.size) return; const A = T.all, ok = !T.bad && !this.penDown && e.timeStamp - T.t < 450; stop();
+      if (ok && this.edit && A.length > 1 && A.length < 5 && A.every((a, i) => A.every((b, j) => i === j || Math.hypot(a[0] - b[0], a[1] - b[1]) > 30)) && this.extra && this.extra.fingers) this.extra.fingers(A.length, true);
+    });
+    sc.addEventListener('touchcancel', stop);
   }
   // jump marks on the pages: a tap on the first of a pair leads to the second
   placePins() {
@@ -888,13 +912,18 @@ export class DocView {
   }
   drawAnn(P, live = P.now || null, part = null) {
     if (!P.cv.width) return; const some = live || (this.ann[P.src] || []).length || (this.sel && this.sel[0] === P.src);
-    if (!some) { if (P.an.width) P.an.width = P.an.height = 0; return; } if (P.an.width !== P.cv.width || P.an.height !== P.cv.height) { P.an.width = P.cv.width; P.an.height = P.cv.height; }
+    const M = P.mk; if (!some) { if (P.an.width) P.an.width = P.an.height = 0; if (M && M.width) M.width = M.height = 0; return; } if (P.an.width !== P.cv.width || P.an.height !== P.cv.height) { P.an.width = P.cv.width; P.an.height = P.cv.height; }
     const c = P.an.getContext('2d'); if (!c) return;
     const W = P.an.width, H = P.an.height;
     let list = (this.ann[P.src] || []).filter((a) => !this.hidden(a)).concat(live ? [live] : []);
+    // the marker goes onto its own layer behind everything drawn; only on a covered place (white paper or a copied piece on top) it stays above that
+    const low = new Set(), lids = []; if (M) for (const a of list) { if (isLid(a)) lids.push(this.box(a, P.own)); else if (isMark(a)) { const b = lids.length && this.box(a, P.own); if (!b || !lids.some((q) => q[0] < b[2] && q[2] > b[0] && q[1] < b[3] && q[3] > b[1])) low.add(a); } }
+    if (M && !low.size) { if (M.width) M.width = M.height = 0; } else if (M && (M.width !== W || M.height !== H)) { M.width = W; M.height = H; }
+    const m = low.size ? M.getContext('2d') : null, both = m ? [c, m] : [c];
     const U = P.rot % 180 ? H / P.ch : W / P.cw, at = (x, y) => { const q = this.fwd(P, x, y); return [q[0] * W, q[1] * H]; }; // U = width of the whole, unturned page
-    c.save(); if (part) { const a = at(part[0], part[1]), b = at(part[2], part[3]), x = Math.floor(Math.min(a[0], b[0])) - 2, y = Math.floor(Math.min(a[1], b[1])) - 2, w = Math.ceil(Math.max(a[0], b[0])) + 2 - x, h = Math.ceil(Math.max(a[1], b[1])) + 2 - y; c.beginPath(); c.rect(x, y, w, h); c.clip(); c.clearRect(x, y, w, h); list = list.filter((a) => { if (!isLine(a)) return true; const b = room(a), g = (a.w || 0) / 1000 + 0.004, h = g * P.own; return b[0] - g < part[2] && b[2] + g > part[0] && b[1] - h < part[3] && b[3] + h > part[1]; }); } else c.clearRect(0, 0, W, H);
-    for (const a of list) {
+    both.forEach((g) => g.save()); if (part) { const a = at(part[0], part[1]), b = at(part[2], part[3]), x = Math.floor(Math.min(a[0], b[0])) - 2, y = Math.floor(Math.min(a[1], b[1])) - 2, w = Math.ceil(Math.max(a[0], b[0])) + 2 - x, h = Math.ceil(Math.max(a[1], b[1])) + 2 - y; both.forEach((g) => { g.beginPath(); g.rect(x, y, w, h); g.clip(); g.clearRect(x, y, w, h); }); list = list.filter((a) => { if (!isLine(a)) return true; const b = room(a), g = (a.w || 0) / 1000 + 0.004, h = g * P.own; return b[0] - g < part[2] && b[2] + g > part[0] && b[1] - h < part[3] && b[3] + h > part[1]; }); } else both.forEach((g) => g.clearRect(0, 0, W, H));
+    const top = c; for (const a of list) {
+      const c = m && low.has(a) ? m : top;
       if (a.t === 'pen' || a.t === 'hl') {
         c.save();
         c.globalAlpha = a.o ? a.o / 100 : a.t === 'hl' ? 0.35 : 1;
@@ -946,7 +975,7 @@ export class DocView {
       }
     }
     if (this.sel && this.sel[0] === P.src && !this.printing) { const b = this.box(this.sel[1], P.own), g = 0.008, q = [at(b[0] - g, b[1] - g * P.own), at(b[2] + g, b[3] + g * P.own)]; c.save(); c.setLineDash([U * 0.008, U * 0.005]); c.lineWidth = Math.max(1.5, U * 0.002); c.strokeStyle = '#6d5efc'; c.strokeRect(Math.min(q[0][0], q[1][0]), Math.min(q[0][1], q[1][1]), Math.abs(q[1][0] - q[0][0]), Math.abs(q[1][1] - q[0][1])); c.restore(); }
-    c.restore();
+    both.forEach((g) => g.restore());
   }
   // point on the page of the file in 0..1
   rel(P, e) { const r = P.an.getBoundingClientRect(); return this.inv(P, (e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height); }
@@ -1022,7 +1051,7 @@ export class DocView {
         const T = this.tapAt, now = performance.now(), tap = down && now - down.t < 220 && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 7 && (cur.far || 0) < 7;
         if (tap && T && now - T.t < 420 && Math.hypot(e.clientX - T.x, e.clientY - T.y) < 16) {
           this.tapAt = null; if (this.undo.length > T.n) { this.undo.length = T.n + 1; this.doUndo(); this.redo = []; } this.erasing = false; pid = null; cur = null; P.now = null; this.rubAt(null); this.redraw(P.src);
-          const to = this.tool === 'erase' ? (/^(pen|hl)$/.test(this.lastTool) ? this.lastTool : 'pen') : 'erase'; this.setTool(to); this.toast(to === 'erase' ? 'Radierer' : to === 'hl' ? 'Marker' : 'Stift', 900); return;
+          this.swapTool(); return;
         }
         this.tapAt = tap ? { t: now, x: e.clientX, y: e.clientY, n: down.n } : null;
       }

@@ -103,6 +103,8 @@ S Pen mit gedrückter Taste **auf dem Glas**: Chrome meldet dann gar keine Zeige
 
 Solange der Stift schreibt oder radiert (`penBusy` in `js/docview.js`, auch mit gedrückter S-Pen-Taste, die Chrome nur als Schweben meldet), startet nichts Aufwendiges: kein Speichern, Vorladen oder Ausmessen. Nur Anmerkungen speichern: `store.patch`, nicht `store.put`.
 
+Der Marker liegt in einer eigenen Lage (`P.mk`, `.dv-mk`) zwischen Blatt und Anmerkungen und färbt nur (`multiply`), Schwarz bleibt schwarz. Wer eine Seite mit Anmerkungen ausgibt, muss beide Lagen nehmen (`picture` in `js/stagemore.js`). Fingertipps beim Einzeichnen: `bindFingers` in `js/docview.js`, `settings.tapsEdit`.
+
 Nichts darf das Handy länger als etwa eine halbe Sekunde blockieren. `js/nachzeichnen.js`: nur die Zeilen um den Bildschirm sind in der Seite (über hunderttausend Elemente bremsen sonst jeden Wechsel). `prepare` in `js/score.js` und `preLay` in `js/pagelay.js`: Anordnen in kleinen Schritten; dafür hat `vendor/osmd-schritte.min.js` gegenüber dem Original Schritt-Fassungen einiger Methoden (siehe `vendor/OSMD-LICENSE.txt`). `js/blattlager.js`: fertige Seiten für den Bereich Noten. Player geben immer nur die nächsten Sekunden an den Ton.
 
 ## Mikrofon

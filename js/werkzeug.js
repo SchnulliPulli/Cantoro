@@ -17,7 +17,7 @@ const tick = (k, t, on) => `<label class="sw ds-s"><input type="checkbox" data-o
 export function setHtml(t, o, { press = true } = {}) {
   const head = `<div class="ds-h"><b>${NAME[t]}</b><span class="ds-p">${sample(t, o)}</span><button class="mini" data-ds="std" title="Wie am Anfang">Standard</button><button class="opts-x" data-ds="x" title="Schließen"><svg class="i"><use href="#i-x"/></svg></button></div>`;
   if (t === 'pen') return head + range('w', 'Stärke', 0.6, 12, 0.2, o.w, '') + range('o', 'Deckkraft', 20, 100, 5, o.o, ' %') + tick('press', 'Strich folgt dem Druck des Stifts', press) + tick('scr', 'Durchkritzeln löscht Eingezeichnetes', o.scr);
-  if (t === 'hl') return head + range('w', 'Breite', 4, 40, 1, o.w, '') + range('o', 'Deckkraft', 15, 70, 5, o.o, ' %') + tick('flat', 'Immer gerade (waagerecht)', o.flat);
+  if (t === 'hl') return head + range('w', 'Breite', 4, 40, 1, o.w, '') + range('o', 'Deckkraft', 15, 100, 5, o.o, ' %') + tick('flat', 'Immer gerade (waagerecht)', o.flat);
   if (t === 'stamp') return head + range('z', 'Größe', 12, 100, 2, o.z, '');
   if (t === 'shape') return head + range('w', 'Stärke', 0.6, 12, 0.2, o.w, '') + range('o', 'Deckkraft', 20, 100, 5, o.o, ' %') + seg('d', 'Linie', o.d, [['', 'durchgezogen'], ['dash', 'gestrichelt'], ['dot', 'gepunktet']]);
   if (t === 'text') return head + range('z', 'Größe', 14, 100, 2, o.z, '') + seg('k', 'Schrift', o.k, [['', 'normal'], ['b', '<b>fett</b>'], ['i', '<i>kursiv</i>'], ['bi', '<b><i>beides</i></b>']]);

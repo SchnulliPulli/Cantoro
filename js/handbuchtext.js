@@ -145,7 +145,7 @@ Die meisten Pedale funktionieren sofort.`],
     ['Zwei Tablets oder mehrere Geräte', `**Mehr → Zwei Tablets als Buch, Geräte verbinden**: Links steht die linke Seite, rechts die rechte. Blättern geht auf beiden. Oder ein Gerät öffnet und blättert, und alle anderen folgen.`],
     ['Kleines Klavier', 'Der Knopf **Klavier** legt eine kleine Klaviatur auf das Blatt. Du ziehst sie, wohin du willst, und machst sie beliebig groß, mit einer oder zwei Oktaven. Du kannst mehrere Tasten zugleich drücken. Mit **Halten** klingen angetippte Töne weiter, so entsteht auch mit einem Finger ein Akkord. Das geht auch beim Üben.'],
     ['Seite einrichten', '**Ansicht → Seite einrichten**: Takte je Zeile, Zeilen je Seite, Notengröße, Abstände, Ränder und Papier für dieses Stück, ohne ein PDF zu machen. Das geht mit Noten (MusicXML, capella, erkannte Stücke), nicht mit PDFs. Eingezeichnetes wandert mit.'],
-    ['Fingertipps festlegen', '**Mehr → Fingertipps, Stift und Ecken**: Hier wählst du, was ein kurzer Tipp mit **2, 3 oder 4 Fingern** tut, zum Beispiel einzeichnen, Metronom, Anfangstöne, Nachtansicht oder nächstes Stück. Auch die Ecken im Vollbild kannst du belegen. Manche Tablets nutzen 3 oder 4 Finger selbst (Bildschirmfoto, App wechseln). Das schaltest du in den Einstellungen des Geräts ab.'],
+    ['Fingertipps festlegen', '**Mehr → Fingertipps, Stift und Ecken**: Hier wählst du, was ein kurzer Tipp mit **2, 3 oder 4 Fingern** tut, zum Beispiel einzeichnen, Metronom, Anfangstöne, Nachtansicht oder nächstes Stück. Darunter stellst du ein, was sie **beim Einzeichnen** tun: Stift ↔ Radierer, Stift ↔ Marker, Rückgängig oder Wiederholen. Auch die Ecken im Vollbild kannst du belegen. Manche Tablets nutzen 3 oder 4 Finger selbst (Bildschirmfoto, App wechseln). Das schaltest du in den Einstellungen des Geräts ab.'],
     ['Transponieren', 'Mit **Mehr → Transponieren** wählst du die Tonart, die dir liegt. Üben zeigt und spielt dann dieselbe Tonart. Die Datei selbst bleibt, wie sie ist. Dauerhaft änderst du die Tonart im Notensatz über den Knopf mit der Tonart. Bei PDFs geht es erst nach **Noten erkennen**.'],
     ['Als PDF speichern und drucken', `**Mehr → Als PDF speichern** öffnet eine Vorschau mit allen Seiteneinstellungen: Papier, Takte je Zeile, Zeilen je Seite, Notengröße, Abstände, Ränder, Titel und mehr. Unter **Inhalt** wählst du die ganze Partitur, eine Stimme oder alle Stimmen einzeln. **Ziel** ist das Gerät, deine Dateien oder beides.
 
@@ -156,7 +156,7 @@ Hast du etwas eingezeichnet, kommt es mit **PDF mit Eingezeichnetem** aufs Papie
   { id: 'pen', ico: 'pen', name: 'Einzeichnen & Stift', sub: 'Stift, Marker, Radierer, Zeichen, Ebenen', tab: 'sing', items: [
     ['Loslegen', `In Noten auf **Einzeichnen** tippen, den Stift aufsetzen oder mit zwei Fingern tippen. **Fertig** schließt die Werkzeuge. Solange du mit dem Stift schreibst, malen Finger und Handballen nicht mit.`, ['Noten öffnen', 'sing']],
     ['Werkzeuge', `- **Bewegen**: nur blättern und verschieben
-- **Stift** und **Marker**
+- **Stift** und **Marker**. Der Marker färbt nur das Papier, Noten und Text bleiben schwarz
 - **Zeichen**: Atemzeichen, Fermate, p bis ff, cresc., Fingersatz und viele mehr, auch eigene
 - **Form**: Linie, Pfeil, Kasten, Kreis, Gabeln, abdecken, Ausschnitt kopieren
 - **Text**
@@ -171,6 +171,7 @@ Schneller geht es mit dem Stift:
 - **S Pen**: Taste halten: Der Radierer erscheint sofort, dann über das Blatt fahren. Kurz drücken wechselt zwischen Stift und Radierer.
 - **Stifte mit Radierer-Ende**: umdrehen.
 - **Alle Stifte**: zweimal kurz tippen wechselt.
+- **Mit drei Fingern** kurz tippen wechselt ebenfalls zwischen Stift und Radierer. Nimm den Stift dabei vom Blatt.
 - **Apple Pencil**: den Radierer-Knopf mit dem Finger halten, solange du radierst.`],
     ['Fester drücken, dicker schreiben', 'S Pen und Apple Pencil melden den Druck. Abschalten: Noten → **Mehr** → **Fingertipps, Stift und Ecken**.'],
     ['Ebenen', 'Lege je Dirigent, Konzert oder Stimme eine eigene Ebene an. Ausgeblendetes bleibt gespeichert.'],

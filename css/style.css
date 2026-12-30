@@ -1504,6 +1504,7 @@ body.nq-on .backup-nag, .backup-nag.wait { display: none; }
 .dv-pages { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 10px 8px 40vh; min-width: min-content; }
 .dv-page-el { position: relative; flex: none; background: #fff; box-shadow: 0 4px 18px #0007; }
 .dv-cv, .dv-an { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.dv-mk { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; mix-blend-mode: multiply; } .dv-mk[width="0"] { display: none; }
 .dv-an { touch-action: pan-x pan-y pinch-zoom; }
 .docview.drawing .dv-an { touch-action: none; cursor: crosshair; }
 .dv-busy { position: absolute; left: 50%; top: 45%; transform: translate(-50%, -50%); padding: 12px 18px; border-radius: 12px; background: var(--panel); box-shadow: 0 10px 30px #000a; font-weight: 650; }

@@ -1,6 +1,10 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 222, items: [
+    'Einzeichnen: Mit drei Fingern kurz tippen wechselt zwischen Stift und Radierer. Was 2, 3 oder 4 Finger dabei tun, wählst du in Noten unter Mehr → Fingertipps, Stift und Ecken.',
+    'Der Marker liegt jetzt hinter den Noten: Schwarz bleibt schwarz, auch bei kräftiger Farbe. Das gilt auch für alles, was du schon markiert hast.',
+  ] },
   { v: 221, items: [
     'Notensatz: Radieren mit dem Stift löscht jetzt alle Noten, über die du fährst, nicht nur die erste. Sie werden sofort blass und verschwinden beim Loslassen. Ein Schritt zurück holt sie alle wieder.',
   ] },
