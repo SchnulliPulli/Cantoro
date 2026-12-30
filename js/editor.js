@@ -1,6 +1,6 @@
 // Cantoro notation editor: fast step entry (PC keys, touch piano, MIDI, singing),
 // real-time note recognition (play or sing to a metronome, quantised), MusicXML in/out.
-import { restHide } from './leerzeilen.js';
+import { restHide, hideRule } from './leerzeilen.js';
 import { xmlDoc } from './xmldoc.js';
 import { penButton } from './stiftknopf.js';
 import { soundFor } from './sounds.js';
@@ -1511,7 +1511,6 @@ export function fromMusicXML(xml) {
     } }
   // lines of a printed edition: kept, but not forced on every screen
   if (Object.values(sc.meas).some((a) => a && a.brk) && !/Cantoro/.test(txt(doc, 'encoding software'))) sc.flow = true;
-  if ((!sc.layout || sc.layout.hide == null) && sc.parts.length > 2 && sc.parts.some((p) => p.staves.some((x) => x.one))) sc.layout = { ...sc.layout, hide: true, hideTop: true }; // lines for clapping stand only where somebody claps
   return sc;
 }
 
@@ -2074,9 +2073,11 @@ export class Editor {
   // footnotes and the sign below the last line
   low() { lowBlock(this.el, this.sc, this.sc.parts.some((p) => p.staves.some((s) => ['ev', 'v2', 'v3', 'v4'].some((k) => (s[k] || []).some((q) => q.fn)))) ? footNotes(this.sc, this.lay) : null); }
   baseKey() { return JSON.stringify([!!this.sc.flow, this.zoom, this.view, this.win, this.hides() && [this.openN || 0]]); }
-  hides() { const l = this.sc.layout; return !!(l && l.hide != null ? l.hide : this.sc.omr && restHide(this.sc)) && this.view.mode !== 'line'; }
+  hides() { const l = this.sc.layout; return !!(l && l.hide) && this.view.mode !== 'line'; }
+  /** voices rest for a longer time and nobody has decided yet whether they are left out there */
+  asksHide() { const l = this.sc.layout; return !!this.sc.omr && (!l || l.hide == null) && this.view.mode !== 'line' && restHide({ ...this.sc, parts: this.sc.parts.filter((p) => !p.staves.some((s) => s.one)) }); }
   // lines of voices that rest are left out (js/leerzeilen.js), except the one the cursor is in. from: first bar that was given to the engraver
-  setHide(R, a, from = 0) { R.HideEmptyLines = this.hides(); R.HideFromFirst = a > 0 || !!(this.sc.layout && this.sc.layout.hideTop); R.KeepLine = () => { const id = this.staffMap && this.staffMap.length ? this.staffMap.indexOf(this.staff) : this.staff; return { id, m: this.focusMeas() - from }; }; }
+  setHide(R, a, from = 0) { const l = this.sc.layout; hideRule(R, this.view.mode === 'line' ? { hide: false } : l, a > 0); R.KeepLine = () => { const id = this.staffMap && this.staffMap.length ? this.staffMap.indexOf(this.staff) : this.staff; return { id, m: this.focusMeas() - from }; }; }
   // the cursor went into a line that is left out: it has to be shown
   openLine() { if (!this.hides() || this.play) return; const gs = this.osmd && this.osmd.GraphicSheet, row = gs && (gs.MeasureList || [])[this.focusMeas()], gm = row && row.find((g) => g && g.ParentStaff && this.giOf(g.ParentStaff.idInMusicSheet) === this.staff); if (gm && gm.ParentStaffLine && gm.ParentStaffLine.hiddenLine) this.openN = (this.openN || 0) + 1; }
   setEmpty(on) { this.snapshot(); this.sc.layout = { ...(this.sc.layout || {}), hide: on }; this.changed(); }

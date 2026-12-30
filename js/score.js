@@ -1,6 +1,7 @@
 // Score display (OpenSheetMusicDisplay) + practice playback engine.
 import { writtenTempi, bpmAt, keyed } from './tempo.js';
 import { Late, patchDrawer } from './nachzeichnen.js';
+import { hideRule } from './leerzeilen.js';
 import { soundFor } from './sounds.js';
 import { colour, needed } from './orchester.js';
 import { soundsIn } from './editor.js';
@@ -316,7 +317,7 @@ export class ScorePlayer {
     const n = this.osmd.Sheet ? this.osmd.Sheet.SourceMeasures.length * this.osmd.Sheet.Staves.length : 0; this.late.collect(n > 40, () => this.renderAll());
   }
   // hide: { hide, hideTop } of the piece: voices that rest through a whole line are left out there
-  noEmpty() { const R = this.osmd.EngravingRules, h = this.hide || {}; R.HideEmptyLines = !!h.hide; R.HideFromFirst = !!h.hideTop; }
+  noEmpty() { hideRule(this.osmd.EngravingRules, this.hide); }
   renderAll() {
     this.layRes = null; clearTimeout(this.zoomT); this.page.style.zoom = ''; this.cz = 1;
     layReset(this.osmd); this.noEmpty();

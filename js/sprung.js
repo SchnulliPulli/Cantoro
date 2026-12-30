@@ -18,11 +18,17 @@ const beside = (q, L) => { const n = L.filter((o) => o.m === q.m && o.end === q.
 export function onScore(S, box) {
   box.querySelectorAll(':scope > .jp').forEach((b) => b.remove()); const gs = S.osmd && S.osmd.GraphicSheet; if (!JUMP.on || !gs || !S.nav || !S.nav.any) return;
   const L = jumpList(S.nav, S.nav.n); if (!L.length) return; const u = 10 * S.osmd.zoom, pages = gs.MusicPages || [], svgs = [...box.querySelectorAll(':scope > svg, :scope > div > svg')], no = (m) => { const q = S.osmd.Sheet.SourceMeasures[m]; return q && q.MeasureNumber != null ? q.MeasureNumber : m + 1; };
-  for (const q of L) {
+  const put = []; for (const q of L) {
     const g = (gs.MeasureList[q.m] || []).find((x) => x && x.PositionAndShape && x.ParentStaffLine && !x.ParentStaffLine.hiddenLine); if (!g) continue; const sys = g.ParentMusicSystem, svg = svgs[Math.max(0, pages.indexOf(sys && sys.Parent))] || svgs[0]; if (!svg) continue;
     const p = g.PositionAndShape, b = button(q, no, () => go(S, q, box)), x = p.AbsolutePosition.x + (q.end ? p.Size.width : 0) + beside(q, L), y = p.AbsolutePosition.y;
-    b.style.left = `${off(svg, box, 'Left') + x * u}px`; b.style.top = `${off(svg, box, 'Top') + (y - 3.5) * u}px`; b.style.setProperty('--jz', Math.max(0.6, Math.min(1.15, S.osmd.zoom))); box.append(b);
+    b.style.left = `${off(svg, box, 'Left') + x * u}px`; b.style.top = `${off(svg, box, 'Top') + (y - 3.5) * u}px`; b.style.setProperty('--jz', Math.max(0.6, Math.min(1.15, S.osmd.zoom))); box.append(b); put.push(b);
   }
+  apart(put, box);
+}
+// two jumps close together: the later one moves up over the other
+function apart(L, box) {
+  const R = L.map((b) => ({ x: b.offsetLeft, y: b.offsetTop, w: b.offsetWidth, h: b.offsetHeight }));
+  R.forEach((r, i) => { for (let n = 0; n < 4; n++) { const o = R.find((q, j) => j < i && q.x < r.x + r.w + 2 && r.x < q.x + q.w + 2 && q.y < r.y + r.h && r.y < q.y + q.h); if (!o) break; const d = o.y - r.h - 3 - r.y; r.y += d; L[i].style.top = `${parseFloat(L[i].style.top) + d}px`; } });
 }
 // where a page lies in the box: an <svg> knows no offsetLeft
 function off(svg, box, k) { const a = svg.getBoundingClientRect(), b = box.getBoundingClientRect(), z = box.offsetWidth ? b.width / box.offsetWidth : 1; return k === 'Left' ? (a.left - b.left) / z + box.scrollLeft - box.clientLeft : (a.top - b.top) / z + box.scrollTop - box.clientTop; }

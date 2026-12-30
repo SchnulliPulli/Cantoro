@@ -35,16 +35,18 @@ function curve(slur, rules, own, place) {
   }
   // a tie on the same side lies between the heads and the slur
   for (const e of S) for (const v of e.graphicalVoiceEntries) for (const g of v.notes) if (g.sourceNote.NoteTie && (stemOf(g) > 0) !== up) { const x = e.parentMeasure.PositionAndShape.RelativePosition.x + e.PositionAndShape.RelativePosition.x + 1.2; const t = (x - x0) / L; if (t > 0.05 && t < 0.95) { const y = e.parentMeasure.PositionAndShape.RelativePosition.y + v.PositionAndShape.RelativePosition.y + (up ? v.PositionAndShape.BorderTop : v.PositionAndShape.BorderBottom); N.push([t, (y - (y0 + (y1 - y0) * t)) * s + 1.2]); } }
-  const flat = Math.min(2.2, 0.65 + 0.06 * L), most = flat + 0.3 + 0.06 * L;
+  const flat = Math.min(2.2, 0.65 + 0.06 * L), most = flat + Math.min(1.5, 0.3 + 0.06 * L), k = L < 6 ? 0.25 : L < 18 ? 0.22 : Math.max(0.07, 3.96 / L);
+  // a long slur rises at once and then runs flat: where along the curve a place lies
+  const along = (x) => { if (L < 18) return x; let a = 0, b = 1; for (let i = 0; i < 12; i++) { const t = (a + b) / 2; if (3 * k * t * (1 - t) ** 2 + 3 * (1 - k) * t * t * (1 - t) + t ** 3 < x) a = t; else b = t; } return (a + b) / 2; }, rise = (x) => { const t = along(x); return 3 * t * (1 - t); };
   // height of the control points; what a nice curve cannot clear, the whole slur moves away
   let c = flat, off = 0;
-  for (const [t, d] of N) c = Math.max(c, d / (3 * t * (1 - t)));
-  if (c > most) { c = most; for (const [t, d] of N) off = Math.max(off, d - 3 * t * (1 - t) * c); }
+  for (const [t, d] of N) c = Math.max(c, d / rise(t));
+  if (c > most) { c = most; for (const [t, d] of N) off = Math.max(off, d - rise(t) * c); }
   y0 += s * off; y1 += s * off;
-  const Pt = slur.bezierStartPt ? slur.bezierStartPt.constructor : a.PositionAndShape.RelativePosition.constructor, k = L < 6 ? 0.25 : 0.22, at = (t) => y0 + (y1 - y0) * t;
+  const Pt = slur.bezierStartPt ? slur.bezierStartPt.constructor : a.PositionAndShape.RelativePosition.constructor, at = (t) => y0 + (y1 - y0) * t;
   slur.bezierStartPt = new Pt(x0, y0); slur.bezierStartControlPt = new Pt(x0 + k * L, at(k) + s * c);
   slur.bezierEndControlPt = new Pt(x1 - k * L, at(1 - k) + s * c); slur.bezierEndPt = new Pt(x1, y1);
-  for (let i = Math.max(0, Math.floor(x0 * U)); i < Math.min(arr.length, Math.ceil(x1 * U)); i++) { const t = Math.max(0, Math.min(1, (i / U - x0) / L)), y = at(t) + s * 3 * t * (1 - t) * c; arr[i] = up ? Math.min(arr[i], y) : Math.max(arr[i], y); }
+  for (let i = Math.max(0, Math.floor(x0 * U)); i < Math.min(arr.length, Math.ceil(x1 * U)); i++) { const t = Math.max(0, Math.min(1, (i / U - x0) / L)), y = at(t) + s * rise(t) * c; arr[i] = up ? Math.min(arr[i], y) : Math.max(arr[i], y); }
   return true;
 }
 

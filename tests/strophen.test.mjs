@@ -4,6 +4,7 @@ import { allUnder, writeOut, info } from '../js/strophen.js';
 import { numbered, credit } from '../js/omrblock.js';
 import { wordsOver } from '../js/omrtext.js';
 import { measures } from '../js/editor.js';
+import { split } from '../js/verses.js';
 const q = (m, lyr, d = 'q', x = {}) => ({ d, dots: 0, rest: false, n: [{ m }], ...(lyr ? { lyr } : {}), ...x }), r = (d) => ({ d, dots: 0, rest: true, n: [] });
 const piece = (ev, o = {}) => ({ title: 'T', beats: 4, beatType: 4, fifths: 0, parts: [{ name: 'M', staves: [{ clef: 'G', ev }] }], ...o });
 const words = (sc, k = 'lyr') => sc.parts[0].staves[0].ev.filter((e) => e[k]).map((e) => e[k].replace(/\u00a0/g, ' ')).join(' ');
@@ -30,5 +31,8 @@ const song = () => piece([q(60, 'Al-'), q(62, 'le'), q(64, 'Vö-'), q(65, 'gel')
   const res = { staves: [100, 200, 500, 600].map(staff), systems: [{ staves: [0, 1] }, { staves: [2, 3] }] }, row = (y) => xs.map((x, i) => ({ t: ['ihr', 'Kin', 'der', 'lein', 'kom', 'met', 'doch', 'all', 'zur', 'Krip'][i], c: 95, x0: x - 12, x1: x + 12, y0: y, y1: y + 12 }));
   assert.deepEqual(wordsOver([...row(65), ...row(465)], res, S).map((o) => [o.i, Math.round(o.up)]), [[0, 3], [2, 3]]);
   assert.deepEqual(wordsOver([...row(165), ...row(565)], res, S), []); assert.deepEqual(wordsOver(row(465), res, S), []);
+}
+{ // the imprint of a publisher is no verse, a verse with "rechte" and "Verlag"-free words is one
+  assert.equal(split('3. Erscheint in der Reihe Chorhefte, herausgegeben von A. Probe Copyright 2013 Muster Music').length, 0); assert.equal(split('2. Das ist der rechte Weg,\nden wir gehen.\n\n3. Und noch einmal.').length, 2);
 }
 console.log('strophen: ok');

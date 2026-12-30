@@ -62,7 +62,7 @@ export function setupPult({ box, engine, settings, save, ico, esc, toast, kv, in
   function fxSet() { if (!fx) return; const t = engine.ctx.currentTime, f = S.filter || 0, g = (p, v) => p.setTargetAtTime(v, t, 0.02); g(fx.lp.frequency, f < -0.02 ? 20000 * Math.pow(0.008, -f) : 20000); g(fx.hp.frequency, f > 0.02 ? 20 * Math.pow(300, f) : 10); g(fx.send.gain, (S.echo || 0) * 0.8); g(fx.del.delayTime, Math.min(2.4, tick() * (S.echoT || 36))); g(fx.rs.gain, (S.hall || 0) * 1.4); }
   /** one sound; returns how to end it. o: { semi, sl: slice } */
   function voice(p, vel, t, o = {}) {
-    const F = chain(), semi = (p.semi || 0) + (o.semi || 0), was = [engine.out, engine.drumKit, engine.instrument]; let off = () => {};
+    const F = chain(), semi = (p.semi || 0) + (o.semi || 0), was = [engine.out, engine.drumKit, engine.instrument, engine.bus]; let off = () => {};
     if (p.cut) { const c = cutV.get(p.cut); if (c) c(t); }
     if (p.t === 'file') {
       const b = bufs.get(p.s); if (!b || b.then) { buffer(p.s).then(() => paint()).catch((e) => toast(e.message, 2500)); return off; }
@@ -70,8 +70,8 @@ export function setupPult({ box, engine, settings, save, ico, esc, toast, kv, in
       if (p.mode === 'loop' && o.sl == null) { s.loop = true; s.loopStart = A; s.loopEnd = A + D; s.start(t, A); } else { const end = t + D / s.playbackRate.value; s.start(t, A, D); g.gain.setValueAtTime(p.vol * vel, Math.max(t + 0.004, end - 0.006)); g.gain.linearRampToValueAtTime(0, end); }
       let done = false; s.onended = () => { done = true; }; off = (q) => { if (done) return; done = true; const w = Math.max(q, x.currentTime); try { g.gain.cancelScheduledValues(w); g.gain.setTargetAtTime(0, w, 0.012); s.stop(w + 0.09); } catch (z) { /* over */ } };
     } else try {
-      engine.out = F.inp; if (p.t === 'drum') { engine.drumKit = p.kit; engine.playDrum(p.m, Math.min(1, vel * p.vol), t); } else { engine.instrument = p.inst; const V = p.n.map((m) => engine.createVoice(Math.max(21, Math.min(108, m + semi)), Math.min(1, vel * p.vol * (p.n.length > 2 ? 0.75 : 0.95)), t)).filter(Boolean); V.forEach((v) => { v.channel = 'auto'; engine.allVoices.add(v); }); engine.limitPolyphony(); let done = false; off = (q) => { if (done) return; done = true; V.forEach((v) => engine.releaseVoice(v, q)); }; if (p.mode === 'shot') { off(t + 0.9); } }
-    } finally { [engine.out, engine.drumKit, engine.instrument] = was; }
+      engine.out = F.inp; if (p.t === 'drum') { engine.drumKit = p.kit; engine.playDrum(p.m, Math.min(1, vel * p.vol), t); } else { engine.instrument = p.inst; engine.bus = F.inp; const V = p.n.map((m) => engine.createVoice(Math.max(21, Math.min(108, m + semi)), Math.min(1, vel * p.vol * (p.n.length > 2 ? 0.75 : 0.95)), t)).filter(Boolean); V.forEach((v) => { v.channel = 'auto'; engine.allVoices.add(v); }); engine.limitPolyphony(); let done = false; off = (q) => { if (done) return; done = true; V.forEach((v) => engine.releaseVoice(v, q)); }; if (p.mode === 'shot') { off(t + 0.9); } }
+    } finally { [engine.out, engine.drumKit, engine.instrument, engine.bus] = was; }
     if (p.cut) cutV.set(p.cut, off); return off;
   }
   // ---------- pads ----------

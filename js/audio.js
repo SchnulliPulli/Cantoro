@@ -48,6 +48,7 @@ function holdAt(param, t) {
 }
 
 // how hard a key was struck changes the tone, not only the level: velocity in the middle of each recorded step
+const FADES = /^(grand|piano|epiano|harpsichord|guitar|vibes|pizz|harp|timpani|glocken|marimba|xylophone)$/;
 const TOUCH = { 2: 0.3, 5: 0.46, 8: 0.64, 12: 0.8, 16: 0.96 };
 const SHELF = 38; // dB of brightness per unit of velocity between two recorded steps
 const mem = navigator.deviceMemory || (handheld ? 4 : 8);
@@ -214,7 +215,8 @@ export class AudioEngine {
       this.clip = ctx.createWaveShaper();
       this.clip.curve = softClipCurve();
       this.clip.oversample = stable ? 'none' : '2x';
-      this.bus = ctx.createGain(); // all voices go here
+      this.bus = this.main = ctx.createGain(); // all voices go here
+      this.desk = null; if (!this.offline) this.openDesk();
       this.dry = ctx.createGain();
       this.wet = ctx.createGain();
       this.convolver = ctx.createConvolver();
@@ -238,6 +240,31 @@ export class AudioEngine {
   }
 
   // a second engine that renders into a file instead of the speaker, with the same sound settings
+  /** one mixer for all sampled notes (js/mischer.js); until it is there, or without it, every note has nodes of its own */
+  async openDesk(room = handheld ? 60e6 : 160e6) {
+    const ctx = this.ctx; if (!ctx.audioWorklet || this.noDesk) return;
+    try { const { Desk, place, biquad } = await import('./mischer.js'), d = await Desk.open(ctx, this.main, room); if (!d || ctx !== this.ctx) return; d.place = place; d.biquad = biquad; d.node.onprocessorerror = () => { if (this.desk === d) { this.desk = null; this.noDesk = true; } }; this.desk = d; } catch (e) { console.warn('mixer', e); }
+  }
+  /** a sampled note for the mixer; null: this sound is made of nodes. n: how many notes begin together */
+  deskVoice(midi, vel, t, key) {
+    const D = this.desk, inst = this.instrument, x = this.x || {}, sr = this.ctx.sampleRate, amp = 0.15 + 0.95 * Math.pow(vel, 1.6), parts = [], tcs = [], f = inst === 'grand' ? null : this.fonts && this.fonts.get(inst);
+    const add = (b, sec, rate, o) => parts.push({ buffer: b, rate: (rate * b.sampleRate) / sr, off: Math.max(0, sec * b.sampleRate), ls: 0, le: 0, peak: 1, a: 0.003, hold: 0, sus: 1, dtc: 0, dl: 0, fl: null, ...o });
+    let still = true, gain = amp;
+    if (inst === 'grand') {
+      if (this.sampleState !== 'ready') return null; const [step, sm, buf] = this.strokeOf(midi, vel);
+      add(buf, this.lead.get(buf) || 0, this.freq(midi) / mtof(sm), { M: D.place(buf.numberOfChannels, [x.pan || null]), fl: this.touch.size ? D.biquad('highshelf', Math.min(7000, Math.max(1100, 3 * mtof(midi))), sr, 0, Math.max(-9, Math.min(7, (vel - TOUCH[step]) * SHELF))) : D.biquad('lowpass', 1200 + 16000 * vel * vel, sr, 1) }); tcs.push(midi > 88 ? 0.25 : 0.09);
+    } else {
+      if (!f || !f.zones) return null; still = FADES.test(inst); gain = f.gain * amp;
+      for (const z of this.pickZones(f.zones, midi, vel)) {
+        const [dl, at, ho, de, su, re] = z.env, b = z.buf, soft = x.leg && z.loop, fc = z.fc * (0.4 + 0.75 * vel), fall = de > 0 && su > 0;
+        add(b, z.off + (soft && z.ls > 0.12 ? 0.04 : 0), (z.scale === 100 ? this.freq(midi) / mtof(z.root) : Math.pow(2, ((midi - z.root) * z.scale) / 1200)) * Math.pow(2, z.cents / 1200), {
+          ls: z.loop ? z.ls * b.sampleRate : 0, le: z.loop ? Math.min(b.length, z.le * b.sampleRate) : 0, peak: Math.pow(10, z.db / 20), a: Math.max(soft ? 0.07 : 0.003, Math.min(at, 0.35)), hold: ho, sus: fall ? (su >= 96 ? 0 : Math.pow(10, -su / 20)) : 1, dtc: fall ? Math.max(0.01, de * 0.087) : 0, dl,
+          M: D.place(b.numberOfChannels, [Math.abs(z.pan) > 0.02 ? z.pan * 0.8 : null, x.pan || null]), fl: fc < 15000 ? D.biquad('lowpass', Math.max(300, fc), sr, 0.3) : null });
+        tcs.push(Math.max(0.03, Math.min(0.6, re * 0.087)));
+      }
+    }
+    return D.note(key, t, gain * (x.g || 1), x.env && !still ? x.env : null, parts, tcs);
+  }
   offlineCopy(seconds, sampleRate = 44100) {
     const e = new AudioEngine();
     e.offline = true;
@@ -600,7 +627,7 @@ export class AudioEngine {
 
   limitPolyphony() {
     if (this.offline) return;
-    const max = this.perf === 'stable' ? 48 : 96;
+    const max = this.desk ? 128 : this.perf === 'stable' ? 48 : 96;
     if (this.allVoices.size <= max) return;
     const now = this.ctx.currentTime;
     // free fading tails first (already released), then the oldest still sounding notes –
@@ -688,6 +715,10 @@ export class AudioEngine {
       }
     }
     const key = Math.round(t * 80); // notes within ~12 ms belong together
+    if (this.desk && this.bus === this.main && (this.instrument === 'grand' || isSampled(this.instrument))) {
+      const G = this.desk.groups; let c = G.get(key); const v = this.deskVoice(midi, vel, t, key);
+      if (v) { if (!c) { G.set(key, c = { n: 0 }); if (G.size > 64) for (const k of G.keys()) { if (k < Math.round(now * 80) - 80) G.delete(k); } } c.n++; this.desk.group(key, Math.pow(c.n, -0.35), t <= now + 0.003); return v; }
+    }
     if (this.offline) return this.offlineVoice(midi, vel, t, key);
     let c = this.chordNodes.get(key);
     if (!c) { c = { t, n: 0, live: 0, node: this.ctx.createGain() }; c.node.connect(this.bus); this.chordNodes.set(key, c); }
@@ -730,7 +761,7 @@ export class AudioEngine {
       const x = this.x, keep = this.bus, p = this.ctx.createStereoPanner(); p.pan.value = x.pan; p.connect(keep); this.x = { ...x, pan: 0 }; this.bus = p;
       try { return this.createVoiceRaw(midi, vel, t); } finally { this.bus = keep; this.x = x; }
     }
-    const x = this.x, inst = this.instrument, still = /^(grand|piano|epiano|harpsichord|guitar|vibes|pizz|harp|timpani|glocken|marimba|xylophone)$/.test(inst); // sounds that die away by themselves cannot swell
+    const x = this.x, inst = this.instrument, still = FADES.test(inst); // sounds that die away by themselves cannot swell
     if (!x || (Math.abs(x.g - 1) < 0.01 && (!x.env || still))) return this.voiceOf(midi, vel, t);
     const g = this.ctx.createGain(), keep = this.bus; g.connect(keep);
     g.gain.value = x.g;

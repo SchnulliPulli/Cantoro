@@ -7,7 +7,7 @@ import { handheld, breath, patience } from './omrcore.js';
 import { gentle } from './omrnet.js';
 import { person, people } from './meta.js';
 import { jumps } from './omrsprung.js';
-import { flatten, songsOf, credit, strokes, verse, alike, paragraphs } from './omrblock.js';
+import { flatten, songsOf, credit, strokes, verse, alike, paragraphs, IMPRINT } from './omrblock.js';
 const BASE = new URL('../vendor/tesseract/', import.meta.url).href;
 // several readers side by side: the rows of a page do not depend on each other
 const most = () => (gentle.on ? 1 : handheld ? ((navigator.deviceMemory || 4) >= 8 && navigator.hardwareConcurrency >= 6 ? 2 : 1) : Math.max(1, Math.min((navigator.hardwareConcurrency || 2) - 1, (navigator.deviceMemory || 8) < 4 ? 1 : (navigator.deviceMemory || 8) < 8 || navigator.hardwareConcurrency < 8 ? 3 : navigator.hardwareConcurrency < 12 ? 4 : 5)));
@@ -532,6 +532,9 @@ async function outside(out, res, st, full, k, S, S0, z, scale, A0, T) {
       const gap = A0.filter((q) => q.c > 40 && q.x0 > l.x1 - hh * 0.3 && q.x1 < o.x0 + hh * 0.3 && Math.abs(y(q) - y(e)) < hh * 0.8).sort((p, q) => p.x0 - q.x0); L.splice(L.indexOf(o), 1); l.w.push(...gap, ...o.w); l.x1 = o.x1; l.t = [l.t, ...gap.map((q) => q.t), o.t].join(' '); l.y0 = Math.min(l.y0, o.y0); l.y1 = Math.max(l.y1, o.y1);
     }
     for (const l of [...L]) { const c = credit(l.t); if (c) { L.splice(L.indexOf(l), 1); (out.credits = out.credits || []).push({ after: gi, ...c }); } }
+    // what the publisher prints below the notes (series, copyright, address, order number) belongs to no verse
+    let print = false; for (const l of [...L]) if (IMPRINT.test(l.t) || /\b(?:cover|photo|foto|satz und layout|notensatz)\s*:|\bincorporated\b|\bpublishing\b|(?:\b(?:intro|verse?|chorus|refrain|bridge|coda|strophe)\b.*){3}/i.test(l.t)) { L.splice(L.indexOf(l), 1); print = true; }
+    if (L.length < 1) continue;
     const run = await paragraphs(L, h, (v, y) => v / k - (y ? F.y0 : F.x0), async (a0, b0, a1, b1) => (await words(cutSoft(F, a0, b0, a1, b1, Math.max(1, Math.min(3.4, 38 / h))), 7)).filter((q) => q.c > 0 || /\p{L}/u.test(q.t)).map((q) => ({ ...q, x0: q.x0 * k, x1: q.x1 * k })));
     if (run && run.length) { for (const q of run) all.push({ no: q.no, after: gi, poem: true, t: verse(q.T), x0: Math.min(...L.map((l) => l.x0)), x1: Math.max(...L.map((l) => l.x1)), y0: (q.y0 + F.y0) * k, y1: (q.y1 + F.y0) * k }); continue; }
     const G = [];
@@ -541,8 +544,8 @@ async function outside(out, res, st, full, k, S, S0, z, scale, A0, T) {
     }
     for (const g of G) {
       const T = g.l.map((l) => l.t), txt = T.join('\n'), no = g.num && /^\d/.test(g.num[0]) ? +g.num[1] : 0, wide = (g.x1 - g.x0) / (full.w * k);
-      if (/©|copyright|verlag|edition|genehmigung|rechte|www\.|isbn|all rights|^\W{0,2}a\s?vailable (?:for|separately|from|in)\b|instrumental pa[ck]|\bincludes parts\b|erhältlich|aufführungsmaterial/im.test(txt) || letters(txt) < 12) continue;
-      const poem = strokes(txt) > 1; if (!g.num && !poem && (g.l.length < 3 || wide > 0.75)) continue; // a remark, no verse
+      if (/©|copyright|verlag|edition|genehmigung|(?:alle|mit) rechten? (?:vorb|bei)|www\.|isbn|all rights|^\W{0,2}a\s?vailable (?:for|separately|from|in)\b|instrumental pa[ck]|\bincludes parts\b|erhältlich|aufführungsmaterial/im.test(txt) || letters(txt) < 12) continue;
+      const poem = strokes(txt) > 1; if (!g.num && !poem && (print || g.l.length < 3 || wide > 0.75)) continue; // a remark, no verse
       T[0] = no ? T[0].slice(g.num[0].length) : poem ? T[0].replace(/^\d{1,2}\s+(?=\p{Lu})/u, '') : T[0]; all.push({ no, after: gi, t: poem ? verse(T) : T.join('\n'), x0: g.x0, x1: g.x1, y0: Math.min(...g.l.map((l) => l.y0)), y1: Math.max(...g.l.map((l) => l.y1)) });
     }
   }

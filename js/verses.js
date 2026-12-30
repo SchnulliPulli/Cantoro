@@ -2,8 +2,9 @@
 // at the end of the last page, and set under the notes on request.
 import { syllables } from './omrscore.js';
 import { VKEY } from './editor.js';
+import { IMPRINT } from './omrblock.js';
 
-export const split = (t) => (t || '').replace(/\r/g, '').split(/\n[ \t]*\n+/).map((s) => s.trim()).filter(Boolean);
+export const split = (t) => (t || '').replace(/\r/g, '').split(/\n[ \t]*\n+/).map((s) => s.trim()).filter((s) => s && !(IMPRINT.test(s.split('\n')[0]) || (s.match(new RegExp(IMPRINT.source, 'gi')) || []).length > 1));
 const no = (s) => +(/^(\d{1,2})[.)]/.exec(s) || [])[1] || 0;
 /** the text out of a MusicXML file, without reading all of it */
 export function ofXml(xml) { const m = /<miscellaneous-field name="verses">([\s\S]*?)<\/miscellaneous-field>/.exec(xml || ''); if (!m) return ''; const e = document.createElement('textarea'); e.innerHTML = m[1]; return e.value; }

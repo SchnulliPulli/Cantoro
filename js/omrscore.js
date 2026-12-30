@@ -1003,7 +1003,6 @@ export function toScoreNet(results, { title = 'Erkannte Noten', spans = null } =
     const to = (k) => k + claps.filter((c) => c.k <= k).length, sc = out.scan, at = new Map(claps.map((c) => [c.k, to(c.k) - 1]));
     sc.doubt.forEach((d) => { d[0] = to(d[0]); }); sc.heads.forEach((h) => { h[0] = to(h[0]); }); out.scan.alt = Object.fromEntries(Object.entries(alt).map(([q, v]) => { const [k, i] = q.split(':'); return [to(+k) + ':' + i, v]; }));
     M.forEach((m, i) => { const b = bars[i]; if (!b) return; const sy = all[m.sys], pg = sy.r.systems.findIndex((q) => q.staves === sy.idx); for (let q = 3; q < b.length; q++) b[q][0] = to(b[q][0]); for (const r of sy.r.rhythm || []) if (r.sys === pg && at.has(sy.at[sy.idx.indexOf(r.above)])) b.push([at.get(sy.at[sy.idx.indexOf(r.above)]), Math.round(r.y - r.S * 2), Math.round(r.y + r.S * 2)]); });
-    if (claps.some((c) => c.part.staves[0].ev.filter((e) => !e.rest).length) && M.length > 8) out.layout = { ...(out.layout || {}), hide: true, hideTop: true }; // they are printed only where somebody claps
     const Q = []; P.forEach((p, k) => { const c = claps.find((o) => o.k === k); if (c) Q.push(c.part); Q.push(p); }); if (claps.length > 1) claps.forEach((c) => { c.part.name = 'Klatschen ' + (P[c.k].abbr || P[c.k].name); }); out.parts = Q;
   } else if (claps.length) out.parts = [...claps.map((c) => c.part), ...P];
   return out;

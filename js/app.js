@@ -1532,10 +1532,21 @@ $('playChips').addEventListener('dblclick', (e) => {
 
 let saveT;
 // voices that rest through a whole line are left out (kept with the piece, the same for Notensatz, PDF and here)
-function hideIn(p) { // without a choice: voices that rest through a whole line are left out there (lines for clapping also in the first)
-  const l = (p && p.settings && p.settings.layout) || {}, clap = l.hide == null && /<staff-lines>1<\/staff-lines>/.test(curXml || '') && (curXml.match(/<score-part /g) || []).length > 2; score.hide = { hide: l.hide ?? true, hideTop: clap || !!l.hideTop }; $('vmHide').checked = !!score.hide.hide;
+function hideIn(p) { // without a choice only lines for clapping are left out where nobody claps; before voices of a choir go, the app asks (askHide)
+  const l = (p && p.settings && p.settings.layout) || {}; score.hide = { hide: l.hide, hideTop: !!l.hideTop }; $('vmHide').checked = !!l.hide;
 }
-$('vmHide').onchange = () => { const on = $('vmHide').checked, l = { ...((currentPiece && currentPiece.settings && currentPiece.settings.layout) || {}), hide: on }; savePieceSettings({ layout: l }); score.hide = { hide: on, hideTop: !!l.hideTop }; score.redrawSoon(50); };
+function setHideIn(on) { const l = { ...((currentPiece && currentPiece.settings && currentPiece.settings.layout) || {}), hide: on }; savePieceSettings({ layout: l }); $('vmHide').checked = on; score.hide = { hide: on, hideTop: !!l.hideTop }; score.redrawSoon(50); }
+$('vmHide').onchange = () => setHideIn($('vmHide').checked);
+// voices rest through whole lines: asked once for every piece, the answer is kept with it
+let restNo = null;
+function askHide() {
+  const ed = activeTab === 'edit', id = ed ? editor.sc : currentPiece, old = document.querySelector('.rest-ask');
+  const want = id && restNo !== id && !score.active && (ed ? editor.sc.parts.length > 1 && editor.asksHide() : activeTab === 'score' && score.hide && score.hide.hide == null && score.osmd && score.osmd.EngravingRules.RestSeen > 0);
+  if (!want || document.querySelector('.modal:not(.hidden)')) { if (old && !want) old.remove(); return; } if (old) return;
+  const d = document.createElement('div'); d.className = 'rest-ask'; d.setAttribute('role', 'group'); d.innerHTML = '<span>Stimmen ausblenden, solange sie Pause haben?</span><button class="btn primary" data-r="1">Ausblenden</button><button class="btn" data-r="0">Alle zeigen</button>';
+  d.addEventListener('click', (e) => { const b = e.target.closest('[data-r]'); if (!b) return; restNo = id; d.remove(); const on = b.dataset.r === '1'; if (ed) editor.setEmpty(on); else setHideIn(on); }); document.body.append(d);
+}
+setInterval(() => { if (!document.hidden) askHide(); }, 1500);
 function savePieceSettings(patch) {
   if (!currentPiece || currentPiece.kind !== 'file') return;
   currentPiece.settings = { ...(currentPiece.settings || {}), ...patch };

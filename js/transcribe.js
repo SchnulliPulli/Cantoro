@@ -278,7 +278,7 @@ export function toBeat(beats, s) {
 }
 
 // where beat 1 is: the beat class (mod the bar) with the strongest and lowest attacks
-function downbeat(notes, beats, n) {
+export function downbeat(notes, beats, n) {
   if (n < 2) return 0;
   const sc = new Array(n).fill(0);
   for (const x of notes) {

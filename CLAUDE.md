@@ -68,7 +68,7 @@ Quintolen, Sextolen, Septolen (`e.tup` = 5, 6, 7): `beamLinks` in `js/omrbalken.
 - Handy hochkant: wenige, kleine Knöpfe, möglichst viel Platz für Noten.
 - Notensatz am PC (Maus, ab 1241 Pixel Breite): Menüband über dem Blatt wie in Word (`#app.band`, `applySide` in `js/app.js`, `settings.edBand`), jeder Reiter ohne Scrollen; Handy, Tablet und schmale Fenster wie bisher.
 - Lesen im Hintergrund: `omrBgSync` (Anzeige) und `omrEnd` (Fenster mit „Prüfen“) in `js/app.js`, nie über offenen Noten im Bereich Noten.
-- Pausierende Stimmen sind ohne eigene Wahl ausgeblendet (`hideIn` in `js/app.js`, `restHide` in `js/leerzeilen.js`).
+- Pausierende Stimmen werden nie von selbst ausgeblendet: `askHide` in `js/app.js` fragt einmal je Stück (`layout.hide` true, false; ohne Antwort `null`). Nur Klatschzeilen (eine Linie) fallen ohne Frage weg, wo niemand klatscht, auch in der ersten Zeile (`hideRule` in `js/leerzeilen.js`).
 - Notensatz: Alles, was aus der App herausgeht, steht nur unter „Stück → Exportieren und drucken“ (`exTab` in `js/app.js`). Neu, Öffnen und Speichern nur im Menü „Stück“.
 - Metronom in Noten: Fenster `js/metrofenster.js` (gemerkt in `rec.view.mt`), langes Drücken auf den Knopf, die laufenden Punkte oder „Einstellen …“ unter Mitlaufen.
 - Menüs und Fenster überdecken sich nicht. Einfach und Profi gibt es nur in den Übe-Optionen (Presets oder alle Einstellungen).
@@ -96,6 +96,9 @@ Um das Blatt ist es immer schwarz. `js/rand.js` findet den bedruckten Teil einer
 
 ## Sicherung und Abgleich
 Ordner (`syncNow` in `js/data.js`) und Abgleich (`js/syncore.js`) geben Gelöschtes weiter. Fehlen auf einmal viele Stücke (`tooMany`), halten beide an und `manyGone` in `js/app.js` fragt. Diese Bremse nie umgehen.
+
+## Mischer
+`js/mischer.js` (AudioWorklet) rechnet beim Hören alle Töne aus Aufnahmen in einem Zug (`deskVoice` in `js/audio.js`), klingt wie die Bausteine des Browsers und braucht einen Bruchteil davon. Ausgegebene Dateien, künstliche Klänge und das Pad-Pult laufen weiter über Bausteine. Was in `fontVoice` oder `sampleVoice` geändert wird, muss auch in `deskVoice` stehen (Test: `node tests/mischer.test.mjs`).
 
 ## Klang je Stimme
 `js/orchester.js` (Besetzungen, Sitzplätze, Fenster für Üben und Notensatz; Test: `node tests/orchester.test.mjs`). Im Stück an der Zeile: `s.snd`, `s.vol`, `s.pan`, in MusicXML als `virtual-library` „Cantoro“ mit `midi-instrument` (`soundXml`, `soundsIn` in `js/editor.js`). Üben übernimmt sie einmal, danach gilt `rec.settings.mix` (`fs` = zuletzt übernommene Fassung). Neue Klänge: `BUNDLED` und `BY_NAME` in `js/sounds.js`, `INSTRUMENTS` in `js/audio.js`, `PROG` in `js/editor.js`.

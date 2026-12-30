@@ -45,6 +45,8 @@ export function flatten(full, x0, y0, x1, y1, h) {
   return { gray: out, w, h: H, x0, y0 };
 }
 
+/** what a publisher prints below the notes is no verse */
+export const IMPRINT = /©|copyright|all righ[a-z]+ res|\bmusic publishing|universal[a-z ]{0,12} music|\bmusikverlag|verlag\b|\berscheint in|herausgegeben von|\bwww\s?\.|\bisbn|genehmigung (?:des|der|von)|alle rechte vorb/i;
 const plain = (t) => t.toLowerCase().replace(/[^\p{L}]/gu, '');
 /** do two texts begin alike? For titles that are the first words of the song */
 export function alike(a, b) {

@@ -1,6 +1,12 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 237, items: [
+    'Viele Stimmen auf einmal: Der Player rechnet alle Töne jetzt in einem Zug zusammen und braucht dafür deutlich weniger Leistung. Stücke mit acht und mehr Stimmen sollen damit auch am Handy ohne Aussetzer laufen.',
+    'Stimmen mit Pause werden nicht mehr von selbst ausgeblendet: Cantoro fragt einmal je Stück und merkt sich die Antwort. Zeilen zum Klatschen stehen nur noch dort, wo wirklich geklatscht wird, auch am Anfang des Stücks.',
+    'Lange Bindebögen sind flacher, Taktzahlen bleiben dadurch dicht am Blatt. Angaben des Verlags unter den Noten werden nicht mehr als Strophe gelesen, auch bei schon gelesenen Stücken.',
+    'Liegen zwei Sprungknöpfe dicht beieinander, überdecken sie sich nicht mehr.',
+  ] },
   { v: 236, items: [
     'Notensatz, Schlagzeug: 23 fertige Rhythmen von Rock bis Samba, dazu Fills fürs Taktende. Eigene Takte lassen sich als Rhythmus merken.',
     'Neue Schlagarten: betont, leise (Ghost Note), Wirbel, Flam und Drag. Sie werden gezeichnet und gespielt.',
