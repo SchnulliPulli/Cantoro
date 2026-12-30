@@ -26,7 +26,7 @@ export async function sheet(sc0, o = {}) {
   if (own && o.only && V.length > 1) { sc = partScore(sc, partUnits(sc)[o.voice]); map = own.gis; }
   const lay = layoutOf(sc), opt = { geo: true, zoom: lay.zoom * (o.size || 1) };
   if (o.screen) { // a page is as large as the screen: big notes, no margins to speak of
-    const [w, h] = o.screen, k = w < 600 ? 0.72 : w < 900 ? 0.86 : 1; opt.paper = [(w * 595.28) / 794, (h * 595.28) / 794]; opt.zoom = k * (o.size || 1); opt.lay = { format: 'A4_P', mx: w < 600 ? 2.5 : 6, my: w < 600 ? 3 : 6, mpl: 0, lps: 0, bpp: 0, pageNo: false, foot: '', tsize: w < 600 ? 0.75 : 1 };
+    const [w, h] = o.screen, k = w < 600 ? 0.72 : w < 900 ? 0.86 : 1; opt.paper = [(w * 595.28) / 794, (h * 595.28) / 794]; opt.zoom = k * (o.size || 1); opt.lay = { format: 'A4_P', mx: w < 600 ? 2.5 : 6, my: w < 600 ? 3 : 6, mpl: 0, lps: 0, bpp: 0, pageNo: false, foot: '', tsize: w < 600 ? 0.75 : 1, ...lay.scr }; // scr: set for the screen (js/notenform.js)
   }
   const at = idOf(`${localStorage.getItem('cantoro-ver') || ''}|${FOOT.mark ? '' : 'o'}|${key}`), had = await take(at); let P = had && had.pages; if (!P) { P = await _render.pages(sc, opt); setTimeout(() => keepSheet(at, P, P.geo), 1500); }
   const geo = (had ? had.geo : P.geo).map((b) => b && { ...b, st: Object.fromEntries(Object.entries(b.st).map(([g, v]) => [map ? map[g] ?? g : g, v])) });

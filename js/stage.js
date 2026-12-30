@@ -1,5 +1,6 @@
 // Playing from PDFs and pictures: pages in any order, turned and cut · places and jumps · running along by time,
 // with a recording or the metronome · pedal and key assignment. The viewer itself is docview.js.
+import { setupForm } from './notenform.js';
 import { Metronome } from './tools.js';
 import { setupMetro } from './metrofenster.js';
 import { setupMore, MORE_ACTIONS, ranges } from './stagemore.js';
@@ -192,7 +193,7 @@ export function setupStage({ view: V, engine, store, pieces, settings, save, pop
   function view(btn) {
     const cur = settings.paper || '', S = sheet(), Z = sing.size();
     pop(btn, [...(S ? ['Noten', ['file', 'Als Blatt Papier', '', () => sing.paper('page'), !sing.fit()], ['expand', 'An den Bildschirm angepasst', '', () => sing.paper('fit'), sing.fit()], ['zoomin', 'Noten größer', Math.round(Z * 100) + ' %', () => sing.size(Z * 1.15)], ['zoomout', 'Noten kleiner', '', () => sing.size(Z / 1.15)]] : []),'Blättern', ...MODES.map(([k, t, i]) => [i, t, '', () => { const two = V.now === 'two' && V.mode !== 'two' && k !== 'two'; if (two) { settings.pair = false; save(); toast('Im Querformat steht jetzt auch nur noch eine Seite.', 2600); } V.setMode(k); }, V.mode === k]), ['cols', 'Im Querformat zwei Seiten', 'große Bildschirme', () => { settings.pair = settings.pair === false; save(); V.setMode(V.mode); if (settings.pair && V.now !== 'two') toast('Zwei Seiten erscheinen, sobald ein großer Bildschirm quer liegt.', 2800); }, settings.pair !== false], 'Papier', ...LOOKS.map(([k, t]) => ['file', t, '', () => look(k), cur === k]), '-',
-      ...(V.rec.score ? [['sliders', 'Seite einrichten …', '', () => sing.pdf(true)]] : []), ['clock', 'Uhrzeit beim Aufführen', '', () => { settings.singClock = !clockOn(); save(); tick(); }, clockOn()], ['layers', 'Seiten ordnen, einfügen, entfernen …', '', () => pagesDialog()], ...(S && sing.fit() || V.rec.words ? [] : [['crop', 'Ränder …', '', () => setTimeout(() => trimMenu(btn), 0)]]), ...(V.rec.sheet ? [] : [['sun', 'Scan aufhellen (weißer Grund)', '', () => { V.saveView({ clean: V.view.clean ? null : 1 }); clean(); }, !!V.view.clean]])]);
+      ...(V.rec.score ? [['text', 'Noten formatieren …', '', () => V.extra.form()], ['sliders', 'Seite einrichten …', '', () => sing.pdf(true)]] : []), ['clock', 'Uhrzeit beim Aufführen', '', () => { settings.singClock = !clockOn(); save(); tick(); }, clockOn()], ['layers', 'Seiten ordnen, einfügen, entfernen …', '', () => pagesDialog()], ...(S && sing.fit() || V.rec.words ? [] : [['crop', 'Ränder …', '', () => setTimeout(() => trimMenu(btn), 0)]]), ...(V.rec.sheet ? [] : [['sun', 'Scan aufhellen (weißer Grund)', '', () => { V.saveView({ clean: V.view.clean ? null : 1 }); clean(); }, !!V.view.clean]])]);
   }
   const clean = () => root.classList.toggle('clean', !!V.view.clean && !V.rec.sheet)
   // ---------- running along ----------
@@ -373,13 +374,16 @@ export function setupStage({ view: V, engine, store, pieces, settings, save, pop
   const tick = () => { if (!clockOn()) { clock2.classList.add('hidden'); return; } const t = new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }); clock2.textContent = t; clock2.classList.remove('hidden'); }; tick(); setInterval(tick, 5000);
   const more = setupMore({ pieces, V, R, act, small, metro, mt, bpm, beats, hush, tonesNow: () => { const S = sheet(); return S ? sing.tones(S.sc, tb.classList.contains('hidden') ? 0 : tm) : (V.view.tones || []).map(([name, midi]) => ({ name, midi })); }, nameOf, ring, store, settings, save, pop, dialog, toast, esc, ico, look, song, sing: { ...sing, actions: () => ACTIONS }, playTrack, pedalDialog });
   more.order = () => pagesDialog(); more.pickAt = pickAt; more.setJump = setJump; more.linkMenu = linkMenu;
+  // notes that are set by the app itself: their size and spacing, right on the sheet
+  const form = setupForm(root, { ico, fit: () => sing.fit(), paper: (k) => sing.paper(k), size: (v) => sing.size(v), get: () => sing.layGet(), set: (l) => sing.laySet(l), more: () => sing.pdf(true) });
   V.extra = {
+    form: () => { box.classList.add('hidden'); tb.classList.add('hidden'); form.open(); },
     linkMenu, press: (on) => { settings.penPress = on; save(); },
-    overview: more.overview, layers: more.layers, use: more.use, sets: more.sets, files: more.files, note: more.note, btns: more.btns, send: more.send, find: more.find, penStay: more.penStay, act: (a) => act(a), edited: (on) => { more.edited(); if (on) { box.classList.add('hidden'); tb.classList.add('hidden'); } }, over: more.over, zone: more.zone, fingers: more.fingers, face: more.face, pageNo: more.pageNo, perfed: more.perfed,
+    overview: more.overview, layers: more.layers, use: more.use, sets: more.sets, files: more.files, note: more.note, btns: more.btns, send: more.send, find: more.find, penStay: more.penStay, act: (a) => act(a), edited: (on) => { more.edited(); if (on) { form.open(false); box.classList.add('hidden'); tb.classList.add('hidden'); } }, over: more.over, zone: more.zone, fingers: more.fingers, face: more.face, pageNo: more.pageNo, perfed: more.perfed,
     tones: tonesPanel, voice, view, marks, run: () => { if (box.classList.toggle('hidden')) return; tb.classList.add('hidden'); draw(); },
     key: (e) => { const a = !e.ctrlKey && !e.metaKey && !e.altKey && keys()[e.key]; return a ? e.repeat || twice(a) || act(a) : false; }, twice,
-    esc: () => { if (pickEnd) { pickEnd(null); return true; } if (!tb.classList.contains('hidden')) { tb.classList.add('hidden'); return true; } if (box.classList.contains('hidden')) return false; box.classList.add('hidden'); return true; },
-    ready, opened: () => { clean(); more.opened(); trimRest(); V.enter(); V.toWant(); tb.classList.add('hidden'); R.t = 0; R.pg = null; R.learn = null; loadAudio().then(() => { if (!box.classList.contains('hidden')) draw(); if (V.view.autoplay && R.audio && !R.on) start(); }); },
+    esc: () => { if (form.shown()) { form.open(false); return true; } if (pickEnd) { pickEnd(null); return true; } if (!tb.classList.contains('hidden')) { tb.classList.add('hidden'); return true; } if (box.classList.contains('hidden')) return false; box.classList.add('hidden'); return true; },
+    ready, opened: () => { root.classList.toggle('noform', !V.rec.score); if (!V.rec.score) form.open(false); clean(); more.opened(); trimRest(); V.enter(); V.toWant(); tb.classList.add('hidden'); R.t = 0; R.pg = null; R.learn = null; loadAudio().then(() => { if (!box.classList.contains('hidden')) draw(); if (V.view.autoplay && R.audio && !R.on) start(); }); },
     closing: () => { more.closing(); stop(); R.learn = null; dropAudio(); if (pickEnd) pickEnd(null); },
     halt: stop, staged: (on) => { more.quickHide(); more.over(false); if (on) { box.classList.add('hidden'); tb.classList.add('hidden'); } sing.stage(on); },
     turned: (cur) => { more.turned(); if (R.learn && R.on) R.learn.push({ t: +now().toFixed(2), pg: cur, ...(V.half ? { h: 1 } : {}) }); },

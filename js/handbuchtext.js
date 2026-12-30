@@ -120,6 +120,7 @@ Nach dem Öffnen bereitet die App alle Seiten im Hintergrund vor. Öffne ein lan
 - Seiten ordnen, drehen, einfügen und entfernen.
 
 **Halbe Seiten**: Oben steht schon die nächste Zeile, unten noch der Rest dieser Seite. So liest du beim Umblättern weiter.`],
+    ['Noten formatieren', 'Bei Stücken aus Notendateien (MusicXML, MuseScore, capella) und erkannten Noten steht oben **Format**: Notengröße, Takte je Zeile, Zeilen je Seite, Abstände, Liedtextgröße, Taktzahlen, Stimmennamen und pausierende Stimmen. Das Blatt ändert sich sofort. Als Papierseite und für den Bildschirm merkt sich die App eigene Werte. Alles Weitere (Papier, Ränder, Fußzeile) steht unter **Alle Einstellungen**.'],
     ['Anfangstöne', '**Töne** gibt für jede Stimme den ersten Ton an, nacheinander oder als Akkord, ab jedem Takt. Bei PDFs trägst du die Töne einmal ein, dann sind sie gespeichert.'],
     ['Meine Stimme', 'Bei spielbaren Noten hebst du deine Stimme farbig hervor oder zeigst nur sie. Das Stück lässt sich höher oder tiefer setzen.'],
     ['Mitlaufen und automatisch blättern', `Das Metronom dort zählt ein oder läuft durch. Bei **Schlag** wählst du, ob du es hörst, nur siehst oder (Handy und Tablet, nicht iPhone und iPad) nur spürst.

@@ -117,7 +117,7 @@ Mehr → Pads: `js/padpult.js` (Belegung, Klang, Schleife; Test: `node tests/pad
 ## PDF und Seiten, Transponieren
 Was unter den Noten steht (Seitenzahl, Fußzeile, Copyright, Fußnoten `e.fn`, Zeichen der App), kommt nur aus `js/fusszeile.js` (Test: `node tests/fusszeile.test.mjs`). Das Zeichen steht unter erkannten Noten (`sc.omr`, in MusicXML `cantoro-read`); abschalten lässt es sich nur in den Einstellungen unter „Kleingedrucktes“ (`settings.sign`), und das wird nirgends beworben.
 
-Die Seiteneinstellungen gibt es nur einmal (`#edPg` in `index.html`). `pdfDialog` in `js/app.js` hängt sie für Stücke aus Üben, Noten und Dateien in ein eigenes Fenster (`pgX` = das Stück darin). Gemerkt wird in `rec.settings.layout` und `layoutP`. Transponieren in Üben und Noten steht in `rec.settings.transpose`, die Datei bleibt unverändert.
+Die Seiteneinstellungen gibt es nur einmal (`#edPg` in `index.html`). `pdfDialog` in `js/app.js` hängt sie für Stücke aus Üben, Noten und Dateien in ein eigenes Fenster (`pgX` = das Stück darin). Gemerkt wird in `rec.settings.layout` und `layoutP`. In Noten ändert „Format“ (`js/notenform.js`, nur bei Stücken ohne PDF) dieselben Werte direkt am Blatt; was nur für „Bildschirm füllen“ gilt, steht in `layout.scr`. Transponieren in Üben und Noten steht in `rec.settings.transpose`, die Datei bleibt unverändert.
 
 Wenige Takte auf der letzten Seite: `squeeze` in `js/pagelay.js` (`layout.fit`) nimmt sie mit auf die Seite davor. Ohne Haken fragt `tailAsk` in `js/app.js` jedes Mal beim Speichern und Drucken, aber nur, wenn es passt.
 

@@ -141,6 +141,7 @@ export class DocView {
         <button class="dv-b" data-a="draw" title="Einzeichnen: Stift, Marker, Zeichen, Text (auch: Stift aufsetzen oder mit zwei Fingern tippen)">${ico('pen')}<span>Einzeichnen</span></button>
         <button class="dv-b" data-a="marks" title="Lesezeichen und Sprünge">${ico('pin')}<span>Lesezeichen</span></button>
         <button class="dv-b" data-a="klav" title="Kleines Klavier auf dem Blatt">${ico('piano')}<span>Klavier</span></button>
+        <button class="dv-b dv-fmt" data-a="form" title="Noten formatieren: Größe, Takte je Zeile, Abstände, Taktzahlen">${ico('text')}<span>Format</span></button>
         <button class="dv-b" data-a="view" title="Ansicht und Seiten">${ico('eye')}<span>Ansicht</span></button>
         <button class="dv-b dv-more" data-a="use" title="Notiz, Knöpfe, Drucken, Noten erkennen, Üben, Stimmgerät …">${ico('menu')}<span>Mehr</span></button>
         <button class="dv-b dv-full" data-a="show" title="Vollbild">${ico('expand')}</button>
@@ -743,7 +744,7 @@ export class DocView {
     else if (a === 'show' && this.stage) this.leave();
     else if (a === 'show') { this.setStage(true); if (this.stage && this.onShow) this.onShow(); }
     else if (a === 'perf') { this.setPerf(true); if (this.onShow) this.onShow(); }
-    else if (this.extra && typeof this.extra[a] === 'function' && /^(view|marks|run|tones|voice|layers|overview|lock|note|btns|recs|find|files|use|send|sets)$/.test(a)) this.extra[a](btn);
+    else if (this.extra && typeof this.extra[a] === 'function' && /^(view|form|marks|run|tones|voice|layers|overview|lock|note|btns|recs|find|files|use|send|sets)$/.test(a)) this.extra[a](btn);
     else if (a === 'clear') {
       const i = this.srcNow();
       const id = this.layer(), L = (this.ann[i] || []).filter((q) => (q.l || 0) !== id); if (L.length === (this.ann[i] || []).length) return;

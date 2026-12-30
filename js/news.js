@@ -1,6 +1,9 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 243, items: [
+    'Noten: Bei MusicXML, MuseScore, capella und erkannten Noten gibt es oben „Format“. Größe, Takte je Zeile, Abstände, Taktzahlen und Stimmennamen änderst du direkt am Blatt.',
+  ] },
   { v: 242, items: [
     'Notensatz: „Stück“ und „Ansicht“ sind jetzt Reiter statt Menüs. „Stück“ steht links von „Noten“.',
     'Notensatz: Alles zum Auswählen, Verschieben, Kopieren und Umformen liegt in einer eigenen Leiste.',

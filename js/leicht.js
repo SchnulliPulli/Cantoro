@@ -9,7 +9,7 @@ const OUT = `
   #tab-play .quick .stepper, #tab-play .quick #qScale, #scrollLock, #kbMetro, #helpBtn, #kbPc,
   #omrArtL, [data-orch], #exOrch, #dtAdd, #dtMore, #dtSide, #miniBtn, #tab-score .sel-wrap.mode, #measureMapRow,
   #libFilterBtn, #libWhere, #libFolders,
-  #docView [data-a=marks], #docView [data-a=klav], #docView [data-a=use], #docView [data-a=run], #docView [data-a=paste], #docView [data-a=layers], #docView .dv-t[data-t=shape], #docView .dv-t[data-t=pick], #docView .dv-star, #docView .dv-favs`;
+  #docView [data-a=form], #docView [data-a=marks], #docView [data-a=klav], #docView [data-a=use], #docView [data-a=run], #docView [data-a=paste], #docView [data-a=layers], #docView .dv-t[data-t=shape], #docView .dv-t[data-t=pick], #docView .dv-star, #docView .dv-favs`;
 // settings a beginner needs; all other rows and whole groups are hidden
 const KEEP = '#sLabels, #sNaming, #sStartKeys, #sPlayKeys, #sInst, #sVol, #turnBtn, #sWake, #sTheme, #tourBtn, #newsBtn, #installBtn2, #installRow, #dsBtn, #dsUp, #lgBtn, #dataFolderRow, #sEasy, [data-lite]';
 // what stays in the menus. A menu without any of these entries is shown as it is (sorting, choosing a folder …)

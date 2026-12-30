@@ -1710,6 +1710,14 @@ const stage = setupStage({ view: docView, engine, store, pieces, settings, save:
     prev: () => { const s = docs.singPrev, now = slotId(); return slotOk(s) && slotId(s) !== now && !sets.running() ? { name: slotName(s), go: () => { docView.flush(); slotSet(s); syncSing(); } } : null; },
     open: async (id, pg = null) => { const r = await store.get('scores', id); if (!r) { toast('Dieses Stück gibt es nicht mehr.'); return; } if (docView.open_) docView.flush(); if (pg != null) r.dvPage = pg; await singOpen(r); },
     text: () => textDialog(docView.rec.id), pair: () => paar.panel(),
+    // the layout of the piece on the stand: kept with the file, or in the open tab
+    layGet: () => JSON.parse(JSON.stringify((docView.rec.score && docView.rec.score.layout) || {})),
+    laySet: async (l) => {
+      const at = slot(), m = slotMeta(at), id = slotId(at); if (docView.rec.score) docView.rec.score.layout = l;
+      if (!m.ref) { const d = id === docs.active ? editor.sc : readDoc(id); if (d) { d.layout = l; if (id === docs.active) editor.save(); else docPut(id, d); } }
+      else if (m.ref.kind === 'file') { const r = await store.get('scores', m.ref.id); if (r) { r.settings = { ...r.settings, layout: l }; await store.put('scores', r); if (currentPiece && currentPiece.kind === 'file' && currentPiece.id === r.id) currentPiece.settings = { ...currentPiece.settings, layout: l }; } }
+      syncSing();
+    },
     trans: () => singTrans(), pdf: (show = false) => { const r = docView.rec; return pdfDialog({ show,  id: r.home ? null : r.id, tab: r.home || null, sc: r.trNow ? transposeScore(JSON.parse(JSON.stringify(r.score)), r.trNow) : r.score, name: r.name }); }, send: () => sendOpen(), copy: async ({ name, pages, ann, open }) => { const r = await store.get('scores', docView.rec.id); if (!r) return; const n = { ...r, id: 's' + Date.now() + Math.random().toString(36).slice(2, 7), name, added: Date.now(), opened: Date.now(), fav: false, settings: {}, ann, view: { pages }, dvPage: 0, meta: undefined }; if (docKind(r) !== 'score') try { Object.assign(n, await pieces.excerpt(r, pages, ann, true)); n.file = name.replace(/[\\/:*?"<>|]/g, '') + '.pdf'; } catch (e) { console.warn('Auszug:', e); } await store.put('scores', n); renderLibrary(); toast(`„${name}“ liegt in den Dateien.`, 2200); if (open) await singOpen(n); },
     // pages as pictures → paper, device or files
     out: async (P, how, rec) => {
