@@ -9,22 +9,34 @@ export const DRUM_KEYS = {
 };
 export const keyMap = (settings) => ({ ...DRUM_KEYS, ...(settings.drumKeys || {}) });
 // ---------- the drawing ----------
-const cym = (m, x, y, rx, ry, more = '') => `<g class="dk" data-m="${m}"><ellipse class="dk-cy" cx="${x}" cy="${y}" rx="${rx}" ry="${ry}"/><ellipse class="dk-gr" cx="${x}" cy="${y}" rx="${rx * 0.66}" ry="${ry * 0.66}"/><ellipse class="dk-gr" cx="${x}" cy="${y}" rx="${rx * 0.2}" ry="${ry * 0.26}"/>${more}</g>`;
-const tom = (m, x, y, rx, ry, h) => `<g class="dk" data-m="${m}"><path class="dk-sh" d="M${x - rx} ${y}v${h}a${rx} ${ry} 0 0 0 ${2 * rx} 0v${-h}z"/><ellipse class="dk-hd" cx="${x}" cy="${y}" rx="${rx}" ry="${ry}"/></g>`;
-const lab = (m, x, y) => `<text class="dk-t" data-l="${m}" x="${x}" y="${y}"></text>`;
-const box = (m, x) => `<g class="dk" data-m="${m}"><rect class="dk-bx" x="${x}" y="572" width="164" height="60" rx="16"/></g>${lab(m, x + 82, 609)}`;
-const stand = (x, y, b) => `<path class="dk-st" d="M${x} ${y}V${b}M${x} ${b - 30}l-34 30M${x} ${b - 30}l34 30"/>`;
-const KIT = `<svg viewBox="0 0 1000 640" role="group" aria-label="Schlagzeug" xmlns="http://www.w3.org/2000/svg">
-${stand(130, 300, 540)}${stand(265, 120, 540)}${stand(742, 110, 540)}${stand(880, 250, 540)}
-<g class="dk" data-m="36"><circle class="dk-sh" cx="505" cy="405" r="146"/><circle class="dk-hd" cx="505" cy="405" r="128"/></g>${lab(36, 505, 440)}
-${tom(50, 415, 205, 84, 52, 62)}${lab(50, 415, 212)}${tom(47, 600, 205, 88, 54, 66)}${lab(47, 600, 212)}
-${tom(43, 755, 415, 112, 66, 92)}${lab(43, 755, 424)}
-<g class="dk" data-m="37"><path class="dk-sh" d="M185 418v46a118 70 0 0 0 236 0v-46z"/><ellipse class="dk-rim" cx="303" cy="418" rx="118" ry="70"/></g><g class="dk" data-m="38"><ellipse class="dk-hd" cx="303" cy="418" rx="88" ry="50"/></g>${lab(38, 303, 427)}${lab(37, 303, 517)}
-${cym(42, 128, 318, 104, 32)}${lab(42, 128, 326)}${cym(46, 128, 250, 104, 32)}${lab(46, 128, 258)}
-<g class="dk" data-m="44"><rect class="dk-bx" x="76" y="496" width="104" height="58" rx="14"/></g>${lab(44, 128, 533)}
-${cym(49, 238, 116, 128, 42)}${lab(49, 238, 124)}${cym(55, 500, 66, 84, 28)}${lab(55, 500, 74)}${cym(57, 742, 96, 112, 38)}${lab(57, 742, 104)}${cym(52, 916, 122, 80, 30)}${lab(52, 916, 130)}
-${cym(51, 868, 262, 126, 46)}${lab(51, 868, 296)}<g class="dk" data-m="53"><ellipse class="dk-bl" cx="868" cy="250" rx="46" ry="22"/></g>${lab(53, 868, 257)}
+// The kit is a picture made in 3D (training/bilder/schlagzeug.py): the drums, and below them every cymbal by itself, so that it can swing.
+// Over it lie shapes that are struck and light up. [x, y in the picture file, where it hangs, size], all in points of the file
+const PIC = 'icons/schlagzeug.webp', FW = 1700, FH = 1492, U = 1000 / FW;
+const CYM = { 42: [0, 960, 110, 310, 279, 179, 146, 226], 49: [283, 960, 310, 27, 310, 220, 274, 72], 55: [597, 960, 730, 2, 182, 133, 483, 37], 57: [783, 960, 999, 18, 320, 226, 679, 69], 52: [1107, 960, 1312, 26, 283, 195, 853, 71], 51: [0, 1190, 1264, 301, 421, 302, 864, 255] };
+const SHAPE = {'36': 'M594 396L591 375L582 355L565 338L542 324L514 315L485 312L455 315L428 324L405 338L389 355L379 375L377 396L383 416L395 434L413 450L435 461L460 468L486 471L513 468L538 461L560 450L577 434L589 416z',
+  '38': 'M405 370L404 356L398 342L388 330L374 321L358 314L339 312L321 312L303 317L286 324L273 335L263 348L257 363L256 378L261 392L271 406L285 416L303 423L322 426L343 425L362 420L379 411L392 399L401 385z',
+  '50': 'M468 198L467 186L462 175L454 165L444 158L432 152L418 150L404 150L391 154L380 160L370 168L364 178L361 190L361 202L365 213L373 223L384 232L396 237L410 240L425 239L438 235L450 229L459 220L465 209z',
+  '47': 'M615 189L612 176L604 164L594 155L581 148L566 144L550 144L535 147L521 153L509 161L500 172L494 185L493 198L495 212L502 224L512 234L526 242L541 246L557 246L574 244L588 237L600 228L609 216L614 203z',
+  '43': 'M774 373L767 358L755 344L739 332L720 324L699 320L677 319L657 323L638 330L622 340L611 353L604 368L603 384L608 401L618 416L634 429L654 439L676 445L700 446L723 442L743 433L760 421L770 406L775 390z',
+  '42': 'M226 229L227 217L223 205L213 196L200 189L184 184L165 183L145 184L125 189L106 196L90 205L77 217L68 229L65 242L67 255L76 266L89 274L106 280L127 281L149 280L171 274L191 266L207 255L219 242z',
+  '49': 'M364 90L364 74L357 58L346 44L330 32L311 23L289 18L266 17L244 19L224 26L206 36L193 49L185 65L183 82L188 99L199 114L215 128L236 138L260 143L284 144L308 140L330 132L346 120L358 106z',
+  '55': 'M536 39L534 29L529 20L520 12L509 6L497 3L483 2L470 3L457 6L446 12L438 20L432 29L430 39L431 49L436 59L444 67L455 73L468 77L482 79L497 77L510 73L521 67L529 59L534 49z',
+  '57': 'M774 62L766 46L753 32L736 22L715 14L692 11L669 12L646 17L626 26L609 38L597 52L590 69L589 86L594 102L605 117L622 130L644 138L668 143L694 142L718 137L740 127L758 113L770 97L775 80z',
+  '52': 'M934 57L925 44L912 33L894 25L875 20L854 20L834 22L815 28L798 38L785 49L776 62L773 77L774 91L781 105L794 116L810 125L830 131L852 133L874 130L895 124L913 114L927 101L935 86L937 71z',
+  '51': 'M984 240L970 219L950 202L924 188L895 180L865 177L835 180L808 187L783 200L764 216L750 235L744 257L746 279L756 301L773 321L798 337L828 348L862 354L896 352L928 343L955 329L976 309L988 287L990 263z',
+  '53': 'M889 250L886 246L882 242L877 239L871 237L864 236L858 237L851 238L846 241L842 245L839 249L838 254L839 258L841 263L845 267L850 270L857 272L863 273L870 273L877 271L882 268L886 264L889 260L890 255z',
+  '37': 'M412 371L411 354L404 340L393 327L378 316L360 310L340 307L320 308L300 312L282 321L267 332L256 346L250 362L249 379L254 395L265 409L280 421L300 429L321 432L344 431L365 425L384 415L398 402L408 387z'};
+SHAPE[37] += 'M238 380L246 428C270 482 374 482 398 428L408 380z';
+Object.assign(SHAPE, { 46: 'M118 191C70 208 44 236 66 262C74 272 92 279 112 281C100 262 100 218 118 191z', 44: 'M224 490L256 490L248 562L212 562z' });
+const lab = (m, x, y, c = '') => `<text class="dk-t${c}" data-l="${m}" x="${x}" y="${y}"></text>`;
+const zone = (m) => `<g class="dk" data-m="${m}"><path class="dk-gl" d="${SHAPE[m]}"/></g>`;
+const cym = (m, more, l) => { const [x, y, X, Y, w, h, cx, cy] = CYM[m]; return `<g class="dk-c" data-c="${m}" style="transform-origin:${cx}px ${cy}px"><svg x="${(X * U).toFixed(1)}" y="${(Y * U).toFixed(1)}" width="${(w * U).toFixed(1)}" height="${(h * U).toFixed(1)}" viewBox="${x} ${y} ${w} ${h}"><image href="${PIC}" width="${FW}" height="${FH}"/></svg>${zone(m)}${more.map(zone).join('')}</g>${l}`; };
+const box = (m, x) => `<g class="dk" data-m="${m}"><rect class="dk-bx" x="${x}" y="574" width="164" height="58" rx="14"/></g>${lab(m, x + 82, 610, ' side')}`;
+const KIT = `<svg viewBox="0 0 1000 640" role="group" aria-label="Schlagzeug" xmlns="http://www.w3.org/2000/svg"><svg width="1000" height="562" viewBox="0 0 ${FW} 956"><image href="${PIC}" width="${FW}" height="${FH}"/></svg>
+${zone(36)}${lab(36, 486, 440, ' w')}${zone(37)}${zone(38)}${lab(38, 322, 378)}${lab(37, 322, 452, ' w')}${zone(50)}${lab(50, 415, 199)}${zone(47)}${lab(47, 555, 197)}${zone(43)}${lab(43, 688, 392)}${zone(44)}${lab(44, 262, 538, ' w')}
+${cym(55, [], lab(55, 483, 68, ' w'))}${cym(49, [], lab(49, 273, 116, ' w'))}${cym(57, [], lab(57, 679, 114, ' w'))}${cym(52, [], lab(52, 853, 112, ' w'))}${cym(42, [46], lab(42, 166, 266, ' w') + lab(46, 96, 208, ' w'))}${cym(51, [53], lab(51, 866, 318, ' w') + lab(53, 866, 226, ' w'))}
 ${box(56, 30)}${box(54, 222)}${box(39, 414)}${box(70, 606)}${box(63, 798)}</svg>`;
+const SWING = { 42: 42, 46: 42, 44: 42, 51: 51, 53: 51, 49: 49, 57: 57, 55: 55, 52: 52 };
 const TALL = [36, 38, 43, 47, 50]; // room for the key below the name
 const PADS = [49, 57, 51, 53, 50, 47, 43, 46, 37, 38, 39, 42, 36, 44, 54, 56]; // sixteen pads like on a drum machine
 
@@ -39,7 +51,8 @@ export function makeKit(box0, { hit, view = () => 'kit', keyOf = () => '' }) {
   };
   const names = () => box0.querySelectorAll('[data-l]').forEach((t) => { const m = +t.dataset.l, k = keyOf(m), n = drumOf(m).short; if (t.tagName === 'B') t.innerHTML = `${n}${k ? `<kbd>${k}</kbd>` : ''}`; else { t.textContent = ''; const a = document.createElementNS('http://www.w3.org/2000/svg', 'tspan'); a.textContent = n; t.append(a); if (k) { const b = document.createElementNS('http://www.w3.org/2000/svg', 'tspan'); b.setAttribute('class', 'dk-k'); if (TALL.includes(m)) { b.setAttribute('x', t.getAttribute('x')); b.setAttribute('dy', '24'); } else b.setAttribute('dx', '7'); b.textContent = k; t.append(b); } } });
   const all = (m) => box0.querySelectorAll(`.dk[data-m="${m}"]`), timers = new Map();
-  const flash = (m, cls = 'on', ms = 130) => { const k = kitDrum(m); if (k == null) return; all(k).forEach((e) => e.classList.add(cls)); const id = cls + k; clearTimeout(timers.get(id)); timers.set(id, setTimeout(() => all(k).forEach((e) => e.classList.remove(cls)), ms)); };
+  const swing = (k) => { const c = SWING[k] && box0.querySelector(`[data-c="${SWING[k]}"]`); if (!c || !c.animate || matchMedia('(prefers-reduced-motion: reduce)').matches) return; const a = k === 42 || k === 44 ? 0.5 : k === 53 ? 0.6 : 1.6; c.getAnimations && c.getAnimations().forEach((q) => q.cancel()); c.animate([0, 1, -0.75, 0.5, -0.3, 0.15, 0].map((f) => ({ transform: `rotate(${f * a}deg) scaleY(${1 - Math.abs(f) * a * 0.05})` })), { duration: k === 42 || k === 44 ? 300 : 1000, easing: 'ease-out' }); };
+  const flash = (m, cls = 'on', ms = 130) => { const k = kitDrum(m); if (k == null) return; swing(k); all(k).forEach((e) => e.classList.add(cls)); const id = cls + k; clearTimeout(timers.get(id)); timers.set(id, setTimeout(() => all(k).forEach((e) => e.classList.remove(cls)), ms)); };
   const mark = (m, cls, on) => { const k = kitDrum(m); if (k != null) all(k).forEach((e) => e.classList.toggle(cls, !!on)); };
   // where it is struck and how hard the pen presses give the loudness: the middle of a drum is louder
   const strike = (e, g) => { const r = g.getBoundingClientRect(), x = (e.clientX - r.left) / r.width - 0.5, y = (e.clientY - r.top) / r.height - 0.5, mid = 1 - Math.min(1, 2 * Math.hypot(x, y)); return e.pointerType === 'pen' && e.pressure > 0 ? 0.35 + 0.65 * Math.min(1, e.pressure * 1.4) : 0.62 + 0.33 * mid; };

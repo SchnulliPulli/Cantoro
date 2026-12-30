@@ -196,6 +196,7 @@ window.bootNav = (q) => { const t = document.documentElement.dataset.boot; if (t
     <button data-tab="tools"><svg class="i"><use href="#i-metro"/></svg><span>Metronom</span></button>
     <button data-tab="guitar"><svg class="i"><use href="#i-guitar"/></svg><span>Gitarre</span></button>
     <button data-tab="drums"><svg class="i"><use href="#i-drum"/></svg><span>Schlagzeug</span></button>
+    <button data-tab="pads"><svg class="i"><use href="#i-grid"/></svg><span>Pads</span></button>
   </nav>
 
   <main id="panels">
@@ -1085,6 +1086,8 @@ window.bootNav = (q) => { const t = document.documentElement.dataset.boot; if (t
     <section id="tab-audio" class="panel"></section>
     <!-- a tool: the drum kit, js/trommel.js -->
     <section id="tab-drums" class="panel"></section>
+    <!-- a tool: pads with sounds of one's own, js/padpult.js -->
+    <section id="tab-pads" class="panel"></section>
     <section id="tab-guitar" class="panel">
       <div class="g-head">
         <div class="seg" id="gSeg">
@@ -1586,6 +1589,7 @@ window.bootNav = (q) => { const t = document.documentElement.dataset.boot; if (t
       <button class="ml" data-tab="tools"><svg class="i"><use href="#i-metro"/></svg>Metronom</button>
       <button class="ml" data-tab="guitar"><svg class="i"><use href="#i-guitar"/></svg>Gitarre</button>
       <button class="ml" data-tab="drums"><svg class="i"><use href="#i-drum"/></svg>Schlagzeug</button>
+      <button class="ml" data-tab="pads"><svg class="i"><use href="#i-grid"/></svg>Pad-Pult</button>
     </div>
     <div class="menu-sec">Klang</div>
     <div class="menu-inst" data-dup="#instWrap"><div class="sel-wrap"><select id="mlInstrument" aria-label="Klang"></select></div></div>

@@ -1,6 +1,11 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 235, items: [
+    'Das Schlagzeug sieht jetzt aus wie ein echtes: ein 3D-Bild mit Becken, die beim Anschlagen schwingen. Auch im Fenster beim Üben.',
+    'Neu unter „Mehr“: das Pad-Pult. Zwei mal sechzehn Pads, die du selbst belegst: Trommeln, Töne, Akkorde oder eigene Klangdateien.',
+    'Pad-Pult: Wirbel im Takt, Klang in Scheiben oder als Tonleiter, Filter, Echo, Hall und eine Schleife, die mitschreibt, was du spielst. Auch mit PC-Tastatur und MIDI-Pads.',
+  ] },
   { v: 234, items: [
     'Anzeige beim Lesen im Hintergrund: kurz festhalten und an jede Stelle am Bildschirmrand ziehen. Der Platz bleibt gemerkt.',
   ] },

@@ -103,6 +103,9 @@ Ordner (`syncNow` in `js/data.js`) und Abgleich (`js/syncore.js`) geben Gelösch
 ## Schlagzeug
 Mehr → Schlagzeug und das Fenster in Üben: `js/trommel.js` (Zeichnung, Tasten, Beatbox; Test: `node tests/trommel.test.mjs`), Nummern und Plätze der Trommeln: `js/drums.js`. Klänge `sounds/drums*.snd` (`loadDrums`, `playDrum` in `js/audio.js`). In den Schritten des Players (`score.steps`) ist eine Trommel ihre Nummer + `DRUM` (1000), nie eine Klaviertaste. Gibt es nur Schlagzeug, öffnet sich das Fenster in Üben von selbst, bis man es schließt.
 
+## Pad-Pult
+Mehr → Pads: `js/padpult.js` (Belegung, Klang, Schleife; Test: `node tests/padpult.test.mjs`). Belegung in `kv` unter `pad:cfg`, Klangdateien unter `pad:s:`. Die Schleife merkt sich Anschläge, nie den Ton. Eigenes Aussehen, kein Nachbau eines Geräts. Das Bild des Schlagzeugs (`icons/schlagzeug.webp`) rechnet `training/bilder/schlagzeug.py` mit Blender; ändert es sich, die Flächen `SHAPE` und `CYM` in `js/trommel.js` mitziehen.
+
 ## Tempo
 `js/tempo.js` liest das Tempo und alle Wechsel aus den Noten (nicht OSMD: das kennt nur ein Tempo je Takt und übersieht Halbe = 60) und zeichnet die Liste „Tempo im Stück“. Beim Üben gesetzte Wechsel stehen in `rec.settings.tempi`, im Editor in `sc.tempo` und `sc.meas[m].tempo`.
 

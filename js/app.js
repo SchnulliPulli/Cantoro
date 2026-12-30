@@ -293,6 +293,7 @@ function updateKbInfo() {
 }
 
 function userDown(midi, vel = 0.8, fromMidi = false) {
+  if (activeTab === 'pads' && fromMidi && pult) { pult.midi(midi, vel, true); return; }
   if (activeTab === 'drums' && fromMidi && trommel) { trommel.play(midi, Math.max(0.3, vel)); return; }
   if (activeTab === 'score' && fromMidi && score.onlyDrums && drumOf(midi)) { drumPlayed(midi, Math.max(0.3, vel)); return; }
   if (activeTab === 'audio' && ton && ton.note(midi, vel, true)) return; // the note track of the audio editor is open
@@ -318,6 +319,7 @@ function userDown(midi, vel = 0.8, fromMidi = false) {
 }
 
 function userUp(midi, force = false) {
+  if (activeTab === 'pads' && pult) pult.midi(midi, 0, false);
   if (activeTab === 'audio' && ton && ton.note(midi, 0, false)) return;
   const h = held.get(midi);
   if (!h) return;
@@ -440,7 +442,7 @@ function setKbdBase(v) {
   keysEnsure([kbdBase, kbdBase + 16]);
   toast('PC-Tastatur ab ' + noteName(kbdBase, settings.naming), 1200);
 }
-const TAB_ORDER = ['play', 'score', 'voice', 'trainer', 'tools', 'settings', 'edit', 'guitar', 'tune', 'drums'];
+const TAB_ORDER = ['play', 'score', 'voice', 'trainer', 'tools', 'settings', 'edit', 'guitar', 'tune', 'drums', 'pads'];
 function stopEverything() {
   if (score.playing) score.stop();
   if (metro.running) $('mStart').click();
@@ -515,6 +517,7 @@ window.addEventListener('keydown', (e) => {
       if (!e.altKey && !e.ctrlKey && !e.metaKey && !/^F\d+$/.test(e.code) && e.key !== '?') { if (KEYMAP[e.code] != null) e.preventDefault(); return; }
     }
   }
+  if (activeTab === 'pads' && pult && pult.key(e)) { e.preventDefault(); return; }
   if (activeTab === 'drums' && trommel && trommel.key(e)) { e.preventDefault(); return; }
   if (activeTab === 'score' && kitWin && kitWin.open() && score.hasDrums && e.code !== 'Space' && !e.ctrlKey && !e.metaKey && !e.altKey && !document.querySelector('.lib-dlg') && kitWin.keys()[e.code] != null) { e.preventDefault(); if (!e.repeat) drumPlayed(kitWin.keys()[e.code], e.shiftKey ? 1 : 0.8); return; }
   if (e.repeat && KEYMAP[e.code] != null) { e.preventDefault(); return; }
@@ -600,6 +603,7 @@ function pickPcLayout(id) {
 }
 const kbdUpTimers = new Map();
 window.addEventListener('keyup', (e) => {
+  if (activeTab === 'pads' && pult && e.code !== 'Space' && pult.key(e, false)) return;
   if (e.code === 'Space') {
     if (!inField(e)) e.preventDefault(); // a focused button must not fire on Space release
     if (spacePedal) { spacePedal = false; setPedal(false); }
@@ -713,7 +717,7 @@ function navTo(t) {
   if (t === 'play' && isPhone && settings.playKeys && !pianoMode && !reader.on()) setPianoMode(true); // keys-only fullscreen: phones only
 }
 const mini = setupMini({ settings, save: () => saveSettings(), down: (m, v) => userDown(m, v), up: (m) => userUp(m), nameOf: (m) => noteName(m, settings.naming), ico, where: () => activeTab === 'sing' || activeTab === 'score', onChange: (on) => { document.querySelectorAll('[data-mini]').forEach((b) => b.classList.toggle('on', on)); } });
-const TOOL_TABS = ['voice', 'trainer', 'tune', 'tools', 'guitar', 'drums'];
+const TOOL_TABS = ['voice', 'trainer', 'tune', 'tools', 'guitar', 'drums', 'pads'];
 document.querySelectorAll('.tab[data-tab], #bottomNav [data-tab]').forEach((b) => b.addEventListener('click', () => { if (b.dataset.tab === 'edit') editorMenu(b); else navTo(b.dataset.tab); }));
 /** "Editor" has three parts, chosen in a small menu under the entry */
 function editorMenu(b) {
@@ -733,6 +737,7 @@ function showTab(t) {
   activeTab = t;
   if (t === 'arrange') setTimeout(() => { if (activeTab === 'arrange') openArrange(); }, 0); else if (was === 'arrange' && arr) arr.halt();
   if (t === 'drums') setTimeout(() => { if (activeTab === 'drums') openDrums(); }, 0); else if (was === 'drums' && trommel) trommel.halt();
+  if (t === 'pads') setTimeout(() => { if (activeTab === 'pads') openPads(); }, 0); else if (was === 'pads' && pult) pult.halt();
   if (t === 'audio') setTimeout(() => { if (activeTab === 'audio') openTon(); }, 0); else if (was === 'audio' && ton) ton.halt();
   if (t === 'scan') omrEnter(was); else if (was === 'scan') omrLeave();
   $('app').dataset.tab = t; if (typeof bandReady !== 'undefined' && bandReady) applySide();
@@ -3108,7 +3113,7 @@ $('fbKeys').onclick = () => { $('kbFold').click(); placeFocusBar(); fbWake(); };
 document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && scoreFocus && !pianoMode) setScoreFocus(false); });
 
 // ---------------- menu ----------------
-const TITLES = { sing: 'Noten', edit: 'Editor · Notensatz', play: 'Klavier', score: 'Üben', scan: 'Editor · Noten erkennen', voice: 'Gesangscoach', trainer: 'Training', tools: 'Metronom', settings: 'Einstellungen', guitar: 'Gitarre', drums: 'Schlagzeug', arrange: 'Editor · Arrangieren', audio: 'Editor · Audio', tune: 'Stimmgerät' };
+const TITLES = { sing: 'Noten', edit: 'Editor · Notensatz', play: 'Klavier', score: 'Üben', scan: 'Editor · Noten erkennen', voice: 'Gesangscoach', trainer: 'Training', tools: 'Metronom', settings: 'Einstellungen', guitar: 'Gitarre', drums: 'Schlagzeug', pads: 'Pad-Pult', arrange: 'Editor · Arrangieren', audio: 'Editor · Audio', tune: 'Stimmgerät' };
 function openMenu(on) {
   $('menu').classList.toggle('hidden', !on);
   if (on) {
@@ -7047,7 +7052,7 @@ $('edGrace').onclick = () => editor.addGrace(true);
 // one search for everything: areas, pieces, settings and – in the editor – all its functions
 document.body.append($('cmdPal'), $('popMenu')); // the menu lies above every dialog
 let cmdSel = 0, cmdHits = [], cmdAll = [];
-const SEARCH_AREAS = [['play', 'Klavier', 'Tasten spielen'], ['sing', 'Noten', 'Singen anzeigen aufführen Blatt Notenständer Probe Auftritt'], ['score', 'Üben', 'Partitur ansehen anhören mitsingen'], ['edit', 'Editor: Notensatz', 'Noten bearbeiten schreiben ändern'], ['audio', 'Editor: Audio', 'Aufnahme schneiden Tonspur mischen Effekte Hall Rauschen MP3 WAV Mehrspur'], ['scan', 'Editor: Noten erkennen', 'Noten scannen Kamera Foto PDF Notenerkennung OMR'], ['voice', 'Gesangscoach Toro', 'Gesang Einsingen Atem Stimme singen Stimme Tonhöhe einsingen'], ['trainer', 'Training', 'Üben Gehörbildung Noten lesen Übungsplan'], ['tune', 'Stimmgerät', 'stimmen Kammerton'], ['tools', 'Metronom & Aufnahmen', 'Takt Tempo Aufnahme'], ['arrange', 'Editor: Arrangieren', 'Chorsatz SATB Klaviersatz Streichquartett Bläser Leadsheet Begleitung Arrangement'], ['guitar', 'Gitarre', 'Griffe Akkorde Griffbrett'], ['drums', 'Schlagzeug', 'Trommel Drums Rhythmus Beat Drumset Percussion Beatbox'], ['settings', 'Einstellungen', '']];
+const SEARCH_AREAS = [['play', 'Klavier', 'Tasten spielen'], ['sing', 'Noten', 'Singen anzeigen aufführen Blatt Notenständer Probe Auftritt'], ['score', 'Üben', 'Partitur ansehen anhören mitsingen'], ['edit', 'Editor: Notensatz', 'Noten bearbeiten schreiben ändern'], ['audio', 'Editor: Audio', 'Aufnahme schneiden Tonspur mischen Effekte Hall Rauschen MP3 WAV Mehrspur'], ['scan', 'Editor: Noten erkennen', 'Noten scannen Kamera Foto PDF Notenerkennung OMR'], ['voice', 'Gesangscoach Toro', 'Gesang Einsingen Atem Stimme singen Stimme Tonhöhe einsingen'], ['trainer', 'Training', 'Üben Gehörbildung Noten lesen Übungsplan'], ['tune', 'Stimmgerät', 'stimmen Kammerton'], ['tools', 'Metronom & Aufnahmen', 'Takt Tempo Aufnahme'], ['arrange', 'Editor: Arrangieren', 'Chorsatz SATB Klaviersatz Streichquartett Bläser Leadsheet Begleitung Arrangement'], ['guitar', 'Gitarre', 'Griffe Akkorde Griffbrett'], ['drums', 'Schlagzeug', 'Trommel Drums Rhythmus Beat Drumset Percussion Beatbox'], ['pads', 'Pad-Pult', 'Pads Drumpad Launchpad Sampler DJ Konsole Loop Beat Klänge abfeuern MPC'], ['settings', 'Einstellungen', '']];
 function searchItems(recs) {
   const go = (id, g, label, run, more = '') => ({ id, g, label, run, more });
   const files = () => { navTo('score'); $('library').classList.remove('hidden'); renderLibrary(); };
@@ -7321,6 +7326,18 @@ function openDrums() {
     });
     if (activeTab === 'drums') trommel.show();
   }).catch((e) => toast('Das Schlagzeug lädt gerade nicht: ' + e.message, 4000));
+}
+// ----- Pad-Pult: pads with drums, notes, chords and own sounds (js/padpult.js) -----
+let pult = null;
+function openPads() {
+  return import('./padpult.js').then((P) => {
+    if (!pult) pult = window.__pult = P.setupPult({
+      box: $('tab-pads'), engine, settings, save: saveSettings, ico, esc, toast, keyName: pcKeyName, instruments: INSTRUMENTS,
+      kv: { get: (k) => store.get('kv', k).then((r) => r && r.val), put: (k, val) => store.put('kv', { k, val }), del: (k) => store.del('kv', k), keys: async (p) => (await store.keys('kv')).filter((k) => String(k).startsWith(p)) },
+      sounds: async () => { const l = (await store.all('recordings')).filter((r) => r.blob).sort((a, b) => (b.created || 0) - (a.created || 0)); if (!l.length) { toast('Es gibt noch keine Tonspuren an deinen Stücken und keine Aufnahmen.', 2800); return null; } return new Promise((ok) => { const d = libDialog('Welcher Klang?', `<div class="pc-l">${l.slice(0, 200).map((r, i) => `<button class="btn" data-i="${i}">${esc(r.name || 'Aufnahme')}</button>`).join('')}</div>`, () => false); d.querySelector('[data-ok]').remove(); d.addEventListener('click', (e) => { const b = e.target.closest('[data-i]'); if (b) { const r = l[+b.dataset.i]; d.remove(); ok(new File([r.blob], r.name || 'Aufnahme')); } else if (e.target === d || e.target.closest('[data-x]')) { d.remove(); ok(null); } }); }); },
+    });
+    if (activeTab === 'pads') return pult.show();
+  }).catch((e) => toast('Das Pad-Pult lädt gerade nicht: ' + e.message, 4000));
 }
 /** Üben: a piece with drums has a button for the kit; a piece of drums alone opens it by itself, until it is closed once */
 async function syncKit(fresh = false) {
@@ -9320,7 +9337,7 @@ FOOT.mark = settings.sign !== false; $('sSign').checked = FOOT.mark; $('sSign').
 $('sToro').checked = settings.toro !== false; $('sToro').onchange = () => { settings.toro = $('sToro').checked; settings.toroSeen = {}; saveSettings(); };
 onEasy((on) => { if (ueben) ueben.draw();
   $('sEasy').checked = on; document.querySelector('.easy-sw span').textContent = on ? 'Alle Funktionen zeigen' : 'Einsteiger-Modus: nur das Wichtigste';
-  if (on) { settings.ueHow = 'easy'; if (ueben) ueben.draw(); if (['edit', 'scan', 'arrange', 'audio', 'guitar', 'drums'].includes(activeTab)) showTab('score'); }
+  if (on) { settings.ueHow = 'easy'; if (ueben) ueben.draw(); if (['edit', 'scan', 'arrange', 'audio', 'guitar', 'drums', 'pads'].includes(activeTab)) showTab('score'); }
 });
 setupEasy(settings, saveSettings);
 function easySwitch(on) { setEasy(on); openMenu(false); toast(on ? 'Einsteiger-Modus: Du siehst nur das Wichtigste. Zurück geht es unter „Mehr“.' : 'Jetzt siehst du alle Funktionen.', 3200); }

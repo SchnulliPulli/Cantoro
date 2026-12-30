@@ -468,7 +468,7 @@ Unter **Ausgeben → Jeder Abschnitt zwischen den Marken** bekommst du aus jedem
     ['Aufnehmen', 'Der rote Knopf nimmt am Cursor auf eine freie Spur auf, die anderen Spuren spielen mit. Nimm dafür Kopfhörer. Das Metronom daneben zählt auf Wunsch einen Takt vor. Liegt deine Aufnahme immer etwas zu spät (oft bei Bluetooth), stell dort **Aufnahme verschieben** ein.'],
     ['Ausgeben und merken', '**Ausgeben** macht eine MP3- oder WAV-Datei: alles gemischt, nur die Auswahl oder jede Spur einzeln. **In Noten umwandeln** schickt die Aufnahme an den Notensatz. Projekte merkt sich die App von selbst, sie stehen unter dem Namen oben rechts. Sie sind nicht Teil der Sicherung: Was wichtig ist, bitte ausgeben.'],
   ] },
-  { id: 'tools', ico: 'metro', name: 'Tools', sub: 'Coach, Training, Stimmgerät, Metronom, Gitarre, Schlagzeug', tab: 'voice', items: [
+  { id: 'tools', ico: 'metro', name: 'Tools', sub: 'Coach, Training, Stimmgerät, Metronom, Gitarre, Schlagzeug, Pads', tab: 'voice', items: [
     ['Toro, dein Gesangscoach', `Toro führt dich durch kurze Übungen. Er spielt vor, du singst nach, und er sagt dir, was schon gut klingt und was du ändern kannst.
 
 - **Heute üben**: etwa sieben Minuten, zusammengestellt nach deinen letzten Ergebnissen.
@@ -486,11 +486,21 @@ Die vier Balken zeigen den Schnitt deiner letzten fünf Übungstage. Alles wird 
     ['Gitarre', 'Ein Kurs in 14 Schritten, Griffe, Griff-Trainer, Lieder zum Begleiten und Tonleitern auf dem Griffbrett.', ['Gitarre öffnen', 'guitar']],
     ['Schlagzeug', `Ein Schlagzeug zum Spielen: mit den Fingern, der Maus, der PC-Tastatur oder einem elektronischen Schlagzeug über MIDI. In der Mitte einer Trommel klingt der Schlag lauter als am Rand, mit der Umschalttaste schlägt die PC-Tastatur betont.
 
-- **Klang**: Schlagzeug, Besen oder Drumcomputer. **Pads** zeigt sechzehn große Felder statt der Zeichnung.
+- **Klang**: Schlagzeug, Besen oder Drumcomputer. **Pads** zeigt sechzehn große Felder statt des Schlagzeugs. Die Hi-Hat klingt links am Rand offen, sonst geschlossen.
 - **Tasten**: Die Buchstaben stehen auf den Trommeln, die Leertaste ist die Bassdrum. **Tasten ändern** legt sie anders: Trommel antippen, dann die Taste drücken.
 - **Rhythmus**: Unten wählst du einen fertigen Rhythmus oder tippst eigene Schläge ins Raster. Mit **Mitschreiben** kommt alles dazu, was du beim Abspielen spielst.
 - **In den Notensatz** macht daraus Noten.
 - **In Üben**: Hat ein Stück eine Schlagzeugzeile, steht bei den Abspielknöpfen eine Trommel. Sie öffnet das Schlagzeug über den Noten: Es leuchtet mit, und du kannst mitspielen. „Ton für Ton“ wartet auf deinen Schlag.`, ['Schlagzeug öffnen', 'drums']],
+    ['Pad-Pult', `Zwei Felder mit je sechzehn Pads, die du selbst belegst: mit Trommeln, Tönen, Akkorden oder eigenen Klangdateien. Acht Bänke (A bis H) merken sich je sechzehn Belegungen. Am Handy ist ein Feld zu sehen.
+
+- **Belegen** antippen, dann ein Pad: Klang, Name, Farbe, Lautstärke, Tonhöhe, Anfang und Ende. Pads mit derselben **Gruppe** beenden sich gegenseitig. Am PC ziehst du Klangdateien einfach auf ein Pad.
+- **Abspielen**: einmal ganz, solange gehalten oder als Schleife, die ein Antippen startet und das nächste beendet. Läuft der Takt, beginnt sie mit dem nächsten Takt.
+- Unter den Pads: **Wirbel** wiederholt den Klang im Takt, solange du hältst. **Scheiben** teilt die zuletzt gespielte Klangdatei in sechzehn Stücke. **Tonleiter** spielt den zuletzt gespielten Klang in sechzehn Tonhöhen.
+- **Filter, Echo und Hall** wirken auf alles. Doppelklick stellt einen Regler zurück.
+- **Aufnehmen** schreibt in einer Schleife von 1 bis 8 Takten mit, was du spielst, jede Runde kommt dazu. Der Pfeil nimmt die letzte Aufnahme weg.
+- Spielen kannst du auch mit der PC-Tastatur (die Zeichen stehen auf den Pads) oder einem Pad-Gerät über MIDI. **Taste zuweisen** legt eine andere Taste fest.
+
+Belegung und Klänge liegen auf diesem Gerät. Sie sind noch nicht Teil der Sicherung.`, ['Pad-Pult öffnen', 'pads']],
   ] },
   { id: 'data', ico: 'lock', name: 'Sichern & mehrere Geräte', sub: 'Wo deine Noten liegen und wie sie sicher sind', items: [
     ['Wo alles liegt', `Deine Noten liegen auf deinem Gerät, im Speicher des Browsers oder der App. Es gibt kein Konto. **Löschst du die Browserdaten, sind sie weg.** Richte deshalb eine Sicherung ein.`, ['Einstellungen', 'settings']],
