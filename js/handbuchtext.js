@@ -305,7 +305,8 @@ Die Leiste zur Auswahl verschiebt, verdoppelt, halbiert, spiegelt und löscht al
     ['Akkorde, Stimmen, Triolen', `- **Akkord**: Akkord-Modus einschalten (\`N\`) oder mit \`Shift\` einen Ton dazusetzen.
 - **Stimmen**: bis zu vier je Zeile, unten wählbar. Das Lautsprecher-Zeichen schaltet stumm.
 - **Triole**: Knopf **3** oder \`Strg\` + \`3\`. Quintolen und andere: \`Strg\` + \`5\`, \`6\`, \`7\` oder unter **Mehr**.`],
-    ['Vorschläge und Assistent', 'Die Zeile bei den Stimmen schlägt passende Töne und Akkorde vor. Antippen übernimmt. Der **Assistent** erstellt Akkorde, eine zweite Stimme, Begleitung, Chorsatz oder Klavierauszug und prüft das Stück. Du hörst alles erst an.'],
+    ['Vorschläge und Assistent', 'Die Zeile bei den Stimmen schlägt passende Töne und Akkorde vor. Antippen übernimmt. Der **Assistent** hat eine Kachel für jede Aufgabe: Akkorde, zweite Stimme, Begleitung, Chorsatz, Klavierauszug, Rhythmus und Prüfen. Du hörst alles erst an und kannst es zurücknehmen.'],
+    ['Rhythmus ändern', 'Wähle Noten oder einen Takt und öffne im **Assistenten** den **Rhythmus**. Die Töne bleiben, die Notenwerte kommen aus einem Muster, aus einer anderen Zeile oder du klopfst sie. Über die Leiste **Auswahl** fügst du aus einer Kopie auch nur den Rhythmus, die Töne, den Text oder die Zeichen ein.'],
     ['Lange Stücke', 'Der Notensatz zeigt das ganze Stück. Ist es für dein Gerät zu lang, zeichnet er einen Teil; **Weiter** am Ende des Blatts zeigt die nächsten Takte. Mit **Ansicht → Ausschnitt** zeichnet er immer nur einige Takte, mit einer kleinen Leiste zum Weitergehen.'],
   ] },
   { id: 'edit2', ico: 'text', name: 'Notensatz: Zeichen, Text, Ausgabe', sub: 'Vortrag, Liedtext, Takte, Drucken', tab: 'edit', items: [
@@ -316,7 +317,7 @@ Die Leiste zur Auswahl verschiebt, verdoppelt, halbiert, spiegelt und löscht al
 - **Takt**: Tonart, Taktart, Tempo, Schlüssel, Wiederholungen, Sprünge, Takte
 - **Ansicht**: Seiten oder endlos, Takte je Zeile, Notennamen, Farben, Übersicht, Tour
 
-Die Leiste **Auswahl** hat alles, was du mit ausgewählten Noten tun kannst: verschieben, höher und tiefer, kopieren, umformen. Am Handy erscheint sie, sobald etwas ausgewählt ist. Die **Größe** stellst du unten rechts ein, wie in Üben.
+Die Leiste **Auswahl** am Rand hat alles, was du mit ausgewählten Noten tun kannst: verschieben, höher und tiefer, kopieren, umformen. Der Knopf mit den zwei Pfeilen setzt sie auf die andere Seite. Am Handy erscheint sie unten, sobald etwas ausgewählt ist. Läuft das Stück, kannst du frei blättern, **Zum Cursor** bringt dich zurück. Die **Größe** stellst du unten rechts ein, wie in Üben.
 
 Am PC liegen alle Werkzeuge in einem **Menüband** über dem Blatt, wie in Word: oben die Reiter, darunter alles auf einen Blick. Umschalten mit dem Knopf ganz rechts neben **Speichern**.
 
@@ -382,12 +383,14 @@ Alles wird auf deinem Gerät gelesen, ohne Internet.`, ['Noten erkennen öffnen'
 
 **Handschrift** liest Cantoro mit einem eigenen Netz. Die App merkt von selbst, wenn ein Blatt danach aussieht, und liest es dann ein zweites Mal. Irrt sie sich, stelle **Art der Noten** auf „Gedruckt“ oder „Handschrift“ und tippe noch einmal auf **Noten lesen**. Handschrift ist noch neu und macht viele Fehler, vergleiche die Noten darum mit dem Blatt. Ist ein Blatt gar nicht zu lesen oder das Bild zu klein, sagt die App das. Zum Ansehen und Hineinschreiben legst du es mit **Nur als PDF** in den Dateien ab.`],
     ['Im Hintergrund lesen', 'Tippe beim Lesen auf **Im Hintergrund** oder wechsle einfach den Bereich: Das Lesen läuft weiter, eine kleine Anzeige zeigt, wie weit es ist. Halte sie kurz fest und ziehe sie dann an eine andere Stelle am Rand, wenn sie stört. Ist es fertig, erscheint ein Fenster mit **Prüfen**. Solange im Bereich Noten ein Blatt offen ist, stört nichts; Handys und Tablets machen dann mit dem Lesen Pause. Die App muss dabei geöffnet bleiben.'],
-    ['Rhythmuszeilen', 'Zeilen mit nur einer Linie, etwa zum Klatschen, werden mitgelesen und klingen in Üben als Klatschen.'],
+    ['Rhythmuszeilen', 'Zeilen mit nur einer Linie, etwa zum Klatschen, werden mitgelesen und klingen in Üben als Klatschen. Die Prüfung fragt dort nur nach dem Rhythmus, nie nach Tonhöhen.'],
+    ['Beim Lesen schon singen', '**Jetzt singen** öffnet das Blatt oder die Fotos sofort im Bereich Noten. Cantoro liest dabei weiter, und die erkannten Noten landen beim selben Stück. Vor dem Lesen heißt der Knopf **Blatt singen**.'],
     ['Prüfen', `Die App zeigt den Ausschnitt vom Blatt und darunter, was sie gelesen hat.
 
 - Stimmt beides überein? **Passt so**.
 - Sonst einen Vorschlag antippen oder Noten direkt ändern: Tonhöhe, Wert, Pause, Triole, Bogen, Reihenfolge.
 - Gleiche oder sehr ähnliche Stellen werden mitkorrigiert.
+- Die **Lupe** oben am Ausschnitt vergrößert die Stelle unter Maus oder Finger.
 - Der Ausschnitt passt nicht? Verschiebe ihn mit dem Finger, vergrößere mit zwei Fingern oder dem Mausrad. **So merken** behält ihn für diesen Takt.
 - Wurde eine Stimme als zwei gelesen (Hälse nach oben und unten)? Beim Verschieben ordnet Cantoro das selbst. Sonst hilft **Eine Stimme**.
 - Eine zweite Stimme darf mitten im Takt aufhören. Nur die erste muss den Takt füllen.
@@ -437,7 +440,7 @@ Unter **Strophen** wählst du, was mit dem Text geschieht:
 - **Stück für jede Strophe ausschreiben**: Die Noten stehen für jede Strophe noch einmal da, mit ihrem Text.
 
 Im Notensatz geht das auch später: **Stück → Weitere Strophen**. In der dunklen Falz fehlen manchmal Buchstaben, lies den Text einmal durch.`],
-    ['Lange Dokumente', 'Jede gelesene Seite wird sofort gesichert. Nach einem Abbruch geht es unter **Weiterlesen** genau dort weiter. **Anhalten** stoppt sofort, ✕ verwirft den Scan.'],
+    ['Lange Dokumente', 'Jede gelesene Seite wird sofort gesichert. Nach einem Abbruch geht es unter **Weiterlesen** genau dort weiter. **Anhalten** und ✕ stoppen sofort und behalten alles. Fertige Seiten haben einen grünen Haken. Gelöscht wird erst mit **Verwerfen**.'],
     ['Nur ein PDF machen', '**Neu → Kamera** macht aus Notenblättern ein sauberes PDF: gerade, zugeschnitten, ohne Schatten. Danach fragt die App, ob die Noten erkannt werden sollen. Das geht auch später noch.'],
     ['Aus einer Aufnahme', 'Im Notensatz unter **Eingabe** wandelst du eine Aufnahme oder Audiodatei in Noten um. Am besten geht ein einzelnes Klavier oder eine einzelne Stimme.'],
   ] },

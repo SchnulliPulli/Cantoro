@@ -134,3 +134,24 @@ export function heads(osmd, { names = false, colors = false }, name) {
     let b; try { b = h.getBBox(); } catch (e) { continue; } if (!b.width) continue; const open = sn.Length.RealValue >= 0.5, t = document.createElementNS(NS, 'text'), s = name(m); t.setAttribute('class', 'hd-n'); t.setAttribute('x', b.x + b.width / 2); t.setAttribute('y', b.y + b.height / 2); t.setAttribute('dy', '.35em'); t.setAttribute('text-anchor', 'middle'); t.setAttribute('font-size', (b.height * (s.length > 1 ? 0.72 : 0.92)).toFixed(1)); t.setAttribute('font-family', 'Arial, sans-serif'); t.setAttribute('font-weight', '700'); t.setAttribute('style', `pointer-events:none;fill:${open ? '#111' : '#fff'};stroke:${open ? '#fff' : 'none'};stroke-width:${open ? b.height * 0.16 : 0};paint-order:stroke`); t.textContent = s; h.appendChild(t);
   }
 }
+
+/** the other way round with the stems; notes under one beam turn together. dir: 'u' | 'd' | '' = by itself again | null = the other way. Returns how many */
+export function stems(sc, items, dir = null) {
+  const L = layout(sc), S = staves(sc), by = new Map(); for (const q of items) { const k = q.gi + ':' + (q.v || 0); (by.get(k) || by.set(k, new Set()).get(k)).add(q.ei); } let n = 0;
+  for (const [k, set] of by) {
+    const [gi, v] = k.split(':').map(Number), ev = S[gi][VKEY[v]] || [], T = []; let t = 0; for (const e of ev) { T.push(t); t += evLen(e); }
+    const small = (e) => e && !e.rest && !e.gr && 'esxy'.includes(e.d[0]) && e.d !== 'w', beat = (i) => Math.floor(T[i] / 48); for (const i of [...set]) { if (!small(ev[i])) continue; for (const d of [-1, 1]) for (let j = i + d; small(ev[j]) && beat(j) === beat(i); j += d) set.add(j); }
+    const other = VKEY.some((q, i) => i !== v && (S[gi][q] || []).some((e) => !e.rest)), auto = (e) => (other ? (v % 2 ? 'd' : 'u') : e.n.reduce((a, x) => a + x.m, 0) / e.n.length >= ({ F: 50, C3: 60, C4: 57, G8: 59, G8a: 83 }[S[gi].clef] || 71) ? 'd' : 'u');
+    const l = [...set].map((i) => ev[i]).filter((e) => e && !e.rest); if (!l.length) continue; const to = dir != null ? dir : (l[0].st || auto(l[0])) === 'u' ? 'd' : 'u'; for (const e of l) { if (to) e.st = to; else delete e.st; n++; }
+  } return n;
+}
+/** only one side of what was copied goes onto the notes from index a on (up to b): 'lyr' the words, 'sign' dynamics, articulation, slurs, 'pitch' the tones. Returns how many notes got something */
+export const PASTE = { lyr: LYR, sign: ['dyn', 'hp', 'hpE', 'art', 'trem', 'slS', 'slE', 'txt', 'txtBelow', 'fing', 'ped', 'pedE'] };
+export function pasteOnly(ev, a, b, clip, what) {
+  const heads = (l) => l.filter((e, i) => !e.rest && !e.gr && !(l[i - 1] && l[i - 1].tie && !l[i - 1].rest)), src = heads(clip), dst = heads(ev).filter((e) => { const i = ev.indexOf(e); return i >= a && (b == null || i <= b); }); let n = 0; if (!src.length) return 0;
+  for (let i = 0; i < Math.min(src.length, dst.length); i++) {
+    if (what === 'pitch') { const j = ev.indexOf(dst[i]); let k = j; do { ev[k].n = copy(src[i].n); } while (ev[k].tie && ev[k + 1] && !ev[k + 1].rest && ++k); n++; continue; }
+    let hit = false; for (const k of PASTE[what]) if (k in src[i]) { dst[i][k] = copy(src[i][k]); hit = true; } if (hit) n++;
+  }
+  fixSlurs(ev); return n;
+}

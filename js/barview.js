@@ -28,7 +28,7 @@ export function barScore(sc, gi, m, words = false) {
   });
   if (first) return null;
   const [beats, beatType] = L.mTime[m], full = Math.round((beats * 192) / beatType);
-  return { at, sc: { title: '', beats, beatType, fifths: normKey((L.mKey[m] || 0) + partKeyShift(sc, own.pi)), tempo: 100, ...(L.mLen[m] !== full ? { pickup: L.mLen[m] } : {}), meas: {}, parts: [{ name: '', prog: 0, staves: [{ clef, ev: [], ...st }] }] } };
+  return { at, sc: { title: '', beats, beatType, fifths: normKey((L.mKey[m] || 0) + partKeyShift(sc, own.pi)), tempo: 100, ...(L.mLen[m] !== full ? { pickup: L.mLen[m] } : {}), meas: {}, parts: [{ name: '', prog: 0, staves: [{ clef, ...(own.s.one ? { one: true } : {}), ev: [], ...st }] }] } };
 }
 
 let host = null, osmd = null, busy = null, last = null; const want = new Map();

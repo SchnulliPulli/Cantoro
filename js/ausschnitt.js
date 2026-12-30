@@ -25,7 +25,7 @@ function paint(J, v, bm, ox, oy) {
 /** H: { im, b, gi, key, sx, bitmap(im, x, y, w, h), keep(frame | null) } -> false when the place is not known */
 export function showBar(box, H) {
   const F = frame(H.b, H.gi, H.im); if (!F) return false; const st = H.b.slice(3).find((q) => q[0] === H.gi), J = { ...H, box, F: F.base, saved: F, S: (st[2] - st[1]) * 0.36 };
-  job.set(box, J); box.width = J.F.w; box.height = J.F.h; if (view && view.key !== H.key) view = null; const v = view || F; draw(J, v); pills(J); return true;
+  job.set(box, J); lens(J); box.width = J.F.w; box.height = J.F.h; if (view && view.key !== H.key) view = null; const v = view || F; draw(J, v); pills(J); return true;
 }
 function draw(J, v) {
   if (page && page.im === J.im && page.bm) { paint(J, v, page.bm, 0, 0); return; }
@@ -49,12 +49,31 @@ const P = new Map(), listen = globalThis.document ? addEventListener : () => {};
 const toPage = (J, v, x, y) => { const r = J.box.getBoundingClientRect(), k = Math.min(r.width / J.box.width, r.height / J.box.height), w = J.box.width * k, h = J.box.height * k; return { x: v.x + ((x - r.left - (r.width - w) / 2) / w) * v.w, y: v.y + ((y - r.top - (r.height - h) / 2) / h) * v.h, u: v.w / w }; };
 const zoom = (J, f, x, y) => { const v = view || J.saved, a = toPage(J, v, x, y), n = limit({ ...v, w: v.w * f }, J.im, J.F), q = n.w / v.w; set(J, limit({ w: n.w, x: a.x - (a.x - v.x) * q, y: a.y - (a.y - v.y) * q }, J.im, J.F)); };
 function set(J, v) { const fresh = !view; view = { ...v, key: J.key }; now = J; whole(J); if (page.bm) draw(J, view); if (fresh) pills(J); rest(); }
-listen('pointerdown', (e) => { const J = e.target.classList && e.target.classList.contains('pl-pic') && job.get(e.target); if (!J || (e.pointerType === 'mouse' && e.button)) return; e.preventDefault(); P.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, J }); try { e.target.setPointerCapture(e.pointerId); } catch (q) { /* gone */ } });
+listen('pointerdown', (e) => { const J = e.target.classList && e.target.classList.contains('pl-pic') && job.get(e.target); if (J && lupe) { e.preventDefault(); if (e.pointerType !== 'mouse') { held = e.pointerId; try { e.target.setPointerCapture(e.pointerId); } catch (q) { /* gone */ } } glass(J, e); return; } if (!J || (e.pointerType === 'mouse' && e.button)) return; e.preventDefault(); P.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, J }); try { e.target.setPointerCapture(e.pointerId); } catch (q) { /* gone */ } });
 listen('pointermove', (e) => {
+  if (lupe) { const J = e.target.classList && e.target.classList.contains('pl-pic') && job.get(e.target); if (J && (e.pointerType === 'mouse' || held === e.pointerId)) glass(J, e); else if (e.pointerType === 'mouse') shut(); return; }
   const p = P.get(e.pointerId); if (!p) return; const J = job.get(p.J.box); if (!J) return; const L = [...P.values()];
   if (L.length > 1) { const o = L.find((q) => q !== p), d0 = Math.hypot(p.x - o.x, p.y - o.y), d1 = Math.hypot(e.clientX - o.x, e.clientY - o.y); if (d0 > 8 && d1 > 8) zoom(J, d0 / d1, (e.clientX + o.x) / 2, (e.clientY + o.y) / 2); }
   else if (!p.on && Math.hypot(e.clientX - p.x0, e.clientY - p.y0) < 6) return;
   p.on = true; const v = view || J.saved, u = toPage(J, v, 0, 0).u / L.length; set(J, limit({ ...v, x: v.x - (e.clientX - p.x) * u, y: v.y - (e.clientY - p.y) * u }, J.im, J.F)); p.x = e.clientX; p.y = e.clientY;
 });
-for (const t of ['pointerup', 'pointercancel']) listen(t, (e) => { P.delete(e.pointerId); });
-listen('wheel', (e) => { const J = e.target.classList && e.target.classList.contains('pl-pic') && job.get(e.target); if (!J) return; e.preventDefault(); zoom(J, Math.exp(Math.max(-60, Math.min(60, e.deltaY)) / 300), e.clientX, e.clientY); }, { passive: false });
+for (const t of ['pointerup', 'pointercancel']) listen(t, (e) => { P.delete(e.pointerId); if (held === e.pointerId) { held = null; shut(); } });
+listen('wheel', (e) => { const J = e.target.classList && e.target.classList.contains('pl-pic') && job.get(e.target); if (!J) return; e.preventDefault(); if (lupe) { power = Math.max(1.6, Math.min(8, power * Math.exp(-Math.max(-60, Math.min(60, e.deltaY)) / 260))); glass(J, e); return; } zoom(J, Math.exp(Math.max(-60, Math.min(60, e.deltaY)) / 300), e.clientX, e.clientY); }, { passive: false });
+
+// ---- the magnifying glass: a button at the corner of the picture. Mouse: it goes along, wheel = stronger. Finger: put down and move, the glass is above it
+let lupe = false, held = null, power = 3, pane = null, knob = null, sharp = null;
+const shut = () => { if (pane) pane.remove(); pane = null; };
+function lens(J) {
+  if (!knob) { knob = document.createElement('button'); knob.type = 'button'; knob.className = 'pl-lup'; knob.title = 'Lupe: über das Blatt fahren vergrößert (Mausrad: stärker). Am Handy den Finger aufsetzen und ziehen'; knob.setAttribute('aria-label', 'Lupe'); knob.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21M10.5 8v5M8 10.5h5"/></svg>'.replace(/(\.5)00/g, '$1'); knob.onclick = (e) => { e.stopPropagation(); lupe = !lupe; mark(); if (!lupe) shut(); }; }
+  knob.J = J; mark(); if (!knob.isConnected) { document.body.append(knob); requestAnimationFrame(corner); }
+}
+const mark = () => { knob.classList.toggle('on', lupe); knob.setAttribute('aria-pressed', lupe); document.body.classList.toggle('lup-on', lupe); };
+function corner() { const b = knob.J && knob.J.box, r = b && b.isConnected && b.getBoundingClientRect(); if (!r || !b.isConnected) { knob.remove(); shut(); lupe = false; mark(); sharp = null; return; } const see = r.width > 0 && b.checkVisibility(); knob.style.visibility = see ? '' : 'hidden'; if (see) { knob.style.left = `${r.right - knob.offsetWidth - 5}px`; knob.style.top = `${r.top + 5}px`; } requestAnimationFrame(corner); }
+function glass(J, e) {
+  whole(J); rest(); if (!pane) { pane = document.createElement('canvas'); pane.className = 'lupe'; document.body.append(pane); }
+  const W = Math.min(300, innerWidth - 24), H = Math.min(210, innerHeight * 0.36), d = Math.min(2, devicePixelRatio || 1); pane.style.width = `${W}px`; pane.style.height = `${H}px`; if (pane.width !== Math.round(W * d)) { pane.width = Math.round(W * d); pane.height = Math.round(H * d); }
+  const touch = e.pointerType !== 'mouse', gap = touch ? 46 : 22, up = e.clientY - H - gap > 6; pane.style.left = `${Math.max(6, Math.min(innerWidth - W - 6, e.clientX - W / 2))}px`; pane.style.top = `${up ? e.clientY - H - gap : Math.min(innerHeight - H - 6, e.clientY + gap)}px`;
+  const v = view || J.saved, q = toPage(J, v, e.clientX, e.clientY), k = (power / q.u) * d, w = pane.width / k, h = pane.height / k, x = q.x - w / 2, y = q.y - h / 2, g = pane.getContext('2d'), paintIt = (bm, s) => { g.fillStyle = '#fff'; g.fillRect(0, 0, pane.width, pane.height); g.imageSmoothingQuality = 'high'; g.drawImage(bm, -x * k, -y * k, bm.width * k * s, bm.height * k * s); g.strokeStyle = '#7468ff90'; g.lineWidth = 1.5 * d; g.beginPath(); g.arc(pane.width / 2, pane.height / 2, 7 * d, 0, 7); g.stroke(); };
+  if (sharp && sharp.im === J.im && sharp.bm) paintIt(sharp.bm, J.im.w / sharp.bm.width); else if (page && page.im === J.im && page.bm) paintIt(page.bm, 1); else if (!page.wait) { const p = page; p.wait = setInterval(() => { if (!pane || page !== p) { clearInterval(p.wait); p.wait = 0; } else if (p.bm) { clearInterval(p.wait); p.wait = 0; glass(J, e); } }, 40); }
+  if (J.fine && (!sharp || sharp.im !== J.im)) { const t = (sharp = { im: J.im }); Promise.resolve(J.fine(J.im)).then((bm) => { if (sharp === t && bm) { t.bm = bm; if (pane) glass(J, e); } }).catch(() => {}); } // the page as sharp as the file has it
+}

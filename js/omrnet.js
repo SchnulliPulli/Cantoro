@@ -569,6 +569,8 @@ async function assemble(R, img, traces, S, net) {
     for (let k = 0; k < 4; k++) e += row(k + 0.5, 0) / 4;
     return e; // grey levels: spaces minus lines
   };
+  // how much darker line k is than what lies half a space above and below it
+  const lineDark = (st, k, xa, xb) => { const at = (o) => { let a = 0, c = 0; for (let x = Math.round(xa); x < xb; x++) { const y = Math.round(st.topAt(x) + (k + o) * st.s); if (x >= 0 && x < img.w && y >= 0 && y < img.h) { a += img.gray[y * img.w + x]; c++; } } return c ? a / c : 255; }; return (at(-0.5) + at(0.5)) / 2 - Math.min(at(-0.12), at(0), at(0.12)); };
   // a staff traced with a wrong distance of the lines (lyrics pulled at it): look for the five lines near by
   const whole = (st, o, k) => { let e = 0, n = 0; for (let x = st.left + S; x < st.right - S; x += S * 6) { e += five(st, x, x + S * 3, o, k); n++; } return n ? e / n : 0; };
   staves.forEach((st) => {
@@ -634,7 +636,9 @@ async function assemble(R, img, traces, S, net) {
     return true;
   });
   const es = staves.filter((st) => st.right - st.left > S * 20).map((st) => st.lineE).sort((a, b) => b - a), em = es[es.length >> 2] || 0;
-  staves = staves.filter((st) => st.lineE > em * 0.2);
+  // one single dark line and nothing where the other four should be: a line to clap on, or a rule. It is no staff (js/omrtrommel.js looks for it)
+  const single = (st) => { const D = [0, 0, 0, 0, 0]; let n = 0; for (let x = st.left + S; x < st.right - S * 2; x += S * 3) { const v = []; for (let k = 0; k < 5; k++) v.push(lineDark(st, k, x, x + S * 3)); v.forEach((d, k) => { D[k] += d; }); n++; } if (n < 2) return false; const q = [...D].sort((a, b) => b - a); return q[0] / n > 25 && q[1] < q[0] * 0.3; };
+  staves = staves.filter((st) => st.lineE > em * 0.2 && !(st.lineE < em * 0.45 && single(st)));
   staves.sort((a, b) => a.top + (a.slope * (img.w / 2 - (a.left + a.right) / 2)) - (b.top + b.slope * (img.w / 2 - (b.left + b.right) / 2)));
   // symbols
   const heads = peaks(R, ['w', 'h', 'q', 'e', 's', 't', 'grace'], 0.2, c2 * 0.62, c2 * 0.36).filter((q) => q.v > 0.3 || q.p.q + q.p.h + q.p.e + q.p.s + q.p.t > 0.48); // a head is there, only its kind is unsure

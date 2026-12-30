@@ -1,7 +1,7 @@
 // Text on a sheet of music: title, composer, lyricist, names of the voices, tempo words and "cresc." & co.
 // Tesseract (vendor/tesseract, runs on the device) reads the words; where they stand says what they are.
 import { labelOf } from './omrklavier.js';
-import { kindOf } from './omrpartitur.js';
+import { kindOf, tuneOf } from './omrpartitur.js';
 import { KIND, bare as unquote, partTitle } from './omrteile.js';
 import { handheld, breath, patience } from './omrcore.js';
 import { syllables } from './omrsilben.js';
@@ -625,12 +625,23 @@ export async function readTexts(res, { first = true, onProgress = null } = {}) {
   // a full score: which instrument every line is, on every page (js/omrpartitur.js)
   if (res.systems.some((sy) => sy.staves.length >= 7)) {
     const z2 = Math.max(1, Math.min(3, 34 / S)), rows = {}; await Promise.all(res.systems.map(async (sy) => {
-      const L = sy.staves.map((i) => st[i]), x1 = Math.min(...L.map((s) => s.left)) / k - S * 0.6, y0 = L[0].pts[0].t / k - S * 2, y1 = L[L.length - 1].pts[0].b / k + S * 2; if (x1 < S * 2) return;
+      const L = sy.staves.map((i) => st[i]); await front(sy, L).catch(() => {}); if (L.filter((_, i) => rows[sy.staves[i]]).length < L.length * 0.4) await above(sy, L).catch((e) => console.warn('Namen über den Zeilen:', e));
+    }));
+    // small names above the beginning of every line ("Klar.(B)"): these strips stand one below the other in one picture
+    async function above(sy, L) {
+      const h = Math.ceil(S * 2.9), w = Math.ceil(S * 9.5), H = h + Math.ceil(S * 0.9), g = { w, h: H * L.length, gray: new Uint8ClampedArray(w * H * L.length).fill(255) };
+      L.forEach((s, i) => { const x0 = Math.round(s.left / k + S * 0.6), t = Math.round(s.topAt(s.left + S0 * 3) / k - S * 0.25), lim = i ? L[i - 1].botAt(s.left + S0 * 3) / k + S * 0.3 : 0; for (let y = 0; y < h; y++) { const Y = t - h + y; if (Y < lim || Y >= full.h) continue; for (let x = 0; x < w; x++) if (x0 + x >= 0 && x0 + x < full.w) g.gray[(i * H + y) * w + x] = full.gray[Y * full.w + x0 + x]; } });
+      const W = (await Promise.all([11, 6].map((m) => words(cutSoft(g, 0, 0, g.w, g.h, z2), m).catch(() => [])))).flat(), at = L.map(() => []); for (const q of W) { const i = Math.floor((q.y0 + q.y1) / 2 / H); if (at[i]) at[i].push(q); }
+      L.forEach((_, i) => { if (rows[sy.staves[i]]) return; const l = at[i].sort((a, b) => a.x0 - b.x0).filter((q) => q.x0 < S * 7.5 && q.c > 30), n = l.filter((q) => q.t.replace(/[^\p{L}]/gu, '').length > 1 && !/^tr\W*$/.test(q.t)), a = n.length && kindOf(n); if (a && a.k && n[0].x0 < S * 4 && !/^(s|a|t|b|cassa)$/.test(a.k)) { const t = tuneOf(l); rows[sy.staves[i]] = t ? { ...a, tune: t } : a; } });
+    }
+    async function front(sy, L) {
+      const x1 = Math.min(...L.map((s) => s.left)) / k - S * 0.6, y0 = L[0].pts[0].t / k - S * 2, y1 = L[L.length - 1].pts[0].b / k + S * 2; if (x1 < S * 2) return;
       const W = (await Promise.all([11, 6].map((m) => words(cutSoft(full, 0, Math.max(0, y0), x1, Math.min(full.h, y1), z2), m).then(scale).catch(() => [])))).flat(), mid = (s) => (s.pts[0].t + s.pts[0].b) / 2;
       const at = L.map(() => []), two = L.map(() => []); // a name between two lines (bracket) belongs to both
       for (const q of W) { const y = (q.y0 + q.y1) / 2; let b = 0; L.forEach((s, i) => { if (Math.abs(mid(s) - y) < Math.abs(mid(L[b]) - y)) b = i; }); const d = y - mid(L[b]), o = b + Math.sign(d); if (Math.abs(d) < S0 * 3) at[b].push(q); if (Math.abs(d) > S0 * 2.2 && L[o] && Math.abs(d) < S0 * 8) { two[b].push(q); two[o].push(q); } }
-      L.forEach((_, i) => { const a = kindOf(at[i]), r = a && a.k ? a : kindOf(two[i]) || a; if (r) rows[sy.staves[i]] = r; });
-    })); out.rows = rows;
+      L.forEach((_, i) => { const a = kindOf(at[i]), r = a && a.k ? a : kindOf(two[i]) || a; if (r) { const t = tuneOf(at[i].length ? at[i] : two[i]); rows[sy.staves[i]] = t ? { ...r, tune: t } : r; } });
+    }
+    out.rows = rows;
   }
   // the names of voices at their lines ("Solo", "Kinderchor", "Sopr." and "Alt" at one staff), in every system
   for (const q of A) {

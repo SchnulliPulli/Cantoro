@@ -52,6 +52,9 @@ import { FOOT, lowBlock, lowRead } from './fusszeile.js';
 import { LEVELS, choirCheck, addBreaths, reduction, sungLines, isKeys } from './choir.js';
 import * as takt from './takt.js';
 import { showBar } from './ausschnitt.js';
+import { barHtml } from './auswahlleiste.js';
+import { setupAssist } from './assistent.js';
+import { stems, pasteOnly } from './extra.js';
 import { recogniseSmart, omrReady } from './omr.js';
 import { hint as omrHint } from './lesbar.js';
 import { initKontext } from './kontext.js';
@@ -5169,6 +5172,7 @@ const noteIcon = (id) => {
   const stem = id === 'w' ? '' : '<path d="M14.6 17.2V3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>';
   return `<svg viewBox="0 0 24 24" class="nt">${head}${stem}${f}</svg>`;
 };
+$('edSelBar').innerHTML = barHtml();
 const editor = new Editor({
   container: $('edSheet'),
   engine,
@@ -5195,6 +5199,7 @@ const editor = new Editor({
     persist: (key, sc) => { if (key) docPut(key.slice('cantoro-doc-'.length), sc); },
     onRecNote: (ms) => { $('edRecNotes').textContent = ms.slice(-14).map((m) => noteName(m, settings.naming)).join(' · '); },
     mark: (m, on) => markAll(m, 'mark-auto', on),
+    onRoam: (on) => $('edRoam').classList.toggle('hidden', !on),
     onPlay: (on) => { if (on) nqClose(false); $('edPlay').innerHTML = ico(on ? 'stop' : 'play'); $('edPlay').classList.toggle('on', on); if (!on) kbs.forEach((k) => k.clearMarks('mark-auto')); },
     onFree: (bpm) => { $('edRetake').classList.remove('hidden'); $('edRetakeTxt').textContent = `Tempo ♩ = ${bpm}`; clearTimeout($('edRetake').timer); $('edRetake').timer = setTimeout(() => $('edRetake').classList.add('hidden'), 25000); },
     onRec: (ph) => {
@@ -5283,12 +5288,12 @@ function syncEditorUI() {
   renderHints();
   {
     const show = editor.msel.length > 0 || editor.isRange || editor.multiMode || editor.rangeMode;
-    $('edSelBar').classList.toggle('idle', !show); $('edMulti2').classList.toggle('on', !!editor.multiMode);
-    $('edSelTxt').textContent = !show ? 'Auswahl' : editor.selCount ? selSummary() : 'Noten antippen …';
-    $('edSelBar').querySelector('[data-sb=range]').classList.toggle('on', !!editor.rangeMode);
+    $('edSelBar').classList.toggle('idle', !show); $('edSelBar').classList.toggle('none', !(editor.selByUser && editor.selEv())); $('edMulti2').classList.toggle('on', !!editor.multiMode);
+    const T = !show ? 'Auswahl' : editor.selCount ? selSummary() : 'Noten antippen …', S = $('edSelTxt'); S.textContent = $('edSelBar').classList.contains('col') && editor.selCount && show ? T.split(' · ')[0] : T; S.title = T;
+    $('edSelBar').querySelector('[data-sb=range]').classList.toggle('on', !!editor.rangeMode); $('edSelBar').querySelector('[data-sb=repitch]').classList.toggle('on', !!editor.repitch);
   }
   $('edAssistBtn').classList.toggle('on', !$('edAssist').classList.contains('hidden'));
-  if (!$('edAssist').classList.contains('hidden')) renderChordSugg();
+  if (!$('edAssist').classList.contains('hidden')) { renderChordSugg(); if (assist) assist.sync(); }
   $('edVoiceTxt').textContent = `${editor.staves.length > 1 ? editor.staff + 1 + '·' : ''}${editor.voice + 1}`;
   { // ribbon: the systems in one field to choose from
     const S = $('edStaffSel'), h = editor.staves.map((st, gi) => `<option value="${gi}">${esc(editor.staffLabel(gi))}${editor.isMuted(gi, '*') ? ' 🔇' : ''}</option>`).join(''); if (S.dataset.h !== h) { S.innerHTML = h; S.dataset.h = h; } S.value = editor.staff; const m = editor.isMuted(editor.staff, '*'); $('edStaffMute').textContent = m ? '🔇' : '🔊'; $('edStaffMute').title = m ? 'System wieder hörbar' : 'System beim Abspielen stummschalten';
@@ -5412,6 +5417,15 @@ $('edHints').addEventListener('pointerover', (e) => {
   if (a && (a.ms || a.m != null)) editor.audition(a.ms || [a.m], 0.35);
 });
 $('edHints').addEventListener('pointerleave', () => { $('edHints').lastHover = null; });
+// all notes of the current voice from one place to the end
+function selRow(from) { if (!editor.ev.length) return; editor.msel = []; editor.anchor = from; editor.sel = editor.ev.length - 1; editor.selByUser = true; editor.render(); editor.notify(); }
+function turnStems(dir = null) { const it = editor.selItems(); if (!it.length) { toast('Erst Noten auswählen.', 1600); return; } editor.snapshot(); if (stems(editor.sc, it, dir)) editor.changed(); else editor.undoStack.pop(); }
+function pasteAsOnly(what) {
+  const c = editor.clip; if (!c || !c.length) { toast('Erst Noten kopieren (Strg+C).', 1800); return; } const clip = c[0].ev; if (what === 'rhythm') { openAssist(true); assistTab('rhythm'); $('rhClip').click(); return; }
+  const r = editor.msel.length ? [Math.min(...editor.msel.map((q) => q.ei)), null] : editor.range() || [0, null], one = r[0] === r[1]; editor.snapshot(); const n = pasteOnly(editor.ev, r[0], one ? null : r[1], clip, what);
+  if (!n) { editor.undoStack.pop(); toast({ lyr: 'In der Kopie steht kein Liedtext.', sign: 'In der Kopie stehen keine Zeichen.' }[what] || 'Ab hier stehen keine Noten.', 2200); return; } editor.changed(); toast(`Auf ${n} ${n === 1 ? 'Note' : 'Noten'} übertragen.`, 1800);
+}
+$('edRoam').onclick = () => editor.setRoam(false);
 const SEL_OPS = {
   left: () => editor.moveSelH(-1), right: () => editor.moveSelH(1),
   stepU: () => editor.stepSel(1), stepD: () => editor.stepSel(-1),
@@ -5420,6 +5434,10 @@ const SEL_OPS = {
   durU: () => editor.scaleDur(1), durD: () => editor.scaleDur(-1),
   retro: () => editor.retrograde(), inv: () => editor.invertSel(),
   top: () => editor.filterSel('top'), bottom: () => editor.filterSel('bottom'),
+  bar: () => editor.selectMeasure(), line: () => selRow(0), toEnd: () => selRow(Math.max(0, editor.range() ? editor.range()[0] : editor.sel)), similar: () => edAction('similar'),
+  rhythm: () => { openAssist(true); assistTab('rhythm'); }, repitch: () => edAction('repitch'), enh: () => editor.enharmonic(), stem: () => turnStems(),
+  pasteAs: (b) => popMenu(b, ['Einfügen als', ['metro', 'Nur den Rhythmus', '', () => pasteAsOnly('rhythm')], ['music', 'Nur die Töne', '', () => pasteAsOnly('pitch')], ['text', 'Nur den Liedtext', '', () => pasteAsOnly('lyr')], ['marker', 'Nur die Zeichen (Dynamik, Bögen …)', '', () => pasteAsOnly('sign')], '-', ['up', 'Doppelt so lang', '', () => edAction('pasteDbl')], ['down', 'Halb so lang', '', () => edAction('pasteHalf')]]),
+  side: () => { settings.selSide = settings.selSide === 'right' ? 'left' : 'right'; saveSettings(); placeSelBar(); },
   same: () => editor.selectSamePitch(), meas: () => editor.selectMeasureAll(),
   copy: () => editor.copy(), cut: () => editor.cut(), paste: () => editor.paste(), dup: () => editor.duplicate(),
   range: () => $('edRange').click(), all: () => editor.selectAll(),
@@ -6442,7 +6460,12 @@ function applySide() {
   const band = bandNow(), was = $('app').classList.contains('band'); $('app').classList.toggle('band', band); if (band !== was && $('edPal').innerHTML) setEdTab();
   const w = band ? 'top' : sideNow(), A = $('app').classList, on = w !== 'top'; A.toggle('side', on); for (const k of ['right', 'left', 'both']) A.toggle('side-' + k, w === k);
   if (on !== ($('edTabs').parentElement !== edTabsHome.parentElement)) { if (on) $('edTools').prepend($('edTabs')); else edTabsHome.after($('edTabs')); }
-  $('dtSide').classList.toggle('hidden', !sideOk()); edRaster();
+  $('dtSide').classList.toggle('hidden', !sideOk()); edRaster(); placeSelBar();
+}
+// the tools for choosing: a column beside the sheet, on a phone the row above it
+function placeSelBar() {
+  const B = $('edSelBar'), col = innerWidth > 700 && innerHeight > 500, M = document.querySelector('.ed-main'), r = settings.selSide === 'right'; B.classList.toggle('col', col); B.classList.toggle('at-r', col && r);
+  if (!col) { const L = document.querySelector('.ed-low'); if (B.parentElement !== L) L.append(B); } else { const at = M.querySelector('.ed-sheet-wrap'); if (r ? at.nextElementSibling !== B : at.previousElementSibling !== B) (r ? at.after(B) : at.before(B)); }
 }
 function setSide(w) { if (w === 'band') settings.edBand = true; else { settings.side = w; if (activeTab === 'edit') { if (w === 'auto') delete settings.edBand; else settings.edBand = false; } } saveSettings(); applySide(); closePop(); }
 $('dtSide').onclick = (e) => popMenu(e.currentTarget, ['Bedienung', ...(activeTab === 'edit' && bandMq.matches ? [['cols', 'Menüband oben (wie in Word)', '', () => setSide('band'), settings.edBand === true]] : []), ...SIDES.map(([k, t]) => [{ auto: 'reload', top: 'up', right: 'right', left: 'left', both: 'cols' }[k], t, '', () => setSide(k), !(activeTab === 'edit' && settings.edBand === true && bandMq.matches) && (settings.side || 'auto') === k])]);
@@ -6874,12 +6897,16 @@ cmd('tonstudio', 'Stück', 'Audio bearbeiten: aufnehmen, schneiden, Spuren misch
 cmd('arrange', 'Stück', 'Arrangieren: für Chor, Klavier oder Ensemble setzen …', () => showTab('arrange'));
 cmd('drums', 'Eingabe', 'Schlagzeug-Raster', () => { const gi = editor.staves.findIndex((s) => s.clef === 'perc'); if (gi < 0) { editor.snapshot(); editor.sc.parts.push({ name: 'Schlagzeug', staves: [{ clef: 'perc', ev: [] }] }); drumOff = false; editor.setStaff(editor.staves.length - 1, 0); editor.changed(); } else { drumOff = editor.isPerc() ? !drumOff : false; if (!editor.isPerc()) editor.setStaff(gi, 0); } syncEditorUI(); }, { on: () => editor.isPerc() && !drumOff });
 cmd('analysis', 'Stück', 'Harmonische Analyse: Stufen, Funktionen, Kadenzen', () => { openAssist(true); assistTab('ana'); anaGo(); });
-cmd('reduction', 'Stück', 'Klavierauszug aus den Stimmen erstellen', () => { openAssist(true); assistTab('voices'); $('eaRedGo').closest('.ea-sec').scrollIntoView({ block: 'start' }); });
-cmd('choircheck', 'Stück', 'Stimmumfang und Atemstellen prüfen', () => { openAssist(true); assistTab('check'); choirGo(); $('eaChGo').closest('.ea-sec').scrollIntoView({ block: 'start' }); });
+cmd('reduction', 'Stück', 'Klavierauszug aus den Stimmen erstellen', () => { openAssist(true); assistTab('reduce'); });
+cmd('choircheck', 'Stück', 'Stimmumfang und Atemstellen prüfen', () => { openAssist(true); assistTab('choir'); choirGo(); });
 cmd('lateKeep', 'Stück', 'Lesefehler fürs Training ablegen …', () => lernLater(editor.sc, true));
 cmd('scanCmp', 'Stück', 'Mit dem gescannten Original vergleichen', () => scanFromEdit());
 cmd('plaus', 'Stück', 'Plausibilität prüfen (Takte, Töne, Harmonien)', () => plausOpen());
-cmd('assist', 'Stück', 'Assistent (Akkorde, Begleitung, 2. Stimme, Satz-Check)', () => $('edAssistBtn').click());
+cmd('rhythm', 'Noten', 'Rhythmus ändern: gleiche Töne, andere Notenwerte', () => SEL_OPS.rhythm());
+cmd('stem', 'Noten', 'Hälse umdrehen', () => turnStems()); cmd('stemAuto', 'Noten', 'Hälse wieder automatisch', () => turnStems(''));
+cmd('pasteR', 'Bearbeiten', 'Einfügen: nur den Rhythmus', () => pasteAsOnly('rhythm')); cmd('pasteP', 'Bearbeiten', 'Einfügen: nur die Töne', () => pasteAsOnly('pitch')); cmd('pasteL', 'Bearbeiten', 'Einfügen: nur den Liedtext', () => pasteAsOnly('lyr')); cmd('pasteS', 'Bearbeiten', 'Einfügen: nur die Zeichen', () => pasteAsOnly('sign'));
+cmd('selLine', 'Bearbeiten', 'Ganze Zeile auswählen', () => selRow(0)); cmd('selEnd', 'Bearbeiten', 'Bis zum Ende auswählen', () => selRow(Math.max(0, editor.sel)));
+cmd('assist', 'Stück', 'Assistent (Akkorde, Rhythmus, Begleitung, Prüfen …)', () => $('edAssistBtn').click());
 for (let s = -6; s <= 6; s++) if (s) cmd('tr' + s, 'Stück', `Ganzes Stück transponieren ${s > 0 ? '+' : ''}${s} Halbtöne`, () => { editor.snapshot(); transposeScore(editor.sc, s); editor.changed(); toast(`Transponiert um ${s > 0 ? '+' : ''}${s}`, 1500); });
 cmd('side', 'Ansicht', 'Bedienung oben oder neben den Noten', () => $('dtSide').click());
 cmd('save', 'Datei', 'In Dateien speichern', () => $('edSave').click(), { k: 'Strg+S' });
@@ -7245,18 +7272,11 @@ $('edPreFree').onclick = async () => {
 $('eaPat').innerHTML = Object.entries(PATTERNS).map(([k, n]) => `<option value="${k}" ${k === 'oompah' ? 'selected' : ''}>${n}</option>`).join('');
 $('eaTr').innerHTML = Array.from({ length: 23 }, (_, i) => i - 11).filter((v) => v).map((v) => `<option value="${v}" ${v === 2 ? 'selected' : ''}>${v > 0 ? '+' : ''}${v} Halbtöne</option>`).join('');
 const openAssist = (on) => { $('edAssist').classList.toggle('hidden', !on); syncEditorUI(); setTimeout(() => editor.osmd && editor.render(), 50); };
-$('edAssistBtn').onclick = () => openAssist($('edAssist').classList.contains('hidden'));
+$('edAssistBtn').onclick = () => { const on = $('edAssist').classList.contains('hidden'); if (on) assist.show('home'); openAssist(on); };
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('edAssist').classList.contains('hidden') && document.activeElement?.closest('#edAssist, #edAssistBtn') && $('popMenu')?.classList.contains('hidden') !== false) { openAssist(false); $('edAssistBtn').focus(); e.preventDefault(); e.stopImmediatePropagation(); } }, true);
 $('edAssistX').onclick = () => openAssist(false);
-function assistTab(t) {
-  if (!$('eaTabs').querySelector(`[data-ea="${t}"]`)) t = 'chords';
-  $('eaTabs').querySelectorAll('[data-ea]').forEach((b) => { const on = b.dataset.ea === t; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); if (on) b.scrollIntoView({ block: 'nearest', inline: 'nearest' }); });
-  $('edAssist').querySelectorAll('[data-eap]').forEach((d) => d.classList.toggle('hidden', d.dataset.eap !== t));
-  $('edAssist').querySelector('.ea-body').scrollTop = 0;
-  settings.assistTab = t; saveSettings();
-}
-$('eaTabs').onclick = (e) => { const b = e.target.closest('[data-ea]'); if (b) assistTab(b.dataset.ea); };
-if (settings.assistTab) assistTab(settings.assistTab);
+var assist = setupAssist({ editor, engine, ico, esc, toast, cmd: (id) => edAction(id), onOpen: (p) => { if (p === 'chords') renderChordSugg(); } });
+function assistTab(t) { assist.show(t); }
 // a generated staff may be replaced by the next try, anything written or changed by hand may not
 const staffSig = (st) => JSON.stringify(st.ev.map((e) => [e.d, e.dots || 0, e.rest ? 0 : e.n.map((n) => n.m)]));
 const isEmptyStaff = (st) => ['ev', 'v2', 'v3', 'v4'].every((k) => !(st[k] || []).some((e) => !e.rest));
@@ -7369,7 +7389,6 @@ async function recToAudio(r, only = null) { // the sound files of a piece, or it
   const v = r.view || {}, l = (v.tracks || (v.audio ? [{ id: v.audio, name: v.audioName || 'Aufnahme' }] : [])).filter((x) => !only || x.id === only), list = []; for (const x of l) { const a = await store.get('recordings', x.id).catch(() => null); if (a && a.blob) list.push({ name: x.name || a.name || 'Aufnahme', blob: a.blob }); }
   if (list.length) return toAudio({ list, name: r.name }); const x = await store.get('scores', r.id); if (!x || docKind(x) !== 'score') { toast('Zu diesem Stück gibt es keine Tonspur.', 2600); return; } const sc = fromMusicXML(await fileToMusicXML(x.data, x.file)); if (x.settings && x.settings.transpose) transposeScore(sc, x.settings.transpose); return toAudio({ sc, name: r.name });
 }
-$('eaArr').onclick = () => openArrange('satb');
 $('eaPlayCh').onchange = () => { editor.playChords = $('eaPlayCh').checked; };
 $('eaClearCh').onclick = () => { if (!editor.staves.some((s) => s.ev.some((e) => e.ch))) { toast('Keine Akkorde vorhanden.', 1500); return; } editor.snapshot(); editor.staves.forEach((s) => s.ev.forEach((e) => delete e.ch)); editor.changed(); };
 let ideaSeed = 1, ideas = [], ideaOn = -1;
@@ -7579,7 +7598,7 @@ async function plausOpen({ quiet = false, from = 0, keep = false, small = null, 
   return list.length;
 }
 // ----- doubtful bars for a language model: the user carries the question there and the answer back (js/kiui.js) -----
-const KI_NO = /^(text|tiesyl|sylend|number|metre|octave|key|free|dyn|symbol|nav|volta|rep)$/, kiWord = (q) => q.type === 'text' && (!!q.edit || /^text:/.test(q.id)), kiCan = (q) => kiWord(q) || !KI_NO.test(q.type);
+const KI_NO = /^(text|tiesyl|sylend|number|metre|octave|key|free|dyn|symbol|nav|volta|rep)$/, kiWord = (q) => q.type === 'text' && (!!q.edit || /^text:/.test(q.id)), kiCan = (q) => kiWord(q) || (!KI_NO.test(q.type) && !editor.isPerc(q.gi));
 const kiFit = (x) => !!(editor.sc.scan && editor.sc.scan.bars) && [x, ...(x.peers || [])].some(kiCan), kiBtn = (l) => (l.some(kiFit) ? `<button class="btn pro" data-p="ki" title="Unklare Takte, einzelne Noten und Wörter einer KI wie Claude oder ChatGPT zeigen und die Antwort einfügen">${ico('spark')} KI fragen</button>` : '');
 async function kiOpen() {
   const [M, K] = await Promise.all([import('./kiui.js'), import('./ki.js')]), S = editor.sc.scan; if (!plaus || !S) return;
@@ -7761,7 +7780,7 @@ const nqEv = () => (nq && nq.draft ? nq.draft.ev[nq.draft.i] : nq && nq.pre != n
 function nqOpen(pre = null, issue = null, dock = false) {
   if (nq && nq.draft && !nqOver()) nqLoose(null);
   if (nq && nq.draft) { toast('Erst muss der Takt aufgehen. Oder mit „Zurücksetzen“ verwerfen.', 2800); return; }
-  if (!inCheck() || editor.play || editor.rec || editor.isPerc() || (pre == null ? editor.sel < 0 || !editor.selEv() : !editor.pre || !editor.pre.ev[pre])) return;
+  if (!inCheck() || editor.play || editor.rec || (pre != null && editor.isPerc()) || (pre == null ? editor.sel < 0 || !editor.selEv() : !editor.pre || !editor.pre.ev[pre])) return;
   if (!nq) {
     const el = document.createElement('div'); el.id = 'nq'; el.className = 'nq'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Note ändern'); checkBox().append(el); document.body.classList.add('nq-on');
     nq = { el, at: '', base: JSON.stringify(editor.sc) }; el.onclick = nqClick;
@@ -7780,7 +7799,8 @@ function nqOpen(pre = null, issue = null, dock = false) {
 // shows the selected note; also called when the selection or the note changes in another way
 function nqSync(place = false) {
   if (!nq) return; const e = nqEv(), P = nq.pre != null, D = nq.draft;
-  if (!inCheck() || !e || editor.play || editor.isPerc()) { nqClose(false); return; }
+  if (!inCheck() || !e || editor.play || (P && editor.isPerc())) { nqClose(false); return; }
+  const beat = editor.isPerc(), clap = beat && !!(editor.staves[editor.staff] || {}).one, tone = (q) => (beat ? (clap ? 'Klatschen' : (drumOf(q.m) || {}).short || String(q.m)) : nqName(q)); // a line to clap on or drums: only the rhythm counts, no pitch
   const { L, m } = P ? { L: null, m: -1 } : D ? { L: edLayout(editor.sc), m: D.m } : nqBar(), one = D ? (e.n[D.ni] ? D.ni : null) : P ? (e.n[nq.ni] ? nq.ni : null) : editor.msel.length === 1 && editor.msel[0].ei === editor.sel ? editor.msel[0].ni : null, at = D ? `${D.gi}:${D.v}:${D.a + D.i}` : `${editor.staff}:${editor.voice}:${nqAt()}`, off = D ? takt.over(D) : 0, wait = D && !off ? nqWait() : null;
   const R = D && D.r ? takt.span(D) : null, many = R ? R[1] - R[0] + 1 : 0; if (!P) chkSync(m);
   const n = e.rest ? null : e.n[one ?? 0], F = editor.fifthsHere(), alt = n ? spell(n.m, F, n.p || 0).alter : null, same = one != null || e.rest || e.n.length === 1;
@@ -7788,18 +7808,18 @@ function nqSync(place = false) {
   // the value the triplet of this note is made of (a third of the group)
   let triBase = null; if (D) triBase = e.tup ? e.d : null; else if (!P && e.tup === true) { const g = tupGroups(editor.ev), l = editor.ev; let i = editor.sel, j = i; while (i > 0 && !(g[i] && g[i].start)) i--; while (l[j + 1] && !(g[j] && g[j].stop)) j++; const s = l.slice(i, j + 1).reduce((n, q) => n + (q.gr ? 0 : evLen(q)), 0) / 2; triBase = { 96: 'h', 48: 'q', 24: 'e', 12: 's' }[Math.round(s)] || null; }
   const bow = P || D || e.rest ? null : editor.bowAt(), vx = P ? 0 : D ? (D.oth || []).length : editor.besides();
-  const html = `<div class="nq-h"><button data-q="prev" title="Vorige Note" aria-label="Vorige Note">${ico('left')}</button><b>${R ? (many === 1 ? '1 gewählt' : many + ' gewählt') : e.rest ? (e.hid ? 'Leerstelle' : 'Pause') : esc((one != null ? [n] : e.n).map(nqName).join(' '))}</b><span class="muted small">${P ? `${nq.pre + 1} von ${editor.pre.ev.length} · Vor-Eingabe` : `Takt ${measNo(L || edLayout(editor.sc), m)} · ${esc(editor.staffLabel(editor.staff))}`}</span>${P ? '' : tmPill('q', m) + chkSheetBtn('q')}<button data-q="next" title="Nächste Note" aria-label="Nächste Note">${ico('right')}</button><button data-q="x" title="Schließen" aria-label="Schließen">${ico('x')}</button></div>`
+  const html = `<div class="nq-h"><button data-q="prev" title="Vorige Note" aria-label="Vorige Note">${ico('left')}</button><b>${R ? (many === 1 ? '1 gewählt' : many + ' gewählt') : e.rest ? (e.hid ? 'Leerstelle' : 'Pause') : esc((one != null ? [n] : e.n).map(tone).join(' '))}</b><span class="muted small">${P ? `${nq.pre + 1} von ${editor.pre.ev.length} · Vor-Eingabe` : `Takt ${measNo(L || edLayout(editor.sc), m)} · ${esc(editor.staffLabel(editor.staff))}`}</span>${P ? '' : tmPill('q', m) + chkSheetBtn('q')}<button data-q="next" title="Nächste Note" aria-label="Nächste Note">${ico('right')}</button><button data-q="x" title="Schließen" aria-label="Schließen">${ico('x')}</button></div>`
     + (nq.issue ? `<div class="nq-q">${esc((plaus && plaus.help && plaus.help(nq.issue).tip) || nq.issue.msg)}</div>` : '') + `<canvas class="pl-pic hidden" title="So steht es auf dem Blatt. Verschieben und mit zwei Fingern oder dem Mausrad vergrößern"></canvas>${P ? '' : '<div class="nq-bar" title="Tippe eine Note an"></div>'}`
     + (wait ? `<div class="nq-fit"><b>Die andere Stimme: ${esc(takt.says(takt.over(wait)))}</b>${b('drop', 'Zurücksetzen', 'Den Takt so lassen, wie er war')}</div>` : '') + (off ? `<div class="nq-fit"><b>${esc(takt.says(off))}</b>${takt.canFit(D) ? b('fit', off < 0 ? 'Mit Pause auffüllen' : 'Pause am Ende kürzen', off < 0 ? 'Eine Pause ans Ende des Taktes' : 'Die Pause am Ende des Taktes gibt den Platz her') : ''}${b('drop', 'Zurücksetzen', 'Den Takt so lassen, wie er war')}</div>` : '')
     + (R ? `<div class="nq-q">${many === 1 ? 'Tippe auf die letzte Note, die dazugehören soll. Auch die Pfeile oben erweitern.' : 'Alles hier gilt für die gewählten Noten zusammen.'}</div>` : '')
-    + (!R && !e.rest && e.n.length > 1 ? `<div class="nq-r nq-ch">${b('all', 'Akkord', 'Alle Töne des Akkords', one == null)}${e.n.map((q, i) => b('n:' + i, esc(nqName(q)), 'Nur diesen Ton', one === i)).join('')}</div>` : '')
-    + (R ? `<div class="nq-r">${b('down', ico('down'), 'Tiefer')}${b('up', ico('up'), 'Höher')}</div>` : e.rest ? '' : `<div class="nq-r">${b('down', ico('down'), 'Tiefer')}${b('up', ico('up'), 'Höher')}${b('acc:-1', '♭', 'Mit b', same && alt === -1, 'ac')}${b('acc:0', '♮', 'Ohne Vorzeichen', same && alt === 0, 'ac')}${b('acc:1', '♯', 'Mit Kreuz', same && alt === 1, 'ac')}</div>`)
+    + (!R && !e.rest && e.n.length > 1 ? `<div class="nq-r nq-ch">${b('all', 'Akkord', 'Alle Töne des Akkords', one == null)}${e.n.map((q, i) => b('n:' + i, esc(tone(q)), 'Nur diesen Ton', one === i)).join('')}</div>` : '')
+    + (beat ? '' : R ? `<div class="nq-r">${b('down', ico('down'), 'Tiefer')}${b('up', ico('up'), 'Höher')}</div>` : e.rest ? '' : `<div class="nq-r">${b('down', ico('down'), 'Tiefer')}${b('up', ico('up'), 'Höher')}${b('acc:-1', '♭', 'Mit b', same && alt === -1, 'ac')}${b('acc:0', '♮', 'Ohne Vorzeichen', same && alt === 0, 'ac')}${b('acc:1', '♯', 'Mit Kreuz', same && alt === 1, 'ac')}</div>`)
     + `<div class="nq-r nq-dur">${NQ_DUR.map((d) => b('d:' + d, noteIcon(d), (DURS.find((x) => x.id === d) || {}).name || d, !R && e.d === d)).join('')}${b('dot', '<i class="nq-dot"></i>', 'Punktiert', !R && !!e.dots)}${P || R ? '' : b('tri', '3', 'Triole: Notenwert wählen', e.tup === true || !!nq.tri)}</div>`
     + (!P && !R && (e.tup === true || nq.tri) ? `<div class="nq-r nq-tri"><span>Triole</span>${['h', 'q', 'e', 's'].map((d) => b('t3:' + d, `${noteIcon(d)}<sup>3</sup>`, `${{ h: 'Halbe', q: 'Viertel', e: 'Achtel', s: 'Sechzehntel' }[d]}triole`, triBase === d)).join('')}${b('t3:', 'keine', 'Keine Triole')}</div>` : '')
     + (bow ? `<div class="nq-r nq-tri"><span>Bogen</span>${b('bow:-1', '‹ kürzer', 'Bindebogen eine Note kürzer')}${b('bow:1', 'länger ›', 'Bindebogen eine Note länger')}</div>` : '')
     + '<div class="nq-two">' + (P ? '' : `<div class="nq-r nq-t nq-dup">${b('multi', `${ico('layers')} Mehrere`, 'Mehrere Noten oder Akkorde nebeneinander wählen', !!R)}${b('dup:-1', 'Kopie davor', many > 1 ? 'Die gewählten Noten davor noch einmal' : 'Dieselbe Note davor noch einmal')}${b('dup:1', 'Kopie danach', many > 1 ? 'Die gewählten Noten danach noch einmal' : 'Dieselbe Note danach noch einmal')}</div>`)
     + `<div class="nq-r nq-mv">${b('mv:-1', `${ico('left')} Nach vorn`, 'Im Takt nach vorn, tauscht mit der Note oder Pause davor')}${b('mv:1', `Nach hinten ${ico('right')}`, 'Im Takt nach hinten, tauscht mit der Note oder Pause danach')}</div></div>`
-    + `<div class="nq-r nq-t">${b('rest', e.rest ? 'Als Note' : 'Als Pause', e.rest ? 'Pause in eine Note umwandeln' : 'Note in eine Pause umwandeln')}${e.rest || P || R ? '' : b('tie', 'Haltebogen', 'Haltebogen zur nächsten Note', !!e.tie) + (D ? '' : b('bow', 'Bindebogen', bow ? 'Bindebogen entfernen' : 'Bindebogen zur nächsten Note', !!bow))}${e.rest || R ? '' : b('tone', '+ Ton', 'Einen Ton dazu (Akkord), danach mit den Pfeilen verschieben')}${P || (e.rest && !R) ? b('ins', '+ Note', 'Noch eine Note danach') : ''}${R ? '' : b('insr', '+ Pause', 'Eine Pause davor')}${vx && !R ? b('join', 'Eine Stimme', 'Der Takt hat nur eine Stimme: alle Noten in der Reihenfolge vom Blatt hintereinander') + b('vdel', 'Stimme weg', 'Diese ganze Stimme aus dem Takt nehmen, die andere bleibt', false, 'warn') : ''}</div>`
+    + `<div class="nq-r nq-t">${b('rest', e.rest ? 'Als Note' : 'Als Pause', e.rest ? 'Pause in eine Note umwandeln' : 'Note in eine Pause umwandeln')}${e.rest || P || R || beat ? '' : b('tie', 'Haltebogen', 'Haltebogen zur nächsten Note', !!e.tie) + (D ? '' : b('bow', 'Bindebogen', bow ? 'Bindebogen entfernen' : 'Bindebogen zur nächsten Note', !!bow))}${e.rest || R || beat ? '' : b('tone', '+ Ton', 'Einen Ton dazu (Akkord), danach mit den Pfeilen verschieben')}${P || (e.rest && !R) ? b('ins', '+ Note', 'Noch eine Note danach') : ''}${R ? '' : b('insr', '+ Pause', 'Eine Pause davor')}${vx && !R ? b('join', 'Eine Stimme', 'Der Takt hat nur eine Stimme: alle Noten in der Reihenfolge vom Blatt hintereinander') + b('vdel', 'Stimme weg', 'Diese ganze Stimme aus dem Takt nehmen, die andere bleibt', false, 'warn') : ''}</div>`
     // always in view at the lower edge
     + `<div class="nq-r nq-f">${b('undo', ico('undo'), 'Rückgängig')}${b('del', one != null && e.n.length > 1 ? 'Ton weg' : 'Entfernen', one != null && e.n.length > 1 ? 'Nur diesen Ton löschen' : vx ? 'Entfernen, die andere Stimme bleibt, wo sie ist' : 'Entfernen, der Rest des Taktes rückt nach', false, 'warn')}${P ? '' : off || wait ? '<button class="nq-wait" disabled title="Erst muss der Takt aufgehen">Fertig</button>' : b('x', 'Fertig', 'Fertig, weiter mit der Prüfung', true)}</div>`;
   if (html !== nq.html || nq.pic !== at + ':' + e.sx) {
@@ -8510,8 +8530,8 @@ function omrTray() {
   const left = box.scrollLeft; box.classList.toggle('hidden', !P.length);
   box.innerHTML = '';
   P.forEach((p, i) => {
-    const d = document.createElement('div'); d.className = 'omr-pg' + (p.blur ? ' blur' : '') + (i === omr.cur ? ' cur' : '') + (p.res ? '' : ' new') + (p.skip && !p.res ? ' skip' : ''); d.dataset.i = i;
-    d.innerHTML = `<button class="omr-th" title="Seite ${i + 1} ansehen" aria-label="Seite ${i + 1}"></button><b>${i + 1}</b>${tick && !p.res && !p.pend ? `<button class="omr-tick" role="checkbox" aria-checked="${!p.skip}" title="Seite ${i + 1} ${p.skip ? 'mitlesen' : 'auslassen'}" aria-label="Seite ${i + 1} lesen"><svg class="i"><use href="#i-check"/></svg></button>` : ''}<button class="omr-del" title="Seite ${i + 1} löschen" aria-label="Seite ${i + 1} löschen"><svg class="i"><use href="#i-x"/></svg></button>`;
+    const d = document.createElement('div'), now = !!omr.busy && !omr.plain && !p.res && omr.job && omr.job.busy === p.key && !!p.key, wait = !now && !p.res && !omr.plain && (p.pend || p.seen); d.className = 'omr-pg' + (p.res ? ' ok' : now ? ' now' : wait ? ' half' : '') + (p.blur ? ' blur' : '') + (i === omr.cur ? ' cur' : '') + (p.res ? '' : ' new') + (p.skip && !p.res ? ' skip' : ''); d.dataset.i = i;
+    d.innerHTML = `<button class="omr-th" title="Seite ${i + 1} ansehen" aria-label="Seite ${i + 1}"></button><b>${i + 1}</b>${tick && !p.res && !p.pend ? `<button class="omr-tick" role="checkbox" aria-checked="${!p.skip}" title="Seite ${i + 1} ${p.skip ? 'mitlesen' : 'auslassen'}" aria-label="Seite ${i + 1} lesen"><svg class="i"><use href="#i-check"/></svg></button>` : ''}${p.res && !omr.plain ? `<i class="omr-ok" title="Schon erkannt">${ico('check')}</i>` : now ? '<i class="omr-now" title="Wird gerade gelesen"></i>' : ''}<button class="omr-del" title="Seite ${i + 1} löschen" aria-label="Seite ${i + 1} löschen"><svg class="i"><use href="#i-x"/></svg></button>`;
     if (p.thumb) omrThDraw(d.firstChild, p);
     box.appendChild(d);
   });
@@ -8519,6 +8539,8 @@ function omrTray() {
   if (P.length && !omr.stream) { const b = document.createElement('button'); b.className = 'omr-plus'; b.innerHTML = `${ico('plus')}<span>Seite</span>`; b.setAttribute('aria-label', 'Weitere Seite'); b.onclick = () => popMenu(b, [['camera', 'Weitere Seite fotografieren', '', () => $('omrCamBtn').click()], ['folder', 'Foto oder PDF öffnen', '', () => $('omrFile').click()], ['paste', 'Aus der Zwischenablage', '', () => $('omrPaste').click()]]); box.appendChild(b); }
   if (omr.rest && omr.rest.length && !omr.busy && P.length) { const b = document.createElement('button'); b.className = 'omr-rest'; b.textContent = `+ ${omr.rest.length} ausgelassene`; b.title = 'Ausgelassene Seiten wieder dazunehmen'; b.onclick = () => { omr.rest.forEach((p) => omr.pages.splice(Math.min(p.was ?? 1e9, omr.pages.length), 0, p)); omr.rest = []; omrChanged(); omrThumbs(); }; box.appendChild(b); }
   box.scrollLeft = left; omrPickBar();
+  { const c = $('omrCount'), ok = P.filter((p) => p.res).length, n = P.length, half = ok && ok < n && !omr.busy; c.classList.toggle('hidden', !n || !!omr.plain || !!omr.stream || !!omr.crop); c.classList.toggle('none', !ok); $('omr').classList.toggle('half', !!half); box.classList.toggle('some', ok > 0 || !!omr.busy); c.firstElementChild.textContent = !ok && !omr.busy ? (n > 1 ? `${n} Seiten, noch nicht gelesen` : 'Noch nicht gelesen') : ok === n ? (n > 1 ? `Alle ${n} Seiten erkannt` : 'Seite erkannt') : `${ok} von ${n} Seiten erkannt`; c.lastElementChild.textContent = half ? 'Angehalten. Alles bleibt aufgehoben, bis du es verwirfst.' : ''; $('omrToss').classList.toggle('hidden', !!omr.busy); }
+  $('omrSing2').classList.toggle('hidden', !P.length || !!omr.busy || !!omr.stream || !!omr.plain);
   $('omrPgAct').classList.toggle('hidden', !P.length || omr.cur < 0); $('omrMany').classList.toggle('hidden', !tick || todo < 60);
   { const g = $('omrPager'), n = P.length; g.classList.toggle('hidden', n < 2 || !!omr.stream || omr.cur < 0); g.querySelector('span').textContent = `${omr.cur + 1} / ${n}`; g.children[0].disabled = omr.cur <= 0; g.children[2].disabled = omr.cur >= n - 1; }
   $('omrPgNo').textContent = omr.cur >= 0 ? `Seite ${omr.cur + 1}` : '';
@@ -8932,8 +8954,32 @@ $('eaCmp').onclick = scanFromEdit; $('eaLate').onclick = () => lernLater(editor.
 let omrHeld = null;
 function omrHalt() { omr.hold = true; $('omrBusy').classList.add('hidden'); if (omrHeld) omrHeld(); liveBar(); }
 $('omrHold').onclick = omrHalt;
-// throw the scan away: what is running stops, pages and what was read are gone
+// ✕: reading stops, the pages stay. Once more: the scan is put aside, it waits in the list of unfinished ones
 $('omrBin').onclick = async () => {
+  if (omr.busy) { omrHalt(); toast('Angehalten. Die erkannten Seiten bleiben, bis du sie verwirfst.', 2800); return; }
+  const some = !omr.done && !!omr.job; omrStopCam(); if (some) { omrKeep(); await keepQ; } omrReset(); omrTray(); omrOld(); if (some) toast('Aufgehoben: Du findest den Scan hier unter den angefangenen.', 2800);
+};
+/** the sheet that is being read, onto the stand in Noten. Photos become a PDF among the files; what is read later lies in the same folder */
+async function omrSing() {
+  const P = omr.pages; if (!P.length) return; const B = [$('omrSing'), $('omrSing2')]; if (B[0].disabled) return; B.forEach((b) => { b.disabled = true; });
+  try {
+    let rec = omr.src ? await store.get('scores', omr.src).catch(() => null) : null; if (rec && docKind(rec) === 'score') rec = null; const run = omr.job, at = Math.max(0, omr.cur);
+    if (!rec) {
+      const from = P[0].from && P[0].from.blob, one = from && /pdf/.test(from.type) && P.every((p) => p.from && p.from.blob === from), title = omr.title && !/^(Fotografierte|Eingefügte) Noten$/.test(omr.title) ? omr.title : plainName(); let data;
+      if (one) data = await from.arrayBuffer(); else {
+        toast('Das Blatt wird vorbereitet …', 2500); const X = await import('./export.js'), L = [];
+        for (const p of [...P]) { const src = await p.get(1800), t = omrTurn(p), w = src.naturalWidth || src.width, h = src.naturalHeight || src.height, k = Math.min(1, 2000 / Math.max(w, h)), c = document.createElement('canvas'); c.width = Math.round((t % 2 ? h : w) * k); c.height = Math.round((t % 2 ? w : h) * k); const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.translate(c.width / 2, c.height / 2); g.rotate((t * Math.PI) / 2); g.drawImage(src, (-w * k) / 2, (-h * k) / 2, w * k, h * k); letGo(src); L.push({ w: c.width, h: c.height, data: new Uint8Array(await (await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.86))).arrayBuffer()) }); letGo(c); await new Promise((r) => setTimeout(r, 20)); }
+        data = await X.imagesPdf(L, { title }).arrayBuffer();
+      }
+      rec = { id: 's' + Date.now() + Math.random().toString(36).slice(2, 7), name: title, file: title.replace(/[\\/:*?"<>|]/g, '') + '.pdf', mime: 'application/pdf', data, added: Date.now(), opened: Date.now(), fav: false, settings: {}, ann: {}, view: {}, folder: '' };
+      await store.put('scores', rec); if (omr.job === run) { omr.src = rec.id; omrKeep(); }
+    }
+    omr.along = !!omr.busy; await singOpen(rec); if (omr.along) toast('Gelesen wird nebenher weiter. Du bekommst Bescheid, sobald du die Noten schließt.', 3500);
+  } catch (e) { console.error(e); toast('Das Blatt ließ sich nicht öffnen: ' + e.message, 3500); } finally { B.forEach((b) => { b.disabled = false; }); }
+}
+$('omrSing').onclick = $('omrSing2').onclick = omrSing;
+// throw the scan away: pages and what was read are gone
+$('omrToss').onclick = async () => {
   const live = omr.live && omr.live.id;
   if (omr.pages.length > 1 && omr.pages.some((p) => p.res) && !confirm(live ? 'Diesen Scan verwerfen? Alle Seiten, die gelesenen Noten und deine Korrekturen werden gelöscht.' : 'Diesen Scan verwerfen? Alle Seiten und was schon gelesen ist werden gelöscht.')) return;
   const job = omr.job; if (job) { job.gone = true; omr.job = null; } omrReset(); omrStopCam(); omrTray();
@@ -8978,7 +9024,7 @@ async function omrRead() {
   if (omr.busy) return;
   const todo = omrTodo(); if (!todo.length) { if (omr.pages.some((p) => p.skip)) toast('Wähle mindestens eine Seite aus.', 2500); omrChanged(); return; }
   omrAside(); omr.th = (omr.th || 0) + 1;
-  omr.busy = true; omr.hold = false; omr.look = false; scanOn = true; applyWakeLock(); omrMark('busy');
+  omr.busy = true; omr.along = false; omr.hold = false; omr.look = false; scanOn = true; applyWakeLock(); omrMark('busy');
   const run = (omr.run = (omr.run || 0) + 1), bar = $('omrBusy'), t0 = performance.now(), n = todo.length, N = omr.pages.length, job = omr.job || (omr.job = newJob()), [net, { fortschritt }] = await Promise.all([import('./omrnet.js'), import('./fortschritt.js')]);
   const care = (p) => job.soft > 1 || (!!job.hurt && p.key === job.hurt); net.gentle.lost = false; const held = new Promise((_, no) => { omrHeld = () => { net.halt(); no(new Error('Angehalten')); }; }); held.catch(() => {});
   // notes and words of all pages together, as a share of the time it takes (js/fortschritt.js); the bar only ever goes forward
@@ -8999,7 +9045,7 @@ async function omrRead() {
   };
   if (calm) await Promise.all(omr.pages.map((p) => p.pend));
   for (let i = 0; i < n; i++) {
-    while (isTouchDev && onStage() && !omr.hold && omr.run === run) { word = 'Wartet, solange Noten offen sind'; F.hold(true); await new Promise((r) => setTimeout(r, 1500)); } F.hold(false);
+    while (isTouchDev && onStage() && !omr.along && !omr.hold && omr.run === run) { word = 'Wartet, solange Noten offen sind'; F.hold(true); await new Promise((r) => setTimeout(r, 1500)); } F.hold(false);
     if (omr.hold || omr.run !== run) break;
     const pg = todo[i], no = omr.pages.indexOf(pg);
     try {
@@ -9013,7 +9059,7 @@ async function omrRead() {
       if (!omr.look) omr.cur = no; omrTray(); if (!omr.look) omrPeek(src); // somebody looks at another page: it stays
       const r = await Promise.race([recogniseSmart(src, (p) => show(i, 0, p), pg.turn, omr.art), held]);
       if (omr.run !== run) return; // closed meanwhile
-      letGo(src); show(i, 0, 1); tNotes = performance.now() - t0; bad = 0;
+      pg.seen = true; letGo(src); show(i, 0, 1); tNotes = performance.now() - t0; bad = 0;
       const first = no === 0 || N <= 6;
       // the words are read while the network already looks at the next page
       // (the title is looked for on every page of a short piece, so that the order can still be changed)

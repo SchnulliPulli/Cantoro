@@ -3,7 +3,7 @@
 // possible to what the network saw AND add up to the bar (dynamic programming over the time in the bar).
 import { keepParts } from './omrteile.js';
 import { numbered, even } from './omrblock.js';
-import { STEPS, STEP_PC, keyAlter, decompose, evLen, tupGroups } from './editor.js';
+import { transOf, transKey, normKey, STEPS, STEP_PC, keyAlter, decompose, evLen, tupGroups } from './editor.js';
 import { clefOf } from './omrnet.js';
 import { parseChord } from './compose.js';
 import { layout } from './omrpartitur.js';
@@ -321,7 +321,7 @@ function splitWord(w, N, S) {
 }
 // ----- dynamics, hairpins, slurs, articulations, words, lyrics: to the notes they belong to -----
 // notes as large on paper as on the sheet: many lines need the room
-const sizeOf = (r) => { const w = r.img && r.img.w, z = w && r.S ? (79.4 * r.S) / w : 0; return z > 0.3 && z < 0.95 ? { zoom: Math.max(0.5, Math.round(z * 20) / 20) } : {}; };
+const sizeOf = (r, low = 0.5) => { const w = r.img && r.img.w, z = w && r.S ? (79.4 * r.S) / w : 0; return z > 0.3 && z < 0.95 ? { zoom: Math.max(low, Math.round(z * 20) / 20) } : {}; };
 function attach(all, placed, staves, piano, keys = null) {
   const by = {}; placed.forEach((p) => { const q = p.sys + ':' + p.k; (by[q] || (by[q] = [])).push(p); });
   Object.values(by).forEach((l) => l.sort((a, b) => a.x - b.x));
@@ -463,6 +463,26 @@ function alone(staves, n) {
   const T = staves.map((st) => { let t = 0; const on = []; for (const e of st.ev) { if (e.gr) continue; const l = (LEN[e.d] || 0) * (e.dots === 2 ? 1.75 : e.dots ? 1.5 : 1); if (!e.rest) on.push([t, t + l]); t += l; } return { on, end: t }; }), sum = (l) => l.reduce((a, [x, y]) => a + y - x, 0);
   const rest = T.slice(1), only = T[0].on.filter(([a, b]) => !rest.some((q) => q.on.some(([x, y]) => x < b && y > a))); return n > 5 && sum(only) > sum(T[0].on) * 0.2 && !rest.some((q) => sum(q.on.filter(([a, b]) => !T.some((o) => o !== q && o.on.some(([x, y]) => x < b && y > a)))) > sum(only) * 0.5);
 }
+// ----- full scores: instruments that are written higher or lower than they sound -----
+const SHIFT = new Set(['cl', 'bcl', 'eh', 'cor', 'tr']), TUNES = { E: { dia: 2, chr: 4 }, H: { dia: -1, chr: -1 }, As: { dia: -2, chr: -4 }, Des: { dia: 1, chr: 1 } };
+const signs = (m, k) => { const o = m.off && m.off[k]; return o === null ? 0 : normKey(m.K + (o || 0)); }; // the key that stands at this line; null = none
+function tuning(kd, t) { // how far it sounds from what is written
+  if (!t || t === 'C') return kd === 'cor' && t === 'C' ? { dia: -7, chr: -12 } : null; const a = transOf(t) || TUNES[t]; if (!a) return null;
+  if (kd === 'tr' && t === 'F') return { dia: 3, chr: 5 }; if ((kd === 'cor' && ['D', 'Es', 'E'].includes(t)) || kd === 'bcl') return { dia: a.dia - 7, chr: a.chr - 12 }; return a;
+}
+function signOf(zone, key, kd, tune, score) { // null: no signature, else its distance from the key of the others
+  const L = [null, ...new Set([...(tuning(kd, tune) ? [transKey(tuning(kd, tune))] : kd === 'timp' ? [] : [2, 3, 1, -3]), 0])]; let best = null, bs = -1e9;
+  L.forEach((o) => { const n = o === null ? 0 : normKey(key + o), s = score(zone.a, zone.clef, n) + (o !== null && o !== 0 && o === (tuning(kd, tune) ? transKey(tuning(kd, tune)) : 99) ? 0.4 : 0); if (s > bs + 1e-6) { bs = s; best = o; } }); return best;
+}
+// notes stay as they are written on the sheet; what a system has in another tuning than the most is moved
+function tuneParts(P, M, all, big, pickup) {
+  const T0 = []; let t = 0; M.forEach((m, i) => { T0[i] = t; t += i || !pickup ? m.L : pickup; });
+  P.forEach((p, k) => {
+    const kd = big.kinds[k]; if (!SHIFT.has(kd)) return; const of = all.map((sy) => { const j = sy.at.indexOf(k); return j < 0 ? '' : big.tunes(sy.staves)[j]; }), n = {}; M.forEach((m) => { const q = of[m.sys]; if (q) n[q] = (n[q] || 0) + 1; });
+    const main = (Object.entries(n).sort((a, b) => b[1] - a[1])[0] || [kd === 'cl' || kd === 'bcl' ? 'B' : kd === 'cor' || kd === 'eh' ? 'F' : ''])[0], A = tuning(kd, main); if (A) p.trans = A; let was = main;
+    const tn = M.map((m) => (was = of[m.sys] || was)); p.staves.forEach((s) => ['ev', 'v2'].forEach((v) => { let x = 0, i = 0; (s[v] || []).forEach((e) => { while (i + 1 < M.length && x >= T0[i + 1] - 1) i++; if (!e.gr) x += evLen(e); if (tn[i] === main || e.rest) return; const B = tuning(kd, tn[i]) || { chr: 0 }, d = B.chr - (A ? A.chr : 0); (e.n || []).forEach((q) => { q.m += d; q.p = 0; }); }); }));
+  });
+}
 export function toScoreNet(results, { title = 'Erkannte Noten', spans = null } = {}) {
   const RS = Array.isArray(results) ? results : [results], res = RS.filter((r) => r.staves.length); // pages without notes (a cover) keep their number
   if (!res.length) return null;
@@ -536,7 +556,9 @@ export function toScoreNet(results, { title = 'Erkannte Noten', spans = null } =
       q.dig = st.D.filter((d) => d.x > q.start - S && d.x < h0 && d.x < q.start + S * 7);
       if (q.dig.length) q.start = Math.max(...q.dig.map((d) => d.x)) + S * 0.5;
     });
-    const pitched = drums ? parts.filter((q) => q.clef !== 'perc') : parts, key = HK.has(sy.r) ? HK.get(sy.r).n : keyOf(pitched.map((q) => q.zone)), agree = HK.has(sy.r) ? 1 : pitched.filter((q) => keyOf([q.zone]) === key).length / Math.max(1, pitched.length);
+    const pitched = drums ? parts.filter((q) => q.clef !== 'perc') : parts, own = big && big.kinds ? parts.filter((q) => !SHIFT.has(big.kinds[q.k])) : pitched, key = HK.has(sy.r) ? HK.get(sy.r).n : keyOf(own.map((q) => q.zone)), agree = HK.has(sy.r) ? 1 : own.filter((q) => keyOf([q.zone]) === key).length / Math.max(1, own.length);
+    // a transposing instrument has its own key signature, horns, trumpets and timpani often none at all
+    if (big && big.kinds) { const T = big.tunes(sy.staves); parts.forEach((q) => { const kd = big.kinds[q.k]; q.tune = T[q.i]; if (!SHIFT.has(kd) && kd !== 'timp') return; q.off = signOf(q.zone, key, kd, q.tune, keyScore); if (!q.tune && /^(cl|bcl|eh)$/.test(kd) && q.off) q.tune = { 1: 'F', 2: 'B', 3: 'A', '-3': 'Es' }[q.off] || ''; }); }
     const time0 = timeOf(parts.map((q) => q.dig));
     if (!M.length) parts.forEach((q) => q.dig.forEach((d) => { const c = d.k[1]; if (/\d/.test(c)) hint[c] = (hint[c] || 0) + 1; }));
     const nb = sy.bars.length;
@@ -557,7 +579,7 @@ export function toScoreNet(results, { title = 'Erkannte Noten', spans = null } =
         }
         const ev = tremolos(chordsOf(st, xa + S * 0.25, xb - S * 0.1, S), S);
         m.clef[q.k] = q.clef;
-        m.at[q.k] = { st, at: [[xa + S * 0.25, xb - S * 0.1]] };
+        m.at[q.k] = { st, at: [[xa + S * 0.25, xb - S * 0.1]] }; if (q.off !== undefined) (m.off = m.off || {})[q.k] = q.off;
         const cc = st.C.filter((c) => c !== st.c0 && c.x > Math.max(xa, st.left + S * 5) && c.x < xb).sort((a, c) => a.x - c.x);
         if (cc.length && !q.st.fixClef) { m.clefCh[q.k] = cc.map((c) => ({ x: c.x, clef: clefOf(c) })); q.clef = clefOf(cc[cc.length - 1]); }
         m.ev[q.k] = ev; m.accs = m.accs || Array(nSt).fill(null);
@@ -592,7 +614,7 @@ export function toScoreNet(results, { title = 'Erkannte Noten', spans = null } =
   });
   // no key signature, but a sign right at the start of the line: it belongs to the first note (only what does not fit the key)
   M.forEach((m) => { for (const [k, z] of Object.entries(m.zone || {})) {
-    const want = (m.K > 0 ? SHARPS : FLATS).slice(0, Math.abs(m.K)), kind = m.K > 0 ? 'sharp' : 'flat', heads = (m.ev[k] || []).flatMap((e) => (e.rest ? [] : e.h || []));
+    const K = signs(m, k), want = (K > 0 ? SHARPS : FLATS).slice(0, Math.abs(K)), kind = K > 0 ? 'sharp' : 'flat', heads = (m.ev[k] || []).flatMap((e) => (e.rest ? [] : e.h || []));
     const odd = z.a.filter((a) => !(a.k.replace(/^k/, '') === kind && want.includes(STEPS[(((TOP[z.clef] - Math.round(a.posF)) % 7) + 7) % 7])) && a.k !== 'nat'); if (odd.length > 2) continue;
     for (const a of odd) if (heads.some((h) => h.x - a.x > m.S * 0.5 && h.x - a.x < m.S * 4 && Math.abs(h.posF - a.posF) < 0.7)) (m.accs[k] = m.accs[k] || []).push(a);
   } });
@@ -812,7 +834,7 @@ export function toScoreNet(results, { title = 'Erkannte Noten', spans = null } =
     let shown = null;
     const tieAlt = last[k];
     parts[k].forEach(({ v, L, m, hand }) => {
-      const S = m.S, ka = keyAlter(m.K), c0 = m.clef[k] || shown || clef0, chg = m.clefCh[k] || [];
+      const S = m.S, ka = keyAlter(signs(m, k)), c0 = m.clef[k] || shown || clef0, chg = m.clefCh[k] || [];
       const clefAt = (x) => { let c = c0; for (const q of chg) if (q.x < x) c = q.clef; return c; };
       // accidentals: to the next head on the right at the same height
       const heads = v.flat().flatMap((q) => (q.e.h || []).concat(q.e.gr || []));
@@ -941,7 +963,7 @@ export function toScoreNet(results, { title = 'Erkannte Noten', spans = null } =
   // after a repeat with two lines of words the text goes on in one, at the height of the second: it is still the first
   { const R = Object.keys(meas).map(Number).filter((i) => meas[i].bar === 'repE' || meas[i].bar === 'repB'), len = (e) => (LEN[e.d] * (e.dots ? 1.5 : 1)) * (e.tup ? (e.tup > 3 ? 4 / e.tup : 2 / 3) : 1), T0 = []; let t = 0; M.forEach((m, i) => { T0[i] = t; t += i || !pickup ? m.L : pickup; });
     for (const i of R) { let j = i + 1; while (j < M.length && M[j].sys === M[i].sys) j++; const a = T0[i + 1], b = T0[j] ?? 1e9; if (a == null) continue; for (const st of staves) { let x = 0; const l = st.ev.filter((e) => { const o = x; if (!e.gr) x += len(e); return !e.gr && o >= a - 1 && o < b - 1 && !e.rest; }); if (l.some((e) => e.ly2) && !l.some((e) => e.lyr)) l.forEach((e) => { if (e.ly2) { e.lyr = e.ly2; delete e.ly2; } }); } } }
-  if (big) P.forEach((p, k) => { p.name = big.names[k]; if (big.abbr && big.silent) p.abbr = big.abbr[k]; });
+  if (big) P.forEach((p, k) => { p.name = big.names[k]; if (big.abbr && (big.silent || !big.keys)) p.abbr = big.abbr[k]; });
   // ----- words of the sheet -----
   const tx = res[0].text || {}, nm = tx.names || {};
   if (all[0].r === res[0] && !big) {
@@ -959,15 +981,15 @@ export function toScoreNet(results, { title = 'Erkannte Noten', spans = null } =
     const pg = all.map((sy) => sy.r.systems.findIndex((q) => q.staves === sy.idx)), K = new Map(), V = ['w', 'h', 'q', 'e', 's', 't'], rest = (l) => { const o = []; let t = l; for (const d of V) { while (t >= LEN[d]) { o.push({ d, dots: 0, rest: true, n: [] }); t -= LEN[d]; } } return o; };
     M.forEach((m, i) => { const sy = all[m.sys]; for (const q of sy.r.rhythm || []) { if (q.sys !== pg[m.sys]) continue; const j = sy.idx.indexOf(q.above), k = j < 0 ? -1 : piano ? 0 : sy.at[j]; if (k >= 0) (K.get(k) || K.set(k, []).get(k))[i] = q; } });
     for (const [k, R] of [...K].sort((a, b) => a[0] - b[0])) {
-      const ev = [], lens = []; rhythmSame(M.map((m, i) => {
+      const ev = [], lens = [], odd = []; rhythmSame(M.map((m, i) => {
         const l = i || !pickup ? m.short || m.cad || m.L : pickup, q = R[i]; let B = null;
         if (q) { const a = m.first ? q.left : M[i - 1].x1 ?? q.left, b = m.x1 != null && m.x1 < 1e8 ? m.x1 : q.right, T = q.T.filter((t) => t.x > a + q.S * 0.3 && t.x < b - q.S * 0.2), P = parts.flatMap((p) => (p[i] ? p[i].v.flat().filter((e) => !e.whole && e.e).map((e) => [e.e.x, e.t]) : []));
-          const at = (x) => { const o = P.filter((p) => Math.abs(p[0] - x) < q.S * 0.7).sort((g, h) => Math.abs(g[0] - x) - Math.abs(h[0] - x))[0]; return o ? o[1] : null; }; B = rhythmBar(T, l, at); if (!B) B = rhythmBar(T, l); }
+          const at = (x) => { const o = P.filter((p) => Math.abs(p[0] - x) < q.S * 0.7).sort((g, h) => Math.abs(g[0] - x) - Math.abs(h[0] - x))[0]; return o ? o[1] : null; }; B = rhythmBar(T, l, at); if (!B) B = rhythmBar(T, l); if (!B && T.filter((t) => t.h && t.v > 0.6).length > 1) odd.push(i); }
         lens.push(l); return B;
       })).forEach((B, i) => {
         const l = lens[i]; if (B && B.length) for (const e of B) ev.push(e.h ? { d: e.d, dots: e.dots, rest: false, n: [{ m: 39, p: 0 }], ...(e.x != null ? { sx: Math.round(e.x) } : {}) } : { d: e.d, dots: e.dots, rest: true, n: [] }); else ev.push(...rest(l));
       });
-      if (ev.some((e) => !e.rest)) claps.push({ k, part: { name: 'Klatschen', staves: [{ clef: 'perc', one: true, ev }] } });
+      if (ev.some((e) => !e.rest)) claps.push({ k, odd, part: { name: 'Klatschen', staves: [{ clef: 'perc', one: true, ev }] } });
     }
   }
   const f = res[0].full || res[0].img;
@@ -1002,10 +1024,12 @@ export function toScoreNet(results, { title = 'Erkannte Noten', spans = null } =
   { const rows = all.map((sy) => { const l = ((sy.r.text && sy.r.text.lyr) || []).filter((q) => !q.up).map((q) => q.staff); return Math.max(0, ...sy.idx.map((i) => l.filter((q) => q === i).length)); }), rep = M.some((m) => m.repE), vs = numbered(RS.flatMap((r) => (r.text && r.text.stanzas) || []), rep ? rows[rows.length - 1] : Math.max(...rows)); if (vs.length) { const t = even(vs.map((q) => q.t), (l) => l.split(/\s+/).reduce((a, w) => a + (/\p{L}/u.test(w) ? syllables(w).length : 0), 0)); head.verses = vs.map((q, i) => (q.no ? q.no + '. ' : '') + t[i]).join('\n\n'); } }
   for (const r of RS) for (const c of (r.text && r.text.credits) || []) { if (c.lyricist && !head.lyricist) head.lyricist = c.lyricist; if (c.composer && !tx.composer) tx.composer = c.composer; if (c.arranger && !/arr\.|satz|bearb/i.test(tx.composer || '') && c.arranger !== c.composer) tx.composer = (tx.composer ? tx.composer + ', ' : '') + 'Arr.: ' + c.arranger; }
   const brk = Object.values(meas).some((a) => a.brk);
-  const out = { omr: true, ...(big && big.keys ? { layout: { ...(big.silent ? { hide: true, hideTop: true } : {}), ...sizeOf(res[0]) } } : nSt > 3 && sizeOf(res[0]).zoom ? { layout: sizeOf(res[0]) } : {}), title: tx.title || title, composer: tx.composer || '', ...head, ...(brk || f ? { page: [f.w, f.h] } : {}), ...(brk ? { flow: true } : {}), ...(no0 ? { no0 } : {}), scan: { doubt, bars, ...(res.some((r) => r.hand) ? { hand: res.flatMap((r, i) => (r.hand ? [i] : [])) } : {}), from, heads, alt, ...(big && !big.keys ? { sung: big.sung } : {}), ...(odd.length ? { nums: odd } : {}), id: Math.random().toString(36).slice(2, 9) }, tempo: tx.bpm || 90, ...(tx.swing ? { swing: 0.667 } : {}), beats: t0[0], beatType: t0[1], fifths: M[0].K, mode: 'major', ...(pickup ? { pickup } : {}), ...(Object.keys(meas).length ? { meas } : {}), parts: P };
+  if (big && big.kinds) tuneParts(P, M, all, big, pickup);
+  const out = { omr: true, ...(big && big.keys ? { layout: { ...(big.silent ? { hide: true, hideTop: true } : {}), ...sizeOf(res[0]) } } : big && big.kinds ? { layout: { hideTop: true, ...sizeOf(res[0], 0.35) } } : nSt > 3 && sizeOf(res[0]).zoom ? { layout: sizeOf(res[0]) } : {}), title: tx.title || title, composer: tx.composer || '', ...head, ...(brk || f ? { page: [f.w, f.h] } : {}), ...(brk ? { flow: true } : {}), ...(no0 ? { no0 } : {}), scan: { doubt, bars, ...(res.some((r) => r.hand) ? { hand: res.flatMap((r, i) => (r.hand ? [i] : [])) } : {}), from, heads, alt, ...(big && !big.keys ? { sung: big.sung } : {}), ...(odd.length ? { nums: odd } : {}), id: Math.random().toString(36).slice(2, 9) }, tempo: tx.bpm || 90, ...(tx.swing ? { swing: 0.667 } : {}), beats: t0[0], beatType: t0[1], fifths: M[0].K, mode: 'major', ...(pickup ? { pickup } : {}), ...(Object.keys(meas).length ? { meas } : {}), parts: P };
+  if (big && big.pair) for (let k = P.length - 2; k >= 0; k--) if (big.pair[k]) { P[k].staves.push(...P[k + 1].staves); P[k].name = P[k].name.replace(/ \d$/, ''); P[k].abbr = P[k].abbr.replace(/ \d$/, ''); P.splice(k + 1, 1); }
   if (claps.length && !piano) { // the lines for clapping come between the voices: every number of a staff moves on
     const to = (k) => k + claps.filter((c) => c.k <= k).length, sc = out.scan, at = new Map(claps.map((c) => [c.k, to(c.k) - 1]));
-    sc.doubt.forEach((d) => { d[0] = to(d[0]); }); sc.heads.forEach((h) => { h[0] = to(h[0]); }); out.scan.alt = Object.fromEntries(Object.entries(alt).map(([q, v]) => { const [k, i] = q.split(':'); return [to(+k) + ':' + i, v]; }));
+    sc.doubt.forEach((d) => { d[0] = to(d[0]); }); claps.forEach((c) => c.odd.forEach((i) => sc.doubt.push([at.get(c.k), i, 6, 0, 0, 0, 0]))); // strokes that did not make up a bar sc.heads.forEach((h) => { h[0] = to(h[0]); }); out.scan.alt = Object.fromEntries(Object.entries(alt).map(([q, v]) => { const [k, i] = q.split(':'); return [to(+k) + ':' + i, v]; }));
     M.forEach((m, i) => { const b = bars[i]; if (!b) return; const sy = all[m.sys], pg = sy.r.systems.findIndex((q) => q.staves === sy.idx); for (let q = 3; q < b.length; q++) b[q][0] = to(b[q][0]); for (const r of sy.r.rhythm || []) if (r.sys === pg && at.has(sy.at[sy.idx.indexOf(r.above)])) b.push([at.get(sy.at[sy.idx.indexOf(r.above)]), Math.round(r.y - r.S * 2), Math.round(r.y + r.S * 2)]); });
     const Q = []; P.forEach((p, k) => { const c = claps.find((o) => o.k === k); if (c) Q.push(c.part); Q.push(p); }); if (claps.length > 1) claps.forEach((c) => { c.part.name = 'Klatschen ' + (P[c.k].abbr || P[c.k].name); }); out.parts = Q;
   } else if (claps.length) out.parts = [...claps.map((c) => c.part), ...P];

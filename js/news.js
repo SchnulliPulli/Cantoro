@@ -1,6 +1,14 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 245, items: [
+    'Noten erkennen: Klatschzeilen wurden am Handy manchmal als normale Töne gelesen. Das ist behoben, und die Prüfung zeigt sie mit einer Linie und Kreuzen und fragt nur nach dem Rhythmus. Betroffene Stücke bitte noch einmal lesen.',
+    'Noten erkennen: Fertige Seiten haben einen grünen Haken. Anhalten behält alles, gelöscht wird erst mit „Verwerfen“. Mit „Jetzt singen“ öffnest du das Blatt sofort, während Cantoro weiterliest.',
+    'Orchesterpartituren: Instrumente werden an ihren Namen erkannt, auch transponierende wie Klarinette und Horn. Harfe, Orgel und Klavier bekommen ihre zwei Zeilen.',
+    'Prüfen: Eine Lupe zeigt das Original groß, mit der Maus oder dem Finger.',
+    'Notensatz: Die Werkzeuge zur Auswahl stehen in einer Leiste links oder rechts. Neu: Rhythmus auf vorhandene Noten legen oder klopfen, nur Rhythmus, Töne, Text oder Zeichen einfügen, Hälse drehen, Zeile oder alles bis zum Ende wählen.',
+    'Notensatz: Der Assistent ist neu geordnet, und beim Abspielen kannst du frei blättern.',
+  ] },
   { v: 244, items: [
     'Notensatz: Doppelklick ändert alles direkt im Blatt: Titel, Komponist, Stimmennamen, Tempo, Dynamik, Schlüssel, Akkorde und Liedtext.',
     'Notensatz: Liedtext einer ganzen Strophe im Blatt schreiben. Doppelklick unter eine Note, Tab geht zur nächsten, der Bindestrich trennt Silben.',

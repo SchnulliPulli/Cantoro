@@ -61,6 +61,11 @@ export function plausible(sc, { name = NAME_DE, max = 60 } = {}) {
       continue;
     }
     const evs = (E[0][gi] || []).filter((q) => q.m === m); if (!evs.length) continue;
+    if (perc(gi)) { // clapping, drums: no tones, only the rhythm. What this line does most often is offered
+      const nP = out.length, pat = new Map(); for (const q of E[0][gi]) { const k = pat.get(q.m) || pat.set(q.m, []).get(q.m); k.push(q.e); } const key = (l) => l.map((e) => (e.rest ? 'r' : 'x') + e.d + (e.dots || 0)).join(' '), own = key(evs.map((q) => q.e)), cnt = new Map();
+      for (const [b, l] of pat) if (b !== m && L.mLen[b] === L.mLen[m] && l.some((e) => !e.rest)) { const k = key(l); if (k !== own) { const z = cnt.get(k) || { n: 0, l }; z.n++; cnt.set(k, z); } }
+      add({ type: 'unsure', level: 1, ...lab(evs[0]), key: 'c', msg: 'Der Rhythmus war hier schwer zu lesen. Vergleiche ihn mit dem Blatt.', fixes: [...cnt.values()].filter((z) => z.n > 1).sort((x, y) => y.n - x.n).slice(0, 2).map((z) => ({ label: 'Wie in anderen Takten dieser Zeile', pic: true, go: (s) => { const l = at(s, gi).ev; l.splice(evs[0].ei, evs.length, ...z.l.map((e) => ({ d: e.d, dots: e.dots || 0, rest: !!e.rest, n: (e.n || []).map((n) => ({ ...n })) }))); } })) }); if (out.length > nP) out[out.length - 1].c = c; continue;
+    }
     const n0 = out.length, other = readings(sc, gi, m, 3, L).map(({ label, go }) => ({ label, go, pic: true })); // drawn beside the sheet, to choose from
     const rests = []; for (let i = evs.length - 1; i >= 0 && evs[i].e.rest; i--) rests.unshift(evs[i]);
     const gap = rests.reduce((a, q) => a + q.len, 0), notes = evs.slice(0, evs.length - rests.length);

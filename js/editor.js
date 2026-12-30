@@ -1050,7 +1050,7 @@ export function toMusicXML(sc, opt = {}) {
               if (t2) b.push('<time-modification><actual-notes>2</actual-notes><normal-notes>1</normal-notes></time-modification>');
               if (e.tup) { const r = tupRatio(e); b.push(`<time-modification><actual-notes>${r[0]}</actual-notes><normal-notes>${r[1]}</normal-notes></time-modification>`); }
               if (nt && e.sl === 'b') b.push('<stem>none</stem>');
-              else if (stem && nt) b.push(`<stem>${stem}</stem>`);
+              else if ((stem || e.st) && nt) b.push(`<stem>${e.st === 'u' ? 'up' : e.st === 'd' ? 'down' : stem}</stem>`); // e.st: turned by hand
               const hd = nt && x.s.one ? (nt.m === 39 ? 'x' : (drumOf(nt.m) || {}).head || 'normal') : nt && x.s.clef === 'perc' && drumOf(nt.m) ? drumOf(nt.m).head : (nt && e.hd) || 'normal';
               if ((nc || e.sl || nt && nt.gh || hd !== 'normal') && nt) b.push(`<notehead${nc ? ` color="${nc}"` : ''}${nt.gh ? ' parentheses="yes"' : ''}>${e.sl ? 'slash' : hd}</notehead>`);
               b.push(nt && e.xs && multi && myStaves[k + e.xs] && !myStaves[k + e.xs].tab ? `<staff>${k + 1 + e.xs}</staff>` : staffTag);
@@ -1403,6 +1403,7 @@ export function fromMusicXML(xml) {
           const nh = el.querySelector('notehead'), hc = (nh && nh.getAttribute('color')) || el.getAttribute('color') || '';
           if (nh && HEADS.some((h) => h[0] === nh.textContent.trim()) && !el.querySelector('unpitched')) ev.hd = nh.textContent.trim();
           if (/^#[0-9a-f]{6}$/i.test(hc) && !/^#0[0-9a-f]0[0-9a-f]0[0-9a-f]$/i.test(hc)) ev.col = hc.toLowerCase();
+          if (own && !ev.st && /^(up|down)$/.test(txt(el, 'stem') || '')) ev.st = txt(el, 'stem')[0];
           if (txt(el, 'notehead') === 'slash') ev.sl = txt(el, 'stem') === 'none' ? 'b' : true;
         };
         if (isChord && prevEv && midi != null && !prevEv.rest) { if (!prevEv.n.some((n) => n.m === midi)) prevEv.n.push({ m: midi, p: Math.max(-2, Math.min(2, Math.round(alter) || 0)), ...cau(), ...nt }); notations(prevEv); if (tieS) prevEv.tie = true; continue; }
@@ -1475,6 +1476,8 @@ export function fromMusicXML(xml) {
       mStart += mi === 0 && sc.pickup ? sc.pickup : nominal; starts.push(mStart);
       mi++;
     });
+    // stems we write ourselves because two voices share the staff are not turned by hand
+    if (own) staves.forEach((s) => { const more = VKEY.slice(1).some((k) => (s[k] || []).some((e) => !e.rest)); VKEY.forEach((k, i) => { if (i || more) (s[k] || []).forEach((e) => { if (e.st === (i % 2 ? 'd' : 'u')) delete e.st; }); }); });
     // older files of ours show rests of a second voice in bars where it does not sing at all
     if (/^Cantoro$/i.test((txt(doc, 'software') || '').trim())) staves.forEach((s) => VKEY.slice(1).forEach((k) => { const B = [0, ...starts]; let t = 0, m = 0; const bars = []; (s[k] || []).forEach((e) => { while (B[m + 1] <= t + 0.5) m++; (bars[m] || (bars[m] = [])).push(e); t += evLen(e); }); bars.forEach((l) => { if (l.every((e) => e.rest)) l.forEach((e) => { e.hid = true; }); }); }));
     for (const o of otts) if (staves[o.st - 1]) for (const k of VKEY) { // the octave sign goes to the first and last note under it
@@ -1530,7 +1533,7 @@ const SING_LAT = 0.09; // pitch tracker latency (s)
 const WHOLE_MS = 2200; // longest drawing of a whole piece
 export class Editor {
   constructor({ container, engine, hooks }) {
-    this.el = container;
+    this.el = container; this.watchScroll();
     this.engine = engine;
     this.hooks = hooks; // toast, mark(midi, on), naming(), onChange(), onPre(), chordTones(ch)
     this.sc = null;
@@ -1837,7 +1840,7 @@ export class Editor {
     this.verse = st.verse || 1;
     this.sel = st.sel != null ? Math.min(st.sel, this.ev.length - 1) : this.startSel();
     this.undoStack = st.undo || []; this.redoStack = st.redo || [];
-    if (st.zoom) this.zoom = st.zoom;
+    if (st.zoom) this.zoom = st.zoom; else if (this.staves.length > 10) { if (this.zoom > 0.55) { this.zoomSong = this.zoom; this.zoom = 0.5; } } else if (this.zoomSong) { this.zoom = this.zoomSong; this.zoomSong = 0; } // a full score: small enough to see how it hangs together
     this.anchor = null; this.pre = null; this.marks = []; this.msel = [];
     this.win = null; this.selByUser = false;
     if (st.bar != null) this.selectBar(st.bar); // before drawing: one drawing instead of two
@@ -1960,7 +1963,7 @@ export class Editor {
       autoResize: false, backend: 'svg', drawTitle: true, drawSubtitle: true, drawComposer: true, drawLyricist: true, drawCredits: false,
       newSystemFromXML: true, newPageFromXML: true, drawMeasureNumbers: true, autoGenerateMultipleRestMeasuresFromRestMeasures: false,
       drawPartNames: true, autoBeam: false, pageBackgroundColor: '#ffffff', coloringMode: 0,
-      followCursor: true, cursorsOptions: [{ type: 0, color: '#ff8a3d', alpha: 0.55, follow: true }],
+      followCursor: false, cursorsOptions: [{ type: 0, color: '#ff8a3d', alpha: 0.55, follow: false }],
     });
   }
   setRules(R) {
@@ -2813,6 +2816,7 @@ export class Editor {
   // ----- editing -----
   refPitch() {
     for (let i = this.sel; i >= 0; i--) { const e = this.ev[i]; if (e && !e.rest && e.n.length) return e.n[0].m; }
+    if (this.isPerc()) return (this.staves[this.staff] || {}).one ? 39 : 38; // a clap, or the snare
     return CLEF_HOME[this.clefAt(this.staff, this.sel)] || 67;
   }
   clefAt(gi, ei) { const ev = this.staves[gi].ev; let c = this.staves[gi].clef; const t = this.voice ? this.timeOf(gi, ei, this.voice) : null; if (t == null) { for (let i = 0; i <= ei && i < ev.length; i++) if (ev[i].clef) c = ev[i].clef; } else { let a = 0; for (const e of ev) { if (a > t) break; if (e.clef) c = e.clef; a += evLen(e); } } return c; }
@@ -4250,7 +4254,7 @@ export class Editor {
     // playback runs past the drawn section: show the next one
     if (this.win && this.lay && !this.rendering) {
       const m = this.lay.measAt(t);
-      if (m < this.win.a || m > this.win.b) { this.setWindowAt(m, 0); this.render(); return; }
+      if (m < this.win.a || m > this.win.b) { if (this.roam) return; this.setWindowAt(m, 0); this.render(); return; }
     }
     try {
       const cur = () => Math.round(c.Iterator.currentTimeStamp.RealValue * 4 * DIV);
@@ -4261,8 +4265,22 @@ export class Editor {
         if (c.Iterator.EndReached || cur() > t) { c.previous(); break; }
       }
       if (cur() > t) c.reset();
-      c.update();
+      c.update(); this.showCursor();
     } catch (e) { /* cursor is cosmetic */ }
+  }
+  // the sheet follows the cursor only when it leaves the picture, and not at all while someone looks around (roam)
+  showCursor(force = false) {
+    const c = this.osmd && this.osmd.cursor, q = c && c.cursorElement; if (!q || !this.play || c.hidden) return; const a = q.getBoundingClientRect(), b = this.el.getBoundingClientRect(); if (!a.height) return;
+    const inside = a.left >= b.left + 8 && a.right <= b.right - 24 && (a.height > b.height - 60 ? a.top < b.top + b.height * 0.5 && a.bottom > b.top + b.height * 0.5 : a.top >= b.top + 6 && a.bottom <= b.bottom - 50);
+    if (this.roam) { if (inside && performance.now() - this.roam > 1500) this.setRoam(false); return; } if (inside && !force) return;
+    const y = a.height > b.height - 60 ? a.top - b.top - 12 : a.top < b.top + 6 || a.bottom > b.bottom - 50 ? a.top - b.top - Math.max(12, Math.min(b.height * 0.22, b.height - a.height - 60)) : 0, x = a.left < b.left + 8 || a.right > b.right - 24 ? a.left - b.left - b.width * 0.2 : 0;
+    this.selfScroll = performance.now(); this.el.scrollBy({ top: y, left: x, behavior: this.calm ? 'auto' : 'smooth' });
+  }
+  setRoam(on) { const was = !!this.roam; this.roam = on ? performance.now() : 0; if (was !== !!on) this.hooks.onRoam && this.hooks.onRoam(!!on); if (!on && was && this.play) { this.cursorTo(this.play.cursorT || 0); this.showCursor(true); } }
+  // wheel, finger, scroll bar, page keys: the reader wants to look somewhere else
+  watchScroll() {
+    const free = () => { if (this.play) this.setRoam(true); }; this.el.addEventListener('wheel', (e) => { if (!e.ctrlKey) free(); }, { passive: true }); this.el.addEventListener('touchmove', free, { passive: true });
+    this.el.addEventListener('pointerdown', (e) => { if (e.target === this.el && (e.offsetX > this.el.clientWidth || e.offsetY > this.el.clientHeight)) free(); });
   }
   // sound of a staff during playback: null = the sound chosen in the app
   soundOf(gi) { const s = this.staves[gi]; return s && s.snd ? s.snd : this.sc.sound === 'auto' ? soundFor(this.staffLabel(gi)) : null; }
@@ -4314,13 +4332,13 @@ export class Editor {
     const own = this.play = { timers, cursorT: startT, si: 0, order, stopT }; timers.push(0); // the first one is the feeder
     const feed = () => { if (this.play !== own) return; const till = this.engine.now - t0 + 3; while (qi < Q.length && Q[qi][0] < till) Q[qi++][1](); if (qi < Q.length) timers[0] = setTimeout(feed, 400); else at(t0 + perf.total + 0.3, () => { if (this.play === own) this.stopPlay(); }); };
     feed();
-    this.cursorTo(startT);
+    this.setRoam(false); this.cursorTo(startT);
     this.hooks.onPlay && this.hooks.onPlay(true);
   }
   stopPlay() {
     if (!this.play) return;
     this.play.timers.forEach(clearTimeout);
-    this.play = null;
+    this.play = null; this.setRoam(false);
     this.engine.stopAll('auto'); // keys held by the player keep sounding
     try { this.osmd.cursor.hide(); } catch (e) { /* ignore */ }
     this.hooks.onPlay && this.hooks.onPlay(false);
