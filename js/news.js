@@ -1,6 +1,7 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 229, items: ['Eigener Klang für jede Stimme, in Üben (Lautstärke → Klang je Stimme) und im Notensatz (Stück → Klang der Stimmen). Fertige Besetzungen mit einem Tipp: Streicher, Holzbläser, Blechbläser, Orchester, Chor.', '18 neue Klänge, darunter Bratsche, Fagott, Posaune, Tuba, Harfe, Pauken, Piccolo, Saxofon, Glockenspiel und Akkordeon.', 'Im Raum verteilen: Jede Stimme klingt von ihrem Platz auf der Bühne. „pizz.“ und „con sord.“ in den Noten sind jetzt zu hören.', 'Einzelne Töne der Klarinette, der Harfe und des E-Pianos klangen leicht verstimmt. Behoben.'] },
   { v: 228, items: ['Notensatz: Zwei Stimmen, die in einer Zeile stehen (zum Beispiel Sopran und Alt), bekommen auf Wunsch eigene Zeilen: Stück → Stimmen auf Zeilen verteilen. Du wählst für jede Zeile einzeln, und zurück geht es genauso.'] },
   { v: 227, items: ['Noten erkennen: „Berichtigte Takte zum Trainieren“ steht nur noch einmal unter der Liste.'] },
   { v: 226, items: [

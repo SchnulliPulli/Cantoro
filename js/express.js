@@ -357,6 +357,13 @@ function mannerOf(L) {
   by.forEach((a) => a.sort((x, y) => x[0] - y[0]));
   return (gi, t) => { if (one[gi].some(([a]) => a === t)) return 'ten'; let k = ''; for (const [a, b] of by[gi]) { if (a > t) break; k = b; } return k; };
 }
+// "pizz." … "arco", "con sord." … "senza sord.": for all staves of the instrument
+function techOf(L) {
+  const P = L.staves.map(() => []), S = L.staves.map(() => []), last = (l, t) => { let k = ''; for (const [a, b] of l) { if (a > t) break; k = b; } return k; };
+  scan(L).forEach(({ gi, t, e }) => { if (!e.txt) return; const s = e.txt, p = /\bpizz/i.test(s) ? 'pizz' : /\barco\b|\bbogen\b/i.test(s) ? '' : null, m = /\b(con sord|mit dämpfer|gedämpft)/i.test(s) ? 'mute' : /\b(senza sord|ohne dämpfer|offen)/i.test(s) ? '' : null;
+    L.staves.forEach((o, g) => { if (o.pi !== L.staves[gi].pi) return; if (p != null) P[g].push([t, p]); if (m != null) S[g].push([t, m]); }); });
+  [...P, ...S].forEach((l) => l.sort((a, b) => a[0] - b[0])); return (gi, t) => last(P[gi], t) || last(S[gi], t);
+}
 // pedal: until when a note that ends at t1 goes on sounding
 function pedalOf(L) {
   const by = new Map();
@@ -378,7 +385,7 @@ export function perform(sc, opt = {}) {
   const order = opt.order || playOrder(sc, L.nMeas);
   // with a click, or when somebody plays along, the beat stays even
   const clock = timeline(sc, L, { on: ex.on, swing: ex.swing, rub: opt.metro || ex.steady ? 0 : ex.human || 0 });
-  const feel = ex.human ? shaping(L) : new Map(), lean = ex.human ? leaning(L, ex.beat) : new Map(), H = Math.min(1.3, (ex.human || 0) * 1.5), manner = ex.on ? mannerOf(L) : () => '', pedal = ex.on ? pedalOf(L) : () => 0;
+  const feel = ex.human ? shaping(L) : new Map(), lean = ex.human ? leaning(L, ex.beat) : new Map(), H = Math.min(1.3, (ex.human || 0) * 1.5), manner = ex.on ? mannerOf(L) : () => '', pedal = ex.on ? pedalOf(L) : () => 0, techAt = techOf(L);
   const loud0 = ex.on ? loudness(sc, L) : () => 0.65, plan = H ? planOf(L, scan(L)) : null, loud = plan ? (gi, t) => lift(loud0(gi, t), H * plan[Math.max(0, Math.min(plan.length - 1, Math.round(t)))]) : loud0;
   const items = scan(L).filter((x) => !opt.use || opt.use(x.gi, x.v));
   const byMeas = new Map();
@@ -431,7 +438,7 @@ export function perform(sc, opt = {}) {
         jit = ex.human * (0.007 * rnd(gi * 4 + v, i, si + 99) + 0.009 * drift(5, t / one, si + 99)); // mostly together, a little apart
       }
       vel = Math.max(0.12, Math.min(1, vel));
-      const push = (mm, tt, dur, ve, main, extra) => notes.push({ t: Math.max(0, tt), dur: Math.max(0.03, dur), m: mm, vel: Math.max(0.08, Math.min(1, ve)), gi, v, ei: i, src: t, meas: m, main, ...(perc ? { perc: true } : {}), ...(extra || {}) });
+      const tech = techAt(gi, t), push = (mm, tt, dur, ve, main, extra) => notes.push({ t: Math.max(0, tt), dur: Math.max(0.03, dur), m: mm, vel: Math.max(0.08, Math.min(1, ve)), gi, v, ei: i, src: t, meas: m, main, ...(perc ? { perc: true } : tech ? { tech } : {}), ...(extra || {}) });
       if (!e.rest && e.sl) {
         const ch = opt.chordTones && chordAt(t);
         if (ch) opt.chordTones(ch).forEach((mm) => push(mm + sh, T(t), (T(t + len) - T(t)) * 0.85, vel * 0.8, mm + sh));
@@ -525,7 +532,7 @@ export function expressionOf(xml, expr) {
     const key = `${n.meas}:${n.src - L.mStart[n.meas]}:${n.gi}:${n.main}`;
     const a = map.get(key) || map.set(key, []).get(key);
     if (a.length && (a[0].v !== n.v || n.chord)) return; // two voices on the same note: once
-    a.push({ dt: n.t - start.get(`${n.gi}:${n.v}:${n.ei}`), dur: n.dur, m: n.m, vel: n.vel, v: n.v, gi: n.gi, ...(n.env ? { env: n.env } : {}), ...(n.leg ? { leg: true } : {}) });
+    a.push({ dt: n.t - start.get(`${n.gi}:${n.v}:${n.ei}`), dur: n.dur, m: n.m, vel: n.vel, v: n.v, gi: n.gi, ...(n.env ? { env: n.env } : {}), ...(n.leg ? { leg: true } : {}), ...(n.tech ? { tech: n.tech } : {}) });
   });
   const clock = timeline(sc, L, { on: expr.on, swing: expr.swing, relative: true, rub: expr.steady ? 0 : expr.human || 0 }), loud = expr.on ? loudness(sc, L) : () => 0.65;
   return {

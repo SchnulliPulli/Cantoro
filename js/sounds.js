@@ -2,7 +2,7 @@
 // cache) and SoundFonts of the user (kept on the device in IndexedDB).
 import { openFont } from './sf2.js';
 
-export const BUNDLED = ['epiano', 'organ', 'harpsichord', 'strings', 'guitar', 'choir', 'ooh', 'violin', 'cello', 'bass', 'flute', 'oboe', 'clarinet', 'trumpet', 'horn'];
+export const BUNDLED = ['epiano', 'organ', 'harpsichord', 'strings', 'guitar', 'choir', 'ooh', 'violin', 'cello', 'bass', 'flute', 'oboe', 'clarinet', 'trumpet', 'horn', 'viola', 'contrabass', 'pizz', 'harp', 'timpani', 'trombone', 'tuba', 'altosax', 'tenorsax', 'englishhorn', 'bassoon', 'piccolo', 'recorder', 'glocken', 'marimba', 'xylophone', 'accordion', 'mutetrumpet'];
 const CACHE = 'webpiano-sounds-1';
 const NAMES = ['C', 'Cs', 'D', 'Ds', 'E', 'F', 'Fs', 'G', 'Gs', 'A', 'As', 'B'];
 export const grandUrl = (m) => `sounds/grand/${NAMES[m % 12]}${Math.floor(m / 12) - 1}.mp3`;
@@ -83,11 +83,13 @@ export async function soundSource(id) {
 
 // which sound a part gets by its name ("Violine 1", "Oboe", "Tenor", "Klavier")
 const BY_NAME = [
-  [/klavier|piano|flügel|pno|keyboard/i, 'grand'], [/e-?piano|rhodes/i, 'epiano'], [/cembalo|harpsi|clavecin/i, 'harpsichord'], [/orgel|organ|harmonium|akkordeon|accordion/i, 'organ'],
-  [/kontrabass|contrabass|double ?bass|e-?bass|bass ?git|zupfbass/i, 'bass'], [/cello|gambe|fagott|bassoon/i, 'cello'],
-  [/streicher|strings|orchester/i, 'strings'], [/violin|geige|viola(?!.*gamba)|bratsche|fiddle/i, 'violin'],
-  [/oboe|englischhorn|english horn/i, 'oboe'], [/klarinette|clarinet|sax/i, 'clarinet'], [/flöte|flute|flauto|piccolo|recorder/i, 'flute'],
-  [/tromp|trumpet|kornett|cornet|flügelhorn/i, 'trumpet'], [/horn|posaune|trombone|tuba|euphon/i, 'horn'], [/git|ukulele|mandol|laute|harfe|harp|banjo/i, 'guitar'], [/vibra|glocken|xylo|marimba|celesta/i, 'vibes'],
+  [/klavier|piano(?!forte.*chor)|flügel|pno|keyboard/i, 'grand'], [/cembalo|harpsi|clavecin/i, 'harpsichord'], [/akkordeon|accordion|bandoneon/i, 'accordion'], [/orgel|organ|harmonium|continuo/i, 'organ'],
+  [/e-?bass|bass ?git|zupfbass|jazz ?bass/i, 'bass'], [/kontrabass|contrabb?ass|contrebasse|double ?bass|violone|^(kb|cb|db)\b/i, 'contrabass'], [/cell[oi]\b|gamb[ea]|^(vc|vlc)\b/i, 'cello'],
+  [/streicher|strings|orchester/i, 'strings'], [/viol[ae]\b|bratsche|^(va|vla|br)\b/i, 'viola'], [/violin|geige|fiddle|^(vl|vln|viol)\b/i, 'violin'],
+  [/fagott|bassoon|basson\b|^(fg|fag|bsn)\b/i, 'bassoon'], [/englischhorn|english horn|corno inglese|cor anglais|^eh\b/i, 'englishhorn'], [/obo[ei]|hautbois|^ob\b/i, 'oboe'], [/tenor-?sax|bariton-?sax|baritone sax/i, 'tenorsax'], [/sax/i, 'altosax'],
+  [/klarinette|clarinet|^(kl|cl|klar)\b/i, 'clarinet'], [/pi[ck]{1,2}olo|ottavino|^picc?\b/i, 'piccolo'], [/blockflöte|recorder/i, 'recorder'], [/flöte|flute|flût|flaut[oi]|^fl\b/i, 'flute'],
+  [/posaune|trombon[ei]?|^(pos|trb|tbn)\b/i, 'trombone'], [/tromp|trumpet|tromb[ae]\b|clarino|kornett|cornet|flügelhorn|^(trp|tpt|tr)\b/i, 'trumpet'], [/tuba|sousaphon|ophikle/i, 'tuba'], [/horn|corn[oi]\b|euphon|^(hr|hn|cor)\b/i, 'horn'],
+  [/pauke|timpan|^(pk|timp)\b/i, 'timpani'], [/harfe|harp|\barpa/i, 'harp'], [/git|guit|ukulele|mandol|laute|banjo/i, 'guitar'], [/glockenspiel|celesta/i, 'glocken'], [/xylo/i, 'xylophone'], [/marimba/i, 'marimba'], [/vibra|glocken/i, 'vibes'],
   [/sopran|soprano|mezzo|\balt|alto|tenor|bariton|\bbass|basso|gesang|stimme|voice|vocal|chor|choir|solo|frauen|männer|kinder|^[satb]\s?\d?$/i, 'choir'],
 ];
 export const soundFor = (name) => { const n = String(name || '').trim(); if (/^stimme\s*\d*$/i.test(n)) return null; if (/e-?piano|rhodes/i.test(n)) return 'epiano'; if (/flügelhorn/i.test(n)) return 'trumpet'; const h = BY_NAME.find(([re]) => re.test(n)); return h ? h[1] : null; };

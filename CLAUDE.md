@@ -90,6 +90,9 @@ Um das Blatt ist es immer schwarz. `js/rand.js` findet den bedruckten Teil einer
 ## Sicherung und Abgleich
 Ordner (`syncNow` in `js/data.js`) und Abgleich (`js/syncore.js`) geben Gelöschtes weiter. Fehlen auf einmal viele Stücke (`tooMany`), halten beide an und `manyGone` in `js/app.js` fragt. Diese Bremse nie umgehen.
 
+## Klang je Stimme
+`js/orchester.js` (Besetzungen, Sitzplätze, Fenster für Üben und Notensatz; Test: `node tests/orchester.test.mjs`). Im Stück an der Zeile: `s.snd`, `s.vol`, `s.pan`, in MusicXML als `virtual-library` „Cantoro“ mit `midi-instrument` (`soundXml`, `soundsIn` in `js/editor.js`). Üben übernimmt sie einmal, danach gilt `rec.settings.mix` (`fs` = zuletzt übernommene Fassung). Neue Klänge: `BUNDLED` und `BY_NAME` in `js/sounds.js`, `INSTRUMENTS` in `js/audio.js`, `PROG` in `js/editor.js`.
+
 ## Tempo
 `js/tempo.js` liest das Tempo und alle Wechsel aus den Noten (nicht OSMD: das kennt nur ein Tempo je Takt und übersieht Halbe = 60) und zeichnet die Liste „Tempo im Stück“. Beim Üben gesetzte Wechsel stehen in `rec.settings.tempi`, im Editor in `sc.tempo` und `sc.meas[m].tempo`.
 

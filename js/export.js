@@ -1,5 +1,5 @@
 // Cantoro editor export: MusicXML, MXL, capella (.capx), MIDI, PDF / print, SVG, PNG, ABC, project file.
-import { VKEY, DIV, DUR, evLen, layout, spell, toMusicXML as xmlOf, rootSpell, KINDS, chordLabel, playOrder, scoreInView, hasTrans } from './editor.js';
+import { VKEY, DIV, DUR, evLen, layout, spell, toMusicXML as xmlOf, rootSpell, KINDS, chordLabel, playOrder, scoreInView, hasTrans, programOf } from './editor.js';
 import { drumPitch } from './drums.js';
 // files carry written pitch plus <transpose>; MIDI, capella and ABC sound at concert pitch
 const toMusicXML = (sc, o) => xmlOf(hasTrans(sc) ? scoreInView(sc, true) : sc, o);
@@ -181,7 +181,7 @@ export function midi(sc, { chords = false, chordTones = null } = {}) {
     const perc = s.clef === 'perc'; // drums: always channel 10
     const c = perc ? 9 : ch++ % 16 === 9 ? ch++ % 16 : (ch - 1) % 16;
     const nm = p.staves.length > 1 ? `${p.name} ${si + 1}` : p.name;
-    const evs = [{ t: 0, o: 0, b: [0xff, 0x03, ...vlq(str(nm).length), ...str(nm)] }, { t: 0, o: 0, b: [0xc0 | c, perc ? 0 : GM(p.name)] }];
+    const evs = [{ t: 0, o: 0, b: [0xff, 0x03, ...vlq(str(nm).length), ...str(nm)] }, { t: 0, o: 0, b: [0xc0 | c, perc ? 0 : programOf(s.snd) ?? GM(p.name)] }];
     [s.ev, s.v2 || [], s.v3 || [], s.v4 || []].forEach((list) => {
       let t = 0, vel = 78, lastCh = null;
       list.forEach((e, i) => {

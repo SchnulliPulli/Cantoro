@@ -8,29 +8,14 @@ import { decodeSample, thin } from './sf2.js';
 const SAMPLE_MIDIS = [];
 for (let m = 21; m <= 108; m += 3) SAMPLE_MIDIS.push(m);
 
-export const INSTRUMENTS = [
-  { id: 'grand', name: 'Konzertflügel' },
-  { id: 'piano', name: 'Klavier (Synth)' },
-  { id: 'epiano', name: 'E-Piano' },
-  { id: 'organ', name: 'Orgel' },
-  { id: 'harpsichord', name: 'Cembalo' },
-  { id: 'strings', name: 'Streicher' },
-  { id: 'guitar', name: 'Gitarre' },
-  { id: 'vibes', name: 'Vibraphon' },
-  { id: 'choir', name: 'Chor (Aah)' },
-  { id: 'ooh', name: 'Chor (Ooh)' },
-  { id: 'violin', name: 'Violine' },
-  { id: 'cello', name: 'Violoncello' },
-  { id: 'bass', name: 'Kontrabass' },
-  { id: 'flute', name: 'Flöte' },
-  { id: 'oboe', name: 'Oboe' },
-  { id: 'clarinet', name: 'Klarinette' },
-  { id: 'trumpet', name: 'Trompete' },
-  { id: 'horn', name: 'Horn' },
-  { id: 'synth', name: 'Synthesizer' },
-];
+// g: group in the menus
+export const INSTRUMENTS = [['Tasten', 'grand:Konzertflügel piano:Klavier_(Synth) epiano:E-Piano organ:Orgel harpsichord:Cembalo accordion:Akkordeon'],
+  ['Streicher', 'strings:Streicher violin:Violine viola:Viola_(Bratsche) cello:Violoncello contrabass:Kontrabass pizz:Streicher_(Pizzicato)'], ['Zupfinstrumente', 'guitar:Gitarre bass:Zupfbass harp:Harfe'],
+  ['Holzbläser', 'piccolo:Piccoloflöte flute:Flöte recorder:Blockflöte oboe:Oboe englishhorn:Englischhorn clarinet:Klarinette bassoon:Fagott altosax:Altsaxofon tenorsax:Tenorsaxofon'],
+  ['Blechbläser', 'trumpet:Trompete mutetrumpet:Trompete_(gedämpft) horn:Horn trombone:Posaune tuba:Tuba'], ['Schlaginstrumente', 'timpani:Pauken vibes:Vibraphon glocken:Glockenspiel xylophone:Xylophon marimba:Marimba'],
+  ['Stimmen', 'choir:Chor_(Aah) ooh:Chor_(Ooh)'], ['Elektronisch', 'synth:Synthesizer']].flatMap(([g, l]) => l.split(' ').map((x) => { const [id, n] = x.split(':'); return { id, name: n.replace(/_/g, ' '), g }; }));
 // synthesized stand-in while a sampled sound is loading
-const STANDIN = { violin: 'strings', cello: 'strings', bass: 'guitar', flute: 'ooh', oboe: 'strings', clarinet: 'ooh', trumpet: 'strings', horn: 'ooh' };
+const STANDIN = { violin: 'strings', cello: 'strings', bass: 'guitar', flute: 'ooh', oboe: 'strings', clarinet: 'ooh', trumpet: 'strings', horn: 'ooh', viola: 'strings', contrabass: 'strings', pizz: 'guitar', harp: 'guitar', timpani: 'guitar', trombone: 'strings', tuba: 'ooh', altosax: 'strings', tenorsax: 'strings', englishhorn: 'strings', bassoon: 'ooh', piccolo: 'ooh', recorder: 'ooh', glocken: 'vibes', marimba: 'vibes', xylophone: 'vibes', accordion: 'organ', mutetrumpet: 'strings' };
 export const isSampled = (id) => BUNDLED.includes(id) || String(id).startsWith('sf:');
 
 // Temperaments: cents deviation from equal temperament, relative to C (pitch classes C..B).
@@ -363,7 +348,8 @@ export class AudioEngine {
     for (const z0 of zones) {
       const buf = bufs.get(z0.smp.id);
       const lag = z0.smp.file && buf.duration - z0.len > 0.02 ? 1105 / z0.smp.rate : 0;
-      const z = { ...z0, buf, off: z0.off + lag, ls: z0.ls + lag, le: Math.min(buf.duration, z0.le + lag) };
+      const z = { ...z0, buf, off: z0.off + lag, ls: z0.ls + lag, le: z0.le + lag };
+      const over = z.le - buf.duration; if (over > 0) { z.le -= over; z.ls -= over; } // the end was lost in the file: the same length a little earlier, or the tone is out of tune
       if (z.le - z.ls < 0.0005 || z.ls < 0) z.loop = false;
       if (z.loop && !done.has(z.smp.id)) {
         done.add(z.smp.id);
@@ -560,7 +546,7 @@ export class AudioEngine {
   }
 
   // scheduled note with fixed duration (score playback / recordings)
-  // x: { g: loudness on top of the touch, env: [[seconds, factor], ...] swelling, leg: tied softly to the note before }
+  // x: { g: loudness on top of the touch, env: [[seconds, factor], ...] swelling, pan: -1 left … 1 right, leg: tied softly to the note before }
   playNote(midi, vel, when, dur, x = null) {
     if (!this.ctx) return;
     const t = Math.max(when, this.ctx.currentTime);
@@ -728,7 +714,11 @@ export class AudioEngine {
   }
 
   createVoiceRaw(midi, vel, t) {
-    const x = this.x, inst = this.instrument, still = /^(grand|piano|epiano|harpsichord|guitar|vibes)$/.test(inst); // sounds that die away by themselves cannot swell
+    if (this.x && this.x.pan) { // from its place in the room
+      const x = this.x, keep = this.bus, p = this.ctx.createStereoPanner(); p.pan.value = x.pan; p.connect(keep); this.x = { ...x, pan: 0 }; this.bus = p;
+      try { return this.createVoiceRaw(midi, vel, t); } finally { this.bus = keep; this.x = x; }
+    }
+    const x = this.x, inst = this.instrument, still = /^(grand|piano|epiano|harpsichord|guitar|vibes|pizz|harp|timpani|glocken|marimba|xylophone)$/.test(inst); // sounds that die away by themselves cannot swell
     if (!x || (Math.abs(x.g - 1) < 0.01 && (!x.env || still))) return this.voiceOf(midi, vel, t);
     const g = this.ctx.createGain(), keep = this.bus; g.connect(keep);
     g.gain.value = x.g;

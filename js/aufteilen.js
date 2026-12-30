@@ -66,6 +66,7 @@ function renumber(sc, to, more, was) {
   // single heads: found again by the note itself
   if (S.heads) { const st = sc.parts.flatMap((p) => p.staves); S.heads = S.heads.flatMap(([g, v, ei, ...r]) => { if (!was.has(g)) return [[to(g, v)[0], v, ei, ...r]]; const e = was.get(g)[v] && was.get(g)[v][ei]; for (const x of more(g)) for (let k = 0; k < VKEY.length; k++) { const i = (st[x][VKEY[k]] || []).indexOf(e); if (e && i >= 0) return [[x, k, i, ...r]]; } return []; }); }
 }
+const tone = (s) => Object.fromEntries(['snd', 'vol', 'pan'].filter((k) => s[k] != null).map((k) => [k, s[k]]));
 const voicesOf = (s) => VKEY.map((k) => (s[k] || []).slice());
 
 // ---------- one line -> a line for each voice ----------
@@ -132,7 +133,7 @@ export function splitLine(sc, gi, { names = null, both = true } = {}) {
   }
   for (let k = 1; k < n; k++) sharedSigns(timed(L[k - 1]), timed(L[k]), MS);
   const parts = L.map((ev, k) => {
-    const q = { ...copy({ ...p, staves: [] }), name: nm[k] || `Stimme ${k + 1}`, staves: [{ clef: s.clef, ev: tidy(ev) }] }; delete q.abbr; if (p.abbr) { const a = shortOf(q.name); if (a) q.abbr = a; }
+    const q = { ...copy({ ...p, staves: [] }), name: nm[k] || `Stimme ${k + 1}`, staves: [{ ...tone(s), clef: s.clef, ev: tidy(ev) }] }; delete q.abbr; if (p.abbr) { const a = shortOf(q.name); if (a) q.abbr = a; }
     if (/tenor/i.test(q.name) && s.clef === 'F') { q.staves[0].clef = 'G8'; ev.forEach((e) => delete e.clef); } // a tenor of his own reads the treble clef with the 8
     return q;
   });
@@ -160,7 +161,7 @@ export function joinLines(sc, gi, name = null) {
     return out;
   });
   const clef = A.clef === B.clef ? A.clef : [A.clef, B.clef].includes('F') ? 'F' : 'G', vs = [...up, ...nl].slice(0, VKEY.length); if (clef !== A.clef) vs[0].forEach((e) => delete e.clef);
-  const part = { ...P, name: name || nameOfBoth(P.name, Q.name), staves: [{ clef }] }; delete part.abbr; const sa = shortOf(P.name), sb = shortOf(Q.name); if (P.abbr && sa && sb) part.abbr = sa + sb;
+  const part = { ...P, name: name || nameOfBoth(P.name, Q.name), staves: [{ ...tone(A), clef }] }; delete part.abbr; const sa = shortOf(P.name), sb = shortOf(Q.name); if (P.abbr && sa && sb) part.abbr = sa + sb;
   vs.forEach((ev, k) => { tidy(ev, !k); // a rest at the end of the lower voice says that it is silent there
     if (!k || sounds(ev)) part.staves[0][VKEY[k]] = ev; }); if (!part.staves[0].ev) part.staves[0].ev = [];
   sc.parts.splice(a, 2, part);

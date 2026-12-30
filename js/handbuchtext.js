@@ -228,6 +228,12 @@ Was zum Stück passt, steht oben. Im Einsteiger-Modus siehst du nur drei Arten.
 
 Mit Metronom und beim Mitspielen bleibt das Tempo gerade.`],
     ['Begleitung und lange Pausen', '**Rest begleiten** oder die Auto-Begleitung spielt nach Akkordsymbolen oder Generalbass mit. Schweigt deine Stimme lange, erscheint **Pause überspringen**. Auf Wunsch geht das automatisch.'],
+    ['Wie ein Orchester klingen', `**Lautstärke → Klang je Stimme** gibt jeder Stimme ein eigenes Instrument. Oben stehen fertige Besetzungen: **Streicher**, **Holzbläser**, **Blechbläser**, **Orchester**, **Chor** oder **Nach dem Namen** (Violine klingt nach Violine). Danach kannst du jede Stimme einzeln ändern und mit dem Pfeil anhören.
+
+- **Im Raum verteilen** setzt jede Stimme an ihren Platz, wie auf der Bühne. Mit Kopfhörern hörst du es am besten.
+- „pizz.“, „arco“, „con sord.“ und „senza sord.“ in den Noten klingen von selbst so.
+- Im Notensatz heißt es **Stück → Klang der Stimmen**. Dort gehört die Wahl zum Stück und wird mitgespeichert.
+- Eigene SoundFonts (Einstellungen → Klang) stehen auch in der Auswahl.`],
     ['Größe und Seitenformat', 'Unten stellst du Größe, Seitenbreite, Takte je Zeile und Zeilen je Seite ein. Mit zwei Fingern zoomst du jederzeit. **Pausierende Stimmen ausblenden** lässt Stimmen weg, die eine ganze Zeile lang Pause haben. Dort gibt es auch Notennamen in den Köpfen und farbige Noten.'],
     ['Vollbild', 'Das Vollbild zeigt nur Noten und Klavier. Die kleine Leiste mit den Knöpfen verschiebst du mit dem Finger. Zurück geht es mit ✕ oder `Esc`.'],
     ['Als Audio mitnehmen', 'Unter Profi → Speichern → **Als Audio speichern** entstehen MP3 oder WAV: das ganze Stück oder je Stimme eine Datei, zum Beispiel „Alt laut, Rest leise“. Gut für den Chor.'],

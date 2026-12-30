@@ -2,6 +2,8 @@
 import { writtenTempi, bpmAt } from './tempo.js';
 import { Late, patchDrawer } from './nachzeichnen.js';
 import { soundFor } from './sounds.js';
+import { colour, needed } from './orchester.js';
+import { soundsIn } from './editor.js';
 import { unzip, isZip, decodeText } from './zip.js';
 import { readCapx, roleOf } from './capella.js';
 import { playOrder, navFromXML } from './navorder.js';
@@ -840,17 +842,23 @@ export class ScorePlayer {
     const vs = this.voiceSound || 'app';
     if (vs === 'app') return null;
     const i = this.staves.findIndex((x) => x.id === staff), st = this.staves[i], voice = !!st && st.role !== 'Instrument';
-    if (vs === 'each' && this.staffMix[i] && this.staffMix[i].snd) return this.staffMix[i].snd;
+    if (vs === 'each' && this.staffMix[i] && this.staffMix[i].snd) return this.staffMix[i].snd === 'app' ? null : this.staffMix[i].snd;
     if (vs === 'each' || vs === 'auto') return (st && soundFor(st.label)) || (voice ? 'choir' : 'grand');
     return voice && vs !== 'piano' ? vs : 'grand';
   }
+  // sounds chosen in the Notensatz and saved in the file, one for each staff; null: none
+  fileSounds() {
+    let l = null; try { l = typeof this.xml === 'string' ? soundsIn(this.xml) : null; } catch (e) { /* the sound of the app */ } if (!l) return null;
+    const ins = [...new Set(this.staves.map((s) => s.instrument))]; return this.staves.map((s) => (l[ins.indexOf(s.instrument)] || [])[this.staves.filter((x) => x.instrument === s.instrument).indexOf(s)] || null);
+  }
+  panOf(staff) { const m = this.staffMix[this.staves.findIndex((s) => s.id === staff)]; return (m && m.pan) || 0; }
   // playing, or about to (the sounds are being loaded)
   get active() { return this.playing || (!!this.starting && !this.stopReq); }
   async play() {
     if (!this.steps.length || this.playing) return;
     if (this.starting) { this.stopReq = false; return; } // starts at the place chosen last
     this.starting = true; this.stopReq = false;
-    try { await this.engine.init(); await this.engine.ensure([...this.staves.map((s) => this.soundOf(s.id) || this.engine.instrument), this.acc.on ? this.acc.inst : 'grand'].filter((x) => x !== 'grand')); if (this.mode === 'sing' && !(await this.hooks.singStart())) this.stopReq = true; } finally { this.starting = false; }
+    try { await this.engine.init(); await this.engine.ensure([...needed(this.staves.map((s) => this.soundOf(s.id) || this.engine.instrument), typeof this.xml === 'string' ? this.xml : ''), this.acc.on ? this.acc.inst : 'grand'].filter((x) => x !== 'grand')); if (this.mode === 'sing' && !(await this.hooks.singStart())) this.stopReq = true; } finally { this.starting = false; }
     if (this.stopReq || this.playing) { this.hooks.onState(); return; }
     this.refreshFeel();
     const ctx = this.engine.ctx;
@@ -1000,14 +1008,14 @@ export class ScorePlayer {
       if (audible) {
         // sound per piece: 'app' = the app's instrument; otherwise voices sing (choir/ooh) or play piano, accompaniment stays piano
         const inst = this.soundOf(n.staff), soft = inst && inst !== 'grand' ? 0.32 : 0.25;
-        const loud = (gain > 0 ? this.loud(n.staff, n.v) : 1) * lead, amp = (x) => ({ ...(x || {}), g: ((x && x.g) || 1) * loud });
+        const loud = (gain > 0 ? this.loud(n.staff, n.v) : 1) * lead, pan = this.panOf(n.staff), amp = (x) => ({ ...(x || {}), g: ((x && x.g) || 1) * loud, ...(pan ? { pan } : {}) });
         const perf = this.expression && this.expression.notes(n.staff, s.meas, s.ts - s.measStart, n.midi);
         if (perf) {
           const g0 = soft + 0.48;
           for (const q of perf) {
             const [v0, x] = voiced(q, g0, this.rate), w = Math.max(e.now, when + q.dt / this.rate);
             if (this.expression.L.staves[q.gi] && this.expression.L.staves[q.gi].s.clef === 'perc') e.playDrum(q.m, drumVel(q, g0) * loud, w);
-            else if (inst) e.playNoteAs(inst, q.m + tr, v0, w, q.dur / this.rate, amp(x));
+            else if (inst) e.playNoteAs(colour(inst, q.tech), q.m + tr, v0, w, q.dur / this.rate, amp(x));
             else e.playNote(q.m + tr, v0, w, q.dur / this.rate, amp(x));
           }
         } else {

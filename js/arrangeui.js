@@ -120,7 +120,7 @@ export function setupArrange(H) {
   const face = () => { const b = q('[data-a=play]'); b.innerHTML = `${ico(play ? 'pause' : 'play')} <span>${play ? 'Pause' : 'Abspielen'}</span>`; b.setAttribute('aria-pressed', !!play); box.firstElementChild.classList.toggle('run', !!play); q('.ar-tp b').textContent = R ? Math.round((R.sc.tempo || 90) * rate) : ''; };
   async function listen() {
     if (play) { halt(); return; } if (!V || !V.all.length) return; if (at >= V.end - 2) at = 0; const X = (play = { timer: 0, raf: 0 }), W = V, sc = W.sc; face(); await engine.init();
-    const names = sc.parts.flatMap((p) => p.staves.map(() => p.name)), snd = names.map((n) => (sc.sound === 'auto' || /klavier/i.test(n) ? soundFor(n) : null)); await engine.ensure([...snd, engine.instrument].filter((x) => x && x !== 'grand')); if (play !== X) return;
+    const st = sc.parts.flatMap((p) => p.staves), names = sc.parts.flatMap((p) => p.staves.map(() => p.name)), snd = names.map((n, i) => st[i].snd || (sc.sound === 'auto' || /klavier/i.test(n) ? soundFor(n) : null)); await engine.ensure([...snd, engine.instrument].filter((x) => x && x !== 'grand')); if (play !== X) return;
     // only the next seconds are handed over: thousands of notes at once would block a phone
     const s0 = secAt(at), k = 1 / rate, t0 = engine.now + 0.12, all = W.all, pos = W.pos; let i = all.findIndex((n) => n.t >= s0 - 0.03), j = Math.max(0, pos.findIndex((p) => p[0] >= s0 - 0.001)); if (i < 0) i = all.length;
     const one = (n) => { if (mute.has(n.gi)) return; const [v, x] = voiced(n), t = t0 + (n.t - s0) * k, d = n.dur * k; if (snd[n.gi]) engine.playNoteAs(snd[n.gi], n.m, v, Math.max(engine.now, t), d, x); else engine.playNote(n.m, v, Math.max(engine.now, t), d, x); };

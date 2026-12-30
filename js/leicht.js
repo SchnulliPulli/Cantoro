@@ -7,7 +7,7 @@ export const onEasy = (f) => after.push(f);
 const OUT = `
   [data-tab=edit]:is(.tab, .bn), #findBtn, .menu-find, #menu [data-tab=voice], #menu [data-tab=guitar], #menu [data-act=mic], #menu [data-act=stop], #menu [data-act=piano], #menu [data-act=fs], #menu [data-act=help],
   #tab-play .quick .stepper, #tab-play .quick #qScale, #scrollLock, #kbMetro, #helpBtn, #kbPc,
-  #omrArtL, #dtAdd, #dtMore, #dtSide, #miniBtn, #tab-score .sel-wrap.mode, #measureMapRow,
+  #omrArtL, [data-orch], #exOrch, #dtAdd, #dtMore, #dtSide, #miniBtn, #tab-score .sel-wrap.mode, #measureMapRow,
   #libFilterBtn, #libWhere, #libFolders,
   #docView [data-a=marks], #docView [data-a=klav], #docView [data-a=use], #docView [data-a=run], #docView [data-a=paste], #docView [data-a=layers], #docView .dv-t[data-t=shape], #docView .dv-t[data-t=pick], #docView .dv-star, #docView .dv-favs`;
 // settings a beginner needs; all other rows and whole groups are hidden

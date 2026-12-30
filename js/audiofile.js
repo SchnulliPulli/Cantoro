@@ -2,6 +2,7 @@
 // of the app, rendered faster than real time by an offline copy of the audio engine.
 import { perform, voiced, drumVel } from './express.js';
 import { partUnits, zip } from './export.js';
+import { colour } from './orchester.js';
 
 const fileSafe = (s) => String(s || 'Stück').replace(/[\\/:*?"<>|]/g, '').trim() || 'Stück';
 const nap = () => new Promise((r) => setTimeout(r, 0));
@@ -34,9 +35,9 @@ export async function render(engine, sc, opt = {}, progress = () => {}) {
   p.notes.forEach((n) => { const k = Math.round((lead + n.t / rate) * 80); count.set(k, (count.get(k) || 0) + 1); });
   e.chordCount = count;
   const bus = new Map();
-  const busOf = (gi) => {
+  const st = sc.parts.flatMap((p) => p.staves), busOf = (gi) => {
     if (bus.has(gi)) return bus.get(gi);
-    const m = opt.mix ? opt.mix(gi) : { gain: 1, pan: 0 };
+    const s = st[gi] || {}, m = { ...(opt.mix ? opt.mix(gi) : { gain: 1, pan: 0 }) }; if (s.vol != null) m.gain *= s.vol * s.vol; if (s.pan && !m.pan) m.pan = s.pan;
     let node = null;
     if (m.gain > 0.001) {
       node = e.ctx.createGain(); node.gain.value = m.gain;
@@ -49,7 +50,7 @@ export async function render(engine, sc, opt = {}, progress = () => {}) {
   const play = (n) => {
     const out = busOf(n.gi); if (!out) return;
     e.out = out;
-    const t = lead + n.t / rate, d = n.dur / rate, id = opt.inst && opt.inst(n.gi);
+    const t = lead + n.t / rate, d = n.dur / rate, id = opt.inst && colour(opt.inst(n.gi), n.tech);
     if (n.perc) e.playDrum(n.m, drumVel(n), t); else { const [v, x] = voiced(n, 0.65, rate); if (id) e.playNoteAs(id, n.m, v, t, d, x); else e.playNote(n.m, v, t, d, x); }
     e.allVoices.clear();
   };

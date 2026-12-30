@@ -3,6 +3,7 @@
 import { xmlDoc } from './xmldoc.js';
 import { penButton } from './stiftknopf.js';
 import { soundFor } from './sounds.js';
+import { colour, needed } from './orchester.js';
 import { loadOSMD } from './score.js';
 import { split, changes, redraw, patchDrawer, fromBar } from './satzzeile.js';
 import { partLines } from './pagelay.js';
@@ -850,7 +851,7 @@ export function toMusicXML(sc, opt = {}) {
     const ms = [...new Set(p.staves.filter((s) => s.clef === 'perc').flatMap((s) => VKEY.flatMap((k) => (s[k] || []).flatMap((e) => (e.rest ? [] : e.n.map((n) => n.m))))))].sort((a, b) => a - b);
     return ms.map((m) => `<score-instrument id="P${i + 1}-I${m}"><instrument-name>${esc(drumName(m))}</instrument-name></score-instrument>`).join('') + ms.map((m) => `<midi-instrument id="P${i + 1}-I${m}"><midi-channel>10</midi-channel><midi-unpitched>${m + 1}</midi-unpitched></midi-instrument>`).join('');
   });
-  sc.parts.forEach((p, i) => o.push(`<score-part id="P${i + 1}"><part-name>${p.ossia ? OSSIA : esc(p.name)}</part-name>${p.abbr ? `<part-abbreviation>${esc(p.abbr)}</part-abbreviation>` : ''}${drumXml[i]}</score-part>`));
+  sc.parts.forEach((p, i) => o.push(`<score-part id="P${i + 1}"><part-name>${p.ossia ? OSSIA : esc(p.name)}</part-name>${p.abbr ? `<part-abbreviation>${esc(p.abbr)}</part-abbreviation>` : ''}${drumXml[i]}${opt.view ? '' : soundXml(p, i)}</score-part>`));
   o.push('</part-list>');
   // two voices with words of their own on one staff: the words of the lower one stand in a line below (name="v2:1" = verse 1 further down)
   const versesOf = (l) => { let n = 0; for (const e of l || []) for (let q = n + 1; q <= 6; q++) if (lyrOf(e, q)) n = q; return n; }, lowMem = new Map(), lowerBy = (x) => { let o = lowMem.get(x.s); if (!o) { let n = 0; lowMem.set(x.s, o = VKEY.map((k) => { const by = n; n += versesOf(x.s[k]); return by; })); } return o; };
@@ -1128,6 +1129,26 @@ export function toMusicXML(sc, opt = {}) {
   });
   o.push('</score-partwise>');
   return o.join('\n');
+}
+
+// the sound of a staff in a file: <virtual-library>Cantoro</virtual-library>, the loudness 66.7 = normal, the place -90 … 90
+const PROG = 'grand:0 epiano:4 harpsichord:6 glocken:9 vibes:11 marimba:12 xylophone:13 organ:19 accordion:21 guitar:24 bass:32 violin:40 viola:41 cello:42 contrabass:43 pizz:45 harp:46 timpani:47 strings:48 choir:52 ooh:53 trumpet:56 trombone:57 tuba:58 mutetrumpet:59 horn:60 altosax:65 tenorsax:66 oboe:68 englishhorn:69 bassoon:70 clarinet:71 piccolo:72 flute:73 recorder:74 synth:80'.split(' ').reduce((o, x) => { const [k, v] = x.split(':'); o[k] = +v; return o; }, {});
+export const programOf = (id) => PROG[id] ?? null;
+const hasSound = (s) => !!(s.snd || s.pan || (s.vol != null && s.vol !== 1));
+function soundXml(p, i) {
+  if (!p.staves.some(hasSound) || p.staves.some((s) => s.clef === 'perc')) return '';
+  const id = (k) => `P${i + 1}-S${k + 1}`;
+  return p.staves.map((s, k) => `<score-instrument id="${id(k)}"><instrument-name>${esc(p.name)}</instrument-name><virtual-instrument><virtual-library>Cantoro</virtual-library><virtual-name>${esc(s.snd || '')}</virtual-name></virtual-instrument></score-instrument>`).join('')
+    + p.staves.map((s, k) => `<midi-instrument id="${id(k)}"><midi-program>${(programOf(s.snd) || 0) + 1}</midi-program><volume>${Math.round((s.vol ?? 1) * 66.7)}</volume><pan>${Math.round((s.pan || 0) * 90)}</pan></midi-instrument>`).join('');
+}
+/** [[{ snd, vol, pan }, … each staff], … each part] as written by Cantoro; null: nothing chosen */
+export function soundsIn(xml) {
+  const head = String(xml || '').slice(0, 400000).split('</part-list>')[0]; if (!head.includes('<virtual-library>Cantoro<')) return null;
+  const get = (t, k) => { const m = new RegExp(`<${k}>([^<]*)</${k}>`).exec(t); return m ? m[1].trim() : ''; };
+  return head.split('<score-part ').slice(1).map((q) => {
+    const own = [...q.matchAll(/<score-instrument id="([^"]*)">([\s\S]*?)<\/score-instrument>/g)].filter((m) => get(m[2], 'virtual-library') === 'Cantoro');
+    return own.map((m) => { const a = q.split(`<midi-instrument id="${m[1]}">`)[1], b = a ? a.split('</midi-instrument>')[0] : '', id = get(m[2], 'virtual-name'), num = (k, d) => { const v = parseFloat(get(b, k)); return Number.isFinite(v) ? v : d; }; return { ...(/^(sf:\w+:\d+|[a-z]+)$/.test(id) ? { snd: id } : {}), vol: Math.max(0, Math.min(1.5, Math.round((num('volume', 66.7) / 66.7) * 20) / 20)), pan: Math.max(-1, Math.min(1, Math.round((num('pan', 0) / 90) * 100) / 100)) }; });
+  });
 }
 
 // ---------- MusicXML import (up to two voices per staff) ----------
@@ -1457,6 +1478,7 @@ export function fromMusicXML(xml) {
     if (first) nMeasImported = mi;
     first = false;
   });
+  const snds = soundsIn(xml); if (snds) sc.parts.forEach((p, i) => p.staves.forEach((s, k) => { const q = (snds[i] || [])[k]; if (!q) return; if (q.snd) s.snd = q.snd; if (q.vol !== 1) s.vol = q.vol; if (q.pan) s.pan = q.pan; }));
   const lastM = Math.max(-1, ...Object.keys(sc.meas).map(Number));
   if (lastM >= 0 && sc.meas[lastM].bar === 'final' && lastM === nMeasImported - 1) delete sc.meas[lastM].bar;
   Object.keys(sc.meas).forEach((k) => { if (!Object.keys(sc.meas[k]).length) delete sc.meas[k]; });
@@ -4172,7 +4194,7 @@ export class Editor {
     } catch (e) { /* cursor is cosmetic */ }
   }
   // sound of a staff during playback: null = the sound chosen in the app
-  soundOf(gi) { return this.sc.sound === 'auto' ? soundFor(this.staffLabel(gi)) : null; }
+  soundOf(gi) { const s = this.staves[gi]; return s && s.snd ? s.snd : this.sc.sound === 'auto' ? soundFor(this.staffLabel(gi)) : null; }
   // settings of the playback changed: go on at the same place with the new ones
   replay() {
     if (!this.play) return;
@@ -4181,8 +4203,8 @@ export class Editor {
   }
   async startPlay(fromSel = true, go = null) {
     await this.engine.init();
-    const snd = this.staves.map((s, gi) => this.soundOf(gi));
-    await this.engine.ensure([...snd, this.engine.instrument].filter((x) => x !== 'grand'));
+    const ST = this.staves, snd = ST.map((s, gi) => this.soundOf(gi));
+    await this.engine.ensure([...needed(snd, this.sc), this.engine.instrument].filter((x) => x !== 'grand'));
     if (this.play) return;
     if (this.pre) { this.pre = null; this.render(); this.hooks.onPre && this.hooks.onPre(); }
     if (this.exchanged) { this.drawnKey = this.drawnBase = ''; await this.render(); if (this.play) return; } // the cursor runs through the whole sheet
@@ -4208,8 +4230,8 @@ export class Editor {
     const Q = []; const due = (t, fn) => Q.push([t, fn]);
     perf.clicks.forEach((c) => due(c.t, () => this.engine.click(t0 + c.t, c.accent, 0.7, 'auto')));
     perf.notes.forEach((n) => due(n.t, () => {
-      const [v, x] = voiced(n);
-      if (n.perc) this.engine.playDrum(n.m, drumVel(n), t0 + n.t); else if (!n.chord && snd[n.gi]) this.engine.playNoteAs(snd[n.gi], n.m + (this.hooks.transpose ? this.hooks.transpose() : 0), v, t0 + n.t, n.dur, x);
+      const [v, x] = voiced(n), S = ST[n.gi] || {}; if (S.vol != null) { if (S.vol < 0.01) return; x.g *= S.vol * S.vol; } if (S.pan) x.pan = S.pan;
+      if (n.perc) this.engine.playDrum(n.m, drumVel(n), t0 + n.t); else if (!n.chord && snd[n.gi]) this.engine.playNoteAs(colour(snd[n.gi], n.tech), n.m + (this.hooks.transpose ? this.hooks.transpose() : 0), v, t0 + n.t, n.dur, x);
       else this.pnRaw(n.m, v, t0 + n.t, n.dur, x);
       if (n.chord || n.grace) return;
       at(t0 + n.t, () => this.hooks.mark && this.hooks.mark(n.m, true));
