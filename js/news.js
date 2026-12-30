@@ -1,6 +1,7 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 227, items: ['Noten erkennen: „Berichtigte Takte zum Trainieren“ steht nur noch einmal unter der Liste.'] },
   { v: 226, items: [
     'Noten erkennen: Ein Klavier unter Singstimmen steht jetzt immer als eigenes System ganz unten. Solo, Kinderchor und Chor werden auch dann richtig zugeordnet, wenn sie von Zeile zu Zeile wechseln.',
     'Stimmen, die eine ganze Zeile lang Pause haben, werden nach dem Erkennen von selbst ausgeblendet. Umschalten: Notensatz → Ansicht, Üben → Größe und Seitenformat, oder Seite und Druck. Die Zeile mit dem Cursor bleibt im Notensatz sichtbar.',
