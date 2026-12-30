@@ -3,7 +3,7 @@
 // so the same settings hold for print, PDF, preview and the view for practising.
 export const PAGE_FORMATS = { A4_P: ['A4 hoch', 595.28, 841.89], A4_L: ['A4 quer', 841.89, 595.28], A5_P: ['A5 hoch', 419.53, 595.28], A5_L: ['A5 quer', 595.28, 419.53], A3_P: ['A3 hoch', 841.89, 1190.55], A3_L: ['A3 quer', 1190.55, 841.89], Letter_P: ['Letter hoch', 612, 792], Letter_L: ['Letter quer', 792, 612], Original: ['wie Original (Zeilen, Seiten)', 595.28, 841.89] };
 // sys / staff: factor of the usual distance; mpl, lps, bpp: 0 = automatic; mx, my: margins in mm
-export const LAY0 = { format: 'A4_P', zoom: 1, margin: 1, sys: 1, staff: 1, multiRest: false, mpl: 0, lps: 0, bpp: 0, spread: true, last: false, title: true, tsize: 1, lyr: 1, nums: '', names: 'auto', pageNo: true, foot: '', note: '', noteAt: 'last', copyAt: '', hide: false };
+export const LAY0 = { format: 'A4_P', zoom: 1, margin: 1, sys: 1, staff: 1, multiRest: false, mpl: 0, lps: 0, bpp: 0, spread: true, fit: false, last: false, title: true, tsize: 1, lyr: 1, nums: '', names: 'auto', pageNo: true, foot: '', note: '', noteAt: 'last', copyAt: '', hide: false };
 const num = (v, d, a, b) => (Number.isFinite(+v) ? Math.max(a, Math.min(b, +v)) : d);
 export function cleanLay(l) {
   const o = { ...LAY0, ...l };
@@ -18,7 +18,7 @@ export const layoutOf = (sc) => cleanLay(sc.layout);
 // the parts can have their own page layout (sc.layoutP); without one they follow the score, but break their lines freely
 export const partLayoutOf = (sc) => cleanLay({ ...(sc.layout || {}), mpl: 0, lps: 0, bpp: 0, multiRest: true, brk: false, ...(sc.layoutP || {}) });
 
-const KEYS = ['PageLeftMargin', 'PageRightMargin', 'PageTopMargin', 'PageBottomMargin', 'MinimumDistanceBetweenSystems', 'MinSkyBottomDistBetweenSystems', 'StaffDistance', 'BetweenStaffDistance', 'LyricsHeight', 'VerticalBetweenLyricsDistance', 'SheetTitleHeight', 'SheetSubtitleHeight', 'SheetComposerHeight', 'SheetAuthorHeight', 'RenderMeasureNumbers', 'MeasureNumberLabelOffset', 'StretchLastSystemLine', 'RenderPartNames', 'RenderPartAbbreviations', 'NewSystemAtXMLNewSystemAttribute', 'NewSystemAtXMLNewPageAttribute', 'NewPageAtXMLNewPageAttribute'];
+const KEYS = ['PageLeftMargin', 'PageRightMargin', 'PageTopMargin', 'PageBottomMargin', 'MinimumDistanceBetweenSystems', 'MinSkyBottomDistBetweenSystems', 'StaffDistance', 'BetweenStaffDistance', 'LyricsHeight', 'VerticalBetweenLyricsDistance', 'SheetTitleHeight', 'SheetSubtitleHeight', 'SheetComposerHeight', 'SheetAuthorHeight', 'RenderMeasureNumbers', 'MeasureNumberLabelOffset', 'StretchLastSystemLine', 'RenderPartNames', 'RenderPartAbbreviations', 'NewSystemAtXMLNewSystemAttribute', 'NewSystemAtXMLNewPageAttribute', 'NewPageAtXMLNewPageAttribute', 'VoiceSpacingMultiplierVexflow'];
 const PX_MM = 794 / 210;
 function rules(osmd, L, f, s, page) {
   const R = osmd.EngravingRules, B = osmd.layBase || (osmd.layBase = Object.fromEntries(KEYS.map((k) => [k, R[k]])));
@@ -74,8 +74,8 @@ export function layOut(osmd, lay, { page = null, own = true, keep = false, ms = 
   const heads = osmd.partStarts || [], mine = own ? osmd.layBrk.b.map((v, i) => v || (heads.includes(i) ? 1 : 0)) : S.map((_, i) => (heads.includes(i) ? 1 : 0)), // the parts of a large work begin on a new line
     forced = !!(keep || L.mpl || (page && (L.lps || L.bpp)));
   const put = (b) => breaks(osmd, b, page);
-  let f = 1, s = 1, P, fits = true;
-  let b0 = mine; const go = (b) => { b0 = b; osmd.zoom = zoom * f; rules(osmd, L, f, s, page); put(b); P = calc(osmd); };
+  let f = 1, s = 1, x = 1, P, fits = true, tight = false;
+  let b0 = mine; const go = (b) => { b0 = b; osmd.zoom = zoom * f; rules(osmd, L, f, s, page); if (x < 1) osmd.EngravingRules.VoiceSpacingMultiplierVexflow *= x; put(b); P = calc(osmd); };
   // how much smaller the lines have to be to take their bars, and the pages to take their lines
   const wide = (b) => {
     const M = osmd.graphic.MeasureList, room = osmd.sheet.pageWidth - osmd.EngravingRules.PageLeftMargin - osmd.EngravingRules.PageRightMargin; let k = 1, w = 0;
@@ -124,10 +124,37 @@ export function layOut(osmd, lay, { page = null, own = true, keep = false, ms = 
     f *= Math.max(soft ? 0.2 : 0.6, Math.min(0.96, k * 1.02)); if (soft) f = Math.max(soft, f);
   }
   if (page) for (let q = 0; q < 5; q++) { const k = tooTall(osmd); if (k >= 1 || f < 0.2) break; f *= k * 0.985; go(b0); }
+  if (page && L.fit && !keep && !L.lps && !L.bpp && P.length > 1) { const f0 = f, s0 = s, b1 = b0; tight = squeeze(osmd, P, b1, N, real, { go, P: () => P, set: (a, b, c) => { f = f0 * a; s = Math.min(s0, b); x = c; } }); if (!tight) { f = f0; s = s0; x = 1; go(b1); } }
   if (page && L.spread) spread(osmd, P, keep || L.lps || L.bpp);
   draw(osmd);
-  const res = { f, fits, want, got: { mpl: L.mpl, lps: Math.min(want.lps, Math.max(L.lps, ...P.map((p) => p.MusicSystems.length))) }, zoom: osmd.zoom, pages: P.map((p) => p.MusicSystems.map((q) => { const a = firstBar(q), z = q.GraphicalMeasures[q.GraphicalMeasures.length - 1][0].parentSourceMeasure.measureListIndex; let n = 0; for (let i = a; i <= z; i++) if (!(i === 0 && up)) n++; return n; })) };
+  const res = { f, fits, want, tight, got: { mpl: L.mpl, lps: Math.min(want.lps, Math.max(L.lps, ...P.map((p) => p.MusicSystems.length))) }, zoom: osmd.zoom, pages: P.map((p) => p.MusicSystems.map((q) => { const a = firstBar(q), z = q.GraphicalMeasures[q.GraphicalMeasures.length - 1][0].parentSourceMeasure.measureListIndex; let n = 0; for (let i = a; i <= z; i++) if (!(i === 0 && up)) n++; return n; })) };
   return res;
+}
+/** only a few bars on the last page: how many and from which page on they could go, otherwise null. pages: bars per line of every page */
+export function tailOf(pages) {
+  const n = pages.length; if (n < 2) return null; const sum = (p) => p.reduce((a, b) => a + b, 0), last = sum(pages[n - 1]), before = sum(pages[n - 2]);
+  return last && pages[n - 1].length <= 2 && last <= Math.max(3, before * 0.42) ? { bars: last, page: n } : null;
+}
+// The last few bars go to the page before: its lines take a bar more each by standing closer. All pages before stay as they are.
+// Tried from what is hardly seen to what is seen a little; if nothing helps, everything stays (false)
+function squeeze(osmd, P0, own, N, real, { go, P, set }) {
+  const t = tailOf(P0.map((p) => p.MusicSystems.map((q) => { const a = firstBar(q), z = q.GraphicalMeasures[q.GraphicalMeasures.length - 1][0].parentSourceMeasure.measureListIndex; let n = 0; for (let i = a; i <= z; i++) if (real(i)) n++; return n; }))); if (!t) return false;
+  const T = P0.length, starts = P0.map((p) => p.MusicSystems.map(firstBar)), from = starts[T - 2][0]; if (own[starts[T - 1][0]] === 2) return false; // a page break set by hand
+  const head = own.map(() => 0); starts.slice(0, T - 1).forEach((p, k) => p.forEach((i, j) => { if (i) head[i] = j || !k ? 1 : 2; }));
+  const n0 = starts[T - 2].length, t0 = performance.now(), keep = [...starts[T - 2], ...starts[T - 1]].filter((i) => i > from && own[i]), M = osmd.graphic.MeasureList, R = osmd.EngravingRules, room = osmd.sheet.pageWidth - R.PageLeftMargin - R.PageRightMargin - 7;
+  const w = M.map((g) => Math.max(0, ...(g || []).filter(Boolean).map((m) => (m.minimumStaffEntriesWidth || 0) + (m.endInstructionsWidth || 0))));
+  // the bars of both pages over n lines, as even as possible; lines the user has set stay
+  const even = (n) => {
+    const I = []; for (let i = from; i < N; i++) I.push(i); const S = [0]; I.forEach((i, k) => S.push(S[k] + w[i])); const C = [[0]], B = [[]];
+    for (let l = 1; l <= n; l++) { C[l] = []; B[l] = []; for (let k = l; k <= I.length; k++) { let b = Infinity, at = -1; for (let j = l - 1; j < k; j++) { const c = C[l - 1][j]; if (c == null || keep.some((q) => q > I[j] && q <= I[k - 1])) continue; const v = Math.max(c, S[k] - S[j]); if (v < b) { b = v; at = j; } } if (at >= 0) { C[l][k] = b; B[l][k] = at; } } }
+    if (C[n][I.length] == null) return null; const b = head.slice(); for (let i = from + 1; i < N; i++) b[i] = 0; for (let l = n, k = I.length; l > 1; l--) { k = B[l][k]; b[I[k]] = 1; } return { b, w: C[n][I.length] };
+  };
+  const E = [n0, n0 + 1, n0 + 2].map(even);
+  for (const [f, q, x] of [[1, 0.7, 1], [1, 0.7, 0.9], [0.96, 0.6, 0.9], [0.92, 0.5, 0.84], [0.88, 0.45, 0.84]]) for (const [k, e] of E.entries()) {
+    if (!e || e.w * (0.25 + 0.75 * x) * 0.97 > room / f) continue; if (performance.now() - t0 > 7000) return false;
+    set(f, q, x); go(e.b); const Q = P(); if (Q.length === T - 1 && Q[T - 2].MusicSystems.length === n0 + k && tooTall(osmd) >= 1) return true;
+  }
+  return false;
 }
 // the lines of a full page are spread down to the lower margin
 function spread(osmd, P, fixed) {

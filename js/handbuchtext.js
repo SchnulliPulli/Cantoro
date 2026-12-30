@@ -326,7 +326,7 @@ Steht der Text nur bei einer von zwei Stimmen, die zusammen singen: Rechtsklick 
     ['Takte, Tonart, Wiederholungen', 'Im Reiter **Takt** änderst du Tonart, Taktart und Tempo ab jeder Stelle. Hier stehen auch Auftakt, Wiederholungen, Klammern, D. C. und D. S., Umbrüche und Takte einfügen oder löschen.'],
     ['Oktavklammern (8va, 8vb)', `Stehen Noten auf vielen Hilfslinien, wähle sie aus und tippe im Reiter **Vortrag** auf **8va** (über den Noten) oder **8vb** (darunter). Sie stehen dann eine Oktave tiefer oder höher, klingen aber wie vorher. **15ma** und **15mb** verschieben um zwei Oktaven. Noch einmal antippen entfernt die Klammer.`],
     ['Faulenzer (Takt wiederholen)', `\`%\` oder **Takt → Takte … → Faulenzer** schreibt das Zeichen für „Takt davor wiederholen“. Ohne Auswahl kommt es in den nächsten Takt, mehrmals drücken setzt mehrere. Änderst du den Takt davor, spielt der Faulenzer die neuen Noten mit. Noch einmal auf einen gewählten Faulenzer schreibt die Noten wieder aus.`],
-    ['PDF und Druck', '**Stück → Exportieren und drucken → PDF und Druck** zeigt eine Vorschau: Takte je Zeile, Zeilen je Seite, Größe, Abstände, Ränder, Titel und Fußzeile. Vorlagen gibt es zum Beispiel für Großdruck und Chorheft A5. Was nicht passt, wird von selbst kleiner. **Leere Zeilen ausblenden** druckt Stimmen, die eine ganze Zeile lang pausieren, dort nicht mit. Dasselbe gibt es im Notensatz unter **Ansicht → Pausierende Stimmen ausblenden**; die Zeile mit dem Cursor bleibt immer sichtbar.'],
+    ['PDF und Druck', '**Stück → Exportieren und drucken → PDF und Druck** zeigt eine Vorschau: Takte je Zeile, Zeilen je Seite, Größe, Abstände, Ränder, Titel und Fußzeile. Stehen auf der letzten Seite nur wenige Takte, zeigt Cantoro beim Speichern und Drucken, wie sie noch auf die Seite davor passen: **Zusammenrücken** oder **So lassen**. Der Haken **Wenige Takte der letzten Seite …** macht es bei diesem Stück immer. Vorlagen gibt es zum Beispiel für Großdruck und Chorheft A5. Was nicht passt, wird von selbst kleiner. **Leere Zeilen ausblenden** druckt Stimmen, die eine ganze Zeile lang pausieren, dort nicht mit. Dasselbe gibt es im Notensatz unter **Ansicht → Pausierende Stimmen ausblenden**; die Zeile mit dem Cursor bleibt immer sichtbar.'],
     ['Fußnoten, Copyright, Anmerkung', `Drei Dinge können unter den Noten stehen:
 
 - **Fußnote** zu einer Stelle: im Notensatz die Note wählen, dann **Text → Fußnote …**. An der Note steht eine kleine Zahl, der Text unten auf derselben Seite. Gleicher Text bekommt dieselbe Zahl. Feld leeren entfernt sie.
@@ -368,6 +368,9 @@ Alles wird auf deinem Gerät gelesen, ohne Internet.`, ['Noten erkennen öffnen'
 - Eine zweite Stimme darf mitten im Takt aufhören. Nur die erste muss den Takt füllen.
 
 Taktart und Auftakt änderst du auch dort, für einen Takt oder ab hier. Fertige Seiten kannst du schon prüfen, während die nächsten gelesen werden.`],
+    ['Schlagzeug und Rhythmus', `Zeilen mit Schlagzeugschlüssel (zwei dicke Striche) liest Cantoro als Schlagzeug: Kreuze sind Becken und Hi-Hat, runde Köpfe Trommeln. Welche Trommel gemeint ist, ergibt sich aus dem Platz in der Zeile. In **Üben** klingen sie wie ein Schlagzeug, und du kannst mitspielen.
+
+Steht kein solcher Schlüssel da, entstehen keine Trommeln. Einzelne Kreuzköpfe in einer Singstimme bleiben gerufene Noten.`],
     ['KI fragen', `Unklare Takte kannst du einer KI zeigen, die Bilder lesen kann, zum Beispiel Claude, ChatGPT oder Gemini. In der Prüfung auf **KI fragen** tippen:
 
 1. **Bild** und **Anweisung** in den Chat mit der KI geben. Am Handy geht beides zusammen mit **An eine App senden**. Bis zu zwölf Stellen passen in eine Anfrage: zuerst die unklaren Takte, dann die Kleinigkeiten, also einzelne Noten und Wörter im Liedtext.

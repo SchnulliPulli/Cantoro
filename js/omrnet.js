@@ -5,6 +5,7 @@
 import { smallClefs, CLEFS } from './omrclef.js';
 import { fourBeams, beamLinks, beamValues } from './omrbalken.js';
 import { addCrosses } from './omrkreuz.js';
+import { drumStaves } from './omrtrommel.js';
 import { wedges, inRows, shortHairs } from './omrart.js';
 import { imageToGray } from './omr.js';
 import { mend } from './omrbild.js';
@@ -828,9 +829,9 @@ async function assemble(R, img, traces, S, net) {
   });
   // small clefs within the line that the network has missed
   if (net === 'hand') { beamValues(img, staves); await breath(); }
-  if (net !== 'hand') { addCrosses(img, staves); await breath(); }
+  if (net !== 'hand') { const drums = drumStaves(img, staves); await breath(); addCrosses(img, drums ? staves.filter((st) => !st.perc) : staves); await breath(); }
   fourBeams(img, staves); await breath(); beamLinks(img, staves);
-  await breath(); for (const c of smallClefs(img, staves, S)) if (c.v > CLEFS.on && !c.st.C.some((q) => Math.abs(q.x - c.x) < S * 2)) c.st.C.push({ x: c.x, y: c.st.topAt(c.x) + c.st.s * (c.k === 'G' ? 3 : 1), k: c.k, v: c.v, p: { [c.k]: c.v }, pos: c.k === 'G' ? 6 : 2, small: true });
+  await breath(); for (const c of smallClefs(img, staves.filter((st) => !st.perc), S)) if (c.v > CLEFS.on && !c.st.C.some((q) => Math.abs(q.x - c.x) < S * 2)) c.st.C.push({ x: c.x, y: c.st.topAt(c.x) + c.st.s * (c.k === 'G' ? 3 : 1), k: c.k, v: c.v, p: { [c.k]: c.v }, pos: c.k === 'G' ? 6 : 2, small: true });
   staves.forEach((st) => {
     st.heads = st.H.map((h) => ({ x: h.x, y: h.y, filled: !(h.k === 'w' || h.k === 'h'), k: h.k }));
     st.rests = st.R.map((r) => ({ x: r.x, y: r.y, d: r.k }));

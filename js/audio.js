@@ -157,7 +157,8 @@ export class AudioEngine {
       this.setInstrument(this.instrument);
     }
     if (this.ctx.state !== 'running') {
-      try { await this.ctx.resume(); } catch (e) { /* ignore */ }
+      // some systems never answer (no output device, another app holds the sound): do not wait for ever
+      await Promise.race([this.ctx.resume().catch(() => {}), new Promise((r) => setTimeout(r, 1200))]);
     }
   }
 
@@ -176,10 +177,18 @@ export class AudioEngine {
       const t = c.currentTime; await wait(60); if (c.state === 'running' && c.currentTime > t) return true; if (performance.now() > end) return false;
     }
   }
+  /** the clock of the sound stands still although it should run: start it again, or take a new output */
+  async revive() {
+    if (this.offline || !this.ctx || this.reviving) return; this.reviving = true;
+    try { if (!(await this.wake(500))) await this.renew(); } finally { this.reviving = false; }
+  }
   /** iPhone, iPad: the microphone was opened, the old output may be silent from now on. A new one, with the same sounds; not while something plays */
   async fresh() {
     if (!navigator.audioSession || this.offline || !this.ctx) return this.wake();
     if (this.busy && this.busy()) { await Promise.race([this.ctx.suspend().catch(() => {}), new Promise((r) => setTimeout(r, 300))]); return this.wake(); }
+    return this.renew();
+  }
+  async renew() {
     const old = this.ctx; this.stopAll(); this.autoUntil = 0; /* the new clock starts at 0 */ this.allVoices.clear(); if (this.clicks) this.clicks.clear(); if (this.chordNodes) this.chordNodes.clear(); this.recDest = null; this.noise = null;
     this.open(); old.onstatechange = null; await Promise.race([old.close().catch(() => {}), new Promise((r) => setTimeout(r, 400))]); return this.wake();
   }
@@ -578,7 +587,7 @@ export class AudioEngine {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
     for (const c of [...(this.clicks || [])]) {
-      if (channel && c.channel !== channel) continue;
+      if (channel ? c.channel !== channel : c.channel === 'metro') continue;
       this.clicks.delete(c);
       try { c.g.disconnect(); c.o.stop(); } catch (e) { /* already over */ }
     }
@@ -642,6 +651,8 @@ export class AudioEngine {
   }
 
   // channel 'auto': clicks of a running playback (count-in, metronome) – stopAll('auto') silences them
+  /** clicks that are planned but not heard yet */
+  stopClicks(channel) { for (const c of [...(this.clicks || [])]) if (c.channel === channel) { this.clicks.delete(c); try { c.g.disconnect(); c.o.stop(); } catch (e) { /* over */ } } }
   click(when, accent, vol = 1, channel = null, kind = '') {
     if (!this.ctx) return;
     const ctx = this.ctx;

@@ -6,7 +6,7 @@ const toMusicXML = (sc, o) => xmlOf(hasTrans(sc) ? scoreInView(sc, true) : sc, o
 const concert = (sc) => (hasTrans(sc) ? scoreInView(sc, false) : sc);
 import { isApple } from './installieren.js';
 import { loadOSMD } from './score.js';
-import { PAGE_FORMATS, layoutOf, partLayoutOf, layOut, preLay } from './pagelay.js';
+import { PAGE_FORMATS, layoutOf, partLayoutOf, layOut, preLay, tailOf } from './pagelay.js';
 import { readIn } from './osmdfast.js';
 import { patchDrawer, linesOf } from './nachzeichnen.js';
 import { FOOT, footNotes, isRead, lowLines, lowRoom, lowSvg } from './fusszeile.js';
@@ -371,10 +371,16 @@ export async function png(sc) {
   const c = await svgToCanvas(ps[0], 2);
   return new Blob([await toBytes(c, 'image/png')], { type: 'image/png' });
 }
+// Only a few bars on the last page: is there room for them on the page before when its lines stand closer? Then ask says which it is to be
+async function fitted(sc, opt, ask) {
+  const ps = await pages(sc, opt), lay = layoutOf(sc), t = ask && !lay.fit && ps.info && tailOf(ps.info.pages); if (!t) return ps;
+  const neu = await pages(sc, { ...opt, lay: { fit: true } }); if (!neu.info || !neu.info.tight || neu.length >= ps.length) return ps;
+  return (await ask({ ...t, before: ps[t.page - 2].svg, after: neu[t.page - 2].svg, f: neu.info.f / (ps.info.f || 1) })) ? neu : ps;
+}
 // PDF with one JPEG image per A4 page (no external library)
 export async function pdf(sc, opt = {}) {
   const lay = layoutOf(sc);
-  const ps = await pages(sc, opt);
+  const { ask, ...o } = opt, ps = await fitted(sc, o, ask);
   const [W, H] = paperOf(sc, lay);
   const imgs = [];
   for (const p of ps) { const c = await svgToCanvas(p, 2.2); imgs.push({ w: c.width, h: c.height, data: await toBytes(c, 'image/jpeg', 0.92) }); }
@@ -472,8 +478,8 @@ export async function partsZip(sc, kind = 'pdf', labels = null) {
   }
   return zip(files);
 }
-export async function print(sc) {
-  const ps = await pages(sc), [W, H] = paperOf(sc, layoutOf(sc)), w = (W * 25.4) / 72, h = (H * 25.4) / 72;
+export async function print(sc, ask) {
+  const ps = await fitted(sc, {}, ask), [W, H] = paperOf(sc, layoutOf(sc)), w = (W * 25.4) / 72, h = (H * 25.4) / 72;
   const f = document.createElement('iframe');
   f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
   document.body.appendChild(f);
@@ -511,16 +517,16 @@ export async function exportAs(id, sc, opts = {}) {
     case 'mxl': return mxl(sc);
     case 'capx': return capx(sc);
     case 'mid': return midi(sc, opts);
-    case 'pdf': return pdf(sc);
-    case 'choir-pdf': return pdf(choirScore(sc, opts.gis));
+    case 'pdf': return pdf(sc, { ask: opts.ask });
+    case 'choir-pdf': return pdf(choirScore(sc, opts.gis), { ask: opts.ask });
     case 'choir-xml': return new Blob([toMusicXML(choirScore(sc, opts.gis))], { type: 'application/vnd.recordare.musicxml+xml' });
-    case 'parts-pdf': return opts.part != null ? pdf(partScore(sc, partUnits(sc, opts.labels)[opts.part])) : partsZip(sc, 'pdf', opts.labels);
+    case 'parts-pdf': return opts.part != null ? pdf(partScore(sc, partUnits(sc, opts.labels)[opts.part]), { ask: opts.ask }) : partsZip(sc, 'pdf', opts.labels);
     case 'parts-xml': return opts.part != null ? new Blob([toMusicXML(partScore(sc, partUnits(sc, opts.labels)[opts.part]))], { type: 'application/vnd.recordare.musicxml+xml' }) : partsZip(sc, 'xml', opts.labels);
     case 'png': return png(sc);
     case 'svg': return svg(sc);
     case 'abc': return new Blob([abc(sc, opts.naming)], { type: 'text/plain' });
     case 'cantoro': return project(sc);
-    case 'print': await print(sc); return null;
+    case 'print': await print(sc, opts.ask); return null;
     default: throw new Error('Unbekanntes Format');
   }
 }

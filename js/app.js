@@ -5626,7 +5626,7 @@ $('edExports').onclick = async (e) => {
   if (!editor.staves.some((s) => s.ev.length) && f.id !== 'cantoro') { toast('Noch keine Noten gesetzt.'); return; }
   b.classList.add('busy');
   try {
-    const blob = await exportAs(f.id, editor.sc, { chords: $('edExpChords').checked, chordTones, naming: settings.naming });
+    const blob = await exportAs(f.id, editor.sc, { chords: $('edExpChords').checked, chordTones, naming: settings.naming, ask: tailAsk });
     if (blob) { const say = await deliver(blob, (editor.sc.title || 'Cantoro').replace(/[\\/:*?"<>|]/g, '') + '.' + f.ext); toast(`${f.name} exportiert. ${say}`, say ? 3200 : 1800); }
   } catch (err) { console.error(err); toast('Export fehlgeschlagen: ' + err.message, 4000); }
   b.classList.remove('busy');
@@ -5730,6 +5730,13 @@ function renderPartsUi() {
   pgSync(); pgView();
 }
 const staffLabels = () => editor.staves.map((_, gi) => editor.staffLabel(gi));
+// only a few bars would stand alone on the last page: shows how the page before looks with them. → true: take them there
+const tailAsk = ({ bars, page, before, after, f }) => new Promise((ok) => {
+  const one = bars === 1, d = document.createElement('div'), was = document.activeElement; d.className = 'modal tail-dlg'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true'); d.setAttribute('aria-label', 'Wenige Takte auf der letzten Seite');
+  d.innerHTML = `<div class="modal-card"><h3>${one ? 'Nur 1 Takt' : `Nur ${bars} Takte`} auf Seite ${page}</h3><p>${one ? 'Er passt' : 'Sie passen'} noch auf Seite ${page - 1}, wenn die Zeilen dort enger stehen${f < 0.985 ? ` und alle Noten ${Math.max(1, Math.round((1 - f) * 100))} % kleiner werden` : ''}.</p><div class="tail-pv"><figure>${before}<figcaption>Seite ${page - 1} jetzt</figcaption></figure><figure>${after}<figcaption>Zusammengerückt</figcaption></figure></div><div class="row-inline end"><button class="btn" data-no>So lassen</button><button class="btn primary" data-ok>Zusammenrücken</button></div></div>`;
+  const end = (v) => { d.remove(); if (was && was.focus) was.focus({ preventScroll: true }); ok(v); }; d.onclick = (e) => { if (e.target.closest('[data-ok]')) end(true); else if (e.target.closest('[data-no]')) end(false); };
+  d.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Escape') { e.preventDefault(); end(false); } }); document.body.append(d); d.querySelector('[data-ok]').focus({ preventScroll: true });
+});
 const partExport = async (kind, btn) => {
   if (!editor.staves.some((s) => s.ev.length)) { toast('Noch keine Noten gesetzt.'); return; }
   const v = $('edPartSel').value, part = v === '' || v === 'choir' ? null : +v;
@@ -5737,11 +5744,11 @@ const partExport = async (kind, btn) => {
   try {
     const labels = staffLabels(), units = partUnits(editor.sc, labels);
     if (v === 'choir') {
-      const blob = await exportAs(kind === 'pdf' ? 'choir-pdf' : 'choir-xml', editor.sc, { gis: choirStaves(editor.sc) || labels.map((_, i) => i) });
+      const blob = await exportAs(kind === 'pdf' ? 'choir-pdf' : 'choir-xml', editor.sc, { gis: choirStaves(editor.sc) || labels.map((_, i) => i), ask: tailAsk });
       const say = await deliver(blob, `${(editor.sc.title || 'Cantoro').replace(/[\\/:*?"<>|]/g, '')} – Chorpartitur.${kind === 'pdf' ? 'pdf' : 'musicxml'}`);
       toast('Chorpartitur exportiert. ' + say, say ? 3200 : 1800); btn.classList.remove('busy'); return;
     }
-    const blob = await exportAs(kind === 'pdf' ? 'parts-pdf' : 'parts-xml', editor.sc, { part, labels });
+    const blob = await exportAs(kind === 'pdf' ? 'parts-pdf' : 'parts-xml', editor.sc, { part, labels, ask: tailAsk });
     const base = (editor.sc.title || 'Cantoro').replace(/[\\/:*?"<>|]/g, '');
     const nm = (u) => `${base} – ${(u.name || 'Stimme').replace(/[\\/:*?"<>|]/g, '')}.${kind === 'pdf' ? 'pdf' : 'musicxml'}`, many = part == null && expTo() !== 'dev' ? [] : null; if (many) for (let i = 0; i < units.length; i++) many.push({ name: nm(units[i]), blob: await exportAs(kind === 'pdf' ? 'parts-pdf' : 'parts-xml', editor.sc, { part: i, labels }) });
     const say = await deliver(blob, part == null ? `${base} – Stimmen.zip` : `${base} – ${(units[part].name || 'Stimme').replace(/[\\/:*?"<>|]/g, '')}.${kind === 'pdf' ? 'pdf' : 'musicxml'}`, many);
@@ -5753,7 +5760,7 @@ $('edPartPdf').onclick = (e) => partExport('pdf', e.currentTarget);
 $('edPartXml').onclick = (e) => partExport('xml', e.currentTarget);
 // ----- page layout: every setting is kept with the piece; the preview shows the real page -----
 const PG_R = { edPgZoom: ['zoom', 100, ' %'], edPgSys: ['sys', 100, ' %'], edPgStaff: ['staff', 100, ' %'], edPgMx: ['mx', 1, ' mm'], edPgMy: ['my', 1, ' mm'], edPgTs: ['tsize', 100, ' %'], edPgLyr: ['lyr', 100, ' %'] };
-const PG_C = { edPgSpread: 'spread', edPgLast: 'last', edPgTitle: 'title', edPgNo: 'pageNo', edPgMulti: 'multiRest', edPgHide: 'hide', edPgBrk: 'brk' }, PG_N = { edPgMpl: ['mpl', 16], edPgLps: ['lps', 20], edPgBpp: ['bpp', 200] }, PG_S = { edPgCopyAt: 'copyAt', edPgNoteAt: 'noteAt', edPgFmt: 'format', edPgNums: 'nums', edPgNames: 'names' };
+const PG_C = { edPgSpread: 'spread', edPgFit: 'fit', edPgLast: 'last', edPgTitle: 'title', edPgNo: 'pageNo', edPgMulti: 'multiRest', edPgHide: 'hide', edPgBrk: 'brk' }, PG_N = { edPgMpl: ['mpl', 16], edPgLps: ['lps', 20], edPgBpp: ['bpp', 200] }, PG_S = { edPgCopyAt: 'copyAt', edPgNoteAt: 'noteAt', edPgFmt: 'format', edPgNums: 'nums', edPgNames: 'names' };
 const PG_PRE = { normal: {}, big: { zoom: 1.4, sys: 1.2, lyr: 1.15, mx: 10, my: 10 }, dense: { zoom: 0.8, sys: 0.6, staff: 0.8, mx: 8, my: 8 }, a5: { format: 'A5_P', zoom: 0.75, sys: 0.8, mx: 9, my: 9 } };
 let pgX = null; // the same panel for a piece of Üben, Noten or the files: { sc, what, from, keep(k, L) }
 const pgSc = () => (pgX ? pgX.sc : editor.sc), layInto = (sc, s) => { for (const k of ['layout', 'layoutP']) if (s && s[k]) sc[k] = { ...s[k] }; return sc; };
@@ -5824,7 +5831,7 @@ function pgView(wait = 30) {
   }, wait);
 }
 $('edPgPdf').onclick = (e) => (pgX ? pgOut('pdf', e.currentTarget) : pgParts() ? partExport('pdf', e.currentTarget) : document.querySelector('[data-exp="pdf"]').click());
-$('edPgPrint').onclick = async (e) => { const b = e.currentTarget; if (pgX) { pgOut('print', b); return; } if (!pgParts()) { document.querySelector('[data-exp="print"]').click(); return; } b.classList.add('busy'); try { await exportAs('print', pgPart()); } catch (err) { toast('Drucken ging nicht: ' + err.message, 4000); } b.classList.remove('busy'); };
+$('edPgPrint').onclick = async (e) => { const b = e.currentTarget; if (pgX) { pgOut('print', b); return; } if (!pgParts()) { document.querySelector('[data-exp="print"]').click(); return; } b.classList.add('busy'); try { await exportAs('print', pgPart(), { ask: tailAsk }); } catch (err) { toast('Drucken ging nicht: ' + err.message, 4000); } b.classList.remove('busy'); };
 // ----- PDF of any piece with notes, from Üben, Noten and the files. The panel above moves into a window of its own and back -----
 const pgHas = (sc) => sc.parts.some((p) => p.staves.some((s) => ['ev', 'v2', 'v3', 'v4'].some((k) => s[k] && s[k].length)));
 /** src: { id: piece in the files, tab: tab, sc: the notes when they are at hand, name } */
@@ -5850,9 +5857,9 @@ async function pgOut(kind, btn) {
   const X = pgX; if (!X || btn.classList.contains('busy')) return; btn.classList.add('busy');
   try {
     const safe = (t) => String(t || 'Noten').replace(/[\\/:*?"<>|]/g, '').trim() || 'Noten', base = safe(X.sc.title), units = partUnits(X.sc), w = X.what, one = w === 'all' ? X.sc : pgPart();
-    if (kind === 'print') { if (w === 'each') for (let i = 0; i < units.length; i++) await exportAs('print', partScore(X.sc, units[i])); else await exportAs('print', one); }
+    if (kind === 'print') { if (w === 'each') for (let i = 0; i < units.length; i++) await exportAs('print', partScore(X.sc, units[i])); else await exportAs('print', one, { ask: tailAsk }); }
     else if (w === 'each') { const many = []; for (const u of units) many.push({ name: `${base} – ${safe(u.name)}.pdf`, blob: await exportAs('pdf', partScore(X.sc, u)) }); zipped = zipScores(await Promise.all(many.map(async (f) => ({ name: f.name, data: new Uint8Array(await f.blob.arrayBuffer()) })))), say = await deliver(zipped, `${base} – Stimmen.zip`, many, expTo(), X.from); toast(`${units.length} Stimmen gespeichert. ${say}`, 3200); }
-    else { const say = await deliver(await exportAs('pdf', one), `${base}${w === 'all' ? '' : ` – ${w === 'choir' ? 'Singstimmen' : safe(units[+w].name)}`}.pdf`, null, expTo(), X.from); toast(`PDF gespeichert. ${say}`, say ? 3200 : 1800); }
+    else { const say = await deliver(await exportAs('pdf', one, { ask: tailAsk }), `${base}${w === 'all' ? '' : ` – ${w === 'choir' ? 'Singstimmen' : safe(units[+w].name)}`}.pdf`, null, expTo(), X.from); toast(`PDF gespeichert. ${say}`, say ? 3200 : 1800); }
   } catch (e) { console.error(e); toast((kind === 'print' ? 'Drucken ging nicht: ' : 'Das PDF ging nicht: ') + e.message, 4000); }
   btn.classList.remove('busy');
 }

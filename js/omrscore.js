@@ -8,6 +8,7 @@ import { clefOf } from './omrnet.js';
 import { parseChord } from './compose.js';
 import { layout } from './omrpartitur.js';
 import { withPiano } from './omrklavier.js';
+import { drumsOf } from './omrtrommel.js';
 import { shareWords, agreeWords } from './gleichtext.js';
 
 const TOP = { G: 38, G8: 31, G8a: 45, F: 26, C3: 32, C4: 30 };
@@ -350,7 +351,9 @@ function attach(all, placed, staves, piano, keys = null) {
       const l = ev(o), p = near(l, d.x + S * 0.3, 7, (q) => !q.rest && q.v === 0) || near(l, d.x, 7); if (p && !p.e.dyn) p.e.dyn = d.t; }
     for (const h of mk.hair || []) {
       const o = own({ x: (h.x0 + h.x1) / 2, y: h.y }); if (!o) continue;
-      const l = ev(o).filter((q) => !q.rest && q.v === 0), a = l.find((q) => q.x > h.x0 - S * 1.6), z = l.filter((q) => q.x < h.x1 + S * 1.2).pop();
+      const l = ev(o).filter((q) => !q.rest && q.v === 0), a = l.find((q) => q.x > h.x0 - S * 1.6); if (!a) continue; const L = l.filter((q) => q.x < h.x1 + S * 1.2); let z = L.pop();
+      // it stops at this note, not after it: up to its beginning
+      if (z && L.length && L[L.length - 1].x >= a.x && h.x1 < z.x + S * 2.2) z = L.pop();
       if (a && z && a.x <= z.x && !a.e.hp && !z.e.hpE) { a.e.hp = h.type; z.e.hpE = true; }
     }
     for (const c of mk.arts || []) {
@@ -438,7 +441,8 @@ function handLen(M, seen) {
 }
 /** Names for voices that have none on the sheet, from their clefs. solo: the first line stands apart from the choir */
 export function voiceNames(clefs, { sung = false, solo = false } = {}) {
-  const n = clefs.length; if (n === 1) return ['Melodie'];
+  if (clefs.includes('perc')) { const L = voiceNames(clefs.filter((c) => c !== 'perc'), { sung, solo }), many = clefs.filter((c) => c === 'perc').length; let i = 0, d = 0; return clefs.map((c) => (c === 'perc' ? 'Schlagzeug' + (many > 1 ? ' ' + ++d : '') : L[i++])); }
+  const n = clefs.length; if (!n) return []; if (n === 1) return ['Melodie'];
   const kind = clefs.map((c) => (/^(G8|C4)$/.test(c) ? 'T' : /^F/.test(c) ? 'B' : 'G')), many = (k) => kind.filter((q) => q === k).length, out = Array(n).fill('');
   const order = kind.every((k, i) => !i || 'GTB'.indexOf(k) >= 'GTB'.indexOf(kind[i - 1])), choir = n === 4 && kind[3] === 'B' && clefs[2] !== 'C3';
   if (order && n > 2 && n < 9 && (sung || choir)) {
@@ -468,7 +472,7 @@ export function toScoreNet(results, { title = 'Erkannte Noten', spans = null } =
   // single lines (a soloist) between systems of a choir: the choir must not get lost
   if (nSt === 1) { const big = Object.entries(counts).map(([n, c]) => [+n, c]).filter(([n, c]) => n >= 3 || (n === 2 && c * 2 > counts[1])).sort((a, b) => b[1] - a[1] || b[0] - a[0])[0]; if (big) nSt = big[0]; }
   const n0 = all[0].staves.length; if (n0 > nSt && all[0].staves.every((st) => st.clef)) nSt = n0;
-  const big = layout(all) || withPiano(all); if (big) nSt = big.n; // a full score: every line looks for its part
+  const drums = all.some((sy) => sy.staves.some((st) => st.perc)), big = layout(all) || (drums ? null : withPiano(all)); if (big) nSt = big.n; // a full score: every line looks for its part
   const clefs = big ? big.clefs : [...Array(nSt).keys()].map((k) => { const v = {}; all.forEach((sy, i) => { const c = sy.staves.length === nSt && sy.staves[k].clef; if (c) v[c] = (v[c] || 0) + 1 + (i ? 0 : 0.5); }); return Object.entries(v).sort((a, b) => b[1] - a[1])[0]?.[0] || (nSt === 2 && k === 1 ? 'F' : 'G'); });
   const assign = (sts) => {
     if (big) return big.at(sts);
@@ -492,6 +496,7 @@ export function toScoreNet(results, { title = 'Erkannte Noten', spans = null } =
     const q = handKey(L, nSt, TOP, hk0); q.sure = L.some((l) => l.A.length); if (!q.sure && hk0 != null) q.n = hk0; HK.set(r, q); hk0 = q.n;
     for (const k of low) if (q.clefs[k] === 'G') q.clefs[k] = 'G8';
   }
+  const DR = clefs.map((c, k) => (c === 'perc' ? drumsOf(all.flatMap((sy) => { const at = assign(sy.staves); return sy.staves.flatMap((st, j) => (at[j] === k ? st.H.filter((h) => h.v > 0.5) : [])); })) : null));
   // ----- bars: per system, for every part the symbols between two lines -----
   const hint = { 2: 0, 3: 0, 4: 0, 6: 0, 8: 0 }; // single digits of the first metre
   const M = []; // {parts:[events], key?, time?, rep…}
@@ -528,7 +533,7 @@ export function toScoreNet(results, { title = 'Erkannte Noten', spans = null } =
       q.dig = st.D.filter((d) => d.x > q.start - S && d.x < h0 && d.x < q.start + S * 7);
       if (q.dig.length) q.start = Math.max(...q.dig.map((d) => d.x)) + S * 0.5;
     });
-    const key = HK.has(sy.r) ? HK.get(sy.r).n : keyOf(parts.map((q) => q.zone)), agree = HK.has(sy.r) ? 1 : parts.filter((q) => keyOf([q.zone]) === key).length / Math.max(1, parts.length);
+    const pitched = drums ? parts.filter((q) => q.clef !== 'perc') : parts, key = HK.has(sy.r) ? HK.get(sy.r).n : keyOf(pitched.map((q) => q.zone)), agree = HK.has(sy.r) ? 1 : pitched.filter((q) => keyOf([q.zone]) === key).length / Math.max(1, pitched.length);
     const time0 = timeOf(parts.map((q) => q.dig));
     if (!M.length) parts.forEach((q) => q.dig.forEach((d) => { const c = d.k[1]; if (/\d/.test(c)) hint[c] = (hint[c] || 0) + 1; }));
     const nb = sy.bars.length;
@@ -544,7 +549,7 @@ export function toScoreNet(results, { title = 'Erkannte Noten', spans = null } =
         const st = q.st, xa = b ? st.bars2[b - 1] : q.start, xb = bar ? st.bars[b] : st.right + S * 3;
         if (b) { // changes right after a barline
           const h0 = Math.min(xb, ...st.H.filter((h) => h.x > xa).map((h) => h.x), ...st.R.filter((h) => h.x > xa).map((h) => h.x));
-          kz.push({ a: st.A.filter((a) => a.x > xa && a.x < h0 - S * 0.5 && a.k[0] === 'k' && a.v > 0.45), clef: q.clef });
+          if (q.clef !== 'perc') kz.push({ a: st.A.filter((a) => a.x > xa && a.x < h0 - S * 0.5 && a.k[0] === 'k' && a.v > 0.45), clef: q.clef });
           tz.push(st.D.filter((d) => d.x > xa && d.x < h0));
         }
         const ev = tremolos(chordsOf(st, xa + S * 0.25, xb - S * 0.1, S), S);
@@ -593,7 +598,8 @@ export function toScoreNet(results, { title = 'Erkannte Noten', spans = null } =
   const freeOf = (ev, S) => { if (!ev || !ev.length) return null; const v = voices(ev, S), a = solve(v ? v[0] : ev, 0, null, S); if (v && v[1].length) { const b = solve(v[1], 0, null, S); if (b.len > a.len) return b; } return a; };
   // songs of a hymnal and old music: no metre and no barlines within the lines. Every line stays one bar with all its notes
   const inner = all.map((sy) => sy.bars.filter((b, i) => b.x < Math.min(...sy.staves.map((s) => s.right)) - sy.S * 6 && !b.repE && !b.repS && !(b.n > 1)).length), loose = !M.some((m) => m.time) && all.length > 1 && inner.filter((n) => !n).length >= all.length * 0.7;
-  const measure = (m) => { m.free = m.ev.map((ev) => freeOf(ev, m.S)); m.nat = m.free.filter((f) => f && !f.ev.every((q) => q.e.rest && q.d === 'w')).map((f) => f.len); };
+  const solo = clefs.every((c) => c === 'perc'); // swing without readable threes: the drums do not decide about the metre
+  const measure = (m) => { m.free = m.ev.map((ev) => freeOf(ev, m.S)); m.nat = m.free.filter((f, k) => f && (solo || clefs[k] !== 'perc') && !f.ev.every((q) => q.e.rest && q.d === 'w')).map((f) => f.len); };
   M.forEach(measure);
   const modeLen = (ms) => { const v = {}; ms.forEach((m) => m.nat.forEach((l) => { if (l > 0) v[l] = (v[l] || 0) + 1; })); const L = [192, 144, 96, 72, 240, 288, 36, 120, 168, 216, 48, 384]; return L.reduce((a, l) => ((v[l] || 0) > a.n ? { l, n: v[l] } : a), { l: 192, n: 0 }); };
   const METRE = { 192: [4, 4], 144: [3, 4], 96: [2, 4], 72: [3, 8], 240: [5, 4], 288: [6, 4], 36: [3, 16], 48: [1, 4], 120: [5, 8], 168: [7, 8], 216: [9, 8], 384: [4, 2] };
@@ -610,7 +616,7 @@ export function toScoreNet(results, { title = 'Erkannte Noten', spans = null } =
   const ml = modeLen(M);
   // handwriting: the figures are often missing or wrong. The length that makes the most bars work out decides, a figure only helps
   if (res.some((r) => r.hand)) { const l = handLen(M, time ? barLen(time) : 0); if (l) { if (time && barLen(time) !== l) time = null; ml.l = l; } }
-  if (time && barLen(time) !== ml.l && ml.n >= 6 && !M.some((m, i) => i && m.time)) { const t = M.reduce((a, m) => a + m.nat.filter((l) => l === barLen(time)).length, 0); if (t < ml.n * 0.25) time = null; }
+  if (time && !solo && barLen(time) !== ml.l && ml.n >= 6 && !M.some((m, i) => i && m.time)) { const t = M.reduce((a, m) => a + m.nat.filter((l) => l === barLen(time)).length, 0); if (t < ml.n * 0.25) time = null; }
   if (!time) {
     time = METRE[ml.l] || [4, 4];
     // same length, two readings: a digit that was seen alone, else where the longer notes begin
@@ -671,7 +677,7 @@ export function toScoreNet(results, { title = 'Erkannte Noten', spans = null } =
   const steady = M.length > 11 && M.filter((m) => m.nat.length && m.nat.filter((l) => Math.abs(l - m.L) < 1).length >= m.nat.length * 0.5).length > M.length * 0.8;
   M.forEach((m) => {
     if (free || (m.nat.length && m.nat.every((l) => l === m.L))) return; // whole or already cut
-    const F = m.free.filter((f) => f && f.ev.length && !f.ev.every((q) => q.e.rest && q.d === 'w')), V = F.length; if (!V) return;
+    const F = m.free.filter((f, k) => f && clefs[k] !== 'perc' && f.ev.length && /* drums play in time */ !f.ev.every((q) => q.e.rest && q.d === 'w')), V = F.length; if (!V) return;
     const cnt = {}; F.forEach((f) => { cnt[f.len] = (cnt[f.len] || 0) + 1; });
     const [N, n] = Object.entries(cnt).map(([l, c]) => [+l, c]).sort((a, b) => b[1] - a[1] || b[0] - a[0])[0];
     let len = 0;
@@ -826,7 +832,7 @@ export function toScoreNet(results, { title = 'Erkannte Noten', spans = null } =
       });
       Object.keys(tieAlt).forEach((q) => delete tieAlt[q]);
       order.forEach((h) => { if (h.attr.tie > 0.5 && h.al !== ka[h.key[0]]) tieAlt[h.key] = h.al; else delete tieAlt[h.key]; });
-      const note = (hs) => { const n = []; [...hs].sort((p, q) => p.m - q.m).forEach((h) => { if (!n.some((q) => q.m === h.m)) n.push({ m: h.m, p: Math.sign(h.al) }); }); return n; };
+      const note = (hs) => { if (DR[k]) return [...new Set(hs.map((h) => DR[k](h)))].sort((p, q) => p - q).map((m) => ({ m, p: 0 })); const n = []; [...hs].sort((p, q) => p.m - q.m).forEach((h) => { if (!n.some((q) => q.m === h.m)) n.push({ m: h.m, p: Math.sign(h.al) }); }); return n; };
       const rest = (len) => decompose(len).map((p) => ({ d: p.d, dots: p.dots, rest: true, n: [] }));
       const two = v[0].some((q) => !q.whole && !q.e.rest) && v[1] && v[1].some((q) => !q.whole && !q.e.rest), blank = (len, vi) => { const r = rest(len); if (two || vi) r.forEach((e) => { e.hid = true; }); return r; };
       const build = (list, vi) => {

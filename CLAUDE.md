@@ -27,6 +27,7 @@ Anleitung: `tests/scan/README.md`. Kurz:
 | `js/omrclef.js`, `js/omrbalken.js` | im Bild nachsehen: kleine Schlüsselwechsel, vier Balken (Vierundsechzigstel), wo ein Balken anfängt und endet |
 | `js/omrart.js` | Zeichen an Noten, die das Netz nicht kennt, an ihrer Form im Bild: Marcato (^), Staccatissimo; kurze „Gabel“ an einer Note = breiter Akzent (Test: `node tests/zeichen.test.mjs`) |
 | `js/omrkreuz.js` | Kreuzköpfe (gerufene Noten, Schlagzeug), die das Netz nicht kennt: Form im Bild und ein Hals; ein einzelnes schwaches Kreuz auf einer Seite zählt nicht (Test: `node tests/fusszeile.test.mjs`) |
+| `js/omrtrommel.js` | Schlagzeugzeilen: Schlüssel und Kreuzköpfe kennt das Netz nicht, beide werden im Bild gesucht (`st.perc`). Nur auf solchen Zeilen gibt es Trommeln; normale Stücke dürfen nie welche bekommen. Das zweite Netz lässt sie aus (Test: `node tests/trommellesen.test.mjs`) |
 | `js/omrscore.js` | aus Zeichen werden Takte: Rhythmus, Triolen, Stimmen, Bögen |
 | `js/omrblock.js`, `js/strophen.js` | Lieder einer Seite trennen, Textblöcke mit Strophen, Angaben zu Text und Melodie; Strophen unter die Noten oder ausgeschrieben (Test: `node tests/strophen.test.mjs`) |
 | `js/gleichtext.js` | Text, der einmal für zwei Stimmen gedruckt ist, auch der Stimme darunter geben; was eine von zwei gleichen Textzeilen verloren hat, aus der anderen ergänzen (Test: `node tests/gleichtext.test.mjs`) |
@@ -104,6 +105,8 @@ Mehr → Schlagzeug und das Fenster in Üben: `js/trommel.js` (Zeichnung, Tasten
 Was unter den Noten steht (Seitenzahl, Fußzeile, Copyright, Fußnoten `e.fn`, Zeichen der App), kommt nur aus `js/fusszeile.js` (Test: `node tests/fusszeile.test.mjs`). Das Zeichen steht unter erkannten Noten (`sc.omr`, in MusicXML `cantoro-read`); abschalten lässt es sich nur in den Einstellungen unter „Kleingedrucktes“ (`settings.sign`), und das wird nirgends beworben.
 
 Die Seiteneinstellungen gibt es nur einmal (`#edPg` in `index.html`). `pdfDialog` in `js/app.js` hängt sie für Stücke aus Üben, Noten und Dateien in ein eigenes Fenster (`pgX` = das Stück darin). Gemerkt wird in `rec.settings.layout` und `layoutP`. Transponieren in Üben und Noten steht in `rec.settings.transpose`, die Datei bleibt unverändert.
+
+Wenige Takte auf der letzten Seite: `squeeze` in `js/pagelay.js` (`layout.fit`) nimmt sie mit auf die Seite davor. Ohne Haken fragt `tailAsk` in `js/app.js` jedes Mal beim Speichern und Drucken, aber nur, wenn es passt.
 
 PDFs immer über `openPdf` in `js/docview.js` öffnen: Safari versucht einen gescheiterten `import` nie noch einmal, darum gibt es dort drei Wege. `vendor/pdfjs/` ist die „legacy“-Fassung von pdf.js, mit esbuild für Safari 15 umgeschrieben; die normale braucht Safari 17.4.
 

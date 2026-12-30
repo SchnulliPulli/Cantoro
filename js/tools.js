@@ -30,21 +30,33 @@ export class Metronome {
   async start() {
     this.running = true;
     const run = (this.run = (this.run || 0) + 1);
+    this.off = 0; this.still = false;
     await this.engine.init();
     if (!this.running || run !== this.run) return;
     this.beat = 0; this.sub = 0; this.bar = 0;
     this.startBpm = this.bpm;
-    this.next = this.engine.now + 0.1;
+    this.seen = { a: this.engine.now, w: performance.now(), ask: 0 };
+    this.next = this.clock() + 0.1;
     clearInterval(this.timer);
     this.timer = setInterval(() => this.tick(), 25);
   }
-  stop() { if (this.vib && this.running) try { navigator.vibrate(0); } catch (e) { /* ignore */ } this.running = false; clearInterval(this.timer); if (this.trainer.on && this.startBpm) this.bpm = this.startBpm; }
+  stop() { if (this.vib && this.running) try { navigator.vibrate(0); } catch (e) { /* ignore */ } this.running = false; clearInterval(this.timer); if (this.engine.stopClicks) this.engine.stopClicks('metro'); if (this.trainer.on && this.startBpm) this.bpm = this.startBpm; }
+  // the clock of the sound. If it stands still (no output, held by another app), the time goes on without it: beats are shown,
+  // and the sound is started again meanwhile
+  clock() {
+    const a = this.engine.now, w = performance.now(), s = this.seen;
+    if (a < s.a - 0.001) { this.off += s.a - a; s.a = a; s.w = w; } // a new output starts at 0
+    else if (a > s.a) { s.a = a; s.w = w; this.still = false; }
+    else if (w - s.w > (this.still ? 0 : 400)) { this.off += (w - s.w) / 1000; s.w = w; this.still = true; if (w - s.ask > 3000) { s.ask = w; if (this.engine.revive) this.engine.revive(); } }
+    return a + this.off;
+  }
   // tempo set by hand: also the tempo the trainer goes back to
   setBpm(v) { this.bpm = Math.max(20, Math.min(300, Math.round(v) || 90)); this.startBpm = this.bpm; return this.bpm; }
   tick() {
-    const now = this.engine.now;
+    const now = this.clock();
     // in the background timers fire only about once a second: plan further ahead
-    const ahead = document.hidden ? 1.6 : 0.12;
+    // and far enough that a page being drawn does not hold up a beat
+    const ahead = document.hidden ? 1.6 : 0.3;
     // after a long pause of the device (standby): go on from here instead of catching up in a burst
     if (this.next < now - 0.3) { this.beatEnd = now + 0.05; this.sub = this.subdiv; this.next = this.beatEnd; }
     while (this.next < now + ahead) {
@@ -65,9 +77,9 @@ export class Metronome {
       const { beat, sub, bar, bpm } = this;
       const muted = this.gap.on && (bar % (this.gap.play + this.gap.mute)) >= this.gap.play;
       const acc = this.accents[beat] ?? 1;
-      if (!muted && acc > 0 && !this.silent && this.vol > 0) {
-        if (sub === 0) this.engine.click(this.next, acc === 2 && this.beats > 1, this.vol, null, this.sound);
-        else this.engine.click(this.next, false, 0.35 * this.vol, null, this.sound);
+      if (!muted && acc > 0 && !this.silent && this.vol > 0 && !this.still) {
+        const at = this.next - this.off; if (sub === 0) this.engine.click(at, acc === 2 && this.beats > 1, this.vol, 'metro', this.sound);
+        else this.engine.click(at, false, 0.35 * this.vol, 'metro', this.sound);
       }
       if (sub === 0 && this.vib && !muted && acc > 0) { const run = this.run, ms = acc === 2 && this.beats > 1 ? 70 : 30; setTimeout(() => { if (this.running && run === this.run && this.vib) try { navigator.vibrate(ms); } catch (e) { /* ignore */ } }, Math.max(0, (this.next - now) * 1000)); }
       if (sub === 0) {

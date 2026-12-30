@@ -1,6 +1,13 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 232, items: [
+    'Metronom: hängt nicht mehr, wenn das Gerät die Tonausgabe anhält. Es läuft dann sichtbar weiter und weckt den Ton von selbst wieder.',
+    'Noten erkennen: Schlagzeugzeilen werden gelesen (Schlagzeugschlüssel, Kreuzköpfe, offene Hi-Hat, Triolen). In Üben klingen sie wie ein Schlagzeug, und du kannst mitspielen.',
+    'Noten erkennen: In normalen Stücken entstehen aus Vorzeichen, Pausen oder Taktstrichen keine Schlagzeugnoten mehr.',
+    'Noten erkennen: Crescendo- und Decrescendo-Gabeln enden an der Note, an der sie gedruckt enden, statt über den ganzen Takt zu laufen.',
+    'PDF und Druck: Stehen auf der letzten Seite nur wenige Takte, fragt Cantoro, ob sie noch auf die Seite davor sollen. Du siehst vorher, wie das aussieht.',
+  ] },
   { v: 231, items: [
     'Neu: Schlagzeug unter „Mehr“. Spielen mit den Fingern, der PC-Tastatur oder einem Schlagzeug über MIDI, mit echten Klängen: Schlagzeug, Besen oder Drumcomputer.',
     'Eigene Rhythmen im Raster bauen, beim Spielen mitschreiben lassen und mit einem Tipp in den Notensatz holen.',

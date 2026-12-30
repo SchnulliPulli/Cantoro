@@ -20,6 +20,8 @@ for (const [t, w] of [['FI/A', 'F7/A'], ['Bdim', 'Bdim'], ['Santa', null]]) { co
   const top = 80; for (let i = 0; i < 5; i++) for (let x = 10; x < 390; x++) g[(top + i * s) * w + x] = 0;
   const cross = (x, y, stem) => { for (let q = -0.5; q <= 0.5; q += 0.04) { ink(x + q * s, y + q * s); ink(x + q * s, y - q * s); } if (stem) for (let v = 0; v < 3.5; v += 0.05) ink(x + s * 0.52, y - v * s); };
   cross(80, top + 2 * s, true); cross(160, top + 2 * s, true); cross(240, top + 2 * s, false);
-  const st = { s, left: 10, right: 390, top, H: [], A: [], C: [], D: [], R: [], bars: [], topAt: () => top, botAt: () => top + 4 * s, posAt: (x, y) => (y - top) / (s / 2) }; addCrosses({ w, h, gray: g }, [st]);
-  assert.deepEqual(st.H.map((q) => [Math.round(q.x / 80), q.pos, q.k, q.hd]), [[1, 4, 'q', 'x'], [2, 4, 'q', 'x']]); }
+  const read = () => { const st = { s, left: 10, right: 390, top, H: [], A: [], C: [], D: [], R: [], bars: [], topAt: () => top, botAt: () => top + 4 * s, posAt: (x, y) => (y - top) / (s / 2) }; addCrosses({ w, h, gray: g }, [st]); return st; };
+  assert.equal(read().H.length, 0, 'zwei Kreuze auf einer Seite sind zu wenig: eher Schmutz als Rufe');
+  cross(330, top + 2 * s, true); const st = read(); st.H.sort((a, b) => a.x - b.x);
+  assert.deepEqual(st.H.map((q) => [Math.round(q.x / 80), q.pos, q.k, q.hd]), [[1, 4, 'q', 'x'], [2, 4, 'q', 'x'], [4, 4, 'q', 'x']]); }
 console.log('fusszeile ok');

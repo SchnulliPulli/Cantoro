@@ -55,7 +55,7 @@ export async function readAgain(res, progress) {
     try { const z = await inWorker('spans', pack({ ...res, full: null, img: { w: res.img.w, h: res.img.h } })); if (z.every((q) => q.st >= 0)) return z.map((q) => ({ ...q, st: res.staves[q.st] })); } catch (e) { console.warn('Nachlesen im Hintergrund:', e); }
     return here();
   };
-  const Z = (await find()).filter((z) => z.st && (bad(z) > OPT.min || z.fill > 1 || z.drop > 0 || z.off > 0));
+  const Z = (await find()).filter((z) => z.st && !z.st.perc && (bad(z) > OPT.min || z.fill > 1 || z.drop > 0 || z.off > 0));
   if (!Z.length) return { bars: 0, signs: 0, kept: 0 };
   const inside = (z) => (q) => z.at.some(([a, b]) => q.x >= a && q.x < b);
   const jobs = [];

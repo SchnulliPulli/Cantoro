@@ -1,7 +1,7 @@
 // Cross-shaped note heads (spoken or shouted words, cymbals of a drum kit). The network was never taught them: the picture itself
 // tells, by two diagonals that meet, with white paper between them
 import { stemEnd, beamDepth } from './omrbalken.js';
-export const CROSS = { on: true, sure: 0.46 };
+export const CROSS = { on: true, sure: 0.49 };
 const at = (img, x, y) => { const a = Math.floor(x), b = Math.floor(y); if (a < 0 || b < 0 || a + 1 >= img.w || b + 1 >= img.h) return 255; const p = x - a, q = y - b, k = b * img.w + a, g = img.gray; return g[k] * (1 - p) * (1 - q) + g[k + 1] * p * (1 - q) + g[k + img.w] * (1 - p) * q + g[k + img.w + 1] * p * q; };
 /** how much a place looks like a cross: 0 … 1. s: space of the staff, line(y): how far the next staff line is */
 export function crossAt(img, x, y, s, line, dark, paper) {
@@ -33,14 +33,16 @@ export function addCrosses(img, staves) {
   for (const o of crosses(img, staves)) {
     const { st } = o, s = st.s, close = (q, d = 0.9) => Math.abs(q.x - o.x) < s * d && Math.abs(q.y - o.y) < s * d, old = st.H.filter((h) => close(h)); if (st.H.some((h) => h.v > 0.45 && !close(h) && Math.abs(h.x - o.x) < s * 1.1 && Math.abs(h.y - o.y) < s * 7)) continue; // between the heads of a chord
     if (old.some((h) => h.v > 0.6 || h.k === 'grace')) continue;
-    if (st.A.some((a) => close(a, 0.6) && a.v > 0.5 && a.k !== 'dsharp') || st.C.some((c) => Math.abs(c.x - o.x) < s * 2) || (st.D || []).some((d) => Math.abs(d.x - o.x) < s * 1.2)) continue;
+    if (st.A.some((a) => close(a, 0.6) && a.v > (o.v > 0.56 ? 0.5 : 0.25) && a.k !== 'dsharp') || st.C.some((c) => Math.abs(c.x - o.x) < s * 2) || (st.D || []).some((d) => Math.abs(d.x - o.x) < s * 1.2)) continue;
+    if ((st.bars || []).some((x) => Math.abs(x - o.x) < s * 1.1)) continue;
     if (st.cand && st.cand.some((q) => q.v > 0.45 && Math.abs(q.x - o.x) < s * 0.8)) continue;
     const S = [-1, 1].map((d) => stemEnd(img, o, s, d)); if (!S[0] === !S[1]) continue; if ((S[0] || S[1]).n < s * 2.6) continue; const d = S[0] ? -1 : 1, b = beamDepth(img, o, s, d).depth, k = b > 1.95 ? 't' : b > 1.15 ? 's' : b > 0.28 ? 'e' : 'q';
     const p = { w: 0, h: 0, q: 0.03, e: 0.03, s: 0.02, t: 0, grace: 0 }; p[k] = 0.92;
     add.push({ o, st, s, old, d, k, p });
   }
-  // whoever writes shouts writes more than one of them on a page: a single weak one is dirt or a crossing of lines
-  if (add.length < 2 && !add.some((q) => q.o.v > 0.7)) return 0;
+  // whoever writes shouts writes several of them on a page, and most are clear. Flats, naturals, rests and barlines of a bad copy
+  // come close to a cross now and then: never more than one clear one on a page (measured on 50 pages without any cross)
+  if (add.length < 3 || add.filter((q) => q.o.v > 0.63).length < 2) return 0;
   for (const { o, st, s, old, d, k, p } of add) {
     const close = (q, z = 0.9) => Math.abs(q.x - o.x) < s * z && Math.abs(q.y - o.y) < s * z;
     st.A = st.A.filter((a) => a.k !== 'dsharp' || !close(a, 0.6)); // a double sharp has no stem
