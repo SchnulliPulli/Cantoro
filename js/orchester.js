@@ -10,7 +10,8 @@ export const colour = (id, tech) => (tech === 'pizz' && BOWED.test(id || '') ? '
 /** all sounds a piece needs, words: its text (MusicXML or the piece itself) */
 export function needed(ids, words) {
   const l = ids.filter(Boolean), t = typeof words === 'string' ? words : words.parts.flatMap((p) => p.staves.flatMap((s) => VKEY.flatMap((k) => (s[k] || []).map((e) => e.txt || '')))).join(' ');
-  if (/pizz/i.test(t) && l.some((x) => BOWED.test(x))) l.push('pizz'); if (/sord|dämpfer/i.test(t) && l.includes('trumpet')) l.push('mutetrumpet'); return [...new Set(l)];
+  if (/pizz/i.test(t) && l.some((x) => BOWED.test(x))) l.push('pizz'); if (/sord|dämpfer/i.test(t) && l.includes('trumpet')) l.push('mutetrumpet');
+  if (typeof words === 'string' ? /<unpitched>/.test(words) : words.parts.some((p) => p.staves.some((s) => s.clef === 'perc'))) l.push('drumkit'); return [...new Set(l)];
 }
 export const ownSounds = (sc) => sc.parts.some((p) => p.staves.some((s) => s.snd || s.pan || (s.vol != null && s.vol !== 1)));
 

@@ -94,6 +94,9 @@ Ordner (`syncNow` in `js/data.js`) und Abgleich (`js/syncore.js`) geben Gelösch
 ## Klang je Stimme
 `js/orchester.js` (Besetzungen, Sitzplätze, Fenster für Üben und Notensatz; Test: `node tests/orchester.test.mjs`). Im Stück an der Zeile: `s.snd`, `s.vol`, `s.pan`, in MusicXML als `virtual-library` „Cantoro“ mit `midi-instrument` (`soundXml`, `soundsIn` in `js/editor.js`). Üben übernimmt sie einmal, danach gilt `rec.settings.mix` (`fs` = zuletzt übernommene Fassung). Neue Klänge: `BUNDLED` und `BY_NAME` in `js/sounds.js`, `INSTRUMENTS` in `js/audio.js`, `PROG` in `js/editor.js`.
 
+## Schlagzeug
+Mehr → Schlagzeug und das Fenster in Üben: `js/trommel.js` (Zeichnung, Tasten, Beatbox; Test: `node tests/trommel.test.mjs`), Nummern und Plätze der Trommeln: `js/drums.js`. Klänge `sounds/drums*.snd` (`loadDrums`, `playDrum` in `js/audio.js`). In den Schritten des Players (`score.steps`) ist eine Trommel ihre Nummer + `DRUM` (1000), nie eine Klaviertaste. Gibt es nur Schlagzeug, öffnet sich das Fenster in Üben von selbst, bis man es schließt.
+
 ## Tempo
 `js/tempo.js` liest das Tempo und alle Wechsel aus den Noten (nicht OSMD: das kennt nur ein Tempo je Takt und übersieht Halbe = 60) und zeichnet die Liste „Tempo im Stück“. Beim Üben gesetzte Wechsel stehen in `rec.settings.tempi`, im Editor in `sc.tempo` und `sc.meas[m].tempo`.
 

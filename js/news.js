@@ -1,6 +1,11 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 231, items: [
+    'Neu: Schlagzeug unter „Mehr“. Spielen mit den Fingern, der PC-Tastatur oder einem Schlagzeug über MIDI, mit echten Klängen: Schlagzeug, Besen oder Drumcomputer.',
+    'Eigene Rhythmen im Raster bauen, beim Spielen mitschreiben lassen und mit einem Tipp in den Notensatz holen.',
+    'Üben: Schlagzeugnoten klingen jetzt wirklich nach Schlagzeug, vorher spielte das Klavier sie mit. Das Schlagzeug lässt sich über die Noten legen, leuchtet mit und du kannst mitspielen.',
+  ] },
   { v: 230, items: [
     'Noten erkennen: Akkordsymbole über dem Klavier, Kreuzköpfe (gerufene Noten), Klammern 1. und 2., Taktzahlen, Tempo und Titel werden deutlich besser gelesen. Schwach gedruckte Viertel machen aus einem Takt keinen Fünfvierteltakt mehr.',
     'Fußnoten: im Notensatz eine Note wählen, dann Text → Fußnote. An der Note steht eine kleine Zahl, der Text unten auf derselben Seite.',

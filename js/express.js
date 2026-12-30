@@ -527,8 +527,9 @@ export function expressionOf(xml, expr) {
   });
   const p = perform(sc, { L, expr, order: Array.from({ length: L.nMeas }, (_, i) => i) });
   const start = new Map(p.events.map((e) => [`${e.gi}:${e.v}:${e.i}`, e.t]));
-  const map = new Map();
+  const map = new Map(), drumsAt = new Map();
   p.notes.forEach((n) => {
+    if (n.perc) { const k = `${n.meas}:${n.src - L.mStart[n.meas]}:${n.gi}`; (drumsAt.get(k) || drumsAt.set(k, []).get(k)).push(n.m); }
     const key = `${n.meas}:${n.src - L.mStart[n.meas]}:${n.gi}:${n.main}`;
     const a = map.get(key) || map.set(key, []).get(key);
     if (a.length && (a[0].v !== n.v || n.chord)) return; // two voices on the same note: once
@@ -538,6 +539,7 @@ export function expressionOf(xml, expr) {
   return {
     sc, L, nMeas: L.nMeas,
     notes: (staff, meas, off, midi) => map.get(`${meas}:${Math.round(off * 4 * DIV)}:${ids[staff]}:${midi}`) || null,
+    drums: (staff, meas, off) => drumsAt.get(`${meas}:${Math.round(off * 4 * DIV)}:${ids[staff]}`) || [],
     level: (staff, meas, off) => (ids[staff] >= 0 && meas < L.nMeas ? loud(ids[staff], L.mStart[meas] + off * 4 * DIV) : 0.65),
     // stretched length (in whole notes) of a stretch inside a measure
     span: (meas, a, b) => { if (meas >= L.nMeas) return b - a; const s = L.mStart[meas]; return (clock.at(s + b * 4 * DIV) - clock.at(s + a * 4 * DIV)) / 4; },

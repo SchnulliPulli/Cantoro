@@ -459,7 +459,7 @@ Unter **Ausgeben → Jeder Abschnitt zwischen den Marken** bekommst du aus jedem
     ['Aufnehmen', 'Der rote Knopf nimmt am Cursor auf eine freie Spur auf, die anderen Spuren spielen mit. Nimm dafür Kopfhörer. Das Metronom daneben zählt auf Wunsch einen Takt vor. Liegt deine Aufnahme immer etwas zu spät (oft bei Bluetooth), stell dort **Aufnahme verschieben** ein.'],
     ['Ausgeben und merken', '**Ausgeben** macht eine MP3- oder WAV-Datei: alles gemischt, nur die Auswahl oder jede Spur einzeln. **In Noten umwandeln** schickt die Aufnahme an den Notensatz. Projekte merkt sich die App von selbst, sie stehen unter dem Namen oben rechts. Sie sind nicht Teil der Sicherung: Was wichtig ist, bitte ausgeben.'],
   ] },
-  { id: 'tools', ico: 'metro', name: 'Tools', sub: 'Coach, Training, Stimmgerät, Metronom, Gitarre', tab: 'voice', items: [
+  { id: 'tools', ico: 'metro', name: 'Tools', sub: 'Coach, Training, Stimmgerät, Metronom, Gitarre, Schlagzeug', tab: 'voice', items: [
     ['Toro, dein Gesangscoach', `Toro führt dich durch kurze Übungen. Er spielt vor, du singst nach, und er sagt dir, was schon gut klingt und was du ändern kannst.
 
 - **Heute üben**: etwa sieben Minuten, zusammengestellt nach deinen letzten Ergebnissen.
@@ -475,6 +475,13 @@ Die vier Balken zeigen den Schnitt deiner letzten fünf Übungstage. Alles wird 
     ['Stimmgerät', 'Chromatisch oder nach Instrument: Gitarre, Bass, Ukulele, Geige, Bratsche, Cello und mehr. Die Saite wird von selbst erkannt. **Für die ganze App übernehmen** überträgt Kammerton und Stimmung auf Klavier und Noten.', ['Stimmgerät öffnen', 'tune']],
     ['Metronom', '1 bis 12 Schläge, Unterteilungen, Betonungen, Tempo-Trainer und Lücken-Training. Auf Handys und Tablets, die vibrieren können, stellst du bei **Schlag** „hören und vibrieren“ oder „nur vibrieren“ ein. iPhone und iPad erlauben das Webseiten nicht. Die App erkennt auch das Tempo von Klatschen oder Musik.', ['Metronom öffnen', 'tools']],
     ['Gitarre', 'Ein Kurs in 14 Schritten, Griffe, Griff-Trainer, Lieder zum Begleiten und Tonleitern auf dem Griffbrett.', ['Gitarre öffnen', 'guitar']],
+    ['Schlagzeug', `Ein Schlagzeug zum Spielen: mit den Fingern, der Maus, der PC-Tastatur oder einem elektronischen Schlagzeug über MIDI. In der Mitte einer Trommel klingt der Schlag lauter als am Rand, mit der Umschalttaste schlägt die PC-Tastatur betont.
+
+- **Klang**: Schlagzeug, Besen oder Drumcomputer. **Pads** zeigt sechzehn große Felder statt der Zeichnung.
+- **Tasten**: Die Buchstaben stehen auf den Trommeln, die Leertaste ist die Bassdrum. **Tasten ändern** legt sie anders: Trommel antippen, dann die Taste drücken.
+- **Rhythmus**: Unten wählst du einen fertigen Rhythmus oder tippst eigene Schläge ins Raster. Mit **Mitschreiben** kommt alles dazu, was du beim Abspielen spielst.
+- **In den Notensatz** macht daraus Noten.
+- **In Üben**: Hat ein Stück eine Schlagzeugzeile, steht bei den Abspielknöpfen eine Trommel. Sie öffnet das Schlagzeug über den Noten: Es leuchtet mit, und du kannst mitspielen. „Ton für Ton“ wartet auf deinen Schlag.`, ['Schlagzeug öffnen', 'drums']],
   ] },
   { id: 'data', ico: 'lock', name: 'Sichern & mehrere Geräte', sub: 'Wo deine Noten liegen und wie sie sicher sind', items: [
     ['Wo alles liegt', `Deine Noten liegen auf deinem Gerät, im Speicher des Browsers oder der App. Es gibt kein Konto. **Löschst du die Browserdaten, sind sie weg.** Richte deshalb eine Sicherung ein.`, ['Einstellungen', 'settings']],

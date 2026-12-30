@@ -12,6 +12,8 @@ import { patchOssia } from './editor.js';
 import { patchSkyline, readIn } from './osmdfast.js';
 import { tenorClef } from './musicxml.js';
 import { fillRepeats } from './faulenzer.js';
+import { xmlDoc } from './xmldoc.js';
+import { DRUM, drumFrom, drumHeight, drumIdx, drumLike } from './drums.js';
 import { layOut, layReset, partLines, tooTall } from './pagelay.js';
 
 const OSMD_URL = new URL('../vendor/osmd-schritte.min.js', import.meta.url).href;
@@ -80,6 +82,17 @@ function namedParts(xml) {
 // CSS zoom that also counts in getBoundingClientRect (current browsers); others draw again as before
 let zoomOk = null;
 const cssZoom = () => { if (zoomOk == null) { const d = document.createElement('div'), i = document.createElement('div'); d.style.cssText = 'position:absolute;visibility:hidden;zoom:2'; i.style.cssText = 'width:10px;height:1px'; d.append(i); document.body.append(d); zoomOk = Math.round(i.getBoundingClientRect().width) === 20; d.remove(); } return zoomOk; };
+/** staves (counted through all parts) with the percussion clef */
+function drumStaves(xml) {
+  const out = new Set(); if (typeof xml !== 'string' || !/>\s*percussion\s*</.test(xml)) return out;
+  let id = 0;
+  xmlDoc(xml).querySelectorAll('score-partwise > part').forEach((p) => {
+    const n = Math.max(1, ...[...p.querySelectorAll('attributes > staves')].map((x) => +x.textContent || 1));
+    p.querySelectorAll('attributes > clef').forEach((c) => { if (((c.querySelector('sign') || {}).textContent || '').trim() === 'percussion') out.add(id + (+c.getAttribute('number') || 1) - 1); });
+    id += n;
+  });
+  return out;
+}
 export class ScorePlayer {
   constructor({ container, engine, hooks }) {
     this.container = container;
@@ -609,6 +622,16 @@ export class ScorePlayer {
     this.seek(p);
   }
 
+  /** which drum a head on a percussion staff is: from the piece itself, else by its place and head */
+  drumAt(n, staff, meas, off) {
+    const p = n.displayStepUnpitched != null ? n.displayStepUnpitched : n.Pitch.FundamentalNote, oct = (n.displayOctaveUnpitched != null ? n.displayOctaveUnpitched : n.Pitch.Octave) + 3, step = { 0: 'C', 2: 'D', 4: 'E', 5: 'F', 7: 'G', 9: 'A', 11: 'B' }[p] || 'C';
+    const raw = { 0: 'circle-x', 1: 'diamond', 6: 'triangle', 8: 'x' }[n.Notehead && n.Notehead.Shape] || '', l = this.expression ? this.expression.drums(staff, meas, off) : [], idx = drumIdx({ step, oct }), at = l.filter((m) => drumHeight(m) === idx), guess = drumFrom(step, oct, raw);
+    return at.includes(guess) || !at.length ? guess : at[0];
+  }
+  /** a drum struck on a pad, a key or the drawn kit (General MIDI number) */
+  userDrum(m) { this.userNote(DRUM + m); }
+  get hasDrums() { return !!this.steps && this.steps.some((s) => s.notes.some((n) => n.midi >= DRUM)); }
+  get onlyDrums() { return this.hasDrums && this.steps.every((s) => s.notes.every((n) => n.midi >= DRUM)); }
   buildSteps() {
     const osmd = this.osmd;
     const cursor = osmd.cursor;
@@ -616,7 +639,7 @@ export class ScorePlayer {
     const defBpm = sheet.DefaultStartTempoInBpm || sheet.userStartTempoInBPM || 100;
     const wasHidden = cursor.hidden; cursor.hidden = true; // only reading: nothing is drawn on the way
     cursor.reset();
-    const raw = [];
+    const raw = [], perc = drumStaves(this.xml);
     let guard = 0;
     while (!cursor.Iterator.EndReached && guard++ < 50000) {
       const it = cursor.Iterator;
@@ -638,7 +661,8 @@ export class ScorePlayer {
           if (tie && !tied && tie.Notes) len = tie.Notes.reduce((a, x) => a + x.Length.RealValue, 0);
           const staff = n.ParentStaffEntry.ParentStaff.idInMusicSheet;
           const inst = n.ParentStaffEntry.ParentStaff.ParentInstrument;
-          notes.push({ midi: n.halfTone + 12 + ((inst && inst.PlaybackTranspose) || 0), len, staff, tied, cue: !!n.IsCueNote, v: ve.ParentVoice ? ve.ParentVoice.VoiceId : 0, src: n });
+          const drum = perc.has(staff) ? DRUM + this.drumAt(n, staff, meas, ts - measStart) : 0;
+          notes.push({ midi: drum || n.halfTone + 12 + ((inst && inst.PlaybackTranspose) || 0), len, staff, tied, cue: !!n.IsCueNote, v: ve.ParentVoice ? ve.ParentVoice.VoiceId : 0, src: n });
         }
       }
       raw.push({ ts, meas, measStart, measEnd, bpm, notes, num: ts2 ? ts2.Numerator : 4, den: ts2 ? ts2.Denominator : 4 });
@@ -810,6 +834,7 @@ export class ScorePlayer {
 
   matches(expected, midi) {
     if (expected === midi) return true;
+    if (expected >= DRUM || midi >= DRUM) return expected >= DRUM && midi >= DRUM && drumLike(expected - DRUM, midi - DRUM);
     return this.octaveFree && ((expected - midi) % 12 + 12) % 12 === 0;
   }
 
@@ -1009,8 +1034,9 @@ export class ScorePlayer {
         // sound per piece: 'app' = the app's instrument; otherwise voices sing (choir/ooh) or play piano, accompaniment stays piano
         const inst = this.soundOf(n.staff), soft = inst && inst !== 'grand' ? 0.32 : 0.25;
         const loud = (gain > 0 ? this.loud(n.staff, n.v) : 1) * lead, pan = this.panOf(n.staff), amp = (x) => ({ ...(x || {}), g: ((x && x.g) || 1) * loud, ...(pan ? { pan } : {}) });
-        const perf = this.expression && this.expression.notes(n.staff, s.meas, s.ts - s.measStart, n.midi);
-        if (perf) {
+        const drum = n.midi >= DRUM ? n.midi - DRUM : 0, perf = this.expression && this.expression.notes(n.staff, s.meas, s.ts - s.measStart, drum || n.midi);
+        if (drum && !perf) e.playDrum(drum, drumVel({ vel: this.expression ? this.expression.level(n.staff, s.meas, s.ts - s.measStart) : 0.65 }, soft + 0.48) * loud, when);
+        else if (perf) {
           const g0 = soft + 0.48;
           for (const q of perf) {
             const [v0, x] = voiced(q, g0, this.rate), w = Math.max(e.now, when + q.dt / this.rate);

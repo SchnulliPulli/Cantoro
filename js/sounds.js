@@ -3,13 +3,14 @@
 import { openFont } from './sf2.js';
 
 export const BUNDLED = ['epiano', 'organ', 'harpsichord', 'strings', 'guitar', 'choir', 'ooh', 'violin', 'cello', 'bass', 'flute', 'oboe', 'clarinet', 'trumpet', 'horn', 'viola', 'contrabass', 'pizz', 'harp', 'timpani', 'trombone', 'tuba', 'altosax', 'tenorsax', 'englishhorn', 'bassoon', 'piccolo', 'recorder', 'glocken', 'marimba', 'xylophone', 'accordion', 'mutetrumpet'];
+export const DRUMKITS = ['drums', 'drums-brush', 'drums-808'];
 const CACHE = 'webpiano-sounds-1';
 const NAMES = ['C', 'Cs', 'D', 'Ds', 'E', 'F', 'Fs', 'G', 'Gs', 'A', 'As', 'B'];
 export const grandUrl = (m) => `sounds/grand/${NAMES[m % 12]}${Math.floor(m / 12) - 1}.mp3`;
 // the same grand piano, struck softer and harder (steps of 16; the single files are step 8)
 export const packUrl = (n) => `sounds/grand-${n}.pack`;
 export const PACKS = [5, 12, 2, 16];
-export const allUrls = () => [...PACKS.map(packUrl), ...BUNDLED.map((id) => `sounds/${id}.snd`), ...Array.from({ length: 30 }, (_, i) => grandUrl(21 + i * 3))];
+export const allUrls = () => [...PACKS.map(packUrl), ...[...BUNDLED, ...DRUMKITS].map((id) => `sounds/${id}.snd`), ...Array.from({ length: 30 }, (_, i) => grandUrl(21 + i * 3))];
 
 export async function readPack(n) {
   const b = await soundBytes(packUrl(n)), len = new DataView(b).getUint32(0, true), h = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, len)));

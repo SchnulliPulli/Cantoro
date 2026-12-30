@@ -26,6 +26,13 @@ const SAME = { 35: 36, 40: 38, 41: 43, 45: 47, 48: 50, 59: 51, 62: 63, 64: 63, 6
 const BY = new Map(DRUMS.map((d) => [d.m, d]));
 export const drumOf = (m) => BY.get(m) || BY.get(SAME[m]) || null;
 export const drumName = (m) => { const d = drumOf(m); return d ? d.name : `Schlagzeug ${m}`; };
+/** in the steps of the player a drum is its number + DRUM, so that it is never taken for a piano key */
+export const DRUM = 1000;
+/** a pad may send numbers the kit does not draw: the nearest relative */
+export const kitDrum = (m) => { const d = drumOf(m); return d ? d.m : null; };
+/** played instead of written: the same drum in another way of striking it counts */
+const KIN = [[42, 46, 44], [38, 37], [49, 57, 55, 52], [51, 53], [50, 47, 43]];
+export const drumLike = (want, got) => { const a = kitDrum(want) || want, b = kitDrum(got) || got; return a === b || KIN.some((k) => k.includes(a) && k.includes(b)); };
 const ORD = 'CDEFGAB';
 export const drumIdx = (d) => d.oct * 7 + ORD.indexOf(d.step);
 // height on the staff in steps (unknown numbers: the pitch itself, as in older pieces)

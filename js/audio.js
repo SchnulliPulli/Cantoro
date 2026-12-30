@@ -233,7 +233,7 @@ export class AudioEngine {
     const e = new AudioEngine();
     e.offline = true;
     e.ctx = new OfflineAudioContext(2, Math.ceil(seconds * sampleRate), sampleRate);
-    Object.assign(e, { instrument: this.instrument, volume: 0.8, reverb: this.reverb, samples: this.samples, touch: this.touch, lead: this.lead, sampleState: this.sampleState, fonts: this.fonts, a4: this.a4, temperament: this.temperament, temperRoot: this.temperRoot, offsets: this.offsets });
+    Object.assign(e, { instrument: this.instrument, volume: 0.8, reverb: this.reverb, samples: this.samples, touch: this.touch, lead: this.lead, sampleState: this.sampleState, fonts: this.fonts, kits: this.kits, drumKit: this.drumKit, a4: this.a4, temperament: this.temperament, temperRoot: this.temperRoot, offsets: this.offsets });
     e.buildGraph(false);
     return e;
   }
@@ -337,6 +337,7 @@ export class AudioEngine {
   }
   // all sounds a playback needs, waiting at most `ms`
   ensure(ids, ms = 6000) {
+    if (ids.includes('drumkit')) { ids = ids.filter((x) => x !== 'drumkit'); const d = this.loadDrums(); if (!ids.length) return Promise.race([d, new Promise((r) => setTimeout(r, ms))]); return Promise.race([Promise.all([d, this.ensure(ids, ms)]), new Promise((r) => setTimeout(r, ms))]); }
     const todo = [...new Set(ids)].filter((id) => id && (id === 'grand' ? this.sampleState !== 'ready' : isSampled(id)));
     return Promise.race([Promise.all(todo.map((id) => (id === 'grand' ? this.loadSamples() : this.loadFont(id)))), new Promise((r) => setTimeout(r, ms))]);
   }
@@ -1031,8 +1032,39 @@ export class AudioEngine {
   }
 
   // ---------- percussion (General MIDI drum numbers) ----------
+  // recorded drums (sounds/drums*.snd), chosen with `drumKit`; until they are there, and for 'synth', they are computed
+  loadDrums(id = this.drumKit || 'drums') {
+    if (!this.ctx || id === 'synth') return Promise.resolve(false);
+    if (!this.kits) this.kits = new Map();
+    let k = this.kits.get(id); if (k && !(k.bad && performance.now() - k.bad > 15000)) return k.ready;
+    k = { m: null }; this.kits.set(id, k);
+    k.ready = (async () => {
+      try {
+        const src = await soundSource(id), bufs = new Map(), q = [...new Map(src.zones.map((z) => [z.smp.id, { ...z.smp, file: 1 }])).values()];
+        await Promise.all([0, 1, 2].map(async () => { while (q.length) { const s = q.shift(), b = await decodeSample(this.ctx, s, await src.bytes(s)), d = b.getChannelData(0); let p = 0; for (let i = 0; i < d.length; i++) p = Math.max(p, Math.abs(d[i])); let a = 0; const end = Math.min(d.length, b.sampleRate * 0.09); while (a < end && Math.abs(d[a]) < p * 0.02) a++; bufs.set(s.id, { b, off: a < end ? Math.max(0, a / b.sampleRate - 0.0008) : 0, p }); } }));
+        const m = new Map(); src.zones.forEach((z) => { for (let i = z.key[0]; i <= z.key[1]; i++) (m.get(i) || m.set(i, []).get(i)).push({ ...z, ...bufs.get(z.smp.id) }); }); k.m = m; return true;
+      } catch (e) { console.warn('drums', e); k.bad = performance.now(); return false; }
+    })();
+    return k.ready;
+  }
+  sampleDrum(k, m, vel, t, out) {
+    const near = { 35: 36, 40: 38, 41: 43, 45: 47, 48: 50, 59: 51, 62: 63, 64: 63, 69: 70, 82: 70 }, l = k.m.get(m) || k.m.get(near[m]); if (!l) return false;
+    const v = Math.max(1, Math.min(127, Math.round(vel * 127))), z = l.filter((x) => x.vel[0] <= v && x.vel[1] >= v), ctx = this.ctx;
+    // a closed hi-hat ends the open one
+    if (!this.choke) this.choke = []; if (m === 42 || m === 44 || m === 46) { for (const c of this.choke) if (c.t < t) { try { c.g.gain.cancelScheduledValues(t); c.g.gain.setTargetAtTime(0, t, 0.012); } catch (e) { /* over */ } } this.choke = []; }
+    for (const x of z.length ? z : l.slice(0, 1)) {
+      const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = x.b; s.playbackRate.value = Math.pow(2, ((m - x.root) * x.scale + (x.cents || 0)) / 1200);
+      g.gain.value = Math.pow(10, x.db / 20) * Math.pow(Math.min(1, vel), 1.5) * 0.85 * (m === 42 || m === 44 ? 0.75 : x.db < -5 && m >= 49 && m <= 57 ? 1.6 : 1); let n = s;
+      if (x.fc < 19000) { const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = Math.min(18000, x.fc * (0.75 + vel)); f.Q.value = 0.3; n.connect(f); n = f; }
+      n.connect(g).connect(out); s.start(t, x.off);
+      const voice = { start: t, channel: 'auto', release: (q, fast) => { g.gain.setTargetAtTime(0, q, fast ? fast / 4 : 0.03); return q + 0.2; }, stop: (q) => s.stop(q) };
+      if (m === 46) this.choke.push({ g, t }); this.allVoices.add(voice); s.onended = () => this.allVoices.delete(voice);
+    }
+    return true;
+  }
   playDrum(m, vel, when) {
     if (!this.ctx) return;
+    const kit = this.drumKit || 'drums'; if (kit !== 'synth') { const k = this.kits && this.kits.get(kit); if (k && k.m) { if (this.sampleDrum(k, m, vel, Math.max(when, this.ctx.currentTime), this.out || this.bus)) return; } else this.loadDrums(); }
     const ctx = this.ctx, t = Math.max(when, ctx.currentTime), out = this.out || this.bus;
     if (!this.noise) {
       this.noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
