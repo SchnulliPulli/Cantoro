@@ -1,6 +1,10 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 247, items: [
+    'Noten erkennen: Handschrift im Blatt. Was jemand mit farbigem Stift, zartem Bleistift oder in der App ins Blatt geschrieben hat (Gabeln, Bögen, Atemzeichen, Dynamik, Wörter), findet Cantoro beim Lesen. In der Prüfung zeigt „Handschrift im Blatt“ jede Stelle, und du wählst, was in die Noten soll.',
+    'Noten erkennen: Rote oder blaue Eintragungen stören das Lesen der gedruckten Noten nicht mehr.',
+  ] },
   { v: 246, items: [
     'Noten erkennen: Kamen beim Lesen Klatschzeilen dazu, gerieten Zeilen durcheinander. Dann fragte die Prüfung nach Tönen, wo geklatscht wird, und der Bass wurde zur Trommel. Das ist behoben. Betroffene Stücke bitte noch einmal lesen.',
     'Noten erkennen: Tonartwechsel mitten im Takt, Tempo mit Achtel („♪ = 80“) und verlorene Umlaute im Text werden richtig gelesen. Stimmen mit gleichem Text berichtigen sich gegenseitig.',

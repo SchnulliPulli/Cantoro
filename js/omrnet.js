@@ -9,6 +9,7 @@ import { drumStaves, rhythmLines, rhythmSigns } from './omrtrommel.js';
 import { wedges, inRows, shortHairs } from './omrart.js';
 import { imageToGray } from './omr.js';
 import { mend } from './omrbild.js';
+import { without, entries, pencil, atStaff } from './handnotiz.js';
 import { load, runTile, M, handheld, breath, patience, gpuName } from './omrcore.js';
 
 const P = ['w', 'h', 'q', 'e', 's', 't', 'grace', 'dot', 'up', 'down', 'trip', 'tie', 'sharp', 'flat', 'nat', 'dsharp', 'ksharp', 'kflat', 'G', 'F', 'C', 'G8', 'Rw', 'Rh', 'Rq', 'Re', 'Rs', 'Rt', 'd1', 'd2', 'd3', 'd4', 'd5', 'd6', 'd7', 'd8', 'd9', 'tC', 'tcut', 'repS', 'repE', 'top', 'bot', 'bar', 'sys',
@@ -357,10 +358,15 @@ export async function ready(full, hand, breath) {
   if (hand == null) { smallOf(full); await breath(); skew = skewOf(full); const a = skewOf.sharp; await breath(); skewOf(turnGray(smallOf(full), 1)); if (skewOf.sharp > a * 1.3) { full = turnGray(full, 1); turn = 1; skew = null; } await breath(); }
   if (skew == null) skew = skewOf(full); await breath();
   const lean = leanOf(full, skew); await breath();
-  if (Math.abs(skew) > 0.012 || Math.abs(lean) > 0.02) full = rotateGray(full, skew, lean);
+  const turned = Math.abs(skew) > 0.012 || Math.abs(lean) > 0.02; if (turned) full = rotateGray(full, skew, lean);
   await breath(); const g0 = guessSpace(full); await breath(); const g1 = guessSpaceSoft(full), same = g0 && g1 && Math.abs(g0 / g1 - 1) < 0.2, g = same || (g0 >= 6 && g1 / g0 > 2.3) ? g0 : g1 || g0, g2 = g === g0 ? g1 : g0;
   if (g) { await breath(); full = mend(full, g); await breath(); }
-  return { full, turn, g, g2, same };
+  return { full, turn, g, g2, same, way: [turn, turned ? skew : 0, turned ? lean : 0] };
+}
+// the same way for another picture of the page as it came in (js/handnotiz.js): turned, straightened, as large as the picture that was read
+export function along(way, im, to) {
+  if (way[0]) im = turnGray(im, way[0]); if (way[1] || way[2]) im = rotateGray(im, way[1], way[2]); if (way[3]) im = turnGray(im, 2);
+  return im.w === to.w && im.h === to.h ? im : resizeGray(im, to.w / im.w);
 }
 export const sized = (full, k) => { const im = resizeGray(full, k); return { im, n: normalise(im) }; };
 let W = null, wNo = 0, wT = 0; const wAsk = new Map(); let at = null; // at: the page the worker still has
@@ -375,9 +381,11 @@ export async function readPage(src, progress, hand, kind = '') {
   const live = watch(), breath = async () => { await pause(); live(); };
   // the bar only goes forward, however often the page has to be looked at: every step gets a share of what is left
   let far = 0; const leg = (f) => { const a = far, d = (1 - a) * f; return (x) => { const v = a + d * x; if (v > far) { far = v; if (progress) progress(v); } }; };
-  let full = src.gray ? src : imageToGray(src, 3200);
+  let full = src.gray ? src : imageToGray(src, 3200), pen = null; const asked = { w: full.w, h: full.h };
+  // somebody has written into the print with a coloured pen: read without it, its strokes are looked at afterwards
+  if (kind !== 'hand' && full.pen) { pen = full.pen; full = without(full, pen); }
   await breath(); const V = await vor('ready', { full: { gray: full.gray, w: full.w, h: full.h }, hand }); live(); if (V) at = V.full;
-  let turn, g, g2, same; ({ full, turn, g, g2, same } = V || await ready(full, hand, breath));
+  let turn, g, g2, same, way; ({ full, turn, g, g2, same, way } = V || await ready(full, hand, breath));
   let S = 0, img, R, st = [];
   const tries = g ? [SPACE / g, ...(same || !g2 ? [] : [SPACE / g2])] : [900 / full.w, 1300 / full.w, 1900 / full.w];
   let bestLen = 0, best = null;
@@ -407,13 +415,16 @@ export async function readPage(src, progress, hand, kind = '') {
     // the strip where the clefs would be then
     const keep = full, l = best.im.w - 2 * Math.max(...best.t.map((p) => p[p.length - 1].x)); full = turnGray(full, 2); full.mended = keep.mended; if (keep.raw) full.raw = turnGray({ ...keep, gray: keep.raw }, 2).gray;
     const s = await run(best.k, (im) => cropGray(im, l - 40, 0, l + 376, im.h)), o = clefsAt(s.r, s.t) > c0 + 0.2 ? await run(best.k) : null;
-    if (o && clefsAt(o.r, o.t) > c0 + 0.2) { best = o; bestLen = o.len; turn += 2; } else full = keep;
+    if (o && clefsAt(o.r, o.t) > c0 + 0.2) { best = o; bestLen = o.len; turn += 2; way = [...way.slice(0, 3), true]; } else full = keep;
   }
   ({ im: img, r: R, t: st, s: S } = best);
   // putting the signs together takes a second or more for a dense page: away from the page itself, otherwise clicks hang
   await breath(); let res = handheld && (navigator.deviceMemory || 4) < 8 ? null : await vor('assemble', { R: { hm: R.hm, w: R.w, h: R.h }, img: { gray: img.gray, w: img.w, h: img.h }, st, S, kind }); live();
   if (res) { res.staves.forEach(staveAt); res.img = img; } else res = await assemble(R, img, st, S, kind);
-  res.turn = turn;
+  res.turn = turn; res.way = way; res.asked = asked;
+  if (kind !== 'hand' && res.staves.length) try {
+    await breath(); const E = pen ? drawnOn(res, pen) : []; await breath(); res.ink = [...E, ...pencil(normalise(img), img.w, img.h, res.staves, S)]; if (!res.ink.length) delete res.ink;
+  } catch (e) { live(); console.warn('Handschrift im Blatt:', e); }
   // turned by itself, and hardly a staff with a clef: a photo with little music, where other lines (a table, a wall) misled. Upright once more
   if (hand == null && turn === 1 && src.w !== 0) {
     const sum = (r) => r.staves.reduce((a, s) => a + ((s.right - s.left) / r.S) * (s.C.some((c) => c.v > 0.5 && c.x < s.left + r.S * 8) ? 1 : 0.2), 0), v = sum(res);
@@ -424,6 +435,11 @@ export async function readPage(src, progress, hand, kind = '') {
   return res;
 }
 
+/** strokes over the page as it came in (0/1 per point, as large as r.asked) -> entries at their places in the picture that was read */
+export function drawnOn(r, mask) {
+  const { w, h } = r.asked, im = along(r.way, { gray: new Uint8ClampedArray(mask).map((v) => (v ? 0 : 255)), w, h }, r.img), m = new Uint8Array(im.w * im.h); for (let i = 0; i < m.length; i++) if (im.gray[i] < 190) m[i] = 1;
+  return entries(m, im.w, im.h, r.S).filter((e) => atStaff({ x0: e.x, y0: e.y, x1: e.x + e.w, y1: e.y + e.h }, r.staves, r.S));
+}
 // how far the ink of a treble clef reaches below the staff (in spaces, small gaps bridged): with the
 // small 8 of a tenor clef it reaches further than the other treble clefs of the page
 function clefTail(img, st, x, S) {

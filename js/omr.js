@@ -5,6 +5,7 @@
 // barlines -> measures (lengths checked against the most common bar length) -> a full score
 // (parts, clefs, key, metre, pickup, up to two voices per staff).
 // Designed for printed music; handwriting and very dense piano music are beyond it.
+import { colourInk } from './handnotiz.js';
 import { DIV, STEPS, STEP_PC, keyAlter, decompose } from './editor.js';
 import { readPage, omrReady, watch } from './omrnet.js';
 export { omrReady };
@@ -46,7 +47,7 @@ export function imageToGray(src, maxW = 2000) {
   const d = g.getImageData(0, 0, w, h).data;
   const gray = new Uint8ClampedArray(w * h);
   for (let i = 0, j = 0; i < gray.length; i++, j += 4) gray[i] = (d[j] * 77 + d[j + 1] * 150 + d[j + 2] * 29) >> 8;
-  return { gray, w, h };
+  const pen = maxW > 2000 ? colourInk(d, w, h) : null; return pen ? { gray, w, h, pen: pen.mask } : { gray, w, h }; // coloured strokes somebody wrote into the print
 }
 function rotateGray(img, deg) {
   if (!deg) return img;

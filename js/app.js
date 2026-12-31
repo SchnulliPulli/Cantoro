@@ -6912,6 +6912,7 @@ cmd('drums', 'Eingabe', 'Schlagzeug-Raster', () => { const gi = editor.staves.fi
 cmd('analysis', 'Stück', 'Harmonische Analyse: Stufen, Funktionen, Kadenzen', () => { openAssist(true); assistTab('ana'); anaGo(); });
 cmd('reduction', 'Stück', 'Klavierauszug aus den Stimmen erstellen', () => { openAssist(true); assistTab('reduce'); });
 cmd('choircheck', 'Stück', 'Stimmumfang und Atemstellen prüfen', () => { openAssist(true); assistTab('choir'); choirGo(); });
+cmd('handNote', 'Stück', 'Handschrift im Blatt …', () => handOpen());
 cmd('lateKeep', 'Stück', 'Lesefehler fürs Training ablegen …', () => lernLater(editor.sc, true));
 cmd('scanCmp', 'Stück', 'Mit dem gescannten Original vergleichen', () => scanFromEdit());
 cmd('plaus', 'Stück', 'Plausibilität prüfen (Takte, Töne, Harmonien)', () => plausOpen());
@@ -7288,7 +7289,7 @@ const openAssist = (on) => { $('edAssist').classList.toggle('hidden', !on); sync
 $('edAssistBtn').onclick = () => { const on = $('edAssist').classList.contains('hidden'); if (on) assist.show('home'); openAssist(on); };
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('edAssist').classList.contains('hidden') && document.activeElement?.closest('#edAssist, #edAssistBtn') && $('popMenu')?.classList.contains('hidden') !== false) { openAssist(false); $('edAssistBtn').focus(); e.preventDefault(); e.stopImmediatePropagation(); } }, true);
 $('edAssistX').onclick = () => openAssist(false);
-var assist = setupAssist({ editor, engine, ico, esc, toast, cmd: (id) => edAction(id), onOpen: (p) => { if (p === 'chords') renderChordSugg(); } });
+var assist = setupAssist({ editor, engine, ico, esc, toast, cmd: (id) => edAction(id), onOpen: (p) => { if (p === 'chords') renderChordSugg(); if (p === 'plaus') handShow(); } });
 function assistTab(t) { assist.show(t); }
 // a generated staff may be replaced by the next try, anything written or changed by hand may not
 const staffSig = (st) => JSON.stringify(st.ev.map((e) => [e.d, e.dots || 0, e.rest ? 0 : e.n.map((n) => n.m)]));
@@ -7534,7 +7535,7 @@ function plausBox() {
       if (b.dataset.p === 'st') { const q = [x, ...x.peers][+b.dataset.i], all = [x, ...x.peers]; q.peers = all.filter((z) => z !== q); q.order = x.order || all; plaus.list[plaus.i] = q; plausShow(); return; } // another staff of this bar
       if (b.dataset.p === 'help') { plaus.open = !plaus.open; c.querySelector('.pl-help').classList.toggle('hidden', !plaus.open); b.setAttribute('aria-expanded', plaus.open); return; }
       if (b.dataset.p === 'hear') { barHear(x.gi, x.m); return; }
-      if (b.dataset.p === 'ki') { kiOpen(); return; }
+      if (b.dataset.p === 'ki') { kiOpen(); return; } if (b.dataset.p === 'hand') { handOpen(); return; }
       if (b.dataset.p === 'small') { plausOpen({ small: true }); return; }
       if (b.dataset.p === 'big') { plausOpen({ small: false }); return; }
       if (b.dataset.p === 'same') { const n = plaus.note; const o0 = JSON.parse(JSON.stringify(editor.sc)); editor.snapshot(); const d = plaus.G.carry(editor.sc, n.ask); editor.changed(); lernKeep(null, 'fix', o0); toast(`${d.length === 1 ? 'Ein Takt' : d.length + ' Takte'} ebenso geändert. Rückgängig geht mit dem Pfeil.`, 3000); plausOpen({ from: plaus.i }); return; }
@@ -7601,7 +7602,7 @@ async function plausOpen({ quiet = false, from = 0, keep = false, small = null, 
   let c = document.getElementById('plausCard');
   if (!list.length && sc0.scan && sc0.scan.id) { // a scan: single notes can still be corrected
     plausBox(); plaus = { list, i: 0, sc: sc0, rest: all.small, other: all.small, G, note, words: wordsOf }; c = document.getElementById('plausCard'); if (inCheck()) { editor.marks = []; editor.render(); } chkSync(); c.classList.remove('pl-wait'); c.classList.add('pl-done'); if (scanChk) scanChk.sheet = false; chkLook(); chkFlags();
-    c.innerHTML = `<div class="pl-h"><b>Prüfung</b><span class="muted small">${liveMore() ? 'wird noch eingescannt …' : liveHalf() ? 'angehalten, es fehlen Seiten' : 'fertig eingescannt ✓'}</span>${plausPin()}<button class="btn ghost" data-p="x" title="Schließen">${ico('x')}</button></div><div class="pl-t"><span data-run="${liveMore() ? 1 : 0}">${liveMore() ? '<b class="pl-run"><i class="spinner"></i> Die nächsten Seiten werden noch gelesen.</b> Neue Fragen erscheinen hier von selbst. ' : ''}${all.small.length ? 'Keine Fragen zu Takten mehr. ' + plausSmall(all.small) : 'Takte, Töne und Harmonien passen zusammen.'} Ist doch eine Note falsch? Tippe sie an.</span></div>${rowsAsk()}${plausNote()}<canvas class="pl-pic hidden"></canvas><div class="nq-bar hidden"></div>${plausAuto()}<div class="pl-b">${scanChk ? `${tmPill('p', 0)}<button class="btn" data-p="side">${ico('cols')} Mit Original vergleichen</button><button class="btn primary" data-p="out" data-to="score"${liveMore() ? ' disabled title="Geht, sobald alle Seiten eingescannt sind"' : ''}>${ico('play')} Noten üben</button><button class="btn" data-p="out" data-to="edit">${ico('pen')} Bearbeiten</button>` : '<button class="btn primary" data-p="x">Fertig</button>'}${all.small.length ? '<button class="btn" data-p="small">Kleinigkeiten ansehen</button>' : ''}${kiBtn(all.small)}</div>`;
+    c.innerHTML = `<div class="pl-h"><b>Prüfung</b><span class="muted small">${liveMore() ? 'wird noch eingescannt …' : liveHalf() ? 'angehalten, es fehlen Seiten' : 'fertig eingescannt ✓'}</span>${plausPin()}<button class="btn ghost" data-p="x" title="Schließen">${ico('x')}</button></div><div class="pl-t"><span data-run="${liveMore() ? 1 : 0}">${liveMore() ? '<b class="pl-run"><i class="spinner"></i> Die nächsten Seiten werden noch gelesen.</b> Neue Fragen erscheinen hier von selbst. ' : ''}${all.small.length ? 'Keine Fragen zu Takten mehr. ' + plausSmall(all.small) : 'Takte, Töne und Harmonien passen zusammen.'} Ist doch eine Note falsch? Tippe sie an.</span></div>${rowsAsk()}${plausNote()}<canvas class="pl-pic hidden"></canvas><div class="nq-bar hidden"></div>${plausAuto()}<div class="pl-b">${scanChk ? `${tmPill('p', 0)}<button class="btn" data-p="side">${ico('cols')} Mit Original vergleichen</button><button class="btn primary" data-p="out" data-to="score"${liveMore() ? ' disabled title="Geht, sobald alle Seiten eingescannt sind"' : ''}>${ico('play')} Noten üben</button><button class="btn" data-p="out" data-to="edit">${ico('pen')} Bearbeiten</button>` : '<button class="btn primary" data-p="x">Fertig</button>'}${all.small.length ? '<button class="btn" data-p="small">Kleinigkeiten ansehen</button>' : ''}${!liveMore() && handCount(sc0) ? `<button class="btn" data-p="hand">${ico('pen')} Handschrift im Blatt (${handCount(sc0)})</button>` : ''}${kiBtn(all.small)}</div>`;
     return 0;
   }
   if (!list.length) { if (c) c.remove(); plaus = null; if (!quiet) toast('Alles stimmig: Takte, Töne, Harmonien und Text passen ✓', 2600); return 0; }
@@ -7613,6 +7614,14 @@ async function plausOpen({ quiet = false, from = 0, keep = false, small = null, 
 // ----- doubtful bars for a language model: the user carries the question there and the answer back (js/kiui.js) -----
 const KI_NO = /^(text|tiesyl|sylend|number|metre|octave|key|free|dyn|symbol|nav|volta|rep)$/, kiWord = (q) => q.type === 'text' && (!!q.edit || /^text:/.test(q.id)), kiCan = (q) => kiWord(q) || (!KI_NO.test(q.type) && !editor.isPerc(q.gi));
 const kiFit = (x) => !!(editor.sc.scan && editor.sc.scan.bars) && [x, ...(x.peers || [])].some(kiCan), kiBtn = (l) => (l.some(kiFit) ? `<button class="btn pro" data-p="ki" title="Unklare Takte, einzelne Noten und Wörter einer KI wie Claude oder ChatGPT zeigen und die Antwort einfügen">${ico('spark')} KI fragen</button>` : '');
+// handwriting on the sheet (js/handnotiz.js): found while reading, built in only from this window
+const handCount = (sc) => (sc && sc.scan ? sc.parts.reduce((n, p) => n + p.staves.reduce((a, s) => a + s.ev.reduce((b, e) => b + (e.hw ? e.hw.length : 0), 0), 0), 0) : 0);
+function handShow() { const n = handCount(editor.sc), b = $('eaHand'); b.classList.toggle('hidden', !n); b.querySelector('span').textContent = `Handschrift (${n})`; }
+async function handOpen() {
+  const sc = editor.sc, S = sc && sc.scan; if (!handCount(sc)) { toast(S ? 'Im Blatt wurde keine Handschrift gefunden. Farbige Stifte und Eingezeichnetes aus der App erkennt Cantoro am besten.' : 'Das geht nur bei Stücken, die gerade aus einem Blatt gelesen wurden.', 4000); return; }
+  const [M, T] = await Promise.all([import('./handnotizui.js'), import('./omrtext.js')]), pics = omrPages[S.id] || (await loadPics(S.id).catch(() => null)), L = edLayout(sc);
+  M.openHand({ sc, pics, bitmap: scanBitmap, words: T.words, esc, ico, bar: (f) => { let t = 0; for (let i = 0; i < f.i; i++) t += evLen(f.ev[i]); let m = 0; while (m + 1 < L.nMeas && L.mStart[m + 1] <= t + 0.5) m++; return String(measNo(L, m)); }, before: () => editor.snapshot(), done: (n, lost) => { editor.changed(); handShow(); toast(n ? `${n} ${n === 1 ? 'Eintrag ist' : 'Einträge sind'} jetzt in den Noten.${lost ? ` ${lost} fanden keinen Platz.` : ''}` : 'Nichts übernommen.', 3000); } });
+}
 async function kiOpen() {
   const [M, K] = await Promise.all([import('./kiui.js'), import('./ki.js')]), S = editor.sc.scan; if (!plaus || !S) return;
   if (!omrPages[S.id]) { const l = await loadPics(S.id).catch(() => null); if (l) omrPages[S.id] = l; } if (!omrPages[S.id]) { toast('Von diesem Stück sind keine Blätter gespeichert.', 3000); return; }
@@ -8962,7 +8971,7 @@ function scanFromEdit() {
   const S = editor.sc.scan; if (!S || !S.id || !S.bars) { toast('Dieses Stück wurde nicht gescannt.', 2500); return; }
   const L = edLayout(editor.sc), q = editor.sel >= 0 && L.pv[editor.voice][editor.staff].find((p) => p.ei === editor.sel), m = q ? L.measAt(q.t) : 0; scanShut(); omrOpen(true, true); scanView(S.id, m);
 }
-$('eaCmp').onclick = scanFromEdit; $('eaLate').onclick = () => lernLater(editor.sc, true);
+$('eaCmp').onclick = scanFromEdit; $('eaHand').onclick = () => handOpen(); $('eaLate').onclick = () => lernLater(editor.sc, true);
 // stops at once: the page under way is given up, pages that were read stay. Words that are still missing follow in the background
 let omrHeld = null;
 function omrHalt() { omr.hold = true; $('omrBusy').classList.add('hidden'); if (omrHeld) omrHeld(); liveBar(); }
@@ -9072,6 +9081,8 @@ async function omrRead() {
       if (!omr.look) omr.cur = no; omrTray(); if (!omr.look) omrPeek(src); // somebody looks at another page: it stays
       const r = await Promise.race([recogniseSmart(src, (p) => show(i, 0, p), pg.turn, omr.art), held]);
       if (omr.run !== run) return; // closed meanwhile
+      // what was drawn in Noten on this page: known line by line. Not when the page was cut out or halved
+      if (r.way && pg.from && omr.src && !pg.quad && pg.half == null) try { const D = await store.get('scores', omr.src), L = D && D.ann && D.ann[pg.from.page || 0]; if (L && L.length) { const E = (await import('./handnotiz.js')).fromApp(r, L); if (E.length) r.ink = [...(r.ink || []), ...E]; } } catch (e) { console.warn('Einzeichnungen:', e); }
       pg.seen = true; letGo(src); show(i, 0, 1); tNotes = performance.now() - t0; bad = 0;
       const first = no === 0 || N <= 6;
       // the words are read while the network already looks at the next page

@@ -322,7 +322,7 @@ function splitWord(w, N, S) {
 // ----- dynamics, hairpins, slurs, articulations, words, lyrics: to the notes they belong to -----
 // notes as large on paper as on the sheet: many lines need the room
 const sizeOf = (r, low = 0.5) => { const w = r.img && r.img.w, z = w && r.S ? (79.4 * r.S) / w : 0; return z > 0.3 && z < 0.95 ? { zoom: Math.max(low, Math.round(z * 20) / 20) } : {}; };
-function attach(all, placed, staves, piano, keys = null) {
+function attach(all, placed, staves, piano, keys = null, pages = []) {
   const by = {}; placed.forEach((p) => { const q = p.sys + ':' + p.k; (by[q] || (by[q] = [])).push(p); });
   Object.values(by).forEach((l) => l.sort((a, b) => a.x - b.x));
   const chain = new Map(), open = {}; // slurs that run on into the next line
@@ -359,6 +359,14 @@ function attach(all, placed, staves, piano, keys = null) {
       if (z && L.length && L[L.length - 1].x >= a.x && h.x1 < z.x + S * 2.2) z = L.pop();
       if (a && z && a.x <= z.x && !a.e.hp && !z.e.hpE) { a.e.hp = h.type; z.e.hpE = true; }
     }
+    // what was written into the sheet by hand waits at its notes until the user says what shall be built in (js/handnotizui.js)
+    (r.ink || []).forEach((it, n) => {
+      const x = it.x + it.w / 2, o = own({ x, y: it.y + it.h / 2 }); if (!o || (r.ink.slice(0, n).filter((q) => q.k === it.k && Math.abs(q.x - it.x) < S && Math.abs(q.y - it.y) < S).length)) return; const l = ev(o).filter((q) => q.v === 0 && !(q.e && q.e.gr)); if (!l.length) return;
+      const wide = /^(cresc|dim|slur)$/.test(it.k), N = l.filter((q) => !q.rest); let a, z = null;
+      if (wide) { a = N.find((q) => q.x > it.x - S * 1.6); z = N.filter((q) => q.x < it.x + it.w + S * 1.2).pop(); } else if (it.k === 'breath-mark') a = N.filter((q) => q.x < x + S * 0.3).pop(); else a = near(l, it.k === 'text' ? it.x + Math.min(it.w / 2, S * 1.5) : x, 40, () => true);
+      a = a || near(l, x, 40, () => true); if (!a) return; if (!z || z.x < a.x) z = a; const pg = pages.indexOf(r), id = `${pg}:${n}`, B = r.staves[r.staves.indexOf(o.st)] || o.st;
+      (a.e.hw = a.e.hw || []).push({ ...it, id, p: pg, S: Math.round(S * 10) / 10, st: [Math.round(B.topAt(x)), Math.round(B.botAt(x))] }); (z.e.hwE = z.e.hwE || []).push(id);
+    });
     for (const c of mk.arts || []) {
       const far = /^(strong-accent|staccatissimo)$/.test(c.k) ? 1.8 : 0; let b = null, bd = 5.5 + far; // the nearest head, in any staff of the system. The ^ stands above the stem, too
       if (!reach(c, 9)) continue;
@@ -904,7 +912,7 @@ export function toScoreNet(results, { title = 'Erkannte Noten', spans = null } =
   const piano = nSt === 2 && (all.some((sy) => sy.brace) || (clefs[0][0] === 'G' && clefs[1] === 'F'));
   // B is B flat in German chord names, but not where Bb is written
   { const C = all.flatMap((sy) => (sy.r.text && sy.r.text.chords) || []), n = (re) => C.some((c) => re.test(c.t)); all.naming = !n(/^H|^[A-G](is|es)|^[AE]s/) && (n(/^Bb|\/Bb$/) || M[0].K > 0) ? 'en' : 'de'; }
-  attach(all, placed, staves, piano, big && big.keys ? nSt - 2 : null);
+  attach(all, placed, staves, piano, big && big.keys ? nSt - 2 : null, RS);
   staves.forEach((st) => {
     for (const l of [st.ev, st.v2 || []]) l.forEach((e, i) => { if (e._x != null) e.sx = Math.round(e._x); delete e._x; if (e.tie) { const n = l.slice(i + 1).find((q) => !q.gr); if (!n || n.rest || !n.n.some((q) => e.n.some((r) => r.m === q.m))) delete e.tie; } });
   });

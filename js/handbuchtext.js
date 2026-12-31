@@ -413,6 +413,12 @@ Steht kein solcher Schlüssel da, entstehen keine Trommeln. Einzelne Kreuzköpfe
 - Blättern: wischen, Mausrad oder Pfeiltasten.
 - Größer: zwei Finger, doppelt tippen, die Lupe, **+** und **−** oder Strg und Mausrad. **Esc** zeigt wieder die ganze Seite.
 - Reihenfolge ändern: kleine Seite halten und ziehen.`],
+    ['Handschrift im Blatt', `Hat jemand etwas ins Blatt geschrieben, liest Cantoro zuerst nur das Gedruckte. Die Eintragungen merkt es sich: Gabeln, Bögen, Atemzeichen, Akzente, Dynamik und Wörter.
+1. Nach dem Lesen steht in der Prüfung **Handschrift im Blatt** mit der Zahl der Fundstellen, wenn etwas gefunden wurde. Im Notensatz findest du es unter **Assistent → Fehler suchen**.
+2. Zu jeder Stelle siehst du den Ausschnitt vom Blatt, die Schrift in Rot. Wähle, was es bedeutet, oder **Weglassen**. Wörter kannst du berichtigen.
+3. **Einbauen** schreibt es in die Noten.
+
+Am besten klappt es mit farbigen Stiften und mit dem, was du in der App ins PDF gezeichnet hast. Bleistift findet Cantoro nur, wenn er viel heller als der Druck ist und nicht über Noten läuft. Schwarzer Stift lässt sich vom Druck nicht unterscheiden.`],
     ['Mit KI lesen: das ganze Blatt', `Schwierige Blätter kann auch eine KI abschreiben, die Bilder lesen kann, zum Beispiel Claude, ChatGPT oder Gemini.
 
 - Seiten öffnen, am besten zuerst **Noten lesen**, dann auf **Mit KI lesen** (nach dem Lesen unter **Weitere Möglichkeiten → Mit KI vergleichen**).
