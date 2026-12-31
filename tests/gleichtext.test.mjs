@@ -20,6 +20,9 @@ const T = (s) => s.ev.map((e) => e.lyr || (e.rest ? '.' : '_')).join(' ');
   const W = ['Knä-', 'be-', 'lein', 'soll', 'uns-', 'rer', 'Freud', 'sein,'], mk = () => ({ ev: W.map((t) => N('q', t)) }), S = { ev: ['Knä', 'be-', 'l‘', 'soll', 'uns-', 'rer', 'Freud', 'n,'].map((t) => N('q', t)) };
   agreeWords([S, mk(), mk(), mk()], [[0, 384]]); assert.equal(T(S), W.join(' '));
   const X = { ev: ['O', 'komm', 'du', 'mein', 'Heiland', 'aller', 'Welt', 'an'].map((t) => N('q', t)) }; agreeWords([X, mk(), mk(), mk()], [[0, 384]]); assert.equal(T(X), 'O komm du mein Heiland aller Welt an', 'anderer Text bleibt'); }
+{ // verlorene Umlautpunkte und Gekritzel, auch wenn zwei Stimmen sie haben; ein verlorenes Satzzeichen
+  const W = ['sei', 'mein', 'Bür-', 'ge', 'schla-', 'fe', 'ganz', 'dir!'], mk = (x = {}) => ({ ev: W.map((t, i) => N('q', x[i] || t)) }), L = [mk({ 2: 'Bur-' }), mk({ 6: 'gaaa' }), mk({ 7: 'dir' }), mk({ 2: 'Bur-' }), mk({ 6: 'gaaa' })];
+  agreeWords(L, [[0, 384]]); for (const s of L) assert.equal(T(s), W.join(' ')); }
 { // zwei Strophen auf zwei Achteln: beide gehören an die erste
   const a = N('e', 'Du'), b = N('e', null, { ly2: 'Brich' }), s = { ev: [a, b, N('q', 'an')] }; assert.equal(levelVerses([s]), 1); assert.equal(a.lyr + a.ly2 + (b.ly2 || ''), 'DuBrich');
   const c = N('q', 'Du'), d = N('q', null, { ly2: 'Brich' }); assert.equal(levelVerses([{ ev: [c, d] }]), 0, 'Viertel bleiben'); }

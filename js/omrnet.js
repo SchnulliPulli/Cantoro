@@ -637,7 +637,7 @@ async function assemble(R, img, traces, S, net) {
   });
   const es = staves.filter((st) => st.right - st.left > S * 20).map((st) => st.lineE).sort((a, b) => b - a), em = es[es.length >> 2] || 0;
   // one single dark line and nothing where the other four should be: a line to clap on, or a rule. It is no staff (js/omrtrommel.js looks for it)
-  const single = (st) => { const D = [0, 0, 0, 0, 0]; let n = 0; for (let x = st.left + S; x < st.right - S * 2; x += S * 3) { const v = []; for (let k = 0; k < 5; k++) v.push(lineDark(st, k, x, x + S * 3)); v.forEach((d, k) => { D[k] += d; }); n++; } if (n < 2) return false; const q = [...D].sort((a, b) => b - a); return q[0] / n > 25 && q[1] < q[0] * 0.3; };
+  const single = (st) => { const D = [0, 0, 0, 0, 0]; let n = 0, lone = 0; for (let x = st.left + S; x < st.right - S * 2; x += S * 3) { const v = []; for (let k = 0; k < 5; k++) v.push(lineDark(st, k, x, x + S * 3)); v.forEach((d, k) => { D[k] += d; }); n++; const w = [...v].sort((a, b) => b - a); if (w[0] > 25 && w[1] < w[0] * 0.35) lone++; } if (n < 2) return false; const q = [...D].sort((a, b) => b - a); return (q[0] / n > 25 && q[1] < q[0] * 0.3) || (n > 5 && lone > n * 0.6); }; // the line may also run from one place to the next where the staff was laid askew
   staves = staves.filter((st) => st.lineE > em * 0.2 && !(st.lineE < em * 0.45 && single(st)));
   staves.sort((a, b) => a.top + (a.slope * (img.w / 2 - (a.left + a.right) / 2)) - (b.top + b.slope * (img.w / 2 - (b.left + b.right) / 2)));
   // symbols

@@ -1,6 +1,7 @@
 // Eigener Klang je Stimme: Besetzungen, Plätze, Speichern im Stück, pizz. und con sord.
 import assert from 'node:assert';
 import { cast, seats, rowsOf, colour, needed, CASTS } from '../js/orchester.js';
+import { bow, techWords, shade, baseOf } from '../js/spielart.js';
 import { soundFor, BUNDLED } from '../js/sounds.js';
 import { INSTRUMENTS } from '../js/audio.js';
 import { toMusicXML, soundsIn, programOf } from '../js/editor.js';
@@ -21,6 +22,15 @@ for (const [k] of CASTS) assert.ok(cast(k, [...R, K]).every((x) => x === null ||
 const P = seats(R, cast('strings', R)); assert.ok(P[0] < 0 && P[3] > 0.3 && P[0] !== P[1]); assert.ok(seats([...Array(9)].map(() => ({ name: 'Violine' })), Array(9).fill('violin')).every((x) => Math.abs(x) <= 0.9)); assert.equal(seats([K], ['grand'])[0], 0);
 
 assert.equal(colour('violin', 'pizz'), 'pizz'); assert.equal(colour('flute', 'pizz'), 'flute'); assert.equal(colour('trumpet', 'mute'), 'mutetrumpet'); assert.equal(colour(null, 'pizz'), null);
+// tremolo, mutes, stopped horns
+assert.equal(colour('violin', 'trem mute'), 'tremstrings~m'); assert.equal(colour('cello', 'pont'), 'cello~p'); assert.equal(colour('horn', 'stop'), 'horn~g'); assert.equal(colour('flute', 'mute'), 'flute'); assert.equal(colour('viola', 'pizz mute'), 'pizz');
+assert.deepEqual(techWords('con sord., pizz.'), { P: 'pizz', S: 'mute' }); assert.deepEqual(techWords('non trem.'), { T: '' }); assert.deepEqual(techWords('trem.'), { T: 'trem' }); assert.equal(techWords('dolce'), null); assert.equal(techWords('Offenbarung'), null); assert.equal(techWords('estremo'), null);
+{ const N = (x) => ({ d: 'h', dots: 0, n: [{ m: 67 }], ...x }), T = { title: 'T', tempo: 60, beats: 4, beatType: 4, fifths: 0, mode: 'major', parts: [{ name: 'Violine', staves: [{ clef: 'G', snd: 'violin', ev: [N({ trem: 3 }), N({ txt: 'con sord.' })] }] }] };
+  assert.deepEqual(needed(['violin'], T).sort(), ['tremstrings', 'tremstrings~m', 'violin', 'violin~m']); assert.deepEqual(needed(['violin'], toMusicXML(T)).sort(), ['tremstrings', 'tremstrings~m', 'violin', 'violin~m']);
+  const P = perform(T).notes, B = P.map((q) => bow(q, 'violin')).filter(Boolean); assert.ok(P.length > 10); assert.equal(B.length, 2); assert.ok(B[0].dur > 1.5 && B[0].tech === 'trem'); assert.equal(B[1].tech, 'mute'); assert.equal(P.map((q) => bow(q, 'grand')).filter(Boolean).length, P.length); }
+{ // a mute takes the brightness, a stopped horn the ground of the tone
+  const sr = 32000, tone = (f) => Float32Array.from({ length: sr / 4 }, (_, i) => Math.sin((2 * Math.PI * f * i) / sr)), rms = (d) => Math.sqrt(d.slice(2000).reduce((a, x) => a + x * x, 0) / (d.length - 2000)), g = (k, f) => 20 * Math.log10(rms(shade(tone(f), sr, k)) / rms(tone(f)));
+  assert.ok(g('m', 300) > -1 && g('m', 4000) < -10); assert.ok(g('g', 200) < -8 && g('g', 2700) > 6); assert.ok(g('p', 5000) > 5); assert.deepEqual(baseOf('tremstrings~m'), ['tremstrings', 'm']); assert.equal(baseOf('sf:a:1'), null); }
 const n = (m, x = {}) => ({ d: 'q', dots: 0, n: [{ m }], ...x });
 const sc = { title: 'T', tempo: 90, beats: 4, beatType: 4, fifths: 0, mode: 'major', parts: [{ name: 'Violine', staves: [{ clef: 'G', snd: 'violin', vol: 0.8, pan: -0.5, ev: [n(72), n(74, { txt: 'pizz.' }), n(76), n(77, { txt: 'arco' })] }] }, { name: 'Klavier', staves: [{ clef: 'G', snd: 'sf:abc1:12', ev: [n(60)] }, { clef: 'F', snd: 'sf:abc1:12', ev: [n(48)] }] }, { name: 'Alt', staves: [{ clef: 'G', ev: [n(65)] }] }] };
 assert.deepEqual(needed(['violin', null, 'violin'], sc), ['violin', 'pizz']); assert.deepEqual(needed(['flute'], sc), ['flute']);

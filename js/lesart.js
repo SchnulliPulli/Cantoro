@@ -44,6 +44,7 @@ export function readings(sc, gi, m, max = 3, L = null) {
   }
   // 2 second places of the reader, as far as the signs are still the same
   const xs = new Set(old.filter((e) => e.sx != null).map((e) => e.sx));
-  for (const a of (S.alt && S.alt[gi + ':' + m]) || []) if (a.c < 5.6 && [...xs].filter((x) => a.ev.some((e) => e.sx === x)).length >= xs.size - 1) add(cp(a.ev), a.c);
+  const drum = sc.parts.flatMap((p) => p.staves)[gi].clef === 'perc';
+  for (const a of (!drum && S.alt && S.alt[gi + ':' + m]) || []) if (a.c < 5.6 && [...xs].filter((x) => a.ev.some((e) => e.sx === x)).length >= xs.size - 1) add(cp(a.ev), a.c);
   return out.sort((p, q) => p.c - q.c).slice(0, max).map((r) => ({ ...r, go: (s) => setBar(s, gi, m, r.ev) }));
 }

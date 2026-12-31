@@ -1,13 +1,13 @@
 // The page "Arrangieren" (Tools): choose for whom, everything else is suggested and can be changed step by step.
 import { layout } from './editor.js';
-import { TARGETS, SOLOS, STYLE, TEXTURE, HARMONY, FORMS, ENDS, RECIPES, hasStyle, plan, arrange, canKeep } from './arrange.js';
+import { TARGETS, targetOf, SOLOS, STYLE, TEXTURE, HARMONY, FORMS, ENDS, RECIPES, hasStyle, plan, arrange, canKeep } from './arrange.js';
 import { suggestChords, parseChord, chordLabel, chordTones, transposeScore } from './compose.js';
 import { perform, voiced } from './express.js';
 import { playOrder } from './navorder.js';
 import { soundFor } from './sounds.js';
 import { arrMap, tile, badge, COLS } from './arrmap.js';
 
-const GROUPS = ['Chor', 'Klavier', 'Ensemble'], FROM = { symbole: 'aus den Akkordsymbolen des Stücks', noten: 'aus den Stimmen des Stücks gelesen', choral: 'wie in einem Bach-Choral, je Schlag ein eigener', neu: 'passend zur Melodie gefunden' };
+const GROUPS = ['Chor', 'Klavier', 'Ensemble', 'Orchester'], FROM = { symbole: 'aus den Akkordsymbolen des Stücks', noten: 'aus den Stimmen des Stücks gelesen', choral: 'wie in einem Bach-Choral, je Schlag ein eigener', neu: 'passend zur Melodie gefunden' };
 /** H: { box, engine, ico, esc, toast, docs(), read(id), active(), open(), create(sc), naming(), keyName(fifths, mode), settings, save } */
 export function setupArrange(H) {
   const { box, engine, ico, esc, toast } = H; let doc = null, src = null, P = null, R = null, run = 0, pick = -1, play = null, o = {}, stamp = '', at = 0, tab = '', V = null, follow = true, rate = 1, sys = [], secOn = null; const mute = new Set();
@@ -24,15 +24,15 @@ export function setupArrange(H) {
     src = sc ? JSON.parse(JSON.stringify(sc)) : null; o = { mel: null, per: 'auto', fresh: false, semi: 'auto', keep: true, chords: null, tex: {}, passes: 1, lift: 0, seed: 1 }; pick = -1; docs(); think();
   }
   // a hymn tune for a choir in a classical sound gets its chords the way the old masters set them
-  const hymn = () => { const s = S(), Z = TARGETS[s.target] || {}; return !!Z.v && Z.v.length > 2 && !Z.lead && Z.g !== 'Klavier' && !/pop|jazz/.test(s.harm); }, stale = () => P && o.per === 'auto' && /neu|choral/.test(P.from) && !(o.chords || []).some((c) => c.own) && (P.from === 'choral') !== hymn();
+  const hymn = () => { const s = S(), Z = targetOf(s.target) || {}; return !!Z.v && Z.v.length > 2 && !Z.lead && Z.g !== 'Klavier' && !/pop|jazz/.test(s.harm); }, stale = () => P && o.per === 'auto' && /neu|choral/.test(P.from) && !(o.chords || []).some((c) => c.own) && (P.from === 'choral') !== hymn();
   const docs = () => { const s = q('[data-a=doc]'); s.innerHTML = H.docs().map(([id, t]) => `<option value="${id}">${esc(t)}</option>`).join(''); s.value = doc; };
   function think() { try { P = src ? plan(src, { ...o, choral: hymn() }) : null; } catch (e) { console.warn('Arrangieren:', e); P = null; } o.chords = P ? P.chords.map((c) => ({ ...c, ch: { ...c.ch } })) : null; make(); }
   const again2 = () => (stale() ? think() : make());
   function make() {
-    const on = !!play, t = now(); halt(); const s = S(); if (!TARGETS[s.target]) s.target = 'satb'; R = null; if (P) try { R = arrange(src, { ...s, ...o, plan: P }); } catch (e) { console.warn('Arrangieren:', e); }
+    const on = !!play, t = now(); halt(); const s = S(); if (!targetOf(s.target)) s.target = 'satb'; R = null; if (P) try { R = arrange(src, { ...s, ...o, plan: P }); } catch (e) { console.warn('Arrangieren:', e); }
     ready(); at = V ? Math.min(t, V.end - 1) : 0; show(); if (on && R) listen(); // goes on at the same place with the new version
   }
-  const cards = () => { const s = S(), g = tab || TARGETS[s.target].g; q('.ar-to').innerHTML = `<div class="ar-gs" role="tablist" aria-label="Für wen?">${GROUPS.map((x) => `<button role="tab" data-g="${x}" aria-selected="${x === g}" class="${x === g ? 'on' : ''}">${x}</button>`).join('')}</div><div class="ar-cards">${Object.keys(TARGETS).filter((k) => TARGETS[k].g === g).map((k) => `<button data-t="${k}" class="${k === s.target ? 'on' : ''}" aria-pressed="${k === s.target}">${badge(TARGETS[k])}<span>${esc(TARGETS[k].name)}<small>${esc(TARGETS[k].sub)}</small></span></button>`).join('')}</div>`; };
+  const cards = () => { const s = S(), g = tab || targetOf(s.target).g; q('.ar-to').innerHTML = `<div class="ar-gs" role="tablist" aria-label="Für wen?">${GROUPS.map((x) => `<button role="tab" data-g="${x}" aria-selected="${x === g}" class="${x === g ? 'on' : ''}">${x}</button>`).join('')}</div><div class="ar-cards">${Object.keys(TARGETS).filter((k) => targetOf(k).g === g).map((k) => `<button data-t="${k}" class="${k === s.target ? 'on' : ''}" aria-pressed="${k === s.target}">${badge(targetOf(k))}<span>${esc(targetOf(k).name)}<small>${esc(targetOf(k).sub)}</small></span></button>`).join('')}</div>`; };
   // everything about the new score that the picture, the cursor and the player need
   function ready() {
     V = null; if (!R) return; const sc = R.sc, L = layout(sc), end = L.mStart[L.nMeas - 1] + L.mLen[L.nMeas - 1], notes = [], names = sc.parts.flatMap((p) => p.staves.map((_, i) => p.name + (p.staves.length > 1 ? (i ? ' links' : ' rechts') : ''))); let perf = null;
@@ -40,9 +40,9 @@ export function setupArrange(H) {
     try { perf = perform(sc, { L, order: playOrder(sc, L.nMeas), from: 0, to: Infinity, use: () => true, chordTones }); } catch (e) { console.warn('Arrangieren:', e); }
     const pos = perf ? perf.pos.slice().sort((x, y) => x[0] - y[0]) : [], all = perf ? perf.notes.slice().sort((x, y) => x.t - y.t) : []; V = { sc, L, end, notes, names, pos, all, total: perf ? perf.total : 0 }; [...mute].forEach((g) => { if (g >= names.length) mute.delete(g); });
   }
-  const barNo = (m) => (R.sc.pickup ? m : m + 1), secName = (x) => (x.kind === 'intro' ? 'Vorspiel' : x.kind === 'end' ? (x.amen ? 'Amen' : 'Schluss') : x.tex ? (x.tex === 'orig' ? 'Original' : TEXTURE[x.tex][0]) : x.style || TARGETS[S().target].left || TARGETS[S().target].piano || TARGETS[S().target].band ? STYLE[x.style || S().style || 'calm'].split(',')[0] : 'Teil ' + (x.i + 1));
+  const barNo = (m) => (R.sc.pickup ? m : m + 1), secName = (x) => (x.kind === 'intro' ? 'Vorspiel' : x.kind === 'end' ? (x.amen ? 'Amen' : 'Schluss') : x.tex ? (x.tex === 'orig' ? 'Original' : TEXTURE[x.tex][0]) : x.style || targetOf(S().target).left || targetOf(S().target).piano || targetOf(S().target).band ? STYLE[x.style || S().style || 'calm'].split(',')[0] : 'Teil ' + (x.i + 1));
   function paintMap() {
-    if (!V) return; const Z = TARGETS[S().target], sc = R.sc, L = V.L, secs = R.sections.map((x) => ({ a: x.a, b: x.b, i: x.i, name: secName(x), title: x.kind === 'part' ? `${secName(x)} (antippen zum Ändern)` : secName(x), tone: x.kind !== 'part' ? 0 : 1 + (x.dyn || 0) }));
+    if (!V) return; const Z = targetOf(S().target), sc = R.sc, L = V.L, secs = R.sections.map((x) => ({ a: x.a, b: x.b, i: x.i, name: secName(x), title: x.kind === 'part' ? `${secName(x)} (antippen zum Ändern)` : secName(x), tone: x.kind !== 'part' ? 0 : 1 + (x.dyn || 0) }));
     map.set({ end: V.end, bars: L.mStart.slice(0, L.nMeas), nos: L.mStart.slice(0, L.nMeas).map((_, m) => barNo(m)), notes: V.notes, chords: (R.chords || []).map((c) => ({ t: c.t, name: chordLabel(c.ch, L.mKey[L.measAt(Math.min(V.end - 1, c.t + 0.01))] || 0, H.naming()) })).filter((c, i, a) => !i || c.name !== a[i - 1].name), secs, mute, sel: secOn }); map.cursor(at);
     q('.ar-mix').innerHTML = V.names.length > 1 ? V.names.map((n, i) => `<button data-v="${i}" class="${mute.has(i) ? 'off' : ''}" aria-pressed="${!mute.has(i)}" title="${mute.has(i) ? 'Wieder mitspielen' : 'Stumm schalten'}. Doppelt tippen: nur diese Stimme"><i style="background:${COLS[i % COLS.length]}"></i>${esc(n)}</button>`).join('') : '';
     // the chosen section: how it is set
@@ -51,7 +51,7 @@ export function setupArrange(H) {
     t.innerHTML = `<div class="ar-th"><b>${R.passes > 1 ? `Strophe ${x.pass + 1}, ` : ''}Takt ${barNo(L.measAt(x.a + 0.01)) || 'Auftakt'} bis ${barNo(L.measAt(x.b - 0.01))}</b>${own ? '<button class="btn ghost" data-x="">Nach dem Aufbau</button>' : ''}<button class="btn ghost ar-ib" data-a="notex" aria-label="Schließen">${ico('x')}</button></div><div class="ar-tiles">${list.map(([k, n, u]) => `<button data-x="${k}" class="${k === used ? 'on' : ''}" aria-pressed="${k === used}" title="${esc(u)}">${tile(k, !Z.v)}<span>${esc(n)}</span></button>`).join('')}</div>`;
   }
   function show() {
-    const s = S(), Z = TARGETS[s.target]; cards(); q('.ar-pre').classList.toggle('leer', !P); q('.ar-pre').classList.toggle('none', !R);
+    const s = S(), Z = targetOf(s.target); cards(); q('.ar-pre').classList.toggle('leer', !P); q('.ar-pre').classList.toggle('none', !R);
     if (!P) { q('.ar-n').textContent = 'In diesem Stück stehen noch keine Noten. Wähle oben ein anderes Stück.'; q('.ar-pic').innerHTML = ''; q('.ar-set').innerHTML = ''; q('.ar-set').classList.add('hidden'); return; }
     q('.ar-set').classList.remove('hidden');
     const key = R ? H.keyName(R.sc.fifths, R.sc.mode) : '', old = H.keyName(src.fifths || 0, src.mode), note = [];

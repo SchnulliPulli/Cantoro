@@ -62,11 +62,14 @@ export function agreeWords(staves, spans) {
       const u = norm(p.e.lyr), v = norm(q.e.lyr); if (u !== v && often[u] === 1 && often[v] > 2 && near(u, v)) plan.push([p.e, q.e.lyr]);
     }
   }
+  // dots that got lost (Bur-, Star-) and scribble (gaaa): wrong, however often it was read. A mark behind a word is lost easily, but never invented by two
+  const bare = (t) => t.normalize('NFD').replace(/\p{M}/gu, ''), slip = (u, v) => (bare(u) === bare(v) && u === bare(u) && v !== u) || (/(\p{L})\1\1/u.test(u) && !/(\p{L})\1\1/u.test(v) && u[0] === v[0] && Math.abs(u.length - v.length) < 2);
   // two other voices or more agree on another syllable, or on whether the word goes on, while the words before or after are the same
   for (const { p, l, A } of votes.values()) {
     const c = {}; for (const [q] of l) { const k = norm(q.e.lyr) + tail(q.e.lyr); (c[k] || (c[k] = [])).push(q); } const [k, w] = Object.entries(c).sort((x, y) => y[1].length - x[1].length)[0] || [];
+    const mine = p.e.lyr, mark = (t) => (/[\p{L}]([,.;:!?])$/u.exec(t) || [])[1]; if (/\p{L}$/u.test(mine)) { const m = {}; for (const [q] of l) if (norm(q.e.lyr) === norm(mine) && mark(q.e.lyr)) m[mark(q.e.lyr)] = (m[mark(q.e.lyr)] || 0) + 1; const e = Object.entries(m).sort((x, y) => y[1] - x[1]); if (e.length && e[0][1] > 1 && !(e[1] && e[1][1] === e[0][1])) { plan.push([p.e, mine + e[0][0]]); continue; } }
     if (!k || w.length < 2 || w.length < l.length * 0.6 || !norm(w[0].e.lyr) || k === norm(p.e.lyr) + tail(p.e.lyr)) continue; const u = norm(p.e.lyr), i = A.indexOf(p), B = l.find(([q]) => q === w[0])[1], j = B.indexOf(w[0]);
-    const as = (m, n) => m && n && Math.abs(m.t - n.t) < 1 && m.e.lyr && n.e.lyr && norm(m.e.lyr) === norm(n.e.lyr); if (u === norm(w[0].e.lyr) || (often[u] || 0) <= 1 && (as(A[i - 1], B[j - 1]) || as(A[i + 1], B[j + 1]))) plan.push([p.e, w[0].e.lyr]);
+    const as = (m, n) => m && n && Math.abs(m.t - n.t) < 1 && m.e.lyr && n.e.lyr && norm(m.e.lyr) === norm(n.e.lyr); if (u === norm(w[0].e.lyr) || ((often[u] || 0) <= 1 || (slip(u, norm(w[0].e.lyr)) && often[u] < often[norm(w[0].e.lyr)])) && (as(A[i - 1], B[j - 1]) || as(A[i + 1], B[j + 1]))) plan.push([p.e, w[0].e.lyr]);
   }
   for (const [e, t] of plan) if (e.lyr !== t) { e.lyr = t; fixed++; }
   return fixed;

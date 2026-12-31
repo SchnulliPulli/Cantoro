@@ -30,9 +30,10 @@ export function cards(list) {
   return { big: big.map((x) => { const all = [x, ...x.peers], h = all.find((q) => q.fixes.length) || x; delete x.peers; h.peers = all.filter((q) => q !== h); return h; }), small };
 }
 
+const PITCH = new Set(['harm', 'cross', 'place', 'leap', 'range', 'octave', 'lead', 'swap', 'tie', 'double']); // clapping and drums have a rhythm, no pitches
 export function plausible(sc, { name = NAME_DE, max = 60 } = {}) {
   const L = layout(sc), out = [], ok = new Set((sc.scan && sc.scan.ok) || []);
-  const add = (o) => { o.bar = measNo(L, o.m); o.id = `${o.type}:${o.gi}:${o.v || 0}:${o.m}:${o.key ?? ''}`; if (!ok.has(o.id)) out.push(o); };
+  const add = (o) => { if (PITCH.has(o.type) && o.gi != null && L.staves[o.gi] && L.staves[o.gi].s.clef === 'perc') return; o.bar = measNo(L, o.m); o.id = `${o.type}:${o.gi}:${o.v || 0}:${o.m}:${o.key ?? ''}`; if (!ok.has(o.id)) out.push(o); };
   // events with their times
   const E = L.pv.map((pv) => pv.map((ps) => ps.filter((q) => q.first && !q.e.gr).map((q) => ({ gi: q.gi, v: q.v, ei: q.ei, e: q.e, t: q.t, len: evLen(q.e), m: L.measAt(q.t) }))));
   const all = E.flat(2), sound = all.filter((q) => !q.e.rest && q.e.n.length);

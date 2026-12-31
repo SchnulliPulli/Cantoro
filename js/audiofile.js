@@ -3,7 +3,7 @@
 import { markWav, tagMp3 } from './herkunft.js';
 import { perform, voiced, drumVel } from './express.js';
 import { partUnits, zip } from './export.js';
-import { colour } from './orchester.js';
+import { colour, bow } from './orchester.js';
 
 const fileSafe = (s) => String(s || 'Stück').replace(/[\\/:*?"<>|]/g, '').trim() || 'Stück';
 const nap = () => new Promise((r) => setTimeout(r, 0));
@@ -48,7 +48,8 @@ export async function render(engine, sc, opt = {}, progress = () => {}) {
     return node;
   };
   clicks.forEach((c) => e.click(lead + c.t, c.accent, 0.8));
-  const play = (n) => {
+  const play = (n0) => {
+    const n = n0.perc || n0.chord || !opt.inst ? n0 : bow(n0, opt.inst(n0.gi)); if (!n) return;
     const out = busOf(n.gi); if (!out) return;
     e.out = out;
     const t = lead + n.t / rate, d = n.dur / rate, id = opt.inst && colour(opt.inst(n.gi), n.tech);

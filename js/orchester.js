@@ -3,14 +3,13 @@
 import { evLen, VKEY } from './editor.js';
 import { isKeys, roleOf } from './choir.js';
 import { soundFor } from './sounds.js';
+import { extraSounds } from './spielart.js';
 
-const BOWED = /^(strings|violin|viola|cello|contrabass)$/;
-/** the sound for a note played "pizz." or "con sord." */
-export const colour = (id, tech) => (tech === 'pizz' && BOWED.test(id || '') ? 'pizz' : tech === 'mute' && id === 'trumpet' ? 'mutetrumpet' : id);
+export { colour, bow } from './spielart.js';
 /** all sounds a piece needs, words: its text (MusicXML or the piece itself) */
 export function needed(ids, words) {
-  const l = ids.filter(Boolean), t = typeof words === 'string' ? words : words.parts.flatMap((p) => p.staves.flatMap((s) => VKEY.flatMap((k) => (s[k] || []).map((e) => e.txt || '')))).join(' ');
-  if (/pizz/i.test(t) && l.some((x) => BOWED.test(x))) l.push('pizz'); if (/sord|dämpfer/i.test(t) && l.includes('trumpet')) l.push('mutetrumpet');
+  const l = ids.filter(Boolean), xml = typeof words === 'string', t = xml ? (words.match(/<words[^>]*>[^<]*/g) || []).map((x) => x.replace(/<[^>]*>/, '')).join(' \n') : words.parts.flatMap((p) => p.staves.flatMap((s) => VKEY.flatMap((k) => (s[k] || []).map((e) => e.txt || '').filter(Boolean)))).join(' \n');
+  l.push(...extraSounds(l, t, xml ? /<tremolo[^>]*>[3-8]/.test(words) : words.parts.some((p) => p.staves.some((s) => VKEY.some((k) => (s[k] || []).some((e) => e.trem >= 3))))));
   if (typeof words === 'string' ? /<unpitched>/.test(words) : words.parts.some((p) => p.staves.some((s) => s.clef === 'perc'))) l.push('drumkit'); return [...new Set(l)];
 }
 export const ownSounds = (sc) => sc.parts.some((p) => p.staves.some((s) => s.snd || s.pan || (s.vol != null && s.vol !== 1)));
@@ -52,6 +51,7 @@ export function openOrchestra(H) {
     const y = d.querySelector('.ln-in') ? d.querySelector('.ln-in').scrollTop : 0;
     d.innerHTML = `<div class="modal-card"><header><h3>Klang der Stimmen</h3><button class="tbtn" data-x title="Schließen (Esc)" aria-label="Schließen">${ico('x')}</button></header><div class="ln-in"><div class="or-cast" role="group" aria-label="Fertige Besetzungen">${CASTS.map(([k, n]) => `<button class="mini" data-cast="${k}">${n}</button>`).join('')}</div>
       ${rows.map((r, i) => `<div class="ln-row or-row${H.volume ? '' : ' few'}"><b title="${esc(r.name)}">${esc(r.name)}</b><button class="mini" data-play="${i}" title="Klang anhören" aria-label="Klang von ${esc(r.name)} anhören">${ico('play')}</button><select data-i="${i}" aria-label="Klang ${esc(r.name)}"><option value="">Wie eingestellt</option>${H.options(r.snd)}</select>${H.volume ? `<label class="or-v" title="Lautstärke">${ico('volume')}<input type="range" min="0" max="150" step="5" value="${Math.round((r.vol ?? 1) * 100)}" data-v="${i}" aria-label="Lautstärke ${esc(r.name)}"><output>${Math.round((r.vol ?? 1) * 100)} %</output></label>` : ''}</div>`).join('')}
+      ${H.room ? `<label class="srow"><span>Raum <small class="muted">So klingt es dort, wo ihr spielt. Wie stark, steht in den Einstellungen unter „Hall“.</small></span><select data-hall aria-label="Raum">${H.room.all.map(([k, n]) => `<option value="${k}"${k === H.room.now() ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select></label>` : ''}
       <label class="srow sw ln-both"><span>Im Raum verteilen <small class="muted">Jede Stimme klingt von ihrem Platz, wie auf der Bühne. Am besten mit Kopfhörern.</small></span><input type="checkbox" data-room${room ? ' checked' : ''}></label>${H.note ? `<p class="muted small">${esc(H.note)}</p>` : ''}</div><div class="ln-f"><button class="btn primary" data-x>Fertig</button></div></div>`;
     rows.forEach((r, i) => { d.querySelector(`select[data-i="${i}"]`).value = r.snd || ''; }); d.querySelector('.ln-in').scrollTop = y;
   };
@@ -60,7 +60,7 @@ export function openOrchestra(H) {
     if (e.target === d || e.target.closest('[data-x]')) return shut(); const c = e.target.closest('[data-cast]'), p = e.target.closest('[data-play]');
     if (c) { cast(c.dataset.cast, rows).forEach((id, i) => { rows[i].snd = id; }); go(); draw(); const b = d.querySelector(`[data-cast="${c.dataset.cast}"]`); b.focus({ preventScroll: true }); } if (p) H.play(rows[+p.dataset.play].snd, rows[+p.dataset.play].mean);
   });
-  d.addEventListener('change', (e) => { const t = e.target; if (t.dataset.i != null) { rows[+t.dataset.i].snd = t.value || null; go(); H.play(t.value || null, rows[+t.dataset.i].mean); } else if (t.dataset.room != null) { room = t.checked; place(); H.change(rows); } else if (t.dataset.v != null) go(); });
+  d.addEventListener('change', (e) => { const t = e.target; if (t.dataset.hall != null) { H.room.set(t.value); H.play(rows[0].snd, rows[0].mean); } else if (t.dataset.i != null) { rows[+t.dataset.i].snd = t.value || null; go(); H.play(t.value || null, rows[+t.dataset.i].mean); } else if (t.dataset.room != null) { room = t.checked; place(); H.change(rows); } else if (t.dataset.v != null) go(); });
   d.addEventListener('input', (e) => { const t = e.target; if (t.dataset.v != null) { rows[+t.dataset.v].vol = t.value / 100; t.nextElementSibling.textContent = t.value + ' %'; } });
   d.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); shut(); } e.stopPropagation(); });
   draw(); document.body.append(d); d.focus({ preventScroll: true }); return d;

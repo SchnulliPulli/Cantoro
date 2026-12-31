@@ -2,6 +2,7 @@
 // articulation, swing and slight human irregularity. One source for the notation editor, the practice
 // player and the audio export – so a piece sounds the same everywhere.
 import { xmlDoc } from './xmldoc.js';
+import { GROUPS, techWords } from './spielart.js';
 import { DIV, VKEY, evLen, layout, playOrder, soundShift, partKeyShift, normKey, diatonicShift, fromMusicXML } from './editor.js';
 
 // how loud a level sounds against mf, in dB: from p to f about as much as on a real instrument, but still audible on a phone
@@ -359,12 +360,11 @@ function mannerOf(L) {
   by.forEach((a) => a.sort((x, y) => x[0] - y[0]));
   return (gi, t) => { if (one[gi].some(([a]) => a === t)) return 'ten'; let k = ''; for (const [a, b] of by[gi]) { if (a > t) break; k = b; } return k; };
 }
-// "pizz." … "arco", "con sord." … "senza sord.": for all staves of the instrument
+// "pizz." … "arco", "con sord." … "senza sord.", "trem.", "gestopft", "sul pont." … (js/spielart.js): for all staves of the instrument
 function techOf(L) {
-  const P = L.staves.map(() => []), S = L.staves.map(() => []), last = (l, t) => { let k = ''; for (const [a, b] of l) { if (a > t) break; k = b; } return k; };
-  scan(L).forEach(({ gi, t, e }) => { if (!e.txt) return; const s = e.txt, p = /\bpizz/i.test(s) ? 'pizz' : /\barco\b|\bbogen\b/i.test(s) ? '' : null, m = /\b(con sord|mit dämpfer|gedämpft)/i.test(s) ? 'mute' : /\b(senza sord|ohne dämpfer|offen)/i.test(s) ? '' : null;
-    L.staves.forEach((o, g) => { if (o.pi !== L.staves[gi].pi) return; if (p != null) P[g].push([t, p]); if (m != null) S[g].push([t, m]); }); });
-  [...P, ...S].forEach((l) => l.sort((a, b) => a[0] - b[0])); return (gi, t) => last(P[gi], t) || last(S[gi], t);
+  const by = L.staves.map(() => Object.fromEntries(GROUPS.map((g) => [g, []]))), last = (l, t) => { let k = ''; for (const [a, b] of l) { if (a > t) break; k = b; } return k; };
+  scan(L).forEach(({ gi, t, e }) => { const w = e.txt && techWords(e.txt); if (w) L.staves.forEach((o, g) => { if (o.pi === L.staves[gi].pi) for (const k of Object.keys(w)) by[g][k].push([t, w[k]]); }); });
+  by.forEach((o) => GROUPS.forEach((g) => o[g].sort((a, b) => a[0] - b[0]))); return (gi, t) => GROUPS.map((g) => last(by[gi][g], t)).filter(Boolean).join(' ');
 }
 // pedal: until when a note that ends at t1 goes on sounding
 function pedalOf(L) {
@@ -485,7 +485,8 @@ export function perform(sc, opt = {}) {
           const orn = ex.on && !perc && k === ms.length - 1 ? ornament(art, n.m, sec - lead, F) : null;
           if (e.trem && !orn && (!perc || rolls(n.m) || !ms.some((o) => rolls(o.m)))) { // measured tremolo in practice: eighths, 16ths, 32nds – fast ones simply as fast as it sounds good
             const step = Math.max(0.055, (T(t + 24 / 2 ** (e.trem - 1)) - T(t)) || 0.06), cnt = Math.max(2, Math.round((sec - lead) / step)), each = (sec - lead) / cnt;
-            for (let q = 0; q < cnt; q++) push(mm, w + q * each, each * 0.95, vel1 * (q ? perc ? 0.62 : 0.86 : 1), mm);
+            const whole = e.trem >= 3 && !perc; // bowed strings play a fast one in one go (bow in js/spielart.js)
+            for (let q = 0; q < cnt; q++) push(mm, w + q * each, each * 0.95, vel1 * (q ? perc ? 0.62 : 0.86 : 1), mm, whole ? { tri: q, ...(q ? {} : { trd: Math.max(0.05, d), ...(x.env ? { tre: x.env } : {}) }) } : undefined);
             return;
           }
           if (orn) { orn.forEach(([p, dt, dd], q) => push(p + sh, w + dt, dd * 0.98, vel * (q ? 0.88 : 1), mm)); return; }
@@ -535,7 +536,7 @@ export function expressionOf(xml, expr) {
     const key = `${n.meas}:${n.src - L.mStart[n.meas]}:${n.gi}:${n.main}`;
     const a = map.get(key) || map.set(key, []).get(key);
     if (a.length && (a[0].v !== n.v || n.chord)) return; // two voices on the same note: once
-    a.push({ dt: n.t - start.get(`${n.gi}:${n.v}:${n.ei}`), dur: n.dur, m: n.m, vel: n.vel, v: n.v, gi: n.gi, ...(n.env ? { env: n.env } : {}), ...(n.leg ? { leg: true } : {}), ...(n.tech ? { tech: n.tech } : {}) });
+    a.push({ dt: n.t - start.get(`${n.gi}:${n.v}:${n.ei}`), dur: n.dur, m: n.m, vel: n.vel, v: n.v, gi: n.gi, ...(n.env ? { env: n.env } : {}), ...(n.leg ? { leg: true } : {}), ...(n.tech ? { tech: n.tech } : {}), ...(n.tri != null ? { tri: n.tri, trd: n.trd, tre: n.tre } : {}) });
   });
   const clock = timeline(sc, L, { on: expr.on, swing: expr.swing, relative: true, rub: expr.steady ? 0 : expr.human || 0 }), loud = expr.on ? loudness(sc, L) : () => 0.65;
   return {

@@ -2,6 +2,8 @@
 
 import { soundSession } from './mikro.js';
 import { grandUrl, soundBytes, soundSource, BUNDLED, PACKS, readPack } from './sounds.js';
+import { impulse, roomOf } from './raum.js';
+import { baseOf, shade, SHADES } from './spielart.js';
 import { isPhone, isTouchDev as handheld } from './device.js';
 import { decodeSample, thin } from './sf2.js';
 
@@ -10,13 +12,13 @@ for (let m = 21; m <= 108; m += 3) SAMPLE_MIDIS.push(m);
 
 // g: group in the menus
 export const INSTRUMENTS = [['Tasten', 'grand:Konzertflügel piano:Klavier_(Synth) epiano:E-Piano organ:Orgel harpsichord:Cembalo accordion:Akkordeon'],
-  ['Streicher', 'strings:Streicher violin:Violine viola:Viola_(Bratsche) cello:Violoncello contrabass:Kontrabass pizz:Streicher_(Pizzicato)'], ['Zupfinstrumente', 'guitar:Gitarre bass:Zupfbass harp:Harfe'],
+  ['Streicher', 'strings:Streicher violin:Violine viola:Viola_(Bratsche) cello:Violoncello contrabass:Kontrabass pizz:Streicher_(Pizzicato) tremstrings:Streicher_(Tremolo)'], ['Zupfinstrumente', 'guitar:Gitarre bass:Zupfbass harp:Harfe'],
   ['Holzbläser', 'piccolo:Piccoloflöte flute:Flöte recorder:Blockflöte oboe:Oboe englishhorn:Englischhorn clarinet:Klarinette bassoon:Fagott altosax:Altsaxofon tenorsax:Tenorsaxofon'],
   ['Blechbläser', 'trumpet:Trompete mutetrumpet:Trompete_(gedämpft) horn:Horn trombone:Posaune tuba:Tuba'], ['Schlaginstrumente', 'timpani:Pauken vibes:Vibraphon glocken:Glockenspiel xylophone:Xylophon marimba:Marimba'],
   ['Stimmen', 'choir:Chor_(Aah) ooh:Chor_(Ooh)'], ['Elektronisch', 'synth:Synthesizer']].flatMap(([g, l]) => l.split(' ').map((x) => { const [id, n] = x.split(':'); return { id, name: n.replace(/_/g, ' '), g }; }));
 // synthesized stand-in while a sampled sound is loading
-const STANDIN = { violin: 'strings', cello: 'strings', bass: 'guitar', flute: 'ooh', oboe: 'strings', clarinet: 'ooh', trumpet: 'strings', horn: 'ooh', viola: 'strings', contrabass: 'strings', pizz: 'guitar', harp: 'guitar', timpani: 'guitar', trombone: 'strings', tuba: 'ooh', altosax: 'strings', tenorsax: 'strings', englishhorn: 'strings', bassoon: 'ooh', piccolo: 'ooh', recorder: 'ooh', glocken: 'vibes', marimba: 'vibes', xylophone: 'vibes', accordion: 'organ', mutetrumpet: 'strings' };
-export const isSampled = (id) => BUNDLED.includes(id) || String(id).startsWith('sf:');
+const STANDIN = { violin: 'strings', cello: 'strings', bass: 'guitar', flute: 'ooh', oboe: 'strings', clarinet: 'ooh', trumpet: 'strings', horn: 'ooh', viola: 'strings', contrabass: 'strings', pizz: 'guitar', tremstrings: 'strings', harp: 'guitar', timpani: 'guitar', trombone: 'strings', tuba: 'ooh', altosax: 'strings', tenorsax: 'strings', englishhorn: 'strings', bassoon: 'ooh', piccolo: 'ooh', recorder: 'ooh', glocken: 'vibes', marimba: 'vibes', xylophone: 'vibes', accordion: 'organ', mutetrumpet: 'strings' };
+export const isSampled = (id) => BUNDLED.includes(id) || String(id).startsWith('sf:') || !!baseOf(id);
 
 // Temperaments: cents deviation from equal temperament, relative to C (pitch classes C..B).
 export const TEMPERAMENTS = [
@@ -220,7 +222,7 @@ export class AudioEngine {
       this.dry = ctx.createGain();
       this.wet = ctx.createGain();
       this.convolver = ctx.createConvolver();
-      this.convolver.buffer = this.makeImpulse(stable ? 1.6 : 2.4);
+      this.weak = !!stable; this.convolver.buffer = this.roomBuffer();
       this.bus.connect(this.dry);
       this.bus.connect(this.convolver);
       this.convolver.connect(this.wet);
@@ -269,7 +271,7 @@ export class AudioEngine {
     const e = new AudioEngine();
     e.offline = true;
     e.ctx = new OfflineAudioContext(2, Math.ceil(seconds * sampleRate), sampleRate);
-    Object.assign(e, { instrument: this.instrument, volume: 0.8, reverb: this.reverb, samples: this.samples, touch: this.touch, lead: this.lead, sampleState: this.sampleState, fonts: this.fonts, kits: this.kits, drumKit: this.drumKit, a4: this.a4, temperament: this.temperament, temperRoot: this.temperRoot, offsets: this.offsets });
+    Object.assign(e, { instrument: this.instrument, volume: 0.8, reverb: this.reverb, room: this.room, samples: this.samples, touch: this.touch, lead: this.lead, sampleState: this.sampleState, fonts: this.fonts, kits: this.kits, drumKit: this.drumKit, a4: this.a4, temperament: this.temperament, temperRoot: this.temperRoot, offsets: this.offsets });
     e.buildGraph(false);
     return e;
   }
@@ -291,6 +293,16 @@ export class AudioEngine {
     return c.currentTime - (c.outputLatency || 0) - (c.baseLatency || 0);
   }
 
+  /** the room (js/raum.js); a new one begins silently, what still echoes in the old one fades out */
+  setRoom(k = 'std') {
+    k = roomOf(k) === roomOf('std') ? 'std' : k; if ((this.room || 'std') === k) return; this.room = k; if (!this.convolver) return;
+    const ctx = this.ctx, old = this.convolver, out = this.wet, t = ctx.currentTime; this.convolver = ctx.createConvolver(); this.convolver.buffer = this.roomBuffer(); this.wet = ctx.createGain(); this.wet.connect(this.master);
+    this.main.disconnect(old); out.gain.setTargetAtTime(0, t, 0.08); setTimeout(() => { old.disconnect(); out.disconnect(); }, 700); this.main.connect(this.convolver); this.convolver.connect(this.wet); this.setReverb(this.reverb);
+  }
+  roomBuffer() {
+    const I = impulse(this.room, this.ctx.sampleRate, this.offline ? 9 : this.weak ? 2 : handheld ? 3.6 : 8); if (!I) return this.makeImpulse(this.weak ? 1.6 : 2.4);
+    const b = this.ctx.createBuffer(2, I[0].length, this.ctx.sampleRate); I.forEach((d, c) => b.copyToChannel(d, c)); return b;
+  }
   makeImpulse(sec) {
     const ctx = this.ctx;
     const len = Math.floor(ctx.sampleRate * sec);
@@ -329,7 +341,7 @@ export class AudioEngine {
     this.reverb = r;
     if (!this.dry) return;
     this.dry.gain.value = 1 - r * 0.5;
-    this.wet.gain.value = r * 1.2;
+    this.wet.gain.value = r * 1.2 * roomOf(this.room).wet;
   }
 
   setInstrument(id) {
@@ -352,6 +364,7 @@ export class AudioEngine {
     say('loading');
     f.ready = (async () => {
       try {
+        const B = baseOf(id); if (B) { await this.shaded(f, B); f.state = 'ready'; say('ready'); return true; }
         const src = await soundSource(id);
         const t = id.startsWith('sf:') ? thin(src.zones, this.perf === 'stable' ? 150 : 420) : { zones: src.zones };
         f.thinned = !!t.thinned;
@@ -370,6 +383,12 @@ export class AudioEngine {
       } catch (e) { console.warn('sound', id, e); f.state = 'error'; f.error = (e && e.message) || String(e); f.at = performance.now(); say('error'); return false; }
     })();
     return f.ready;
+  }
+  // muted, stopped …: the recordings of the ordinary sound with another tone (js/spielart.js)
+  async shaded(f, [base, kind]) {
+    if (!(await this.loadFont(base))) throw new Error('Der Klang fehlt.'); const b = this.fonts.get(base), done = new Map();
+    for (const z of b.zones) { if (done.has(z.buf)) continue; const o = z.buf, n = this.ctx.createBuffer(o.numberOfChannels, o.length, o.sampleRate); for (let c = 0; c < o.numberOfChannels; c++) n.copyToChannel(shade(o.getChannelData(c), o.sampleRate, kind), c); done.set(o, n); await new Promise((r) => setTimeout(r)); } // in small steps: nothing stands still meanwhile
+    f.zones = b.zones.map((z) => ({ ...z, buf: done.get(z.buf) })); f.gain = this.levelOf(f.zones) * SHADES[kind].gain;
   }
   // all sounds a playback needs, waiting at most `ms`
   ensure(ids, ms = 6000) {
@@ -593,7 +612,7 @@ export class AudioEngine {
     v.channel = 'auto';
     this.autoUntil = Math.max(this.autoUntil || 0, t + Math.max(0.05, dur) + 0.3);
     this.allVoices.add(v);
-    this.releaseVoice(v, t + Math.max(0.05, dur));
+    if (!(this.hold && this.hold(t, dur, (at) => { if (this.allVoices.has(v)) this.releaseVoice(v, Math.max(at, this.ctx.currentTime)); }))) this.releaseVoice(v, t + Math.max(0.05, dur)); // hold: conducting, the end is not known yet
     this.limitPolyphony();
   }
 
@@ -780,7 +799,8 @@ export class AudioEngine {
     const f = this.fonts && this.fonts.get(inst);
     if (f && f.zones) return this.fontVoice(f, midi, vel, t);
     if (isSampled(inst) && !this.offline) this.loadFont(inst);
-    switch (STANDIN[inst] || inst) {
+    const own = (baseOf(inst) || [inst])[0]; if (own !== inst && this.fonts && this.fonts.get(own) && this.fonts.get(own).zones) return this.fontVoice(this.fonts.get(own), midi, vel, t); // the ordinary sound until the other one is there
+    switch (STANDIN[own] || own) {
       case 'piano': return this.synthPiano(midi, vel, t);
       case 'epiano': return this.epiano(midi, vel, t);
       case 'organ': return this.organ(midi, vel, t);

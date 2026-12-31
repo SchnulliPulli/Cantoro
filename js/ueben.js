@@ -34,12 +34,13 @@ export function setupUeben({ root, score, settings, save, mit, ico, esc, toast, 
     solo: ['sing', 'Ohne Hilfe singen', 'Nur die anderen spielen, Cantoro hört dir zu', () => base({ mode: 'sing', tempo: 100, sing: { own: 0, oct: true, lane: true, paint: true } })],
     spot: ['repeat', 'Schwere Stelle', 'Kurze Schleife, wird von selbst schneller', () => { const w = worst(), a = w ? w[0] : bar(), b = w ? w[1] : Math.min(score.measureCount, a + 3); part(a, b); }],
     wait: ['piano', 'Ton für Ton', 'Die Noten warten auf deine Taste', () => base({ mode: 'wait', tempo: 100 })],
+    conduct: ['baton', 'Dirigieren', 'Du schlägst den Takt, alle folgen dir', () => base({ mode: 'conduct', tempo: 100 })],
     along: ['metro', 'Im Takt', 'Du spielst mit, Treffer werden gezählt', () => base({ mode: 'along', tempo: 80 })],
   };
   function part(a, b) { const m = score.mode === 'listen' ? (mit.voices().some((v) => !v.inst) ? 'sing' : 'along') : score.mode; score.lead = false; setMode(m); setTempo(Math.min(tempo(), 70)); setLoop([a, b]); check('adaptive', true); on = 'spot'; toast(`Schleife Takt ${a}–${b}. Klappt es, wird es schneller.`, 2600); draw(); }
   // from easy to hard; what fits the piece comes first, a beginner sees only that
   const SING = ['learn', 'help', 'solo'], KEYS = ['wait', 'along'];
-  function groups() { const V = mit.voices(), sung = V.some((v) => !v.inst); if (lite()) return [['', sung ? ['hear', 'learn', 'help'] : ['hear', ...KEYS]]]; return sung ? [['', ['hear', ...SING, 'spot']], ['Am Klavier', KEYS]] : [['', ['hear', ...KEYS, 'spot']], ['Singen', V.length > 1 ? SING : ['help', 'solo']]]; }
+  function groups() { const V = mit.voices(), sung = V.some((v) => !v.inst); if (lite()) return [['', sung ? ['hear', 'learn', 'help'] : ['hear', ...KEYS]]]; return sung ? [['', ['hear', ...SING, 'spot', 'conduct']], ['Am Klavier', KEYS]] : [['', ['hear', ...KEYS, 'spot', 'conduct']], ['Singen', V.length > 1 ? SING : ['help', 'solo']]]; }
   const card = (k) => { const [i, t, d] = PRE[k]; return `<button data-p="${k}" class="${on === k ? 'on' : ''}" aria-pressed="${on === k}">${ico(i)}<b>${t}</b><small>${d}</small></button>`; };
   const sw = (k, t, v) => `<label class="sw"><input type="checkbox" data-c="${k}"${v ? ' checked' : ''}><span>${t}</span></label>`, sel = (k, l, v) => `<select class="oc-sel" data-s="${k}">${l.map(([x, t]) => `<option value="${esc(x)}"${String(x) === String(v) ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>`;
   const who = () => { const V = mit.voices(), v = mit.voice(), G = mit.group(), m = G.length > 1; if (!V.length) return ''; return sel('voice', [...(m ? [['*', G.map((x) => x.label).join(' + ')]] : []), ...V.map((x) => [x.k, x.label]), ...(V.length > 1 && !lite() ? [['+', 'Mehrere zusammen …']] : [])], m ? '*' : v && v.k); };

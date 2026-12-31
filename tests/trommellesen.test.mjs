@@ -23,6 +23,7 @@ assert.equal(drumClef(paint(five), staff()), null, 'leere Zeile');
   const xs = [100, 150, 200, 250], im = paint([...five, ...clef, ...xs.flatMap((x) => cross(x, -1))]), st = staff(); drumStaves(im, [st]);
   assert.ok(st.perc, 'Schlagzeugzeile'); assert.equal(st.A.length, 0, 'keine Vorzeichen'); assert.deepEqual(st.H.map((q) => [Math.round(q.x / 10) * 10, q.pos, q.hd]).sort((a, b) => a[0] - b[0]), xs.map((x) => [x, -1, 'x']), 'vier Kreuze');
   const o = staff(); drumStaves(paint([...five, ...xs.flatMap((x) => cross(x, -1))]), [o]); assert.ok(!o.perc && !o.H.length && o.A.length === 1, 'ohne Schlüssel bleibt alles, wie es war');
+  const b = staff(); b.C = [{ k: 'F', x: 24, y: 70, v: 0.6 }]; assert.equal(drumStaves(im, [b]), 0, 'das Netz sieht einen Bassschlüssel: kein Schlagzeug'); assert.ok(!b.perc);
 }
 { // Platz und Form → Trommel, zwei Gewohnheiten beim Hi-Hat
   const X = (pos, hd = 'x') => ({ pos, hd }), N = (pos) => ({ pos }), a = drumsOf([X(-1), X(-1), X(-1)]), b = drumsOf([X(1), X(1), X(1), X(0)]);

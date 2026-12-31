@@ -32,8 +32,14 @@ export const TARGETS = {
   brass: { name: 'Blechbläser', sub: '2 Trompeten, Horn, Posaune', g: 'Ensemble', v: [['Trompete in B 1', 'G', 54, 80, 62, 75, 'B'], ['Trompete in B 2', 'G', 54, 77, 58, 70, 'B'], ['Horn in F', 'G', 45, 72, 50, 65, 'F'], ['Posaune', 'F', 40, 64, 43, 57]] },
   brass5: { name: 'Blechbläserquintett', sub: '2 Trompeten, Horn, Posaune, Tuba', g: 'Ensemble', v: [['Trompete in B 1', 'G', 54, 80, 62, 75, 'B'], ['Trompete in B 2', 'G', 54, 77, 59, 70, 'B'], ['Horn in F', 'G', 45, 72, 52, 65, 'F'], ['Posaune', 'F', 40, 67, 48, 60], ['Tuba', 'F', 28, 55, 34, 48]] },
   sax: { name: 'Saxophone', sub: 'Sopran, Alt, Tenor, Bariton', g: 'Ensemble', v: [['Sopransaxophon in B', 'G', 56, 85, 62, 77, 'B'], ['Altsaxophon in Es', 'G', 49, 80, 57, 70, 'EsA'], ['Tenorsaxophon in B', 'G', 44, 75, 50, 64, 'BT'], ['Baritonsaxophon in Es', 'G', 37, 68, 41, 56, 'EsB']] },
+  orch: { name: 'Kleines Orchester', sub: 'Holz, Hörner, Streicher', g: 'Orchester', orch: 'strings' },
+  sinf: { name: 'Großes Orchester', sub: 'Holz, Blech, Pauken, Streicher', g: 'Orchester', orch: 'strings', big: true },
+  chorch: { name: 'Chor mit Orchester', sub: 'SATB und kleines Orchester', g: 'Orchester', orch: 'satb', words: true },
+  chstr: { name: 'Chor mit Streichern', sub: 'SATB, Streicher, Kontrabass', g: 'Orchester', orch: 'satb', only: true, words: true },
 };
 export const SOLOS = [['Flöte', 'G', 60, 93, 67, 86], ['Violine', 'G', 55, 91, 64, 83], ['Oboe', 'G', 58, 86, 62, 79], ['Klarinette in B', 'G', 50, 84, 58, 77, 'B'], ['Altsaxophon in Es', 'G', 49, 80, 55, 75, 'EsA'], ['Trompete in B', 'G', 54, 81, 60, 76, 'B'], ['Horn in F', 'G', 45, 74, 53, 70, 'F'], ['Posaune', 'F', 40, 69, 46, 65], ['Violoncello', 'F', 36, 72, 43, 64], ['Blockflöte', 'G', 72, 98, 72, 93]];
+/** a target with everything the page wants to know; an orchestra is set in four voices first */
+export const targetOf = (k) => (TARGETS[k] && TARGETS[k].orch ? { ...TARGETS[TARGETS[k].orch], ...TARGETS[k] } : TARGETS[k]);
 export const hasStyle = (t) => !!((TARGETS[t].left && !TARGETS[t].simple) || TARGETS[t].piano || TARGETS[t].band);
 
 const pos = (x) => ((x % 12) + 12) % 12, copy = (x) => JSON.parse(JSON.stringify(x));
@@ -156,6 +162,7 @@ export const RECIPES = {
  *  -> { sc, semi, out, issues, keep, sections, notes } */
 export function arrange(src, o) {
   const Z = TARGETS[o.target], P = o.plan || plan(src, o); if (!Z || !P) return null;
+  if (Z.orch) return orchestrate(arrange(src, { ...o, plan: P, target: Z.orch }), Z, src);
   const sol = SOLOS[o.solo || 0], M = Z.solo ? sol : Z.v ? Z.v[Z.lead || 0] : Z.m, can = canKeep(src, o.target), form = o.form && o.form !== 'auto' ? o.form : can && Z.v ? 'orig' : 'same', keep = can && !Z.v && o.keep !== false, seed = o.seed || 1;
   const work = copy(P.work), base0 = copy(o.chords || P.chords), [mg, mv] = P.mel.split(':').map(Number), jumps = Object.values(work.meas || {}).some((m) => m.nav || m.toCoda || m.volta), said = [];
   // every line that is taken over, top to bottom
@@ -279,6 +286,44 @@ export function arrange(src, o) {
     return { sc, semi: s, out: bad, issues, keep, sections: keep ? [] : secs, notes: said, form, chords: keep ? base0 : C, passes, jumps, moved: 0 };
   }
 }
+
+// ----- orchestra: four lines are spread over the instruments, phrase by phrase in other colours -----
+// [name, clef, lowest, highest (sounding), transposition, line per loudness 0…3 (-1 = rests), how: held | octave up]
+const WIND = [
+  ['Flöte', 'G', 60, 93, , [0, -1, 0, 0], 12], ['Oboe', 'G', 58, 86, , [1, -1, 0, 0]], ['Klarinette in B', 'G', 50, 84, 'B', [2, -1, 1, 1]], ['Fagott', 'F', 34, 67, , [3, -1, 3, 3]],
+], HORNS2 = [['Horn in F 1', 'G', 48, 74, 'F', [-1, -1, 1, 1], 0, true], ['Horn in F 2', 'G', 45, 70, 'F', [-1, -1, 2, 2], 0, true]], BRASS = [['Trompete in B 1', 'G', 54, 81, 'B', [-1, -1, -1, 0]], ['Trompete in B 2', 'G', 54, 77, 'B', [-1, -1, -1, 1]], ['Posaune', 'F', 40, 67, , [-1, -1, -1, 2]], ['Tuba', 'F', 28, 58, , [-1, -1, -1, 3], 0, true]],
+  STRS = [['Violine I', 'G', 55, 95, , [-1, 0, 0, 0]], ['Violine II', 'G', 55, 84, , [-1, 1, 1, 1]], ['Viola', 'C3', 48, 77, , [-1, 2, 2, 2]], ['Violoncello', 'F', 36, 66, , [-1, 3, 3, 3]], ['Kontrabass', 'F', 28, 55, '8vb', [-1, 3, 3, 3], -12]];
+function orchestrate(R, Z, src) {
+  if (!R) return R; const sc = R.sc, four = sc.parts.slice(0, 4).map((p) => p.staves[0].ev), T = Math.max(...four.map(total)), MS = measures(sc, T), secs = R.sections.filter((q) => q.b > q.a); if (four.length < 4) return R;
+  // how full: as loud as the form wants it; a form without steps grows by itself
+  const D = secs.map((q) => q.dyn ?? 2), peak = Math.max(...D), flat = D.every((d) => d === D[0]), n = secs.length, lev = secs.map((q, i) => (flat ? (n === 1 ? 2 : i === n - 1 ? 3 : i === 0 ? 1 : [2, 1, 3][(i - 1) % 3]) : q.kind === 'end' && !q.dyn ? 0 : q.dyn === peak ? 3 : Math.max(q.dyn === 0 ? 0 : 1, Math.min(2, q.dyn))));
+  const solo = [2, 1, 0], keep = Z.orch === 'satb', tonic = pos((sc.fifths || 0) * 7 + (sc.mode === 'minor' ? 9 : 0));
+  const clean = (ev, tie) => { let sl = null, hp = null; ev.forEach((e, i) => { delete e.lyr; if (e.rest) return; if (e.slS) { if (sl) delete sl.slS; sl = e; } if (e.slE) { if (sl) sl = null; else delete e.slE; } if (e.hp) { if (hp) delete hp.hp; hp = e; } if (e.hpE) { if (hp) hp = null; else delete e.hpE; } const f = ev[i + 1]; if (e.tie && (!f || f.rest || f.n[0].m !== e.n[0].m)) delete e.tie; }); if (sl) delete sl.slS; if (hp) delete hp.hp; void tie; bare(ev); return ev; };
+  const line = ([, , lo, hi, , L, up = 0, held], wi) => {
+    const out = []; let t0 = 0, was = -1;
+    secs.forEach((q, i) => {
+      if (q.a > t0 + 0.5) out.push(...piece(sc, [], t0, q.a)); t0 = q.b; let k = L[lev[i]], lift = up; if (lev[i] === 1 && wi >= 0 && solo[i % 3] === wi) { k = 0; lift = wi ? 0 : 12; } // one wind plays the tune with the strings
+      if (k < 0) { out.push(...piece(sc, [], q.a, q.b)); was = -1; return; }
+      let ns = toNotes(cutEv(sc, four[k], q.a, q.b) || []).map((x) => ({ ...x, a: x.a + q.a, b: x.b + q.a })), ev; const fit = octave(ns.map((x) => ({ m: x.m, len: x.b - x.a })), ['', '', lo, hi, lo + 5, hi - 7], lift)[0] + lift;
+      if (held) { const h = []; for (const x of ns) { const p = h[h.length - 1]; if (p && p.m === x.m && x.a - p.b < 1 && x.b - p.a <= barAt(MS, p.a).len + 1) p.b = x.b; else h.push({ m: x.m, a: x.a, b: x.b }); } ns = h; ev = piece(sc, ns, q.a, q.b, false); } else ev = cutEv(sc, four[k], q.a, q.b) || piece(sc, ns.map((x) => ({ ...x, keep: true })), q.a, q.b);
+      shift(ev, fit); ev.forEach((e) => e.n.forEach((x) => { while (x.m > hi) x.m -= 12; while (x.m < lo) x.m += 12; }));
+      const f = ev.find((e) => !e.rest); if (f && !f.dyn && (was < 0 || lev[i] !== was)) f.dyn = ['p', wi >= 0 ? 'mf' : 'p', 'mf', 'f'][lev[i]]; was = lev[i]; out.push(...ev);
+    });
+    if (T > t0 + 0.5) out.push(...piece(sc, [], t0, T)); return clean(out);
+  };
+  const parts = [], add = (list, w) => list.forEach((d, k) => parts.push({ name: d[0], tr: d[4], staves: [{ clef: d[1], ev: line(d, w ? k : -1) }] }));
+  if (!Z.only) { add(WIND, true); add(HORNS2); } if (Z.big) { add(BRASS); parts.push(timpani()); }
+  if (keep) sc.parts.forEach((p) => parts.push(p)); add(STRS);
+  // kettle drums: key note and fifth on the strong beats of the full places, where the bass has them
+  function timpani() {
+    const B = toNotes(four[3]), H = []; secs.forEach((q, i) => { if (lev[i] < 3) return; let last = -9; for (const x of B) { if (x.a < q.a - 0.5 || x.a >= q.b) continue; const at = barAt(MS, x.a), p = pos(x.m), end = x.b >= T - 1; if (p !== tonic && p !== pos(tonic + 7)) continue; if (Math.abs(x.a - at.start) > 1 && x.a - last < at.beat * 2) continue; last = x.a; let m = 36 + pos(p); while (m < 41) m += 12; if (m > 53) m -= 12; H.push({ m, a: x.a, b: end ? x.b : Math.min(x.b, x.a + DIV), roll: end && x.b - x.a >= DIV * 2 }); } });
+    const ev = []; notateLine(sc, ev, H, 0); let t = 0; ev.forEach((e) => { if (!e.rest && H.some((h) => h.roll && t >= h.a - 1 && t < h.b)) e.trem = 3; t += evLen(e); }); while (total(ev) < T - 0.5) ev.push(...piece(sc, [], total(ev), T)); const f = ev.find((e) => !e.rest); if (f) f.dyn = 'f'; return { name: 'Pauken', staves: [{ clef: 'F', ev }] };
+  }
+  sc.parts = parts.map(({ tr, ...p }) => p); parts.forEach((p) => p.staves.forEach((s) => p.name !== 'Pauken' && !(keep && sc.parts.indexOf(p) >= 0) && spellAs(s.ev, R.chords, MS, sc.fifths)));
+  sc.parts.forEach((p) => p.staves.forEach((s) => { let t = total(s.ev); while (s.ev.length && s.ev[s.ev.length - 1].rest && t - evLen(s.ev[s.ev.length - 1]) >= T - 0.5) t -= evLen(s.ev.pop()); }));
+  parts.forEach((p, i) => { if (p.tr) setPartTrans(sc, i, transOf(p.tr)); });
+  sc.sound = 'auto'; sc.title = `${src.title || 'Neues Stück'} (${Z.name})`; const word = ['nur Holzbläser', 'Streicher mit einem Solobläser', 'Holz und Hörner dazu', 'alle zusammen'], used = [...new Set(lev)]; return { ...R, sc, colours: lev, issues: R.form === 'orig' ? 0 : R.issues, notes: [...R.notes, ...(Z.only ? [] : [`Klangfarben: ${used.map((k) => word[k]).join(', ')}`])] };
+}
 // a tone outside the key is written as the chord means it: the seventh of C7 is a B flat, not an A sharp
 function spellAs(ev, chords, MS, fifths) {
   let t = 0, k = 0;
@@ -313,4 +358,4 @@ function simpleLeft(sc, chords) {
 // the lines of a piece from top to bottom; two notes in one staff count as two voices
 function voicesOf(sc) { const u = sungLines(sc), l = (u.length > 1 ? u : lines(sc).filter((x) => x.staff.clef !== 'perc' && !x.part.ossia && x.part.auto !== 'reduction')).slice().sort((a, b) => a.gi - b.gi || a.v - b.v); return l.length > 1 && l.every((x) => x.ev.filter((e) => !e.rest && e.n.length > 1).length <= x.ev.length * 0.1) ? (l.every((x) => roleOf(x.name)) ? l : l.sort((a, b) => b.mean - a.mean)) : []; }
 /** can the voices that are there be used as they are? */
-export function canKeep(sc, target) { const Z = TARGETS[target], n = voicesOf(sc).length; return Z.v ? n === Z.v.length && !Z.lead : Z.left && !Z.simple ? n > 2 : false; }
+export function canKeep(sc, target) { const Z = TARGETS[TARGETS[target].orch || target], n = voicesOf(sc).length; return Z.v ? n === Z.v.length && !Z.lead : Z.left && !Z.simple ? n > 2 : false; }

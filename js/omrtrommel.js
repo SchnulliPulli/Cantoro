@@ -67,7 +67,10 @@ export function drumHeads(img, st, from) {
 export function drumStaves(img, staves) {
   let n = 0;
   for (const st of staves) {
-    const x = drumClef(img, st); if (x == null) continue; n++;
+    const x = drumClef(img, st); if (x == null) continue;
+    // drums are rare: any clef the network has seen here wins. On real drum staves it never was surer than 0.09
+    if ((st.C || []).some((c) => c !== st.c0 && c.k !== 'perc' && c.v > 0.3 && Math.abs(c.x - x) < st.s * 3.5) || (st.c0 && st.c0.k !== 'perc' && st.c0.v > 0.3)) continue;
+    n++;
     const s = st.s; st.perc = true; st.A = []; st.c0 = { x, y: st.topAt(x) + 2 * s, k: 'perc', v: 1, p: { perc: 1 }, pos: 4 }; st.C = [st.c0]; st.clef = 'perc';
     const close = (q, o, z = 0.9) => Math.abs(q.x - o.x) < s * z && Math.abs(q.y - o.y) < s * z, dg = (st.D || []).filter((d) => d.x < x + s * 6 && d.v > 0.4), from = Math.max(x + s, ...dg.map((d) => d.x + s)); st.H = st.H.filter((h) => h.x > from - s * 0.2);
     for (const o of drumHeads(img, st, from)) {

@@ -4,7 +4,8 @@ import { restHide, hideRule } from './leerzeilen.js';
 import { xmlDoc } from './xmldoc.js';
 import { penButton } from './stiftknopf.js';
 import { soundFor } from './sounds.js';
-import { colour, needed } from './orchester.js';
+import { colour, bow, needed } from './orchester.js';
+import { ROOMS } from './raum.js';
 import { loadOSMD } from './score.js';
 import { footNotes, supNo, lowBlock } from './fusszeile.js';
 import { split, changes, redraw, patchDrawer, fromBar } from './satzzeile.js';
@@ -846,7 +847,7 @@ export function toMusicXML(sc, opt = {}) {
   const inf = sc.info || {};
   if (sc.title || inf.opus) o.push(`<work>${inf.opus ? `<work-number>${esc(inf.opus)}</work-number>` : ''}<work-title>${esc(sc.title)}</work-title></work>`);
   if (sc.subtitle) o.push(`<movement-title>${esc(sc.subtitle)}</movement-title>`);
-  o.push(`<identification>${sc.composer ? `<creator type="composer">${esc(sc.composer)}</creator>` : ''}${sc.lyricist ? `<creator type="lyricist">${esc(sc.lyricist)}</creator>` : ''}${inf.arranger ? `<creator type="arranger">${esc(inf.arranger)}</creator>` : ''}${sc.copyright ? `<rights>${esc(sc.copyright)}</rights>` : ''}<encoding><software>Cantoro</software><encoding-description>https://cantoro.de</encoding-description></encoding>${sc.verses || sc.info || sc.omr || sc.scan ? `<miscellaneous>${sc.omr || sc.scan ? '<miscellaneous-field name="cantoro-read">1</miscellaneous-field>' : ''}${sc.verses ? `<miscellaneous-field name="verses">${esc(sc.verses)}</miscellaneous-field>` : ''}${Object.keys(sc.info ? inf : {}).filter((k) => !((k === 'opus' || k === 'arranger') && inf[k])).map((k) => `<miscellaneous-field name="info-${esc(k)}">${esc(inf[k])}</miscellaneous-field>`).join('')}</miscellaneous>` : ''}</identification>`);
+  o.push(`<identification>${sc.composer ? `<creator type="composer">${esc(sc.composer)}</creator>` : ''}${sc.lyricist ? `<creator type="lyricist">${esc(sc.lyricist)}</creator>` : ''}${inf.arranger ? `<creator type="arranger">${esc(inf.arranger)}</creator>` : ''}${sc.copyright ? `<rights>${esc(sc.copyright)}</rights>` : ''}<encoding><software>Cantoro</software><encoding-description>https://cantoro.de</encoding-description></encoding>${sc.verses || sc.info || sc.omr || sc.scan || sc.room ? `<miscellaneous>${sc.room ? `<miscellaneous-field name="room">${esc(sc.room)}</miscellaneous-field>` : ''}${sc.omr || sc.scan ? '<miscellaneous-field name="cantoro-read">1</miscellaneous-field>' : ''}${sc.verses ? `<miscellaneous-field name="verses">${esc(sc.verses)}</miscellaneous-field>` : ''}${Object.keys(sc.info ? inf : {}).filter((k) => !((k === 'opus' || k === 'arranger') && inf[k])).map((k) => `<miscellaneous-field name="info-${esc(k)}">${esc(inf[k])}</miscellaneous-field>`).join('')}</miscellaneous>` : ''}</identification>`);
   if (sc.page) o.push(`<defaults><scaling><millimeters>7</millimeters><tenths>40</tenths></scaling><page-layout><page-height>${Math.round((1200 * sc.page[1]) / sc.page[0])}</page-height><page-width>1200</page-width></page-layout></defaults>`);
   if (sc.subtitle) o.push(`<credit page="1"><credit-type>subtitle</credit-type><credit-words justify="center" valign="top">${esc(sc.subtitle)}</credit-words></credit>`);
   o.push('<part-list>');
@@ -1144,7 +1145,7 @@ export function toMusicXML(sc, opt = {}) {
 }
 
 // the sound of a staff in a file: <virtual-library>Cantoro</virtual-library>, the loudness 66.7 = normal, the place -90 … 90
-const PROG = 'grand:0 epiano:4 harpsichord:6 glocken:9 vibes:11 marimba:12 xylophone:13 organ:19 accordion:21 guitar:24 bass:32 violin:40 viola:41 cello:42 contrabass:43 pizz:45 harp:46 timpani:47 strings:48 choir:52 ooh:53 trumpet:56 trombone:57 tuba:58 mutetrumpet:59 horn:60 altosax:65 tenorsax:66 oboe:68 englishhorn:69 bassoon:70 clarinet:71 piccolo:72 flute:73 recorder:74 synth:80'.split(' ').reduce((o, x) => { const [k, v] = x.split(':'); o[k] = +v; return o; }, {});
+const PROG = 'grand:0 epiano:4 harpsichord:6 glocken:9 vibes:11 marimba:12 xylophone:13 organ:19 accordion:21 guitar:24 bass:32 violin:40 viola:41 cello:42 contrabass:43 tremstrings:44 pizz:45 harp:46 timpani:47 strings:48 choir:52 ooh:53 trumpet:56 trombone:57 tuba:58 mutetrumpet:59 horn:60 altosax:65 tenorsax:66 oboe:68 englishhorn:69 bassoon:70 clarinet:71 piccolo:72 flute:73 recorder:74 synth:80'.split(' ').reduce((o, x) => { const [k, v] = x.split(':'); o[k] = +v; return o; }, {});
 export const programOf = (id) => PROG[id] ?? null;
 const hasSound = (s) => !!(s.snd || s.pan || (s.vol != null && s.vol !== 1));
 function soundXml(p, i) {
@@ -1220,6 +1221,7 @@ export function fromMusicXML(xml) {
   const rights = txt(doc, 'rights'); if (rights) sc.copyright = rights;
   const inf = {}, wn = txt(doc, 'work > work-number'), arr = txt(doc, 'creator[type=arranger]'); if (wn) inf.opus = wn; if (arr) inf.arranger = arr; doc.querySelectorAll('miscellaneous-field[name^="info-"]').forEach((x) => { const k = x.getAttribute('name').slice(5); if (/^[a-z]+$/.test(k)) inf[k] = x.textContent.trim(); }); if (Object.keys(inf).length) sc.info = inf;
   if (doc.querySelector('miscellaneous-field[name=cantoro-read]')) sc.omr = true;
+  { const r = doc.querySelector('miscellaneous-field[name=room]'); if (r && ROOMS[r.textContent.trim()]) sc.room = r.textContent.trim(); }
   const vs = doc.querySelector('miscellaneous-field[name=verses]'); if (vs && vs.textContent.trim()) sc.verses = vs.textContent.trim();
   const names = {}, abbrs = {};
   const drumNo = {}; // instrument id -> drum number
@@ -4294,7 +4296,7 @@ export class Editor {
     await this.engine.init();
     const ST = this.staves, snd = ST.map((s, gi) => this.soundOf(gi));
     await this.engine.ensure([...needed(snd, this.sc), this.engine.instrument].filter((x) => x !== 'grand'));
-    if (this.play) return;
+    if (this.play) return; if (this.hooks.room) this.hooks.room();
     if (this.pre) { this.pre = null; this.render(); this.hooks.onPre && this.hooks.onPre(); }
     if (this.exchanged) { this.drawnKey = this.drawnBase = ''; await this.render(); if (this.play) return; } // the cursor runs through the whole sheet
     const L = layout(this.sc);
@@ -4318,7 +4320,8 @@ export class Editor {
     // only the next seconds are handed over, again and again: all notes of a long piece at once would block a phone and fill its memory
     const Q = []; const due = (t, fn) => Q.push([t, fn]);
     perf.clicks.forEach((c) => due(c.t, () => this.engine.click(t0 + c.t, c.accent, 0.7, 'auto')));
-    perf.notes.forEach((n) => due(n.t, () => {
+    perf.notes.forEach((n0) => due(n0.t, () => {
+      const n = n0.perc || n0.chord ? n0 : bow(n0, snd[n0.gi]); if (!n) return;
       const [v, x] = voiced(n), S = ST[n.gi] || {}; if (S.vol != null) { if (S.vol < 0.01) return; x.g *= S.vol * S.vol; } if (S.pan) x.pan = S.pan;
       if (n.perc) this.engine.playDrum(n.m, drumVel(n), t0 + n.t); else if (!n.chord && snd[n.gi]) this.engine.playNoteAs(colour(snd[n.gi], n.tech), n.m + (this.hooks.transpose ? this.hooks.transpose() : 0), v, t0 + n.t, n.dur, x);
       else this.pnRaw(n.m, v, t0 + n.t, n.dur, x);

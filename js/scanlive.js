@@ -52,6 +52,13 @@ function mend(ev, n) {
   }
 }
 
+/** all places of a scan with other numbers of the staves */
+function shifted(A, h) {
+  const row = (l) => l && l.map((q) => [h(q[0]), ...q.slice(1)]), id = (x) => { const q = x.split(':'); if (/^\d+$/.test(q[1])) q[1] = h(+q[1]); return q.join(':'); }, o = { ...A };
+  if (A.bars) o.bars = A.bars.map((b) => b && [...b.slice(0, 3), ...row(b.slice(3))]); for (const k of ['doubt', 'heads']) if (A[k]) o[k] = row(A[k]);
+  if (A.alt) o.alt = Object.fromEntries(Object.entries(A.alt).map(([k, v]) => { const [g, m] = k.split(':'); return [h(+g) + ':' + m, v]; })); if (A.ok) o.ok = A.ok.map(id); if (A.auto) o.auto = A.auto.map((q) => ({ ...q, gi: h(q.gi) }));
+  return o;
+}
 export function grow(cur, full, base = null) {
   const k = pagesOf(cur); if (!full || pagesOf(full) <= k) return cur;
   full = copy(full); full.scan.id = cur.scan.id;
@@ -91,7 +98,8 @@ export function grow(cur, full, base = null) {
   if (kc !== kf && !(f0.key == null && byHand(kc, Lb && Lb.mKey[c - 1], Lf.mKey[cF - 1]))) at(c).key = kf;
   if (Object.keys(M).length) out.meas = M; else delete out.meas;
   // what belongs to the scan: places on the sheet, doubts, single uncertain notes
-  const A = cur.scan, B = full.scan, S = (out.scan = { ...B, ...copy(A) }), g = (q) => to[q] ?? q, bars = (A.bars || []).slice(0, c); while (bars.length < c) bars.push(null);
+  // new lines between the old ones (clapping from page 3 on): what is known about the old pages moves along to the new number of its staff
+  const inv = CS.map((_, i) => (own ? i : map.indexOf(i))), A = own ? cur.scan : shifted(cur.scan, (q) => (inv[q] >= 0 ? inv[q] : q)), B = full.scan, S = (out.scan = { ...B, ...copy(A) }), g = (q) => to[q] ?? q, bars = (A.bars || []).slice(0, c); while (bars.length < c) bars.push(null);
   S.bars = [...bars, ...B.bars.slice(cF).map((b) => b && [...b.slice(0, 3), ...b.slice(3).map((s) => [g(s[0]), ...s.slice(1)])])];
   S.from = [...A.from.slice(0, k), ...B.from.slice(k).map((m) => m + d)];
   S.doubt = [...(A.doubt || []).filter((q) => q[1] < c), ...(B.doubt || []).filter((q) => q[1] >= cF).map((q) => [g(q[0]), q[1] + d, ...q.slice(2)])];

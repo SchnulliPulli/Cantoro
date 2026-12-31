@@ -1,6 +1,15 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 246, items: [
+    'Noten erkennen: Kamen beim Lesen Klatschzeilen dazu, gerieten Zeilen durcheinander. Dann fragte die Prüfung nach Tönen, wo geklatscht wird, und der Bass wurde zur Trommel. Das ist behoben. Betroffene Stücke bitte noch einmal lesen.',
+    'Noten erkennen: Tonartwechsel mitten im Takt, Tempo mit Achtel („♪ = 80“) und verlorene Umlaute im Text werden richtig gelesen. Stimmen mit gleichem Text berichtigen sich gegenseitig.',
+    'Klang der Stimmen: Tremolo der Streicher, Dämpfer, gestopftes Horn, „sul pont.“ und „sul tasto“ klingen jetzt, wie sie in den Noten stehen.',
+    'Neu: der Raum. Kleiner Saal, Probenraum, Konzertsaal, Kirche oder Dom, für alles in den Einstellungen unter „Klang“ oder für ein einzelnes Stück bei „Klang der Stimmen“.',
+    'Üben: Dirigieren. Tippe den Takt, und Chor oder Orchester folgen dir, schneller, langsamer, lauter und leiser.',
+    'Arrangieren: Aus einer Melodie oder einem Chorsatz wird eine Orchesterpartitur, auch als Chor mit Orchester.',
+    'Aufnahme in Noten: Beatbox und Schlagzeug werden als Rhythmus aufgeschrieben. Deine eigenen Klänge kannst du Cantoro zeigen.',
+  ] },
   { v: 245, items: [
     'Noten erkennen: Klatschzeilen wurden am Handy manchmal als normale Töne gelesen. Das ist behoben, und die Prüfung zeigt sie mit einer Linie und Kreuzen und fragt nur nach dem Rhythmus. Betroffene Stücke bitte noch einmal lesen.',
     'Noten erkennen: Fertige Seiten haben einen grünen Haken. Anhalten behält alles, gelöscht wird erst mit „Verwerfen“. Mit „Jetzt singen“ öffnest du das Blatt sofort, während Cantoro weiterliest.',

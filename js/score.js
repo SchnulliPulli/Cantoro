@@ -3,7 +3,7 @@ import { writtenTempi, bpmAt, keyed } from './tempo.js';
 import { Late, patchDrawer } from './nachzeichnen.js';
 import { hideRule } from './leerzeilen.js';
 import { soundFor } from './sounds.js';
-import { colour, needed } from './orchester.js';
+import { colour, bow, needed } from './orchester.js';
 import { soundsIn } from './editor.js';
 import { unzip, isZip, decodeText } from './zip.js';
 import { readCapx, roleOf } from './capella.js';
@@ -886,7 +886,7 @@ export class ScorePlayer {
     this.starting = true; this.stopReq = false;
     try { await this.engine.init(); await this.engine.ensure([...needed(this.staves.map((s) => this.soundOf(s.id) || this.engine.instrument), typeof this.xml === 'string' ? this.xml : ''), this.acc.on ? this.acc.inst : 'grand'].filter((x) => x !== 'grand')); if (this.mode === 'sing' && !(await this.hooks.singStart())) this.stopReq = true; } finally { this.starting = false; }
     if (this.stopReq || this.playing) { this.hooks.onState(); return; }
-    this.refreshFeel();
+    if (this.hooks.room) this.hooks.room(); this.refreshFeel();
     const ctx = this.engine.ctx;
     this.playing = true;
     this.barrier = false;
@@ -901,6 +901,7 @@ export class ScorePlayer {
     }
     if (start !== this.pos) this.seek(start);
     this.schedIdx = start; this.accFrom = null;
+    if (this.conduct && this.conductor) { this.schedIdx = start; this.conductor.start(start); this.hooks.onState(); return; } // js/dirigieren.js
     let lead = 0.12;
     const now = ctx.currentTime; // read once: the clock runs on while the clicks are made
     const st = this.steps[start];
@@ -924,7 +925,7 @@ export class ScorePlayer {
   pause() {
     if (this.starting) this.stopReq = true;
     if (!this.playing) return;
-    this.playing = false;
+    this.playing = false; if (this.conductor) this.conductor.stop();
     clearInterval(this.interval);
     for (const id of this.timers) clearTimeout(id);
     this.timers.clear();
@@ -1034,15 +1035,16 @@ export class ScorePlayer {
       if (audible) {
         // sound per piece: 'app' = the app's instrument; otherwise voices sing (choir/ooh) or play piano, accompaniment stays piano
         const inst = this.soundOf(n.staff), soft = inst && inst !== 'grand' ? 0.32 : 0.25;
-        const loud = (gain > 0 ? this.loud(n.staff, n.v) : 1) * lead, pan = this.panOf(n.staff), amp = (x) => ({ ...(x || {}), g: ((x && x.g) || 1) * loud, ...(pan ? { pan } : {}) });
+        const loud = (gain > 0 ? this.loud(n.staff, n.v) : 1) * lead * (this.conduct && this.conductor ? this.conductor.gain : 1), pan = this.panOf(n.staff), amp = (x) => ({ ...(x || {}), g: ((x && x.g) || 1) * loud, ...(pan ? { pan } : {}) });
         const drum = n.midi >= DRUM ? n.midi - DRUM : 0, perf = this.expression && this.expression.notes(n.staff, s.meas, s.ts - s.measStart, drum || n.midi);
         if (drum && !perf) e.playDrum(drum, drumVel({ vel: this.expression ? this.expression.level(n.staff, s.meas, s.ts - s.measStart) : 0.65 }, soft + 0.48) * loud, when);
         else if (perf) {
           const g0 = soft + 0.48;
-          for (const q of perf) {
+          for (const q0 of perf) {
+            const q = bow(q0, inst || e.instrument); if (!q) continue;
             const [v0, x] = voiced(q, g0, this.rate), w = Math.max(e.now, when + q.dt / this.rate);
             if (this.expression.L.staves[q.gi] && this.expression.L.staves[q.gi].s.clef === 'perc') e.playDrum(q.m, drumVel(q, g0) * loud, w);
-            else if (inst) e.playNoteAs(colour(inst, q.tech), q.m + tr, v0, w, q.dur / this.rate, amp(x));
+            else if (inst || q.tech) e.playNoteAs(colour(inst || e.instrument, q.tech), q.m + tr, v0, w, q.dur / this.rate, amp(x));
             else e.playNote(q.m + tr, v0, w, q.dur / this.rate, amp(x));
           }
         } else {
@@ -1065,7 +1067,7 @@ export class ScorePlayer {
         this.later(when + Math.max(0.06, dur * 0.92), () => this.hooks.mark(n.midi, cls, false));
       }
     }
-    if (this.metronome && !s.fast) this.scheduleClicks(s, when);
+    if (this.metronome && !s.fast && !this.conduct) this.scheduleClicks(s, when);
     if (this.acc.on && this.accByMeas && !s.fast) {
       if (this.accFrom !== idx - 1 && idx > 0 && this.accFrom !== idx) this.accInto(idx, when, tr);
       this.scheduleAcc(idx, when, tr);

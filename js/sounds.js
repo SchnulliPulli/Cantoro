@@ -2,7 +2,7 @@
 // cache) and SoundFonts of the user (kept on the device in IndexedDB).
 import { openFont } from './sf2.js';
 
-export const BUNDLED = ['epiano', 'organ', 'harpsichord', 'strings', 'guitar', 'choir', 'ooh', 'violin', 'cello', 'bass', 'flute', 'oboe', 'clarinet', 'trumpet', 'horn', 'viola', 'contrabass', 'pizz', 'harp', 'timpani', 'trombone', 'tuba', 'altosax', 'tenorsax', 'englishhorn', 'bassoon', 'piccolo', 'recorder', 'glocken', 'marimba', 'xylophone', 'accordion', 'mutetrumpet'];
+export const BUNDLED = ['epiano', 'organ', 'harpsichord', 'strings', 'guitar', 'choir', 'ooh', 'violin', 'cello', 'bass', 'flute', 'oboe', 'clarinet', 'trumpet', 'horn', 'viola', 'contrabass', 'pizz', 'tremstrings', 'harp', 'timpani', 'trombone', 'tuba', 'altosax', 'tenorsax', 'englishhorn', 'bassoon', 'piccolo', 'recorder', 'glocken', 'marimba', 'xylophone', 'accordion', 'mutetrumpet'];
 export const DRUMKITS = ['drums', 'drums-brush', 'drums-808'];
 const CACHE = 'webpiano-sounds-1';
 const NAMES = ['C', 'Cs', 'D', 'Ds', 'E', 'F', 'Fs', 'G', 'Gs', 'A', 'As', 'B'];

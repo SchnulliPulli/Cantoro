@@ -9,6 +9,8 @@ import { AudioEngine, INSTRUMENTS, TEMPERAMENTS } from './audio.js';
 import { NEWS } from './news.js';
 import { isPhone, isTablet, isTouchDev } from './device.js';
 import { listFonts, addFont, saveFont, removeFont, offlineState, keepAll, soundFor } from './sounds.js';
+import { ROOMS, roomOf } from './raum.js';
+import { conductPad } from './dirigieren.js';
 import { PitchInput } from './pitch.js';
 import { transposeXML, keyName } from './transpose.js';
 import { Keyboard } from './keyboard.js';
@@ -148,7 +150,9 @@ engine.perf = settings.audioPerf === 'auto' || !settings.audioPerf ? (isTouchDev
 engine.instrument = settings.instrument;
 jingle(engine, () => !!engine.ctx && ((engine.autoUntil || 0) > engine.now || pitch.running)); // tap the logo five times
 engine.volume = settings.volume;
-engine.reverb = settings.reverb;
+engine.reverb = settings.reverb; engine.room = settings.room || 'std';
+// the room of a piece (window „Klang der Stimmen“), otherwise the one of the settings
+const roomIn = (r) => engine.setRoom(r || settings.room || 'std'), roomOfScore = () => ((currentPiece && currentPiece.settings) || {}).room || (typeof score.xml === 'string' && (/<miscellaneous-field name="room">(\w+)</.exec(score.xml.slice(0, 20000)) || [])[1]) || '';
 engine.setTuning({ a4: settings.a4, temperament: settings.temper, root: settings.temperRoot });
 engine.onSampleProgress = (done, total, state) => {
   const el = $('sampleStatus');
@@ -303,6 +307,7 @@ function userDown(midi, vel = 0.8, fromMidi = false) {
   if (activeTab === 'pads' && fromMidi && pult) { pult.midi(midi, vel, true); return; }
   if (activeTab === 'drums' && fromMidi && trommel) { trommel.play(midi, Math.max(0.3, vel)); return; }
   if (activeTab === 'score' && fromMidi && score.onlyDrums && drumOf(midi)) { drumPlayed(midi, Math.max(0.3, vel)); return; }
+  if (fromMidi && score.playing && cdBeat(Math.max(0, Math.min(1, (vel - 0.15) / 0.8)))) return;
   if (activeTab === 'audio' && ton && ton.note(midi, vel, true)) return; // the note track of the audio editor is open
   const h = held.get(midi);
   if (h) {
@@ -499,6 +504,7 @@ function shortcut(e) {
     return true;
   }
   if (c === 'PageUp' && score.steps.length) { $('prevBar').click(); return true; }
+  if (c === 'PageDown' && cdBeat(0.5)) return true; // a foot pedal
   if (c === 'PageDown' && score.steps.length) { $('nextBar').click(); return true; }
   if (c === 'Home' && score.steps.length) { score.gotoMeasure(1); return true; }
   if (c === 'End' && score.steps.length) { score.gotoMeasure(score.measureCount); return true; }
@@ -530,7 +536,7 @@ window.addEventListener('keydown', (e) => {
   if (e.repeat && KEYMAP[e.code] != null) { e.preventDefault(); return; }
   if (e.code === 'Space' && !e.ctrlKey && !e.altKey && !e.metaKey) {
     e.preventDefault();
-    if (e.repeat) return;
+    if (e.repeat || cdBeat(0.5)) return;
     if (activeTab === 'score' && score.steps.length && !held.size) $('playBtn').click();
     else { setPedal(true); spacePedal = true; }
     return;
@@ -736,6 +742,7 @@ window.__reader = () => reader; window.__showTab = (t) => showTab(t); // used by
 let coach = null;
 function showTab(t) {
   if (pianoMode && t !== 'play') { pmPrevTab = t; setPianoMode(false); return; } // a file opened from outside while only the keys are shown
+  if (t !== activeTab && !((engine.autoUntil || 0) > engine.now)) roomIn(); // a room belongs to its piece
   if (t !== 'score' && activeTab === 'score') { if (score.playing && score.mode === 'sing') score.pause(); mit.close(); }
   if (t !== 'edit' || scanChk) { plausClose(); chkEnd(); }
   // a hint that belongs to the area just left must not cover the next one
@@ -902,7 +909,7 @@ const score = new ScorePlayer({
   engine,
   hooks: {
     transpose: () => settings.transpose,
-    expr: () => settings.expr,
+    expr: () => settings.expr, room: () => roomIn(roomOfScore()),
     mark: markAll,
     clearMarks: () => kbs.forEach((k) => ['mark-r', 'mark-l', 'mark-auto', 'hint'].forEach((c) => k.clearMarks(c)), kitWin && kitWin.kit.clear()),
     // the big keyboard stays where it is while a piece plays; the overview strip above it shows every lit key
@@ -1144,18 +1151,19 @@ function renderMixer() {
 }
 // a sound for every voice, ensembles, places in the room (js/orchester.js): the same window for Üben and Notensatz
 const orchPlay = async (id, mean) => { await engine.init(); const s = id || engine.instrument; if (s === 'grand') await engine.loadSamples(); else await engine.loadFont(s); engine.stopAll('auto'); const m = Math.round((mean || 62) / 12) * 12; [0, 4, 7, 12].forEach((k, i) => engine.playNoteAs(s, m + k, 0.7, engine.now + 0.03 + i * 0.2, 1.1)); };
+const roomPick = (get, set) => ({ now: () => get() || '', all: [['', `Wie eingestellt (${roomOf(settings.room).name})`], ...Object.entries(ROOMS).map(([k, r]) => [k, r.name])], set: (v) => { set(v || null); roomIn(v); } });
 async function orchScore() {
   if (!score.staves.length || document.querySelector('.or-dlg')) return; const M = await import('./orchester.js'), S = score.staves, by = [];
   const mean = (l) => { let a = 0, n = 0; for (const s of score.steps) for (const x of s.notes) if (l.includes(x.staff) && x.midi < DRUM) { a += x.midi; n++; } return n ? a / n : 60; };
   S.forEach((s, i) => { const nm = s.instrument.Name || '', keys = isKeys({ name: nm }), o = keys && by.find((r) => r.ins === s.instrument); if (o) { o.at.push(i); return; } by.push({ ins: s.instrument, at: [i], keys, name: keys ? nm || 'Klavier' : s.label }); });
   const rows = by.map((r) => ({ ...r, mean: mean(r.at.map((i) => S[i].id)), snd: (score.voiceSound || 'app') === 'app' ? null : score.soundOf(S[r.at[0]].id), pan: score.staffMix[r.at[0]].pan || 0 }));
-  M.openOrchestra({ rows, esc, ico, options: (s) => soundOptions(s), play: orchPlay, note: 'Die Lautstärke jeder Stimme steht unter „Lautstärke“. „pizz.“ und „con sord.“ in den Noten klingen von selbst so.', change: (l) => { score.voiceSound = 'each'; l.forEach((r) => r.at.forEach((i) => { score.staffMix[i].snd = r.snd || 'app'; score.staffMix[i].pan = r.pan; })); saveMix(); renderMixer(); engine.init().then(() => engine.ensure(l.map((r) => r.snd).filter((x) => x && x !== 'grand'))); } });
+  M.openOrchestra({ rows, esc, ico, room: roomPick(() => ((currentPiece && currentPiece.settings) || {}).room, (v) => savePieceSettings({ room: v })), options: (s) => soundOptions(s), play: orchPlay, note: 'Die Lautstärke jeder Stimme steht unter „Lautstärke“. „pizz.“, „con sord.“, „sul pont.“ und Tremolo in den Noten klingen von selbst so.', change: (l) => { score.voiceSound = 'each'; l.forEach((r) => r.at.forEach((i) => { score.staffMix[i].snd = r.snd || 'app'; score.staffMix[i].pan = r.pan; })); saveMix(); renderMixer(); engine.init().then(() => engine.ensure(l.map((r) => r.snd).filter((x) => x && x !== 'grand'))); } });
 }
 $('exOrch').onclick = () => orchScore();
 async function orchEdit() {
   if (document.querySelector('.or-dlg')) return; const M = await import('./orchester.js'), sc = editor.sc, rows = M.rowsOf(sc, staffLabels()).map((r) => ({ ...r, snd: editor.soundOf(r.gis[0]), vol: r.staves[0].vol ?? 1, pan: r.staves[0].pan || 0 })); let first = true;
   if (!rows.length) { toast('Hier gibt es nur Schlagzeug.', 2000); return; }
-  M.openOrchestra({ rows, esc, ico, volume: true, options: (s) => soundOptions(s), play: (id, m) => { if (!editor.play) orchPlay(id, m); }, note: 'Klang, Lautstärke und Platz gehören zum Stück und gelten auch in Üben. Stehen zwei Stimmen in einer Zeile, trennt sie „Stück → Stimmen auf Zeilen verteilen“. „pizz.“, „arco“, „con sord.“ und „senza sord.“ als Text in den Noten klingen von selbst so.', change: (l) => {
+  M.openOrchestra({ rows, esc, ico, room: roomPick(() => sc.room, (v) => { if (editor.sc !== sc) return; if (first) { editor.snapshot(); first = false; } if (v) sc.room = v; else delete sc.room; editor.save(); }), volume: true, options: (s) => soundOptions(s), play: (id, m) => { if (!editor.play) orchPlay(id, m); }, note: 'Klang, Lautstärke und Platz gehören zum Stück und gelten auch in Üben. Stehen zwei Stimmen in einer Zeile, trennt sie „Stück → Stimmen auf Zeilen verteilen“. „pizz.“, „arco“, „con sord.“ und „senza sord.“ als Text in den Noten klingen von selbst so.', change: (l) => {
     if (editor.sc !== sc) return; if (first) { editor.snapshot(); first = false; } delete sc.sound;
     l.forEach((r) => r.staves.forEach((s) => { if (r.snd) s.snd = r.snd; else delete s.snd; if (r.vol !== 1) s.vol = r.vol; else delete s.vol; if (r.pan) s.pan = r.pan; else delete s.pan; })); editor.save(); syncPlayUi(); editor.replay();
     engine.init().then(() => engine.ensure(l.map((r) => r.snd).filter((x) => x && x !== 'grand')));
@@ -1193,10 +1201,13 @@ $('playBtn').onclick = () => {
 $('stopBtn').onclick = () => score.stop();
 $('prevBar').onclick = () => score.steps.length && score.stepBar(-1);
 $('nextBar').onclick = () => score.steps.length && score.stepBar(1);
+let cdPad = null; // the surface to conduct on (js/dirigieren.js)
+const cdBeat = (g) => { if (!score.conduct || !cdPad || activeTab !== 'score' || !score.steps.length) return false; cdPad.tap(g); return true; };
 $('modeSel').onchange = () => {
   const was = score.active;
   if (was) score.pause();
-  score.mode = $('modeSel').value; if (score.mode !== 'sing') { mit.close(); mit.clear(); } mit.aim(); mit.show(); if (!ueSet) ueben.mode();
+  const mv = $('modeSel').value; score.conduct = mv === 'conduct'; score.mode = score.conduct ? 'listen' : mv; if (score.conduct && !cdPad) { cdPad = conductPad({ box: document.querySelector('#tab-score .score-area'), score, settings, save: saveSettings, ico }); cdPad.el.addEventListener('off', () => setMode('listen')); } if (cdPad) cdPad.show(score.conduct); $('app').classList.toggle('conduct', score.conduct);
+  if (score.mode !== 'sing') { mit.close(); mit.clear(); } mit.aim(); mit.show(); if (!ueSet) ueben.mode();
   score.resetStats();
   renderMeasureMap();
   if (score.mode !== 'listen' && !isPhone && !ueSet) showOpts(true);
@@ -2808,6 +2819,7 @@ $('sVol').value = settings.volume * 100;
 $('sVol').oninput = (e) => { settings.volume = e.target.value / 100; engine.setVolume(settings.volume); saveSettings(); };
 $('sAudioPerf').value = settings.audioPerf || 'auto';
 $('sAudioPerf').onchange = (e) => { settings.audioPerf = e.target.value; saveSettings(); toast('Wird beim nächsten Start von Cantoro wirksam (oben ↻ Neu laden).', 3200); };
+$('sRoom').innerHTML = Object.entries(ROOMS).map(([k, r]) => `<option value="${k}">${r.name}</option>`).join(''); $('sRoom').value = settings.room || 'std'; $('sRoom').onchange = (e) => { settings.room = e.target.value; saveSettings(); roomIn(); orchPlay(null, 60); };
 $('sRev').value = settings.reverb * 100;
 $('sRev').oninput = (e) => { settings.reverb = e.target.value / 100; engine.setReverb(settings.reverb); saveSettings(); };
 $('sVelY').checked = settings.velY;
@@ -5188,6 +5200,7 @@ const editor = new Editor({
     onPre: () => renderPre(),
     chordTones: (ch) => chordTones(ch),
     figured: (text, bass, fifths, prev) => figuredTones(text, bass, fifths, prev),
+    room: () => roomIn(editor.sc.room),
     expr: () => ({ on: settings.expr.on, human: settings.expr.human, beat: settings.expr.beat }),
     focusChord: () => { direct.chords(); },
     focusLyric: () => { direct.lyrics(); },
@@ -5734,7 +5747,7 @@ function audioDialog(sc, labels, opt = {}) {
       if (engine.sampleState === 'ready') await Promise.race([engine.loadTouch(), new Promise((r) => setTimeout(r, 15000))]);
       const st = sc.parts.flatMap((p) => p.staves), instOf = snd === 'own' ? (gi) => (st[gi] || {}).snd || engine.instrument : snd === 'auto' ? (gi) => soundFor(labels[gi]) || 'grand' : snd === 'choir' || snd === 'ooh' ? (gi) => (sing.has(gi) ? snd : 'grand') : snd ? () => snd : null;
       await engine.ensure(instOf ? needed(st.map((_, gi) => instOf(gi)), sc).filter((x) => x !== 'grand') : [engine.instrument].filter((x) => x !== 'grand'), 30000);
-      const f = await audioExport(engine, sc, {
+      roomIn(sc.room || (sc !== editor.sc ? roomOfScore() : '')); const f = await audioExport(engine, sc, {
         labels, what: many ? q('auWhat').value : 'all', how: many ? q('auHow').value : 'loud', format: q('auFmt').value, rate: +q('auRate').value, countIn: q('auCount').checked, metro: q('auMetro').checked,
         expr: opt.expr || { on: settings.expr.on, human: settings.expr.human, beat: settings.expr.beat }, chordTones, playChords: !!editor.playChords && sc === editor.sc,
         inst: instOf,
@@ -9105,7 +9118,7 @@ function liveTry() {
   if (omr.busy && omr.pages.length > 1 && liveWide() && activeTab === 'scan' && !scanCmp && !omr.crop && !omr.stream && settings.liveCheck !== false) liveStart();
 }
 async function liveStart() {
-  const R = liveHead(); if (omr.live || !R.some((r) => r.staves.length)) return; { const w = omrHint(R); if (w && w.all) return; } // nothing worth checking yet if ((await scanBlock()).songsIn(R).length > 1) return; if (omr.live) return; // several songs: which one is asked at the end
+  const R = liveHead(); if (omr.live || !R.some((r) => r.staves.length)) return; { const w = omrHint(R); if (w && w.all) return; } /* nothing worth checking yet */ if ((await scanBlock()).songsIn(R).length > 1) return; if (omr.live) return; // several songs: which one is asked at the end
   const l = (omr.live = { id: null, res: R, at: true, seen: true }), job = omr.job;
   try {
     const q = omrScore(R), o = omr.scOf, raw = await q, sc = raw && (await omrFix(raw, o)).sc; if (omr.live !== l) return; if (!sc || !sc.scan || !sc.scan.from) { omr.live = null; return; }
@@ -9306,7 +9319,7 @@ const a2n = { notes: null, name: '', rec: null, busy: false };
 $('a2nKey').innerHTML = '<option value="auto">automatisch</option>' + $('edKey').innerHTML;
 function a2nOpen(on) {
   $('a2n').classList.toggle('hidden', !on);
-  if (!on) { a2nStopRec(true); return; }
+  if (!on) { a2nStopRec(true); return; } a2nKindSet();
   store.all('recordings').then((recs) => {
     recs = recs.filter((r) => r.kind === 'audio' || (r.events && r.events.length)).sort((a, b) => b.created - a.created);
     $('a2nRecs').innerHTML = '<option value="">Aus Cantoro-Aufnahmen …</option>' + recs.map((r) => `<option value="${esc(String(r.id))}">${esc(r.name)} · ${Math.round(r.duration)} s${r.kind === 'audio' ? '' : ' (Klavier)'}</option>`).join('');
@@ -9321,21 +9334,40 @@ async function a2nFromAudio(buf, name) {
   if (a2n.busy) return;
   a2n.busy = true; a2n.notes = null; $('a2nOpen').disabled = $('a2nAgain').disabled = true; $('a2nInfo').textContent = '';
   try {
-    const T = await import('./transcribe.js');
+    const drum = a2nDrum(), T = await import(drum ? './schlagohr.js' : './transcribe.js');
     const t0 = performance.now();
     a2nStatus('Lade …', 0);
-    const notes = await T.transcribe(buf, { kind: $('a2nKind').value, onStatus: (t) => a2nStatus(t), onProgress: (p) => a2nStatus(`Erkenne Töne … ${Math.round(p * 100)} %`, p) });
+    const notes = drum ? await T.hearDrums(T.toMono(buf), { kind: drum, own: (drum === 'mouth' && settings.mouth) || null, onProgress: (p) => a2nStatus(`Höre Schläge … ${Math.round(p * 100)} %`, p) }) : await T.transcribe(buf, { kind: $('a2nKind').value, onStatus: (t) => a2nStatus(t), onProgress: (p) => a2nStatus(`Erkenne Töne … ${Math.round(p * 100)} %`, p) });
     a2n.notes = notes; a2n.name = name;
     a2nStatus(null);
     a2nPreview(Math.round((performance.now() - t0) / 1000));
   } catch (e) { console.error(e); a2nStatus(null); $('a2nInfo').textContent = 'Erkennung fehlgeschlagen: ' + e.message; }
   a2n.busy = false;
 }
+// beatboxing and drums have an ear of their own (js/schlagohr.js)
+const a2nDrum = () => ({ mouth: 'mouth', kit: 'kit' })[$('a2nKind').value] || '';
+const a2nKindSet = () => { const d = a2nDrum(); $('a2nKeyL').classList.toggle('hidden', !!d); $('a2nTeach').classList.toggle('hidden', d !== 'mouth'); $('a2nLearnT').textContent = settings.mouth ? 'Cantoro kennt deine Klänge.' : 'Klappt es nicht gut? Zeig Cantoro deine drei Klänge.'; };
+$('a2nKind').onchange = () => { a2nKindSet(); if (a2nDrum()) $('a2nGrid').value = '12'; if (!a2n.notes) return; if (!!a2n.drum !== !!a2nDrum()) { a2n.notes = null; $('a2nOpen').disabled = $('a2nAgain').disabled = true; } $('a2nInfo').textContent = 'Art geändert – bitte neu aufnehmen bzw. Datei erneut wählen, damit die Erkennung dazu passt.'; };
+$('a2nLearn').onclick = async () => {
+  if (a2n.rec || a2n.busy) return; const t = $('a2nLearn').querySelector('span'); let st = null; a2n.busy = true;
+  try {
+    st = await openMic(); await engine.init(); const mr = new MediaRecorder(st), C = [], end = new Promise((r) => { mr.onstop = r; }); mr.ondataavailable = (e) => { if (e.data && e.data.size) C.push(e.data); }; mr.start(500);
+    for (const [k, w] of [[1, 'Viermal die große Trommel („bumm“)'], [2, 'Viermal das Hi-Hat („ts“)'], [3, 'Viermal die Snare („ka“)']]) for (let s = 4; s > 0; s--) { t.textContent = `${k}/3`; $('a2nLearnT').textContent = `${w} · ${s}`; await new Promise((r) => setTimeout(r, 1000)); }
+    mr.stop(); await end; const T = await import('./schlagohr.js'), buf = await engine.ctx.decodeAudioData(await new Blob(C, { type: mr.mimeType }).arrayBuffer()), r = await T.learn(T.toMono(buf));
+    if (r.own) { settings.mouth = r.own; saveSettings(); a2nKindSet(); toast('Gemerkt. Jetzt kannst du loslegen.', 2500); } else $('a2nLearnT').textContent = `${r.count} statt 12 Schläge gehört. Bitte noch einmal, jeden Klang genau viermal.`;
+  } catch (e) { $('a2nLearnT').textContent = 'Kein Mikrofon: ' + e.message; } finally { if (st) st.getTracks().forEach((x) => x.stop()); a2n.busy = false; t.textContent = 'Meine Klänge zeigen'; }
+};
 async function a2nPreview(sec) {
   const T = await import('./transcribe.js');
-  if (!a2n.notes || !a2n.notes.length) { $('a2nInfo').textContent = 'Keine Töne erkannt – lauter oder näher am Instrument aufnehmen.'; return; }
+  if (!a2n.notes || !a2n.notes.length) { $('a2nInfo').textContent = a2nDrum() ? 'Keine Schläge erkannt. Bitte lauter oder näher am Mikrofon.' : 'Keine Töne erkannt – lauter oder näher am Instrument aufnehmen.'; return; }
   const tv = $('a2nTime').value, kv = $('a2nKey').value;
   const [b, bt] = tv === 'auto' ? [0, 4] : tv.split('/').map(Number);
+  a2n.drum = a2n.notes[0].hi != null ? a2nDrum() || 'kit' : '';
+  if (a2n.drum) {
+    const D = await import('./schlagohr.js'), r = D.drumsToScore(a2n.notes, { beats: b, beatType: bt, bpm: +$('a2nBpm').value || null, grid: +$('a2nGrid').value === 24 ? 24 : 12, title: a2n.name }), n = (m) => a2n.notes.filter((x) => x.m === m).length; a2n.res = r;
+    $('a2nInfo').textContent = `${r.count} Schläge erkannt · ${n(36)} × große Trommel, ${n(38)} × Snare, ${a2n.notes.length - n(36) - n(38)} × Becken und anderes · ${r.beats}/${r.beatType} · Tempo ≈ ${r.bpm}. Takt, Tempo oder Raster ändern und „Neu setzen“ – oder öffnen.`;
+    if (!$('a2nBpm').value) $('a2nBpm').placeholder = `automatisch (≈ ${r.bpm})`; $('a2nOpen').disabled = $('a2nAgain').disabled = false; return;
+  }
   const r = T.notesToScore(a2n.notes, { kind: $('a2nKind').value, beats: b, beatType: bt, bpm: +$('a2nBpm').value || null, grid: +$('a2nGrid').value, title: a2n.name, fifths: kv === 'auto' ? null : +kv });
   a2n.res = r;
   const dur = Math.max(...a2n.notes.map((n) => n.off));
@@ -9413,7 +9445,6 @@ $('a2nRecs').onchange = async (e) => {
 };
 $('a2nAgain').onclick = () => a2nPreview();
 ['a2nTime', 'a2nGrid', 'a2nKey'].forEach((id) => { $(id).onchange = () => { if (a2n.notes) a2nPreview(); }; });
-$('a2nKind').onchange = () => { if (a2n.notes) $('a2nInfo').textContent = 'Art geändert – bitte neu aufnehmen bzw. Datei erneut wählen, damit die Erkennung dazu passt.'; };
 $('a2nOpen').onclick = () => {
   if (!a2n.res) return;
   a2nOpen(false);

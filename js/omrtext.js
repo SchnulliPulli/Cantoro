@@ -370,6 +370,7 @@ const BPM = { grave: 44, largo: 50, larghetto: 62, lento: 54, adagio: 66, andant
 // words with a meaning for the players; OCR slips of one letter are forgiven
 const WORDS = ['cresc.', 'crescendo', 'decresc.', 'decrescendo', 'dim.', 'diminuendo', 'rit.', 'ritardando', 'ritard.', 'riten.', 'ritenuto', 'rall.', 'rallentando', 'accel.', 'accelerando', 'dolce', 'legato', 'marcato', 'espr.', 'espressivo', 'simile', 'sempre', 'staccato', 'Solo', 'Tutti', 'tenuto', 'cantabile', 'Soli', 'unis.', 'pizz.', 'arco', 'Fine', 'morendo', 'calando', 'maestoso', 'stringendo', 'rubato', 'portato', 'leggiero', 'staccatissimo'];
 const norm = (t) => t.toLowerCase().replace(/[^\p{L}]/gu, '');
+const SIGNS = new Set(['cresc', 'crescendo', 'decresc', 'decrescendo', 'dim', 'diminuendo', 'ritardando', 'ritard', 'riten', 'ritenuto', 'rall', 'rallentando', 'accel', 'accelerando', 'espressivo', 'stringendo', 'morendo', 'calando']);
 function dist(a, b) { const d = [...Array(b.length + 1).keys()]; for (let i = 1; i <= a.length; i++) { let p = d[0]; d[0] = i; for (let j = 1; j <= b.length; j++) { const q = d[j]; d[j] = Math.min(d[j] + 1, d[j - 1] + 1, p + (a[i - 1] === b[j - 1] ? 0 : 1)); p = q; } } return d[b.length]; }
 // groups of ink the size of a small word
 function blobs(g, w, h, S) {
@@ -410,9 +411,9 @@ function heading(L, res, S, out, nums = []) {
   let rest = L.slice();
   const take = (f) => { const i = rest.findIndex(f); return i < 0 ? null : rest.splice(i, 1)[0]; };
   // "Holiday Swing (♩ = 192)", "With energy ♩ = 120": any words, when the metronome mark stands behind them
-  const marked = (l) => l.t.length < 60 && /^\p{Lu}/u.test(l.t) && letters(l.t) > 4 && /(?:[(=]|\s[\p{L}]\s?[=)-])[^\p{L}]{0,6}\d{2,3}\b[\s).-]*$/u.test(l.t) && l.y > first.topAt(l.x0) - S * 9;
+  const marked = (l) => l.t.length < 60 && /^\p{Lu}/u.test(l.t) && letters(l.t) > 4 && /(?:[(=]|\s[\p{L}]\s?[=)-]|\([\p{L}]\s)[^\p{L}]{0,6}\d{2,3}\b[\s).-]*$/u.test(l.t) && l.y > first.topAt(l.x0) - S * 9;
   const tl = take(isTempo) || take(marked);
-  if (tl) { if (/\b(swing|swung|shuffle)\b/i.test(tl.t) && !/\b(no|not|straight)\b/i.test(tl.t)) out.swing = true; out.tempoText = tl.t.replace(/\s*[([]?\s*(?:\S{1,2}\s*)?=?\s*\S?\s*\d{2,3}[\s).-]*$/, '').replace(/[^\p{L}\s.]/gu, '').replace(/\s+\p{L}(?=\s|$)/gu, '').replace(/\s{2,}/g, ' ').trim(); const m = tl.t.split(/\s+/).find((q) => MAIN.test(q)); if (m) out.bpm = BPM[m.toLowerCase()]; const n = /[=:]\s*(\d{2,3})\b/.exec(tl.t) || /\b(\d{2,3})[\s).-]*$/.exec(tl.t); if (n && +n[1] >= 30 && +n[1] <= 240) out.bpm = +n[1]; }
+  if (tl && tl.x0 > l0 + W * 0.4 && letters(tl.t) > 8) { /* stands over a later bar: tempoWords puts it there */ } else if (tl) { if (/\b(swing|swung|shuffle)\b/i.test(tl.t) && !/\b(no|not|straight)\b/i.test(tl.t)) out.swing = true; out.tempoText = tl.t.replace(/\s*[([]?\s*(?:\S{1,2}\s*)?=?\s*\S?\s*\d{2,3}[\s).-]*$/, '').replace(/[^\p{L}\s.]/gu, '').replace(/\s+\p{L}(?=\s|$)/gu, '').replace(/\s{2,}/g, ' ').trim(); const m = tl.t.split(/\s+/).find((q) => MAIN.test(q)); if (m) out.bpm = BPM[m.toLowerCase()]; const n = /[=:]\s*(\d{2,3})\b/.exec(tl.t) || /\b(\d{2,3})[\s).-]*$/.exec(tl.t); if (n && +n[1] >= 30 && +n[1] <= 240) out.bpm = +n[1]; }
   // words and music by one person: the name stands behind it or in the next line
   { const both = /^(?:words|text|lyrics|worte)\s*(?:and|und|&|\+|,)\s*(?:music|musik|melodie|weise)\s*(?:by|von|:)?\s*/i, l = take((q) => both.test(q.t)); if (l) { let t = l.t.replace(both, ''); if (letters(t) < 4) { const u = rest.filter((q) => q.y > l.y && q.y - l.y < S * 7 && q.x0 < l.x1 + S * 6 && q.x1 > l.x0 - S * 6 && letters(q.t) > 3).sort((a, b) => a.y - b.y)[0]; t = u ? u.t : ''; if (u) rest = rest.filter((q) => q !== u); } if (letters(t) > 3) { out.composer = capital(name(t)); out.lyricist = out.composer; } } }
   // key words
@@ -424,7 +425,8 @@ function heading(L, res, S, out, nums = []) {
   // the title: the biggest letters, rather in the middle than at the right edge
   const cx = (l) => (l.x0 + l.x1) / 2, right = (l) => l.x1 > r0 - W * 0.12 && cx(l) > l0 + W * 0.6;
   const cap = (l) => { const h = l.w.filter((q) => letters(q.t) > 1).map((q) => q.y1 - q.y0).sort((a, b) => a - b); return h[h.length >> 1] || l.h; };
-  const cand = rest.filter((l) => letters(l.t) >= 3 && !/©|copyright|verlag|verlag|www\.|isbn/i.test(l.t) && !(out.composer && famous(l.t) && letters(l.t) < famous(l.t).length + 8)); // the name once more is no title
+  const said = (t) => { const q = t.split(/\s+/).map(norm).filter(Boolean); return q.length > 0 && q.every((x) => /^(p{1,4}|f{1,4}|m[pf]|s?fz?|fp|più|piu|poco|a)$/.test(x) || (x.length > 3 && SIGNS.has(x))); }; // "ppp", "ritardando": for the singers, no title
+  const cand = rest.filter((l) => letters(l.t) >= 3 && !said(l.t) && !(l.c < 70 && letters(l.t) < 3.2 * l.t.split(/\s+/).length) && !/©|copyright|verlag|verlag|www\.|isbn/i.test(l.t) && !(out.composer && famous(l.t) && letters(l.t) < famous(l.t).length + 8)); // the name once more is no title
   cand.forEach((l) => { l.s = cap(l) * (1 + 0.35 * (1 - Math.min(1, Math.abs(cx(l) - mid) / (W * 0.5)))) * (right(l) ? 0.6 : 1); });
   const ti = cand.sort((a, b) => b.s - a.s)[0];
   if (ti && (ti.s > S * 1.1 || cand.length === 1 || !right(ti))) { out.title = ti.t.replace(/(\p{L}{2,})- (?=\p{Lu}\p{L})/gu, '$1-'); rest = rest.filter((l) => l !== ti);
@@ -441,7 +443,7 @@ function heading(L, res, S, out, nums = []) {
   // left: the poet (a name), if the title stands in the middle; other small lines near the title: subtitle
   const isName = (t) => /^(\p{Lu}[\p{L}.'-]*\s+){1,3}\p{Lu}[\p{L}'-]+$/u.test(name(t));
   if (ti && !out.lyricist) { const l = rest.find((q) => cx(q) < l0 + W * 0.33 && isName(q.t) && q.y > ti.y && Math.abs(cx(ti) - mid) < W * 0.2); if (l) { out.lyricist = l.t; rest = rest.filter((q) => q !== l); } }
-  if (ti && !out.subtitle) { const u = rest.filter((l) => !right(l) && letters(l.t) >= 5 && l.c > 70 && Math.abs(l.y - ti.y) < S * 9).sort((a, b) => Math.abs(a.y - ti.y) - Math.abs(b.y - ti.y))[0]; if (u && !isTempo(u) && u.t !== ti.t && !/zu eigen|gewidmet|zugeeignet|dedicated|dédié/i.test(u.t)) out.subtitle = u.t; }
+  if (ti && !out.subtitle) { const u = rest.filter((l) => !right(l) && letters(l.t) >= 5 && !said(l.t) && l.c > 70 && Math.abs(l.y - ti.y) < S * 9).sort((a, b) => Math.abs(a.y - ti.y) - Math.abs(b.y - ti.y))[0]; if (u && !isTempo(u) && u.t !== ti.t && !/zu eigen|gewidmet|zugeeignet|dedicated|dédié/i.test(u.t)) out.subtitle = u.t; }
   if (out.arranger) { out.composer = (out.composer ? out.composer + ', ' : '') + (/arr|satz|bearb/i.test(out.arranger) ? out.arranger : 'Arr.: ' + out.arranger); }
   void first;
 }
@@ -649,7 +651,7 @@ export async function readTexts(res, { first = true, onProgress = null } = {}) {
     for (const sy of res.systems) for (const i of sy.staves) { const s = st[i], X = Math.max(s.left, Math.min(s.right, x)), up = s.topAt(X) - y, dn = y - s.botAt(X), d = Math.max(up, dn * 1.4, 0) / S0; if (d < 4.5 && (!b || d < b.d) && (dn <= 0 || x < s.left + S0 * 6)) b = { i, d }; }
     if (b) { const L = out.labels || (out.labels = {}); (L[b.i] || (L[b.i] = [])).push(t); }
   }
-  try { out.parts = await partHeads(); out.tempi = await tempoWords(out.parts.filter((p) => p.tempo).map((p) => p.tempo)); out.parts.forEach((p) => { delete p.tempo; }); } catch (e) { console.warn('Teile:', e); }
+  try { out.parts = await partHeads(); out.tempi = await tempoWords(out.parts.filter((p) => p.tempo).map((p) => p.tempo)); { const t = out.tempi.find((q) => !q.sys && q.sure); if (first && t && out.tempoText && pure(out.tempoText.split(' ')[0]) === pure(t.t.split(' ')[0])) out.bpm = t.bpm; /* an eighth or a half in front of the number */ } out.parts.forEach((p) => { delete p.tempo; }); } catch (e) { console.warn('Teile:', e); }
   const used = new Set();
   for (const q of A) { const w = q.c > 20 && known(q.t); if (w && !/^fine\b/i.test(w)) { used.add(q); const y = (q.y0 + q.y1) / 2, b = A.find((o) => o !== q && /^(poco|molto|sempre|un)$/i.test(pure(o.t)) && q.x0 - o.x1 < S0 * 1.6 && q.x0 > o.x1 - S0 * 0.3 && Math.abs((o.y0 + o.y1) / 2 - y) < S0 * 0.8); if (b) used.add(b); out.marks.push({ x: b ? b.x0 : q.x0, y, t: b && /^(rit|rall|accel|cresc|dim|decresc)/.test(w) ? pure(b.t).toLowerCase() + ' ' + w : w }); }
     // "a tempo"
@@ -672,11 +674,12 @@ export async function readTexts(res, { first = true, onProgress = null } = {}) {
   async function tempoWords(more) {
     const O = [];
     for (const [i, sy] of res.systems.entries()) {
-      const s = st[sy.staves[0]], N = [...A, ...more.filter((m) => !A.some((q) => q.c > 55 && Math.abs(q.x0 - m.x0) < S0 && Math.abs(q.y0 - m.y0) < S0 && MAIN.test(pure(q.t))))].filter((q) => (q.c > 45 || (q.t.includes('(') && MAIN.test(pure(q.t)))) && q.y1 < s.topAt((q.x0 + q.x1) / 2) - S0 * 0.4 && q.y0 > s.topAt((q.x0 + q.x1) / 2) - S0 * 7).sort((a, b) => a.x0 - b.x0);
+      const s = st[sy.staves[0]], N = [...A, ...more.filter((m) => !A.some((q) => q.c > 55 && Math.abs(q.x0 - m.x0) < S0 && Math.abs(q.y0 - m.y0) < S0 && MAIN.test(pure(q.t))))].filter((q) => (q.c > 45 || (q.t.includes('(') && TEMPO.test(pure(q.t)) && letters(q.t) > 4)) && q.y1 < s.topAt((q.x0 + q.x1) / 2) - S0 * 0.4 && q.y0 > s.topAt((q.x0 + q.x1) / 2) - S0 * 7).sort((a, b) => a.x0 - b.x0);
       for (const q of N) {
-        const t = pure(q.t); if (!MAIN.test(t) || !/^\p{Lu}/u.test(t) || O.some((o) => o.sys === i && Math.abs(o.x - q.x0) < S0 * 14)) continue; const y = (q.y0 + q.y1) / 2, hh = q.y1 - q.y0, row = [q]; // small letters are advice for the players
-        for (const o of N) { const e = row[row.length - 1]; if (o.x0 > (e.x0 + e.x1) / 2 && o.x0 - e.x1 < hh * 1.4 && Math.abs((o.y0 + o.y1) / 2 - y) < hh * 0.6 && TEMPO.test(pure(o.t))) row.push(o); } const e = row[row.length - 1];
+        const t = pure(q.t), more1 = !MAIN.test(t) && TEMPO.test(t); if (!(MAIN.test(t) || more1) || !/^\p{Lu}/u.test(t) || O.some((o) => o.sys === i && Math.abs(o.x - q.x0) < S0 * 14)) continue; const y = (q.y0 + q.y1) / 2, hh = q.y1 - q.y0, row = [q]; // small letters are advice for the players
+        for (const o of N) { const e = row[row.length - 1]; if (o.x0 > (e.x0 + e.x1) / 2 && o.x0 - e.x1 < hh * 1.4 && Math.abs((o.y0 + o.y1) / 2 - y) < hh * 0.6 && TEMPO.test(pure(o.t))) row.push(o); } const e = row[row.length - 1]; if (more1 && row.length < 2) continue;
         const strip = cut(full, q.x0 / k - S * 0.4, y / k - S * 1.5, Math.min(full.w, e.x1 / k + S * 13), y / k + S * 1.5, z * 1.3), unit = strip ? noteUnit(strip) : 1, near = (await words(strip, 7)).map((o) => o.t).join(' '), m = /[=:\-–]\s*(?:ca\.?\s*)?(\d{2,3})\b/.exec(near) || /\(\D{0,6}(\d{2,3})\b/.exec(near), v = m ? +m[1] : 0, bpm = v >= 30 && v <= 240 ? Math.max(20, Math.round(v * unit)) : 0;
+        if (more1 && !bpm && !row.some((o) => MAIN.test(pure(o.t)))) continue; // "Molto sostenuto" only counts with its metronome mark
         O.push({ sys: i, x: q.x0, t: row.map((o) => o.t.split(/[(=]/)[0].replace(/[^\p{L}.]/gu, '')).join(' '), bpm: bpm || BPM[t.toLowerCase()], ...(bpm ? { sure: true } : {}) });
       }
     }

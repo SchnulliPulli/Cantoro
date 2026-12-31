@@ -201,6 +201,13 @@ Du siehst die Gesamtdauer und kannst sortieren, mischen und die Liste als Text t
     ['Abspielen', `In **Einfach** schwebt unten über den Noten eine kleine Leiste: Takt zurück, Start, Takt vor, Tempo, Anfangston, Vollbild und die Stelle im Stück. Du kannst sie am Griff verschieben. In **Profi** stehen die Knöpfe fest oben. **Tippe in die Noten**, um an eine Stelle zu springen. Am PC: \`Leertaste\` startet und hält an.
 
 Der Knopf daneben gibt den Anfangston an.`, ['Üben öffnen', 'score']],
+    ['Dirigieren', `**Üben → Dirigieren** legt eine Schlagfläche unter die Noten.
+
+1. Tippe auf die Fläche: Das ist dein Vorschlag, er gibt das Tempo.
+2. Mit dem nächsten Tippen beginnt die Musik. Jedes Tippen ist ein Schlag.
+3. Schlägst du schneller oder langsamer, folgen alle. Wartest du, halten sie den Ton (Fermate).
+
+Oben auf der Fläche heißt laut, unten leise. Es geht auch mit der Leertaste, einem Fußpedal, einem MIDI-Klavier oder MIDI-Pads. Rechts oben stellst du ein, ob du jeden Schlag, doppelt oder halb so oft schlägst.`, ['Üben öffnen', 'score']],
     ['Einfach oder Profi', `**Einfach** hat fertige Übungsarten zum Antippen:
 
 - **Anhören**: Alles spielt, du hörst zu.
@@ -208,6 +215,7 @@ Der Knopf daneben gibt den Anfangston an.`, ['Üben öffnen', 'score']],
 - **Mitsingen**: Deine Stimme führt laut, die anderen spielen leise. Cantoro hört dir zu.
 - **Ohne Hilfe singen**: Nur die anderen Stimmen spielen.
 - **Schwere Stelle**: kurze Schleife, die von selbst schneller wird.
+- **Dirigieren**: Du schlägst den Takt, alle folgen dir.
 - **Am Klavier: Ton für Ton**: Die Noten warten auf deine Taste.
 - **Am Klavier: Im Takt**: Du spielst mit, Treffer werden gezählt.
 
@@ -232,7 +240,8 @@ Mit Metronom und beim Mitspielen bleibt das Tempo gerade.`],
     ['Wie ein Orchester klingen', `**Lautstärke → Klang je Stimme** gibt jeder Stimme ein eigenes Instrument. Oben stehen fertige Besetzungen: **Streicher**, **Holzbläser**, **Blechbläser**, **Orchester**, **Chor** oder **Nach dem Namen** (Violine klingt nach Violine). Danach kannst du jede Stimme einzeln ändern und mit dem Pfeil anhören.
 
 - **Im Raum verteilen** setzt jede Stimme an ihren Platz, wie auf der Bühne. Mit Kopfhörern hörst du es am besten.
-- „pizz.“, „arco“, „con sord.“ und „senza sord.“ in den Noten klingen von selbst so.
+- „pizz.“, „arco“, „con sord.“, „senza sord.“, „sul pont.“, „sul tasto“, „gestopft“ und Tremolo (drei Striche am Hals) in den Noten klingen von selbst so.
+- **Raum**: Probenraum, Konzertsaal, Kirche oder Dom. „Wie eingestellt“ nimmt den Raum aus **Einstellungen → Klang**; wie stark er klingt, regelt dort „Hall“.
 - Im Notensatz heißt es **Stück → Klang der Stimmen**. Dort gehört die Wahl zum Stück und wird mitgespeichert.
 - Eigene SoundFonts (Einstellungen → Klang) stehen auch in der Auswahl.`],
     ['Größe und Seitenformat', 'Unten stellst du Größe, Seitenbreite, Takte je Zeile und Zeilen je Seite ein. Mit zwei Fingern zoomst du jederzeit. **Pausierende Stimmen ausblenden** lässt Stimmen weg, die eine ganze Zeile lang Pause haben; sobald sie wieder singen, sind sie da. Beim ersten Öffnen fragt Cantoro danach. Zeilen zum Klatschen stehen immer nur dort, wo geklatscht wird. Dort gibt es auch Notennamen in den Köpfen und farbige Noten.'],
@@ -443,8 +452,11 @@ Im Notensatz geht das auch später: **Stück → Weitere Strophen**. In der dunk
     ['Lange Dokumente', 'Jede gelesene Seite wird sofort gesichert. Nach einem Abbruch geht es unter **Weiterlesen** genau dort weiter. **Anhalten** und ✕ stoppen sofort und behalten alles. Fertige Seiten haben einen grünen Haken. Gelöscht wird erst mit **Verwerfen**.'],
     ['Nur ein PDF machen', '**Neu → Kamera** macht aus Notenblättern ein sauberes PDF: gerade, zugeschnitten, ohne Schatten. Danach fragt die App, ob die Noten erkannt werden sollen. Das geht auch später noch.'],
     ['Aus einer Aufnahme', 'Im Notensatz unter **Eingabe** wandelst du eine Aufnahme oder Audiodatei in Noten um. Am besten geht ein einzelnes Klavier oder eine einzelne Stimme.'],
+    ['Beatbox und Schlagzeug', `Dasselbe Fenster schreibt auch Rhythmus auf. Wähle unter **Was ist zu hören?** „Beatbox“ oder „Schlagzeug“, nimm auf oder wähle eine Datei.
+
+Beim Beatboxen erkennt Cantoro große Trommel („bumm“), Hi-Hat („ts“, lang = offen) und Snare („ka“). Klappt es nicht gut, tippe auf **Meine Klänge zeigen** und mache jeden Klang viermal vor. Hilfreich: gleichmäßiges Tempo, wenig Hall, keine Musik im Hintergrund.`],
   ] },
-  { id: 'arr', ico: 'spark', name: 'Arrangieren', sub: 'Für Chor, Klavier oder Ensemble setzen', tab: 'arrange', items: [
+  { id: 'arr', ico: 'spark', name: 'Arrangieren', sub: 'Für Chor, Klavier, Ensemble oder Orchester setzen', tab: 'arrange', items: [
     ['Ein Stück neu setzen', `1. **Editor → Arrangieren**, Stück wählen.
 2. Besetzung und Stil wählen, zum Beispiel vierstimmiger Chor, klassisch.
 3. Anhören. Der Cursor läuft in den Noten und im Bild mit, Antippen springt.
@@ -454,6 +466,9 @@ Im Notensatz geht das auch später: **Stück → Weitere Strophen**. In der dunk
 Hat das Stück noch keine Akkorde und ist die Melodie ein ruhiges Kirchenlied, bekommt der Chor Akkorde wie in einem Bach-Choral: je Schlag einen, mit eigener Basslinie. Unter **Akkorde → Neu finden** kannst du das auch selbst wählen oder ruhigere Akkorde nehmen.
 
 Akkorde lassen sich ändern, Stimmen beim Anhören stumm schalten.`, ['Arrangieren öffnen', 'arrange']],
+    ['Für Orchester', `Im Reiter **Orchester** wird aus einer Melodie oder einem Chorsatz eine Partitur: kleines oder großes Orchester, Chor mit Orchester oder Chor mit Streichern.
+
+Die Klangfarben wechseln von Abschnitt zu Abschnitt: mal Streicher mit einem Solobläser, mal alle zusammen. Mit **Verlauf** bestimmst du, wo es groß wird. Klarinette, Horn und Trompete stehen gleich in ihrer Stimmung.`, ['Arrangieren öffnen', 'arrange']],
   ] },
   { id: 'audio', ico: 'wave', name: 'Audio bearbeiten', sub: 'Aufnehmen, schneiden, Spuren mischen', tab: 'audio', items: [
     ['Loslegen', `**Editor → Audio**. Eine Audiodatei öffnen, aufnehmen, eine Aufnahme aus der App nehmen oder die **Stimmen eines Stücks** laden: Dann spielt die App jede Stimme auf eine eigene Spur, und du kannst dazu singen.
