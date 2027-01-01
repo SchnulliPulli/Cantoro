@@ -50,6 +50,7 @@ export class PitchInput {
     this.listeners = new Set();
     this.a4 = 440;
     this.minClarity = 0.86;
+    this.past = null; // pastSpeaker in eigenton.js
     this.gate = 0.008; // quieter than this is silence
     this.history = []; // recent midiFloat
     this.stableMidi = null;
@@ -77,7 +78,7 @@ export class PitchInput {
   }
 
   stop() {
-    this.running = false;
+    this.running = false; if (this.past) this.past.drop();
     cancelAnimationFrame(this.raf);
     try { this.src?.disconnect(); } catch (e) { /* ignore */ }
     this.stream?.getTracks().forEach((t) => t.stop());
@@ -93,9 +94,9 @@ export class PitchInput {
     if (!this.running) return;
     this.raf = requestAnimationFrame(() => this.loop());
     this.analyser.getFloatTimeDomainData(this.buf);
-    const { freq, clarity, rms } = detectPitch(this.buf, this.ctx.sampleRate, 60, 1400, this.gate);
+    const { freq, clarity, rms, least = this.minClarity } = (this.past && this.past.hear(this.stream)) || detectPitch(this.buf, this.ctx.sampleRate, 60, 1400, this.gate); // past: without the app's own sound
     const t = performance.now();
-    if (freq > 0 && clarity >= this.minClarity) {
+    if (freq > 0 && clarity >= least) {
       const mf = this.midiOf(freq);
       this.history.push(mf);
       if (this.history.length > 5) this.history.shift();

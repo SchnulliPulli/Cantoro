@@ -1,6 +1,11 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 248, items: [
+    'Üben, Mitsingen: Die App hält ihren eigenen Lautsprecher nicht mehr für deine Stimme. Das passierte vor allem bei Chor, Streichern, Orgel und anderen Klängen, die nicht verklingen, und bei Bluetooth-Lautsprechern.',
+    'In den ersten Sekunden lernt die App deinen Lautsprecher kennen. Ist sie bei einem Ton unsicher, zählt er nicht, weder als getroffen noch als Fehler.',
+    'Auch „Ton für Ton“ mit dem Mikrofon wartet jetzt auf deinen Ton und nicht auf den der Begleitung.',
+  ] },
   { v: 247, items: [
     'Noten erkennen: Handschrift im Blatt. Was jemand mit farbigem Stift, zartem Bleistift oder in der App ins Blatt geschrieben hat (Gabeln, Bögen, Atemzeichen, Dynamik, Wörter), findet Cantoro beim Lesen. In der Prüfung zeigt „Handschrift im Blatt“ jede Stelle, und du wählst, was in die Noten soll.',
     'Noten erkennen: Rote oder blaue Eintragungen stören das Lesen der gedruckten Noten nicht mehr.',

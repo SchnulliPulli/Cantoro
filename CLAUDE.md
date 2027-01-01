@@ -156,6 +156,8 @@ Nichts darf das Handy länger als etwa eine halbe Sekunde blockieren. `js/nachze
 ## Mikrofon
 Immer über `openMic()` in `js/mikro.js` öffnen, nie direkt: iPhone und iPad erlauben die Aufnahme nur, wenn vorher die Art der Tonausgabe umgestellt wird. Danach bekommt der Player dort einen neuen `AudioContext` (`fresh` in `js/audio.js`), weil der alte stumm bleiben kann: `engine.ctx` also immer erst nach `openMic()` holen (Test: `node tests/mikro.test.mjs`).
 
+Hört das Mikrofon in Üben zu, während die App spielt, dann immer über `js/eigenton.js` (`openEar`, für `js/pitch.js` `pastSpeaker`): Der eigene Ton wird abgezogen, die Ausgabe ist solange mono (zwei verschiedene Kanäle lassen sich nicht herausrechnen). `js/echo.js`: `doubt` schätzt, wie viel eigener Ton noch übrig sein kann, `onsets` findet die Verzögerung an den Einsätzen (gehaltene Klänge, Bluetooth); `doubtful` in `js/mitsing.js`: Töne, die am Anfang nicht zählen. Immer auch mit gehaltenen Klängen und „niemand singt“ prüfen (Test: `node tests/mitsing.test.mjs`).
+
 ## Freie Noten (IMSLP)
 `js/imslp.js` (Suche, Ausgaben, Karte „PDF geladen?“). IMSLP antwortet anderen Seiten nicht, darum fragt der Worker (`cloudflare/worker.js`, `/noten` und `/noten/werk`); kennt er das noch nicht, sucht die App bei Wikidata. Die PDFs selbst nie über den Worker laden: Die Bedingungen müssen auf imslp.org bestätigt werden.
 

@@ -255,7 +255,7 @@ Mit Metronom und beim Mitspielen bleibt das Tempo gerade.`],
 3. Das Mikrofon erlauben, wenn der Browser fragt.
 4. Start drücken und singen.
 
-Cantoro spielt über den Lautsprecher und hört gleichzeitig zu. Mit Kopfhörern ist die Erkennung am sichersten.`, ['Üben öffnen', 'score']],
+Cantoro spielt über den Lautsprecher, hört gleichzeitig zu und zieht den eigenen Ton ab. In den ersten Sekunden lernt es deinen Lautsprecher kennen; unsichere Töne zählen dann nicht. Solange das Mikrofon zuhört, klingt alles in Mono, damit das sicher geht. Mit Kopfhörern ist die Erkennung am sichersten.`, ['Üben öffnen', 'score']],
     ['Zu mehreren singen', `Bei „Meine Stimme“ **Mehrere zusammen …** wählen und bis zu vier Stimmen ankreuzen. Alle singen in dasselbe Mikrofon. Cantoro sucht im Klang nach jedem erwarteten Ton und zeigt am Ende für jede Stimme ein eigenes Ergebnis.
 
 - Cantoro hört, ob ein Ton da ist und stimmt, aber nicht, **wer** ihn singt.

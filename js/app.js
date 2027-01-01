@@ -12,6 +12,7 @@ import { listFonts, addFont, saveFont, removeFont, offlineState, keepAll, soundF
 import { ROOMS, roomOf } from './raum.js';
 import { conductPad } from './dirigieren.js';
 import { PitchInput } from './pitch.js';
+import { pastSpeaker } from './eigenton.js';
 import { transposeXML, keyName } from './transpose.js';
 import { Keyboard } from './keyboard.js';
 import { noteName, chordName, isBlack, INTERVALS } from './theory.js';
@@ -3217,6 +3218,7 @@ $('menu').onclick = async (e) => {
 
 // ---------------- microphone input (pitch) ----------------
 const pitch = new PitchInput();
+pitch.past = pastSpeaker(engine, () => activeTab === 'score'); // in Üben the app plays along
 pitch.a4 = settings.a4;
 async function setMic(on) {
   if (on && !pitch.running) {

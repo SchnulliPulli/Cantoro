@@ -22,6 +22,13 @@ export function deviation(f, note, { hz = (m) => 440 * 2 ** ((m - 69) / 12), oct
   if (others.some((m) => m !== note && Math.abs(fold(1200 * Math.log2(f.f / hz(m)))) < 35) && f.lev < 0.6 * (f.y || 0)) return null; return cents(f.f);
 }
 
+/** in the first seconds the app does not know its own loudspeaker well: a weak tone then may be a rest of it. Such a note does not
+ *  count, neither as hit nor as mistake. F: frames with age (s, how long the speaker has been learned) and delay */
+export function doubtful(F) {
+  const l = F.filter((f) => f.age != null && f.y > 0); if (!l.length) return false; const age = mid(l.map((f) => f.age)), late = mid(l.map((f) => f.delay || 0)) > 0.2; // Bluetooth: until the delay was found nothing could be learned
+  return (late && age < 2) || (age < (late ? 8 : 3.5) && mid(l.map((f) => f.lev / f.y)) < 0.45);
+}
+
 /** the verdict on one note. F: the frames from its beginning to its end; n: { m, a, b } in seconds. o.ask(f, n): another way to find the cents */
 export function judge(F, n, o = {}) {
   const L = LEVELS[o.level] || LEVELS.normal, len = n.b - n.a, lead = Math.min(0.12, len * 0.3), D = o.ask ? F.map((f) => [f.t, o.ask(f, n)]).filter((x) => x[1] !== undefined) : F.map((f) => [f.t, deviation(f, n.m, { ...o, others: n.others })]), core = D.filter(([t]) => t >= n.a + lead && t <= n.b - Math.min(0.05, len * 0.1)), v = core.filter((x) => x[1] != null && x[1] !== 'mix');
