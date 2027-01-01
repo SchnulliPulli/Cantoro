@@ -1,6 +1,12 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 249, items: [
+    'Noten erkennen: Chorsätze, in denen sich Stimmen teilen oder zwei Chöre singen. Eine Zeile, die für mehrere Stimmen gedruckt ist, bekommen jetzt alle, zum Beispiel Sopran 1 und 2 oder Tenor und Bass. Kommt auf einer Seite eine Zeile dazu, geht keine Stimme mehr verloren.',
+    'Üben, Mitsingen: Stehen zwei Stimmen in einer Zeile, bekommt die untere auch die Takte, die für beide nur einmal gedruckt sind.',
+    'Noten erkennen: Tonartwechsel mitten in der Zeile, Tempowechsel wie „♩ = 120“, mehr Akkorde und Silben. Hinweise wie „opt.: some tenors“ landen nicht mehr im Liedtext, und ein Deckblatt stört Titel und Tempo nicht mehr.',
+    'Akkorde mit „sus“ stimmen jetzt: Gsus4 wurde bisher als Ges gelesen, beim Erkennen und beim Eintippen.',
+  ] },
   { v: 248, items: [
     'Üben, Mitsingen: Die App hält ihren eigenen Lautsprecher nicht mehr für deine Stimme. Das passierte vor allem bei Chor, Streichern, Orgel und anderen Klängen, die nicht verklingen, und bei Bluetooth-Lautsprechern.',
     'In den ersten Sekunden lernt die App deinen Lautsprecher kennen. Ist sie bei einem Ton unsicher, zählt er nicht, weder als getroffen noch als Fehler.',

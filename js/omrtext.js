@@ -350,7 +350,7 @@ export function sameRow(a, b, S) {
   return n > 11 && n > Math.min(...[a, b].map((l) => l.reduce((t, q) => t + letters(q.t), 0))) * 0.6 && s > n * 0.42;
 }
 const letters = (t) => (t.match(/\p{L}/gu) || []).length;
-const TEMPO = /^(sehr|molto|poco|non|un|ziemlich|etwas|nicht|zu|grave|largo|larghetto|lento|adagio|andante|andantino|moderato|allegretto|allegro|vivace|vivo|presto|prestissimo|maestoso|langsam|schnell|rasch|mäßig|mässig|massig|bewegt|ruhig|feierlich|lebhaft|frisch|innig|zart|getragen|fließend|sostenuto|cantabile|con|moto|ma|assai|e|und|troppo|quasi|tempo|marcia|di|mit|swing|slow|fast|medium|ballad|sanft|leicht|kräftig|gehend|zügig|assai|giusto|comodo|espressivo|dolce)$/i;
+const TEMPO = /^(sehr|molto|poco|non|un|ziemlich|etwas|nicht|zu|grave|largo|larghetto|lento|adagio|andante|andantino|moderato|moderately|allegretto|allegro|vivace|vivo|presto|prestissimo|maestoso|langsam|schnell|rasch|mäßig|mässig|massig|bewegt|ruhig|feierlich|lebhaft|frisch|innig|zart|getragen|fließend|sostenuto|cantabile|con|moto|ma|assai|e|und|troppo|quasi|tempo|marcia|di|mit|swing|slow|fast|medium|ballad|sanft|leicht|kräftig|gehend|zügig|assai|giusto|comodo|espressivo|dolce)$/i;
 // "Adagio(♩" is read as one word
 const pure = (t) => t.split(/[(=]/)[0].replace(/[^\p{L}]/gu, '');
 /** the small note in front of "= 80": 1 = quarter, 0.5 = eighth (a flag to the right of its stem), 2 = half (hollow) */
@@ -365,11 +365,12 @@ function noteUnit(c) {
   let right = 0; for (let x = st + 2; x < n.x1; x++) if (col[x][0]) right++; if (right > (st - n.x0) * 0.3) return 0.5;
   const y = Math.round(n.b - (st - n.x0) * 0.35), m = Math.round((n.x0 + st) / 2); let full = 0, all = 0; for (let x = m - 1; x <= m + 1; x++) for (let t = y - 1; t <= y + 1; t++) { all++; if (t >= 0 && t < h && ink(x, t)) full++; } return full < all * 0.3 ? 2 : 1;
 }
-const MAIN = /^(grave|largo|larghetto|lento|adagio|andante|andantino|moderato|allegretto|allegro|vivace|vivo|presto|prestissimo|maestoso|langsam|schnell|rasch|mäßig|mässig|bewegt|ruhig|feierlich|lebhaft|frisch|getragen|fließend|slow|swing|zügig|gehend)$/i;
-const BPM = { grave: 44, largo: 50, larghetto: 62, lento: 54, adagio: 66, andante: 80, andantino: 84, moderato: 100, allegretto: 112, allegro: 132, vivace: 150, vivo: 150, presto: 176, prestissimo: 196, maestoso: 84, langsam: 60, schnell: 140, rasch: 132, mäßig: 96, mässig: 96, bewegt: 116, ruhig: 72, feierlich: 72, lebhaft: 132, frisch: 124, getragen: 66, fließend: 92, slow: 66, swing: 130, zügig: 120, gehend: 80 };
+const MAIN = /^(grave|largo|larghetto|lento|adagio|andante|andantino|moderato|moderately|allegretto|allegro|vivace|vivo|presto|prestissimo|maestoso|langsam|schnell|rasch|mäßig|mässig|bewegt|ruhig|feierlich|lebhaft|frisch|getragen|fließend|slow|swing|zügig|gehend)$/i;
+const BPM = { grave: 44, largo: 50, larghetto: 62, lento: 54, adagio: 66, andante: 80, andantino: 84, moderato: 100, moderately: 100, allegretto: 112, allegro: 132, vivace: 150, vivo: 150, presto: 176, prestissimo: 196, maestoso: 84, langsam: 60, schnell: 140, rasch: 132, mäßig: 96, mässig: 96, bewegt: 116, ruhig: 72, feierlich: 72, lebhaft: 132, frisch: 124, getragen: 66, fließend: 92, slow: 66, swing: 130, zügig: 120, gehend: 80 };
 // words with a meaning for the players; OCR slips of one letter are forgiven
 const WORDS = ['cresc.', 'crescendo', 'decresc.', 'decrescendo', 'dim.', 'diminuendo', 'rit.', 'ritardando', 'ritard.', 'riten.', 'ritenuto', 'rall.', 'rallentando', 'accel.', 'accelerando', 'dolce', 'legato', 'marcato', 'espr.', 'espressivo', 'simile', 'sempre', 'staccato', 'Solo', 'Tutti', 'tenuto', 'cantabile', 'Soli', 'unis.', 'pizz.', 'arco', 'Fine', 'morendo', 'calando', 'maestoso', 'stringendo', 'rubato', 'portato', 'leggiero', 'staccatissimo'];
 const norm = (t) => t.toLowerCase().replace(/[^\p{L}]/gu, '');
+const WHO = /^(sopran(o|i|e|os)|alt(i|e|os)|tenor(s|e|es|i)|ten[öo]re|b[aä]ss(es|e|i|os)|baritone?s|bariton[ei]|m[äa]nner|frauen|women|men|ladies|girls|boys|voices|stimmen)$/i, CALL = /^(opt|optional|ossia|some|all|alle|only|nur|end|with|mit|without|ohne|einige|few|half|h[äa]lfte|div|divisi|unis|tutti|join|out|tacet|plus|and|und)$/i;
 const SIGNS = new Set(['cresc', 'crescendo', 'decresc', 'decrescendo', 'dim', 'diminuendo', 'ritardando', 'ritard', 'riten', 'ritenuto', 'rall', 'rallentando', 'accel', 'accelerando', 'espressivo', 'stringendo', 'morendo', 'calando']);
 function dist(a, b) { const d = [...Array(b.length + 1).keys()]; for (let i = 1; i <= a.length; i++) { let p = d[0]; d[0] = i; for (let j = 1; j <= b.length; j++) { const q = d[j]; d[j] = Math.min(d[j] + 1, d[j - 1] + 1, p + (a[i - 1] === b[j - 1] ? 0 : 1)); p = q; } } return d[b.length]; }
 // groups of ink the size of a small word
@@ -419,6 +420,8 @@ function heading(L, res, S, out, nums = []) {
   // key words
   const kw = [['lyricist', /^(text|worte|words|lyrics|dichtung|gedichte?|verse|poem|po[eé]sie|paroles|parole|t)\s*(und melodie|von|by|de|di|:|\.:?)+\s*/i], ['arranger', /^(satz|arr\.?|arrangement|arrangiert|bearb\.?|bearbeitung|chorsatz|s)\s*(von|by|:|\.:?|\s)+\s*/i], ['composer', /^(musik|music|melodie|weise|mel|komponist|[ck]omponie?rt|in musik gesetzt|composed|m)\s*(von|by|:|\.:?)+\s*/i]];
   for (const [k, re] of kw) { let l; while ((l = take((q) => re.test(q.t) && letters(q.t.replace(re, '')) > 3))) out[k] = (out[k] ? out[k] + ', ' : '') + l.t.replace(re, '').trim(); }
+  // "Arrangement for Vocal Spectrum by": the name stands below it
+  if (out.arranger && /\b(by|von)$/i.test(out.arranger)) { const a = L.find((l) => l.t.endsWith(out.arranger)), u = a && rest.filter((q) => q.y > a.y && q.y - a.y < S * 5 && Math.abs(q.x0 - a.x0) < S * 3 && letters(q.t) > 3).sort((x, y) => x.y - y.y)[0]; if (u) { out.arranger = name(u.t); rest = rest.filter((q) => q !== u); } else delete out.arranger; for (;;) { const v = rest.find((q) => /^revised\b.*\bby$/i.test(q.t)); if (!v) break; const w = rest.filter((q) => q.y > v.y && q.y - v.y < S * 5 && Math.abs(q.x0 - v.x0) < S * 3)[0]; rest = rest.filter((q) => q !== v && q !== w); } }
   // "componirt von" in a line of its own: the name stands in the next one. Else a well-known name says it by itself
   const under = rest.find((l) => /^(musik|[ck]omponie?rt|in musik gesetzt|composed|music)\s+(von|by)$/i.test(l.t)), who = !out.composer && ((under && rest.filter((l) => l !== under && l.y > under.y && l.y - under.y < S * 7 && l.x0 < under.x1 + S * 4 && l.x1 > under.x0 - S * 4 && letters(l.t) > 3).sort((a, b) => a.y - b.y)[0]) || rest.find((l) => /\p{L}{2,}\S*\s+\S*\p{L}{3}/u.test(l.t) && (person(l.t) || famous(l.t))));
   if (who) { out.composer = famous(who.t) || capital(name(who.t).replace(/(\p{L}{3})\.$/u, '$1')); rest = rest.filter((l) => l !== who && l !== under); }
@@ -456,6 +459,22 @@ export function fits(w, s, S) {
   let a = new Float64Array(N.length + 1);
   for (const q of w) { const b = new Float64Array(N.length + 1); b[0] = a[0] + M; for (let j = 1; j <= N.length; j++) b[j] = Math.min(b[j - 1], a[j] + M, a[j - 1] + cost(q, N[j - 1])); a = b; }
   return 1 - a[N.length] / (w.length * M);
+}
+// the same word several times on a page: one slip of the eye among them is corrected by the others
+export function mended(rows) {
+  const all = rows.flat(), low = (t) => t.toLowerCase().replace(/[^\p{L}']/gu, ''), N = (o, k) => (o[k] = (o[k] || 0) + 1);
+  for (const q of all) if (/\p{L}0|0\p{L}/u.test(q.t) && !/\d{2}|[1-9]/.test(q.t)) { q.t = q.t.replace(/0/g, 'o'); if (/^\p{Lu}\p{Lu}/u.test(q.t) && /\p{Ll}/u.test(q.t)) q.t = q.t[0] + q.t.slice(1).toLowerCase(); } // GO0d
+  if (new Set(all.map((q) => low(q.t)).filter((t) => /^(the|and|you|your|my|i'm|with|of|love|she|he|we)$/.test(t))).size > 1) for (const q of all) q.t = q.t.replace(/^(Il|ll|lI|l)(?=[^\p{L}']*$)/u, 'I');
+  for (const w of rows) w.forEach((q, i) => { const o = w[i + 1]; if (i && o && w[i - 1].hy && /^\p{L}+\.{2,3}$/u.test(q.t) && /^\p{Ll}/u.test(o.t)) { q.t = q.t.replace(/\.+$/, ''); q.hy = true; } }); // "ex- ci... ta-": dashes read as dots
+  // "ta tions" here, "ta-tions" there
+  const tied = {}, loose = {}, mid = {};
+  for (const w of rows) w.forEach((q, i) => { const o = w[i + 1], p = w[i - 1]; if (!o) return; N(q.hy ? tied : loose, low(q.t) + ' ' + low(o.t)); if (p && p.hy && q.hy) N((mid[low(p.t) + ' ' + low(o.t)] = mid[low(p.t) + ' ' + low(o.t)] || {}), low(q.t)); });
+  for (const w of rows) w.forEach((q, i) => {
+    const o = w[i + 1], p = w[i - 1]; if (!o) return; const k = low(q.t) + ' ' + low(o.t);
+    if (!q.hy && tied[k] > 1 && tied[k] > (loose[k] || 0) * 2 && /^\p{L}+(\.{2,3})?$/u.test(q.t) && /^\p{Ll}/u.test(o.t)) { q.hy = true; q.t = q.t.replace(/\.+$/, ''); }
+    const m = p && p.hy && mid[low(p.t) + ' ' + low(o.t)]; if (!m) return; const [t, n] = Object.entries(m).sort((a, b) => b[1] - a[1])[0], me = low(q.t);
+    if (t !== me && !(q.c > 80) && n > 2 && n > (m[me] || 0) * 3 && t.length === me.length && [...t].filter((c, j) => c !== me[j]).length === 1) { q.t = t; q.hy = true; }
+  });
 }
 // stems, ledger lines and beams above the notes, read as letters: "NI I KI E NI", "l l al r n"
 export const scraps = (w) => { const L = w.map((q) => q.t.replace(/[^\p{L}]/gu, '')).filter(Boolean); return L.length > 2 && L.filter((t) => t.length > 2).length < L.length * 0.3 && L.filter((t) => t.length < 2 || t === t.toUpperCase()).length > L.length * 0.6; };
@@ -561,6 +580,30 @@ async function outside(out, res, st, full, k, S, S0, z, scale, A0, T) {
   out.stanzas = [...(out.stanzas || []), ...all].sort((a, b) => (a.no && b.no ? a.no - b.no : 0));
   const inB = (x, y) => all.some((b) => x > b.x0 && x < b.x1 && y > b.y0 && y < b.y1); out.marks = out.marks.filter((q) => !inB(q.x + 1, q.y));
 }
+// what is printed in front of every line ("S", "A1", "Tenor"): the small pieces of ink left of the staves, without brackets. All of a
+// page stand side by side in one picture: single letters are read far better in a row, and it costs only one reading
+export async function margin(res) {
+  const fixed = res.full, full = fixed && fixed.raw ? { gray: fixed.raw, w: fixed.w, h: fixed.h } : fixed, out = {}; if (!full || !full.gray) return out; const k = res.img.w / full.w, S = res.S / k, L = [];
+  for (const i of res.systems.flatMap((sy) => sy.staves)) {
+    const s = res.staves[i], b = Math.floor(s.left / k - S * 0.25), a = Math.max(0, Math.round(b - S * 13)), t = Math.max(0, Math.round(s.pts[0].t / k - S * 1.3)), u = Math.min(full.h, Math.round(s.pts[0].b / k + S * 1.3)), w = b - a, h = u - t; if (w < S || h < S * 4) continue;
+    const g = new Uint8Array(w * h), q = []; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const v = full.gray[(t + y) * full.w + a + x]; g[y * w + x] = v; if (!((x + y) % 5)) q.push(v); } q.sort((m, n) => m - n); const paper = q[Math.floor(q.length * 0.8)], ink = q[Math.floor(q.length * 0.005)]; if (paper - ink < 50) continue; const T = paper - (paper - ink) * 0.45;
+    // pieces of ink that hang together
+    const on = new Uint8Array(w * h), C = []; for (let p = 0; p < w * h; p++) { if (on[p] || g[p] >= T) continue; const st = [p]; on[p] = 1; let x0 = w, x1 = 0, y0 = h, y1 = 0, n = 0; while (st.length) { const o = st.pop(), x = o % w, y = (o - x) / w; n++; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; for (let dy = -1; dy < 2; dy++) for (let dx = -1; dx < 2; dx++) { const X = x + dx, Y = y + dy, r = Y * w + X; if (X >= 0 && Y >= 0 && X < w && Y < h && !on[r] && g[r] < T) { on[r] = 1; st.push(r); } } } C.push({ x0, x1, y0, y1, n }); }
+    const B = C.filter((c) => c.y1 - c.y0 < S * 2.8 && c.y0 > 0 && c.y1 < h - 1 && c.x0 > 0 && c.n > S * 0.3).sort((m, n) => n.x1 - m.x1), big = B.filter((c) => c.y1 - c.y0 > S * 0.6); if (!big.length || B.length > 40) continue;
+    const R = []; let x = big[0].x0; for (const c of B) { if (c.x1 < x - S * 2.5) break; R.push(c); x = Math.min(x, c.x0); } // what stands far from the others is no name
+    const m = { i, x0: Math.min(...R.map((c) => c.x0)), x1: Math.max(...R.map((c) => c.x1)), y0: Math.min(...R.map((c) => c.y0)), y1: Math.max(...R.map((c) => c.y1)), n: R.filter((c) => c.y1 - c.y0 > S * 0.6).length, g, w, paper }; if (m.y1 - m.y0 < S * 4) L.push(m);
+  }
+  if (!L.length) return out; const gap = Math.round(S * 2.2), H = Math.ceil(Math.max(...L.map((m) => m.y1 - m.y0))) + Math.ceil(S), rows = [[]]; let W = gap; for (const m of L) { const l = m.x1 - m.x0 + gap; if (W + l > S * 90) { rows.push([]); W = gap; } m.at = W; rows[rows.length - 1].push(m); W += l; }
+  const hs = L.map((m) => m.y1 - m.y0).sort((a, b) => a - b), z = Math.max(1, Math.min(5, 34 / Math.max(6, hs[hs.length >> 1])));
+  await Promise.all(rows.map(async (row) => {
+    const z1 = row[row.length - 1], w = z1.at + z1.x1 - z1.x0 + gap, P = { w, h: H, gray: new Uint8ClampedArray(w * H).fill(255) }; for (const m of row) { const y0 = H - Math.ceil(S / 2) - (m.y1 - m.y0); for (let y = m.y0; y <= m.y1; y++) for (let x = m.x0; x <= m.x1; x++) P.gray[(y0 + y - m.y0) * w + m.at + x - m.x0] = Math.min(255, (m.g[y * m.w + x] * 255) / m.paper); }
+    const at = row.map(() => []); for (const q of await words(cutSoft(P, 0, 0, w, H, z), 7).catch(() => [])) for (const c of q.sy) { const x = (c.x0 + c.x1) / 2, j = row.findIndex((o) => x > o.at - gap / 2 && x < o.at + o.x1 - o.x0 + gap / 2); if (j >= 0) at[j].push({ t: c.t, q }); }
+    // the places of the letters are only roughly known: one with too many next to one without any
+    row.forEach((m, j) => { if (at[j].length) return; for (const d of [1, -1]) { const o = at[j + d], r = row[j + d]; if (!o || o.length <= r.n || o.length - r.n > m.n) continue; at[j] = d > 0 ? o.splice(0, o.length - r.n) : o.splice(r.n); break; } });
+    row.forEach((m, j) => { if (at[j].length) out[m.i] = at[j].reduce((t, c, i) => t + (i && at[j][i - 1].q !== c.q ? ' ' : '') + c.t, ''); });
+  }));
+  return out;
+}
 // the words of a page; page 1 also has title, names … Everything in pixels of res.img
 export async function readTexts(res, { first = true, onProgress = null } = {}) {
   const fixed = res.full, full = fixed && fixed.raw ? { gray: fixed.raw, w: fixed.w, h: fixed.h } : fixed, out = { names: {}, marks: [], lyr: [] }; // small letters: from the picture before its repair
@@ -598,7 +641,9 @@ export async function readTexts(res, { first = true, onProgress = null } = {}) {
     const B = B0.filter((q) => q.y0 > (yT - S * 5.6) * k);
     for (const q of [...A, ...B]) if (q.c > 70 && q.y1 < yT * k && !T.some((o) => o.c > 40 && o.x0 < q.x1 && o.x1 > q.x0 && o.y0 < q.y1 && o.y1 > q.y0)) T.push(q);
     // numbers after "=": the metronome mark
-    const near = T.filter((q) => q.y1 > (yT - S * 7) * k), eq = near.map((q) => q.t).join(' ').match(/=\s*(?:ca\.?\s*)?(\d{2,3})\b/);
+    const near = T.filter((q) => q.y1 > (yT - S * 13) * k), eq = near.map((q) => q.t).join(' ').match(/=\s*(?:ca\.?\s*)?(\d{2,3})\b/);
+    // "(two eighths = quarter and eighth with a 3)" behind it: swing. What is read there are brackets and a second "="
+    { const n = eq && near.find((q) => new RegExp('(^|\\D)' + eq[1] + '$').test(q.t)), mid = (q) => (q.y0 + q.y1) / 2, R = n ? near.filter((q) => q.x0 > n.x1 && q.x0 - n.x1 < S0 * 16 && Math.abs(mid(q) - mid(n)) < S0 * 1.2) : []; if (R.some((q) => q.t.includes('=')) && near.some((q) => /^-?3-?$/.test(q.t) && q.x0 > n.x1 && q.x0 - n.x1 < S0 * 16 && mid(n) - mid(q) > S0 * 0.5 && mid(n) - mid(q) < S0 * 3.5)) { out.swing = true; for (const q of R) T.splice(T.indexOf(q), 1); } }
     // a capital I without serifs is read as a stroke ("All | Ask of You")
     for (const q of T) if (/^[|lI!]$/.test(q.t) && q.c > 50 && T.some((o) => o !== q && letters(o.t) > 1 && Math.abs(o.x0 - q.x1) < S0 * 2.5 && Math.abs((o.y0 + o.y1) / 2 - (q.y0 + q.y1) / 2) < S0 && q.y1 - q.y0 > (o.y1 - o.y0) * 0.8 && q.y1 - q.y0 < (o.y1 - o.y0) * 1.25) && T.some((o) => o.x1 < q.x0 && q.x0 - o.x1 < S0 * 2.5 && letters(o.t) > 1 && Math.abs((o.y0 + o.y1) / 2 - (q.y0 + q.y1) / 2) < S0)) q.t = 'I';
     heads = rows(T.filter((q) => q.c > 40 && !/^[^\p{L}\p{N}©/&–-]+$/u.test(q.t)), S0);
@@ -624,6 +669,7 @@ export async function readTexts(res, { first = true, onProgress = null } = {}) {
     // "Basso I I": one stroke too many, or a II torn apart – the other names tell
     for (const i of Object.keys(out.names)) { const m = /^(.*\p{L}) I I$/u.exec(out.names[i]); if (m) out.names[i] = m[1] + (Object.values(out.names).includes(m[1] + ' II') ? ' I' : ' II'); }
   }
+  if (res.systems.some((sy) => sy.staves.length > 1)) out.rim = await margin(res).catch((e) => (console.warn('Namen am Rand:', e), {}));
   // a full score: which instrument every line is, on every page (js/omrpartitur.js)
   if (res.systems.some((sy) => sy.staves.length >= 7)) {
     const z2 = Math.max(1, Math.min(3, 34 / S)), rows = {}; await Promise.all(res.systems.map(async (sy) => {
@@ -653,6 +699,14 @@ export async function readTexts(res, { first = true, onProgress = null } = {}) {
   }
   try { out.parts = await partHeads(); out.tempi = await tempoWords(out.parts.filter((p) => p.tempo).map((p) => p.tempo)); { const t = out.tempi.find((q) => !q.sys && q.sure); if (first && t && out.tempoText && pure(out.tempoText.split(' ')[0]) === pure(t.t.split(' ')[0])) out.bpm = t.bpm; /* an eighth or a half in front of the number */ } out.parts.forEach((p) => { delete p.tempo; }); } catch (e) { console.warn('Teile:', e); }
   const used = new Set();
+  // "opt.: + some tenors", "tenors end", "alle Männer": who sings here. Such words are no lyrics
+  for (const q of A) {
+    if (used.has(q) || q.c < 45 || !WHO.test(pure(q.t))) continue; const y = (q.y0 + q.y1) / 2, row = [q], fit = (o) => !used.has(o) && o !== q && o.c > 20 && Math.abs((o.y0 + o.y1) / 2 - y) < S0 * 0.9;
+    for (const dir of [-1, 1]) for (;;) { const e = dir < 0 ? row[0] : row[row.length - 1], o = A.find((t) => fit(t) && !row.includes(t) && (dir < 0 ? e.x0 - t.x1 < S0 * 2.6 && e.x0 > (t.x0 + t.x1) / 2 : t.x0 - e.x1 < S0 * 2.6 && t.x0 > (e.x0 + e.x1) / 2) && (CALL.test(pure(t.t)) || WHO.test(pure(t.t)) || !letters(t.t))); if (!o) break; if (dir < 0) row.unshift(o); else row.push(o); }
+    if (!row.some((o) => CALL.test(pure(o.t)) && !WHO.test(pure(o.t)))) continue; for (const o of row) used.add(o); let read = row; // a word between them is easily missed: the whole line once more
+    try { const a = row[0], b = row[row.length - 1], h = S * 1.1, l = (await words(cut(full, a.x0 / k - S * 0.6, y / k - h, b.x1 / k + S * 0.6, y / k + h, z * 1.3), 7)).filter((o) => o.c > 20); if (letters(l.map((o) => o.t).join('')) >= letters(row.map((o) => o.t).join('')) && l.every((o) => letters(o.t) < 3 || CALL.test(pure(o.t)) || WHO.test(pure(o.t)))) read = l; } catch (e) { /* as it was */ }
+    const t = read.map((o) => o.t).join(' ').replace(/^[^\p{L}+(]+|[^\p{L}.)]+$/gu, ''); if (t) out.marks.push({ x: row[0].x0, y, t: t.slice(0, 40), who: true });
+  }
   for (const q of A) { const w = q.c > 20 && known(q.t); if (w && !/^fine\b/i.test(w)) { used.add(q); const y = (q.y0 + q.y1) / 2, b = A.find((o) => o !== q && /^(poco|molto|sempre|un)$/i.test(pure(o.t)) && q.x0 - o.x1 < S0 * 1.6 && q.x0 > o.x1 - S0 * 0.3 && Math.abs((o.y0 + o.y1) / 2 - y) < S0 * 0.8); if (b) used.add(b); out.marks.push({ x: b ? b.x0 : q.x0, y, t: b && /^(rit|rall|accel|cresc|dim|decresc)/.test(w) ? pure(b.t).toLowerCase() + ' ' + w : w }); }
     // "a tempo"
     if (q.c > 30 && /^a?\s?tempo$/i.test(pure(q.t))) { const y = (q.y0 + q.y1) / 2, b = /^a/i.test(q.t) ? q : A.find((o) => /^[a@]$/i.test(o.t) && q.x0 - o.x1 < S0 * 1.6 && q.x0 > o.x1 - S0 * 0.3 && Math.abs((o.y0 + o.y1) / 2 - y) < S0); if (b) { used.add(q); used.add(b); out.marks.push({ x: b.x0, y, t: 'a tempo' }); } } }
@@ -683,6 +737,12 @@ export async function readTexts(res, { first = true, onProgress = null } = {}) {
         O.push({ sys: i, x: q.x0, t: row.map((o) => o.t.split(/[(=]/)[0].replace(/[^\p{L}.]/gu, '')).join(' '), bpm: bpm || BPM[t.toLowerCase()], ...(bpm ? { sure: true } : {}) });
       }
     }
+    // a metronome mark without any word ("♩ = 120"): a number behind a "=", high above the first line. Looked at once more, larger
+    for (const [i, sy] of res.systems.entries()) {
+      const s = st[sy.staves[0]], up = (q) => (s.topAt((q.x0 + q.x1) / 2) - q.y1) / S0, N = A.filter((q) => up(q) > 0.6 && up(q) < 9 && q.x0 > s.left - S0 && q.x1 < s.right + S0).sort((a, b) => a.x0 - b.x0);
+      for (const q of N) { const m = /(?:^|=\s*)(\d{2,3})[).]?$/.exec(q.t); if (!m || +m[1] < 30 || +m[1] > 240) continue; const y = (q.y0 + q.y1) / 2, e = q.t.includes('=') ? q : N.find((o) => o !== q && /=$/.test(o.t) && q.x0 - o.x1 < S0 * 2 && q.x0 - o.x1 > -S0 * 0.3 && Math.abs((o.y0 + o.y1) / 2 - y) < S0); const a = e ? e.x0 : q.c > 80 && q.x0 > s.left + S0 * 5 ? q.x0 - S0 * 3.4 : null; if (a == null || O.some((o) => o.sys === i && (Math.abs(o.x - a) < S0 * 16 || (a > o.x && a - o.x < S0 * 50 && o.t && o.bpm === +m[1])))) continue; // the number behind "Molto sostenuto"
+        const strip = cut(full, a / k - S * 3, y / k - S * 1.6, q.x1 / k + S * 0.7, y / k + S * 1.5, z * 1.3), unit = strip ? noteUnit(strip) : 1, n = /[=:–-]\s*(\d{2,3})\b/.exec((await words(strip, 7)).map((o) => o.t).join(' ')); if (n && n[1] === m[1]) O.push({ sys: i, x: a - S0, t: '', bpm: Math.max(20, Math.round(+m[1] * unit)), sure: true }); }
+    }
     return O;
   }
   const last = Math.max(...st.map((s) => s.bottom)), foot = rows(A.filter((q) => q.y0 > last + S0 * 2 && q.c > 50), S0);
@@ -706,9 +766,34 @@ export async function readTexts(res, { first = true, onProgress = null } = {}) {
         const pic = strip(s, f.d, Math.max(S * 1.15, (h / k) * 0.8)), more = (await words(pic, 11, 'ABCDEFGHabdgijmnsu#0123456789/()+-.N')).map((q) => ({ ...q, t: chordOf(q.t) })).filter((q) => q.t && q.c > 25);
         for (const q of more) { const o = W.find((w) => w.x0 < q.x1 && w.x1 > q.x0); if (!o) { if (q.c > 55 && q.t.length > 1 && !f.all.some((w) => w.q.x0 < q.x1 && w.q.x1 > q.x0 && w.q.c > 60)) W.push(q); } else if (q.c > o.c + 6 || (q.c > o.c - 10 && q.t.length > chordOf(o.t).length)) { W = W.filter((w) => !(w.x0 < q.x1 && w.x1 > q.x0)); W.push(q); } }
       } catch (e) { console.warn('Akkorde:', e); }
+      W = await islandsOf(s, f.d, h, W, f.all.map((o) => o.q)).catch((e) => (console.warn('Akkorde:', e), W));
       W.sort((a, b) => a.x0 - b.x0); (out.chords = out.chords || []).push(...W.map((q) => { const x = (q.x0 + q.x1) / 2; return { x: q.x0, y: s.topAt(x) - f.d * S0, t: chordOf(q.t), staff: f.i }; }).filter((q) => q.t !== 'N.C.')); rowsOfChords.push(f);
       for (const o of f.all) used.add(o.q);
-    } }
+    }
+    // a system whose few chords were not enough: when the others have them above their first line, it has them, too
+    { const sureRow = rowsOfChords.some((f) => !f.j); for (const sy of res.systems) {
+      const i = sy.staves[0]; if (rowsOfChords.some((f) => f.i === i)) continue; const f = found.find((q) => q.i === i), D = rowsOfChords.filter((q) => !q.j).map((q) => q.d).sort((a, b) => a - b), d = f ? f.d : D[D.length >> 1], n = { ok: 0, all: 0 }; if (d == null) continue;
+      const W = await islandsOf(st[i], d, S0 * 1.2, [], [], n).catch(() => []); if (W.length < (sureRow ? 2 : 3) || n.ok < n.all * 0.7) continue; (out.chords = out.chords || []).push(...W.map((q) => ({ x: q.x0, y: st[i].topAt((q.x0 + q.x1) / 2) - d * S0, t: q.t, staff: i })).filter((q) => q.t !== 'N.C.')); rowsOfChords.push({ i, j: 0, d, l: [], all: [], sure: 1 }); for (const q of f ? f.all : []) used.add(q.q);
+    } } }
+  // single letters in a wide row ("A   D/A   G") are easily missed: the pieces of ink in the row are put close together and read once more
+  async function islandsOf(s, d, h, W, all, count = null) {
+    const half = Math.max(S * 1.2, (h / k) * 1.05), x0 = Math.max(0, Math.round(s.left / k - S)), x1 = Math.min(full.w, Math.round(s.right / k + S)), w = x1 - x0, H = Math.ceil(half * 2), g = new Uint8ClampedArray(w * H).fill(255), v = [];
+    for (let x = 0; x < w; x++) { const c = Math.round((s.topAt((x + x0) * k) - d * S0) / k - half); for (let y = 0; y < H; y++) { const Y = c + y; if (Y >= 0 && Y < full.h) { g[y * w + x] = full.gray[Y * full.w + x + x0]; if (!((x + y) % 7)) v.push(g[y * w + x]); } } }
+    v.sort((a, b) => a - b); const paper = v[Math.floor(v.length * 0.8)], ink = v[Math.floor(v.length * 0.004)]; if (!(paper - ink > 50)) return W; const T = paper - (paper - ink) * 0.45, on = new Uint8Array(w * H), C = [];
+    for (let p = 0; p < w * H; p++) { if (on[p] || g[p] >= T) continue; const l = [p], c = { x0: w, x1: 0, y0: H, y1: 0 }; on[p] = 1; while (l.length) { const o = l.pop(), x = o % w, y = (o - x) / w; if (x < c.x0) c.x0 = x; if (x > c.x1) c.x1 = x; if (y < c.y0) c.y0 = y; if (y > c.y1) c.y1 = y; for (let b = -1; b < 2; b++) for (let a = -1; a < 2; a++) { const X = x + a, Y = y + b, r = Y * w + X; if (X >= 0 && Y >= 0 && X < w && Y < H && !on[r] && g[r] < T) { on[r] = 1; l.push(r); } } } if (c.y0 > 0 && c.y1 < H - 1 && c.x1 - c.x0 < S * 2.2) C.push(c); }
+    C.sort((a, b) => a.x0 - b.x0); const I = []; for (const c of C) { const o = I[I.length - 1]; if (o && c.x0 - o.x1 < S * 0.75) { o.x1 = Math.max(o.x1, c.x1); o.y0 = Math.min(o.y0, c.y0); o.y1 = Math.max(o.y1, c.y1); } else I.push({ ...c }); }
+    const P = I.filter((o) => o.y1 - o.y0 > S * 0.65 && o.x1 - o.x0 < S * 7); if (!P.length || P.length > 60) return W; const gap = Math.round(S * 1.8), rows = [[]]; let at = gap; for (const o of P) { const l = o.x1 - o.x0 + gap; if (at + l > S * 50) { rows.push([]); at = gap; } o.at = at; rows[rows.length - 1].push(o); at += l; }
+    const got = (await Promise.all(rows.map(async (row) => {
+      const z1 = row[row.length - 1], ww = z1.at + z1.x1 - z1.x0 + gap, n = { w: ww, h: H, gray: new Uint8ClampedArray(ww * H).fill(255) }; for (const o of row) for (let y = o.y0; y <= o.y1; y++) for (let x = o.x0; x <= o.x1; x++) n.gray[y * ww + o.at + x - o.x0] = Math.min(255, (g[y * w + x] * 255) / paper);
+      const R = await words(cutSoft(n, 0, 0, ww, H, Math.max(1, Math.min(4, 34 / S))), 7); /* with a list of letters it gives up on such a row */ return row.map((o) => { const q = R.filter((r) => { const x = (r.x0 + r.x1) / 2; return x > o.at - gap / 2 && x < o.at + o.x1 - o.x0 + gap / 2; }); return { o, raw: q.map((r) => r.t).join(''), c: q.length ? Math.min(...q.map((r) => r.c)) : 0 }; });
+    }))).flat().filter((q) => !/^\d{2,3}$/.test(q.raw)); // the number of the bar at the start
+    for (const q of got) { q.t = chordOf(q.raw === '6' ? 'G' : q.raw); if ((!q.t || /M$/.test(q.t)) && q.o.x1 - q.o.x0 > S * 1.2) { q.t = ''; q.again = true; } }
+    if (got.filter((q) => q.t).length >= got.length * 0.25) await Promise.all(got.filter((q) => q.again).slice(0, 12).map(async (q) => { const { o } = q, m = Math.round(S * 0.8), one = { w: o.x1 - o.x0 + 1 + m * 2, h: o.y1 - o.y0 + 1 + m * 2 }; one.gray = new Uint8ClampedArray(one.w * one.h).fill(255); for (let y = o.y0; y <= o.y1; y++) for (let x = o.x0; x <= o.x1; x++) one.gray[(y - o.y0 + m) * one.w + x - o.x0 + m] = Math.min(255, (g[y * w + x] * 255) / paper); const R = await words(cutSoft(one, 0, 0, one.w, one.h, Math.max(1, Math.min(5, 44 / S))), 7, 'ABCDEFGHabdgijmnsu#0123456789/()+-.N'); q.raw2 = R.map((r) => r.t).join(''); q.t = chordOf(q.raw2); q.c = R.length ? Math.min(...R.map((r) => r.c)) : 0; }));
+    if (count) { count.all = got.length; count.ok = got.filter((q) => q.t).length; }
+    const ok = got.filter((q) => q.t).length; if (ok < got.length * 0.5) return W;
+    for (const { o, t, c } of got) { if (!t) continue; const a = (o.x0 + x0) * k, b = (o.x1 + x0) * k, hit = (q) => q.x0 < b && q.x1 > a; if (W.some(hit)) continue; if (t.length < 2 && all.some((q) => hit(q) && q.c > 60 && !chordOf(q.t))) continue; W.push({ t, c, x0: a, x1: b, y0: 0, y1: h }); }
+    return W;
+  }
   function strip(s, d, half) { // the part of the page above a staff, straightened
     const x0 = Math.max(0, Math.round(s.left / k - S)), x1 = Math.min(full.w, Math.round(s.right / k + S)), w = x1 - x0, H = Math.ceil(half * 2), g = new Uint8ClampedArray(w * H).fill(255);
     for (let x = 0; x < w; x++) { const c = (s.topAt((x + x0) * k) - d * S0) / k - half; for (let y = 0; y < H; y++) { const Y = c + y, j = Math.floor(Y), f = Y - j; if (j >= 0 && j < full.h - 1) g[y * w + x] = full.gray[j * full.w + x + x0] * (1 - f) + full.gray[(j + 1) * full.w + x + x0] * f; } }
@@ -804,6 +889,7 @@ export async function readTexts(res, { first = true, onProgress = null } = {}) {
     // "letus": two words that stand side by side elsewhere on the page
     { const two = new Map(); for (const { w } of read) w.forEach((q, i) => { const o = w[i + 1]; if (o && !q.hy && /^\p{L}{2,}$/u.test(q.t) && /^\p{L}{2,}$/u.test(o.t)) { const k = (q.t + o.t).toLowerCase(), e = two.get(k) || { n: 0, l: q.t.length }; e.n++; two.set(k, e); } });
       for (const { w } of read) for (let i = w.length - 1; i >= 0; i--) { const q = w[i], e = two.get(q.t.toLowerCase()); if (!e || e.n < 2) continue; const c = q.x0 + ((q.x1 - q.x0) * e.l) / q.t.length; w.splice(i, 1, { ...q, t: q.t.slice(0, e.l), x1: c, x: (q.x0 + c) / 2, hy: false }, { ...q, t: q.t.slice(e.l), x0: c, x: (c + q.x1) / 2 }); } }
+    mended(read.map((q) => q.w));
     // the small 8 under a tenor clef is no word
     // "(poco)" and "poco rit." of the voice below, at the end of a row of syllables or alone
     for (const { c, w } of read) for (let i = w.length - 1; i >= 0; i--) { const t = w[i].t.toLowerCase(), p = /[()]/.test(t) && /^\(?\W*(p?[o0]?[co0]{1,2}o|poco|long)\)?$/.test(t), l = pure(t); if (!p && !(l === 'poco' && (!w[i + 1] || /^(ri|ra|cr|di|ac|de)/i.test(w[i + 1].t)) && w.length < 4)) continue; const n = p ? 1 : w[i + 1] ? 2 : 1; if (n > 1) { const x = w[i].x0; if (!out.marks.some((m) => Math.abs(m.x - x) < S0 * 9 && Math.abs(m.y - st[c.i].botAt(x) - c.d * S0) < S0 * 1.5)) out.marks.push({ x, y: st[c.i].botAt(x) + c.d * S0, t: 'poco rit.' }); } w.splice(i, n); }

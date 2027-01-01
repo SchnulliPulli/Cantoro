@@ -13,7 +13,7 @@ const SUFFIX = [
 ];
 
 function parseRoot(s, naming) {
-  const m = /^([A-Ha-h])(is|es|s|#|♯|b|♭)?/.exec(s);
+  const m = /^([A-Ha-h])(is|es|s(?!us)|#|♯|b|♭)?/.exec(s); // "Gsus4" is G, "Assus4" is As
   if (!m) return null;
   let L = m[1].toUpperCase(), alt = 0;
   const acc = m[2] || '';

@@ -9086,7 +9086,7 @@ async function omrRead() {
       // what was drawn in Noten on this page: known line by line. Not when the page was cut out or halved
       if (r.way && pg.from && omr.src && !pg.quad && pg.half == null) try { const D = await store.get('scores', omr.src), L = D && D.ann && D.ann[pg.from.page || 0]; if (L && L.length) { const E = (await import('./handnotiz.js')).fromApp(r, L); if (E.length) r.ink = [...(r.ink || []), ...E]; } } catch (e) { console.warn('Einzeichnungen:', e); }
       pg.seen = true; letGo(src); show(i, 0, 1); tNotes = performance.now() - t0; bad = 0;
-      const first = no === 0 || N <= 6;
+      const any = (q) => (q.staves || []).some((s) => s.H && s.H.length); pg.cover = !any(r); const first = N <= 6 || !omr.pages.slice(0, no).some((p) => !p.skip && !(p.res ? !any(p.res) : p.cover)); // the first page with notes: a cover has none
       // the words are read while the network already looks at the next page
       // (the title is looked for on every page of a short piece, so that the order can still be changed)
       const alive = () => omr.pages.includes(pg) && (omr.run === run || !!pg.pend);

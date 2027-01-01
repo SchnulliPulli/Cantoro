@@ -439,6 +439,9 @@ Takte, die nicht aufgehen, nimmt Cantoro nicht an. Auch eine KI verliest sich, s
     ['Was oft schiefgeht', `Schwierig sind unscharfe Fotos, dichte Klaviersätze, Handschrift und Gruppen wie Quintolen, wenn sie keinen gemeinsamen Balken haben. Höre das Stück nach dem Erkennen einmal an, Fehler fallen so am schnellsten auf.
 
 Mit deiner Zustimmung helfen berichtigte Takte, die Erkennung zu verbessern. Das stellst du unter Einstellungen → Datenschutz ein.`],
+    ['Chor mit geteilten Stimmen', `Teilen sich Stimmen nur auf manchen Seiten oder singen zwei Chöre, liest Cantoro die Buchstaben am Rand (S1, S2, A, T, B) und die Schlüssel.
+
+Ist eine Zeile für mehrere Stimmen gedruckt, bekommen alle ihre Noten und ihren Text.`],
     ['Partituren mit Orchester', `Ganze Partituren gehen auch. Cantoro liest auf jeder Seite die Namen am Rand und ordnet die Zeilen den richtigen Stimmen zu, auch wenn Instrumente fehlen.
 
 In der Prüfung oder unter **Partitur** wählst du **Alle Stimmen** oder **Nur die Singstimmen**. Zum Üben im Chor ist das zweite übersichtlicher und schneller.

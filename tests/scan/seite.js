@@ -68,7 +68,7 @@ export async function lesen(dateien, soll) {
   for (const hol of alle) {
     const t = performance.now(), src = await hol(), r = await recogniseSmart(src, null, null); if (src.close) src.close();
     if (r.classic) console.warn('Netz lief nicht, altes Verfahren: ' + r.classic);
-    if (r.net && r.staves.length) try { r.text = await (await import('/js/omrtext.js')).readTexts(r, { first: !rs.length || alle.length <= 6 }); } catch (e) { console.warn('Text: ' + e.message); }
+    if (r.net && r.staves.length) try { r.text = await (await import('/js/omrtext.js')).readTexts(r, { first: !rs.some((q) => q.staves.some((s) => s.H.length)) || alle.length <= 6 }); } catch (e) { console.warn('Text: ' + e.message); }
     if (r.full) r.full = { w: r.full.w, h: r.full.h }; rs.push(r); zeit.push(Math.round((performance.now() - t) / 100) / 10);
   }
   try { how = (await import('/js/omrnet.js')).how(); } catch (e) { /* altes Verfahren */ }

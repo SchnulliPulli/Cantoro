@@ -94,6 +94,10 @@ function drumStaves(xml) {
   });
   return out;
 }
+/** notes of a staff with several voices that stand there alone: the other voices, whose rest is not printed either, sing them as well (n.un) */
+export function unison(raw, voices, printed) {
+  for (const s of raw) for (const n of s.notes) { const V = voices[n.staff]; if (!V || V.length < 2 || !V.includes(n.v)) continue; const o = V.filter((v) => v !== n.v && !(printed.get(n.staff + ':' + v) || []).some(([a, b]) => a < s.ts + 1e-4 && b > s.ts + 1e-4)); if (o.length) n.un = o; }
+}
 export class ScorePlayer {
   constructor({ container, engine, hooks }) {
     this.container = container;
@@ -642,6 +646,7 @@ export class ScorePlayer {
     cursor.reset();
     const raw = [], perc = drumStaves(this.xml);
     let guard = 0;
+    const printed = new Map(); // what stands in print for each voice of a staff, rests as well
     while (!cursor.Iterator.EndReached && guard++ < 50000) {
       const it = cursor.Iterator;
       const ts = it.currentTimeStamp.RealValue;
@@ -655,6 +660,7 @@ export class ScorePlayer {
       for (const ve of it.CurrentVoiceEntries || []) {
         if (ve.IsGrace) continue;
         for (const n of ve.Notes) {
+          if (n.ParentStaffEntry && !(n.isRest() && n.PrintObject === false)) { const k = n.ParentStaffEntry.ParentStaff.idInMusicSheet + ':' + (ve.ParentVoice ? ve.ParentVoice.VoiceId : 0); (printed.get(k) || printed.set(k, []).get(k)).push([ts, ts + n.Length.RealValue]); }
           if (n.isRest() || !n.Pitch) continue;
           const tie = n.NoteTie;
           const tied = !!(tie && tie.StartNote !== n);
@@ -672,6 +678,8 @@ export class ScorePlayer {
     // two voices on one staff (soprano and alto): each can be made louder or softer
     const vs = new Map(); for (const s of raw) for (const n of s.notes) { const m = vs.get(n.staff) || vs.set(n.staff, new Map()).get(n.staff); m.set(n.v, (m.get(n.v) || 0) + 1); }
     this.staffVoices = {}; for (const [st, m] of vs) { const all = [...m.values()].reduce((a, b) => a + b, 0); this.staffVoices[st] = [...m].filter(([, n]) => n >= Math.max(4, all * 0.06)).map(([v]) => v).sort((a, b) => a - b); }
+    // where only one of the two voices of a staff is printed (no rest of the other), both sing it: n.un = the other voices
+    unison(raw, this.staffVoices, printed);
     raw.forEach((s, i) => {
       const nx = raw[i + 1];
       let dur = nx && nx.ts > s.ts ? nx.ts - s.ts : s.measEnd - s.ts;
@@ -797,8 +805,8 @@ export class ScorePlayer {
   }
 
   // the slider as real loudness: 100 % = as written, half way down about a quarter of the sound (12 dB), up to 150 %
-  loud(staff, v) {
-    const m = this.staffMix[this.staves.findIndex((s) => s.id === staff)]; if (!m) return 1; const k = (this.staffVoices && this.staffVoices[staff]) || [], w = k.length > 1 && m.vv ? m.vv[k.indexOf(v)] ?? 1 : 1, f = (r) => (r > 1 ? Math.pow(r, 1.3) : r * r);
+  loud(staff, v, un = null) {
+    const m = this.staffMix[this.staves.findIndex((s) => s.id === staff)]; if (!m) return 1; const k = (this.staffVoices && this.staffVoices[staff]) || [], w = k.length > 1 && m.vv ? Math.max(...[v, ...(un || [])].map((x) => m.vv[k.indexOf(x)] ?? 1)) : 1, f = (r) => (r > 1 ? Math.pow(r, 1.3) : r * r);
     return f(m.vol / 0.8) * f(w);
   }
 
@@ -812,7 +820,8 @@ export class ScorePlayer {
   /** which of the sung voices it belongs to: 0 the own one, 1 … those singing along (sing.more), -1 none */
   mineOf(n, s) { const g = this.sing; if (!g) return -1; if (this.isOf(g, n, s)) return 0; return g.more ? g.more.findIndex((q) => this.isOf(q, n, s)) + 1 || -1 : -1; }
   isOf(g, n, s) {
-    if (n.staff !== g.staff || n.cue || n.tied || (g.v != null && n.v !== g.v)) return false; const l = s.notes.filter((x) => x.staff === g.staff && !x.cue && !x.tied && (g.v == null || x.v === g.v)), k = (this.staffVoices && this.staffVoices[g.staff]) || [], low = g.v != null && k.indexOf(g.v) > 0;
+    const of = (x) => g.v == null || x.v === g.v || !!(x.un && x.un.includes(g.v));
+    if (n.staff !== g.staff || n.cue || n.tied || !of(n)) return false; const l = s.notes.filter((x) => x.staff === g.staff && !x.cue && !x.tied && of(x)), k = (this.staffVoices && this.staffVoices[g.staff]) || [], low = g.v != null && k.indexOf(g.v) > 0;
     return n === l.reduce((a, b) => ((low ? b.midi < a.midi : b.midi > a.midi) ? b : a));
   }
   /** a sung note has been judged */
@@ -1035,7 +1044,7 @@ export class ScorePlayer {
       if (audible) {
         // sound per piece: 'app' = the app's instrument; otherwise voices sing (choir/ooh) or play piano, accompaniment stays piano
         const inst = this.soundOf(n.staff), soft = inst && inst !== 'grand' ? 0.32 : 0.25;
-        const loud = (gain > 0 ? this.loud(n.staff, n.v) : 1) * lead * (this.conduct && this.conductor ? this.conductor.gain : 1), pan = this.panOf(n.staff), amp = (x) => ({ ...(x || {}), g: ((x && x.g) || 1) * loud, ...(pan ? { pan } : {}) });
+        const loud = (gain > 0 ? this.loud(n.staff, n.v, n.un) : 1) * lead * (this.conduct && this.conductor ? this.conductor.gain : 1), pan = this.panOf(n.staff), amp = (x) => ({ ...(x || {}), g: ((x && x.g) || 1) * loud, ...(pan ? { pan } : {}) });
         const drum = n.midi >= DRUM ? n.midi - DRUM : 0, perf = this.expression && this.expression.notes(n.staff, s.meas, s.ts - s.measStart, drum || n.midi);
         if (drum && !perf) e.playDrum(drum, drumVel({ vel: this.expression ? this.expression.level(n.staff, s.meas, s.ts - s.measStart) : 0.65 }, soft + 0.48) * loud, when);
         else if (perf) {
