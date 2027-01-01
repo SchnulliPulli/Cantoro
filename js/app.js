@@ -23,9 +23,9 @@ import { simpleToMusicXML, scaleExercise, SCALE_KEYS } from './musicxml.js';
 import { DEMOS } from './demos.js';
 import { NoteTrainer, EarTrainer } from './trainer.js';
 import { SteadyTone } from './singcap.js';
-import { Editor, spell, DURS, PRESETS, CLEFS, fromMusicXML, newScore, layout as edLayout, measNo, ARTS, BARS, NAVS, INSTRUMENTS as ED_INSTR, DIV as ED_DIV, TUP_NAME, tupCount, TRANSP, transOf, transId, setPartTrans, setWritten, isWritten, hasTrans, TAB_TUNINGS, tupGroups, evLen, REL_VAL, relTempo, relText } from './editor.js';
+import { Editor, spell, DURS, PRESETS, CLEFS, fromMusicXML, newScore, layout as edLayout, measNo, ARTS, BARS, NAVS, INSTRUMENTS as ED_INSTR, DIV as ED_DIV, TUP_NAME, tupCount, TRANSP, transOf, transId, setPartTrans, setWritten, isWritten, hasTrans, TAB_TUNINGS, tupGroups, evLen, REL_VAL, relTempo, relText, toMusicXML } from './editor.js';
 import { computeHints } from './hints.js';
-import { tempoList, ofScore as tempiOf, intoScore as tempiInto } from './tempo.js';
+import { tempoList, ofScore as tempiOf, intoScore as tempiInto, bpmAt } from './tempo.js';
 import { parseChord, chordLabel, harmonize, applyChords, chordsOf, suggestChords, accompany, PATTERNS, secondVoice, modeOf, continuations, check as satzCheck, transposeScore, chordTones, KINDS } from './compose.js';
 import { SWINGS, BEATS } from './express.js';
 import * as versions from './versions.js';
@@ -64,7 +64,7 @@ import { initKontext } from './kontext.js';
 import { setupReader } from './klavnoten.js';
 import { setupTree } from './filetree.js';
 import { insOf, setIns, moveIns, takeCols } from './sammlung.js';
-import { setupMappe, mappen } from './mappe.js';
+import { setupMappe, mappen, bundle, toFront } from './mappe.js';
 import { setupDrag, setupOutside } from './ziehen.js';
 import { setupRegister } from './register.js';
 import { pack, picture, newJob, saveJob, savePage, dropJob, openJobs, loadJob, savePics, loadPics, putScan, getScan, allScans, dropScan, noteScan, inWorker, countLern, dropLern } from './scanstore.js';
@@ -1034,6 +1034,7 @@ function openScore(xml, piece) {
   return run;
 }
 async function openScoreNow(xml, piece) {
+  if (sets.stacked() && sets.piece() !== piece.id) sets.end();
   $('library').classList.add('hidden');
   await scoreBusy(true, piece.name || ''); const t0 = performance.now(); heavy.begin(piece);
   try {
@@ -1631,6 +1632,7 @@ $('libGo').onclick = async () => { const x = verlauf.last(await store.list().cat
 /** a piece of the files onto the stand, in place of the one that was there */
 async function singOpen(rec, mark = null) {
   if (sets.running() && sets.piece() !== rec.id && !$('library').classList.contains('hidden')) sets.end(); // another piece picked in the files: the row is over
+  await sets.adopt(rec); // a part of a stack: the others are the pieces before and after it
   docView.wasFull = false; docView.want = mark; singWait++; try { await singOpenNow(rec); } finally { singWait--; } if (docView.want && docView.open_ && docView.toWant) docView.toWant();
 }
 let singWait = 0;
@@ -1774,7 +1776,7 @@ const sets = setupSetlists({
   box: $('setBox'), pill: $('setPill'), recs: () => store.list().catch(() => []), pop: (b, l) => popMenu(b, l), dialog: libDialog, toast: (m, ms) => toast(m, ms), esc, ico, line: (r) => metaLine(r), log: (x) => verlauf.add({ t: 's', ...x }), ended: () => renderDocTabs(), book: (l, n) => bookDialog(l, n),
   send: (s) => sendList(s),
   open: async (id, x = {}) => {
-    const r = await store.get('scores', id); if (!r) return; if (score.playing) stopEverything();
+    const r = await store.get('scores', id); if (!r) return; if (score.playing) stopEverything(); if (x.st && activeTab === 'score' && docKind(r) === 'score') { await openStored(id); placeSet(); return; } // a stack is practised part by part
     if (docView.open_) docView.flush(); const q = docView.rec && docView.rec.id === id ? await store.get('scores', id) : r; if (!x.stay) { q.dvPage = 0; if (docView.open_ && docView.rec.id === id) docView.goTo(0, 0, true); } await singOpen(q, x.mk && !x.stay ? { n: x.mk } : null); placeSet(); warmSoon(); // a performance begins on the first page
   },
 });
@@ -1906,7 +1908,7 @@ async function openStored(id, extra = {}) {
   await scoreBusy(true, rec.name);
   try {
     const xml = await fileToMusicXML(rec.data, rec.file);
-    rec.opened = Date.now(); verlauf.add({ t: 'p', id });
+    rec.opened = Date.now(); verlauf.add({ t: 'p', id }); await sets.adopt(rec, true); placeSet();
     store.put('scores', rec);
     await openScore(xml, { id, kind: 'file', name: rec.name, scan: rec.scan, settings: rec.settings || {}, ...extra });
   } catch (e) { scoreBusy(false); $('library').classList.remove('hidden'); toast('Fehler: ' + e.message, 5000); }
@@ -2030,7 +2032,7 @@ function pieceSwap(r) {
     try { const data = await f.arrayBuffer(); if (!doc(n)) await fileToMusicXML(data, f.name); const now = await store.get('scores', r.id); Object.assign(now, { data, file: f.name, mime: f.type || (now.leer ? '' : now.mime) || '', edited: Date.now() }); const free = now.leer; delete now.leer; if (docView.open_ && docView.rec.id === r.id) { docView.close(true); singKey = ''; } if (free) { now.ann = {}; delete now.view; now.meta = now.meta && now.meta.own ? { own: now.meta.own } : undefined; } await store.put('scores', now); if (free) fresher(now.id, now); renderLibrary(); toast(free ? 'Die Noten sind da.' : 'Datei ausgetauscht. Eingezeichnetes und Angaben sind geblieben.', 2600); } catch (e) { toast(`${f.name}: ${e.message}`, 4500); }
   }; i.click();
 }
-async function pieceTwin(r) { r = await store.full(r); if (!r) return; const n = { ...r, id: 's' + Date.now() + Math.random().toString(36).slice(2, 7), name: r.name + ' (Kopie)', added: Date.now(), opened: Date.now() }; delete n.mp; await store.put('scores', n); renderLibrary(); }
+async function pieceTwin(r) { r = await store.full(r); if (!r) return; const n = { ...r, id: 's' + Date.now() + Math.random().toString(36).slice(2, 7), name: r.name + ' (Kopie)', added: Date.now(), opened: Date.now() }; for (const k of ['mp', 'teil', 'tn', 'nm']) delete n[k]; await store.put('scores', n); renderLibrary(); }
 /** empty staves to write on */
 function paperDialog() {
   import('./paper.js').then(({ PAPERS, paperPdf }) => libDialog('Notenpapier', `<label class="srow">Titel <input data-n maxlength="100" placeholder="z. B. Skizzen"></label><label class="srow">Linien <select data-k>${PAPERS.map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select></label><label class="srow">Seiten <input data-p type="number" min="1" max="50" value="2"></label><label class="srow">Format <select data-w><option value="">Hochformat</option><option value="1">Querformat</option></select></label><p class="muted small">Zum Beschreiben mit dem Stift. Auch als Platzhalter, bis die richtige Datei da ist (⋯ am Stück, „Datei austauschen“).</p>`, async (d) => {
@@ -2135,6 +2137,7 @@ async function metaRead(r, xml) {
   let m = {}; try { if (docKind(r) === 'score') m = metaXml(xml || (await fileToMusicXML(r.data, r.file)), r.file); else { m = ofFileName(r.file); delete m.title; } } catch (e) { m = {}; }
   r.meta = fresh(r, m); return r.meta;
 }
+const mpSay = (L) => { const n = L.filter((x) => x.teil).length; return n ? `Stapel aus ${n} Teilen` : `${L.length} Dateien in der Mappe`; };
 function libRow(r) {
     const el = document.createElement('div'), lp = lastPiece();
     el.className = 'item'; el.dataset.rec = r.id; el.dataset.in = insOf(r).filter((id) => libFolders.some((f) => f.id === id)).join(' ');
@@ -2143,7 +2146,7 @@ function libRow(r) {
     const kind = docKind(r), nAnn = kind !== 'score' && r.ann ? Object.values(r.ann).reduce((a, l) => a + (l ? l.length : 0), 0) : 0;
     const badge = badgeOf(r), MP = mpNow.of(r.id), nMp = MP.length, sc = kind === 'score' ? r : MP.find((x) => docKind(x) === 'score' && !x.leer);
     el.innerHTML = `${badge}<div class="tx"><div class="t1">${esc(rowName(r))}</div><div class="t2" title="${esc([ext, new Date(r.added).toLocaleDateString('de-DE'), ...metaLine(r, true)].join(' · '))}">${r.leer ? 'Noten fehlen noch · ' : ''}${esc((metaLine(r).length ? metaLine(r) : [ext, new Date(r.added).toLocaleDateString('de-DE')]).join(' · '))}${nAnn ? ` · ✎ ${nAnn} Anmerkung${nAnn > 1 ? 'en' : ''}` : ''}${fp ? ` · 📁 ${at0 ? 'auch in ' : ''}${esc(fp)}` : ''}</div></div>
-      ${lp && lp.id === r.id && lp.bar > 1 ? `<button class="go-on" data-a="go" title="Dort weitermachen, wo du aufgehört hast" aria-label="Weiter ab Takt ${lp.bar}">${ico('play')} <em>Takt</em> ${lp.bar}</button>` : ''}${nMp > 1 ? `<button class="act mp" data-a="mp" title="${nMp} Dateien in der Mappe" aria-label="${nMp} Dateien in der Mappe">${ico('layers')}<b>${nMp}</b></button>` : ''}<button class="act ${r.fav ? 'fav' : ''}" data-a="fav" title="Favorit">${r.fav ? '★' : '☆'}</button><button class="act" data-a="more" title="Umbenennen, Sammlungen, Originaldatei, Löschen">⋯</button>`;
+      ${lp && lp.id === r.id && lp.bar > 1 ? `<button class="go-on" data-a="go" title="Dort weitermachen, wo du aufgehört hast" aria-label="Weiter ab Takt ${lp.bar}">${ico('play')} <em>Takt</em> ${lp.bar}</button>` : ''}${nMp > 1 ? `<button class="act mp" data-a="mp" title="${mpSay(MP)}" aria-label="${mpSay(MP)}">${ico(MP.some((x) => x.teil) ? 'rows' : 'layers')}<b>${MP.filter((x) => x.teil).length || nMp}</b></button>` : ''}<button class="act ${r.fav ? 'fav' : ''}" data-a="fav" title="Favorit">${r.fav ? '★' : '☆'}</button><button class="act" data-a="more" title="Umbenennen, Sammlungen, Originaldatei, Löschen">⋯</button>`;
     el.onclick = (e) => {
       const at = e.target.closest('[data-a]'), a = at && at.dataset.a;
       if (a === 'go') { resumeLast(); return; }
@@ -2151,7 +2154,7 @@ function libRow(r) {
       if (a === 'fav') { r.fav = !r.fav; store.put('scores', r).then(renderLibrary); return; }
       if (a === 'more') {
         popMenu(at, [['sheet', 'Noten anzeigen', '', () => singOpen(r)], ...(kind !== 'score' && !r.leer ? [['piano', 'Am Klavier öffnen', '', () => readAtKeys(r)]] : []), ...((kind === 'pdf' || kind === 'img') && !sc ? [['omr', 'Noten erkennen …', '', () => recoFile(r)]] : []), ...(sc ? [['play', 'Üben', '', async () => { if (activeTab !== 'score') showTab('score'); await openStored(sc.id); }], ...(kind === 'score' ? [['piano', 'Am Klavier öffnen', '', () => readAtKeys(r)]] : []), ['pen', 'Im Editor öffnen', '', async () => { if (activeTab !== 'score') showTab('score'); await openStored(sc.id); notesView('edit'); }]] : []),
-          '-', ['rows', 'In Setliste aufnehmen …', '', () => sets.addTo(r, at)], ['folder', 'Sammlungen …', '', () => libTree.choose([r])], ...(at0 && insOf(r).includes(at0) ? [['x', 'Aus dieser Sammlung nehmen', '', async () => { moveIns(r, at0, ''); await store.put('scores', r); renderLibrary(); toast(`„${r.name}“ aus „${folderPath(at0).split(' / ').pop()}“ genommen.`, 2200); }]] : []), ['layers', nMp > 1 ? `Mappe: ${nMp} Dateien …` : 'Weitere Datei dazulegen …', '', () => mappe.show(r.id)], ...(kind === 'score' && !r.leer ? [['pdf', 'Als PDF speichern …', '', () => pdfDialog({ id: r.id, name: r.name })]] : []), ...((kind === 'score' && !r.leer) || (r.view && r.view.audio) ? [['wave', r.view && r.view.audio ? 'Tonspur im Audio-Editor öffnen' : 'Im Audio-Editor öffnen', '', () => recToAudio(r)]] : []), ['share', 'Senden …', '', () => sendOut([r])], ['pen', 'Bearbeiten: Angaben, Seiten, Audio …', '', () => pieceDialog(r)], ['check', 'Auswählen', '', () => library.start([r])], ['plus', 'Mit anderen zusammenfügen …', '', () => { library.start([r]); toast('Wähle die anderen Stücke und tippe unten auf „Zusammenfügen“.', 3400); }], '-', ['copy', 'Verdoppeln', '', () => pieceTwin(r)], r.leer ? ['plus', 'Noten hinzufügen …', '', () => einlesen.fill(r)] : ['repeat', 'Datei austauschen …', '', () => pieceSwap(r)], ['plug', 'Per MIDI öffnen …', '', () => midiOpenDialog(r)], ['download', 'Originaldatei speichern', '', async () => { const x = await store.full(r); if (x) download(new Blob([x.data]), x.file, 'application/octet-stream'); }], ['trash', 'Löschen', '', () => pieceDrop(r)]]);
+          '-', ['rows', 'In Setliste aufnehmen …', '', () => sets.addTo(r, at)], ['folder', 'Sammlungen …', '', () => libTree.choose([r])], ...(at0 && insOf(r).includes(at0) ? [['x', 'Aus dieser Sammlung nehmen', '', async () => { moveIns(r, at0, ''); await store.put('scores', r); renderLibrary(); toast(`„${r.name}“ aus „${folderPath(at0).split(' / ').pop()}“ genommen.`, 2200); }]] : []), ['layers', nMp > 1 ? `${mpSay(MP)} …` : 'Weitere Datei dazulegen …', '', () => mappe.show(r.id)], ...(kind === 'score' && !r.leer ? [['pdf', 'Als PDF speichern …', '', () => pdfDialog({ id: r.id, name: r.name })]] : []), ...((kind === 'score' && !r.leer) || (r.view && r.view.audio) ? [['wave', r.view && r.view.audio ? 'Tonspur im Audio-Editor öffnen' : 'Im Audio-Editor öffnen', '', () => recToAudio(r)]] : []), ['share', 'Senden …', '', () => sendOut([r])], ['pen', 'Bearbeiten: Angaben, Seiten, Audio …', '', () => pieceDialog(r)], ['check', 'Auswählen', '', () => library.start([r])], ...(sc && !r.leer && !r.teil ? [['cut', 'In Teile aufteilen …', '', () => splitRec(sc)]] : []), ['plus', 'Mit anderen zusammenfügen …', '', () => { library.start([r]); toast('Wähle die anderen Stücke und tippe unten auf „Zusammenfügen“.', 3400); }], '-', ['copy', 'Verdoppeln', '', () => pieceTwin(r)], r.leer ? ['plus', 'Noten hinzufügen …', '', () => einlesen.fill(r)] : ['repeat', 'Datei austauschen …', '', () => pieceSwap(r)], ['plug', 'Per MIDI öffnen …', '', () => midiOpenDialog(r)], ['download', 'Originaldatei speichern', '', async () => { const x = await store.full(r); if (x) download(new Blob([x.data]), x.file, 'application/octet-stream'); }], ['trash', 'Löschen', '', () => pieceDrop(r)]]);
         return;
       }
       if (r.leer) { einlesen.fill(r); return; }
@@ -5651,7 +5654,7 @@ $('edSave').onclick = async () => {
   const name = editor.sc.title || 'Neues Stück';
   const data = new TextEncoder().encode(xml).buffer;
   let rec = editorPieceId ? await store.get('scores', editorPieceId).catch(() => null) : null;
-  if (rec) { rec.data = data; rec.name = name; rec.opened = Date.now(); }
+  if (rec) { rec.data = data; if (rec.teil) rec.nm = name; if (!rec.teil || rec.mp) rec.name = name; rec.opened = Date.now(); } // the first part of a stack carries the name of the whole
   else { rec = pieceRec(xml, where); editorPieceId = rec.id; }
   setDocMeta({ piece: editorPieceId, dirty: false }); if (editor.sc.scan && editor.sc.scan.id) rec.scan = editor.sc.scan.id; for (const k of ['layout', 'layoutP']) if (editor.sc[k]) { rec.settings = { ...rec.settings, [k]: editor.sc[k] }; if (currentPiece && currentPiece.id === rec.id) currentPiece.settings = { ...currentPiece.settings, [k]: editor.sc[k] }; } await metaRead(rec, xml);
   if (src && where) rec.src = src.id; await store.put('scores', rec); if (src && where && where.folder === (src.folder || '')) await mappe.join(src.id, [rec.id]);
@@ -6907,6 +6910,7 @@ cmd('metroPlay', 'Wiedergabe', 'Metronom bei Wiedergabe an/aus', () => { editor.
 cmd('solo', 'Wiedergabe', 'Nur aktuelles System abspielen (Solo) an/aus', () => { editor.solo = editor.solo == null ? editor.staff : null; toast(editor.solo == null ? 'Solo aus – alle Systeme' : 'Solo: nur System ' + (editor.solo + 1), 1400); });
 cmd('props', 'Stück', 'Titel, Tonart, Taktart, Instrumente …', () => openProps(true));
 cmd('lines', 'Stück', 'Stimmen auf Zeilen verteilen: zwei Stimmen einer Zeile trennen oder zusammenlegen', () => linesDialog(editor.staff));
+cmd('stack', 'Stück', 'In Teile aufteilen: ein langes Stück wird ein Stapel aus mehreren Dateien …', () => splitEdit());
 cmd('satb', 'Stück', 'Chorsatz (SATB) aus der Melodie erstellen', () => openArrange('satb'));
 cmd('tonstudio', 'Stück', 'Audio bearbeiten: aufnehmen, schneiden, Spuren mischen …', () => showTab('audio'));
 cmd('arrange', 'Stück', 'Arrangieren: für Chor, Klavier oder Ensemble setzen …', () => showTab('arrange'));
@@ -7214,7 +7218,7 @@ edTabs = setupTabs({ $, esc, editor, menu: popMenu,
   tabs: {
     piece: [
       ['Datei', [['plus', 'Neu', 'Neues Stück … (Alt+N)', () => openNewDlg()], ['folder', 'Öffnen', 'Datei öffnen …', () => $('edOpen').click()], ['book', 'Speichern', 'In Dateien speichern (Strg+S)', () => $('edSave').click()], ['clock', 'Versionen', 'Frühere Stände ansehen und zurückholen', () => openVersions()], ['download', 'Exportieren', 'Exportieren und drucken: PDF, Papier, andere Formate, Audio, Einzelstimmen', () => openProps(true, 'pdf')]]],
-      ['Aufbau', [['text', 'Titel & Takt', 'Titel, Komponist, Tonart, Taktart …', () => openProps(true, 'piece')], ['layers', 'Instrumente', 'Instrumente und Systeme …', () => openProps(true, 'parts')], ['split', 'Stimmen teilen', 'Stimmen auf Zeilen verteilen …', () => linesDialog()]]],
+      ['Aufbau', [['text', 'Titel & Takt', 'Titel, Komponist, Tonart, Taktart …', () => openProps(true, 'piece')], ['layers', 'Instrumente', 'Instrumente und Systeme …', () => openProps(true, 'parts')], ['split', 'Stimmen teilen', 'Stimmen auf Zeilen verteilen …', () => linesDialog()], ['cut', 'In Teile', 'In Teile aufteilen: ein langes Stück wird ein Stapel aus mehreren Dateien …', () => splitEdit()]]],
       ['Klang', [['sliders', 'Klang', 'Klang der Stimmen (Orchester) …', () => orchEdit()], ['volume', 'Wiedergabe', 'Swing, Ausdruck, Lebendigkeit …', () => openProps(true, 'play')]]],
       ['Weiter', [['target', 'Üben', 'Dieses Stück üben (Alt+2)', () => edPractise()]]],
     ],
@@ -7526,6 +7530,7 @@ function plausBox() {
       if (b.dataset.p === 'rows') { rowsKeep(b.dataset.k); return; }
       if (b.dataset.p === 'side') { chkEnd(); plausClose(); if (scanCmp) { scanCmp.side(true); scanCmp.flags(null); } return; }
       if (b.dataset.p === 'pin') { if (scanChk) scanChkOut('edit', plaus.i); else { settings.checkIn = 'scan'; saveSettings(); scanCheck(editor.sc.scan.id, null, plaus.i); } return; }
+      if (b.dataset.p === 'next') { const q = scanChk && scanChk.next; if (q) { if (editorPieceId && (docs.meta[docs.active] || {}).dirty) $('edSave').click(); setTimeout(() => { scanShut(); scanCheck(q.id); }, 60); } return; } if (b.dataset.p === 'split') { splitScan(sc0Id()); return; }
       if (b.dataset.p === 'out') { scanChkOut(b.dataset.to); return; }
       if (b.dataset.p === 'undo') { const old = JSON.parse(JSON.stringify(editor.sc)); editor.undo(); lernKeep(null, 'back', old); plausOpen({ from: plaus.i }); return; }
       if (b.dataset.p === 'auto') { const q = editor.sc.scan.auto[+b.dataset.i]; editor.staff = q.gi; editor.voice = q.v; editor.sel = q.ei; editor.anchor = null; editor.msel = []; editor.selByUser = true; editor.render(); editor.scrollToSel(); syncEditorUI(); const pic = c.querySelector('canvas'); if (pic) pic.classList.toggle('hidden', !plausPic(pic, q)); barDraw(c.querySelector('.nq-bar'), q, [{ gi: q.gi, v: q.v, ei: q.ei, color: '#7468ff' }], q.t[0] === '„');
@@ -7604,7 +7609,7 @@ async function plausOpen({ quiet = false, from = 0, keep = false, small = null, 
   let c = document.getElementById('plausCard');
   if (!list.length && sc0.scan && sc0.scan.id) { // a scan: single notes can still be corrected
     plausBox(); plaus = { list, i: 0, sc: sc0, rest: all.small, other: all.small, G, note, words: wordsOf }; c = document.getElementById('plausCard'); if (inCheck()) { editor.marks = []; editor.render(); } chkSync(); c.classList.remove('pl-wait'); c.classList.add('pl-done'); if (scanChk) scanChk.sheet = false; chkLook(); chkFlags();
-    c.innerHTML = `<div class="pl-h"><b>Prüfung</b><span class="muted small">${liveMore() ? 'wird noch eingescannt …' : liveHalf() ? 'angehalten, es fehlen Seiten' : 'fertig eingescannt ✓'}</span>${plausPin()}<button class="btn ghost" data-p="x" title="Schließen">${ico('x')}</button></div><div class="pl-t"><span data-run="${liveMore() ? 1 : 0}">${liveMore() ? '<b class="pl-run"><i class="spinner"></i> Die nächsten Seiten werden noch gelesen.</b> Neue Fragen erscheinen hier von selbst. ' : ''}${all.small.length ? 'Keine Fragen zu Takten mehr. ' + plausSmall(all.small) : 'Takte, Töne und Harmonien passen zusammen.'} Ist doch eine Note falsch? Tippe sie an.</span></div>${rowsAsk()}${plausNote()}<canvas class="pl-pic hidden"></canvas><div class="nq-bar hidden"></div>${plausAuto()}<div class="pl-b">${scanChk ? `${tmPill('p', 0)}<button class="btn" data-p="side">${ico('cols')} Mit Original vergleichen</button><button class="btn primary" data-p="out" data-to="score"${liveMore() ? ' disabled title="Geht, sobald alle Seiten eingescannt sind"' : ''}>${ico('play')} Noten üben</button><button class="btn" data-p="out" data-to="edit">${ico('pen')} Bearbeiten</button>` : '<button class="btn primary" data-p="x">Fertig</button>'}${all.small.length ? '<button class="btn" data-p="small">Kleinigkeiten ansehen</button>' : ''}${!liveMore() && handCount(sc0) ? `<button class="btn" data-p="hand">${ico('pen')} Handschrift im Blatt (${handCount(sc0)})</button>` : ''}${kiBtn(all.small)}</div>`;
+    c.innerHTML = `<div class="pl-h"><b>Prüfung</b><span class="muted small">${liveMore() ? 'wird noch eingescannt …' : liveHalf() ? 'angehalten, es fehlen Seiten' : 'fertig eingescannt ✓'}</span>${plausPin()}<button class="btn ghost" data-p="x" title="Schließen">${ico('x')}</button></div><div class="pl-t"><span data-run="${liveMore() ? 1 : 0}">${liveMore() ? '<b class="pl-run"><i class="spinner"></i> Die nächsten Seiten werden noch gelesen.</b> Neue Fragen erscheinen hier von selbst. ' : ''}${all.small.length ? 'Keine Fragen zu Takten mehr. ' + plausSmall(all.small) : 'Takte, Töne und Harmonien passen zusammen.'} Ist doch eine Note falsch? Tippe sie an.</span></div>${rowsAsk()}${plausNote()}<canvas class="pl-pic hidden"></canvas><div class="nq-bar hidden"></div>${plausAuto()}<div class="pl-b">${scanChk ? `${tmPill('p', 0)}<button class="btn" data-p="side">${ico('cols')} Mit Original vergleichen</button><button class="btn primary" data-p="out" data-to="score"${liveMore() ? ' disabled title="Geht, sobald alle Seiten eingescannt sind"' : ''}>${ico('play')} Noten üben</button><button class="btn" data-p="out" data-to="edit">${ico('pen')} Bearbeiten</button>${scanChk.next ? `<button class="btn" data-p="next">${ico('next')} Teil ${scanChk.next.n} prüfen</button>` : ''}${!liveMore() && !scanChk.part && longPiece(sc0) ? `<button class="btn" data-p="split">${ico('cut')} In Teile aufteilen</button>` : ''}` : '<button class="btn primary" data-p="x">Fertig</button>'}${all.small.length ? '<button class="btn" data-p="small">Kleinigkeiten ansehen</button>' : ''}${!liveMore() && handCount(sc0) ? `<button class="btn" data-p="hand">${ico('pen')} Handschrift im Blatt (${handCount(sc0)})</button>` : ''}${kiBtn(all.small)}</div>`;
     return 0;
   }
   if (!list.length) { if (c) c.remove(); plaus = null; if (!quiet) toast('Alles stimmig: Takte, Töne, Harmonien und Text passen ✓', 2600); return 0; }
@@ -8905,7 +8910,7 @@ async function scanList() {
   if (box.url) box.url.forEach((u) => URL.revokeObjectURL(u)); box.url = []; const url = (b) => { const u = URL.createObjectURL(b); box.url.push(u); return u; };
   $('omr').classList.toggle('omr-kept', !!L.length); const sum = L.reduce((a, r) => a + r.size, 0);
   box.innerHTML = L.length ? `<h3>Gescannte Noten <small>${mbOf(sum)} auf diesem Gerät</small></h3>` + L.map((r) => `<div class="od"><button class="od-go" data-go="${r.id}" title="Blatt und gelesene Noten vergleichen">${r.thumb ? `<img src="${url(r.thumb)}" alt="">` : '<span class="od-no"></span>'}<span><b>${esc(r.title)}</b><small>${new Date(r.at).toLocaleDateString('de-DE')} · ${r.pages === 1 ? '1 Seite' : r.pages + ' Seiten'} · ${mbOf(r.size)}</small></span><em>Vergleichen</em></button>
-    <details data-id="${r.id}"${was === r.id ? ' open' : ''}><summary title="Mehr" aria-label="Mehr zu ${esc(r.title)}">⋯</summary><div><button data-ck="${r.id}">Prüfen</button><button data-ed="${r.id}">Noten öffnen</button><button data-sv="${r.id}">In Dateien speichern</button><button data-of="${r.id}">Original speichern</button><button data-re="${r.id}">Neu lesen</button><button class="od-x" data-del="${r.id}">Löschen</button></div></details></div>`).join('') : '';
+    <details data-id="${r.id}"${was === r.id ? ' open' : ''}><summary title="Mehr" aria-label="Mehr zu ${esc(r.title)}">⋯</summary><div><button data-ck="${r.id}">Prüfen</button><button data-ed="${r.id}">Noten öffnen</button><button data-sv="${r.id}">In Dateien speichern</button>${r.piece ? '' : `<button data-pt="${r.id}">In Teile aufteilen</button>`}<button data-of="${r.id}">Original speichern</button><button data-re="${r.id}">Neu lesen</button><button class="od-x" data-del="${r.id}">Löschen</button></div></details></div>`).join('') : '';
   if (L.length || n) box.insertAdjacentHTML('beforeend', `<details class="od-ln"${ln ? ' open' : ''}><summary>Berichtigte Takte zum Trainieren <small>${n}</small></summary><p>Jeder Takt, den du beim Prüfen berichtigst oder bestätigst, wird mit seinem Ausschnitt vom Blatt gesammelt. Fehler, die dir erst später auffallen, zählen auch, egal ob du sie hier oder im Notensatz berichtigst. Takte, die eine KI gelesen und du übernommen hast, sind gekennzeichnet. Damit lässt sich die Erkennung am PC weiter trainieren. ${gives() ? 'Neue Takte werden im Hintergrund hochgeladen (Einstellungen → Datenschutz).' : 'Alles bleibt auf diesem Gerät, bis du es speicherst.'}</p><label class="sw"><input type="checkbox" data-lern${settings.lern === false ? '' : ' checked'}><span>Sammeln</span></label><label class="srow">Später geänderte Takte <select data-late>${[['ask', 'Nachfragen'], ['auto', 'Automatisch ablegen'], ['off', 'Nicht sammeln']].map(([k, t]) => `<option value="${k}"${k === (settings.lernLate || 'ask') ? ' selected' : ''}>${t}</option>`).join('')}</select></label><div class="row-inline"><button class="btn" data-ln="zip"${n ? '' : ' disabled'}>${ico('download')} Als Datei speichern</button><button class="btn ghost" data-ln="del"${n ? '' : ' disabled'}>Löschen</button></div></details>`);
   box.classList.toggle('hidden', !L.length && !n);
 }
@@ -8913,14 +8918,17 @@ $('omrDocs').onclick = async (e) => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.ln === 'zip') { b.disabled = true; try { const [M, X] = await Promise.all([import('./lern.js'), import('./export.js')]), z = await M.lernZip(X.zip); download(z.blob, `cantoro-paare-${new Date().toISOString().slice(0, 10)}.zip`); toast(`${z.n} Takte gespeichert. Am PC in den Ordner training/paare legen.`, 4500); } finally { b.disabled = false; } return; }
   if (b.dataset.ln === 'del') { if (confirm('Alle gesammelten Takte löschen? Deine Stücke und Scans bleiben.')) { await dropLern().catch(() => {}); scanList(); } return; }
-  const d = b.dataset, id = d.go || d.ck || d.ed || d.of || d.sv || d.re || d.del; b.closest('.od').querySelector('details').open = false;
+  const d = b.dataset, id = d.go || d.ck || d.ed || d.of || d.sv || d.re || d.del || d.pt; b.closest('.od').querySelector('details').open = false;
   if (d.go) return void scanView(id); if (d.ck) return void scanCheck(id); const r = await getScan(id); if (!r) return void scanList();
-  if (d.ed) scanOpen(r, null);
+  if (d.ed) scanOpen(r, null); if (d.pt) return void splitScan(id);
   if (d.sv) { scanOpen(r, null); $('edSave').click(); }
-  if (d.of) r.files.forEach((f, i) => setTimeout(() => download(f, f.name || `${r.title.replace(/[\\/:*?"<>|]/g, '')}${r.files.length > 1 ? ' ' + (i + 1) : ''}.${/pdf/.test(f.type) ? 'pdf' : /png/.test(f.type) ? 'png' : 'jpg'}`), i * 400));
-  if (d.re) { if (omr.busy) { toast('Es wird gerade schon gelesen.', 2000); return; } omrReset(); omr.title = r.title; omrFiles(r.files.map((f, i) => (f.name ? f : new File([f], `Seite ${i + 1}.${/pdf/.test(f.type) ? 'pdf' : 'jpg'}`, { type: f.type })))); }
-  if (d.del && confirm(`Die gescannten Blätter von „${r.title}“ löschen?\n\nDas Stück selbst bleibt. Es lässt sich dann aber nicht mehr mit dem Original vergleichen.`)) { await dropScan(id).catch(() => {}); omrPages[id] = null; scanList(); }
+  const files = r.files.length || !r.of ? r.files : ((await getScan(r.of)) || r).files; // the parts of a stack share one original
+  if (d.of) files.forEach((f, i) => setTimeout(() => download(f, f.name || `${r.title.replace(/[\\/:*?"<>|]/g, '')}${files.length > 1 ? ' ' + (i + 1) : ''}.${/pdf/.test(f.type) ? 'pdf' : /png/.test(f.type) ? 'png' : 'jpg'}`), i * 400));
+  if (d.re) { if (omr.busy) { toast('Es wird gerade schon gelesen.', 2000); return; } const own = r.piece ? ((await loadPics(id)) || []).map((q) => q.blob).filter(Boolean) : []; omrReset(); omr.title = r.title; omrFiles((own.length ? own : r.files).map((f, i) => (f.name ? f : new File([f], `Seite ${i + 1}.${/pdf/.test(f.type) ? 'pdf' : 'jpg'}`, { type: f.type })))); }
+  if (d.del && confirm(`Die gescannten Blätter von „${r.title}“ löschen?\n\nDas Stück selbst bleibt. Es lässt sich dann aber nicht mehr mit dem Original vergleichen.`)) { await scanGone(id); scanList(); }
 };
+/** a scan is deleted; the original goes on to another part of its stack */
+async function scanGone(id) { const r = await getScan(id).catch(() => null), L = r && r.files.length ? (await allScans().catch(() => [])).filter((x) => x.of === id) : []; if (L.length) for (const [i, x] of L.entries()) { const q = { ...x, of: L[0].id }; if (!i) { delete q.of; q.files = r.files; q.size += r.files.reduce((a, f) => a + f.size, 0); } await putScan(q); } await dropScan(id).catch(() => {}); omrPages[id] = null; }
 $('omrDocs').onchange = (e) => { if (e.target.dataset.lern != null) { settings.lern = e.target.checked; saveSettings(); } if (e.target.dataset.late != null) { settings.lernLate = e.target.value; saveSettings(); } };
 document.addEventListener('pointerdown', (e) => { document.querySelectorAll('#omrDocs .od details[open]').forEach((q) => { if (!q.contains(e.target)) q.open = false; }); }, true);
 // the open tab with this scan, otherwise null
@@ -8936,11 +8944,14 @@ async function scanView(id, bar = null) {
 function scanShut() { plausClose(); chkEnd(); scanView.no = (scanView.no || 0) + 1; if (scanCmp) scanCmp.close(); scanCmp = null; $('omr').classList.remove('omr-under'); liveBar(); }
 // ----- the check with its fixed place on the scan page: the whole sheet and the notes read from it, beside them the questions -----
 function chkEnd() { if (!scanChk) return; clearTimeout(scanChk.t); scanChk = null; editor.away = false; $('tab-scan').classList.remove('chk', 'chk-bl', 'chk-piece'); { const b = document.querySelector('#scanChk > .chk-bar'); if (b) b.remove(); } if (scanCmp) scanCmp.flags(null); $('app').classList.remove('chkfull'); $('scanChk').classList.add('hidden'); }
+// a part of a stack is a piece of the files already, so saving it does not make a second one
+const scanDoc = (r) => openInTab(JSON.parse(r.now), { dirty: !r.piece || r.now !== r.first, ...(r.piece ? { piece: r.piece } : {}) });
+const nextPart = async (id) => { const r = await getScan(id).catch(() => null), n = r && r.next && (await getScan(r.next).catch(() => null)); return { part: !!(r && r.no), next: n && n.now ? { id: n.id, n: r.no + 1 } : null }; };
 async function scanCheck(id, at = null, from = 0) {
   const tab = scanTab(id), r = tab ? null : await getScan(id).catch(() => null); if (!tab && !r) { toast('Dieses Stück ist nicht mehr da.', 2500); return; }
   if (activeTab !== 'scan') omrOpen(true, true); plausClose(); editor.away = true;
-  if (tab) { if (tab !== docs.active) activateDoc(tab); } else openInTab(JSON.parse(r.now), { dirty: true });
-  scanChk = { id }; $('tab-scan').classList.add('chk'); $('app').classList.add('chkfull'); // on the phone the check has the whole screen (style.css)
+  if (tab) { if (tab !== docs.active) activateDoc(tab); } else scanDoc(r);
+  scanChk = { id, ...(await nextPart(id)) }; $('tab-scan').classList.add('chk'); $('app').classList.add('chkfull'); // on the phone the check has the whole screen (style.css)
   $('scanChk').classList.remove('hidden');
   await scanView(id, at ? edLayout(editor.sc).measAt(Math.max(0, editor.timeOf(at.gi, at.ei - 1, at.v))) : null);
   if (!scanChk || scanChk.id !== id) return; if (!scanCmp) { chkEnd(); scanOpen(null, null, id); plausOpen(); return; } // no sheet kept: the notes are checked in the editor
@@ -8965,7 +8976,7 @@ function scanChkOut(to, from = null) {
 }
 // the piece in the editor, at a bar
 function scanOpen(r, m, id = r && r.id) {
-  const tab = scanTab(id); if (!tab && !r) return; if (tab) { if (tab !== docs.active) activateDoc(tab); } else openInTab(JSON.parse(r.now), { dirty: true });
+  const tab = scanTab(id); if (!tab && !r) return; if (tab) { if (tab !== docs.active) activateDoc(tab); } else scanDoc(r);
   $('library').classList.add('hidden'); showTab('edit'); if (m != null) setTimeout(() => editorAtBar(m), 120);
 }
 // from the editor: the sheet of the bar at the cursor
@@ -9181,8 +9192,67 @@ async function liveStep() {
   if (!omr.busy && omr.results.length && omr.pages.every((p) => p.res || p.skip)) { // the last page
     const how = $('omrVer').value, tb = scanTab(l.id); if (how !== 'text' && tb && !nq && !tm) { const on = tb === docs.active, sc = JSON.parse(JSON.stringify(on ? editor.sc : readDoc(tb))), said = await versesDo(sc, how).catch(() => ''); if (said) { if (on) { editor.snapshot(); editor.sc = sc; editor.changed(); } else docPut(tb, sc); } }
     const job = omr.job, n = R.length, open = !!scanCmp && scanCmp.id === l.id; if (job) { job.gone = true; omr.job = null; keepQ = keepQ.then(() => dropJob(job.id)).catch(() => {}); }
-    omrNext(); omrTray(); scanList(); const cur = scanTab(l.id), t = cur && (cur === docs.active ? editor.sc : readDoc(cur)); const w = omrHint(R); toast(w ? `${w.t}. ${w.s}` : `Alle ${n} Seiten sind gelesen.${open ? '' : ` „${(t && t.title) || 'Scan'}“ steht unten in der Liste.`}`, w ? 8000 : 3500);
+    omrNext(); omrTray(); scanList(); const cur = scanTab(l.id), t = cur && (cur === docs.active ? editor.sc : readDoc(cur)); const w = omrHint(R); toast(w ? `${w.t}. ${w.s}` : `Alle ${n} Seiten sind gelesen.${open ? '' : ` „${(t && t.title) || 'Scan'}“ steht unten in der Liste.`}${t && longPiece(t) && scanChk ? ' Es ist ein sehr langes Stück: Am Ende der Prüfung kannst du es in Teile aufteilen.' : ''}`, w ? 8000 : 3500);
+    if (t && longPiece(t) && activeTab === 'scan' && !scanChk && !onStage() && !document.querySelector('.modal:not(.hidden), dialog[open]')) splitScan(l.id, 'Dieses Stück ist sehr lang. Am Handy öffnet es sich langsam, in Teilen geht alles schnell.');
   }
+}
+// ----- a long piece becomes several files, one entry in the files: a stack (js/teilen.js) -----
+const longPiece = (sc) => sc.parts.reduce((n, p) => n + p.staves.reduce((k, st) => k + ['ev', 'v2', 'v3', 'v4'].reduce((a, v) => a + (st[v] || []).length, 0), 0), 0) > (isTouchDev ? 5000 : 8000);
+const sc0Id = () => editor.sc.scan && editor.sc.scan.id;
+async function pageThumb(q) { try { const b = await createImageBitmap(q.blob), s = 160 / Math.max(b.width, b.height), c = document.createElement('canvas'); c.width = Math.round(b.width * s); c.height = Math.round(b.height * s); c.getContext('2d').drawImage(b, 0, 0, c.width, c.height); b.close(); return await new Promise((ok) => c.toBlob(ok, 'image/jpeg', 0.8)); } catch (e) { return null; } }
+/** the window; o: { sc, src, rec: the piece in the files, imgs, files: pages and originals of the scan, whole, why }. Gives the new records, null = the piece stays whole */
+async function splitAsk(o) {
+  if (document.querySelector('.teil-dlg')) return null; const T = await import('./teilen.js'), { sc } = o; sc.title = sc.title || 'Stück'; const all = await store.list().catch(() => []), front = mappen(all).of(o.rec ? o.rec.id : o.src || '')[0];
+  return new Promise((ok) => T.openParts({ sc, dialog: libDialog, esc, why: o.why, whole: o.whole, folders: front ? null : folderOptions(libFolders.some((f) => f.id === libSel) ? libSel : ''), no: () => ok(null), done: async ({ list, folder }) => {
+    try { ok(await splitDo(T, o, list, front ? front.folder || '' : folder || '')); } catch (e) { console.warn('Aufteilen:', e); toast(/quota/i.test(e.name + e.message) ? 'Der Speicher ist voll. Das Stück bleibt, wie es ist.' : 'Das Aufteilen hat nicht geklappt. Das Stück bleibt, wie es ist.', 4500); ok(null); }
+  } }));
+}
+async function splitDo(T, o, list, folder) {
+  const { sc, rec } = o, all = (rec && rec.name) || sc.title, P = T.pieces(sc, list, all), at = Date.now(), set = (rec && rec.settings) || {}, N = list.map((x) => x.m), out = [], S = [], done = [];
+  for (const [i, p] of P.entries()) {
+    const xml = toMusicXML(p.sc), r = { ...pieceRec(xml, { name: i ? p.nm : all, folder }), id: 'e' + at + 'p' + i, added: at + i, opened: at - i, teil: i + 1, tn: p.tn, nm: p.nm }; r.file = `${all.replace(/[\\/:*?"<>|]/g, '').slice(0, 80) || 'Stück'} ${String(i + 1).padStart(2, '0')}.musicxml`;
+    const own = {}; for (const k of ['layout', 'layoutP', 'mix', 'fs', 'room', 'transpose']) if (set[k] != null) own[k] = set[k]; for (const k of ['layout', 'layoutP']) if (sc[k]) own[k] = sc[k];
+    if (set.tempi && set.tempi.length) { const b = N[i + 1] ?? 1e9, l = set.tempi.filter((t) => t.m >= N[i] && t.m < b).map((t) => ({ ...t, m: t.m - N[i] })); if (!l.length || l[0].m || l[0].o > 0.01) l.unshift({ m: 0, o: 0, bpm: bpmAt(set.tempi, N[i]) }); own.tempi = l; }
+    r.settings = JSON.parse(JSON.stringify(own)); await metaRead(r, xml);
+    if (rec && rec.meta && rec.meta.own) { const { title, ...q } = rec.meta.own; if (Object.keys(q).length) r.meta.own = { ...q }; } if (o.src) r.src = o.src;
+    if (p.pages && o.imgs && p.sc.scan) { r.scan = p.sc.scan.id; S.push({ r, p, imgs: o.imgs.slice(p.pages[0], p.pages[1] + 1) }); } out.push(r); await new Promise((ok) => setTimeout(ok)); // the window stays alive
+  }
+  try {
+    for (const [i, { r, p, imgs }] of S.entries()) {
+      const s = JSON.stringify(p.sc), files = i ? [] : o.files || [], q = { id: r.scan, at: at - i, title: p.nm, pages: imgs.length, size: files.reduce((a, f) => a + f.size, 0) + imgs.reduce((a, x) => a + (x.blob ? x.blob.size : 0), 0), thumb: imgs[0] && imgs[0].blob ? await pageThumb(imgs[0]) : null, files, first: s, now: s, piece: r.id, no: r.teil, ...(i ? { of: S[0].r.scan } : {}), ...(S[i + 1] ? { next: S[i + 1].r.scan } : {}) };
+      done.push(q.id); await putScan(q); await savePics(q.id, imgs); omrPages[q.id] = imgs;
+    }
+    for (const r of out) { await store.put('scores', r); done.push(r); }
+  } catch (e) { for (const x of done) if (typeof x === 'string') await dropScan(x).catch(() => {}); else await store.del('scores', x.id).catch(() => {}); throw e; } // all or nothing
+  // one entry: beside the sheet or the whole piece they come from, else the first part stands in front
+  const recs = await store.list(), M = mappen(recs), by = (id) => M.of(id).find((x) => x.id === id), old = rec ? M.of(rec.id)[0] : o.src ? M.of(o.src)[0] : null, L = out.map((r) => by(r.id)); let ch;
+  if (!old) ch = bundle(L[0], L.slice(1), M); else { ch = bundle(old, L, M); if (docKind(old) === 'score') ch.push(...toFront(L[0], mappen(recs))); }
+  for (const r of new Set([...ch, L[0]])) await store.put('scores', r); renderLibrary(); return out;
+}
+/** on with the first part */
+async function splitShow(L, check) {
+  const t = `In ${L.length} Teile aufgeteilt. In den Dateien ist es ein Eintrag.`;
+  if (check && L[0].scan) { await scanCheck(L[0].scan); toast(t + ' Hier ist der erste Teil.', 4500); return; }
+  const r = L[0].scan && (await getScan(L[0].scan).catch(() => null)); if (r) scanDoc(r); else openInTab(fromMusicXML(new TextDecoder().decode(L[0].data)), { piece: L[0].id }); $('library').classList.add('hidden'); showTab('edit'); toast(t + ' Hier ist der erste Teil.', 4500);
+}
+/** a finished scan; what belongs to the whole goes over to the parts, unless the piece is in the files too */
+async function splitScan(id, why = '') {
+  if (omr.live && omr.live.id === id) { toast('Dieses Stück wird noch gelesen. Danach kannst du es aufteilen.', 3000); return; }
+  const tab = scanTab(id), r = await getScan(id).catch(() => null), sc = tab ? (tab === docs.active ? editor.sc : readDoc(tab)) : r && JSON.parse(r.now); if (!sc) return; const all = await store.list().catch(() => []), rec = all.find((x) => x.scan === id) || null; if (rec && rec.teil) { toast('Das ist schon ein Teil eines Stapels.', 2500); return; } const imgs = omrPages[id] || (await loadPics(id).catch(() => null)), here = activeTab === 'scan';
+  const L = await splitAsk({ sc: JSON.parse(JSON.stringify(sc)), rec, src: (tab && (docs.meta[tab] || {}).src) || '', imgs, files: r ? r.files : [], why, whole: why ? 'Als ein Stück' : '' }); if (!L) return;
+  scanShut(); if (!rec) { if (tab) closeDoc(tab, true); await dropScan(id).catch(() => {}); omrPages[id] = null; } await scanList(); await splitShow(L, here && settings.checkIn !== 'edit');
+}
+/** a piece of the files; it stays beside its parts */
+async function splitRec(r) {
+  r = (await store.full(r)) || r; let sc, scan = null; try { const xml = await fileToMusicXML(r.data, r.file); sc = fromMusicXML(xml); const s = r.scan && (await getScan(r.scan).catch(() => null)); if (s && toMusicXML(JSON.parse(s.now)) === xml) { scan = s; sc = JSON.parse(s.now); } } catch (e) { toast('Konnte nicht geöffnet werden: ' + e.message, 4000); return; }
+  if (!sc.title || sc.title === 'Importiert') sc.title = r.name; if (r.scan) sc.omr = true;
+  const L = await splitAsk({ sc, rec: r, imgs: scan && (omrPages[scan.id] || (await loadPics(scan.id).catch(() => null))), files: scan ? scan.files : [] }); if (L) toast(`In ${L.length} Teile aufgeteilt. Antippen öffnet den ersten, das ganze Stück bleibt daneben liegen.`, 4500);
+}
+/** the piece in the editor; its tab stays */
+async function splitEdit() {
+  const sc = editor.sc, id = sc0Id(); if (edLayout(sc).nMeas < 2) { toast('Dafür ist das Stück zu kurz.', 2000); return; } if (id && omr.live && omr.live.id === id) { toast('Dieses Stück wird noch gelesen. Danach kannst du es aufteilen.', 3000); return; }
+  const r = id ? await getScan(id).catch(() => null) : null, rec = editorPieceId ? await store.get('scores', editorPieceId).catch(() => null) : null; if (rec && rec.teil) { toast('Das ist schon ein Teil eines Stapels.', 2500); return; }
+  const L = await splitAsk({ sc: JSON.parse(JSON.stringify(sc)), rec, src: (docs.meta[docs.active] || {}).src || '', imgs: id && (omrPages[id] || (await loadPics(id).catch(() => null))), files: r ? r.files : [] }); if (L) await splitShow(L, false);
 }
 async function liveSave(id, sc, imgs) {
   const r = await getScan(id).catch(() => null); if (!r) { await savePics(id, imgs).catch(() => {}); return; }
@@ -9279,10 +9349,12 @@ async function omrTake(at = null) {
     const { songsIn, mainSong } = await scanBlock(), S = songsIn(omr.results), m = mainSong(omr.results), imgs = omr.results.map((r) => r.img), pages = [...omr.pages];
     for (let i = S.length - 1; i >= 0; i--) if (S[i].title && i !== m) { const raw = await omrScore(omr.results, i); if (!raw) continue; const { sc: o } = await omrFix(raw); await versesDo(o, how).catch(() => ''); openInTab(o, { dirty: true }); if (o.scan) { omrPages[o.scan.id] = imgs; await scanStay(o, imgs, pages); } }
   }
-  openInTab(sc, { dirty: true, src: omr.src || '' }); omr.done = true;
+  const cut = sc.scan && longPiece(sc) ? await splitAsk({ sc, src: omr.src || '', imgs: omr.results.map((r) => r.img), files: [...new Set(omr.pages.map((p) => p.from && p.from.blob).filter(Boolean))], why: 'Dieses Stück ist sehr lang. Am Handy öffnet es sich langsam, in Teilen geht alles schnell.', whole: 'Als ein Stück' }) : null;
+  if (!cut) openInTab(sc, { dirty: true, src: omr.src || '' }); omr.done = true;
   omrAside(); const imgs = omr.results.map((r) => r.img), job = omr.job;
   if (job && omr.pages.every((p) => p.res)) { job.gone = true; omr.job = null; keepQ = keepQ.then(() => dropJob(job.id)).catch(() => {}); } // pages that are still open can be read later on
   $('library').classList.add('hidden');
+  if (cut) { omrNext(); omrTray(); await scanList(); await splitShow(cut, here); return; }
   if (sc.scan) { omrPages[sc.scan.id] = imgs; const kept = scanStay(sc, imgs, [...omr.pages]); if (here) { omrNext(); omrTray(); kept.then(scanList); } }
   if (here) { await scanCheck(sc.scan.id, at); if (!at) toast(`„${sc.title || 'Scan'}“ ist gespeichert.${auto.length ? ` ${auto.length} Kleinigkeit${auto.length > 1 ? 'en' : ''} selbst berichtigt.` : ''} ${said}`, said ? 5500 : 3000); return; }
   showTab('edit');

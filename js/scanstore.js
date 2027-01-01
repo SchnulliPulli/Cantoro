@@ -91,6 +91,7 @@ const noPic = (e) => (e === 'pdf' ? e : e + '.scan');
 const EXT = { 'application/pdf': 'pdf', 'image/png': 'png', 'image/webp': 'webp', 'image/heic': 'heic', 'image/gif': 'gif' }, dirs = new Map(), sigs = new Map();
 const url64 = async (b) => { const u = new Uint8Array(await b.arrayBuffer()); let s = ''; for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode(...u.subarray(i, i + 8192)); return `data:${b.type || 'image/jpeg'};base64,${btoa(s)}`; };
 const from64 = (d) => { const [h, s] = d.split(','), a = atob(s), u = new Uint8Array(a.length); for (let i = 0; i < a.length; i++) u[i] = a.charCodeAt(i); return new Blob([u], { type: h.slice(5).split(';')[0] }); };
+const part = (r) => Object.fromEntries(['piece', 'no', 'next', 'of'].filter((k) => r[k] != null).map((k) => [k, r[k]])); // the scan of one part of a stack (js/teilen.js)
 const two = (n) => String(n + 1).padStart(2, '0');
 // [{ key, path, meta, type, blob | text }]; the folder keeps the first title, so that a new title does not move everything
 export async function scanParts(safe) {
@@ -99,7 +100,7 @@ export async function scanParts(safe) {
     const r = await getScan(id); if (!r) continue; const pics = (await loadPics(id)) || [];
     if (r.now && !dirs.has(id)) { let t = ''; try { t = JSON.parse(r.first).title; } catch (e) { /* the present title */ } dirs.set(id, `Scans/${safe(t || r.title || 'Scan', 60)} [${id}]`); }
     const dir = dirs.get(id) || `Scans/Scan [${id}]`;
-    if (r.now) out.push({ key: 's:' + id, path: dir + '/scan.json', meta: null, type: 'application/json', text: JSON.stringify({ format: 'cantoro-scan', v: 1, id, at: r.at, title: r.title, pages: r.pages, size: r.size, thumb: r.thumb ? await url64(r.thumb) : null, first: JSON.parse(r.first), now: JSON.parse(r.now) }) });
+    if (r.now) out.push({ key: 's:' + id, path: dir + '/scan.json', meta: null, type: 'application/json', text: JSON.stringify({ format: 'cantoro-scan', v: 1, id, at: r.at, title: r.title, pages: r.pages, size: r.size, thumb: r.thumb ? await url64(r.thumb) : null, ...part(r), first: JSON.parse(r.first), now: JSON.parse(r.now) }) });
     const add = async (key, path, blob, meta) => { const k = key + blob.size; if (!sigs.has(k)) sigs.set(k, await blobSig(blob)); out.push({ key, path, meta, type: blob.type, blob, sig: sigs.get(k) }); }, F = r.files || [];
     for (let i = 0; i < F.length; i++) if (F[i]) await add(`so:${id}:${i}`, `${dir}/Original${F.length > 1 ? ' ' + two(i) : ''}.${noPic(EXT[F[i].type] || 'jpg')}`, F[i], { name: F[i].name || '', type: F[i].type });
     for (let i = 0; i < pics.length; i++) if (pics[i] && pics[i].blob) { const { blob, gray, ...m } = pics[i]; await add(`sp:${id}:${i}`, `${dir}/Seite ${two(i)}.${noPic('jpg')}`, blob, { ...m, type: blob.type }); }
@@ -109,7 +110,7 @@ export async function scanParts(safe) {
 // one part from the storage or a backup; they may arrive in any order
 export async function takePart(key, meta, bytes) {
   const [kind, id, n] = key.split(':'); if (!bytes) return; const r = (await getScan(id)) || { id, at: 0, title: 'Scan', pages: 0, size: 0, files: [] };
-  if (kind === 's') { const j = JSON.parse(new TextDecoder().decode(bytes)); if (j.format !== 'cantoro-scan') throw new Error('Kein Scan'); await run(['scans'], 'readwrite', (S) => { S.put({ ...r, at: j.at, title: j.title, pages: j.pages, size: j.size, thumb: j.thumb ? from64(j.thumb) : null, first: JSON.stringify(j.first), now: JSON.stringify(j.now) }); }); return; }
+  if (kind === 's') { const j = JSON.parse(new TextDecoder().decode(bytes)); if (j.format !== 'cantoro-scan') throw new Error('Kein Scan'); await run(['scans'], 'readwrite', (S) => { S.put({ ...r, at: j.at, title: j.title, pages: j.pages, size: j.size, thumb: j.thumb ? from64(j.thumb) : null, ...part(j), first: JSON.stringify(j.first), now: JSON.stringify(j.now) }); }); return; }
   const { name, type, ...m } = meta || {};
   if (kind === 'so') { r.files = [...(r.files || [])]; r.files[+n] = name ? new File([bytes], name, { type }) : new Blob([bytes], { type }); }
   else { const imgs = [...((await loadPics(id)) || [])]; imgs[+n] = { ...m, blob: new Blob([bytes], { type: type || 'image/jpeg' }) }; await run(['pics'], 'readwrite', (P) => { P.put({ id, at: r.at || Date.now(), imgs }); }); }

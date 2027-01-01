@@ -7,7 +7,7 @@ export function mappen(recs) {
   const by = new Map(recs.map((r) => [r.id, r])), G = new Map();
   const key = (r) => { let k = r.id, m = r.mp; for (let n = 0; m && m !== r.id && n < 8; n++) { k = m; m = (by.get(m) || {}).mp; } return k; };
   for (const r of recs) { const k = key(r); if (!G.has(k)) G.set(k, []); G.get(k).push(r); }
-  const at = new Map(), list = []; for (const [k, l] of G) { l.sort((a, b) => (b.id === k) - (a.id === k) || (a.added || 0) - (b.added || 0)); for (const r of l) at.set(r.id, l); } // the front one is gone: the oldest takes its place
+  const at = new Map(), list = []; for (const [k, l] of G) { l.sort((a, b) => (b.id === k) - (a.id === k) || (a.teil || 1e6) - (b.teil || 1e6) || (a.added || 0) - (b.added || 0)); for (const r of l) at.set(r.id, l); } // the front one is gone: the oldest takes its place
   for (const r of recs) if (at.get(r.id)[0] === r) list.push(r); return { list, of: (id) => at.get(id) || [] };
 }
 /** puts them together; front = the record in front. Returns the changed records */
@@ -18,11 +18,20 @@ export function bundle(front, others, M = null) {
 /** another one in front: it takes over what counts for the piece as a whole */
 export function toFront(r, M) {
   const L = M.of(r.id), old = L[0]; if (old === r) return []; const out = bundle(r, L.filter((x) => x !== r));
-  r.name = old.name; r.fav = old.fav; for (const k of ['stars', 'lvl']) if (old[k] != null) r[k] = old[k]; setIns(r, insOf(old)); if (old.meta && old.meta.own) r.meta = { ...(r.meta || {}), own: { ...old.meta.own, ...((r.meta || {}).own || {}) } };
+  r.name = old.name; r.fav = old.fav; if (old.teil && old.nm) old.name = old.nm; // a part of a stack has a name of its own (js/teilen.js)
+  for (const k of ['stars', 'lvl']) if (old[k] != null) r[k] = old[k]; setIns(r, insOf(old)); if (old.meta && old.meta.own) r.meta = { ...(r.meta || {}), own: { ...old.meta.own, ...((r.meta || {}).own || {}) } };
   return [...new Set([r, ...out])];
 }
 /** out of the folder; when the front one leaves, the next one takes its place */
-export function apart(r, M) { const L = M.of(r.id); if (L.length < 2) return []; if (L[0] !== r) { delete r.mp; return [r]; } const out = toFront(L[1], M); delete r.mp; return [...new Set([...out, r])]; }
+export function apart(r, M) {
+  const L = M.of(r.id); if (L.length < 2) return []; const own = () => { if (!r.teil) return; if (r.nm) r.name = r.nm; delete r.teil; delete r.tn; delete r.nm; }; // a part of a stack (js/teilen.js)
+  if (L[0] !== r) { delete r.mp; own(); return [r]; } const out = toFront(L[1], M); delete r.mp; own(); return [...new Set([...out, r])];
+}
+
+/** the parts of the stack a piece lies in, in order; [] = it is no part of one. r.teil = number, r.tn = name in the stack, r.nm = name on its own */
+export function stackOf(r, M) { if (!r || !r.teil) return []; const l = M.of(r.id).filter((x) => x.teil && !x.leer).sort((a, b) => a.teil - b.teil); return l.length > 1 ? l : []; }
+/** pieces that follow each other become one stack; the first one stands in front and carries the name of the whole. Returns the changed records */
+export function stack(L, name, M) { const own = L.map((r) => (r.teil && r.nm) || r.name); const out = bundle(L[0], L.slice(1), M); L.forEach((r, i) => { r.nm = own[i]; r.tn = own[i]; r.teil = i + 1; r.name = i ? own[i] : name; }); return [...new Set([...L, ...out])]; }
 
 const ORDER = { pdf: 0, img: 1, score: 2, text: 3 };
 const plain = (n) => String(n || '').toLowerCase().replace(/\.[a-z0-9]{2,8}$/, '').replace(/\((kopie|copy|pdf|notensatz|xml|\d+)\)/g, '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ß/g, 'ss').replace(/[^\p{L}\p{N}]+/gu, '');
@@ -43,8 +52,8 @@ export function setupMappe(H) {
     const d = dialog('', `<p class="muted small mp-say"></p><div class="mp-l"></div><div class="mp-b"><button type="button" class="btn" data-m="file">${ico('plus')} Datei vom Gerät</button><button type="button" class="btn" data-m="lib">${ico('folder')} Stück aus den Dateien</button><button type="button" class="btn" data-m="omr">${ico('omr')} Noten erkennen</button></div>`, () => {});
     d.classList.add('mp-dlg'); d.querySelector('[data-x]').remove(); d.querySelector('[data-ok]').textContent = 'Fertig'; const box = d.querySelector('.mp-l'), sheet = () => L.find((r) => /^(pdf|img)$/.test(kind(r)) && !r.leer);
     const draw = async (keep = L[0] && L[0].id) => {
-      M = await now(); L = M.of(keep); if (!L.length) { d.remove(); return; } d.querySelector('h3').textContent = L[0].name; d.querySelector('.mp-say').textContent = L.length > 1 ? `${L.length} Dateien gehören zu diesem Stück. „Noten“ öffnet die vorderste, „Üben“ und „Editor“ nehmen die erkannten oder gesetzten Noten.` : 'Lege hier alles zusammen, was zu diesem Stück gehört: PDF, erkannte Noten, Bilder, Text. In den Dateien bleibt es ein Eintrag.';
-      box.innerHTML = L.map((r, i) => `<div class="mp-r" data-id="${esc(r.id)}" role="button" tabindex="0">${H.badge(r)}<span><b>${esc(what(r))}</b><small>${i ? '' : L.length > 1 ? 'steht vorn · ' : ''}${esc(r.file || r.name)}</small></span><button type="button" class="act" data-m="more" aria-label="Mehr">⋯</button></div>`).join('');
+      M = await now(); L = M.of(keep); if (!L.length) { d.remove(); return; } d.querySelector('h3').textContent = L[0].name; d.querySelector('.mp-say').textContent = L.length > 1 ? L.filter((r) => r.teil).length > 1 ? 'Ein Stapel: Die Teile folgen aufeinander wie in einer Setliste. Mit den Pfeilen am Blatt geht es zum nächsten Teil.' : `${L.length} Dateien gehören zu diesem Stück. „Noten“ öffnet die vorderste, „Üben“ und „Editor“ nehmen die erkannten oder gesetzten Noten.` : 'Lege hier alles zusammen, was zu diesem Stück gehört: PDF, erkannte Noten, Bilder, Text. In den Dateien bleibt es ein Eintrag.';
+      box.innerHTML = L.map((r, i) => `<div class="mp-r" data-id="${esc(r.id)}" role="button" tabindex="0">${H.badge(r)}<span><b>${esc(r.teil ? `${r.teil}. ${r.tn || r.name}` : what(r))}</b><small>${r.teil ? esc(what(r)) + ' · ' : ''}${i ? '' : L.length > 1 ? 'steht vorn · ' : ''}${esc(r.file || r.name)}</small></span><button type="button" class="act" data-m="more" aria-label="Mehr">⋯</button></div>`).join('');
       d.querySelector('[data-m=omr]').classList.toggle('hidden', !sheet() || L.some((r) => kind(r) === 'score'));
     };
     const go = (f) => { d.remove(); f(); };
@@ -66,7 +75,11 @@ export function setupMappe(H) {
   /** several pieces picked in the list */
   async function together(recs) {
     const M = await now(), L = [...new Set(recs.map((r) => M.of(r.id)[0]).filter(Boolean))].sort((a, b) => ORDER[kind(a)] - ORDER[kind(b)]); if (L.length < 2) { toast('Dafür braucht es mindestens zwei Stücke.', 2000); return; }
-    const d = dialog('Zu einer Mappe zusammenlegen', `<p class="muted small">Die Dateien bleiben, wie sie sind, zählen aber als ein Stück. Welche soll vorn stehen? Sie gibt der Mappe Titel und Sammlungen.</p><div class="mp-p">${L.map((r, i) => `<label class="sw"><input type="radio" name="mpf" value="${esc(r.id)}"${i ? '' : ' checked'}><span>${esc(r.name)} <small>${esc(what(r))}</small></span></label>`).join('')}</div>`, async (x) => { const f = x.querySelector('input:checked').value; await join(f, L.map((r) => r.id).filter((i) => i !== f)); toast('Liegen jetzt zusammen in einer Mappe.', 2200); }); d.querySelector('[data-ok]').textContent = 'Zusammenlegen';
+    recs = [...new Set(recs.map((r) => M.of(r.id)[0]).filter(Boolean))]; const S = recs.flatMap((r) => { const l = stackOf(r, M); return l.length ? l : [r]; }); // in the order they were picked
+    const d = dialog('Zu einer Mappe zusammenlegen', `<p class="muted small">Die Dateien bleiben, wie sie sind, zählen aber als ein Stück.</p><label class="sw"><input type="radio" name="mph" value="" checked><span>Dasselbe Stück <small>zum Beispiel PDF und Noten</small></span></label><label class="sw"><input type="radio" name="mph" value="s"><span>Stapel <small>Teile, die aufeinander folgen wie in einer Setliste</small></span></label><div class="mp-st hidden"><label class="srow">Name <input type="text" maxlength="120" value="${esc(recs[0].name)}"></label><ol>${S.map((r) => `<li>${esc(r.teil ? r.nm || r.name : r.name)}</li>`).join('')}</ol></div><p class="muted small mp-v">Welche soll vorn stehen? Sie gibt der Mappe Titel und Sammlungen.</p><div class="mp-p">${L.map((r, i) => `<label class="sw"><input type="radio" name="mpf" value="${esc(r.id)}"${i ? '' : ' checked'}><span>${esc(r.name)} <small>${esc(what(r))}</small></span></label>`).join('')}</div>`, async (x) => {
+      if (x.querySelector('[name=mph]:checked').value) { await put(stack(S, x.querySelector('.mp-st input').value.trim() || recs[0].name, M)); H.redraw(); toast('Liegen jetzt als Stapel in den Dateien.', 2200); return; }
+      const f = x.querySelector('[name=mpf]:checked').value; await join(f, L.map((r) => r.id).filter((i) => i !== f)); toast('Liegen jetzt zusammen in einer Mappe.', 2200); }); d.querySelector('[data-ok]').textContent = 'Zusammenlegen';
+    d.addEventListener('change', (e) => { if (e.target.name !== 'mph') return; const s = !!e.target.value; d.querySelector('.mp-st').classList.toggle('hidden', !s); d.querySelectorAll('.mp-v, .mp-p').forEach((x) => x.classList.toggle('hidden', s)); });
   }
   /** offers to put pieces with the same title together */
   async function same() {

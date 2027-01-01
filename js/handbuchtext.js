@@ -66,6 +66,12 @@ Eine Sammlung lässt sich über ⋯ auch nacheinander öffnen, senden oder zur S
 - **Alte Stücke**: Der Knopf links über den Stücken → **Gleiche Titel zusammenlegen** findet PDFs und Noten mit gleichem Titel. Du kannst auch mehrere auswählen und auf **Mappe** tippen.
 
 Jede Datei behält ihr Eingezeichnetes. Senden und Löschen gelten für die ganze Mappe.`],
+    ['Der Stapel: ein langes Stück in Teilen', `Eine Messe oder ein Oratorium am Stück öffnet sich am Handy langsam. Als **Stapel** liegt es in Teilen, ist in der Liste aber ein Eintrag.
+
+- **Aufteilen**: ⋯ am Stück → **In Teile aufteilen**. Nach Sätzen, wenn es welche gibt, sonst gleich lang. Die App schneidet nie in einer Wiederholung. Namen und Zahl der Teile kannst du ändern. Das ganze Stück bleibt daneben in der Mappe.
+- **Durchgehen**: Antippen öffnet den ersten Teil. In Noten geht es am Ende von selbst mit dem nächsten weiter, sonst mit den Pfeilen, auch in Üben. Ein Tipp auf die Zahl zeigt alle Teile.
+- **Aus mehreren Stücken**: Stücke in der richtigen Reihenfolge auswählen, unten auf **Mappe** tippen und **Stapel** wählen.
+- **In einer Setliste** stehen alle Teile nacheinander.`],
     ['Verschieben und mehrere auswählen', `- **Verschieben**: Stück oder Sammlung auf eine Sammlung ziehen. Am Handy und Tablet erst kurz gedrückt halten, dann ziehen.
 - **Mehrere**: Stücke auswählen und dann in Sammlungen oder eine Setliste legen, Angaben ändern, zusammenfügen, senden oder löschen.`],
     ['Angaben, Seiten, Audio und MIDI eines Stücks', `Das Fenster kommt bei jedem neuen Stück und später über ⋯ → **Bearbeiten**. Es hat drei Reiter:
@@ -436,6 +442,7 @@ Cantoro schickt selbst nichts ab. Was du weitergibst, sieht der Anbieter der KI.
 
 Takte, die nicht aufgehen, nimmt Cantoro nicht an. Auch eine KI verliest sich, sieh also genau hin. Cantoro schickt selbst nichts ab: Was du weitergibst, sieht der Anbieter der KI. Übernommene Takte zählen beim Sammeln fürs Training mit und sind dort als „KI“ gekennzeichnet. Im Einsteiger-Modus fehlt der Knopf.`],
     ['Vergleichen', 'Unter **Gescannte Noten** bleiben Original und gelesene Noten zusammen gespeichert. **Vergleichen** zeigt sie unter- oder nebeneinander.'],
+    ['Sehr lange Stücke', 'Ist ein Stück sehr lang, fragt die App nach dem Lesen, ob sie es in Teile aufteilen soll. In den Dateien ist es dann ein Eintrag, ein Stapel. Jeder Teil behält seine Seiten zum Prüfen, nach dem ersten geht es mit **Teil 2 prüfen** weiter. Später geht es auch: ⋯ unter **Gescannte Noten**, oder im Notensatz **Stück → In Teile**.'],
     ['Was oft schiefgeht', `Schwierig sind unscharfe Fotos, dichte Klaviersätze, Handschrift und Gruppen wie Quintolen, wenn sie keinen gemeinsamen Balken haben. Höre das Stück nach dem Erkennen einmal an, Fehler fallen so am schnellsten auf.
 
 Mit deiner Zustimmung helfen berichtigte Takte, die Erkennung zu verbessern. Das stellst du unter Einstellungen → Datenschutz ein.`],
