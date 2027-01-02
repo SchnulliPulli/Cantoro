@@ -69,7 +69,7 @@ Jede Datei behält ihr Eingezeichnetes. Senden und Löschen gelten für die ganz
     ['Der Stapel: ein langes Stück in Teilen', `Eine Messe oder ein Oratorium am Stück öffnet sich am Handy langsam. Als **Stapel** liegt es in Teilen, ist in der Liste aber ein Eintrag.
 
 - **Aufteilen**: ⋯ am Stück → **In Teile aufteilen**. Nach Sätzen, wenn es welche gibt, sonst gleich lang. Die App schneidet nie in einer Wiederholung. Namen und Zahl der Teile kannst du ändern. Das ganze Stück bleibt daneben in der Mappe.
-- **Durchgehen**: Antippen öffnet den ersten Teil. In Noten geht es am Ende von selbst mit dem nächsten weiter, sonst mit den Pfeilen, auch in Üben. Ein Tipp auf die Zahl zeigt alle Teile.
+- **Durchgehen**: Antippen öffnet den ersten Teil. In Noten geht es am Ende von selbst mit dem nächsten weiter, sonst mit den Pfeilen. In Üben spielt **Anhören** von selbst mit dem nächsten Teil weiter, mit deinem Tempo und deinen Lautstärken. Ein Tipp auf die Zahl zeigt alle Teile.
 - **Aus mehreren Stücken**: Stücke in der richtigen Reihenfolge auswählen, unten auf **Mappe** tippen und **Stapel** wählen.
 - **In einer Setliste** stehen alle Teile nacheinander.`],
     ['Verschieben und mehrere auswählen', `- **Verschieben**: Stück oder Sammlung auf eine Sammlung ziehen. Am Handy und Tablet erst kurz gedrückt halten, dann ziehen.
@@ -101,6 +101,13 @@ Noten, Angaben, Sammlungen, Lesezeichen, Setlisten und Tonspuren werden übernom
 - als eine Datei mit allem.
 
 Am anderen Gerät: **⋯ → Von einem Gerät empfangen**.`],
+    ['Eintragungen an den Chor geben', `Atemzeichen und Dynamik einmal einzeichnen, alle bekommen sie:
+
+1. Stück einzeichnen, dann ⋯ → **Senden**.
+2. **Mein Eingezeichnetes als eigene Ebene** einschalten und einen Namen wählen, zum Beispiel Chorleitung.
+3. Senden wie gewohnt, auch als Datei über eine App.
+
+Wer das Stück schon hat, wählt beim Empfangen **meins behalten, Eintragungen dazu**. Eigene Notizen bleiben. Sendest du später noch einmal, wird nur deine Ebene erneuert. Was du ausgeblendet hast, geht nicht mit. Die Ebene lässt sich unter **Ebenen** ausblenden.`],
     ['Tablets, Pedal und Keyboard einrichten', 'Oben in den Dateien im Menü **⋯** unter **Geräte**: **Tablets verbinden** (zwei nebeneinander wie ein Buch, oder alle zeigen dieselbe Seite), **Fußpedal und Tasten**, **MIDI-Keyboard**.'],
     ['PDFs zusammenfügen und teilen', `- **Zusammenfügen**: mehrere Dateien auswählen → **Zusammenfügen**, oder **⋯ → Ein Stück aus mehreren Dateien**.
 - **Teilen**: Ein Liederbuch öffnen, **Mehr → In einzelne Stücke teilen**. Grundlage sind die Lesezeichen.
@@ -199,6 +206,12 @@ Schneller geht es mit dem Stift:
 3. In die richtige Reihenfolge ziehen. Notizen und Pausen kommen dazwischen.
 
 Du siehst die Gesamtdauer und kannst sortieren, mischen und die Liste als Text teilen.`, ['Dateien öffnen', 'files']],
+    ['Probenplan', `Dateien → Setlisten → **Neuer Probenplan**: Tag, Beginn und Ort eingeben, dann Stücke und andere Punkte (Ansagen, Pause) aufnehmen.
+
+- **Antippen** einer Zeile: Takte von bis, Minuten und eine Notiz. Daraus rechnet die App die Uhrzeiten.
+- **Teilen**: als Text für WhatsApp oder E-Mail, oder mit allen Noten an andere mit Cantoro. Ein neu gesendeter Plan ersetzt den alten.
+- **Start** öffnet das erste Stück gleich bei seinem Takt. Bei einem PDF gibst du dafür die Seite an.
+- Über **⋯** an der Zeile übst du genau diese Takte.`, ['Dateien öffnen', 'files']],
     ['Aus der Setliste singen', 'Am Ende eines Stücks geht es gleich mit dem nächsten weiter. Die Nachbarstücke sind schon geladen, deshalb gibt es kein leeres Blatt.'],
     ['Notenheft drucken', 'Eine Setliste oder mehrere ausgewählte Stücke werden **ein PDF** mit Inhaltsverzeichnis und Seitenzahlen.'],
     ['Noten fehlen noch', 'Mit **⋯ → Platzhalter** (oben in den Dateien) hältst du den Platz in der Setliste frei. Kommt die Datei später dazu, bleibt alles an seiner Stelle.'],
@@ -228,6 +241,11 @@ Oben auf der Fläche heißt laut, unten leise. Es geht auch mit der Leertaste, e
 Was zum Stück passt, steht oben. Im Einsteiger-Modus siehst du nur drei Arten.
 
 **Profi** zeigt alle Einstellungen, geordnet in acht Zeilen: Singen, Meine Stimmen, Einzählen, Schleife, Klang, Begleitung, Tonart und Speichern. Rechts steht, was gerade eingestellt ist. Eine Zeile antippen klappt sie auf. Unter **Singen** wählst du Aus, Mitsingen oder Ohne Hilfe. Tempo und Schleife bleiben dabei, wie du sie eingestellt hast.`],
+    ['Übe-Plan', `Was beim Mitsingen oder Mitspielen nicht geklappt hat, merkt sich die App und schlägt es am nächsten Tag wieder vor. Klappt es dann, kommt die Stelle nach 3, 7, 14 und 30 Tagen noch einmal, bis sie sitzt. Klappt es nicht, kommt sie morgen wieder.
+
+- **Was heute dran ist**, steht in den Dateien oben im **Verlauf** und unter **Mehr → Training**.
+- **Selbst merken** (Profi): Schleife einstellen, dann **Schleife → Stelle merken**.
+- **Übe-Plan …** in den Übe-Optionen zeigt alle Stellen. Dort schaltest du das Merken auch aus.`, ['Üben öffnen', 'score']],
     ['Tempo', 'Tippe auf das Tempo und stelle es in Prozent oder in Schlägen pro Minute (BPM) ein. **Smart-Tempo** (Profi) wird nach einem sauberen Durchlauf schneller und nach vielen Fehlern langsamer.'],
     ['Tempowechsel im Stück', 'Tippe beim Üben auf das Tempo. Unter **Tempo im Stück** stehen alle Wechsel. Springe zu einem Takt und wähle **Ab Takt …**, dann gib die Schläge pro Minute ein. **Wie in den Noten** nimmt deine Wechsel wieder zurück. Im Notensatz findest du die Liste unter **Takt → Wechsel**, bei der Prüfung nach dem Erkennen über die Taktart → **Tempo …**'],
     ['Stimmen lauter, leiser, stumm', `Unter der Leiste steht ein Knopf je Stimme. Antippen schaltet sie an oder aus, doppelt tippen spielt nur diese Stimme. **Lautstärke** daneben regelt jede Stimme einzeln.`],

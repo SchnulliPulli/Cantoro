@@ -182,7 +182,7 @@ export function setupStage({ view: V, engine, store, pieces, settings, save, pop
   }
   V.enter = () => V.setStage(true);
   // a place asked for from the files or a set list
-  V.toWant = () => { const w = V.want; V.want = null; if (!w || !V.pages.length) return; const m = (V.view.marks || []).find((x) => x.n === w.n && (w.p == null || x.p === w.p)) || (V.view.marks || []).find((x) => x.n === w.n); if (m) V.goSrc(m.p, m.x ?? 0.5, m.y || 0, true); };
+  V.toWant = () => { const w = V.want; V.want = null; if (!w || !V.pages.length) return; if (w.bar || w.pg) { const S = sheet(), k = S && w.bar ? w.bar - (S.sc.no0 || 0) - (S.sc.pickup ? 0 : 1) : -1, g = S && (S.geo[k] || null); if (g) V.goSrc(g.p, g.x ?? 0.5, Math.max(0, Math.min(...Object.values(g.st).map((q) => q[0])) - 0.06), true); else if (w.pg) V.goSrc(Math.min(w.pg, V.pages.length) - 1, 0.5, 0, true); return; } const m = (V.view.marks || []).find((x) => x.n === w.n && (w.p == null || x.p === w.p)) || (V.view.marks || []).find((x) => x.n === w.n); if (m) V.goSrc(m.p, m.x ?? 0.5, m.y || 0, true); };
   function dropMarks() {
     const M = V.view.marks || [], L = V.view.links || [];
     dialog('Was soll weg?', [...M.map((m, i) => `<label class="sw"><input type="checkbox" data-m="${i}"> <span>${esc(m.n)}</span></label>`), ...L.map((_, i) => `<label class="sw"><input type="checkbox" data-l="${i}"> <span>Sprung ${i + 1}</span></label>`)].join(''), (d) => {

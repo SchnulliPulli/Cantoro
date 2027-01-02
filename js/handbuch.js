@@ -39,7 +39,7 @@ export function back() {
 }
 export function close() { if (!el) return; run.forEach((d) => d.stop()); run = []; el.remove(); el = null; q = ''; if (H && H.focus && H.focus.isConnected) H.focus.focus({ preventScroll: true }); }
 // sections with a demonstration without words
-const DEMO = { Schlagzeug: 'schlagzeug', 'Das erste Stück öffnen': 'datei', 'Ein Stück zeigen': 'blaettern', Loslegen: 'zeichnen', 'Setliste anlegen': 'setliste', Abspielen: 'hoeren', Tempo: 'tempo', 'Stimmen lauter, leiser, stumm': 'stimmen', Schleife: 'schleife', Tonspur: 'mitsingen', 'Tonspur und Text': 'mitsingen', Spielen: 'klavier', 'Noten eingeben': 'schreiben', 'Gute Vorlagen': 'kamera', Prüfen: 'erkennen' };
+const DEMO = { Schlagzeug: 'schlagzeug', Dirigieren: 'dirigieren', 'Der Stapel: ein langes Stück in Teilen': 'stapel', 'Übe-Plan': 'ueplan', 'Das erste Stück öffnen': 'datei', 'Ein Stück zeigen': 'blaettern', Loslegen: 'zeichnen', 'Setliste anlegen': 'setliste', Abspielen: 'hoeren', Tempo: 'tempo', 'Stimmen lauter, leiser, stumm': 'stimmen', Schleife: 'schleife', Tonspur: 'mitsingen', 'Tonspur und Text': 'mitsingen', Spielen: 'klavier', 'Noten eingeben': 'schreiben', 'Gute Vorlagen': 'kamera', Prüfen: 'erkennen' };
 let run = []; const demos = (m) => { run.forEach((d) => d.stop()); run = [...m.querySelectorAll('[data-demo]')].map((e) => demo(e, e.dataset.demo)); };
 const section = (c, i) => { const [h, t, a] = c.items[i], d = DEMO[h]; return `<section id="hb-${c.id}-${i}"><h3>${esc(h)}</h3>${d ? `<div class="hb-demo" data-demo="${d}"></div>` : ''}${html(t)}${a ? `<button class="btn" data-go="${a[1]}">${esc(a[0])}</button>` : ''}</section>`; };
 function mark(root) {

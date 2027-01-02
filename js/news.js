@@ -1,6 +1,13 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 251, items: [
+    'Übe-Plan: Stellen, die beim Mitsingen oder Mitspielen nicht geklappt haben, kommen am nächsten Tag wieder und dann in immer größeren Abständen, bis sie sitzen. Was heute dran ist, steht in den Dateien oben im Verlauf.',
+    'Probenplan (Dateien → Setlisten): Stücke mit Takten, Minuten und Notiz, die Uhrzeiten rechnet die App aus. Als Text oder mit allen Noten an den Chor schicken. Antippen öffnet das Stück gleich beim richtigen Takt.',
+    'Für die Chorleitung: Dein Eingezeichnetes lässt sich beim Senden als eigene Ebene mitgeben. Die anderen behalten ihre eigenen Notizen, und beim nächsten Mal wird nur deine Ebene erneuert.',
+    'Üben, Anhören: Ein Stapel spielt am Ende eines Teils von selbst mit dem nächsten weiter, mit demselben Tempo und denselben Lautstärken.',
+    'Neue kurze Vorführungen für Dirigieren, den Stapel und den Übe-Plan.',
+  ] },
   { v: 250, items: ['Lange Stücke lassen sich in Teile aufteilen: nach Sätzen oder gleich lang, nie mitten in einer Wiederholung. In den Dateien bleibt es ein Eintrag, ein Stapel, den du wie eine Setliste durchgehst. Ist ein Stück beim Erkennen sehr lang, schlägt die App das von selbst vor.', 'Auch später möglich: in den Dateien über ⋯ am Stück, im Notensatz unter „Stück“ und bei den gescannten Noten. Jeder Teil behält sein Blatt zum Prüfen, und die Taktzahlen laufen weiter.', 'Mehrere vorhandene Stücke auswählen und auf „Mappe“ tippen: Dort gibt es jetzt auch „Stapel“, für Teile, die aufeinander folgen.'] },
   { v: 249, items: [
     'Noten erkennen: Chorsätze, in denen sich Stimmen teilen oder zwei Chöre singen. Eine Zeile, die für mehrere Stimmen gedruckt ist, bekommen jetzt alle, zum Beispiel Sopran 1 und 2 oder Tenor und Bass. Kommt auf einer Seite eine Zeile dazu, geht keine Stimme mehr verloren.',

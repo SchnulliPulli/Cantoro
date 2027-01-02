@@ -90,6 +90,7 @@ import { jingle } from './jingle.js';
 import { setupSend } from './senden.js';
 import { setupPieces } from './seiten.js';
 import { setupVerlauf } from './verlauf.js';
+import { setupPlan, bars as planBars } from './ueplan.js';
 import { setupSetlists, saveLists } from './setlist.js';
 import { onStage, initData, configureData, docGet, docPut, docDel, docsIndexGet, docsIndexSet, flushData, storageInfo, requestPersist, backupBlob, backupName, restoreBackup, isCantoroBackup, folderSupported, folderInApp, folderInit, folderChoose, folderReconnect, folderForget, folderState, scheduleSync, syncNow, songDirs, setSongDirs, keepPdf, markChanged, backupDue, backupDone, backupSnooze } from './data.js';
 import { SCHEMA, migrateRecord } from './schema.js';
@@ -905,6 +906,7 @@ function applyLabels(v) {
 // ---------------- score ----------------
 const markAll = (m, cls, on) => { if (m >= DRUM) { if (kitWin && kitWin.open()) { if (cls === 'hint') kitWin.kit.mark(m - DRUM, 'hint', on); else if (on) kitWin.kit.flash(m - DRUM, 'mark', 160); } return; } kbs.forEach((k) => k.setMark(m, cls, on)); };
 const flashAll = (m, cls, ms) => { if (m >= DRUM) { if (kitWin && kitWin.open()) kitWin.kit.flash(m - DRUM, cls, ms || 350); } else kbs.forEach((k) => k.flash(m, cls, ms)); };
+let uePlan = null; // js/ueplan.js
 const score = new ScorePlayer({
   container: $('osmd'),
   engine,
@@ -917,7 +919,7 @@ const score = new ScorePlayer({
     ensureVisible: () => {},
     flashWrong: (m) => flashAll(m, 'wrong'),
     flashOk: (m) => flashAll(m, 'good', 250),
-    onState: () => { updateScoreUI(); syncMediaSession(); if (mit) { if (!score.playing) mit.ended(); mit.show(); } },
+    onState: () => { updateScoreUI(); syncMediaSession(); if (mit) { if (!score.playing) mit.ended(); mit.show(); } if (!score.playing && uePlan) uePlan.rest(); },
     singStart: () => mit.begin(), onSing: (n) => mit.plan(n),
     onBusy: (on) => { $('viewPill').classList.toggle('vm-busy', on); $('viewMenu').classList.toggle('vm-busy', on); if (on) return; syncView(); const r = score.layRes; if (!r) return; const w = r.want, g = r.got, t = [w.mpl > g.mpl && `${w.mpl} Takte je Zeile`, w.lps > g.lps && `${w.lps} Zeilen je Seite`].filter(Boolean); if (t.length) toast(`${t.join(' und ')} wären zu klein zum Lesen. Gezeigt: ${[w.mpl > g.mpl && `${g.mpl} ${g.mpl > 1 ? 'Takte' : 'Takt'}`, w.lps > g.lps && `${g.lps} ${g.lps > 1 ? 'Zeilen' : 'Zeile'}`].filter(Boolean).join(', ')}.`, 4000); },
     onStats: () => updateScoreStats(),
@@ -937,6 +939,7 @@ const score = new ScorePlayer({
         const it = scoreInto.n ? `  · Intonation ${Math.round((100 * scoreInto.ok) / scoreInto.n)} % im Ziel` : '';
         toast(`Geschafft! ✓ ${s.ok}  ✗ ${s.wrong}${score.mode === 'along' ? `  verpasst ${s.missed}` : ''}${it}`, 5000);
       }
+      nextOfStack();
     },
   },
 });
@@ -1054,7 +1057,7 @@ async function openScoreNow(xml, piece) {
     $('loopB').value = ps.loopB || Math.min(4, score.measureCount);
     score.loop = { on: false, a: +$('loopA').value, b: +$('loopB').value };
     $('loopOn').checked = false;
-    loadSpots(piece);
+    loadSpots(piece); uePlan.opened();
     plog.piece = piece.name;
     rememberLast();
     autoVoice();
@@ -1773,11 +1776,12 @@ const verlauf = setupVerlauf({ box: $('histBox'), esc, ico, pop: (b, l) => popMe
     await openStored(x.id);
   }, edit: (id) => { libSection('sets'); sets.edit(id); } });
 const sets = setupSetlists({
-  box: $('setBox'), pill: $('setPill'), recs: () => store.list().catch(() => []), pop: (b, l) => popMenu(b, l), dialog: libDialog, toast: (m, ms) => toast(m, ms), esc, ico, line: (r) => metaLine(r), log: (x) => verlauf.add({ t: 's', ...x }), ended: () => renderDocTabs(), book: (l, n) => bookDialog(l, n),
+  box: $('setBox'), pill: $('setPill'), recs: () => store.list().catch(() => []), pop: (b, l) => popMenu(b, l), dialog: libDialog, toast: (m, ms) => toast(m, ms), esc, ico, line: (r) => metaLine(r), log: (x) => verlauf.add({ t: 's', ...x }), ended: () => renderDocTabs(), book: (l, n) => bookDialog(l, n), kind: (r) => docKind(r),
+  practise: async (x) => { const r = await store.get('scores', x.id), n = r && (docKind(r) === 'score' ? r : await mappe.notes(x.id)); if (!n) { toast('Von diesem Stück gibt es nur das Blatt. Lass zuerst die Noten erkennen, dann lässt es sich üben.', 3800); return; } if (sets.running()) sets.end(); if (await practiceBars(n.id, x.a, x.b || x.a, false)) { const a = barIndex(x.a), b = x.b ? barIndex(x.b) : score.measureCount; if (a !== x.a || b !== x.b) await practiceBars(n.id, a, b); } },
   send: (s) => sendList(s),
   open: async (id, x = {}) => {
     const r = await store.get('scores', id); if (!r) return; if (score.playing) stopEverything(); if (x.st && activeTab === 'score' && docKind(r) === 'score') { await openStored(id); placeSet(); return; } // a stack is practised part by part
-    if (docView.open_) docView.flush(); const q = docView.rec && docView.rec.id === id ? await store.get('scores', id) : r; if (!x.stay) { q.dvPage = 0; if (docView.open_ && docView.rec.id === id) docView.goTo(0, 0, true); } await singOpen(q, x.mk && !x.stay ? { n: x.mk } : null); placeSet(); warmSoon(); // a performance begins on the first page
+    if (docView.open_) docView.flush(); const q = docView.rec && docView.rec.id === id ? await store.get('scores', id) : r; if (!x.stay) { q.dvPage = 0; if (docView.open_ && docView.rec.id === id) docView.goTo(0, 0, true); } await singOpen(q, x.stay ? null : x.mk ? { n: x.mk } : x.a || x.pg ? { bar: x.a, pg: x.pg } : null); placeSet(); warmSoon(); // a performance begins on the first page
   },
 });
 // the neighbours in the set list are got ready while nothing is playing: the change is a matter of a moment
@@ -1829,7 +1833,7 @@ const paar = setupPaar({
 // ----- sending pieces to other devices, apps and people (senden.js) -----
 const senden = setupSend({
   store, dialog: libDialog, toast: (m, ms) => toast(m, ms), esc, ico, folders: () => libFolders, setFolders: (l) => { libFolders = l; saveFolders(); }, download: (b, n) => download(b, n), pieces, kind: docKind, redraw: () => renderLibrary(), paar,
-  booklet: async (...a) => (await import('./heft.js')).booklet(...a), openSheet: (r) => sheetRec(r), lists: () => sets.lists(), setLists: (l) => { saveLists(l); sets.draw(); }, show: () => { if (activeTab !== 'sing') showTab('sing'); $('library').classList.remove('hidden'); libSection('mine'); },
+  booklet: async (...a) => (await import('./heft.js')).booklet(...a), openSheet: (r) => sheetRec(r), free: async (id) => { if (docView.open_ && docView.rec.id === id) { docView.flush(); docView.close(true); singKey = ''; } await dvSaved; }, lists: () => sets.lists(), setLists: (l) => { saveLists(l); sets.draw(); }, show: () => { if (activeTab !== 'sing') showTab('sing'); $('library').classList.remove('hidden'); libSection('mine'); },
 });
 /** the piece on the stand */
 async function sendOpen() { docView.flush(); await dvSaved; const r = docView.rec && !docView.rec.home && await store.get('scores', docView.rec.id); if (r) senden.open([r]); else toast('Speichere das Stück zuerst in den Dateien, dann lässt es sich senden.', 3500); }
@@ -2092,7 +2096,7 @@ async function renderLibrary() {
   if (recs.some((r) => 'col' in r) && !cloudState().busy) try { await colsIn(recs); } catch (e) { console.warn('Sammlungen', e); }
   mpNow = mappen(recs); const full = recs, MP = mpNow; recs = MP.list;
   for (const r of recs) for (const x of MP.of(r.id).slice(1)) if (setIns(x, insOf(r))) store.put('scores', x); // the files of one piece lie where the front one lies
-  const every = recs, stand = singName(), go = verlauf.last(full) || (stand ? { name: stand } : null); $('libGo').classList.toggle('hidden', !go); if (go) { $('libGo').lastElementChild.innerHTML = `Weiter: <b>${esc(go.name)}</b>${go.t === 's' ? ` <small>${go.n}/${go.of} · ${esc(go.song)}</small>` : ''}`; $('libGo').firstElementChild.firstElementChild.setAttribute('href', go.t === 's' ? '#i-rows' : '#i-play'); } if ($('library').dataset.sec === 'hist') verlauf.draw(full);
+  const every = recs, stand = singName(), go = verlauf.last(full) || (stand ? { name: stand } : null); $('libGo').classList.toggle('hidden', !go); if (go) { $('libGo').lastElementChild.innerHTML = `Weiter: <b>${esc(go.name)}</b>${go.t === 's' ? ` <small>${go.n}/${go.of} · ${esc(go.song)}</small>` : ''}`; $('libGo').firstElementChild.firstElementChild.setAttribute('href', go.t === 's' ? '#i-rows' : '#i-play'); } if ($('library').dataset.sec === 'hist') { verlauf.draw(full); uePlan.strip($('histBox')); }
   { const open = easy() && activeTab !== 'sing' ? docs.order.filter((id) => unsaved(docs.meta[id] || {}) && (id !== docs.active || isRef(id) || !docBlank())) : []; $('libOpen').classList.toggle('hidden', !open.length); $('libOpen').innerHTML = open.map((id) => `<button data-id="${id}">${ico('pen')}<span><b>${esc(docTitle(id))}</b><small>Noch nicht in den Dateien gespeichert</small></span></button>`).join(''); }
   libTabsSync(); renderFolders(recs); if (full.some(stale)) setTimeout(metaFill, 300);
   const q = $('libSearch').value.trim().toLowerCase(), words = q.split(/\s+/).filter(Boolean);
@@ -2195,7 +2199,7 @@ function libSection(sec) {
   $('libSecMine').classList.toggle('hidden', sec !== 'mine');
   $('libSecHist').classList.toggle('hidden', sec !== 'hist'); $('libSecDemos').classList.toggle('hidden', sec !== 'demos');
   $('libSecSets').classList.toggle('hidden', sec !== 'sets'); if (sec === 'sets') sets.draw();
-  $('libSecImslp').classList.toggle('hidden', sec !== 'imslp'); $('library').dataset.sec = sec; libTabsSync(); if (sec === 'hist') store.list().then((l) => verlauf.draw(l)).catch(() => {});
+  $('libSecImslp').classList.toggle('hidden', sec !== 'imslp'); $('library').dataset.sec = sec; libTabsSync(); if (sec === 'hist') store.list().then((l) => { verlauf.draw(l); uePlan.strip($('histBox')); }).catch(() => {});
   localStorage.setItem('cantoro-libsec', sec);
 }
 // ----- IMSLP: search here, the scores open on imslp.org -----
@@ -5003,6 +5007,31 @@ function autoVoice() {
   toast(`Passend zu deinem Stimmumfang: ${best.s.label}`, 2500);
 }
 
+// ----- practice plan: hard places come back (ueplan.js) -----
+uePlan = setupPlan({
+  score, settings, save: saveSettings, dialog: libDialog, toast: (m, ms) => toast(m, ms), esc, ico, piece: () => (currentPiece && currentPiece.kind === 'file' && currentPiece.id ? currentPiece : null),
+  names: async () => new Map((await store.list().catch(() => [])).map((r) => [r.id, r.name])), changed: () => { if ($('library').dataset.sec === 'hist') uePlan.strip($('histBox')); if (activeTab === 'trainer' && trainerMode === 'dash') renderCoach(); },
+  go: async (x) => { if (score.playing) stopEverything(); if (sets.running()) sets.end(); if (docView.open_) docView.flush(); await practiceBars(x.id, x.a, x.b, true); },
+});
+$('spotKeep').onclick = () => { if (!score.steps.length) { toast('Bitte zuerst ein Stück öffnen.'); return; } const a = +$('loopA').value || 1, b = +$('loopB').value || a; uePlan.add(Math.min(a, b), Math.max(a, b)); };
+$('planBtn').onclick = () => uePlan.show();
+/** the bar with this printed number, counted from 1 (an upbeat and the parts of a stack shift the numbers) */
+function barIndex(no) { const M = score.osmd && score.osmd.Sheet ? score.osmd.Sheet.SourceMeasures : [], i = M.findIndex((m) => m.MeasureNumberXML === no); return i >= 0 ? i + 1 : no; }
+/** opens a piece in Üben with these bars (counted from 1) as the loop; slow: the way for a hard place */
+async function practiceBars(id, a, b, slow = false) {
+  showTab('score'); if (!currentPiece || currentPiece.id !== id || !score.steps.length) await openStored(id); $('library').classList.add('hidden'); if (!currentPiece || !score.steps.length) return false;
+  a = Math.max(1, Math.min(score.measureCount, a)); b = Math.max(a, Math.min(score.measureCount, b));
+  if (slow) ueben.part(a, b); else { $('loopA').value = a; $('loopB').value = b; $('loopOn').checked = true; applyLoop(); score.gotoMeasure(a); } return true;
+}
+/** a stack plays on by itself: the next part begins as the one before was heard (speed, own voice, loudness) */
+async function nextOfStack() {
+  if (score.mode !== 'listen' || score.conduct || score.loop.on || activeTab !== 'score' || !sets.stacked() || !sets.next()) return; const was = currentPiece, ids = (score.staves || []).map((s) => s.label).join('|');
+  const keep = { tempo: +$('tempo').value, prac: [...score.practice].map((id) => score.staves.findIndex((s) => s.id === id)), mix: score.staffMix.map((m) => ({ ...m })), lead: score.lead, sound: score.voiceSound };
+  await sets.step(1); if (activeTab !== 'score' || !currentPiece || currentPiece === was || currentPiece.id !== sets.piece() || score.playing || !$('library').classList.contains('hidden')) return;
+  setPct(keep.tempo); if ((score.staves || []).map((s) => s.label).join('|') === ids) { score.practice = new Set(keep.prac.map((i) => (score.staves[i] || {}).id).filter((x) => x != null)); keep.mix.forEach((m, i) => Object.assign(score.staffMix[i], m)); score.lead = keep.lead; score.voiceSound = keep.sound; renderPracticeChips(); renderMixer(); }
+  const c = score.countIn; score.countIn = false; try { await score.play(); } finally { score.countIn = c; }
+}
+
 // ----- last piece: resume card -----
 function rememberLast() {
   if (!currentPiece || !(currentPiece.kind === 'file' || currentPiece.kind === 'demo') || !score.steps.length) return;
@@ -5064,8 +5093,8 @@ function renderDash() {
     $('dPieces').appendChild(el);
   });
 }
-function renderCoach() {
-  const tips = [];
+async function renderCoach() {
+  const tips = [], x = await uePlan.next(); if (x) tips.push({ ic: 'repeat', t: `Heute wieder: ${planBars(x)}`, d: `„${x.name}“ aus deinem Übe-Plan. Langsam anfangen, es wird von selbst schneller.`, a: 'Üben', f: () => uePlan.go(x) });
   const l = lastPiece();
   if (l) {
     let ms = {};
