@@ -1,6 +1,10 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 253, items: [
+    'Noten erkennen, Liedtext: Steht derselbe Text in mehreren Stimmen, berichtigen sich die Zeilen gegenseitig. Zerfallene und zusammengeklebte Wörter („Wi e“, „whatyou“) und verlorene Umlaute werden so viel seltener.',
+    'Akkordsymbole, die allein über einer Zeile oder höher als die anderen stehen, werden jetzt meistens gefunden.',
+  ] },
   { v: 252, items: [
     'Noten erkennen liest Klaviermusik deutlich besser: Läufe über beide Zeilen, doppelt punktierte Noten, Pausen und Töne weit außerhalb der Linien.',
     'Die Note in einer Tempoangabe („♩ = 100“) wird nicht mehr als Ton gelesen, und Doppelkreuze stehen auf der richtigen Linie.',

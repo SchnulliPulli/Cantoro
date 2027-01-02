@@ -68,11 +68,47 @@ export function agreeWords(staves, spans) {
   for (const { p, l, A } of votes.values()) {
     const c = {}; for (const [q] of l) { const k = norm(q.e.lyr) + tail(q.e.lyr); (c[k] || (c[k] = [])).push(q); } const [k, w] = Object.entries(c).sort((x, y) => y[1].length - x[1].length)[0] || [];
     const mine = p.e.lyr, mark = (t) => (/[\p{L}]([,.;:!?])$/u.exec(t) || [])[1]; if (/\p{L}$/u.test(mine)) { const m = {}; for (const [q] of l) if (norm(q.e.lyr) === norm(mine) && mark(q.e.lyr)) m[mark(q.e.lyr)] = (m[mark(q.e.lyr)] || 0) + 1; const e = Object.entries(m).sort((x, y) => y[1] - x[1]); if (e.length && e[0][1] > 1 && !(e[1] && e[1][1] === e[0][1])) { plan.push([p.e, mine + e[0][0]]); continue; } }
-    if (!k || w.length < 2 || w.length < l.length * 0.6 || !norm(w[0].e.lyr) || k === norm(p.e.lyr) + tail(p.e.lyr)) continue; const u = norm(p.e.lyr), i = A.indexOf(p), B = l.find(([q]) => q === w[0])[1], j = B.indexOf(w[0]);
+    { const g = (c[norm(mine) + '-'] || []); if (/\p{L}\.?$/u.test(mine) && g.length > 1 && g.length === 1 + (c[norm(mine)] || []).length) { plan.push([p.e, mine.replace(/\.$/, '') + '-']); continue; } } // half of them without the hyphen: it gets lost, but is never invented
+    if (!k || w.length < 2 || w.length <= 1 + ((c[norm(p.e.lyr) + tail(p.e.lyr)] || []).length) /* two against two: nobody knows */ || w.length < l.length * 0.6 || !norm(w[0].e.lyr) || k === norm(p.e.lyr) + tail(p.e.lyr)) continue; const u = norm(p.e.lyr), i = A.indexOf(p), B = l.find(([q]) => q === w[0])[1], j = B.indexOf(w[0]);
     const as = (m, n) => m && n && Math.abs(m.t - n.t) < 1 && m.e.lyr && n.e.lyr && norm(m.e.lyr) === norm(n.e.lyr); if (u === norm(w[0].e.lyr) || ((often[u] || 0) <= 1 || (slip(u, norm(w[0].e.lyr)) && often[u] < often[norm(w[0].e.lyr)])) && (as(A[i - 1], B[j - 1]) || as(A[i + 1], B[j + 1]))) plan.push([p.e, w[0].e.lyr]);
   }
   for (const [e, t] of plan) if (e.lyr !== t) { e.lyr = t; fixed++; }
   return fixed;
+}
+
+/**
+ * The lines of words in one system of the sheet, before the syllables go to their notes: a word that fell apart ("Wi e"), two that
+ * stick together ("michnicht") or scribble in one voice is put right when two other voices or more have the same there.
+ * rows: [{ staff, verse, up, w: [{ t, hy, x, x0, x1 }] }]; returns new rows, the ones handed in stay as they are. page: all rows of the page, to know its words.
+ */
+export function evenRows(rows, S, page = rows) {
+  const bare = (t) => t.normalize('NFD').replace(/\p{M}/gu, ''), str = (l) => l.map((q) => q.n).join(''), close = (u, v) => {
+    if (u === v) return true; if (bare(u) === bare(v)) return u === bare(u); if (Math.min(u.length, v.length) < 3) return false;
+    let p = Array.from({ length: v.length + 1 }, (_, j) => j); for (let i = 1; i <= u.length; i++) { const c = [i]; for (let j = 1; j <= v.length; j++) c[j] = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (u[i - 1] === v[j - 1] ? 0 : 1)); p = c; } return p[v.length] <= Math.max(1, v.length * 0.34);
+  };
+  const W = rows.map((r) => r.w.map((w) => ({ w, n: norm(w.t) })));
+  const often = {}; for (const l of page) for (const q of l.w) { const n = norm(q.t); often[n] = (often[n] || 0) + 1; }
+  return rows.map((r, k) => {
+    const A = W[k], prop = new Map(); if (r.up || A.length < 4) return r;
+    rows.forEach((o, j) => {
+      if (j === k || o.up || o.verse !== r.verse || o.staff === r.staff) return; const B = W[j], n = A.length, m = B.length;
+      // the longest row of words that are the same at the same place
+      const L = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1)), eq = (a, b) => A[a].n && A[a].n === B[b].n && Math.abs(A[a].w.x - B[b].w.x) < S * 3.5;
+      for (let a = n - 1; a >= 0; a--) for (let b = m - 1; b >= 0; b--) L[a][b] = eq(a, b) ? L[a + 1][b + 1] + 1 : Math.max(L[a + 1][b], L[a][b + 1]);
+      const P = [[-1, -1]]; for (let a = 0, b = 0; a < n && b < m;) if (eq(a, b) && L[a][b] === L[a + 1][b + 1] + 1) P.push([a++, b++]); else if (L[a + 1][b] >= L[a][b + 1]) a++; else b++;
+      if (P.length - 1 < Math.max(3, Math.min(n, m) * 0.35)) return; P.push([n, m]);
+      for (let i = 0; i + 1 < P.length; i++) {
+        const [a, b] = P[i], [c, d] = P[i + 1], mine = A.slice(a + 1, c), its = B.slice(b + 1, d); if (!mine.length || !its.length || its.some((q, x) => !q.n || (x < its.length - 1 && /\p{L}\.$/u.test(q.w.t)))) continue;
+        if (its.length < mine.length && mine.every((q) => q.n.length > 1)) continue; // whole words or syllables are not stuck together
+        if (mine.length > 6 || its.length > 5 || (mine.length === its.length && bare(str(mine)) !== bare(str(its)))) continue; // one syllable against one: agreeWords, when the notes are known
+        if (Math.abs(mine[0].w.x0 - its[0].w.x0) > S * 2.5 || Math.abs(mine[mine.length - 1].w.x1 - its[its.length - 1].w.x1) > S * 2.5 || !close(str(mine), str(its))) continue;
+        const key = `${a + 1}|${c}|${its.map((q) => q.n + (q.w.hy ? '-' : '')).join(' ')}`, e = prop.get(key) || prop.set(key, { a: a + 1, c, its, n: 0, part: mine.length === 1 && its.length > 1 && str(mine) === str(its) && its.every((q) => q.n.length > 1 && !q.w.hy && often[q.n] > 1) }).get(key); e.n++;
+      }
+    });
+    const ok = [...prop.values()].filter((e) => e.n > 1 || e.part).sort((p, q) => q.n - p.n), take = []; for (const e of ok) if (!take.some((q) => e.a < q.c && q.a < e.c)) take.push(e); if (!take.length) return r;
+    const w = [...r.w]; w.no = r.w.no; take.sort((p, q) => q.a - p.a).forEach((e) => { const end = (/[,.;:!?]+$/.exec(r.w[e.c - 1].t) || [''])[0]; w.splice(e.a, e.c - e.a, ...e.its.map((q, i) => ({ ...q.w, t: i === e.its.length - 1 && end && !q.w.hy && !/[,.;:!?]$/.test(q.w.t) ? q.w.t + end : q.w.t }))); });
+    return { ...r, w };
+  });
 }
 
 /** Two verses below one voice, and on two short notes that belong together one verse stands at the first, the other at the second:

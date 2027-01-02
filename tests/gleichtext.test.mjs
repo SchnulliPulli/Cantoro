@@ -1,6 +1,6 @@
 // node tests/gleichtext.test.mjs – Liedtext, der einmal für zwei Stimmen gedruckt ist
 import assert from 'node:assert/strict';
-import { shareWords, agreeWords, levelVerses } from '../js/gleichtext.js';
+import { shareWords, agreeWords, levelVerses, evenRows } from '../js/gleichtext.js';
 const N = (d, lyr, x = {}) => ({ d, dots: 0, rest: false, n: [{ m: 60, p: 0 }], ...(lyr ? { lyr } : {}), ...x }), R = (d) => ({ d, dots: 0, rest: true, n: [] });
 const T = (s) => s.ev.map((e) => e.lyr || (e.rest ? '.' : '_')).join(' ');
 { // Alt singt mit dem Sopran, hat aber eine Note mehr
@@ -26,4 +26,11 @@ const T = (s) => s.ev.map((e) => e.lyr || (e.rest ? '.' : '_')).join(' ');
 { // zwei Strophen auf zwei Achteln: beide gehören an die erste
   const a = N('e', 'Du'), b = N('e', null, { ly2: 'Brich' }), s = { ev: [a, b, N('q', 'an')] }; assert.equal(levelVerses([s]), 1); assert.equal(a.lyr + a.ly2 + (b.ly2 || ''), 'DuBrich');
   const c = N('q', 'Du'), d = N('q', null, { ly2: 'Brich' }); assert.equal(levelVerses([{ ev: [c, d] }]), 0, 'Viertel bleiben'); }
+{ // zerfallene und zusammengeklebte Wörter in den Zeilen eines Systems, bevor die Noten dazukommen
+  const row = (staff, t) => { let at = 0; return { staff, verse: 1, w: t.split(' ').map((q) => { const hy = q.endsWith('-'), s = hy ? q.slice(0, -1) : q, x0 = at; at += s.length * 6 + 6; return { t: s, hy, x0, x1: at - 6, x: (x0 + at - 6) / 2, c: 90 }; }) }; }, str = (r) => r.w.map((q) => q.t + (q.hy ? '-' : '')).join(' ');
+  const W = 'nicht ver- tre- ten? Wie gibst du Stär- ke', R = [row(0, W), row(1, W.replace('Wie', 'Wi e').replace('Stär', 'Star')), row(2, W), row(3, W.replace('gibst du', 'gibstdu'))], G = evenRows(R, 10);
+  for (const r of G) assert.equal(str(r), W); assert.notEqual(str(R[1]), W, 'das Gelesene selbst bleibt'); assert.equal(G[0], R[0]);
+  const M = evenRows([row(0, 'feel like that’s what you wan- na do'), ...[1, 2, 3].map((i) => row(i, 'feel like that’s whatyou wan- na do'))], 10); assert.equal(str(M[0]), 'feel like that’s what you wan- na do', 'ganze Wörter werden nie verklebt');
+  const O = [row(0, 'ich bin so müd vom Seuf- zen'), row(1, 'ich bin so müd vom Seuf- zen'), row(2, 'ich bin nun da und will nach Haus')]; assert.equal(evenRows(O, 10)[2], O[2], 'anderer Text bleibt');
+  const V = [1, 2, 3, 4].map((i) => ({ ev: ['die', 'ses', 'schwa-', 'che', 'Kind', 'soll'].map((t, j) => N('q', t + (!j && i < 3 ? '-' : ''))) })); agreeWords(V, [[0, 384]]); for (const s of V) assert.equal(T(s), 'die- ses schwa- che Kind soll'); }
 console.log('gleichtext ok');

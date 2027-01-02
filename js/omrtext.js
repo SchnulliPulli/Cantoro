@@ -774,7 +774,8 @@ export async function readTexts(res, { first = true, onProgress = null } = {}) {
     { const sureRow = rowsOfChords.some((f) => !f.j); for (const sy of res.systems) {
       const i = sy.staves[0]; if (rowsOfChords.some((f) => f.i === i)) continue; const f = found.find((q) => q.i === i), D = rowsOfChords.filter((q) => !q.j).map((q) => q.d).sort((a, b) => a - b), d = f ? f.d : D[D.length >> 1], n = { ok: 0, all: 0 }; if (d == null) continue;
       const W = await islandsOf(st[i], d, S0 * 1.2, [], [], n).catch(() => []); if (W.length < (sureRow ? 2 : 3) || n.ok < n.all * 0.7) continue; (out.chords = out.chords || []).push(...W.map((q) => ({ x: q.x0, y: st[i].topAt((q.x0 + q.x1) / 2) - d * S0, t: q.t, staff: i })).filter((q) => q.t !== 'N.C.')); rowsOfChords.push({ i, j: 0, d, l: [], all: [], sure: 1 }); for (const q of f ? f.all : []) used.add(q.q);
-    } } }
+    } }
+    await strayChords().catch((e) => console.warn('Akkorde:', e)); }
   // single letters in a wide row ("A   D/A   G") are easily missed: the pieces of ink in the row are put close together and read once more
   async function islandsOf(s, d, h, W, all, count = null) {
     const half = Math.max(S * 1.2, (h / k) * 1.05), x0 = Math.max(0, Math.round(s.left / k - S)), x1 = Math.min(full.w, Math.round(s.right / k + S)), w = x1 - x0, H = Math.ceil(half * 2), g = new Uint8ClampedArray(w * H).fill(255), v = [];
@@ -793,6 +794,30 @@ export async function readTexts(res, { first = true, onProgress = null } = {}) {
     const ok = got.filter((q) => q.t).length; if (ok < got.length * 0.5) return W;
     for (const { o, t, c } of got) { if (!t) continue; const a = (o.x0 + x0) * k, b = (o.x1 + x0) * k, hit = (q) => q.x0 < b && q.x1 > a; if (W.some(hit)) continue; if (t.length < 2 && all.some((q) => hit(q) && q.c > 60 && !chordOf(q.t))) continue; W.push({ t, c, x0: a, x1: b, y0: 0, y1: h }); }
     return W;
+  }
+  // A page with chord names: some stand alone above their line, others higher or lower than the rest (over a slur, a word). Every
+  // piece of ink around that height is read by itself, and has to be as tall as the chords already found
+  async function strayChords() {
+    const size0 = (f) => res.systems.find((sy) => sy.staves.includes(f.i)).staves.length, n0 = rowsOfChords.filter((f) => !f.j).length, low = n0 * 2 < rowsOfChords.length; // above the first line, or above the piano (counted from below)
+    const from = {}; if (low) for (const f of rowsOfChords) if (f.j) { const e = size0(f) - f.j; from[e] = (from[e] || 0) + 1; } const e0 = low ? +Object.entries(from).sort((a, b) => b[1] - a[1])[0][0] : 0;
+    const R0 = rowsOfChords.filter((f) => (low ? f.j && size0(f) - f.j === e0 : !f.j)); if (!R0.some((f) => f.sure) || (out.chords || []).length < 3) return;
+    const mid = (l) => [...l].sort((a, b) => a - b)[l.length >> 1], d0 = mid(R0.map((f) => f.d)), todo = [];
+    res.systems.forEach((sy, n) => {
+      if (low && sy.staves.length <= e0) return; const i = sy.staves[low ? sy.staves.length - e0 : 0], over = low ? st[sy.staves[sy.staves.length - e0 - 1]] : null, s = st[i], x0 = Math.max(0, Math.round(s.left / k)), x1 = Math.min(full.w, Math.round(s.right / k + S * 0.5)), w = x1 - x0, H = Math.round(S * 7), g = new Uint8ClampedArray(w * H).fill(255), v = [];
+      const up = (x) => Math.round((s.topAt((x + x0) * k) - d0 * S0) / k - S * 3.8); for (let x = 0; x < w; x++) { const c = up(x), lid = over ? over.botAt((x + x0) * k) / k + S : 0; for (let y = 0; y < H; y++) { const Y = c + y; if (Y >= lid && Y < full.h) { g[y * w + x] = full.gray[Y * full.w + x + x0]; if (!((x + y) % 7)) v.push(g[y * w + x]); } } }
+      if (!v.length) return; v.sort((a, b) => a - b); const paper = v[Math.floor(v.length * 0.8)], ink = v[Math.floor(v.length * 0.004)]; if (!(paper - ink > 50)) return; const T = paper - (paper - ink) * 0.45, on = new Uint8Array(w * H), C = [];
+      for (let p = 0; p < w * H; p++) { if (on[p] || g[p] >= T) continue; const l = [p], c = { x0: w, x1: 0, y0: H, y1: 0, l: [] }; on[p] = 1; while (l.length) { const o = l.pop(), x = o % w, y = (o - x) / w; c.l.push(o); if (x < c.x0) c.x0 = x; if (x > c.x1) c.x1 = x; if (y < c.y0) c.y0 = y; if (y > c.y1) c.y1 = y; for (let b = -1; b < 2; b++) for (let a = -1; a < 2; a++) { const X = x + a, Y = y + b, q = Y * w + X; if (X >= 0 && Y >= 0 && X < w && Y < H && !on[q] && g[q] < T) { on[q] = 1; l.push(q); } } } if (c.y0 > 0 && c.y1 < H - 1 && c.x1 - c.x0 < S * 2.6 && c.y1 - c.y0 < S * 3.2) C.push(c); }
+      C.sort((a, b) => a.x0 - b.x0); const I = []; for (const c of C) { const o = I.find((q) => c.x0 - q.x1 < S * 0.75 && c.y0 < q.y1 + S * 0.1 && c.y1 > q.y0 - S * 0.1); if (o) { o.x1 = Math.max(o.x1, c.x1); o.y0 = Math.min(o.y0, c.y0); o.y1 = Math.max(o.y1, c.y1); o.p.push(c); } else I.push({ x0: c.x0, x1: c.x1, y0: c.y0, y1: c.y1, p: [c] }); }
+      for (const o of I) { const cap = Math.max(...o.p.map((c) => c.y1 - c.y0)); if (cap < S * 0.7 || o.x1 - o.x0 > S * 7 || o.x1 - o.x0 < S * 0.4) continue; const a = (o.x0 + x0) * k, b = (o.x1 + x0) * k, y = (up((o.x0 + o.x1) / 2) + (o.y0 + o.y1) / 2) * k; todo.push({ n, i, o, g, w, paper, cap, a, b, y, old: (out.chords || []).some((c) => c.staff === i && c.x > a - S0 * 1.5 && c.x < b + S0 * 1.5) }); }
+    });
+    const tall = todo.filter((q) => q.old).map((q) => q.cap); if (tall.length < 3) return; const size = (c) => tall.some((q) => Math.abs(q - c) <= Math.max(1, c * 0.04));
+    const see = todo.filter((q) => !q.old && size(q.cap) && !A.some((o) => o.c > 60 && !chordOf(o.t) && letters(o.t) > 1 && o.x0 < q.b && o.x1 > q.a && o.y0 < q.y && o.y1 > q.y)).slice(0, 60);
+    await Promise.all(see.map(async ({ i, o, g, w, paper, a, b, y }) => {
+      const m = Math.round(S * 0.8), one = { w: o.x1 - o.x0 + 1 + m * 2, h: o.y1 - o.y0 + 1 + m * 2 }; one.gray = new Uint8ClampedArray(one.w * one.h).fill(255); for (const c of o.p) for (const p of c.l) { const x = p % w, Y = (p - x) / w; one.gray[(Y - o.y0 + m) * one.w + x - o.x0 + m] = Math.min(255, (g[p] * 255) / paper); }
+      const pic = () => cutSoft(one, 0, 0, one.w, one.h, Math.max(1, Math.min(5, 44 / S))), W = await words(pic(), 7, 'ABCDEFGHabdgijmnsu#0123456789/()+-.N'), raw = W.map((q) => q.t).join(''), t = chordOf(raw === '6' ? 'G' : raw), c = W.length ? Math.min(...W.map((q) => q.c)) : 0; if (!t || t === 'N.C.' || (low && t.length < 2)) return; // between the voices and the piano a single letter can be a word of the song
+      if (c < (t.length < 2 ? 80 : 70)) { const V = await words(pic(), 8); const u = V.map((q) => q.t).join(''); if (chordOf(u === '6' ? 'G' : u) !== t || Math.max(c, ...V.map((q) => q.c)) < 55) return; } // in doubt two readings have to agree
+      (out.chords = out.chords || []).push({ x: a, y, t, staff: i }); for (const q of A) if (chordOf(q.t) && q.x0 < b && q.x1 > a && q.y0 < y && q.y1 > y) used.add(q);
+    }));
   }
   function strip(s, d, half) { // the part of the page above a staff, straightened
     const x0 = Math.max(0, Math.round(s.left / k - S)), x1 = Math.min(full.w, Math.round(s.right / k + S)), w = x1 - x0, H = Math.ceil(half * 2), g = new Uint8ClampedArray(w * H).fill(255);

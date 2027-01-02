@@ -14,7 +14,7 @@ import { drumsOf } from './omrtrommel.js';
 import { addNav } from './navorder.js';
 import { placeJumps } from './omrsprung.js';
 import { rhythmBar, rhythmSame } from './omrtrommel.js';
-import { shareWords, agreeWords, levelVerses } from './gleichtext.js';
+import { shareWords, agreeWords, levelVerses, evenRows } from './gleichtext.js';
 
 const TOP = { G: 38, G8: 31, G8a: 45, F: 26, C3: 32, C4: 30 };
 const LEN = { w: 192, h: 96, q: 48, e: 24, s: 12, t: 6, x: 3 };
@@ -343,7 +343,7 @@ function attach(all, placed, staves, piano, keys = null, pages = []) {
   const chain = new Map(), open = {}; // slurs that run on into the next line
   const spans = {}; // written slurs per staff and voice, as pairs of event numbers
   all.forEach((sy, si) => {
-    const S = sy.S, r = sy.r, mk = r.marks || {}, tx = r.text || {};
+    const S = sy.S, r = sy.r, mk = r.marks || {}, t0 = r.text || {}, tx = t0.lyr ? { ...t0, lyr: evenRows(t0.lyr.filter((l) => sy.idx.includes(l.staff)), S, t0.lyr) } : t0;
     const sts = sy.staves.map((st, i) => ({ st, k: sy.at ? sy.at[i] : i, i })).filter((q) => q.k >= 0);
     if (!sts.length) return;
     const top = (q, x) => q.st.topAt(x), bot = (q, x) => q.st.botAt(x), ev = (q) => by[si + ':' + q.k] || [];
