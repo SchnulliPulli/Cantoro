@@ -1,6 +1,9 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 254, items: [
+    'Android: Unter „Noten erkennen“ gibt es den Schalter „Auch bei anderer App weiterlesen“. Die Benachrichtigungsleiste zeigt dann, wie weit das Lesen ist, und du kannst es dort anhalten. Das braucht mehr Akku und hält Musik aus anderen Apps an, darum ist es von sich aus aus.',
+  ] },
   { v: 253, items: [
     'Noten erkennen, Liedtext: Steht derselbe Text in mehreren Stimmen, berichtigen sich die Zeilen gegenseitig. Zerfallene und zusammengeklebte Wörter („Wi e“, „whatyou“) und verlorene Umlaute werden so viel seltener.',
     'Akkordsymbole, die allein über einer Zeile oder höher als die anderen stehen, werden jetzt meistens gefunden.',

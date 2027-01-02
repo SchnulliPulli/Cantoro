@@ -44,6 +44,7 @@ Anleitung: `tests/scan/README.md`. Kurz:
 | `js/omrteile.js` | Werke aus mehreren Teilen: Titel über einer Zeile (`meas[m].head`), Lesezeichen (Test: `node tests/teile.test.mjs`) |
 | `js/omrnach.js`, `js/omrnachnet.js` | zweites kleines Netz für zweifelhafte Takte |
 | `js/scanstore.js`, `js/scanwork.js` | Seiten zwischenspeichern, Weiterlesen, Zusammensetzen im Hintergrund |
+| `js/wachton.js` | nur Android, nur auf Wunsch (`settings.scanWake`): Ein unhörbarer Ton hält das Lesen hinter anderen Apps am Laufen, Anzeige in der Benachrichtigungsleiste. Nie ganz stumm machen: Chrome misst den Pegel (Test: `node tests/wachton.test.mjs`) |
 | `js/fortschritt.js` | Balken beim Lesen: Anteil an der Zeit, lernt das Tempo des Geräts (Test: `node tests/fortschritt.test.mjs`) |
 | `js/omrblatt.js` | das Blatt auf „Noten erkennen“ ansehen: Größe, Blättern, Vollbild. Die Leiste liegt über dem Blatt, nie darauf |
 | `js/lesbar.js` | Hinweis nach dem Lesen: Handschrift, Bild zu klein. Sieht eine Seite nach Handschrift aus, liest `recogniseSmart` sie mit dem Handschrift-Netz noch einmal (`r.hand`); „Art der Noten“ (`#omrArt`) legt es fest. Gedruckte Seiten bleiben davon unberührt (Test: `node tests/lesbar.test.mjs`) |

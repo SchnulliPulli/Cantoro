@@ -1,4 +1,5 @@
 import { openMic } from './mikro.js';
+import { canWake, wakeStart, wakeShow, wakeEnd, wakeAgain, waking } from './wachton.js';
 import { metaOf, putMeta, fromXml as metaXml, facts as metaFacts, factLine, lenText, shown, metaText, stale, fresh, ofFileName, pick as pickMeta } from './meta.js';
 import { setupTabs } from './edreiter.js';
 import { setupExtra, MENU as EXTRA_MENU } from './extraui.js';
@@ -3048,7 +3049,7 @@ function syncSkipRest() {
 $('skipRestBtn').onclick = (e) => { e.stopPropagation(); if (score.skipRest()) syncSkipRest(); };
 // ----- lock screen / notification controls while a piece plays (Media Session) -----
 // Android shows them only for a playing <audio> element, so a silent loop runs alongside the Web Audio output.
-let mediaEl = null;
+let mediaEl = null, scanKeys = false; // scanKeys: the entry shows the reading of pages, its buttons stop it and go on
 function silentWav(sec = 10, rate = 8000) {
   const n = sec * rate, b = new ArrayBuffer(44 + n), v = new DataView(b);
   const w = (o, s) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
@@ -3062,7 +3063,7 @@ function syncMediaSession() {
   const ms = navigator.mediaSession;
   if (score.playing) {
     if (!mediaEl) { mediaEl = new Audio(silentWav()); mediaEl.loop = true; mediaEl.volume = 0.01; }
-    if (mediaEl.paused) mediaEl.play().catch(() => {});
+    scanKeys = false; if (mediaEl.paused) mediaEl.play().catch(() => {});
     try {
       ms.metadata = new MediaMetadata({
         title: (currentPiece && currentPiece.name) || score.title || 'Cantoro',
@@ -3074,15 +3075,15 @@ function syncMediaSession() {
     ms.playbackState = 'playing';
   } else {
     if (mediaEl && !mediaEl.paused) mediaEl.pause();
-    if (score.steps.length) ms.playbackState = 'paused';
+    if (waking()) { wakeAgain(); return; } if (score.steps.length) ms.playbackState = 'paused';
   }
 }
 if ('mediaSession' in navigator) {
   const ms = navigator.mediaSession;
   const act = (a, f) => { try { ms.setActionHandler(a, f); } catch (e) { /* not supported */ } };
-  act('play', () => { if (!score.playing && score.steps.length) $('playBtn').click(); });
-  act('pause', () => { if (score.playing) $('playBtn').click(); });
-  act('stop', () => score.stop());
+  act('play', () => { if (scanKeys) { if (!omr.busy) omrRead(); return; } if (!score.playing && score.steps.length) $('playBtn').click(); });
+  act('pause', () => { if (!score.playing && waking()) { omrHalt(); return; } if (score.playing) $('playBtn').click(); });
+  act('stop', () => { if (!score.playing && waking()) { omrHalt(); return; } score.stop(); });
   act('previoustrack', () => score.steps.length && score.stepBar(-1));
   act('nexttrack', () => score.steps.length && score.stepBar(1));
 }
@@ -8275,7 +8276,7 @@ function omrOpen(on, keep = false) {
   if (activeTab === 'scan') omrEnter(omr.from); else showTab('scan');
 }
 function omrReset() {
-  if (omr.busy) { omrHalt(); omr.run++; omr.busy = false; $('omrBusy').classList.add('hidden'); scanOn = false; applyWakeLock(); if (omr.job) { omr.job.busy = null; omrKeep(); } } // stays on the list of unfinished scans
+  if (omr.busy) { omrHalt(); omr.run++; omr.busy = false; $('omrBusy').classList.add('hidden'); scanOn = false; applyWakeLock(); wakeEnd(); scanKeys = false; if (omr.job) { omr.job.busy = null; omrKeep(); } } // stays on the list of unfinished scans
   if (omr.crop) omrCropEnd();
   omrWarn(null); $('omrNew').disabled = true; omr.title = ''; omr.src = ''; omr.pages = []; omr.rest = []; omr.results = []; omr.cur = -1; omr.done = false; omr.sc = null; omr.scOf = null; omr.job = null; omr.live = null; omr.look = false; omr.into = null; omrPlain(false); clearTimeout(liveT); liveBar(); omrPdfs.forEach((q) => q.then((l) => l.close()).catch(() => {})); omrPdfs.clear();
   $('omrKey').value = 'auto'; $('omrClef').value = 'auto'; $('omrArt').value = omr.art = ''; $('omrInfo').textContent = ''; omr.songs = null; $('omrSongL').classList.add('hidden'); $('omrVerL').classList.add('hidden'); $('omrRowsL').classList.add('hidden');
@@ -9014,6 +9015,10 @@ function scanFromEdit() {
   const L = edLayout(editor.sc), q = editor.sel >= 0 && L.pv[editor.voice][editor.staff].find((p) => p.ei === editor.sel), m = q ? L.measAt(q.t) : 0; scanShut(); omrOpen(true, true); scanView(S.id, m);
 }
 $('eaCmp').onclick = scanFromEdit; $('eaHand').onclick = () => handOpen(); $('eaLate').onclick = () => lernLater(editor.sc, true);
+// Android, on wish: reading goes on behind another app (js/wachton.js). Needs more battery and stops music of other apps
+$('omrWakeL').classList.toggle('hidden', !canWake()); $('omrWake').checked = !!settings.scanWake;
+const omrWakeOn = async () => { if (!settings.scanWake || !canWake() || !omr.busy) return; scanKeys = true; if (!(await wakeStart(omr.title))) { wakeEnd(); scanKeys = false; toast('Der Browser erlaubt das Weiterlesen bei anderer App gerade nicht.', 3000); } };
+$('omrWake').onchange = (e) => { settings.scanWake = e.target.checked; saveSettings(); if (e.target.checked) omrWakeOn(); else { wakeEnd(); scanKeys = false; } };
 // stops at once: the page under way is given up, pages that were read stay. Words that are still missing follow in the background
 let omrHeld = null;
 function omrHalt() { omr.hold = true; $('omrBusy').classList.add('hidden'); if (omrHeld) omrHeld(); liveBar(); }
@@ -9088,7 +9093,7 @@ async function omrRead() {
   if (omr.busy) return;
   const todo = omrTodo(); if (!todo.length) { if (omr.pages.some((p) => p.skip)) toast('Wähle mindestens eine Seite aus.', 2500); omrChanged(); return; }
   omrAside(); omr.th = (omr.th || 0) + 1;
-  omr.busy = true; omr.along = false; omr.hold = false; omr.look = false; scanOn = true; applyWakeLock(); omrMark('busy');
+  omr.busy = true; omr.along = false; omr.hold = false; omr.look = false; scanOn = true; applyWakeLock(); omrWakeOn(); omrMark('busy');
   const run = (omr.run = (omr.run || 0) + 1), bar = $('omrBusy'), t0 = performance.now(), n = todo.length, N = omr.pages.length, job = omr.job || (omr.job = newJob()), [net, { fortschritt }] = await Promise.all([import('./omrnet.js'), import('./fortschritt.js')]);
   const care = (p) => job.soft > 1 || (!!job.hurt && p.key === job.hurt); net.gentle.lost = false; const held = new Promise((_, no) => { omrHeld = () => { net.halt(); no(new Error('Angehalten')); }; }); held.catch(() => {});
   // notes and words of all pages together, as a share of the time it takes (js/fortschritt.js); the bar only ever goes forward
@@ -9096,7 +9101,7 @@ async function omrRead() {
   const show = (i, k, p) => { if (i != null) F.at(i, k, p); };
   const paint = () => {
     if (omr.run !== run || omr.hold || !omr.busy) { clearInterval(beat); return; } const { x, left } = F.tick(), m = left / 60000, pc = Math.floor(x * 100);
-    bar.classList.remove('hidden'); omrAt(pc, x, word + (m > 0.9 && x > 0.04 ? ` · noch etwa ${Math.round(m)} min` : '')); liveBar();
+    bar.classList.remove('hidden'); omrAt(pc, x, word + (m > 0.9 && x > 0.04 ? ` · noch etwa ${Math.round(m)} min` : '')); liveBar(); if (!score.playing) wakeShow(omr.title, word.replace(' …', ''), pc);
   }, beat = setInterval(paint, 250);
   bar.querySelector('i').style.transition = 'none'; bar.querySelector('i').style.width = '0%'; void bar.offsetWidth; bar.querySelector('i').style.transition = ''; paint();
   $('omrInfo').textContent = n > 5 ? 'Jede gelesene Seite wird sofort gesichert. Du kannst jederzeit anhalten oder später weiterlesen.' : ''; ['omrNew', 'omrUse', 'omrSave'].forEach((k) => { $(k).disabled = true; });
@@ -9109,7 +9114,7 @@ async function omrRead() {
   };
   if (calm) await Promise.all(omr.pages.map((p) => p.pend));
   for (let i = 0; i < n; i++) {
-    while (isTouchDev && onStage() && !omr.along && !omr.hold && omr.run === run) { word = 'Wartet, solange Noten offen sind'; F.hold(true); await new Promise((r) => setTimeout(r, 1500)); } F.hold(false);
+    while (isTouchDev && onStage() && !(document.hidden && waking()) && !omr.along && !omr.hold && omr.run === run) { word = 'Wartet, solange Noten offen sind'; F.hold(true); await new Promise((r) => setTimeout(r, 1500)); } F.hold(false);
     if (omr.hold || omr.run !== run) break;
     const pg = todo[i], no = omr.pages.indexOf(pg);
     try {
@@ -9150,7 +9155,7 @@ async function omrRead() {
     for (const { pg, start } of all.filter((w) => !w.pg.res)) { pg.pend = q = q.then(start).catch(() => {}).then(() => { pg.pend = null; if (omr.pages.includes(pg) && !omr.busy) omrChanged(); }); }
   }
   clearInterval(beat); if (!err && !omr.hold) F.learn();
-  omr.busy = false; job.busy = null; scanOn = false; applyWakeLock(); bar.classList.add('hidden'); omr.ms = Math.round(performance.now() - t0); omr.msN = Math.round(tNotes); omr.how = net.how();
+  omr.busy = false; job.busy = null; scanOn = false; applyWakeLock(); wakeEnd(omr.hold ? 'Angehalten' : err ? 'Nicht alle Seiten gelesen' : 'Die Noten sind gelesen', omr.title); if (!omr.hold) scanKeys = false; bar.classList.add('hidden'); omr.ms = Math.round(performance.now() - t0); omr.msN = Math.round(tNotes); omr.how = net.how();
   if (omr.hold) { const k = omr.pages.findIndex((p) => !p.res && !p.pend); if (k > 0) omr.cur = k - 1; }
   omrMark(''); liveBar(); await omrChanged();
   if (activeTab !== 'scan' && omr.run === run) { omrMark('ready'); const w = omrHint(omr.results); if (!omr.hold) omrEnd(err ? 'Beim Erkennen gab es ein Problem' : 'Die Noten sind gelesen', err ? 'Was schon gelesen ist, bleibt erhalten.' : w ? w.t : omr.title || (omr.sc && omr.sc.title) || (N > 1 ? `${N} Seiten` : ''), !err && !(w && w.all) && !!(omr.sc || omr.live)); }
