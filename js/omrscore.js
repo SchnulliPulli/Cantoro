@@ -9,6 +9,7 @@ import { parseChord } from './compose.js';
 import { layout } from './omrpartitur.js';
 import { withPiano } from './omrklavier.js';
 import { voiceLines, shared } from './omrstimmen.js';
+import { gather, apart } from './omrquer.js';
 import { drumsOf } from './omrtrommel.js';
 import { addNav } from './navorder.js';
 import { placeJumps } from './omrsprung.js';
@@ -93,11 +94,11 @@ function chordsOf(st, x0, x1, S) {
     const n = c.h.length, avg = (f) => c.h.reduce((a, h) => a + f(h), 0) / n;
     const p = {}; let s = 0; for (const v of VAL) { p[v] = avg((h) => pOf(h, v)); s += p[v]; }
     for (const v of VAL) p[v] /= s || 1;
-    return { x: c.x, dir: c.dir, h: c.h, p, dot: Math.max(avg((h) => h.attr.dot), 0), trip: avg((h) => h.attr.trip), tie: Math.max(...c.h.map((h) => h.attr.tie)), y: avg((h) => h.pos), conf: Math.max(...c.h.map((h) => h.v)), bj: c.h.some((h) => h.bj === 1) ? 1 : c.h.some((h) => h.bj === 0) ? 0 : undefined };
+    return { x: c.x, dir: c.dir, h: c.h, p, dot: Math.max(avg((h) => h.attr.dot), 0), trip: avg((h) => h.attr.trip), tie: Math.max(...c.h.map((h) => h.attr.tie)), y: avg((h) => h.pos), conf: Math.max(...c.h.map((h) => h.v)), bj: c.h.some((h) => h.bj === 1) ? 1 : c.h.some((h) => h.bj === 0) ? 0 : undefined, dd: c.h.some((h) => h.dd === 1) };
   });
   for (const r of st.R.filter((q) => q.x >= x0 && q.x < x1)) {
     const p = {}; let s = 0; for (const v of VAL) { p[v] = pOf(r, v, true); s += p[v]; } for (const v of VAL) p[v] /= s || 1;
-    ev.push({ x: r.x, rest: true, p, dot: r.attr.dot, trip: 0, tie: 0, y: r.pos, dir: 0, conf: r.v });
+    ev.push({ x: r.x, rest: true, p, dot: r.attr.dot, dd: r.dd === 1, trip: 0, tie: 0, y: r.pos, dir: 0, conf: r.v });
   }
   ev.sort((a, b) => a.x - b.x);
   grace.forEach((g) => { const e = ev.find((q) => !q.rest && q.x > g.x); if (e) (e.gr || (e.gr = [])).push(g); });
@@ -150,11 +151,11 @@ function solve1(ev, L, anchors, S, open) {
     for (const v of VAL) {
       const c = cost(e.p[v]); if (c > 5.5) continue;
       const cd = cost(e.dot, 4.5), c0 = cost(1 - e.dot, 4.5);
-      const t0 = e.rest ? 0 : cost(1 - e.trip, 4);
+      const t0 = e.rest ? 0 : cost(1 - e.trip, 4), d1 = e.dd ? 2.5 : 0, d2 = e.dd ? 0.1 : 3.2; // two dots were seen (twoDots in js/omrbalken.js)
       o.push({ d: v, dots: 0, l: LEN[v], c: c + c0 + t0 });
-      if (v !== least && v !== 'x') o.push({ d: v, dots: 1, l: LEN[v] * 1.5, c: c + cd + t0 });
-      if (v !== 't' && v !== 'x' && v !== 'h' && v !== 'w' && v !== 'q') o.push({ d: v, dots: 1, l: LEN[v] * 1.75, c: c + cd + t0 + 3.2, dd: 2 });
-      else if (v !== 't' && v !== 'x') o.push({ d: v, dots: 2, l: LEN[v] * 1.75, c: c + cd + t0 + 3.2 });
+      if (v !== least && v !== 'x') o.push({ d: v, dots: 1, l: LEN[v] * 1.5, c: c + cd + t0 + d1 });
+      if (v !== 't' && v !== 'x' && v !== 'h' && v !== 'w' && v !== 'q') o.push({ d: v, dots: 1, l: LEN[v] * 1.75, c: c + cd + t0 + d2, dd: 2 });
+      else if (v !== 't' && v !== 'x') o.push({ d: v, dots: 2, l: LEN[v] * 1.75, c: c + cd + t0 + d2 });
     }
     if (e.rest && e.p.w > 0.4 && L) o.push({ d: 'w', dots: 0, l: L, whole: true, c: cost(e.p.w) });
     o.forEach((q) => { if (q.dd) q.dots = q.dd; });
@@ -613,6 +614,7 @@ export function toScoreNet(results, { title = 'Erkannte Noten', spans = null } =
         m.accs[q.k] = st.A.filter((a) => a.x > xa && a.x < xb && !(b === 0 && q.zone.a.includes(a))); if (!b && q.zone.a.length) (m.zone = m.zone || {})[q.k] = q.zone;
         if (ev.length) any = true;
       }
+      gather(m.ev, S); // one beam over two staves
       // the key changes in the middle of the bar, in front of the first notes of a new section: the same signs at the same place in nearly every staff
       { const V = pitched.filter((q) => q.off === undefined), C = V.map((q) => { const N = [...q.st.H, ...q.st.R].filter((h) => h.x > (b ? q.st.bars2[b - 1] : q.start) && h.x < (bar ? q.st.bars[b] : 1e9)).map((h) => h.x), G = (m.accs[q.k] || []).filter((a) => a.k[0] === 'k' && a.v > 0.45).sort((u, v) => u.x - v.x), z = []; for (const a of G) { if (!N.some((x) => x < a.x - S * 0.5) || !N.some((x) => x > a.x)) continue; if (z.length && (a.x - z[z.length - 1].x > S * 2.2 || N.some((x) => x > z[0].x && x < a.x))) break; z.push(a); } return z.length ? { q, z, x: z[z.length - 1].x, n: keyOf([{ a: z, clef: q.clef }]) } : null; }).filter(Boolean);
         if (V.length > 1 && C.length >= V.length * 0.8) { const n = keyOf(C.map((c) => ({ a: c.z, clef: c.q.clef }))), ok = C.filter((c) => c.n === n && Math.abs(c.x - C[0].x) < S * 2); if (n && ok.length >= Math.max(2, V.length * 0.75)) { m.key2 = n; m.key2x = Math.max(...ok.map((c) => c.x)); const x0 = Math.min(...ok.map((c) => c.z[0].x)) - S * 3; for (const q of V) m.accs[q.k] = m.accs[q.k].filter((a) => a.x < x0 || a.x > m.key2x + S * 0.4); } } }
@@ -844,7 +846,9 @@ export function toScoreNet(results, { title = 'Erkannte Noten', spans = null } =
       const an = []; A.forEach((a) => { if (!an.some((q) => Math.abs(q.x - a.x) < S * 0.3 && q.t === a.t)) an.push({ ...a, w: 0.8 }); });
       (m.alt || (m.alt = {}))[k] = others(ev, l, L, an, S);
     });
-    sol.forEach((s, k) => { if (s.v[1].length) { twoV[k] = true; unison(s.v); } parts[k].push({ v: s.v, L, m, c: nEv[k] ? s.cost / Math.sqrt(nEv[k]) : 0 }); });
+    const cross = apart(sol); // notes of a beam over two staves go back to their own one
+    if (m.alt) cross.forEach((k) => { delete m.alt[k]; });
+    sol.forEach((s, k) => { if (s.v[1].length) { twoV[k] = true; if (!cross.has(k)) unison(s.v); } parts[k].push({ v: s.v, L, m, x: cross.has(k), c: nEv[k] ? s.cost / Math.sqrt(nEv[k]) : 0 }); });
   });
   // two whole notes above each other have no stems. Where the staff has two voices all around, they are one for each
   parts.forEach((p, k) => {
@@ -866,7 +870,7 @@ export function toScoreNet(results, { title = 'Erkannte Noten', spans = null } =
     const st = { clef: null, ev: [] }; if (twoV[k]) st.v2 = [];
     let shown = null;
     const tieAlt = last[k];
-    parts[k].forEach(({ v, L, m, hand }) => {
+    parts[k].forEach(({ v, L, m, hand, x: crossed }) => {
       const S = m.S, ka = keyAlter(signs(m, k)), ka2 = m.key2 != null ? keyAlter(normKey(m.key2)) : null, c0 = m.clef[k] || shown || clef0, chg = m.clefCh[k] || [];
       const clefAt = (x) => { let c = c0; for (const q of chg) if (q.x < x) c = q.clef; return c; };
       // accidentals: to the next head on the right at the same height
@@ -891,9 +895,9 @@ export function toScoreNet(results, { title = 'Erkannte Noten', spans = null } =
       });
       Object.keys(tieAlt).forEach((q) => delete tieAlt[q]);
       order.forEach((h) => { if (h.attr.tie > 0.5 && h.al !== ka[h.key[0]]) tieAlt[h.key] = h.al; else delete tieAlt[h.key]; });
-      const note = (hs) => { if (DR[k]) return [...new Set(hs.map((h) => DR[k](h)))].sort((p, q) => p - q).map((m) => ({ m, p: 0 })); const n = []; [...hs].sort((p, q) => p.m - q.m).forEach((h) => { if (!n.some((q) => q.m === h.m)) n.push({ m: h.m, p: Math.sign(h.al) }); }); return n; };
+      const note = (hs) => { if (DR[k]) return [...new Set(hs.map((h) => DR[k](h)))].sort((p, q) => p - q).map((m) => ({ m, p: 0 })); const n = []; [...hs].sort((p, q) => p.m - q.m).forEach((h) => { if (!n.some((q) => q.m === h.m)) n.push({ m: h.m, p: h.al }); }); return n; };
       const rest = (len) => decompose(len).map((p) => ({ d: p.d, dots: p.dots, rest: true, n: [] }));
-      const two = v[0].some((q) => !q.whole && !q.e.rest) && v[1] && v[1].some((q) => !q.whole && !q.e.rest), blank = (len, vi) => { const r = rest(len); if (two || vi) r.forEach((e) => { e.hid = true; }); return r; };
+      const two = v[0].some((q) => !q.whole && !q.e.rest) && v[1] && v[1].some((q) => !q.whole && !q.e.rest), blank = (len, vi) => { const r = rest(len); if (two || vi || crossed) r.forEach((e) => { e.hid = true; }); return r; };
       const build = (list, vi) => {
         const out = []; let t = 0;
         // Rests are only as long as the room that is really left: places between two sixty-fourths (tuplets) would else make the bar too long, and all bars after it would shift

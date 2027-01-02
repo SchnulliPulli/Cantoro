@@ -19,6 +19,10 @@ const run = async () => {
     assert.ok(!again(piece(Array.from({ length: n }, () => N(d)), time)).parts[0].staves[0].ev.some((e) => e.bm || '_b' in e), 'übliche Balken bleiben ohne Angabe');
     for (const at of [1, 2, 3, 4, 5]) for (const bm of ['break', 'join']) { const ev = Array.from({ length: n }, () => N(d)); ev[at].bm = bm; const s = piece(ev, time); assert.equal(beams(again(s)), beams(s), `${time} ${d} ${bm} ${at}`); }
   }
+  // Doppelkreuz: F mit zwei Kreuzen bleibt F und wird kein G
+  { const s = piece([{ d: 'w', dots: 0, rest: false, n: [{ m: 67, p: 2 }] }]); assert.ok(/<step>F<\/step>\s*<alter>2<\/alter>/.test(toMusicXML(s)), 'Doppelkreuz geschrieben'); assert.deepEqual(again(s).parts[0].staves[0].ev[0].n.map((n) => [n.m, n.p]), [[67, 2]]); }
+  // Akkordnoten ohne eigene Angabe der Stimme gehören zur Stimme der ersten Note
+  { const x = toMusicXML(piece([{ d: 'w', dots: 0, rest: false, n: [{ m: 60, p: 0 }, { m: 64, p: 0 }, { m: 67, p: 0 }] }])), y = x.replace(/(<note[^>]*>\s*<chord\/>[\s\S]*?<\/note>)/g, (n) => n.replace(/<voice>\d+<\/voice>/, '')).replace(/<voice>1<\/voice>/g, '<voice>5</voice>'); assert.ok(x !== y, 'Stimme entfernt'); assert.deepEqual(fromMusicXML(y).parts[0].staves[0].ev[0].n.map((n) => n.m), [60, 64, 67]); }
   // geteilter erster Takt: Die Taktart bleibt
   { const r = again(piece(Array.from({ length: 18 }, () => N('e')), [6, 8], { 0: { cad: 72 } })); assert.deepEqual([r.beats, r.beatType, r.meas], [6, 8, { 0: { cad: 72 } }]); }
   // leere Takte am Ende gehören zum Stück

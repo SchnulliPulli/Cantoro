@@ -1186,7 +1186,7 @@ function crossVoices(part) {
     let run = [];
     const flush = () => {
       const by = {};
-      run.forEach((n) => { const v = (n.querySelector('voice') || {}).textContent || '1'; (by[v] || (by[v] = [])).push([n, +((n.querySelector('staff') || {}).textContent || 1)]); });
+      let was = '1'; run.forEach((n) => { const v = was = (n.querySelector('voice') || {}).textContent || (n.querySelector('chord') && was) || '1'; (by[v] || (by[v] = [])).push([n, +((n.querySelector('staff') || {}).textContent || 1)]); });
       for (const [v, l] of Object.entries(by)) { const s = new Set(l.map((x) => x[1])); if (s.size > 1) { const o = out[v] || (out[v] = { run: new Set(), cnt: {}, c: true }); l.forEach(([n]) => o.run.add(n)); } if (out[v] || s.size > 1) out[v].c = true; }
       run = [];
     };
@@ -1234,7 +1234,7 @@ export function fromMusicXML(xml) {
   doc.querySelectorAll('part').forEach((part) => {
     let divisions = 1, nStaves = 1;
     const staves = [];
-    const crossHome = crossVoices(part); let cadHere = 0;
+    const crossHome = crossVoices(part); let cadHere = 0, chordV = '';
     const ensure = (k) => { while (staves.length < k) staves.push({ clef: 'G', ev: [] }); };
     const slotOf = {}, slotN = {}, tl = {}, lastEv = {}, lastAny = {}, pend = {};
     const track = (st, slot) => { const k = VKEY[slot] || 'v2'; return staves[st - 1][k] || (staves[st - 1][k] = []); };
@@ -1375,7 +1375,7 @@ export function fromMusicXML(xml) {
         const dur = isGrace ? 0 : +txt(el, 'duration') || 0;
         const st0 = +(txt(el, 'staff') || 1);
         ensure(st0);
-        const v = txt(el, 'voice') || '1';
+        const v = txt(el, 'voice') || (isChord && chordV) || '1'; chordV = v; // some files name the voice only at the first note of a chord
         const st = crossHome[v] && crossHome[v].run.has(el) ? crossHome[v].st : st0; // a voice that crosses to the other staff
         const vk = st + ':' + v;
         if (slotOf[vk] == null) { const n = slotN[st] || 0; slotOf[vk] = n < NV ? n : -1; slotN[st] = n + 1; }

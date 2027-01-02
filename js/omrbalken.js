@@ -8,7 +8,7 @@ const dark = (img, x, y) => { const i = Math.floor(x), j = Math.floor(y); if (i 
 const sure = (x, at) => { const v = 1 / (1 + Math.exp((at - x) / BALKEN.soft)); return v < 0.02 ? 0 : Math.min(0.98, v); };
 
 // where ink begins around a sign: photos are lighter here and darker there
-function edge(img, q, s) {
+export function edge(img, q, s) {
   const l = []; for (let v = -3; v <= 3; v += 0.5) for (let u = -1.6; u <= 1.6; u += 0.4) l.push(dark(img, q.x + u * s, q.y + v * s)); l.sort((a, b) => a - b);
   const paper = l[Math.floor(l.length * 0.15)], ink = l[Math.floor(l.length * 0.95)]; return paper + (ink - paper) * 0.5;
 }
@@ -54,18 +54,18 @@ export function fourBeams(img, staves) {
   }
 }
 // the end of a stem, also of a thin and pale one (small or blurred pictures): it has to be darker than the paper on both sides
-export function stemEnd(img, h, s, d) {
+export function stemEnd(img, h, s, d, max = 9) {
   const l = []; for (let v = -3; v <= 3; v += 0.5) for (let u = -1.6; u <= 1.6; u += 0.4) l.push(dark(img, h.x + u * s, h.y + v * s)); l.sort((a, b) => a - b);
   const paper = l[Math.floor(l.length * 0.15)], ink = l[Math.floor(l.length * 0.95)] - paper, step = 0.5, on = (x, y) => { const c = dark(img, x, y); return c > paper + ink * 0.5 || (c > paper + ink * 0.18 && c - Math.min(dark(img, x - s * 0.35, y), dark(img, x + s * 0.35, y)) > ink * 0.12); };
   let best = null; for (let u = 0.3; u <= 0.95; u += 0.05) {
     const x = h.x - d * u * s; let y = h.y + d * s * 0.6, gap = 0, end = y, sum = 0;
-    for (; Math.abs(y - h.y) < s * 9; y += d * step) { if (on(x, y)) { end = y; gap = 0; sum += dark(img, x, y); } else if ((gap += step) > s * 0.2) break; }
+    for (; Math.abs(y - h.y) < s * max; y += d * step) { if (on(x, y)) { end = y; gap = 0; sum += dark(img, x, y); } else if ((gap += step) > s * 0.2) break; }
     const n = Math.abs(end - h.y); if (n >= s * 2 && (!best || n > best.n + s * 0.25 || (n > best.n - s * 0.25 && sum / n > best.k))) best = { n, x, end, k: sum / n };
   }
   return best;
 }
 // how much of the straight line between the ends of two stems is ink. A beam is half a space thick, a staff line that happens to run there is not
-function beamInk(img, a, b, d, s) {
+export function beamInk(img, a, b, d, s) {
   const n = Math.max(8, Math.round((b.x - a.x) / s * 3)), E = Math.max(a.E, b.E); let on = 0;
   for (let k = 1; k < n; k++) { const x = a.x + ((b.x - a.x) * k) / n, y = a.end + ((b.end - a.end) * k) / n; if ([0, 0.15, -0.15, 0.3, -0.3, 0.45].some((u) => dark(img, x, y - d * s * (0.13 + u)) > E && dark(img, x, y - d * s * (0.37 + u)) > E)) on++; }
   return on / (n - 1);
@@ -119,4 +119,24 @@ export function beamValues(img, staves) {
     }
   }
   return n;
+}
+
+/** Two dots behind a note or rest: the network only says "dotted". h.dd = 1 (a second dot beside the first), 0 (only one), not set where no dot was found */
+export function twoDots(img, staves) {
+  for (const st of staves) for (const h of [...st.H, ...st.R]) {
+    if (h.k === 'grace' || !(h.attr.dot > 0.35)) continue;
+    const s = st.s, E = edge(img, h, s), ink = (x, y) => dark(img, x, y) > E;
+    // a dot: dark in the middle, paper all around it. Gives its middle
+    const dot = (x0, y0, r, need) => {
+      let n = 0, sx = 0, sy = 0, x = x0, y = y0;
+      for (let pass = 0; pass < 3; pass++) { // the window may have caught only a part of it: once more around its middle
+        n = sx = sy = 0; for (let v = -r; v <= r; v += 0.08) for (let u = -r; u <= r; u += 0.08) if (ink(x + u * s, y + v * s)) { n++; sx += u; sy += v; } if (!n) return null; x += (sx / n) * s; y += (sy / n) * s;
+      }
+      const a = n * 0.0064; if (a < 0.05 || a > 0.4 || !ink(x, y)) return null;
+      let free = 0; for (let k = 0; k < 12; k++) { const w = (k * Math.PI) / 6; if (!ink(x + Math.cos(w) * s * 0.36, y + Math.sin(w) * s * 0.36)) free++; } return free >= need ? { x, y, a } : null;
+    };
+    let one = null; for (const v of [0, -0.5, 0.5]) { for (let u = 0.85; u <= 1.9 && !one; u += 0.1) one = dot(h.x + u * s, h.y + v * s, 0.3, 11); if (one) break; }
+    if (!one) continue; let two = null; for (let u = 0.5; u <= 1.1 && !two; u += 0.1) { const q = dot(one.x + u * s, one.y, 0.3, 12); if (q && Math.abs(q.y - one.y) < s * 0.12 && q.x - one.x > s * 0.45 && q.a > one.a * 0.65 && q.a < one.a * 1.5) two = q; }
+    h.dd = two ? 1 : 0;
+  }
 }

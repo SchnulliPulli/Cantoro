@@ -1,6 +1,11 @@
 // What is new, newest first. Shown once after an update (and in Einstellungen → App).
 // v must be the number of VERSION in sw.js.
 export const NEWS = [
+  { v: 252, items: [
+    'Noten erkennen liest Klaviermusik deutlich besser: Läufe über beide Zeilen, doppelt punktierte Noten, Pausen und Töne weit außerhalb der Linien.',
+    'Die Note in einer Tempoangabe („♩ = 100“) wird nicht mehr als Ton gelesen, und Doppelkreuze stehen auf der richtigen Linie.',
+    'MusicXML-Dateien öffnen: Bei manchen Programmen fehlten einzelne Akkordtöne. Sie sind jetzt da.',
+  ] },
   { v: 251, items: [
     'Übe-Plan: Stellen, die beim Mitsingen oder Mitspielen nicht geklappt haben, kommen am nächsten Tag wieder und dann in immer größeren Abständen, bis sie sitzen. Was heute dran ist, steht in den Dateien oben im Verlauf.',
     'Probenplan (Dateien → Setlisten): Stücke mit Takten, Minuten und Notiz, die Uhrzeiten rechnet die App aus. Als Text oder mit allen Noten an den Chor schicken. Antippen öffnet das Stück gleich beim richtigen Takt.',

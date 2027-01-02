@@ -3,7 +3,9 @@
 // dots, accidentals, rests, clefs, digits) and the lines (staves, barlines, system lines). The code
 // below follows the – possibly bent – staves and puts the symbols on them. Everything stays on the device.
 import { smallClefs, CLEFS } from './omrclef.js';
-import { fourBeams, beamLinks, beamValues } from './omrbalken.js';
+import { crossBeams } from './omrquer.js';
+import { between, equalSign, wiggle } from './omrkopf.js';
+import { fourBeams, beamLinks, beamValues, twoDots } from './omrbalken.js';
 import { addCrosses } from './omrkreuz.js';
 import { drumStaves, rhythmLines, rhythmSigns } from './omrtrommel.js';
 import { wedges, inRows, shortHairs } from './omrart.js';
@@ -678,7 +680,9 @@ async function assemble(R, img, traces, S, net) {
     if (side < 0) st.left = to; else st.right = to; tc = { st: null }; unjump(st);
   }
   const accs = peaks(R, ['sharp', 'flat', 'nat', 'dsharp', 'ksharp', 'kflat'], 0.12, c2 * 0.6, c2 * 0.6)
-    .filter((q) => q.v > 0.3 || heads.some((h) => h.v > 0.3 && h.x - q.x > S * 0.8 && h.x - q.x < S * 2.3 && Math.abs(h.y - q.y) < S * 0.45)); // faint ones only right before a note of the same height
+    .filter((q) => q.v > 0.3 || heads.some((h) => h.v > 0.3 && h.x - q.x > S * 0.8 && h.x - q.x < S * 2.3 && Math.abs(h.y - q.y) < S * 0.45)) // faint ones only right before a note of the same height
+    .filter((q) => q.k !== 'dsharp' || q.v > 0.25) // real double sharps are found with more than 0.7
+    .filter((q) => q.v > 0.2 || !wiggle(img, q, S)); // real signs can look like that too (beams, slurs), they are found with more than 0.3
   const rests = peaks(R, ['Rw', 'Rh', 'Rq', 'Re', 'Rs', 'Rt'], 0.3, c2 * 0.8, c2 * 1.2);
   // a quarter rest looks a little like a sharp
   for (let i = accs.length - 1; i >= 0; i--) if (rests.some((r) => r.v > accs[i].v && Math.abs(r.x - accs[i].x) < S * 0.7 && Math.abs(r.y - accs[i].y) < S * 1.3)) accs.splice(i, 1);
@@ -698,6 +702,9 @@ async function assemble(R, img, traces, S, net) {
   };
   staves.forEach((st) => { st.H = []; st.A = []; st.R = []; st.C = []; st.D = []; st.P = []; st.W = []; });
   for (const h of heads) { const st = own(h, 6.5); if (st) { h.attr = { dot: h.near('dot'), up: h.near('up'), down: h.near('down'), trip: h.near('trip'), tie: h.near('tie') }; h.posF = st.posAt(h.x, h.y); h.pos = Math.round(h.posF); st.H.push(h); } }
+  const ownLine = between(img, staves, S), notThat = new Map(); // between two staves: the ledger lines say where a head belongs
+  if (net !== 'hand') for (const st of staves) for (const h of [...st.H]) { const o = ownLine(h, st); if (!o) continue; st.H.splice(st.H.indexOf(h), 1); h.posF = o.posAt(h.x, h.y); h.pos = Math.round(h.posF); o.H.push(h); notThat.set(h, { st, o }); }
+  staves.forEach((st) => { st.H = st.H.filter((h) => !(h.posF < -0.4 && equalSign(img, h, S, st))); }); // the note of a metronome mark
   // text above and below the staff: a head out there needs its ledger lines (or a stem that says it is one)
   const ledger = (h, st) => {
     const dy = st.s, t = st.topAt(h.x), b = st.botAt(h.x), n = h.y < t ? Math.floor((t - h.y) / dy + 0.3) : Math.floor((h.y - b) / dy + 0.3);
@@ -710,8 +717,17 @@ async function assemble(R, img, traces, S, net) {
   staves.forEach((st) => { st.H = st.H.filter((h) => (h.posF > -1.6 && h.posF < 9.6) || h.v > 0.8 || ledger(h, st) > 0.35); });
   // thick final bar lines are no notes
   staves.forEach((st) => { st.H = st.H.filter((h) => h.x < st.right - S * 1.2 || h.v > 0.6); });
-  for (const h of accs) { const st = own(h, 6.5); if (st) { h.posF = st.posAt(h.x, h.y); st.A.push(h); } }
+  for (const h of accs) { let st = own(h, 6.5); if (st) { for (const [n, m] of notThat) if (m.st === st && n.x - h.x > S * 0.7 && n.x - h.x < S * 3 && Math.abs(n.y - h.y) < S * 0.5) { st = m.o; break; } h.posF = st.posAt(h.x, h.y); st.A.push(h); } }
   for (const h of rests) { const st = own(h, 1.2); if (st && !heads.some((q) => q.v > h.v * 0.8 && Math.abs(q.x - h.x) < S * 0.9 && Math.abs(q.y - h.y) < S * 1.3)) { h.attr = { dot: h.near('dot') }; h.pos = st.posAt(h.x, h.y); st.R.push(h); } }
+  // two voices in one staff push the rests far out: above a note whose stem goes down, below one whose stem goes up, or in a row with such a rest
+  const out = rests.filter((h) => h.v > 0.7 && !own(h, 1.2) && !heads.some((q) => q.v > h.v * 0.8 && Math.abs(q.x - h.x) < S * 0.9 && Math.abs(q.y - h.y) < S * 1.3)), apart = [];
+  for (const again of [false, true]) for (const h of out) {
+    if (h.st) continue; const near = staves.filter((st) => h.x > st.left && h.x < st.right).map((st) => { const t = st.topAt(h.x), b = st.botAt(h.x); return { st, up: h.y < t, d: (h.y < t ? t - h.y : h.y - b) / S }; }).filter((q) => q.d > 0 && q.d < 4.5).sort((a, b) => a.d - b.d);
+    const q = near.find(({ st, up, d }) => (again ? apart.some((o) => o.st === st && o.up === up && Math.abs(o.x - h.x) < S * 30 && Math.abs(o.d - d) < 0.6)
+      : st.H.some((n) => n.k !== 'grace' && Math.abs(n.x - h.x) < S * 0.9 && (up ? n.y > h.y && n.attr.down > 0.5 && n.attr.up < 0.3 : h.v > 0.85 && n.y < h.y && n.attr.up > 0.5 && n.attr.down < 0.3))));
+    if (q) { h.st = q.st; if (!again) apart.push({ ...q, x: h.x }); }
+  }
+  for (const h of out) if (h.st) { h.attr = { dot: h.near('dot') }; h.pos = h.st.posAt(h.x, h.y); h.st.R.push(h); delete h.st; }
   for (const h of weak) { const st = own(h, h.k[0] === 'R' ? 1.2 : 4); if (st) st.W.push(h); }
   for (const h of clefs) { const st = own(h, 1.5); if (st) { h.pos = st.posAt(h.x, h.y); st.C.push(h); } }
   for (const h of digits) { const st = own(h, 0.6); if (st) { h.pos = st.posAt(h.x, h.y); st.D.push(h); } }
@@ -873,7 +889,7 @@ async function assemble(R, img, traces, S, net) {
   // clapping and the like on one single line: beside the staves, not one of them
   const one = net === 'hand' ? [] : rhythmLines(img, staves, systems, S), rhythm = one.length ? rhythmSigns(img, one, heads, [...rests, ...weak.filter((q) => q.k[0] === 'R')]) : null; await breath();
   for (const l of one) { const on = (h) => h.x > l.st.left && h.x < l.st.right && Math.abs(h.y - l.st.lineAt(h.x)) < S * 0.8; for (const st of staves) { st.H = st.H.filter((h) => !on(h)); st.R = st.R.filter((h) => !on(h)); } } // they are no notes far above a staff
-  fourBeams(img, staves); await breath(); beamLinks(img, staves);
+  fourBeams(img, staves); await breath(); beamLinks(img, staves); twoDots(img, staves); await breath(); crossBeams(img, staves, systems);
   await breath(); for (const c of smallClefs(img, staves.filter((st) => !st.perc), S)) if (c.v > CLEFS.on && !c.st.C.some((q) => Math.abs(q.x - c.x) < S * 2)) c.st.C.push({ x: c.x, y: c.st.topAt(c.x) + c.st.s * (c.k === 'G' ? 3 : 1), k: c.k, v: c.v, p: { [c.k]: c.v }, pos: c.k === 'G' ? 6 : 2, small: true });
   staves.forEach((st) => {
     st.heads = st.H.map((h) => ({ x: h.x, y: h.y, filled: !(h.k === 'w' || h.k === 'h'), k: h.k }));
